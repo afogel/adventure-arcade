@@ -7,7 +7,7 @@ import { NAME_MAX } from '../lib/players';
   <span id="player-badge-avatar" aria-hidden="true">
     ✎
   </span>
-  <span id="player-badge-name">SAVE YOUR NAME</span>
+  <span id="player-badge-name">YOUR NAME?</span>
 </button>
 
 <dialog id="profile" aria-labelledby="profile-title">
@@ -61,7 +61,7 @@ import { NAME_MAX } from '../lib/players';
   function paintBadge(): void {
     const player = getPlayer();
     if (badgeAvatar !== null) badgeAvatar.textContent = player?.avatar ?? '✎';
-    if (badgeName !== null) badgeName.textContent = player?.name ?? 'SAVE YOUR NAME';
+    if (badgeName !== null) badgeName.textContent = player?.name ?? 'YOUR NAME?';
   }
 
   function open(): void {

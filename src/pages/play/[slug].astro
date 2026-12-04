@@ -20,9 +20,13 @@ const board = preview ? [] : await getBoard(def.slug);
 <Base title={def.title}>
   <div class="room" data-slug={def.slug} data-preview={preview ? '' : undefined}>
     <header>
-      <a class="btn ghost back" href={preview ? '/backoffice' : '/'}>
+      <a
+        class="btn ghost back"
+        href={preview ? '/backoffice' : '/'}
+        aria-label="Back to the library"
+      >
         <span aria-hidden="true">◀</span>
-        <span class="wide"> LIBRARY</span>
+        <span class="wide">LIBRARY</span>
       </a>
       <h1>
         {def.emoji} {def.title.toUpperCase()}
@@ -183,12 +187,11 @@ const board = preview ? [] : await getBoard(def.slug);
 </script>
 
 <style>
+  /* Phones first: a slim bar, then the game fills everything that's left. */
   .room {
-    --bar: 3.4rem;
+    --bar: 3rem;
     display: grid;
-    grid-template:
-      'bar bar' auto 'note note' auto 'game side' minmax(0, 1fr) / minmax(0, 1fr)
-      20rem;
+    grid-template: 'bar' auto 'note' auto 'game' minmax(0, 1fr) / minmax(0, 1fr);
     height: 100dvh;
     overflow: hidden;
   }
@@ -197,17 +200,19 @@ const board = preview ? [] : await getBoard(def.slug);
     grid-area: bar;
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.5rem;
     min-height: var(--bar);
-    padding: 0.4rem 0.75rem;
+    padding: 0.3rem 0.5rem;
+    padding-top: calc(0.3rem + env(safe-area-inset-top));
     background: var(--panel);
     border-bottom: 4px solid #000;
   }
 
+  /* The game shows its own title, so on a phone this is only a spacer (still read aloud). */
   h1 {
     flex: 1;
     min-width: 0;
-    font-size: 0.75rem;
+    font-size: 0;
     color: var(--yellow);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -215,9 +220,11 @@ const board = preview ? [] : await getBoard(def.slug);
   }
 
   header .btn {
-    font-size: 0.65rem;
-    box-shadow: 3px 3px 0 #000;
     flex: none;
+    min-width: 2.75rem;
+    font-size: 0.65rem;
+    text-align: center;
+    box-shadow: 3px 3px 0 #000;
   }
 
   header :global(.badge) {
@@ -225,7 +232,11 @@ const board = preview ? [] : await getBoard(def.slug);
     min-width: 0;
   }
 
-  .scores {
+  header :global(#player-badge-name) {
+    max-width: 6.5rem;
+  }
+
+  .wide {
     display: none;
   }
 
@@ -241,22 +252,14 @@ const board = preview ? [] : await getBoard(def.slug);
 
   main {
     grid-area: game;
+    min-width: 0;
     min-height: 0;
-    display: grid;
-    place-items: center;
-    padding: 1rem;
   }
 
   /* The cabinet screen switches on like an old CRT. */
   .screen {
+    width: 100%;
     height: 100%;
-    aspect-ratio: 2 / 3;
-    max-width: 100%;
-    border: 6px solid #000;
-    box-shadow:
-      0 0 0 4px var(--panel-2),
-      0 0 0 8px #000,
-      0 0 60px #e23b4e55;
     background: #000;
     animation: crt-on 0.7s 0.1s cubic-bezier(0.2, 0.9, 0.3, 1) both;
   }
@@ -268,11 +271,25 @@ const board = preview ? [] : await getBoard(def.slug);
     border: 0;
   }
 
+  /* Scores are a sheet that slides up over the game. */
   aside {
-    grid-area: side;
-    min-height: 0;
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 4;
+    max-height: 75dvh;
     overflow: auto;
-    padding: 1rem 1rem 1rem 0;
+    translate: 0 105%;
+    transition: translate 0.25s steps(5);
+  }
+
+  aside[data-open] {
+    translate: 0 0;
+  }
+
+  aside .panel {
+    box-shadow: none;
+    border-width: 4px 0 0;
+    padding-bottom: calc(1.1rem + env(safe-area-inset-bottom));
   }
 
   aside .btn {
@@ -280,12 +297,12 @@ const board = preview ? [] : await getBoard(def.slug);
   }
 
   .close {
-    display: none;
+    margin-left: 0.5rem;
   }
 
   .toast {
     position: fixed;
-    top: calc(var(--bar) + 0.9rem);
+    top: calc(var(--bar) + env(safe-area-inset-top) + 0.9rem);
     left: 50%;
     z-index: 5;
     display: flex;
@@ -310,56 +327,69 @@ const board = preview ? [] : await getBoard(def.slug);
     font-size: 0.6rem;
   }
 
-  @media (max-width: 54rem) {
+  /* Wider screens: the cabinet stands in the middle with the scores beside it. */
+  @media (min-width: 54rem) {
     .room {
-      grid-template: 'bar' auto 'note' auto 'game' minmax(0, 1fr) / minmax(0, 1fr);
+      --bar: 3.4rem;
+      grid-template:
+        'bar bar' auto
+        'note note' auto
+        'game side' minmax(0, 1fr) / minmax(0, 1fr) 20rem;
+    }
+
+    header {
+      gap: 0.6rem;
+      padding: 0.4rem 0.75rem;
+    }
+
+    h1 {
+      font-size: 0.75rem;
     }
 
     .wide {
+      display: inline;
+    }
+
+    .scores,
+    .close {
       display: none;
     }
 
-    .scores {
-      display: inline-block;
-    }
-
     header :global(#player-badge-name) {
-      max-width: 5.5rem;
+      max-width: none;
     }
 
     main {
-      padding: 0;
+      display: grid;
+      place-items: center;
+      padding: 1rem;
     }
 
     .screen {
-      border: 0;
-      box-shadow: none;
+      width: auto;
+      aspect-ratio: 2 / 3;
+      max-width: 100%;
+      border: 6px solid #000;
+      box-shadow:
+        0 0 0 4px var(--panel-2),
+        0 0 0 8px #000,
+        0 0 60px #e23b4e55;
     }
 
-    /* On phones the scores are a sheet that slides up over the game. */
     aside {
-      position: fixed;
-      inset: auto 0 0;
-      z-index: 4;
-      max-height: 75dvh;
-      padding: 0;
-      translate: 0 105%;
-      transition: translate 0.25s steps(5);
-    }
-
-    aside[data-open] {
-      translate: 0 0;
+      position: static;
+      grid-area: side;
+      min-height: 0;
+      max-height: none;
+      padding: 1rem 1rem 1rem 0;
+      translate: none;
+      transition: none;
     }
 
     aside .panel {
-      box-shadow: none;
-      border-width: 4px 0 0;
-      padding-bottom: calc(1.1rem + env(safe-area-inset-bottom));
-    }
-
-    .close {
-      display: inline-block;
-      margin-left: 0.5rem;
+      box-shadow: 6px 6px 0 #000;
+      border-width: 4px;
+      padding-bottom: 1.1rem;
     }
   }
 

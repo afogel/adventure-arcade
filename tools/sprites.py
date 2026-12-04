@@ -103,22 +103,31 @@ def frame(
     # Hard edges: a sprite pixel is either there or it isn't.
     pixels[..., 3] = np.where(pixels[..., 3] > 140, 255, 0)
     pixels[pixels[..., 3] == 0] = 0
-    return Image.fromarray(pixels, "RGBA")
+    return inked(Image.fromarray(pixels, "RGBA"))
 
 
-def outlined(image: Image.Image, colour: tuple[int, int, int], width: int) -> Image.Image:
-    """A solid rim around the sprite, so dark clothes still read against a dark scene."""
+INK = (26, 16, 32)
+
+
+def inked(image: Image.Image) -> Image.Image:
+    """Redraws the outermost pixel of the sprite in ink.
+
+    Scaling a JPEG cutout leaves a pale, ragged edge; a clean dark line replaces it and matches
+    the outline the artwork already has.
+    """
     pixels = np.asarray(image).copy()
     solid = pixels[..., 3] > 0
-    grown = solid.copy()
-    for _ in range(width):
-        step = grown.copy()
-        step[1:] |= grown[:-1]
-        step[:-1] |= grown[1:]
-        step[:, 1:] |= grown[:, :-1]
-        step[:, :-1] |= grown[:, 1:]
-        grown = step
-    pixels[grown & ~solid] = (*colour, 255)
+    inner = solid.copy()
+    inner[1:] &= solid[:-1]
+    inner[:-1] &= solid[1:]
+    inner[:, 1:] &= solid[:, :-1]
+    inner[:, :-1] &= solid[:, 1:]
+    inner[0] = inner[-1] = False
+    inner[:, 0] = inner[:, -1] = False
+    edge = solid & ~inner
+    # Leave the frame's own border alone where the figure is deliberately cropped (waist, table).
+    edge[-1] = False
+    pixels[edge] = (*INK, 255)
     return Image.fromarray(pixels, "RGBA")
 
 

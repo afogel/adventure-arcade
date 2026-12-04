@@ -19,7 +19,6 @@ GAME = ROOT / "src/games/kaiten-chomp/index.html"
 SCALE = 3
 
 counter = Image.open(ROOT / "art/sheets/05-sushi-counter.jpg")
-kitchen = Image.open(ROOT / "art/sheets/15-chef-and-belt.jpg")
 
 # Her: the bottom row of the sushi-counter sheet, cut off just above the table.
 HER_SIZE = (52, 54)
@@ -52,16 +51,19 @@ waiting, open_mouth, chewing, cheering = her(128), her(408), her(690), her(962)
 # Frame order the game expects: idle, mouth open, chew, wasabi, idle 2, delighted.
 her_sheet = sheet_of([waiting, open_mouth, chewing, flushed(waiting), nudged(waiting), cheering])
 
-# The chef: top row of the kitchen sheet, head to waist. Frames: at ease, reacting.
+# The chef is Ariel in his navy yukata, serving a plate, from the top rows of the two yukata
+# sheets (same pose, calm and laughing). Frames: at ease, laughing.
 CHEF_SIZE = (36, 48)
 CHEF_BOX = (150, 200)
+calm = Image.open(ROOT / "art/sheets/16-sushi-yukata-calm.jpg")
+happy = Image.open(ROOT / "art/sheets/14-sushi-yukata-happy.jpg")
 
 
-def chef(centre_x: int, centre_y: int) -> Image.Image:
-    return frame(kitchen, (centre_x, centre_y), CHEF_BOX, (CHEF_SIZE[0] * SCALE, CHEF_SIZE[1] * SCALE))
+def chef(sheet: Image.Image) -> Image.Image:
+    return frame(sheet, (136, 128), CHEF_BOX, (CHEF_SIZE[0] * SCALE, CHEF_SIZE[1] * SCALE))
 
 
-chef_sheet = sheet_of([chef(1252, 120), chef(1000, 122)])
+chef_sheet = sheet_of([chef(calm), chef(happy)])
 
 
 def data_uri(image: Image.Image) -> str:

@@ -22,6 +22,15 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
 ---
 
 <Base>
+  <img
+    class="hero"
+    src="/hero.webp"
+    alt="Ariel and Arielle eating sushi at a wooden counter while the chef works behind it"
+    width="1200"
+    height="670"
+    fetchpriority="high"
+  />
+
   <header class="sign">
     <span class="lantern" aria-hidden="true">
       🏮
@@ -199,29 +208,41 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
 </script>
 
 <style>
+  /* Phones first: the picture runs edge to edge and the sign sits tight underneath. */
+  .hero {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 25dvh;
+    object-fit: cover;
+    object-position: 30% 38%;
+    image-rendering: pixelated;
+    border-bottom: 4px solid #000;
+  }
+
   .sign {
     display: flex;
     justify-content: center;
     align-items: center;
-    gap: clamp(0.5rem, 3vw, 2rem);
+    gap: 0.5rem;
     text-align: center;
-    padding: 2rem 1rem 1rem;
+    padding: 0.75rem 0.5rem 0.6rem;
   }
 
   .lantern {
-    font-size: clamp(1.6rem, 6vw, 3rem);
+    font-size: 1.5rem;
     animation: sway 3s ease-in-out infinite alternate;
     transform-origin: 50% 0;
   }
 
   .eyebrow {
-    font-size: clamp(1rem, 3.6vw, 1.4rem);
+    font-size: 1rem;
     color: var(--pink);
-    margin: 0 0 0.5rem;
+    margin: 0 0 0.4rem;
   }
 
   h1 {
-    font-size: clamp(1rem, 4.6vw, 2.3rem);
+    font-size: clamp(0.8rem, 4.4vw, 1.1rem);
     color: var(--yellow);
     text-shadow: 0.12em 0.12em 0 var(--red);
   }
@@ -231,9 +252,41 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
   }
 
   .sub {
+    font-size: 0.9rem;
     color: var(--dim);
     letter-spacing: 0.15em;
-    margin: 0.7rem 0 0;
+    margin: 0.5rem 0 0;
+  }
+
+  @media (min-width: 48rem) {
+    .hero {
+      max-width: 64rem;
+      max-height: 26rem;
+      margin: 1.5rem auto 0;
+      border: 4px solid var(--ink);
+      box-shadow: 6px 6px 0 #000;
+    }
+
+    .sign {
+      gap: 2rem;
+      padding: 2rem 1rem 1rem;
+    }
+
+    .lantern {
+      font-size: 3rem;
+    }
+
+    .eyebrow {
+      font-size: 1.4rem;
+    }
+
+    h1 {
+      font-size: 2.3rem;
+    }
+
+    .sub {
+      font-size: 1.125rem;
+    }
   }
 
   .who {
@@ -245,7 +298,7 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
   main {
     max-width: 64rem;
     margin: 0 auto;
-    padding: 1.5rem 1rem 2rem;
+    padding: 1rem 0.75rem 2rem;
   }
 
   .library h2 {
@@ -265,8 +318,7 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
   }
 
   .shelf {
-    --gap: clamp(1rem, 4vw, 2.5rem);
-    --w: clamp(8.5rem, 38vw, 11.5rem);
+    --gap: clamp(0.75rem, 4vw, 2.5rem);
     list-style: none;
     display: flex;
     flex-wrap: wrap;

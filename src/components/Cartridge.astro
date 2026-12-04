@@ -73,7 +73,8 @@ const Tag = live ? 'a' : 'div';
 
 <style>
   .slot {
-    --w: clamp(8.5rem, 38vw, 11.5rem);
+    /* Two cartridges side by side on the narrowest phones. */
+    --w: clamp(8rem, 42vw, 11.5rem);
     width: var(--w);
     text-align: center;
   }

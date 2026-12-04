@@ -11,7 +11,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from sprites import frame, outlined, sheet_of
+from sprites import frame, sheet_of
 
 ROOT = Path(__file__).resolve().parent.parent
 GAME = ROOT / "src/games/shibuya-scramble/index.html"
@@ -24,10 +24,7 @@ HER_SIZE = (26, 38)
 
 
 def her(centre_x: int) -> Image.Image:
-    size = (HER_SIZE[0] * SCALE, HER_SIZE[1] * SCALE)
-    cut = frame(walk, (centre_x, 562), (212, 310), size, shadow=True)
-    # She wears dark colours on dark asphalt: a pale rim keeps her findable in the crowd.
-    return outlined(cut, (255, 246, 230), 2)
+    return frame(walk, (centre_x, 562), (212, 310), (HER_SIZE[0] * SCALE, HER_SIZE[1] * SCALE), shadow=True)
 
 
 her_sheet = sheet_of([her(140), her(357), her(1015), her(1238)])
