@@ -1,0 +1,2 @@
+# Copy to .dev.vars for local development. In production: npx wrangler secret put ADMIN_PASSCODE
+ADMIN_PASSCODE=change-me

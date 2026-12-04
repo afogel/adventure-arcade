@@ -1,0 +1,208 @@
+/* Night-time game centre: indigo sky, lantern red, tamago yellow — the same palette as the games. */
+:root {
+  --bg: #0d0a1a;
+  --panel: #171030;
+  --panel-2: #241a47;
+  --ink: #fff6e6;
+  --dim: #b9aecf;
+  --red: #e23b4e;
+  --yellow: #ffd84a;
+  --pink: #ffb7c9;
+  --green: #8fd14f;
+  --blue: #4aa3ff;
+  --wood: #7a4a2c;
+  --wood-dark: #4a2a18;
+  --pixel: 'Press Start 2P', ui-monospace, monospace;
+  --body:
+    'DotGothic16', 'Hiragino Sans', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 1.125rem;
+  line-height: 1.5;
+  background:
+    radial-gradient(1px 1px at 12% 18%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 78% 9%, #fff 50%, transparent 51%),
+    radial-gradient(2px 2px at 41% 30%, var(--pink) 50%, transparent 51%),
+    radial-gradient(1px 1px at 91% 41%, #fff 50%, transparent 51%),
+    radial-gradient(2px 2px at 23% 62%, var(--yellow) 50%, transparent 51%),
+    radial-gradient(1px 1px at 63% 74%, #fff 50%, transparent 51%),
+    linear-gradient(#0d0a1a, #1a1038 70%, #2a1440);
+  background-size:
+    340px 340px,
+    410px 410px,
+    520px 520px,
+    290px 290px,
+    600px 600px,
+    370px 370px,
+    100% 100%;
+  background-attachment: fixed;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--pixel);
+  font-weight: 400;
+  line-height: 1.4;
+  margin: 0;
+}
+
+a {
+  color: var(--yellow);
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--yellow);
+  outline-offset: 3px;
+}
+
+.btn {
+  display: inline-block;
+  font-family: var(--pixel);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  color: #1b1530;
+  background: var(--yellow);
+  border: 3px solid var(--ink);
+  box-shadow: 4px 4px 0 #000;
+  padding: 0.8em 1em;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 #000;
+}
+
+.btn.ghost {
+  color: var(--ink);
+  background: var(--panel-2);
+}
+
+.btn.danger {
+  color: var(--ink);
+  background: var(--red);
+}
+
+.panel {
+  background: var(--panel);
+  border: 4px solid var(--ink);
+  box-shadow: 6px 6px 0 #000;
+  padding: 1.1rem;
+}
+
+.panel > h2 {
+  font-size: 0.85rem;
+  color: var(--yellow);
+  text-shadow: 2px 2px 0 var(--red);
+  margin-bottom: 0.9rem;
+}
+
+.dim {
+  color: var(--dim);
+}
+
+.num {
+  font-family: var(--pixel);
+  font-size: 0.7em;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Leaderboard rows, shared by the library and the cabinet. */
+.board {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.board li {
+  display: grid;
+  grid-template-columns: 2.2em 1.6em 1fr auto;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.35em 0.4em;
+  border-bottom: 2px dashed #ffffff22;
+}
+
+.board li:last-child {
+  border-bottom: 0;
+}
+
+.board .rank {
+  font-family: var(--pixel);
+  font-size: 0.65rem;
+  color: var(--dim);
+}
+
+.board li:nth-child(1) .rank {
+  font-size: 1rem;
+  color: var(--yellow);
+}
+
+.board .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board .score {
+  font-family: var(--pixel);
+  font-size: 0.7rem;
+  color: var(--yellow);
+}
+
+.board li.me {
+  background: #ffd84a22;
+  box-shadow: inset 4px 0 0 var(--yellow);
+}
+
+.empty {
+  color: var(--dim);
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

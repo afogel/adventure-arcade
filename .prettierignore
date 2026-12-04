@@ -1,0 +1,7 @@
+dist/
+.astro/
+.wrangler/
+worker-configuration.d.ts
+package-lock.json
+# Games are self-contained single-file builds; leave them exactly as authored.
+src/games/*/index.html

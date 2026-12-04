@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "adventure-arcade",
+  "main": "@astrojs/cloudflare/entrypoints/server",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "binding": "ASSETS", "directory": "./dist/client" },
+  "observability": { "enabled": true },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "adventure-arcade",
+      "database_id": "0d5e2e4e-7fda-452d-9ac7-071c29b6dfdf",
+      "migrations_dir": "migrations",
+    },
+  ],
+  // Set with `npx wrangler secret put ADMIN_PASSCODE` (production) or in .dev.vars (local).
+  "secrets": { "required": ["ADMIN_PASSCODE"] },
+}

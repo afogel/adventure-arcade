@@ -1,0 +1,410 @@
+---
+import Base from '../../layouts/Base.astro';
+import { signOut } from '../../lib/admin';
+import { points, utcLabel } from '../../lib/format';
+import { STATUSES, isStatus, listGames, saveGame, type Phase } from '../../lib/games';
+import { deletePlayer, listPlayers } from '../../lib/players';
+import { deleteScore, gameStats, recentScores } from '../../lib/scores';
+import { findGame } from '../../games/registry';
+
+// The middleware has already checked the backoffice cookie.
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const text = (field: string): string => {
+    const value = form.get(field);
+    return typeof value === 'string' ? value : '';
+  };
+  const game = findGame(text('slug'));
+
+  switch (text('intent')) {
+    case 'save-game': {
+      const status = text('status');
+      const when = new Date(text('releasedAt'));
+      if (game !== undefined && isStatus(status)) {
+        // Releasing without a date means "now"; a future date schedules the release.
+        const releasedAt = Number.isNaN(when.getTime())
+          ? status === 'released'
+            ? new Date().toISOString()
+            : null
+          : when.toISOString();
+        await saveGame(game.slug, status, releasedAt);
+      }
+      break;
+    }
+    case 'release-now': {
+      if (game !== undefined) await saveGame(game.slug, 'released', new Date().toISOString());
+      break;
+    }
+    case 'delete-score': {
+      const id = Number(text('id'));
+      if (Number.isSafeInteger(id)) await deleteScore(id);
+      break;
+    }
+    case 'delete-player': {
+      await deletePlayer(text('id'));
+      break;
+    }
+    case 'sign-out': {
+      signOut(Astro.cookies);
+      return Astro.redirect('/', 303);
+    }
+    default:
+  }
+  return Astro.redirect('/backoffice', 303);
+}
+
+const [games, stats, players, scores] = await Promise.all([
+  listGames(),
+  gameStats(),
+  listPlayers(),
+  recentScores(),
+]);
+
+const PHASES: Record<Phase, string> = {
+  live: 'Released',
+  scheduled: 'Scheduled',
+  development: 'In development',
+  retired: 'Retired',
+};
+const STATUS_LABELS = {
+  development: 'In development',
+  released: 'Released',
+  retired: 'Retired (hidden)',
+};
+---
+
+<Base title="Backoffice">
+  <header>
+    <h1>BACKOFFICE</h1>
+    <a class="btn ghost" href="/">
+      ◀ ARCADE
+    </a>
+    <form method="post">
+      <button class="btn ghost" name="intent" value="sign-out">
+        SIGN OUT
+      </button>
+    </form>
+  </header>
+
+  <main>
+    <section aria-labelledby="games-title">
+      <h2 id="games-title">GAMES</h2>
+      <p class="dim">
+        Set a game to <em>Released</em> with a date in the future and it unlocks itself at that
+        moment. Leave the date empty to release right now.
+      </p>
+      <ul class="games">
+        {games.map(({ def, status, releasedAt, phase }) => {
+          const stat = stats.find((row) => row.gameSlug === def.slug);
+          return (
+            <li class="panel">
+              <img src={`/covers/${def.slug}.png`} alt="" width="96" height="96" />
+              <div class="about">
+                <h3>{def.title}</h3>
+                <p>
+                  <span class:list={['phase', phase]}>{PHASES[phase]}</span>
+                  {releasedAt !== null && phase !== 'development' && (
+                    <time datetime={releasedAt}>{utcLabel(releasedAt)}</time>
+                  )}
+                </p>
+                <p class="dim">
+                  {def.flag} {def.stop} ・ {stat?.plays ?? 0} plays ・ {stat?.players ?? 0} players
+                </p>
+              </div>
+              <form method="post" class="release">
+                <input type="hidden" name="slug" value={def.slug} />
+                <input type="hidden" name="releasedAt" value={releasedAt ?? ''} />
+                <label>
+                  Status
+                  <select name="status">
+                    {STATUSES.map((option) => (
+                      <option value={option} selected={option === status}>
+                        {STATUS_LABELS[option]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Release date <span class="dim">(your time)</span>
+                  <input type="datetime-local" data-iso={releasedAt ?? ''} />
+                </label>
+                <div class="row">
+                  <button class="btn" name="intent" value="save-game">
+                    SAVE
+                  </button>
+                  {phase !== 'live' && (
+                    <button class="btn ghost" name="intent" value="release-now">
+                      RELEASE NOW
+                    </button>
+                  )}
+                  <a class="btn ghost" href={`/play/${def.slug}`}>
+                    {phase === 'live' ? 'PLAY' : 'PREVIEW'}
+                  </a>
+                </div>
+              </form>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+
+    <section aria-labelledby="players-title">
+      <h2 id="players-title">PLAYERS ({players.length})</h2>
+      {players.length === 0 ? (
+        <p class="empty">Nobody has saved a name yet.</p>
+      ) : (
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Player</th>
+                <th>Joined</th>
+                <th>Plays</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {players.map((player) => (
+                <tr>
+                  <td>
+                    {player.avatar} {player.name}
+                  </td>
+                  <td>
+                    <time datetime={player.createdAt}>{utcLabel(player.createdAt)}</time>
+                  </td>
+                  <td>{player.plays}</td>
+                  <td>
+                    <form
+                      method="post"
+                      data-confirm={`Remove ${player.name} and all their scores?`}
+                    >
+                      <input type="hidden" name="id" value={player.id} />
+                      <button class="btn danger" name="intent" value="delete-player">
+                        REMOVE
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+
+    <section aria-labelledby="scores-title">
+      <h2 id="scores-title">RECENT SCORES</h2>
+      {scores.length === 0 ? (
+        <p class="empty">No scores yet.</p>
+      ) : (
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Player</th>
+                <th>Game</th>
+                <th>Score</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {scores.map((score) => (
+                <tr>
+                  <td>
+                    <time datetime={score.at}>{utcLabel(score.at)}</time>
+                  </td>
+                  <td>
+                    {score.avatar} {score.name}
+                  </td>
+                  <td>{findGame(score.gameSlug)?.title ?? score.gameSlug}</td>
+                  <td>
+                    {points(score.score)}
+                    {score.kind === 'crown' && ' 👑'}
+                  </td>
+                  <td>
+                    <form method="post" data-confirm="Delete this score?">
+                      <input type="hidden" name="id" value={score.id} />
+                      <button class="btn danger" name="intent" value="delete-score">
+                        DELETE
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  </main>
+</Base>
+
+<script>
+  // Release dates are stored in UTC but picked in the organiser's own time zone.
+  for (const picker of document.querySelectorAll<HTMLInputElement>('input[data-iso]')) {
+    const hidden = picker.form?.querySelector<HTMLInputElement>('input[name="releasedAt"]');
+    const date = new Date(picker.dataset['iso'] ?? '');
+    if (!Number.isNaN(date.getTime())) {
+      const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+      picker.value = local.toISOString().slice(0, 16);
+    }
+    picker.addEventListener('change', () => {
+      const picked = new Date(picker.value);
+      if (hidden) hidden.value = Number.isNaN(picked.getTime()) ? '' : picked.toISOString();
+    });
+  }
+
+  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-confirm]')) {
+    form.addEventListener('submit', (event) => {
+      if (!confirm(form.dataset['confirm'])) event.preventDefault();
+    });
+  }
+</script>
+
+<style>
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1rem;
+    background: var(--panel);
+    border-bottom: 4px solid #000;
+  }
+
+  h1 {
+    flex: 1;
+    font-size: 1rem;
+    color: var(--yellow);
+  }
+
+  main {
+    max-width: 60rem;
+    margin: 0 auto;
+    padding: 1rem 1rem 3rem;
+  }
+
+  section {
+    margin-top: 2rem;
+  }
+
+  h2 {
+    font-size: 0.85rem;
+    color: var(--pink);
+    margin-bottom: 0.75rem;
+  }
+
+  .games {
+    list-style: none;
+    display: grid;
+    gap: 1.25rem;
+    margin: 0;
+    padding: 0;
+  }
+
+  .games li {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 1rem;
+    align-items: start;
+  }
+
+  .games img {
+    width: 6rem;
+    height: 6rem;
+    object-fit: cover;
+    image-rendering: pixelated;
+    border: 3px solid #000;
+  }
+
+  h3 {
+    font-size: 0.8rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .about p {
+    margin: 0 0 0.3rem;
+  }
+
+  .phase {
+    display: inline-block;
+    font-size: 0.9rem;
+    color: #1b1530;
+    background: var(--dim);
+    padding: 0 0.5em;
+    margin-right: 0.5em;
+  }
+
+  .phase.live {
+    background: var(--green);
+  }
+
+  .phase.scheduled {
+    background: var(--yellow);
+  }
+
+  .phase.retired {
+    background: var(--red);
+    color: var(--ink);
+  }
+
+  .release {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: 0.75rem;
+    align-items: end;
+    border-top: 2px dashed #ffffff22;
+    padding-top: 1rem;
+  }
+
+  label {
+    display: grid;
+    gap: 0.3rem;
+    font-size: 0.95rem;
+  }
+
+  select,
+  input[type='datetime-local'] {
+    width: 100%;
+    background: var(--bg);
+    border: 3px solid var(--ink);
+    padding: 0.4em 0.5em;
+  }
+
+  .row {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .scroll {
+    overflow-x: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--panel);
+  }
+
+  th,
+  td {
+    text-align: left;
+    padding: 0.5rem 0.6rem;
+    border-bottom: 2px solid #ffffff18;
+    white-space: nowrap;
+  }
+
+  th {
+    color: var(--dim);
+    font-weight: 400;
+  }
+
+  td .btn {
+    font-size: 0.55rem;
+    box-shadow: 2px 2px 0 #000;
+  }
+</style>

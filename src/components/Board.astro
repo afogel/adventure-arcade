@@ -1,0 +1,21 @@
+---
+import type { BoardEntry } from '../lib/scores';
+
+interface Props {
+  board: readonly BoardEntry[];
+  id?: string;
+}
+
+const { board, id } = Astro.props;
+---
+
+<ol class="board" id={id} hidden={board.length === 0}>
+  {board.map((entry, index) => (
+    <li data-player={entry.playerId}>
+      <span class="rank">{index === 0 ? '👑' : `#${String(index + 1)}`}</span>
+      <span class="avatar">{entry.avatar}</span>
+      <span class="name">{entry.name}</span>
+      <span class="score">{entry.score.toLocaleString('en-US')}</span>
+    </li>
+  ))}
+</ol>

@@ -1,0 +1,63 @@
+/**
+ * The game library. To add a game:
+ *   1. Put its self-contained HTML at src/games/<slug>/index.html
+ *   2. In its game-over code, report the score to the arcade shell:
+ *        window.parent.postMessage({ type: 'arcade:score', score }, location.origin)
+ *   3. Add an entry here and a cover at public/covers/<slug>.png
+ * It then appears in the backoffice as "in development" until you release it.
+ */
+export interface GameDef {
+  slug: string;
+  title: string;
+  /** Title in the local script, shown on the cartridge spine. */
+  localTitle: string;
+  tagline: string;
+  /** Where on the trip this game comes from. */
+  stop: string;
+  flag: string;
+  emoji: string;
+  /** Cartridge plastic colour. */
+  color: string;
+  /** Scores above this are rejected as bogus. */
+  maxScore: number;
+}
+
+export const GAMES: readonly GameDef[] = [
+  {
+    slug: 'kaiten-chomp',
+    title: 'Kaiten Chomp',
+    localTitle: '回転チョンプ',
+    tagline: 'Conveyor-belt sushi. She eats one bite at a time. Choose!',
+    stop: 'Tokyo',
+    flag: '🇯🇵',
+    emoji: '🍣',
+    color: '#e23b4e',
+    maxScore: 100_000,
+  },
+  {
+    slug: 'shibuya-scramble',
+    title: 'Shibuya Scramble',
+    localTitle: '渋谷スクランブル',
+    tagline: 'Cross the busiest crossing on Earth and get the shot.',
+    stop: 'Shibuya',
+    flag: '🇯🇵',
+    emoji: '📸',
+    color: '#4aa3ff',
+    maxScore: 100_000,
+  },
+];
+
+export function findGame(slug: string | undefined): GameDef | undefined {
+  return GAMES.find((game) => game.slug === slug);
+}
+
+const sources = import.meta.glob<string>('./*/index.html', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+});
+
+/** The game's HTML document, served into the cabinet iframe. */
+export function gameSource(slug: string): string | undefined {
+  return sources[`./${slug}/index.html`];
+}

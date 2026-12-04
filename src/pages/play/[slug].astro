@@ -1,0 +1,386 @@
+---
+import Board from '../../components/Board.astro';
+import PlayerBadge from '../../components/PlayerBadge.astro';
+import Base from '../../layouts/Base.astro';
+import { isAdmin } from '../../lib/admin';
+import { getGame } from '../../lib/games';
+import { getBoard } from '../../lib/scores';
+
+const game = await getGame(Astro.params['slug']);
+if (game === undefined) return new Response('Not found', { status: 404 });
+
+// Unreleased games can be test-driven from the backoffice; scores aren't recorded.
+const preview = game.phase !== 'live';
+if (preview && !(await isAdmin(Astro.cookies))) return Astro.redirect('/');
+
+const { def } = game;
+const board = preview ? [] : await getBoard(def.slug);
+---
+
+<Base title={def.title}>
+  <div class="room" data-slug={def.slug} data-preview={preview ? '' : undefined}>
+    <header>
+      <a class="btn ghost back" href={preview ? '/backoffice' : '/'}>
+        <span aria-hidden="true">◀</span>
+        <span class="wide"> LIBRARY</span>
+      </a>
+      <h1>
+        {def.emoji} {def.title.toUpperCase()}
+      </h1>
+      <button class="btn ghost scores" type="button" id="scores-toggle" aria-controls="scores">
+        🏆<span class="visually-hidden"> Scores</span>
+      </button>
+      <PlayerBadge />
+    </header>
+
+    {preview && <p class="preview">PREVIEW ・ not released ・ scores are not saved</p>}
+
+    <main>
+      <div class="screen">
+        <iframe
+          src={`/cabinet/${def.slug}`}
+          title={def.title}
+          id="cabinet"
+          allow="autoplay"
+        ></iframe>
+      </div>
+    </main>
+
+    <aside id="scores" aria-labelledby="scores-title">
+      <div class="panel">
+        <h2 id="scores-title">HIGH SCORES</h2>
+        <Board board={board} id="board" />
+        <p class="empty" id="board-empty" hidden={board.length > 0}>
+          {preview
+            ? 'The board opens when the game is released.'
+            : 'Nobody on the board. Be the first!'}
+        </p>
+        <button class="btn" type="button" id="join" hidden>
+          SAVE YOUR NAME
+        </button>
+        <button class="btn ghost close" type="button" id="scores-close">
+          CLOSE
+        </button>
+      </div>
+    </aside>
+
+    <div class="toast" id="toast" role="status" hidden>
+      <span id="toast-text"></span>
+      <button class="btn" type="button" id="toast-join" hidden>
+        SAVE NAME
+      </button>
+    </div>
+  </div>
+</Base>
+
+<script>
+  import {
+    PLAYER_EVENT,
+    asRecord,
+    fetchBoard,
+    getPlayer,
+    openProfile,
+    postScore,
+    rememberBest,
+    renderBoard,
+  } from '../../scripts/player';
+
+  const room = document.querySelector<HTMLElement>('.room');
+  const slug = room?.dataset['slug'] ?? '';
+  const preview = room?.dataset['preview'] !== undefined;
+  const cabinet = document.querySelector<HTMLIFrameElement>('#cabinet');
+  const list = document.querySelector<HTMLOListElement>('#board');
+  const empty = document.querySelector<HTMLElement>('#board-empty');
+  const join = document.querySelector<HTMLButtonElement>('#join');
+  const toast = document.querySelector<HTMLElement>('#toast');
+  const toastText = document.querySelector<HTMLElement>('#toast-text');
+  const toastJoin = document.querySelector<HTMLButtonElement>('#toast-join');
+  const scores = document.querySelector<HTMLElement>('#scores');
+  let toastTimer = 0;
+
+  function say(message: string, offerJoin = false): void {
+    if (toast === null || toastText === null || toastJoin === null) return;
+    toastText.textContent = message;
+    toastJoin.hidden = !offerJoin;
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(
+      () => {
+        toast.hidden = true;
+      },
+      offerJoin ? 9000 : 5000,
+    );
+  }
+
+  function paint(board: Parameters<typeof renderBoard>[1]): void {
+    if (list !== null) renderBoard(list, board);
+    if (empty !== null) empty.hidden = board.length > 0;
+  }
+
+  function paintJoin(): void {
+    if (join !== null) join.hidden = preview || getPlayer() !== null;
+  }
+
+  async function onScore(score: number): Promise<void> {
+    const shown = score.toLocaleString('en-US');
+    if (preview) {
+      say(`${shown} ・ preview, not saved`);
+      return;
+    }
+    rememberBest(slug, score);
+    if (getPlayer() === null) {
+      say(`${shown}! Save your name to get on the board.`, true);
+      return;
+    }
+    const result = await postScore(slug, score);
+    if (result === null) {
+      say(`${shown} ・ couldn't reach the scoreboard`);
+      return;
+    }
+    paint(result.board);
+    const place = `#${String(result.rank)}`;
+    const messages = {
+      crown: `👑 ${shown}! NEW CHAMPION!`,
+      first: `${shown}! You're on the board at ${place}.`,
+      best: `${shown}! New personal best ・ ${place}`,
+      play: `${shown} ・ your best is ${result.best.toLocaleString('en-US')} (${place})`,
+    };
+    say(messages[result.kind]);
+  }
+
+  // The game reports its final score from inside the cabinet iframe.
+  addEventListener('message', (event: MessageEvent<unknown>) => {
+    if (event.origin !== location.origin || event.source !== cabinet?.contentWindow) return;
+    const { type, score } = asRecord(event.data);
+    if (type !== 'arcade:score' || typeof score !== 'number' || !Number.isSafeInteger(score))
+      return;
+    void onScore(score);
+  });
+
+  document.addEventListener(PLAYER_EVENT, () => {
+    paintJoin();
+    if (toast !== null) toast.hidden = true;
+    if (!preview) {
+      void fetchBoard(slug).then((board) => {
+        if (board !== null) paint(board);
+      });
+    }
+  });
+
+  join?.addEventListener('click', openProfile);
+  toastJoin?.addEventListener('click', openProfile);
+  document.querySelector('#scores-toggle')?.addEventListener('click', () => {
+    scores?.toggleAttribute('data-open');
+  });
+  document.querySelector('#scores-close')?.addEventListener('click', () => {
+    scores?.removeAttribute('data-open');
+  });
+
+  paintJoin();
+  cabinet?.addEventListener('load', () => {
+    cabinet.focus();
+  });
+</script>
+
+<style>
+  .room {
+    --bar: 3.4rem;
+    display: grid;
+    grid-template:
+      'bar bar' auto 'note note' auto 'game side' minmax(0, 1fr) / minmax(0, 1fr)
+      20rem;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  header {
+    grid-area: bar;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: var(--bar);
+    padding: 0.4rem 0.75rem;
+    background: var(--panel);
+    border-bottom: 4px solid #000;
+  }
+
+  h1 {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.75rem;
+    color: var(--yellow);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  header .btn {
+    font-size: 0.65rem;
+    box-shadow: 3px 3px 0 #000;
+    flex: none;
+  }
+
+  header :global(.badge) {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .scores {
+    display: none;
+  }
+
+  .preview {
+    grid-area: note;
+    margin: 0;
+    padding: 0.3rem;
+    text-align: center;
+    font-size: 0.9rem;
+    color: #1b1530;
+    background: repeating-linear-gradient(-45deg, var(--yellow) 0 12px, #f0c030 12px 24px);
+  }
+
+  main {
+    grid-area: game;
+    min-height: 0;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+  }
+
+  /* The cabinet screen switches on like an old CRT. */
+  .screen {
+    height: 100%;
+    aspect-ratio: 2 / 3;
+    max-width: 100%;
+    border: 6px solid #000;
+    box-shadow:
+      0 0 0 4px var(--panel-2),
+      0 0 0 8px #000,
+      0 0 60px #e23b4e55;
+    background: #000;
+    animation: crt-on 0.7s 0.1s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  }
+
+  iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+
+  aside {
+    grid-area: side;
+    min-height: 0;
+    overflow: auto;
+    padding: 1rem 1rem 1rem 0;
+  }
+
+  aside .btn {
+    margin-top: 1rem;
+  }
+
+  .close {
+    display: none;
+  }
+
+  .toast {
+    position: fixed;
+    top: calc(var(--bar) + 0.9rem);
+    left: 50%;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: max-content;
+    max-width: calc(100vw - 1.5rem);
+    background: var(--panel);
+    border: 4px solid var(--yellow);
+    box-shadow: 5px 5px 0 #000;
+    padding: 0.6rem 0.8rem;
+    translate: -50% 0;
+    animation: drop-in 0.3s steps(4) both;
+  }
+
+  .toast[hidden] {
+    display: none;
+  }
+
+  .toast .btn {
+    flex: none;
+    font-size: 0.6rem;
+  }
+
+  @media (max-width: 54rem) {
+    .room {
+      grid-template: 'bar' auto 'note' auto 'game' minmax(0, 1fr) / minmax(0, 1fr);
+    }
+
+    .wide {
+      display: none;
+    }
+
+    .scores {
+      display: inline-block;
+    }
+
+    header :global(#player-badge-name) {
+      max-width: 5.5rem;
+    }
+
+    main {
+      padding: 0;
+    }
+
+    .screen {
+      border: 0;
+      box-shadow: none;
+    }
+
+    /* On phones the scores are a sheet that slides up over the game. */
+    aside {
+      position: fixed;
+      inset: auto 0 0;
+      z-index: 4;
+      max-height: 75dvh;
+      padding: 0;
+      translate: 0 105%;
+      transition: translate 0.25s steps(5);
+    }
+
+    aside[data-open] {
+      translate: 0 0;
+    }
+
+    aside .panel {
+      box-shadow: none;
+      border-width: 4px 0 0;
+      padding-bottom: calc(1.1rem + env(safe-area-inset-bottom));
+    }
+
+    .close {
+      display: inline-block;
+      margin-left: 0.5rem;
+    }
+  }
+
+  @keyframes crt-on {
+    0% {
+      transform: scale(1, 0.004);
+      filter: brightness(8);
+    }
+    45% {
+      transform: scale(1, 0.004);
+      filter: brightness(8);
+    }
+    100% {
+      transform: none;
+      filter: none;
+    }
+  }
+
+  @keyframes drop-in {
+    from {
+      translate: -50% -150%;
+    }
+  }
+</style>

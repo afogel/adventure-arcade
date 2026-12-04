@@ -1,0 +1,83 @@
+# Adventure Arcade
+
+Ariel & Arielle's great Japan × Korea adventure, one silly arcade game at a time.
+
+A game library styled as a shelf of cartridges: pick one, it drops into the console, and the
+cabinet boots the game. No login. Save a name and your scores go on the leaderboards.
+
+- **Astro 7** (server-rendered, TypeScript `strictest`) on **Cloudflare Workers**
+- **Cloudflare D1** for release state, players and scores
+- **GitHub Actions** for lint, typecheck, build and deploy
+
+## Run it locally
+
+```bash
+npm install
+cp .dev.vars.example .dev.vars   # sets the backoffice passcode for local use
+npm run dev                      # applies migrations to a local D1, then starts Astro
+```
+
+Open http://localhost:4321. The backoffice is at `/backoffice`.
+
+## How it fits together
+
+| Path                          | What it is                                                    |
+| ----------------------------- | ------------------------------------------------------------- |
+| `src/games/registry.ts`       | The list of games (title, stop on the trip, cartridge colour) |
+| `src/games/<slug>/index.html` | Each game: one self-contained HTML file                       |
+| `src/pages/index.astro`       | The library: shelf, hall of fame, latest news                 |
+| `src/pages/play/[slug].astro` | The cabinet: game in an iframe plus its high scores           |
+| `src/pages/cabinet/[slug].ts` | Serves game HTML; unreleased games only to the backoffice     |
+| `src/pages/backoffice/`       | Release management and moderation, behind a shared passcode   |
+| `src/pages/api/`              | `player`, `scores`, `leaderboard/[slug]`                      |
+| `migrations/`                 | D1 schema                                                     |
+
+### Players and the leaderboard
+
+There are no accounts. Saving a name creates a player and stores a secret token in that
+browser's `localStorage`; the token is what lets that device post scores under that name.
+Scores made before saving a name are kept on the device and posted when the name is saved.
+Names are unique. Clearing browser data or switching device means picking a new name.
+
+The Hall of Fame gives 3 / 2 / 1 points for holding 1st / 2nd / 3rd on each released game.
+
+### Releasing games
+
+In the backoffice each game is **In development**, **Released** or **Retired**.
+Released with a future date means scheduled: the cartridge shows "OPENS <date>" and
+unlocks itself at that moment. Unreleased games can be previewed from the backoffice;
+preview scores are not saved.
+
+## Add a game
+
+1. Put the game at `src/games/<slug>/index.html` (single file, no network requests).
+2. When the game ends, report the score to the arcade:
+   ```js
+   window.parent.postMessage({ type: 'arcade:score', score }, location.origin);
+   ```
+3. Add an entry to `src/games/registry.ts` and a square cover at `public/covers/<slug>.png`.
+4. Push. It shows up in the backoffice as "In development" until you release it.
+
+## Checks
+
+```bash
+npm run check    # binding types, Prettier, ESLint, astro check — the same as CI
+```
+
+ESLint runs typescript-eslint's `strictTypeChecked` and `stylisticTypeChecked` presets plus
+Astro's strict accessibility rules, with zero warnings allowed. `astro check` fails on hints.
+
+## Deploy
+
+Every push to `main` runs the checks, applies D1 migrations and deploys the Worker.
+One-time setup:
+
+1. In the GitHub repository settings, add two Actions secrets:
+   - `CLOUDFLARE_ACCOUNT_ID`
+   - `CLOUDFLARE_API_TOKEN` with the permissions **Workers Scripts: Edit** and **D1: Edit**
+2. Set the backoffice passcode (once, it survives deploys):
+   ```bash
+   npx wrangler secret put ADMIN_PASSCODE
+   ```
+
+The D1 database (`adventure-arcade`) already exists and is referenced in `wrangler.jsonc`.

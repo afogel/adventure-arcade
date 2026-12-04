@@ -1,0 +1,73 @@
+---
+import Base from '../../layouts/Base.astro';
+import { isAdmin, isConfigured, signIn } from '../../lib/admin';
+
+let wrong = false;
+if (Astro.request.method === 'POST') {
+  const attempt = (await Astro.request.formData()).get('passcode');
+  if (typeof attempt === 'string' && (await signIn(Astro.cookies, attempt))) {
+    return Astro.redirect('/backoffice', 303);
+  }
+  wrong = true;
+} else if (await isAdmin(Astro.cookies)) {
+  return Astro.redirect('/backoffice');
+}
+const configured = isConfigured();
+---
+
+<Base title="Backoffice">
+  <main>
+    <form class="panel" method="post">
+      <h2>STAFF ONLY</h2>
+      {configured ? (
+        <>
+          <label for="passcode">Passcode</label>
+          <input id="passcode" name="passcode" type="password" required />
+          {wrong && <p role="alert">Nope, that's not it.</p>}
+          <button class="btn" type="submit">
+            ENTER
+          </button>
+        </>
+      ) : (
+        <p>
+          No passcode is set. Add <code>ADMIN_PASSCODE</code> to <code>.dev.vars</code> locally, or
+          run <code>npx wrangler secret put ADMIN_PASSCODE</code> for production.
+        </p>
+      )}
+      <p>
+        <a href="/">◀ Back to the arcade</a>
+      </p>
+    </form>
+  </main>
+</Base>
+
+<style>
+  main {
+    display: grid;
+    place-items: center;
+    min-height: 100dvh;
+    padding: 1rem;
+  }
+
+  form {
+    width: min(100%, 22rem);
+  }
+
+  label {
+    display: block;
+    margin-bottom: 0.4rem;
+  }
+
+  input {
+    width: 100%;
+    background: var(--bg);
+    border: 3px solid var(--ink);
+    padding: 0.5em 0.6em;
+    margin-bottom: 1rem;
+  }
+
+  [role='alert'] {
+    color: var(--pink);
+    margin: 0 0 1rem;
+  }
+</style>

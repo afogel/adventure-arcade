@@ -1,0 +1,44 @@
+{
+  "name": "adventure-arcade",
+  "version": "0.1.0",
+  "description": "Ariel & Arielle's great Japan/Korea adventure arcade",
+  "scripts": {
+    "dev": "wrangler d1 migrations apply DB --local && astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "types": "wrangler types && astro sync",
+    "typecheck": "astro check --minimumFailingSeverity hint",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run types && npm run format:check && npm run lint && npm run typecheck",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate": "wrangler d1 migrations apply DB --remote",
+    "deploy": "astro build && wrangler deploy"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "^14.4.10",
+    "@fontsource/dotgothic16": "^5.3.1",
+    "@fontsource/press-start-2p": "^5.3.0",
+    "astro": "^7.4.14"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@eslint/js": "^10.0.1",
+    "astro-eslint-parser": "^3.2.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-astro": "^3.2.3",
+    "eslint-plugin-jsx-a11y-x": "^0.2.1",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "prettier-plugin-astro": "^1.1.2",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "wrangler": "^4.171.0"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  }
+}

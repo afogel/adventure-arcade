@@ -1,0 +1,217 @@
+---
+import { AVATARS } from '../lib/avatars';
+import { NAME_MAX } from '../lib/players';
+---
+
+<button class="badge" type="button" id="player-badge">
+  <span id="player-badge-avatar" aria-hidden="true">
+    ✎
+  </span>
+  <span id="player-badge-name">SAVE YOUR NAME</span>
+</button>
+
+<dialog id="profile" aria-labelledby="profile-title">
+  <form method="dialog" id="profile-form">
+    <h2 id="profile-title">WHO'S PLAYING?</h2>
+    <p class="dim">No login. Pick a name and you'll show up on the leaderboards.</p>
+    <label for="profile-name">NAME</label>
+    <input
+      id="profile-name"
+      name="name"
+      maxlength={NAME_MAX}
+      required
+      autocomplete="nickname"
+      enterkeyhint="done"
+    />
+    <fieldset>
+      <legend>PICK A FACE</legend>
+      <div class="faces">
+        {AVATARS.map((avatar, index) => (
+          <label>
+            <input type="radio" name="avatar" value={avatar} checked={index === 0} />
+            <span>{avatar}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+    <p class="error" id="profile-error" role="alert" hidden></p>
+    <div class="actions">
+      <button class="btn ghost" type="button" id="profile-cancel">
+        LATER
+      </button>
+      <button class="btn" type="submit" id="profile-save">
+        SAVE
+      </button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+  import { OPEN_EVENT, PLAYER_EVENT, getPlayer, saveProfile } from '../scripts/player';
+
+  const badge = document.querySelector<HTMLButtonElement>('#player-badge');
+  const badgeAvatar = document.querySelector('#player-badge-avatar');
+  const badgeName = document.querySelector('#player-badge-name');
+  const dialog = document.querySelector<HTMLDialogElement>('#profile');
+  const form = document.querySelector<HTMLFormElement>('#profile-form');
+  const nameInput = document.querySelector<HTMLInputElement>('#profile-name');
+  const error = document.querySelector<HTMLElement>('#profile-error');
+  const save = document.querySelector<HTMLButtonElement>('#profile-save');
+
+  function paintBadge(): void {
+    const player = getPlayer();
+    if (badgeAvatar !== null) badgeAvatar.textContent = player?.avatar ?? '✎';
+    if (badgeName !== null) badgeName.textContent = player?.name ?? 'SAVE YOUR NAME';
+  }
+
+  function open(): void {
+    const player = getPlayer();
+    if (nameInput !== null) nameInput.value = player?.name ?? '';
+    if (player !== null && form !== null) {
+      for (const radio of form.querySelectorAll<HTMLInputElement>('input[name="avatar"]')) {
+        radio.checked = radio.value === player.avatar;
+      }
+    }
+    if (error !== null) error.hidden = true;
+    dialog?.showModal();
+  }
+
+  badge?.addEventListener('click', open);
+  document.addEventListener(OPEN_EVENT, open);
+  document.addEventListener(PLAYER_EVENT, paintBadge);
+  document.querySelector('#profile-cancel')?.addEventListener('click', () => dialog?.close());
+
+  form?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const data = new FormData(form);
+    const name = data.get('name');
+    const avatar = data.get('avatar');
+    if (typeof name !== 'string' || typeof avatar !== 'string') return;
+    if (save !== null) save.disabled = true;
+    void saveProfile(name, avatar).then((message) => {
+      if (save !== null) save.disabled = false;
+      if (message === null) {
+        dialog?.close();
+      } else if (error !== null) {
+        error.textContent = message;
+        error.hidden = false;
+      }
+    });
+  });
+
+  paintBadge();
+</script>
+
+<style>
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5em;
+    max-width: 100%;
+    font-family: var(--pixel);
+    font-size: 0.65rem;
+    color: var(--ink);
+    background: var(--panel-2);
+    border: 3px solid var(--ink);
+    box-shadow: 3px 3px 0 #000;
+    padding: 0.7em 0.8em;
+    cursor: pointer;
+  }
+
+  #player-badge-avatar {
+    font-size: 1.4em;
+    line-height: 1;
+  }
+
+  #player-badge-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  dialog {
+    width: min(26rem, calc(100vw - 2rem));
+    color: var(--ink);
+    background: var(--panel);
+    border: 4px solid var(--ink);
+    box-shadow: 8px 8px 0 #000;
+    padding: 1.25rem;
+  }
+
+  dialog::backdrop {
+    background: #0d0a1acc;
+  }
+
+  h2 {
+    font-size: 0.95rem;
+    color: var(--yellow);
+    text-shadow: 2px 2px 0 var(--red);
+  }
+
+  label[for],
+  legend {
+    display: block;
+    font-family: var(--pixel);
+    font-size: 0.6rem;
+    color: var(--pink);
+    margin-bottom: 0.5rem;
+    padding: 0;
+  }
+
+  #profile-name {
+    width: 100%;
+    font-size: 1.3rem;
+    background: var(--bg);
+    border: 3px solid var(--ink);
+    padding: 0.5em 0.6em;
+    margin-bottom: 1rem;
+  }
+
+  fieldset {
+    border: 0;
+    margin: 0 0 1rem;
+    padding: 0;
+  }
+
+  .faces {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 4px;
+  }
+
+  .faces input {
+    position: absolute;
+    opacity: 0;
+  }
+
+  .faces span {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    font-size: 1.35rem;
+    background: var(--bg);
+    border: 3px solid transparent;
+    cursor: pointer;
+  }
+
+  .faces input:checked + span {
+    border-color: var(--yellow);
+    background: var(--panel-2);
+  }
+
+  .faces input:focus-visible + span {
+    outline: 3px solid var(--yellow);
+    outline-offset: 2px;
+  }
+
+  .error {
+    color: var(--pink);
+    margin: 0 0 1rem;
+  }
+
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+  }
+</style>
