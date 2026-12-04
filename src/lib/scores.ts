@@ -102,11 +102,40 @@ export async function getFeed(gameSlugs: readonly string[], limit = 12): Promise
   return results.filter((item) => gameSlugs.includes(item.gameSlug)).slice(0, limit);
 }
 
+export interface SubmitOptions {
+  /** Device-made reference; a score sent twice with the same one is only counted once. */
+  ref: string | null;
+  /** When it was played (a score made offline arrives later). */
+  at: string;
+}
+
+async function resultFor(
+  gameSlug: string,
+  playerId: string,
+  kind: ScoreKind,
+  score: number,
+): Promise<SubmitResult> {
+  const board = await getBoard(gameSlug);
+  const index = board.findIndex((entry) => entry.playerId === playerId);
+  return { kind, rank: index + 1, best: board[index]?.score ?? score, board };
+}
+
 export async function submitScore(
   gameSlug: string,
   playerId: string,
   score: number,
+  { ref, at }: SubmitOptions,
 ): Promise<SubmitResult> {
+  const findSent = async (): Promise<{ kind: ScoreKind; score: number } | null> =>
+    ref === null
+      ? null
+      : env.DB.prepare('SELECT kind, score FROM scores WHERE player_id = ?1 AND client_ref = ?2')
+          .bind(playerId, ref)
+          .first<{ kind: ScoreKind; score: number }>();
+
+  const sent = await findSent();
+  if (sent !== null) return resultFor(gameSlug, playerId, sent.kind, sent.score);
+
   const before = await getBoard(gameSlug);
   const mine = before.find((entry) => entry.playerId === playerId);
   const top = before[0];
@@ -118,15 +147,18 @@ export async function submitScore(
   // Already wearing the crown and just beat your own record: that's a personal best, not news.
   if (kind === 'crown' && top?.playerId === playerId) kind = 'best';
 
-  await env.DB.prepare(
-    'INSERT INTO scores (game_slug, player_id, score, kind, created_at) VALUES (?1, ?2, ?3, ?4, ?5)',
+  const { meta } = await env.DB.prepare(
+    `INSERT INTO scores (game_slug, player_id, score, kind, created_at, client_ref)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT DO NOTHING`,
   )
-    .bind(gameSlug, playerId, score, kind, new Date().toISOString())
+    .bind(gameSlug, playerId, score, kind, at, ref)
     .run();
-
-  const board = await getBoard(gameSlug);
-  const index = board.findIndex((entry) => entry.playerId === playerId);
-  return { kind, rank: index + 1, best: board[index]?.score ?? score, board };
+  if (meta.changes === 0) {
+    // Two copies raced each other in; the other one won.
+    const winner = await findSent();
+    if (winner !== null) return resultFor(gameSlug, playerId, winner.kind, winner.score);
+  }
+  return resultFor(gameSlug, playerId, kind, score);
 }
 
 export interface AdminScore extends FeedItem {

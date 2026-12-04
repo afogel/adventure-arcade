@@ -10,8 +10,11 @@ export interface StoredPlayer {
 
 const PLAYER_KEY = 'arcade.player';
 const BESTS_KEY = 'arcade.bests';
+const QUEUE_KEY = 'arcade.queue';
 export const PLAYER_EVENT = 'arcade:player';
 export const OPEN_EVENT = 'arcade:open-profile';
+/** Fired after queued scores reach the arcade (detail: how many) or the queue changes. */
+export const SYNC_EVENT = 'arcade:sync';
 
 /** Narrows anything that came from JSON to a plain record (empty if it isn't an object). */
 export function asRecord(value: unknown): Record<string, unknown> {
@@ -81,26 +84,106 @@ function isBoard(value: unknown): value is BoardEntry[] {
   return Array.isArray(value);
 }
 
-export async function postScore(slug: string, score: number): Promise<SubmitResult | null> {
-  const player = getPlayer();
-  if (player === null) return null;
+/** A score made while signed in, waiting on this device until it reaches the arcade. */
+export interface QueuedScore {
+  ref: string;
+  slug: string;
+  score: number;
+  playedAt: string;
+}
+
+export function getQueue(): QueuedScore[] {
+  const { items } = read(QUEUE_KEY);
+  if (!Array.isArray(items)) return [];
+  return items.flatMap((item: unknown) => {
+    const { ref, slug, score, playedAt } = asRecord(item);
+    return typeof ref === 'string' &&
+      typeof slug === 'string' &&
+      typeof score === 'number' &&
+      typeof playedAt === 'string'
+      ? [{ ref, slug, score, playedAt }]
+      : [];
+  });
+}
+
+function writeQueue(items: readonly QueuedScore[]): void {
+  write(QUEUE_KEY, { items });
+}
+
+function dropFromQueue(ref: string): void {
+  writeQueue(getQueue().filter((item) => item.ref !== ref));
+}
+
+/** Keeps a score on the device first, so it survives no signal, a closed tab or a flat battery. */
+export function queueScore(slug: string, score: number): QueuedScore {
+  const item = { ref: crypto.randomUUID(), slug, score, playedAt: new Date().toISOString() };
+  writeQueue([...getQueue(), item]);
+  document.dispatchEvent(new CustomEvent(SYNC_EVENT, { detail: 0 }));
+  return item;
+}
+
+/** `offline`: couldn't reach the arcade, try later. `rejected`: the arcade said no for good. */
+type SendResult = SubmitResult | 'offline' | 'rejected';
+
+async function send(item: QueuedScore, token: string): Promise<SendResult> {
+  let response: Response;
   try {
-    const response = await post('/api/scores', { game: slug, score }, player.token);
-    if (!response.ok) return null;
-    const data: unknown = await response.json();
-    const { kind, rank, best, board } = asRecord(data);
+    response = await post('/api/scores', { game: item.slug, ...item }, token);
+  } catch {
+    return 'offline';
+  }
+  // 4xx: unknown game, retired game, bad score or a removed player. Retrying won't help.
+  if (response.status >= 400 && response.status < 500) return 'rejected';
+  if (!response.ok) return 'offline';
+  try {
+    const { kind, rank, best, board } = asRecord(await response.json());
     if (
       (kind !== 'play' && kind !== 'first' && kind !== 'best' && kind !== 'crown') ||
       typeof rank !== 'number' ||
       typeof best !== 'number' ||
       !isBoard(board)
     ) {
-      return null;
+      return 'offline';
     }
     return { kind, rank, best, board };
   } catch {
-    return null;
+    return 'offline';
   }
+}
+
+let flushing: Promise<Map<string, SendResult>> | null = null;
+
+/**
+ * Sends every queued score, oldest first, stopping at the first one that can't get through.
+ * Returns what happened to each score that was tried, by its ref.
+ */
+export async function flushQueue(): Promise<Map<string, SendResult>> {
+  flushing ??= (async () => {
+    const results = new Map<string, SendResult>();
+    const token = getPlayer()?.token;
+    if (token === undefined) return results;
+    let sent = 0;
+    for (const item of getQueue()) {
+      const result = await send(item, token);
+      results.set(item.ref, result);
+      if (result === 'offline') break;
+      dropFromQueue(item.ref);
+      if (result !== 'rejected') sent += 1;
+    }
+    document.dispatchEvent(new CustomEvent(SYNC_EVENT, { detail: sent }));
+    return results;
+  })().finally(() => {
+    flushing = null;
+  });
+  return flushing;
+}
+
+/** Queues a score and tries to send it straight away. */
+export async function postScore(slug: string, score: number): Promise<SendResult> {
+  if (getPlayer() === null) return 'rejected';
+  const item = queueScore(slug, score);
+  const results = await flushQueue();
+  return results.get(item.ref) ?? 'offline';
 }
 
 export async function fetchBoard(slug: string): Promise<BoardEntry[] | null> {
@@ -127,7 +210,9 @@ export async function saveProfile(name: string, avatar: string): Promise<string 
       return typeof data['error'] === 'string' ? data['error'] : 'Something went wrong.';
     }
   } catch {
-    return 'Could not reach the arcade. Try again?';
+    return navigator.onLine
+      ? 'Could not reach the arcade. Try again?'
+      : "You're offline. Save your name once you're back online; your scores are kept.";
   }
 
   const saved = asRecord(data['player']);
@@ -144,7 +229,8 @@ export async function saveProfile(name: string, avatar: string): Promise<string 
 
   if (existing === null) {
     // First time on the board: bring along the scores already made on this device.
-    await Promise.all([...getBests()].map(async ([slug, score]) => postScore(slug, score)));
+    for (const [slug, score] of getBests()) queueScore(slug, score);
+    await flushQueue();
   }
   document.dispatchEvent(new CustomEvent(PLAYER_EVENT));
   return null;

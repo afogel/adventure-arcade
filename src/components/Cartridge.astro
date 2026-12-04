@@ -149,6 +149,8 @@ const Tag = live ? 'a' : 'div';
     font-family: var(--pixel);
     font-size: 0.55rem;
     line-height: 1.5;
+    /* Always two lines tall, so every cartridge is the same height and the planks line up. */
+    min-height: 3em;
     margin-top: 0.4rem;
   }
 
@@ -196,8 +198,16 @@ const Tag = live ? 'a' : 'div';
     transform: rotate(-8deg);
   }
 
-  a.cart:hover,
-  a.cart:focus-visible {
+  /* Lift on hover only where there's a real pointer; on a phone a hover would stick after a tap. */
+  @media (hover: hover) {
+    a.cart:hover {
+      transform: translateY(-0.9rem) rotate(-2deg);
+    }
+  }
+
+  a.cart:focus-visible,
+  a.cart:active,
+  a.cart:global(.picked) {
     transform: translateY(-0.9rem) rotate(-2deg);
   }
 
