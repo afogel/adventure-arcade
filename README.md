@@ -58,6 +58,19 @@ preview scores are not saved.
 3. Add an entry to `src/games/registry.ts` and a square cover at `public/covers/<slug>.png`.
 4. Push. It shows up in the backoffice as "In development" until you release it.
 
+## Character art
+
+The source sprite sheets live in `art/sheets/`. Each game has a small Python script in `tools/`
+that cuts the frames it needs out of those sheets, removes the backdrop and embeds the result in
+the game's HTML (needs `pip install pillow numpy`):
+
+```bash
+python3 tools/build_kaiten_chomp.py
+python3 tools/build_shibuya_scramble.py
+```
+
+`art/preview/` holds the generated strips so you can see what each game got.
+
 ## Checks
 
 ```bash
