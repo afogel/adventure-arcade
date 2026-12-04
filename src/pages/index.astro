@@ -4,15 +4,35 @@ import Cartridge from '../components/Cartridge.astro';
 import PlayerBadge from '../components/PlayerBadge.astro';
 import Base from '../layouts/Base.astro';
 import { points, utcLabel } from '../lib/format';
-import { listGames } from '../lib/games';
+import { listGames, type GameState } from '../lib/games';
 import { getBoards, getFeed, standings, type ScoreKind } from '../lib/scores';
+import type { Country } from '../games/registry';
 
-const games = (await listGames()).filter((game) => game.phase !== 'hidden');
+/** Newest releases first, then what's coming, soonest first. */
+function shelfOrder(a: GameState, b: GameState): number {
+  if (a.phase !== b.phase) return a.phase === 'live' ? -1 : 1;
+  const [x, y] = [a.releasedAt ?? '9999', b.releasedAt ?? '9999'];
+  return a.phase === 'live' ? y.localeCompare(x) : x.localeCompare(y);
+}
+
+const games = (await listGames()).filter((game) => game.phase !== 'hidden').sort(shelfOrder);
 const live = games.filter((game) => game.phase === 'live');
 const liveSlugs = live.map((game) => game.def.slug);
 const boards = await getBoards(liveSlugs);
 const table = standings(liveSlugs.map((slug) => boards.get(slug) ?? []));
 const feed = await getFeed(liveSlugs);
+
+const SHELVES: { country: Country; name: string; local: string; lang: string; flag: string }[] = [
+  { country: 'japan', name: 'JAPAN', local: '日本', lang: 'ja', flag: '🇯🇵' },
+  { country: 'korea', name: 'KOREA', local: '한국', lang: 'ko', flag: '🇰🇷' },
+];
+const shelves = SHELVES.map((shelf) => ({
+  ...shelf,
+  games: games.filter((game) => game.def.country === shelf.country),
+})).filter((shelf) => shelf.games.length > 0);
+
+// Everything a phone needs to play every released game with no signal.
+const offline = live.flatMap((game) => [`/play/${game.def.slug}`, `/cabinet/${game.def.slug}`]);
 
 const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
   crown: 'took the crown on',
@@ -21,7 +41,7 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
 };
 ---
 
-<Base>
+<Base offline={offline}>
   <img
     class="hero"
     src="/hero.webp"
@@ -61,11 +81,24 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
       <p class="hint">
         Pick a cartridge <span aria-hidden="true">▼</span>
       </p>
-      <ul class="shelf" id="shelf">
-        {games.map((game) => (
-          <Cartridge game={game} champion={boards.get(game.def.slug)?.[0]} />
-        ))}
-      </ul>
+      {shelves.map((shelf) => (
+        <section class="row" aria-labelledby={`shelf-${shelf.country}`}>
+          <h3 id={`shelf-${shelf.country}`}>
+            <span aria-hidden="true">{shelf.flag}</span> {shelf.name}{' '}
+            <span class="local" lang={shelf.lang}>
+              {shelf.local}
+            </span>
+            <span class="count">
+              {shelf.games.length} {shelf.games.length === 1 ? 'GAME' : 'GAMES'}
+            </span>
+          </h3>
+          <ul class="shelf">
+            {shelf.games.map((game) => (
+              <Cartridge game={game} champion={boards.get(game.def.slug)?.[0]} />
+            ))}
+          </ul>
+        </section>
+      ))}
     </section>
 
     <div class="social">
@@ -83,9 +116,18 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
                 <span>{row.avatar}</span>
                 <span class="name">{row.name}</span>
                 <span class="medals">
-                  {'🥇'.repeat(row.gold)}
-                  {'🥈'.repeat(row.silver)}
-                  {'🥉'.repeat(row.bronze)}
+                  {(
+                    [
+                      ['🥇', row.gold],
+                      ['🥈', row.silver],
+                      ['🥉', row.bronze],
+                    ] as const
+                  )
+                    .filter(([, count]) => count > 0)
+                    .map(([medal, count]) =>
+                      count > 2 ? `${medal}×${String(count)}` : medal.repeat(count),
+                    )
+                    .join(' ')}
                 </span>
                 <span class="num">{row.points} PT</span>
               </li>
@@ -121,17 +163,39 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
         )}
       </section>
 
-      {live.map((game) => (
-        <section class="panel" aria-labelledby={`board-${game.def.slug}`}>
-          <h2 id={`board-${game.def.slug}`}>
-            {game.def.emoji} {game.def.title.toUpperCase()}
-          </h2>
-          <Board board={(boards.get(game.def.slug) ?? []).slice(0, 5)} />
-          {(boards.get(game.def.slug) ?? []).length === 0 && (
-            <p class="empty">Nobody on the board. Be the first!</p>
+      {live.length > 0 && (
+        <section class="panel" aria-labelledby="boards-title">
+          <h2 id="boards-title">HIGH SCORES</h2>
+          {live.length > 1 && (
+            <>
+              <label class="visually-hidden" for="board-pick">
+                Game
+              </label>
+              <select id="board-pick" class="pick">
+                {live.map((game) => (
+                  <option value={game.def.slug}>
+                    {game.def.emoji} {game.def.title}
+                  </option>
+                ))}
+              </select>
+            </>
           )}
+          {live.map((game, index) => {
+            const board = boards.get(game.def.slug) ?? [];
+            return (
+              <div data-board={game.def.slug} hidden={index > 0}>
+                {live.length === 1 && (
+                  <p class="which">
+                    {game.def.emoji} {game.def.title}
+                  </p>
+                )}
+                <Board board={board.slice(0, 5)} />
+                {board.length === 0 && <p class="empty">Nobody on the board. Be the first!</p>}
+              </div>
+            );
+          })}
         </section>
-      ))}
+      )}
     </div>
   </main>
 
@@ -157,7 +221,7 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
 </Base>
 
 <script>
-  import { PLAYER_EVENT } from '../scripts/player';
+  import { PLAYER_EVENT, SYNC_EVENT } from '../scripts/player';
 
   const boot = document.querySelector<HTMLElement>('#boot');
   const bootCart = document.querySelector<HTMLElement>('#boot-cart');
@@ -165,23 +229,37 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
   const carts = [...document.querySelectorAll<HTMLAnchorElement>('a[data-cart]')];
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // Picking a game: the cartridge drops into the console, then the cabinet page boots it.
+  // iOS Safari only shows :active (the cartridge lifting under your finger) with a touch listener.
+  document.addEventListener('touchstart', () => undefined, { passive: true });
+
+  // Picking a game: the cartridge hops off the shelf, drops into the console, then the cabinet
+  // page boots it. With "reduce motion" on it's a shorter fade-in instead of a drop.
   for (const cart of carts) {
     cart.addEventListener('click', (event) => {
-      if (calm || event.metaKey || event.ctrlKey || event.shiftKey) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey) return;
       if (boot === null || bootCart === null || bootTitle === null) return;
       event.preventDefault();
       const copy = cart.cloneNode(true);
       if (copy instanceof HTMLElement) {
         copy.removeAttribute('href');
+        copy.classList.remove('picked');
         copy.querySelector('.sticker')?.remove();
       }
       bootCart.replaceChildren(copy);
       bootTitle.textContent = cart.dataset['title'] ?? '';
-      boot.hidden = false;
-      setTimeout(() => {
-        location.href = cart.href;
-      }, 1500);
+      cart.classList.add('picked');
+      setTimeout(
+        () => {
+          boot.hidden = false;
+        },
+        calm ? 0 : 180,
+      );
+      setTimeout(
+        () => {
+          location.href = cart.href;
+        },
+        calm ? 700 : 1700,
+      );
     });
   }
 
@@ -199,12 +277,41 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
   // Coming back with the back button: put the cartridge back on the shelf.
   addEventListener('pageshow', () => {
     if (boot !== null) boot.hidden = true;
+    for (const cart of carts) cart.classList.remove('picked');
   });
 
   // A freshly saved name may have posted scores: show the updated boards.
   document.addEventListener(PLAYER_EVENT, () => {
     location.reload();
   });
+
+  // Scores made offline just reached the arcade: show the updated boards.
+  document.addEventListener(SYNC_EVENT, (event) => {
+    if (event instanceof CustomEvent && typeof event.detail === 'number' && event.detail > 0) {
+      location.reload();
+    }
+  });
+
+  // One high-score board at a time; the picker remembers the last game you looked at.
+  const BOARD_KEY = 'arcade.board';
+  const picker = document.getElementById('board-pick');
+  const pick = picker instanceof HTMLSelectElement ? picker : null;
+  function showBoard(slug: string): void {
+    for (const board of document.querySelectorAll<HTMLElement>('[data-board]')) {
+      board.hidden = board.dataset['board'] !== slug;
+    }
+  }
+  if (pick !== null) {
+    const saved = localStorage.getItem(BOARD_KEY);
+    if (saved !== null && [...pick.options].some((option) => option.value === saved)) {
+      pick.value = saved;
+      showBoard(saved);
+    }
+    pick.addEventListener('change', () => {
+      showBoard(pick.value);
+      localStorage.setItem(BOARD_KEY, pick.value);
+    });
+  }
 </script>
 
 <style>
@@ -317,16 +424,103 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
     animation: bob 0.8s steps(2) infinite;
   }
 
+  .row {
+    margin-top: 1.25rem;
+  }
+
+  .row h3 {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 0.6em;
+    font-size: 0.7rem;
+    color: var(--yellow);
+    text-shadow: 2px 2px 0 var(--red);
+    border-bottom: 3px dashed #ffffff33;
+    padding-bottom: 0.4rem;
+  }
+
+  .row h3 .local {
+    font-family: var(--body);
+    font-size: 1rem;
+    color: var(--pink);
+    text-shadow: none;
+  }
+
+  .row h3 .count {
+    margin-left: auto;
+    font-size: 0.55rem;
+    color: var(--dim);
+    text-shadow: none;
+  }
+
+  /*
+   * Phones: each country is one row you swipe through, so a dozen games don't make a mile-long
+   * page. The next cartridge peeks in from the edge to show there's more.
+   */
   .shelf {
-    --gap: clamp(0.75rem, 4vw, 2.5rem);
+    --gap: 0.9rem;
     list-style: none;
     display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
     align-items: flex-start;
     gap: 0.5rem var(--gap);
-    margin: 0;
-    padding: 0;
+    margin: 0 -0.75rem;
+    padding: 0 1.25rem 0.75rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 1.25rem;
+    scrollbar-width: none;
+  }
+
+  .shelf::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Centred when they all fit, scrollable from the first one when they don't. */
+  .shelf > :global(:first-child) {
+    margin-left: auto;
+  }
+
+  .shelf > :global(:last-child) {
+    margin-right: auto;
+  }
+
+  .shelf > :global(.slot) {
+    flex: none;
+    --w: clamp(8rem, 40vw, 11.5rem);
+    scroll-snap-align: start;
+  }
+
+  /* Bigger screens have room for every cartridge: they wrap onto more shelves instead. */
+  @media (min-width: 48rem) {
+    .shelf {
+      --gap: clamp(0.75rem, 3vw, 2.5rem);
+      flex-wrap: wrap;
+      justify-content: center;
+      margin: 0;
+      padding: 0;
+      overflow: visible;
+    }
+
+    .shelf > :global(:first-child),
+    .shelf > :global(:last-child) {
+      margin-inline: 0;
+    }
+  }
+
+  .pick {
+    width: 100%;
+    font-size: 1.05rem;
+    background: var(--bg);
+    border: 3px solid var(--ink);
+    padding: 0.45em 0.5em;
+    margin-bottom: 0.75rem;
+  }
+
+  .which {
+    margin: 0 0 0.5rem;
+    color: var(--pink);
   }
 
   .social {
@@ -360,6 +554,10 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
   .fame .name {
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .fame .medals {
     white-space: nowrap;
   }
 
@@ -494,6 +692,20 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
   .what {
     color: var(--pink);
     margin: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .drop :global(.cart) {
+      animation: fade-in 0.3s both;
+    }
+
+    .console {
+      animation: none;
+    }
+
+    .console b {
+      animation-delay: 0.3s;
+    }
   }
 
   @keyframes insert {

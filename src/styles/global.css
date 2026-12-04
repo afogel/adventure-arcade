@@ -198,11 +198,16 @@ select {
   margin: 0;
 }
 
+/*
+ * "Reduce motion" (also switched on by some phones' battery savers) asks for less motion, not
+ * none: endless loops play once and stop, and the big moves (the cartridge drop, the CRT
+ * switching on) become quick fades in their own components.
+ */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation: none !important;
-    transition: none !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
   }
 }

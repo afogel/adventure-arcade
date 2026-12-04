@@ -5,10 +5,12 @@ import '../styles/global.css';
 
 interface Props {
   title?: string;
+  /** Pages this page asks the device to keep for offline play (the library lists every game). */
+  offline?: readonly string[];
 }
 
 const site = 'Adventure Arcade';
-const { title } = Astro.props;
+const { title, offline } = Astro.props;
 ---
 
 <!doctype html>
@@ -22,13 +24,18 @@ const { title } = Astro.props;
       name="description"
       content="Ariel & Arielle's great Japan/Korea adventure, one silly game at a time."
     />
+    <meta name="arcade-build" content={import.meta.env.ARCADE_BUILD} />
+    {offline !== undefined && <meta name="arcade-offline" content={offline.join(' ')} />}
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <title>{title === undefined ? site : `${title} · ${site}`}</title>
   </head>
   <body>
     <slot />
+    <p class="net" id="net" role="status" hidden></p>
     <script>
-      import { highlightMe } from '../scripts/player';
+      import { SYNC_EVENT, flushQueue, getQueue, highlightMe } from '../scripts/player';
 
       // Timestamps are rendered in UTC on the server, then shown in the visitor's own time.
       const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
@@ -53,6 +60,80 @@ const { title } = Astro.props;
       }
 
       highlightMe();
+
+      // Offline: say so, and how many scores are waiting to go on the boards.
+      const net = document.querySelector<HTMLElement>('#net');
+      function paintNet(): void {
+        if (net === null) return;
+        const waiting = getQueue().length;
+        const scores = waiting === 1 ? '1 score' : `${String(waiting)} scores`;
+        if (!navigator.onLine) {
+          net.textContent = waiting === 0 ? '📴 OFFLINE' : `📴 OFFLINE ・ ${scores} saved`;
+        } else {
+          net.textContent = waiting === 0 ? '' : `⏳ ${scores} waiting to sync`;
+        }
+        net.hidden = net.textContent === '';
+      }
+
+      function sync(): void {
+        if (navigator.onLine && getQueue().length > 0) void flushQueue();
+        paintNet();
+      }
+
+      addEventListener('online', sync);
+      addEventListener('offline', paintNet);
+      document.addEventListener(SYNC_EVENT, paintNet);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') sync();
+      });
+      sync();
+
+      // Keep the library and every released game on this device for offline play.
+      if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+        void navigator.serviceWorker
+          .register('/sw.js')
+          .then(async () => navigator.serviceWorker.ready)
+          .then((registration) => {
+            const meta = (name: string): string | undefined =>
+              document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content;
+            const listed = meta('arcade-offline');
+            const keep = listed === undefined ? undefined : listed.split(' ').filter(Boolean);
+            // The pictures, fonts and scripts this page loaded, so it looks right offline too.
+            const loaded = performance
+              .getEntriesByType('resource')
+              .map((entry) => new URL(entry.name))
+              .filter((url) => url.origin === location.origin && !url.pathname.startsWith('/api/'))
+              .map((url) => url.pathname);
+            registration.active?.postMessage({
+              type: 'warm',
+              urls: [location.pathname, ...(keep ?? []), ...loaded],
+              keep,
+              build: meta('arcade-build'),
+            });
+          })
+          .catch(() => undefined);
+      }
     </script>
+    <style>
+      .net {
+        position: fixed;
+        left: 50%;
+        bottom: calc(0.75rem + env(safe-area-inset-bottom));
+        z-index: 6;
+        margin: 0;
+        translate: -50% 0;
+        width: max-content;
+        max-width: calc(100vw - 1.5rem);
+        font-family: var(--pixel);
+        font-size: 0.6rem;
+        line-height: 1.4;
+        color: var(--ink);
+        background: var(--panel-2);
+        border: 3px solid var(--ink);
+        box-shadow: 3px 3px 0 #000;
+        padding: 0.55em 0.8em;
+        pointer-events: none;
+      }
+    </style>
   </body>
 </html>

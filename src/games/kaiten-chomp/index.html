@@ -42,6 +42,11 @@ body{display:flex;align-items:center;justify-content:center;font-family:"Press S
 .panel .dim{font-size:3cqw}
 .panel .rules{font-size:3cqw;line-height:1.75;white-space:nowrap}
 .btn{font-size:5.5cqw;padding:.7em 1.1em}
+.pick{font-size:3cqw;color:#ffd84a;margin:.3em 0 .5em}
+.lvls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2cqw}
+.lvl{font-size:2.9cqw;line-height:1.5;padding:.8em .2em;border-width:.7cqw}
+.lvl span{display:block;font-size:4.6cqw;margin-top:.3em}.lvl.l1{background:#ff9a4a}.lvl.l2{background:#ff5a6e}
+.btn.ghost{font-size:3.4cqw;background:#3a3160;color:var(--ink);margin-left:2cqw}
 </style>
 <div id="stage">
   <canvas id="game" width="480" height="720" aria-label="Conveyor belt sushi game"></canvas>
@@ -55,7 +60,8 @@ body{display:flex;align-items:center;justify-content:center;font-family:"Press S
       <p class="pink">For our first time<br>in Japan</p>
       <p>She eats one bite<br>at a time. Choose!</p>
       <p class="rules"><span class="sw" style="background:#f4f4ff"></span>10 <span class="sw" style="background:#8fd14f"></span>15 <span class="sw" style="background:#4aa3ff"></span>20 <span class="sw" style="background:#ffd84a"></span>30 <span class="sw" style="background:#e23b4e"></span>40<br><span class="g">+3s</span> craving fed, x3<br><span class="r">-2s</span> craving missed<br><span class="r">-3s</span> wasabi<br><span class="lv">SHRIMP</span> x2, +1s<br><span class="y">3 SAME</span> +100, +3s<br><span class="y">3 DIFFERENT</span> +40, +1s</p>
-      <button class="btn" id="start" type="button">START</button>
+      <p class="pick">PICK A LEVEL</p>
+      <div class="lvls"><button class="btn lvl l0" id="start" data-level="0" type="button">MILD <span>x1</span></button><button class="btn lvl l1" data-level="1" type="button">SPICY <span>x1.5</span></button><button class="btn lvl l2" data-level="2" type="button">WASABI <span>x2</span></button></div>
     </div>
   </div>
   <div class="overlay" id="over" hidden>
@@ -63,7 +69,9 @@ body{display:flex;align-items:center;justify-content:center;font-family:"Press S
       <h1>TIME'S UP!</h1>
       <p>SCORE<br><span class="big" id="final">0</span><br><span class="pink" id="rank"></span></p>
       <p class="dim">EATEN <span id="plates">0</span> &middot; SETS <span id="wasted">0</span><br>BEST <span id="best">0</span></p>
+      <p class="dim" id="mode"></p>
       <button class="btn" id="again" type="button">AGAIN</button>
+      <button class="btn ghost" id="levels" type="button">LEVELS</button>
     </div>
   </div>
 </div>
@@ -164,12 +172,16 @@ function music(dt,d){
   step++;
 }
 
+// difficulty levels: harder play, bigger multiplier on the final score
+var LEVELS=[{n:'MILD',m:1,d:0,t:40},{n:'SPICY',m:1.5,d:.4,t:35},{n:'WASABI',m:2,d:.8,t:30}];   // d head start on the difficulty ramp, t seconds on the clock
+var LV=LEVELS[0];
+function setLevel(i){LV=LEVELS[i]||LEVELS[0];}
 /* ---------- state ---------- */
 var state='title',T=0,playT=0,timeLeft=START_TIME,score=0,streak=0,best=0,eaten=0,lastSec=0;
 var items=[],flights=[],parts=[],pops=[],stack=[],gapLeft=0,beltOff=0,shakeT=0,overT=0,chewT=0,stunT=0;
 var loveT=0,flashT=0,sets=0,tray=[],trayFlash=0,queued=null,wasted=0,crave=null,craveT=0,craveLeft=0,fever=0,feverT=0,teaT=0;
 try{best=+localStorage.getItem('kaitenchomp.best')||0;}catch(e){}
-function diff(){return state==='play'?Math.min(1,playT/60):0;}
+function diff(){return state==='play'?Math.min(1,playT/60)+LV.d:0;}
 function mult(){return 1+Math.min(4,Math.floor(streak/5));}
 function hud(){
   var s=String(score);while(s.length<6)s='0'+s;elScore.textContent=s;
@@ -177,12 +189,13 @@ function hud(){
 }
 function startGame(){
   initAudio();if(ac&&ac.state==='suspended'){try{ac.resume();}catch(e){}}
-  state='play';playT=0;timeLeft=START_TIME;loveT=0;flashT=0;sets=0;tray=[];trayFlash=0;queued=null;wasted=0;crave=null;craveT=1.5;craveLeft=0;fever=0;feverT=0;teaT=0;score=0;streak=0;eaten=0;lastSec=0;
+  state='play';playT=0;timeLeft=LV.t;loveT=0;flashT=0;sets=0;tray=[];trayFlash=0;queued=null;wasted=0;crave=null;craveT=1.5;craveLeft=0;fever=0;feverT=0;teaT=0;score=0;streak=0;eaten=0;lastSec=0;
   items=[];flights=[];parts=[];pops=[];stack=[];gapLeft=0;step=0;stepT=0;chewT=stunT=0;
   elTitle.hidden=true;elOver.hidden=true;hud();
 }
 function gameOver(){
   state='over';overT=.9;flights=[];sfx.over();
+  var base=score;score=Math.round(score*LV.m);document.getElementById('mode').textContent=LV.n+' x'+LV.m+(LV.m>1?' ('+base+' x '+LV.m+')':'');
   try{window.parent.postMessage({type:'arcade:score',score:score},location.origin);}catch(e){}  // report to the arcade shell
   if(score>best){best=score;try{localStorage.setItem('kaitenchomp.best',best);}catch(e){}}
   document.getElementById('final').textContent=score;
@@ -420,7 +433,8 @@ var elMute=document.getElementById('mute');
 function toggleMute(){muted=!muted;elMute.textContent=muted?'OFF':'SND';}
 elMute.addEventListener('click',function(e){e.stopPropagation();toggleMute();elMute.blur();});
 elMute.addEventListener('pointerdown',function(e){e.stopPropagation();});
-document.getElementById('start').addEventListener('click',startGame);
+Array.prototype.forEach.call(document.querySelectorAll('.lvl'),function(b){b.addEventListener('click',function(){setLevel(+b.getAttribute('data-level'));startGame();});});
+document.getElementById('levels').addEventListener('click',function(){state='title';elOver.hidden=true;elTitle.hidden=false;});
 document.getElementById('again').addEventListener('click',startGame);
 hud();requestAnimationFrame(frame);
 })();
