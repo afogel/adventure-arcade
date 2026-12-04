@@ -51,6 +51,18 @@ export const GAMES: readonly GameDef[] = [
     color: '#4aa3ff',
     maxScore: 200_000,
   },
+  {
+    slug: 'onsensei',
+    title: 'Onsensei',
+    localTitle: 'オンセンセイ',
+    tagline: 'Keep him perfectly relaxed: not too hot, not too cold, not too pruny.',
+    country: 'japan',
+    stop: 'Onsen',
+    flag: '🇯🇵',
+    emoji: '♨️',
+    color: '#4fbf9f',
+    maxScore: 200_000,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {

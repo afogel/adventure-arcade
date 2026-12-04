@@ -16,12 +16,21 @@ def backdrop_colours(sheet: np.ndarray) -> np.ndarray:
     return keys[counts > sheet.shape[0] * sheet.shape[1] * 0.03].astype(int) * 10 + 5
 
 
-def cutout(sheet: Image.Image, box: tuple[int, int, int, int], tolerance: int = 15) -> Image.Image:
-    """The region `box` of the sheet with its backdrop made transparent."""
+def cutout(
+    sheet: Image.Image,
+    box: tuple[int, int, int, int],
+    tolerance: int = 15,
+    colours: np.ndarray | None = None,
+) -> Image.Image:
+    """The region `box` of the sheet with its backdrop made transparent.
+
+    `colours` overrides the backdrop colours found by backdrop_colours(), for sheets where a
+    colour of the artwork itself (pool water) covers enough of the sheet to be mistaken for it.
+    """
     full = np.asarray(sheet.convert("RGB"))
     left, top, right, bottom = box
     rgb = full[top:bottom, left:right]
-    colours = backdrop_colours(full)
+    colours = backdrop_colours(full) if colours is None else np.asarray(colours, int)
     distance = np.abs(rgb[:, :, None, :].astype(int) - colours[None, None]).max(axis=-1)
     candidate = distance.min(axis=-1) < tolerance
     height, width = candidate.shape
@@ -183,4 +192,40 @@ def sheet_of(frames: list[Image.Image], colours: int = 48) -> Image.Image:
     reduced = strip.convert("RGB").quantize(colours, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
     result = reduced.convert("RGBA")
     result.putalpha(alpha)
+    return result
+
+
+def regions(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Labels the 4-connected patches of `mask` (1, 2, ...) and returns them with their sizes."""
+    labels = np.zeros(mask.shape, int)
+    sizes = [0]
+    height, width = mask.shape
+    for start in zip(*np.nonzero(mask)):
+        if labels[start]:
+            continue
+        label = len(sizes)
+        labels[start] = label
+        queue, count = deque([start]), 0
+        while queue:
+            y, x = queue.popleft()
+            count += 1
+            for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                if 0 <= ny < height and 0 <= nx < width and mask[ny, nx] and not labels[ny, nx]:
+                    labels[ny, nx] = label
+                    queue.append((ny, nx))
+        sizes.append(count)
+    return labels, np.array(sizes)
+
+
+def reached(seed: np.ndarray, through: np.ndarray) -> np.ndarray:
+    """`seed` grown through every 4-connected pixel of `through` it can reach."""
+    result = seed.copy()
+    queue = deque(zip(*np.nonzero(seed)))
+    height, width = seed.shape
+    while queue:
+        y, x = queue.popleft()
+        for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+            if 0 <= ny < height and 0 <= nx < width and through[ny, nx] and not result[ny, nx]:
+                result[ny, nx] = True
+                queue.append((ny, nx))
     return result
