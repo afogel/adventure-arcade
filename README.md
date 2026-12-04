@@ -43,10 +43,16 @@ The Hall of Fame gives 3 / 2 / 1 points for holding 1st / 2nd / 3rd on each rele
 
 ### Releasing games
 
-In the backoffice each game is **In development**, **Released** or **Retired**.
-Released with a future date means scheduled: the cartridge shows "OPENS <date>" and
-unlocks itself at that moment. Unreleased games can be previewed from the backoffice;
-preview scores are not saved.
+In the backoffice each game has one of four states:
+
+- **Hidden** (the default for a new game): not in the library at all.
+- **Coming soon**: a locked cartridge on the shelf. Give it a date and time and the cartridge
+  shows "OPENS <date>", then unlocks itself at that moment.
+- **Released**: playable.
+- **Retired**: taken off the shelf; its scores are kept.
+
+Anything that isn't playable yet can be previewed from the backoffice; preview scores are not
+saved.
 
 ## Add a game
 
@@ -56,7 +62,7 @@ preview scores are not saved.
    window.parent.postMessage({ type: 'arcade:score', score }, location.origin);
    ```
 3. Add an entry to `src/games/registry.ts` and a square cover at `public/covers/<slug>.png`.
-4. Push. It shows up in the backoffice as "In development" until you release it.
+4. Push. It shows up in the backoffice as "Hidden" until you mark it coming soon or release it.
 
 ## Character art
 

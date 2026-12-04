@@ -2,7 +2,7 @@
 import Base from '../../layouts/Base.astro';
 import { signOut } from '../../lib/admin';
 import { points, utcLabel } from '../../lib/format';
-import { STATUSES, isStatus, listGames, saveGame, type Phase } from '../../lib/games';
+import { STATUSES, isStatus, listGames, saveGame, type Phase, type Status } from '../../lib/games';
 import { deletePlayer, listPlayers } from '../../lib/players';
 import { deleteScore, gameStats, recentScores } from '../../lib/scores';
 import { findGame } from '../../games/registry';
@@ -21,12 +21,9 @@ if (Astro.request.method === 'POST') {
       const status = text('status');
       const when = new Date(text('releasedAt'));
       if (game !== undefined && isStatus(status)) {
-        // Releasing without a date means "now"; a future date schedules the release.
-        const releasedAt = Number.isNaN(when.getTime())
-          ? status === 'released'
-            ? new Date().toISOString()
-            : null
-          : when.toISOString();
+        // No date on a released game means "now". On a coming-soon game it means "no date yet".
+        let releasedAt = Number.isNaN(when.getTime()) ? null : when.toISOString();
+        if (status === 'released') releasedAt ??= new Date().toISOString();
         await saveGame(game.slug, status, releasedAt);
       }
       break;
@@ -60,17 +57,19 @@ const [games, stats, players, scores] = await Promise.all([
   recentScores(),
 ]);
 
-const PHASES: Record<Phase, string> = {
-  live: 'Released',
-  scheduled: 'Scheduled',
-  development: 'In development',
+const STATUS_LABELS: Record<Status, string> = {
+  hidden: 'Hidden',
+  coming_soon: 'Coming soon',
+  released: 'Released',
   retired: 'Retired',
 };
-const STATUS_LABELS = {
-  development: 'In development',
-  released: 'Released',
-  retired: 'Retired (hidden)',
-};
+
+/** The badge: what visitors see right now, which can differ from the stored status. */
+function badge(status: Status, phase: Phase, releasedAt: string | null): string {
+  if (phase === 'live') return 'Released';
+  if (phase === 'soon') return releasedAt === null ? 'Coming soon' : 'Coming soon · opens';
+  return STATUS_LABELS[status];
+}
 ---
 
 <Base title="Backoffice">
@@ -89,10 +88,21 @@ const STATUS_LABELS = {
   <main>
     <section aria-labelledby="games-title">
       <h2 id="games-title">GAMES</h2>
-      <p class="dim">
-        Set a game to <em>Released</em> with a date in the future and it unlocks itself at that
-        moment. Leave the date empty to release right now.
-      </p>
+      <ul class="dim help">
+        <li>
+          <strong>Hidden</strong> (the default): not in the library at all.
+        </li>
+        <li>
+          <strong>Coming soon</strong>: a locked cartridge on the shelf. Add a date and it shows
+          "OPENS" with that day, then unlocks itself at that moment.
+        </li>
+        <li>
+          <strong>Released</strong>: playable. Leave the date empty to release right now.
+        </li>
+        <li>
+          <strong>Retired</strong>: taken off the shelf; scores are kept.
+        </li>
+      </ul>
       <ul class="games">
         {games.map(({ def, status, releasedAt, phase }) => {
           const stat = stats.find((row) => row.gameSlug === def.slug);
@@ -102,8 +112,10 @@ const STATUS_LABELS = {
               <div class="about">
                 <h3>{def.title}</h3>
                 <p>
-                  <span class:list={['phase', phase]}>{PHASES[phase]}</span>
-                  {releasedAt !== null && phase !== 'development' && (
+                  <span class:list={['phase', phase, status]}>
+                    {badge(status, phase, releasedAt)}
+                  </span>
+                  {releasedAt !== null && phase !== 'hidden' && (
                     <time datetime={releasedAt}>{utcLabel(releasedAt)}</time>
                   )}
                 </p>
@@ -125,7 +137,7 @@ const STATUS_LABELS = {
                   </select>
                 </label>
                 <label>
-                  Release date <span class="dim">(your time)</span>
+                  Opens / released <span class="dim">(your time)</span>
                   <input type="datetime-local" data-iso={releasedAt ?? ''} />
                 </label>
                 <div class="row">
@@ -318,6 +330,12 @@ const STATUS_LABELS = {
     border: 3px solid #000;
   }
 
+  .help {
+    margin: 0 0 1rem;
+    padding-left: 1.2rem;
+    font-size: 0.95rem;
+  }
+
   h3 {
     font-size: 0.8rem;
     margin-bottom: 0.5rem;
@@ -340,7 +358,7 @@ const STATUS_LABELS = {
     background: var(--green);
   }
 
-  .phase.scheduled {
+  .phase.soon {
     background: var(--yellow);
   }
 

@@ -7,7 +7,7 @@ import { points, utcLabel } from '../lib/format';
 import { listGames } from '../lib/games';
 import { getBoards, getFeed, standings, type ScoreKind } from '../lib/scores';
 
-const games = (await listGames()).filter((game) => game.phase !== 'retired');
+const games = (await listGames()).filter((game) => game.phase !== 'hidden');
 const live = games.filter((game) => game.phase === 'live');
 const liveSlugs = live.map((game) => game.def.slug);
 const boards = await getBoards(liveSlugs);

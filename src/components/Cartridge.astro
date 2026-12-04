@@ -10,8 +10,8 @@ interface Props {
 
 const NEW_FOR_DAYS = 14;
 const { game, champion } = Astro.props;
-const { def, phase, releasedAt } = game;
-const live = phase === 'live';
+const { def, releasedAt } = game;
+const live = game.phase === 'live';
 const isNew =
   live &&
   releasedAt !== null &&
@@ -43,7 +43,7 @@ const Tag = live ? 'a' : 'div';
       {isNew && <span class="sticker">NEW!</span>}
       {!live && (
         <span class="tape">
-          {phase === 'scheduled' && releasedAt !== null ? (
+          {releasedAt !== null ? (
             <>
               OPENS{' '}
               <time datetime={releasedAt} data-style="day">

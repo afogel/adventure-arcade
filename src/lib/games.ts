@@ -2,11 +2,15 @@ import { env } from 'cloudflare:workers';
 
 import { GAMES, type GameDef } from '../games/registry';
 
-export const STATUSES = ['development', 'released', 'retired'] as const;
+/** `hidden` is the default: a game only appears in the library once someone says so. */
+export const STATUSES = ['hidden', 'coming_soon', 'released', 'retired'] as const;
 export type Status = (typeof STATUSES)[number];
 
-/** What a visitor sees: a released game is only `live` once its release time has passed. */
-export type Phase = 'live' | 'scheduled' | 'development' | 'retired';
+/**
+ * What a visitor sees. `soon` is a locked cartridge on the shelf; with a release time it shows
+ * the date and becomes `live` by itself when that time passes.
+ */
+export type Phase = 'live' | 'soon' | 'hidden';
 
 export interface GameState {
   def: GameDef;
@@ -26,8 +30,16 @@ export function isStatus(value: unknown): value is Status {
 }
 
 function phaseOf(status: Status, releasedAt: string | null, now: string): Phase {
-  if (status !== 'released') return status;
-  return releasedAt !== null && releasedAt > now ? 'scheduled' : 'live';
+  const due = releasedAt !== null && releasedAt <= now;
+  switch (status) {
+    case 'released':
+      return releasedAt === null || due ? 'live' : 'soon';
+    case 'coming_soon':
+      return due ? 'live' : 'soon';
+    case 'hidden':
+    case 'retired':
+      return 'hidden';
+  }
 }
 
 export async function listGames(): Promise<GameState[]> {
@@ -37,7 +49,7 @@ export async function listGames(): Promise<GameState[]> {
   const now = new Date().toISOString();
   return GAMES.map((def) => {
     const row = results.find((candidate) => candidate.slug === def.slug);
-    const status = row?.status ?? 'development';
+    const status = row?.status ?? 'hidden';
     const releasedAt = row?.released_at ?? null;
     return { def, status, releasedAt, phase: phaseOf(status, releasedAt, now) };
   });

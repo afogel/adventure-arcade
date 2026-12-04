@@ -4,7 +4,7 @@
  *   2. In its game-over code, report the score to the arcade shell:
  *        window.parent.postMessage({ type: 'arcade:score', score }, location.origin)
  *   3. Add an entry here and a cover at public/covers/<slug>.png
- * It then appears in the backoffice as "in development" until you release it.
+ * It then appears in the backoffice as "Hidden" until you mark it coming soon or release it.
  */
 export interface GameDef {
   slug: string;
