@@ -56,11 +56,12 @@ export const GAMES: readonly GameDef[] = [
     title: 'Onsensei',
     localTitle: 'オンセンセイ',
     tagline: 'Keep him perfectly relaxed: not too hot, not too cold, not too pruny.',
+    country: 'japan',
     stop: 'Onsen',
     flag: '🇯🇵',
     emoji: '♨️',
     color: '#4fbf9f',
-    maxScore: 100_000,
+    maxScore: 200_000,
   },
 ];
 

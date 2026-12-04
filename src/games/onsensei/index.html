@@ -34,6 +34,11 @@ body{display:flex;align-items:center;justify-content:center;font-family:"Press S
 .panel .pink{color:#ffb7c9;font-size:3cqw;line-height:1.6}
 .panel .rules{font-size:3cqw;line-height:1.75;white-space:nowrap;text-align:left;display:inline-block}
 .btn{font:inherit;font-size:5.5cqw;color:#1b1530;background:var(--yellow);border:1cqw solid var(--ink);box-shadow:1cqw 1cqw 0 #000;padding:.7em 1.1em;cursor:pointer}
+.pick{font-size:3cqw;color:#ffd84a;margin:.3em 0 .5em}
+.lvls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2cqw}
+.lvl{font-size:2.9cqw;line-height:1.5;padding:.8em .2em;border-width:.7cqw}
+.lvl span{display:block;font-size:4.6cqw;margin-top:.3em}.lvl.l1{background:#ff9a4a}.lvl.l2{background:#ff5a6e}
+.btn.ghost{font-size:3.4cqw;background:#3a3160;color:var(--ink);margin-left:2cqw}
 .btn:active{transform:translate(.6cqw,.6cqw);box-shadow:.4cqw .4cqw 0 #000}
 .lv{color:#ff4a7a}.g{color:#8fd14f}.y{color:#ffd84a}.r{color:#ff7a8a}.b{color:#7fc8ff}
 </style>
@@ -49,7 +54,8 @@ body{display:flex;align-items:center;justify-content:center;font-family:"Press S
       <p class="pink">For our first time<br>in Japan</p>
       <p>Keep him perfectly<br>relaxed. Tap to walk.</p>
       <p class="rules"><span class="g">GREEN HEAT</span> = points<br><span class="r">HOT</span> 44&deg; big pts, prunes<br><span class="b">COLD</span> 17&deg; chills, no prune<br><span class="y">DECK</span> dries, cools slow<br><span class="lv">HOT&gt;COLD&gt;REST</span> TOTONOU<br>&nbsp;&nbsp;= x2 x3 x4 x5 points<br><span class="y">TAP HIM</span> cold towel<br><span class="y">TAP SAKE</span> floating by<br><span class="r">WATCH</span> the forecast</p>
-      <button class="btn" id="start" type="button">START</button>
+      <p class="pick">PICK A LEVEL</p>
+      <div class="lvls"><button class="btn lvl l0" id="start" data-level="0" type="button">WARM <span>x1</span></button><button class="btn lvl l1" data-level="1" type="button">STEAMY <span>x1.5</span></button><button class="btn lvl l2" data-level="2" type="button">SCALDING <span>x2</span></button></div>
     </div>
   </div>
   <div class="overlay" id="over" hidden>
@@ -57,14 +63,16 @@ body{display:flex;align-items:center;justify-content:center;font-family:"Press S
       <h1>NOT<br>RELAXED!</h1>
       <p>SCORE<br><span class="big" id="final">0</span><br><span class="pink" id="rank"></span></p>
       <p class="dim">SOAKED <span id="soaked">0:00</span> &middot; TOTONOU <span id="toto">0</span><br>BEST <span id="best">0</span></p>
+      <p class="dim" id="mode"></p>
       <button class="btn" id="again" type="button">AGAIN</button>
+      <button class="btn ghost" id="levels" type="button">LEVELS</button>
     </div>
   </div>
 </div>
 <script>
 (function(){
 'use strict';
-var W=160,H=240,SC=4,SY=172,LO=38,HI=62,PRUNY=70,MAXSCORE=100000;   // LO..HI is the green ZEN band; it narrows a little as he gets harder to please
+var W=160,H=240,SC=4,SY=172,LO=38,HI=62,PRUNY=70,MAXSCORE=200000;   // LO..HI is the green ZEN band; it narrows a little as he gets harder to please
 var cv=document.getElementById('game'),ctx=cv.getContext('2d');
 ctx.setTransform(SC,0,0,SC,0,0);ctx.imageSmoothingEnabled=false;   // 160x240 pixel world at 4x; sprites are stored at 4x so they keep their detail
 var stage=document.getElementById('stage'),elScore=document.getElementById('score'),elSoak=document.getElementById('soak');
@@ -177,7 +185,10 @@ function pop(x,y,t,c,life,size){var sz=size||6;pops.push({x:clamp(x,2+t.length*s
 function splash(x,y,n){for(var i=0;i<(reduceMotion?3:n||8);i++)parts.push({x:x+rnd(-5,5),y:y,vx:rnd(-20,20),vy:-rnd(15,40),life:rnd(.3,.55),c:i%2?'#e8fbff':'#9fd8ff'});}
 function sparkle(x,y,n){for(var i=0;i<(reduceMotion?4:n);i++)parts.push({x:x,y:y,vx:rnd(-45,45),vy:-rnd(20,70),life:rnd(.5,.9),c:pick(['#ffd84a','#fff6e6','#ff9ab8','#8fd14f'])});}
 var NARROW=3.5;
-function diff(){return Math.min(2.2,1+playT/90);}
+// difficulty levels: a head start on the difficulty ramp, and a bigger multiplier on the final score
+var LEVELS=[{n:'WARM',m:1,d:0},{n:'STEAMY',m:1.5,d:.35},{n:'SCALDING',m:2,d:.7}],LV=LEVELS[0];
+function setLevel(i){LV=LEVELS[i]||LEVELS[0];}
+function diff(){return Math.min(2.2,1+playT/90+LV.d);}
 function walking(){return !!walk;}
 function place(){return walk?'deck':at;}      // walking counts as the deck for temperature
 function glow(){return cyc===2&&(walk||at==='deck');}
@@ -225,7 +236,8 @@ function endEvent(){
   nx=plan(playT+gap);ev=null;
 }
 function gameOver(){
-  state='over';overT=1.1;sfx.over();score=Math.min(MAXSCORE,Math.floor(score));
+  state='over';overT=1.1;sfx.over();var base=Math.floor(score);score=Math.min(MAXSCORE,Math.round(base*LV.m));
+  document.getElementById('mode').textContent=LV.n+' x'+LV.m+(LV.m>1?' ('+base+' x '+LV.m+')':'');
   try{window.parent.postMessage({type:'arcade:score',score:score},location.origin);}catch(e){}  // report to the arcade shell
   if(score>best){best=score;try{localStorage.setItem('onsensei.best',best);}catch(e){}}
   document.getElementById('final').textContent=score;
@@ -617,7 +629,8 @@ var elMute=document.getElementById('mute');
 function toggleMute(){muted=!muted;elMute.textContent=muted?'OFF':'SND';}
 elMute.addEventListener('click',function(e){e.stopPropagation();toggleMute();elMute.blur();});
 elMute.addEventListener('pointerdown',function(e){e.stopPropagation();});
-document.getElementById('start').addEventListener('click',startGame);
+Array.prototype.forEach.call(document.querySelectorAll('.lvl'),function(b){b.addEventListener('click',function(){setLevel(+b.getAttribute('data-level'));startGame();});});
+document.getElementById('levels').addEventListener('click',function(){state='title';elOver.hidden=true;elTitle.hidden=false;});
 document.getElementById('again').addEventListener('click',startGame);
 hud();requestAnimationFrame(frame);
 })();
