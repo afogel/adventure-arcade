@@ -69,7 +69,8 @@ Astro's strict accessibility rules, with zero warnings allowed. `astro check` fa
 
 ## Deploy
 
-Every push to `main` runs the checks, applies D1 migrations and deploys the Worker.
+Two workflows: `ci.yml` checks every pull request, and `deploy.yml` runs on every push to `main`:
+it runs the same checks, then applies D1 migrations and deploys the Worker.
 One-time setup:
 
 1. In the GitHub repository settings, add two Actions secrets:
