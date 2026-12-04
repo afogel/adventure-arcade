@@ -32,7 +32,7 @@ export const GAMES: readonly GameDef[] = [
     flag: '🇯🇵',
     emoji: '🍣',
     color: '#e23b4e',
-    maxScore: 100_000,
+    maxScore: 200_000,
   },
   {
     slug: 'shibuya-scramble',
@@ -43,7 +43,7 @@ export const GAMES: readonly GameDef[] = [
     flag: '🇯🇵',
     emoji: '📸',
     color: '#4aa3ff',
-    maxScore: 100_000,
+    maxScore: 200_000,
   },
 ];
 
