@@ -16,6 +16,8 @@ export const GET: APIRoute = async ({ params, cookies }) => {
     headers: {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
+      // Released games are kept on the device for offline play; previews never are.
+      ...(game.phase === 'live' ? {} : { 'x-arcade-offline': 'skip' }),
       // Games are self-contained: no network, and only our own pages may frame them.
       'content-security-policy':
         "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; frame-ancestors 'self'",

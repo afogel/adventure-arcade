@@ -39,6 +39,16 @@ browser's `localStorage`; the token is what lets that device post scores under t
 Scores made before saving a name are kept on the device and posted when the name is saved.
 Names are unique. Clearing browser data or switching device means picking a new name.
 
+### Offline play
+
+The arcade works with no signal. A service worker (`public/sw.js`) keeps the library, every
+released game and its cabinet page on the device; each visit to the library refreshes that copy.
+Scores made offline are queued in `localStorage` with a random reference and the time they were
+played, and are sent when the device is back online (on reconnect, or next time the arcade is
+opened). The reference makes retries safe: the server never counts the same score twice. A pill
+at the bottom of the screen shows when you're offline and how many scores are waiting.
+On a phone, "Add to Home Screen" installs it like an app.
+
 The Hall of Fame gives 3 / 2 / 1 points for holding 1st / 2nd / 3rd on each released game.
 
 ### Releasing games
@@ -61,7 +71,8 @@ saved.
    ```js
    window.parent.postMessage({ type: 'arcade:score', score }, location.origin);
    ```
-3. Add an entry to `src/games/registry.ts` and a square cover at `public/covers/<slug>.png`.
+3. Add an entry to `src/games/registry.ts` (its `country` picks the Japan or Korea shelf) and a
+   square cover at `public/covers/<slug>.png`.
 4. Push. It shows up in the backoffice as "Hidden" until you mark it coming soon or release it.
 
 ## Character art

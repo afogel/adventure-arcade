@@ -12,6 +12,8 @@ if (game === undefined) return new Response('Not found', { status: 404 });
 // Unreleased games can be test-driven from the backoffice; scores aren't recorded.
 const preview = game.phase !== 'live';
 if (preview && !(await isAdmin(Astro.cookies))) return Astro.redirect('/');
+// Never keep a preview on the device for offline play.
+if (preview) Astro.response.headers.set('x-arcade-offline', 'skip');
 
 const { def } = game;
 const board = preview ? [] : await getBoard(def.slug);
@@ -80,6 +82,7 @@ const board = preview ? [] : await getBoard(def.slug);
 <script>
   import {
     PLAYER_EVENT,
+    SYNC_EVENT,
     asRecord,
     fetchBoard,
     getPlayer,
@@ -137,8 +140,12 @@ const board = preview ? [] : await getBoard(def.slug);
       return;
     }
     const result = await postScore(slug, score);
-    if (result === null) {
-      say(`${shown} ・ couldn't reach the scoreboard`);
+    if (result === 'offline') {
+      say(`📴 ${shown} ・ saved on this device, it goes on the board when you're back online`);
+      return;
+    }
+    if (result === 'rejected') {
+      say(`${shown} ・ the scoreboard didn't take that one`);
       return;
     }
     paint(result.board);
@@ -169,6 +176,16 @@ const board = preview ? [] : await getBoard(def.slug);
         if (board !== null) paint(board);
       });
     }
+  });
+
+  // Scores made offline earlier just reached the arcade: show where they landed.
+  document.addEventListener(SYNC_EVENT, (event) => {
+    const sent =
+      event instanceof CustomEvent && typeof event.detail === 'number' ? event.detail : 0;
+    if (sent === 0 || preview) return;
+    void fetchBoard(slug).then((board) => {
+      if (board !== null) paint(board);
+    });
   });
 
   join?.addEventListener('click', openProfile);
@@ -390,6 +407,18 @@ const board = preview ? [] : await getBoard(def.slug);
       box-shadow: 6px 6px 0 #000;
       border-width: 4px;
       padding-bottom: 1.1rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .screen {
+      animation: fade-in 0.3s both;
+    }
+  }
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
     }
   }
 

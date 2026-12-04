@@ -6,12 +6,16 @@
  *   3. Add an entry here and a cover at public/covers/<slug>.png
  * It then appears in the backoffice as "Hidden" until you mark it coming soon or release it.
  */
+export type Country = 'japan' | 'korea';
+
 export interface GameDef {
   slug: string;
   title: string;
   /** Title in the local script, shown on the cartridge spine. */
   localTitle: string;
   tagline: string;
+  /** Which shelf of the library it sits on. */
+  country: Country;
   /** Where on the trip this game comes from. */
   stop: string;
   flag: string;
@@ -28,6 +32,7 @@ export const GAMES: readonly GameDef[] = [
     title: 'Kaiten Chomp',
     localTitle: '回転チョンプ',
     tagline: 'Conveyor-belt sushi. She eats one bite at a time. Choose!',
+    country: 'japan',
     stop: 'Tokyo',
     flag: '🇯🇵',
     emoji: '🍣',
@@ -39,6 +44,7 @@ export const GAMES: readonly GameDef[] = [
     title: 'Shibuya Scramble',
     localTitle: '渋谷スクランブル',
     tagline: 'Cross the busiest crossing on Earth and get the shot.',
+    country: 'japan',
     stop: 'Shibuya',
     flag: '🇯🇵',
     emoji: '📸',
