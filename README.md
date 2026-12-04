@@ -85,6 +85,7 @@ the game's HTML (needs `pip install pillow numpy`):
 python3 tools/build_kaiten_chomp.py
 python3 tools/build_shibuya_scramble.py
 python3 tools/build_onsensei.py
+python3 tools/build_omakasher.py
 ```
 
 `art/preview/` holds the generated strips so you can see what each game got.

@@ -63,6 +63,18 @@ export const GAMES: readonly GameDef[] = [
     color: '#4fbf9f',
     maxScore: 200_000,
   },
+  {
+    slug: 'omakasher',
+    title: 'Omakasher',
+    localTitle: 'おまカシャー',
+    tagline: 'A kaiseki dinner: swipe away the treif, eat until you are full.',
+    country: 'japan',
+    stop: 'Kyoto',
+    flag: '🇯🇵',
+    emoji: '🥢',
+    color: '#c98a2b',
+    maxScore: 200_000,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {
