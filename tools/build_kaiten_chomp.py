@@ -26,7 +26,7 @@ HER_BOX = (240, 250)
 
 
 def her(centre_x: int) -> Image.Image:
-    return frame(counter, (centre_x, 530), HER_BOX, (HER_SIZE[0] * SCALE, HER_SIZE[1] * SCALE))
+    return frame(counter, (centre_x, 525), HER_BOX, (HER_SIZE[0] * SCALE, HER_SIZE[1] * SCALE))
 
 
 def flushed(image: Image.Image) -> Image.Image:

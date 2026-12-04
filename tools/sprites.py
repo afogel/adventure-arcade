@@ -16,7 +16,7 @@ def backdrop_colours(sheet: np.ndarray) -> np.ndarray:
     return keys[counts > sheet.shape[0] * sheet.shape[1] * 0.03].astype(int) * 10 + 5
 
 
-def cutout(sheet: Image.Image, box: tuple[int, int, int, int], tolerance: int = 24) -> Image.Image:
+def cutout(sheet: Image.Image, box: tuple[int, int, int, int], tolerance: int = 15) -> Image.Image:
     """The region `box` of the sheet with its backdrop made transparent."""
     full = np.asarray(sheet.convert("RGB"))
     left, top, right, bottom = box
@@ -38,6 +38,7 @@ def cutout(sheet: Image.Image, box: tuple[int, int, int, int], tolerance: int = 
         outside[y, x] = True
         queue.extend([(y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)])
     outside |= enclosed(candidate & ~outside)
+    outside = ~opened(~outside)
     # JPEG blends the backdrop into the outline, leaving a grey fringe: peel it off.
     pixels = rgb.astype(int)
     lightness = pixels.mean(axis=-1)
@@ -53,8 +54,35 @@ def cutout(sheet: Image.Image, box: tuple[int, int, int, int], tolerance: int = 
     return Image.fromarray(rgba, "RGBA")
 
 
-def enclosed(mask: np.ndarray, smallest: int = 40) -> np.ndarray:
-    """Patches of backdrop the edge fill can't reach, like the gap between two legs."""
+def grown(mask: np.ndarray) -> np.ndarray:
+    result = mask.copy()
+    result[1:] |= mask[:-1]
+    result[:-1] |= mask[1:]
+    result[:, 1:] |= mask[:, :-1]
+    result[:, :-1] |= mask[:, 1:]
+    return result
+
+
+def opened(solid: np.ndarray, reach: int = 2) -> np.ndarray:
+    """Removes anything thinner than a drawn pixel, such as leftover grid lines.
+
+    The art's own "pixels" are about five image pixels wide, so shrinking the figure by two and
+    growing it back keeps every real detail and drops hairlines.
+    """
+    core = solid
+    for _ in range(reach):
+        core = ~grown(~core)
+    for _ in range(reach):
+        core = grown(core)
+    return core & solid
+
+
+def enclosed(mask: np.ndarray, smallest: int = 220) -> np.ndarray:
+    """Patches of backdrop the edge fill can't reach, like the gap between two legs.
+
+    Only big patches count: small pale areas inside a figure (the whites of the eyes, a shirt
+    hem) are part of the drawing and must stay solid.
+    """
     result = np.zeros_like(mask)
     seen = np.zeros_like(mask)
     height, width = mask.shape
@@ -76,13 +104,23 @@ def enclosed(mask: np.ndarray, smallest: int = 40) -> np.ndarray:
     return result
 
 
-def without_shadow(image: Image.Image, band: float = 0.16) -> Image.Image:
-    """Removes the purple-grey ground shadow the sheets draw under standing characters."""
+def despeckled(image: Image.Image, smallest: int = 60) -> Image.Image:
+    """Drops stray crumbs: opaque islands too small to be a deliberate part of the drawing."""
     pixels = np.asarray(image).copy()
-    r, g, b = (pixels[..., i].astype(int) for i in range(3))
-    shadow = (abs(r - 50) < 16) & (abs(g - 47) < 13) & (abs(b - 65) < 13) & (r >= g - 3)
-    shadow[: int(pixels.shape[0] * (1 - band))] = False
-    pixels[shadow] = 0
+    crumbs = (pixels[..., 3] > 0) & ~enclosed(pixels[..., 3] > 0, smallest)
+    pixels[crumbs] = 0
+    return Image.fromarray(pixels, "RGBA")
+
+
+def largest(image: Image.Image, share: float) -> Image.Image:
+    """Drops opaque islands smaller than `share` of the biggest one: marks floating by the figure."""
+    pixels = np.asarray(image).copy()
+    solid = pixels[..., 3] > 0
+    low, high = 1, int(solid.sum()) + 1
+    while high - low > 1:
+        middle = (low + high) // 2
+        low, high = (middle, high) if enclosed(solid, middle).any() else (low, middle)
+    pixels[~enclosed(solid, max(1, int(low * share)))] = 0
     return Image.fromarray(pixels, "RGBA")
 
 
@@ -91,13 +129,17 @@ def frame(
     centre: tuple[int, int],
     size: tuple[int, int],
     out: tuple[int, int],
-    shadow: bool = False,
+    solo: float = 0,
+    tolerance: int = 15,
 ) -> Image.Image:
-    """Cut a `size` box centred on `centre`, clean its edges and scale it to `out` pixels."""
+    """Cut a `size` box centred on `centre`, clean its edges and scale it to `out` pixels.
+
+    `solo` drops detached marks (sparkles, "!") smaller than that share of the figure itself.
+    """
     (cx, cy), (w, h) = centre, size
-    cut = cutout(sheet, (cx - w // 2, cy - h // 2, cx + w // 2, cy + h // 2))
-    if shadow:
-        cut = without_shadow(cut)
+    cut = despeckled(cutout(sheet, (cx - w // 2, cy - h // 2, cx + w // 2, cy + h // 2), tolerance))
+    if solo:
+        cut = largest(cut, solo)
     cut = cut.resize(out, Image.Resampling.LANCZOS)
     pixels = np.asarray(cut).copy()
     # Hard edges: a sprite pixel is either there or it isn't.
