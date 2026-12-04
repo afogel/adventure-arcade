@@ -575,7 +575,7 @@ function tap(x,y){
     if(himHit(x,y)){useTowel();return;}
     for(var i=0;i<POOLS.length;i++){var p=PL[POOLS[i]];if(inEll(x,y,p.cx,p.cy,p.tx,p.ty)){goTo(p.k);return;}}
     goTo('deck');
-  }else if(x>=60&&x<=100&&y>=214&&y<=227)useTowel();     // the towel icons in the panel work too
+  }else if(x>=60&&x<=100&&y>=221&&y<=234)useTowel();     // the towel icons in the panel work too
 }
 
 /* ---------- update ---------- */
@@ -710,10 +710,18 @@ function headFrame(){
   if(towelT>0)return 1;
   return heat<20?3:heat<LO&&!glow()?2:heat>80?5:heat>HI?4:0;
 }
+var headTints={};
+function headTint(f,col){
+  var key=f+col;if(headTints[key])return headTints[key];
+  var c=document.createElement('canvas');c.width=64;c.height=56;var x=c.getContext('2d');
+  x.drawImage(headImg,f*64,0,64,56,0,0,64,56);x.globalCompositeOperation='source-atop';x.fillStyle=col;x.fillRect(0,0,64,56);
+  return headTints[key]=c;
+}
 function drawHead(x,y,f){
-  x=Math.round(x*4)/4;y=Math.round(y*4)/4;
+  x=Math.round((x+jitter())*4)/4;y=Math.round(y*4)/4;
   ripple(x,y,9,false);
-  if(ok(headImg))ctx.drawImage(headImg,f*64,0,64,56,x-8,y-14,16,14);
+  if(ok(headImg)){ctx.drawImage(headImg,f*64,0,64,56,x-8,y-14,16,14);
+    if(state==='play'&&prune>=PRUNY){ctx.globalAlpha=reduceMotion?.35:.25+.15*Math.sin(T*6);ctx.drawImage(headTint(f,'#b050ff'),x-8,y-14,16,14);ctx.globalAlpha=1;}}
   else{
     var skin=f===2?'#d8a8e0':f===3?'#9fc8ff':f===4?'#ff9a8a':f===5?'#ff6a5a':'#ffd2b0';
     px('#2f6a3a',x-7,y-4,14,4);px(skin,x-5,y-12,10,9);px('#f0d060',x-6,y-14,12,4);px('#1a1020',x-4,y-14,8,1);
@@ -732,17 +740,25 @@ function drawGuest(g){
   px('rgba(150,210,195,.55)',x-5,y-1,10,1);
   ripple(x,y,7,true);
 }
+var walkTints={};
+function walkTint(f,col){   // a solid colour copy of one walk frame, laid over him at low alpha
+  var key=f+col;if(walkTints[key])return walkTints[key];
+  var c=document.createElement('canvas');c.width=72;c.height=104;var x=c.getContext('2d');
+  x.drawImage(walkImg,f*72,0,72,104,0,0,72,104);x.globalCompositeOperation='source-atop';x.fillStyle=col;x.fillRect(0,0,72,104);
+  return walkTints[key]=c;
+}
 function drawWalker(){
   var x=walk?walk.x:PL.deck.x,y=walk?walk.y:PL.deck.y,ph=walk?Math.floor(walk.t*8)%2:0,bob=walk&&!reduceMotion?ph:0;
   var f=walk?(walk.dy<-.75?3:0):4,flip=walk&&f===0&&walk.dx<0,step=walk&&!reduceMotion?(ph?.5:-.5)*(flip?-1:1):0;
-  x=Math.round((x+step)*4)/4;y=Math.round(y*4)/4;
+  x=Math.round((x+step+jitter())*4)/4;y=Math.round(y*4)/4;
   ctx.fillStyle='rgba(20,30,20,.35)';ctx.beginPath();ctx.ellipse(x,y,6,1.8,0,0,Math.PI*2);ctx.fill();
   if(state==='over'&&!walk)f=2;
   if(!walk&&rinseT>0)f=1;else if(!walk&&drinkT>0)f=2;
   var tilt=walk&&walk.pause>0&&!reduceMotion;if(tilt){ctx.save();ctx.translate(x,y);ctx.rotate(Math.sin(T*18)*.25);ctx.translate(-x,-y);}
   if(ok(walkImg)){
-    if(flip){ctx.save();ctx.translate(x,0);ctx.scale(-1,1);ctx.drawImage(walkImg,0,0,72,104,-9,y-26-bob,18,26);ctx.restore();}
-    else ctx.drawImage(walkImg,f*72,0,72,104,x-9,y-26-bob,18,26);
+    var tc=chill()?'#4a8aff':hotLv()?'#ff3a2a':null,ta=chill()>1||hotLv()>1?.34:.22,tw=tc?walkTint(flip?0:f,tc):null;
+    if(flip){ctx.save();ctx.translate(x,0);ctx.scale(-1,1);ctx.drawImage(walkImg,0,0,72,104,-9,y-26-bob,18,26);if(tw){ctx.globalAlpha=ta;ctx.drawImage(tw,-9,y-26-bob,18,26);ctx.globalAlpha=1;}ctx.restore();}
+    else{ctx.drawImage(walkImg,f*72,0,72,104,x-9,y-26-bob,18,26);if(tw){ctx.globalAlpha=ta;ctx.drawImage(tw,x-9,y-26-bob,18,26);ctx.globalAlpha=1;}}
   }else{
     var yy=y-bob;px('#2f8a4a',x-5,yy-17,10,14);px('#1e5a30',x-5,yy-9,10,1);px('#ffd2b0',x-4,yy-25,8,8);px('#f0d060',x-5,yy-26,10,3);px('#1a1020',x-3,yy-4,2,4);px('#1a1020',x+1,yy-4,2,4);
     if(f!==3){px('#1a1020',x-2,yy-21,1,1);px('#1a1020',x+1,yy-21,1,1);px('#7a4a20',x-2,yy-19,4,1);}
@@ -777,11 +793,149 @@ function hint(){
   else if(crowded())h=monkeyIn(at)?['TAP MONKEY','#ffb7c9']:['CROWDED','#ffb7c9'];else if(prune>=55&&place()!=='deck')h=['WRINKLY...','#e0a0ff'];
   return h;
 }
+/* ---------- in-scene status: his state is readable from him and the scene, so eyes can stay on the onsen ----------
+   a little thermometer (+ prune bar) that follows him; his head shivers / sweats / wrinkles / sparkles;
+   the zen level as a reddening vignette; the next totonou step glowing on its pool; goal lanterns and the forecast up top. */
+var fx=[],fxT=0,fxLast=0,rims={},thermoSide=-1;
+function towelCue(){return state==='play'&&heat>HI&&towels>0&&towelT<=0&&!walk&&at!=='deck';}
+function chill(){return state==='play'&&heat<LO&&!glow()&&towelT<=0?(heat<20?2:1):0;}
+function hotLv(){return state==='play'&&heat>HI?(heat>80?2:1):0;}
+function zoneOK(){return state==='play'&&heat>=(glow()?20:LO)&&heat<=HI&&prune<PRUNY;}
+function jitter(){var c=chill();return c&&!reduceMotion?(Math.floor(T*(c>1?24:16))%2?1:-1)*(c>1?.75:.5):0;}
+function himPos(){   // [x, y of the waterline / feet, on foot?]
+  if(walk)return [walk.x,walk.y,true];if(at==='deck')return [PL.deck.x,PL.deck.y,true];return [PL[at].x,PL[at].y,false];}
+function heatCol(){return heat>80?'#ff3a3a':heat>HI?'#ff8a3a':heat<20?'#9fd8ff':heat<(glow()?20:LO)?'#5aa8ff':'#8fd14f';}
+// effects spawned and moved here (draw time), so the simulation in update() stays untouched
+function stepFx(){
+  var dt=Math.min(.05,Math.max(0,T-fxLast));fxLast=T;
+  for(var i=0;i<fx.length;i++){var q=fx[i];q.life-=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=(q.g||0)*dt;}
+  fx=fx.filter(function(q){return q.life>0;});
+  if(state!=='play'||dt<=0)return;
+  var p=himPos(),x=p[0],y=p[1],foot=p[2],hy=foot?y-20:y-8,mx=foot?x+(walk&&walk.dx<0?-2:2):x+2,c=chill(),h=hotLv(),rm=reduceMotion?.4:1;
+  fxT+=dt;
+  if(c&&Math.random()<dt*(c>1?2.6:1.6)*rm)fx.push({k:'b',x:mx,y:(foot?y-19:y-6),vx:rnd(2,6)*(walk&&walk.dx<0?-1:1),vy:-rnd(2,5),life:1.1,max:1.1});
+  if(h&&Math.random()<dt*(h>1?5:2.5)*rm){var s=Math.random()<.5?-1:1;fx.push({k:'s',x:x+s*rnd(4,6),y:hy-rnd(2,4),vx:s*rnd(1,3),vy:-4,g:40,life:.7,max:.7});}
+  if(h&&Math.random()<dt*(h>1?6:3)*rm)fx.push({k:'v',x:x+rnd(-5,5),y:(foot?y-26:y-14),vx:0,vy:-rnd(5,9),life:1,max:1,s:Math.random()*6});
+  if(zoneOK()&&!crowded()&&Math.random()<dt*(zen>=70?1.4:.6)*rm)fx.push({k:'z',x:x+rnd(-11,11),y:(foot?y-rnd(12,28):y-rnd(4,16)),vx:0,vy:-2,life:.8,max:.8});
+}
+function drawFx(){
+  for(var i=0;i<fx.length;i++){var q=fx[i],u=1-q.life/q.max,x=Math.round(q.x*2)/2,y=Math.round(q.y*2)/2;
+    if(q.k==='b'){var r=.5+u*1.6;ctx.globalAlpha=.85*(1-u);ell('#ffffff',x,y,r+.5,r);ell('#ffffff',x+r,y-r*.6,r*.7,r*.6);}
+    else if(q.k==='s'){ctx.globalAlpha=1;px('#1a5a9a',x-.5,y-.5,2,2.5);px('#bfe8ff',x,y,1,1.5);}
+    else if(q.k==='v'){ctx.globalAlpha=Math.sin((1-u)*Math.PI)*.8;px('#ffffff',Math.round((q.x+Math.sin(q.life*6+q.s)*1.2)*2)/2,y,1,1.5);}
+    else{var tw=Math.sin(u*Math.PI);ctx.globalAlpha=1;px('#ffd84a',x-.5,y-1.5*tw,1,3*tw);px('#ffd84a',x-1.5*tw,y-.5,3*tw,1);px('#fff6e6',x-.5,y-.5,1,1);}
+  }
+  ctx.globalAlpha=1;
+  if(state!=='play')return;
+  // wrinkles: wavy purple lines beside his head as the prune builds
+  var p=himPos(),x=p[0]+jitter(),y=p[1],foot=p[2];
+  if(prune>=50&&!towelCue()){var n=prune>=PRUNY?2:1,ph=reduceMotion?0:Math.floor(T*4)%2,col=prune>=PRUNY?'#e080ff':'#c0a0f0',sd=-thermoSide;
+    if(prune<PRUNY||reduceMotion||Math.floor(T*3)%3)
+      for(var j=0;j<n;j++){var wx=Math.round(x+sd*12-(sd<0?5:0)),wy=Math.round(foot?y-24:y-13)+j*4;
+        for(var q=0;q<5;q++){var up=(q+ph)%2?0:1;px('#2a1030',wx+q+.5,wy+up+.5,1,1);px(col,wx+q,wy+up,1,1);}}
+  }
+}
+// the outline of a pool's water, from its mask, for the "go here next" glow
+function rim(k,col){
+  var key=k+col;if(rims[key])return rims[key];
+  var m=masks[k],o=document.createElement('canvas');o.width=640;o.height=688;var x=o.getContext('2d');
+  for(var a=0;a<16;a++)x.drawImage(m,Math.round(Math.cos(a/8*Math.PI)*7),Math.round(Math.sin(a/8*Math.PI)*7));
+  x.globalCompositeOperation='destination-out';x.drawImage(m,0,0);
+  x.globalCompositeOperation='source-in';x.fillStyle=col;x.fillRect(0,0,640,688);
+  return rims[key]=o;
+}
+var STEP=[{k:'hot',lab:'1 HOT',c:'#ff8a3a',need:3,tag:[111,47]},{k:'cold',lab:'2 COLD',c:'#5aa8ff',need:2,tag:[124,86]},{k:'deck',lab:'3 REST',c:'#8fd14f',need:3,tag:[46,55]}];
+function dwelling(){var s=stepNow();return !!s&&!walk&&at===s.k;}
+function tagYieldsTo(){return heat>80||heat<20||prune>=PRUNY||crowded();}   // a real danger outranks the step tag over his head
+function stepNow(){return state==='play'?STEP[cyc]:null;}
+function drawStepGlow(){   // under the characters: the next place's rim pulses
+  var s=stepNow();if(!s)return;
+  var here=!walk&&at===s.k,pul=reduceMotion?.7:.55+.45*Math.sin(T*4),a=(cyc===0?.55:.85)*(here?.6:pul);
+  ctx.globalAlpha=a;
+  if(s.k==='deck'){ctx.lineWidth=1;ctx.strokeStyle=s.c;ctx.beginPath();ctx.ellipse(PL.deck.x,PL.deck.y,9,3,0,0,Math.PI*2);ctx.stroke();}
+  else ctx.drawImage(rim(s.k,s.c),0,0,640,688,0,0,W,SY);
+  ctx.globalAlpha=1;
+}
+function drawStepTag(){   // over everything: a little tag on that place, which fills while he dwells there
+  var s=stepNow();if(!s)return;
+  var here=!walk&&at===s.k,full=here?Math.min(1,cycT/s.need):0,bob=reduceMotion||here?0:Math.floor(T*2.5)%2;
+  var ax=here?(s.k==='deck'?PL.deck.x+2:PL[s.k].x-thermoSide*5):s.tag[0],ay=here?(s.k==='deck'?PL.deck.y+12:PL[s.k].y-17):s.tag[1],tail=!(here&&s.k==='deck');   // on the deck it sits at his feet, clear of the towels and the points
+  if(here&&tagYieldsTo())return;
+  var w=s.lab.length*4+5,x=clamp(Math.round(ax-w/2),1,W-w-1),y=ay-9-bob,tx=clamp(here?PL[s.k].x:ax,x+3,x+w-3);
+  if(cyc===0&&!here&&!reduceMotion&&Math.floor(T*1.25)%3===2)return;   // the very first step only nudges now and then
+  var shut=!here&&s.k!=='deck'&&(busy(s.k)||monkeyIn(s.k)),sc=shut?'#7a7096':s.c;   // greyed while a bus tour or the monkey has that pool
+  px('#1a1020',x-1,y-1,w+2,9);px('#2a2244',x,y,w,7);px(sc,x,y,Math.round(w*(here?full:1)),7);
+  if(tail){px('#1a1020',tx-2,y+8,5,1);px('#1a1020',tx-1,y+9,3,1);px(here&&full<1?'#2a2244':sc,tx-1,y+7,3,1.5);px(here&&full<1?'#2a2244':sc,tx-.5,y+8,1,1);}
+  ctx.font='4px "Press Start 2P",monospace';ctx.textAlign='left';ctx.textBaseline='top';
+  var fw=Math.round(w*(here?full:1));
+  if(fw<w){ctx.fillStyle='#fff6e6';ctx.fillText(s.lab,x+3,y+1.5);}
+  if(fw>0){ctx.save();ctx.beginPath();ctx.rect(x,y,fw,7);ctx.clip();ctx.fillStyle='#1a1020';ctx.fillText(s.lab,x+3,y+1.5);ctx.restore();}
+}
+function drawThermo(){
+  if(state!=='play')return;
+  var p=himPos(),hx=p[0],hy=p[1],foot=p[2],top=foot?hy-26:hy-18,side=-1,x;
+  // stand on whichever side of him is clear of other guests and the monkey
+  function clear(cx){if(cx<2||cx>W-7)return false;
+    for(var i=0;i<guests.length;i++)if(Math.abs(guests[i].x-cx-2)<9&&guests[i].y>top-2&&guests[i].y-12<top+26)return false;
+    if(mk&&Math.abs(mk.x-cx-2)<10&&mk.y>top&&mk.y-12<top+26)return false;return true;}
+  x=Math.round(hx-15+jitter());if(!clear(x)){var xr=Math.round(hx+11);if(clear(xr)){x=xr;side=1;}}
+  x=clamp(x,2,W-7);thermoSide=side;
+  var TH=20,lo=glow()?20:LO,col=heatCol(),out=col!=='#8fd14f',bl=out&&!reduceMotion&&Math.floor(T*4)%2;
+  var yb=top+TH,lvl=Math.round(heat/100*TH*2)/2,yL=yb-Math.round(lo/100*TH*2)/2,yH=yb-Math.round(HI/100*TH*2)/2;
+  // the tube: dark ink, a dim scale with the green band, filled to his heat
+  px('#1a1020',x,top-1,5,TH+2);px('#1a1020',x-1,top,7,TH);
+  px('#2a2244',x+1,top,3,TH);px('#1f4a2a',x+1,yH,3,yL-yH);
+  px(col,x+1,yb-lvl,3,lvl);px('rgba(255,255,255,.55)',x+1,yb-lvl,1,lvl);
+  px('#8fd14f',x-1,yH,1,yL-yH);px('#8fd14f',x+5,yH,1,yL-yH);   // the green band, bracketed outside the tube
+  px('#fff6e6',x,yb-lvl-.5,5,1);                                 // the level line
+  // the bulb
+  ell('#1a1020',x+2.5,yb+3,4,4);ell(bl?'#fff6e6':col,x+2.5,yb+3,3,3);px('rgba(255,255,255,.7)',x+1.5,yb+1.5,1,1);
+  // prune: a thin purple bar on the outside, once it starts to matter, with the PRUNY line at 70
+  if(prune>=20){var bx=side<0?x-4:x+7,pl=Math.round(prune/100*TH*2)/2,pc=prune>=PRUNY?(reduceMotion||Math.floor(T*4)%2?'#e080ff':'#8a40b0'):'#b090e0';
+    px('#1a1020',bx-.5,top-.5,3,TH+1);px('#2a2244',bx,top,2,TH);px(pc,bx,yb-pl,2,pl);px('#ff7a8a',bx-.5,yb-Math.round(PRUNY/100*TH),3,.5);}
+  // too hot with a towel in hand: a blinking towel says "tap him"
+  if(towelCue()&&(reduceMotion||Math.floor(T*3)%2)){var tx=side<0?hx+16:hx-16;spr(SPR.towel,tx,hy-5);ctx.font='4px "Press Start 2P",monospace';ctx.textAlign='center';ctx.textBaseline='top';ctx.fillStyle='#1a1020';ctx.fillText('TAP',tx+.5,hy-14.5);ctx.fillStyle='#bfe8ff';ctx.fillText('TAP',tx,hy-15);}
+}
+function drawGoal(){   // five paper lanterns on a string up top; the next one fills a third per totonou step
+  if(state!=='play')return;
+  px('#1a1020',63,2,42,1);px('#6a5040',63,1.5,42,.5);
+  for(var i=0;i<GOAL;i++){var x=65+i*8,y=3,got=i<totos,nxt=i===totos;
+    if(got){ctx.globalAlpha=reduceMotion?.35:.3+.1*Math.sin(T*3+i);ell('#ffd84a',x+3,y+5,6,6);ctx.globalAlpha=1;}
+    px('#1a1020',x+1,y,4,1);px('#1a1020',x,y+1,6,8);px('#1a1020',x+1,y+9,4,1);
+    px(got?'#ffb43a':'#7a3444',x+1,y+2,4,6);
+    if(nxt&&cyc>0)px(STEP[cyc-1].c,x+1,y+8-cyc*2,4,cyc*2);
+    if(got){px('#fff0b0',x+2,y+3,2,3);px('#e05a2a',x+1,y+4,4,.5);px('#e05a2a',x+1,y+6.5,4,.5);}
+    else{px('#4a1a28',x+1,y+4,4,.5);px('#4a1a28',x+1,y+6.5,4,.5);}
+    px('#a07040',x+2,y+1,2,1);px('#a07040',x+2,y+8,2,1);
+  }
+}
+function drawForecast(){   // the weather to come (or now) as a chip under the lanterns
+  if(state!=='play')return;
+  var e=ev||nx,soon=nx&&!ev?nx.at-playT:0;if(!e||(!ev&&soon>8))return;
+  var lbl=e.type==='surge'?'SURGE '+PL[e.pool].name:e.type==='bus'?'BUS '+PL[e.pool].name:EVNAME[e.type];
+  var col=e.type==='snow'?'#e8fbff':e.type==='sun'?'#ffd84a':e.type==='surge'?'#ff9a5a':'#ffb7c9';
+  var w=12+lbl.length*4+(ev?2:10),x=Math.round(91-w/2),y=14;
+  px('#1a1020',x-1,y-1,w+2,13);px('#221a40',x,y,w,11);
+  if(ev||soon>3||reduceMotion||Math.floor(T*3)%2)icon(e.type,x+1,y+1);
+  ctx.font='4px "Press Start 2P",monospace';ctx.textAlign='left';ctx.textBaseline='top';ctx.fillStyle=ev?col:'#bfb8d8';ctx.fillText(lbl,x+11,y+3.5);
+  if(ev)px(col,x,y+10,Math.round(w*Math.max(0,ev.end-playT)/ev.dur),1);
+  else txt(String(Math.ceil(soon)),x+w-1,y+2.5,soon<=3?'#ff7a8a':'#ffd84a',6,'right');
+}
+function drawVignette(){   // zen drains as the edges of the world go dark red; a heartbeat when it's critical
+  if(state!=='play'&&state!=='over')return;
+  var z=state==='over'&&!won?0:zen;if(z>=55)return;
+  var k=(55-z)/55,beat=0;
+  if(z<25&&!reduceMotion){var ph=(T*1.25)%1;beat=Math.max(0,Math.sin(ph*Math.PI*2/ .25))*(ph<.25?1:0)+Math.max(0,Math.sin((ph-.3)*Math.PI*2/.25))*(ph>.3&&ph<.55?.6:0);}
+  var a=Math.min(.95,.3+.55*k+.25*beat),g=ctx.createRadialGradient(W/2,SY*.5,SY*(.36-.14*k-.04*beat),W/2,SY*.5,SY*.62);
+  g.addColorStop(0,'rgba(140,0,30,0)');g.addColorStop(.55,'rgba(140,0,30,'+(a*.45).toFixed(3)+')');g.addColorStop(1,'rgba(110,0,25,'+a.toFixed(3)+')');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,SY);
+}
 function draw(){
   var i;
   ctx.save();
   if(shakeT>0&&!reduceMotion)ctx.translate(Math.round((Math.random()-.5)*2)/2,0);
   drawScene();
+  drawStepGlow();
   // everyone sorted back to front by where they meet the ground or the water
   var ents=[],hx,hy;
   for(i=0;i<guests.length;i++)ents.push([guests[i].y,0,guests[i]]);
@@ -796,8 +950,15 @@ function draw(){
   drawPetals();
   drawTwistMarks();
   for(i=0;i<parts.length;i++){var q=parts[i];px(q.c,Math.round(q.x*2)/2,Math.round(q.y*2)/2,1,1);}
+  stepFx();drawFx();
+  drawVignette();
+  drawStepTag();
+  drawThermo();
+  drawGoal();
+  drawForecast();
   // the danger hint
   var h=hint(),top=walk||at==='deck'?hy-34:hy-25;
+  if(h&&dwelling()&&!tagYieldsTo())h=null;
   if(h&&(reduceMotion||Math.floor(T*3)%3))txt(h[0],clamp(hx,h[0].length*3+2,W-h[0].length*3-2),top,h[1],6,'center');
   if(state==='play'&&tapHintT>0&&!walk&&at==='warm'&&playT<5)txt('TAP A POOL',80,150,'#fff6e6',6,'center');
   for(i=0;i<pops.length;i++){var p=pops[i];ctx.globalAlpha=Math.min(1,p.life/p.max*2.5);txt(p.txt,p.x,p.y,p.c,p.s,'center');}
@@ -835,7 +996,7 @@ function portraitFrame(){
 }
 function meter(label,y,v,draw,warn){
   var bx=94,bw=62;
-  txt(label,63,y,warn&&Math.floor(T*4)%2?'#ff7a8a':'#fff6e6',6);
+  txt(label,63,y,warn&&Math.floor(T*4)%2?'#ff7a8a':'#b0a8d0',6);
   px('#000',bx-1,y-1,bw+2,8);px('#2a2244',bx,y,bw,6);
   draw(bx,bw);
 }
@@ -855,47 +1016,35 @@ function drawPanel(){
   var tag=walk?'WALKING':PL[at].tag;
   txt(tag,32,234,walk?'#bfe8ff':at==='hot'?'#ff9a5a':at==='cold'?'#7fc8ff':at==='warm'?'#ffd84a':'#8fd14f',6,'center');
   // HEAT: cold blue to hot red, with the green ZEN band
-  meter('HEAT',176,heat,function(bx,bw){
+  meter('HEAT',178,heat,function(bx,bw){
     var lo=(glow()?20:LO)/100,hi=HI/100,b0=bx+Math.round(bw*lo),b1=bx+Math.round(bw*hi);
-    for(var j=0;j<bw;j++){var u=(j+.5)/bw;px(u<.2?'#2a4ab0':u<lo?'#3a6ad0':u<=hi?'#2f9a4a':u<.8?'#d08030':'#d03a3a',bx+j,176,1,6);}
-    px('#8fd14f',b0,176,b1-b0,1);px('#8fd14f',b0,181,b1-b0,1);
-    var m=bx+Math.round(heat/100*(bw-1));px('#000',m-1,174,3,10);px('#fff6e6',m,175,1,8);
+    for(var j=0;j<bw;j++){var u=(j+.5)/bw;px(u<.2?'#2a4ab0':u<lo?'#3a6ad0':u<=hi?'#2f9a4a':u<.8?'#d08030':'#d03a3a',bx+j,178,1,6);}
+    px('#8fd14f',b0,178,b1-b0,1);px('#8fd14f',b0,183,b1-b0,1);
+    var m=bx+Math.round(heat/100*(bw-1));px('#000',m-1,176,3,10);px('#fff6e6',m,177,1,8);
   },(heat<LO-8&&!glow())||heat>HI+8);
-  meter('PRUNE',186,prune,function(bx,bw){
-    px(prune>=PRUNY?'#c060ff':'#a08ad8',bx,186,Math.round(bw*prune/100),6);
-    px('#ff7a8a',bx+Math.round(bw*.7),185,1,8);
+  meter('PRUNE',189,prune,function(bx,bw){
+    px(prune>=PRUNY?'#c060ff':'#a08ad8',bx,189,Math.round(bw*prune/100),6);
+    px('#ff7a8a',bx+Math.round(bw*.7),188,1,8);
   },prune>=60);
-  meter('ZEN',196,zen,function(bx,bw){
-    px(zen<25?(Math.floor(T*4)%2?'#ff4a5e':'#a02536'):zen<50?'#ffd84a':'#8fd14f',bx,196,Math.round(bw*zen/100),6);
+  meter('ZEN',200,zen,function(bx,bw){
+    px(zen<25?(Math.floor(T*4)%2?'#ff4a5e':'#a02536'):zen<50?'#ffd84a':'#8fd14f',bx,200,Math.round(bw*zen/100),6);
   },zen<30);
   // TOTONOU pips: HOT, COLD, REST
   var labs=['HOT','COLD','REST'],cols=['#ff7a45','#4aa3ff','#8fd14f'],ws=[22,28,28],need=[3,2,3],x=63,cur=['hot','cold','deck'];
   for(i=0;i<3;i++){
     var done=cyc>i,active=cyc===i&&!walk&&at===cur[i];
-    px(done?cols[i]:'#000',x,206,ws[i],9);
-    if(!done){px('#2a2244',x+1,207,ws[i]-2,7);if(active)px(cols[i],x+1,207,Math.round((ws[i]-2)*Math.min(1,cycT/need[i])),7);}
-    txt(labs[i],x+ws[i]/2,207.5,done?'#1b1530':cyc===i?'#fff6e6':'#7a7096',6,'center');
+    px(done?cols[i]:'#000',x,211,ws[i],9);
+    if(!done){px('#2a2244',x+1,212,ws[i]-2,7);if(active)px(cols[i],x+1,212,Math.round((ws[i]-2)*Math.min(1,cycT/need[i])),7);}
+    txt(labs[i],x+ws[i]/2,212.5,done?'#1b1530':cyc===i?'#fff6e6':'#7a7096',6,'center');
     x+=ws[i]+(i<2?4:0);
   }
   // cold towels and the multiplier
-  for(i=0;i<3;i++){var tx=63+i*11,have=i<towels;px(have?'#fff6e6':'#3a3356',tx,217,9,7);px(have?'#bfe8ff':'#2a2244',tx,220,9,1);if(have&&towelT>0&&i===towels-1)px('#bfe8ff',tx,217,9,7);}
-  if(towelT>0)px('#bfe8ff',63,225,Math.round(31*towelT/6),1);
-  txt('x'+mult,98,217,mult>1?'#ffd84a':'#7a7096',6);
-  if(play&&state==='play'&&towels>0&&towelT<=0&&heat>HI&&!walk&&at!=='deck'&&Math.floor(T*3)%2)txt('TAP HIM',116,217,'#bfe8ff',6);
+  for(i=0;i<3;i++){var tx=63+i*11,have=i<towels;px(have?'#fff6e6':'#3a3356',tx,224,9,7);px(have?'#bfe8ff':'#2a2244',tx,227,9,1);if(have&&towelT>0&&i===towels-1)px('#bfe8ff',tx,224,9,7);}
+  if(towelT>0)px('#bfe8ff',63,232,Math.round(31*towelT/6),1);
+  txt('x'+mult,98,224,mult>1?'#ffd84a':'#7a7096',6);
+  if(play&&state==='play'&&towels>0&&towelT<=0&&heat>HI&&!walk&&at!=='deck'&&Math.floor(T*3)%2)txt('TAP HIM',116,224,'#bfe8ff',6);
   else for(i=0;i<GOAL;i++){var gx=114+i*9,got=i<totos;   // the goal: five totonou
-    px('#000',gx,216,8,8);px(got?'#ffd84a':'#2a2244',gx+1,217,6,6);if(got)px('#fff6e6',gx+2,218,2,2);}
-  // the forecast
-  px('#000',62,228,96,11);px('#221a40',63,229,94,9);
-  if(state==='play'){
-    var e=ev||nx,soon=nx&&!ev?nx.at-playT:0;
-    if(ev){icon(ev.type,64,229);var lbl=(ev.type==='surge'?'SURGE ':ev.type==='bus'?'BUS ':EVNAME[ev.type]+' ')+(ev.type==='surge'||ev.type==='bus'?PL[ev.pool].name:'');
-      txt(lbl,75,230.5,ev.type==='snow'?'#e8fbff':ev.type==='sun'?'#ffd84a':ev.type==='surge'?'#ff9a5a':'#ffb7c9',6);
-      px('#ffd84a',63,237,Math.round(94*(ev.end-playT)/ev.dur),1);}
-    else if(e&&soon<=8){if(Math.floor(T*2)%2||soon>3)icon(e.type,64,229);
-      var l2=(e.type==='surge'?'SURGE '+PL[e.pool].name:e.type==='bus'?'BUS '+PL[e.pool].name:EVNAME[e.type]);
-      txt(l2,75,230.5,'#bfb8d8',6);txt(String(Math.ceil(soon)),156,230.5,soon<=3?'#ff7a8a':'#ffd84a',6,'right');}
-    else txt('CALM',75,230.5,'#7a7096',6);
-  }else txt('FORECAST',75,230.5,'#7a7096',6);
+    px('#000',gx,223,8,8);px(got?'#ffd84a':'#2a2244',gx+1,224,6,6);if(got)px('#fff6e6',gx+2,225,2,2);}
 }
 
 /* ---------- loop + input ---------- */
