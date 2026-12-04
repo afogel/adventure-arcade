@@ -86,6 +86,7 @@ python3 tools/build_kaiten_chomp.py
 python3 tools/build_shibuya_scramble.py
 python3 tools/build_onsensei.py
 python3 tools/build_omakasher.py
+python3 tools/build_uniqlost.py      # also embeds the walkable grids from tools/uniqlost_maps.json
 ```
 
 `art/preview/` holds the generated strips so you can see what each game got.
