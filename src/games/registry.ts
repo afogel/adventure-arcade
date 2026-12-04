@@ -75,6 +75,18 @@ export const GAMES: readonly GameDef[] = [
     color: '#c98a2b',
     maxScore: 200_000,
   },
+  {
+    slug: 'uniqlost',
+    title: 'Uniqlost',
+    localTitle: 'ユニクロスト',
+    tagline: 'Lost in the store: grab the list, pay up, and find the way out.',
+    country: 'japan',
+    stop: 'Tokyo',
+    flag: '🇯🇵',
+    emoji: '🧦',
+    color: '#d3202f',
+    maxScore: 200_000,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {
