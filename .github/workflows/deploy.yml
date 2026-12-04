@@ -36,5 +36,16 @@ jobs:
       - run: npm run build
       - name: Apply database migrations
         run: npx wrangler d1 migrations apply DB --remote
+      # The backoffice passcode lives in GitHub secrets and is uploaded as a Worker secret
+      # with every deploy, so the first deploy works and rotating it is just a secret change.
       - name: Deploy Worker
-        run: npx wrangler deploy
+        env:
+          ADMIN_PASSCODE: ${{ secrets.ADMIN_PASSCODE }}
+        run: |
+          if [ -z "$ADMIN_PASSCODE" ]; then
+            echo "::error::Set the ADMIN_PASSCODE repository secret (the backoffice passcode) and re-run."
+            exit 1
+          fi
+          jq -n --arg passcode "$ADMIN_PASSCODE" '{ADMIN_PASSCODE: $passcode}' > "$RUNNER_TEMP/secrets.json"
+          npx wrangler deploy --secrets-file "$RUNNER_TEMP/secrets.json"
+          rm -f "$RUNNER_TEMP/secrets.json"

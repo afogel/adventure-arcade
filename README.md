@@ -73,12 +73,11 @@ Two workflows: `ci.yml` checks every pull request, and `deploy.yml` runs on ever
 it runs the same checks, then applies D1 migrations and deploys the Worker.
 One-time setup:
 
-1. In the GitHub repository settings, add two Actions secrets:
-   - `CLOUDFLARE_ACCOUNT_ID`
-   - `CLOUDFLARE_API_TOKEN` with the permissions **Workers Scripts: Edit** and **D1: Edit**
-2. Set the backoffice passcode (once, it survives deploys):
-   ```bash
-   npx wrangler secret put ADMIN_PASSCODE
-   ```
+In the GitHub repository settings, add these Actions secrets:
+
+- `CLOUDFLARE_API_TOKEN` with the permissions **Workers Scripts: Edit** and **D1: Edit**
+- `CLOUDFLARE_ACCOUNT_ID` (optional when the token only covers one account)
+- `ADMIN_PASSCODE`, the backoffice passcode. Each deploy uploads it to Cloudflare as a Worker
+  secret; to change it, update the GitHub secret and re-run the Deploy workflow.
 
 The D1 database (`adventure-arcade`) already exists and is referenced in `wrangler.jsonc`.
