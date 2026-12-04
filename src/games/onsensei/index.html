@@ -52,17 +52,18 @@ body{display:flex;align-items:center;justify-content:center;font-family:"Press S
     <div class="panel">
       <h1>ONSENSEI</h1>
       <p class="pink">For our first time<br>in Japan</p>
-      <p>Keep him perfectly<br>relaxed. Tap to walk.</p>
-      <p class="rules"><span class="g">GREEN HEAT</span> = points<br><span class="r">HOT</span> 44&deg; big pts, prunes<br><span class="b">COLD</span> 17&deg; chills, no prune<br><span class="y">DECK</span> dries, cools slow<br><span class="lv">HOT&gt;COLD&gt;REST</span> TOTONOU<br>&nbsp;&nbsp;= x2 x3 x4 x5 points<br><span class="y">TAP HIM</span> cold towel<br><span class="y">TAP SAKE</span> floating by<br><span class="r">WATCH</span> the forecast</p>
+      <p>Tap to walk him.<br>Relax him to TOTONOU!</p>
+      <p class="rules"><span class="g">GREEN HEAT</span> = points<br><span class="r">HOT</span> 44&deg; big pts, prunes<br><span class="b">COLD</span> 17&deg; chills, no prune<br><span class="y">DECK</span> dries, cools slow<br><span class="lv">HOT&gt;COLD&gt;REST</span> = 1 TOTONOU<br>&nbsp;&nbsp;each one ups your x<br><span class="lv">GOAL</span> 5 TOTONOU, fast!<br><span class="y">TAP HIM</span> cold towel<br><span class="y">TAP SAKE</span> floating by<br><span class="r">WATCH</span> the forecast</p>
       <p class="pick">PICK A LEVEL</p>
       <div class="lvls"><button class="btn lvl l0" id="start" data-level="0" type="button">WARM <span>x1</span></button><button class="btn lvl l1" data-level="1" type="button">STEAMY <span>x1.5</span></button><button class="btn lvl l2" data-level="2" type="button">SCALDING <span>x2</span></button></div>
     </div>
   </div>
   <div class="overlay" id="over" hidden>
     <div class="panel">
-      <h1>NOT<br>RELAXED!</h1>
+      <h1 id="verdict">NOT<br>RELAXED!</h1>
       <p>SCORE<br><span class="big" id="final">0</span><br><span class="pink" id="rank"></span></p>
-      <p class="dim">SOAKED <span id="soaked">0:00</span> &middot; TOTONOU <span id="toto">0</span><br>BEST <span id="best">0</span></p>
+      <p class="dim">SOAKED <span id="soaked">0:00</span> &middot; TOTONOU <span id="toto">0</span>/5<br>BEST <span id="best">0</span></p>
+      <p class="dim" id="bonus"></p>
       <p class="dim" id="mode"></p>
       <button class="btn" id="again" type="button">AGAIN</button>
       <button class="btn ghost" id="levels" type="button">LEVELS</button>
@@ -72,7 +73,8 @@ body{display:flex;align-items:center;justify-content:center;font-family:"Press S
 <script>
 (function(){
 'use strict';
-var W=160,H=240,SC=4,SY=172,LO=38,HI=62,PRUNY=70,MAXSCORE=200000;   // LO..HI is the green ZEN band; it narrows a little as he gets harder to please
+var W=160,H=240,SC=4,SY=172,LO=38,HI=62,PRUNY=70,MAXSCORE=200000,GOAL=5,PAR=240;   // GOAL totonou cycles wins; each second under PAR is a speed bonus
+var won=false;   // LO..HI is the green ZEN band; it narrows a little as he gets harder to please
 var cv=document.getElementById('game'),ctx=cv.getContext('2d');
 ctx.setTransform(SC,0,0,SC,0,0);ctx.imageSmoothingEnabled=false;   // 160x240 pixel world at 4x; sprites are stored at 4x so they keep their detail
 var stage=document.getElementById('stage'),elScore=document.getElementById('score'),elSoak=document.getElementById('soak');
@@ -208,7 +210,7 @@ function params(k){
 /* ---------- the game ---------- */
 function startGame(){
   initAudio();if(ac&&ac.state==='suspended'){try{ac.resume();}catch(e){}}
-  state='play';playT=0;LO=38;HI=62;score=0;scoreF=0;heat=50;prune=0;zen=100;mult=1;towels=2;towelT=0;lowArmed=true;totos=0;
+  state='play';won=false;playT=0;LO=38;HI=62;score=0;scoreF=0;heat=50;prune=0;zen=100;mult=1;towels=2;towelT=0;lowArmed=true;totos=0;
   at='warm';walk=null;cyc=0;cycT=0;ev=null;lastType='';guests=[];tray=null;trayCD=rnd(12,18);sipT=0;happyT=0;
   banner=null;pops=[];parts=[];snow=[];secT=0;secPts=0;warnT=0;overT=0;mstep=0;mT=0;tapHintT=5;
   nx=plan(16);
@@ -236,12 +238,20 @@ function endEvent(){
   nx=plan(playT+gap);ev=null;
 }
 function gameOver(){
-  state='over';overT=1.1;sfx.over();var base=Math.floor(score);score=Math.min(MAXSCORE,Math.round(base*LV.m));
+  state='over';overT=won?2.4:1.1;if(!won)sfx.over();
+  var base=Math.floor(scoreF),bonus='';
+  if(won){   // reaching totonou: a win bonus, plus more for doing it fast and staying calm
+    var spd=Math.max(0,Math.round((PAR-playT)*40)),calm=Math.round(zen*20);
+    base+=5000+spd+calm;bonus='TOTONOU +5000<br>SPEED +'+spd+' &middot; CALM +'+calm;
+  }
+  document.getElementById('bonus').innerHTML=bonus;
+  document.getElementById('verdict').innerHTML=won?'TOTONOU!':'NOT<br>RELAXED!';
+  score=Math.min(MAXSCORE,Math.round(base*LV.m));
   document.getElementById('mode').textContent=LV.n+' x'+LV.m+(LV.m>1?' ('+base+' x '+LV.m+')':'');
   try{window.parent.postMessage({type:'arcade:score',score:score},location.origin);}catch(e){}  // report to the arcade shell
   if(score>best){best=score;try{localStorage.setItem('onsensei.best',best);}catch(e){}}
   document.getElementById('final').textContent=score;
-  document.getElementById('rank').textContent=score<1000?'TOURIST':score<4000?'SOAKER':score<10000?'REGULAR':score<25000?'ONSEN SENSEI':'TOTONOU MASTER';
+  document.getElementById('rank').textContent=won?(playT<150?'TOTONOU MASTER':'ONSEN SENSEI'):totos>=3?'ALMOST ZEN':totos>=1?'REGULAR':score<1000?'TOURIST':'SOAKER';
   document.getElementById('soaked').textContent=clock(playT);
   document.getElementById('toto').textContent=totos;
   document.getElementById('best').textContent=best;
@@ -283,6 +293,7 @@ function totonou(){
   banner={t:0,pts:pts,m:mult};
   mult=Math.min(5,mult+1);towels=Math.min(3,towels+1);cyc=0;cycT=0;happyT=3;
   sfx.toto();sparkle(PL.deck.x,PL.deck.y-20,24);
+  if(totos>=GOAL){won=true;banner.win=true;gameOver();}
 }
 
 /* ---------- input ---------- */
@@ -528,8 +539,8 @@ function drawBanner(){
   var wob=reduceMotion?0:Math.round(Math.sin(b.t*10)*1);
   txt('TOTONOU!',100,y+12+wob,'#ffd84a',8,'center');
   txt('+'+b.pts,100,y+30,'#fff6e6',6,'center');
-  txt('NOW x'+Math.min(5,b.m+1),100,y+42,'#8fd14f',6,'center');
-  txt('+1 TOWEL',100,y+54,'#bfe8ff',6,'center');
+  if(b.win){txt('PERFECT',100,y+42,'#8fd14f',6,'center');txt('RELAXATION',100,y+54,'#8fd14f',6,'center');}
+  else{txt(totos+'/'+GOAL+' NOW x'+Math.min(5,b.m+1),100,y+42,'#8fd14f',6,'center');txt('+1 TOWEL',100,y+54,'#bfe8ff',6,'center');}
   ctx.globalAlpha=1;
 }
 
@@ -592,9 +603,10 @@ function drawPanel(){
   // cold towels and the multiplier
   for(i=0;i<3;i++){var tx=63+i*11,have=i<towels;px(have?'#fff6e6':'#3a3356',tx,217,9,7);px(have?'#bfe8ff':'#2a2244',tx,220,9,1);if(have&&towelT>0&&i===towels-1)px('#bfe8ff',tx,217,9,7);}
   if(towelT>0)px('#bfe8ff',63,225,Math.round(31*towelT/6),1);
-  txt('x'+mult,100,217,mult>1?'#ffd84a':'#7a7096',6);
+  txt('x'+mult,98,217,mult>1?'#ffd84a':'#7a7096',6);
   if(play&&state==='play'&&towels>0&&towelT<=0&&heat>HI&&!walk&&at!=='deck'&&Math.floor(T*3)%2)txt('TAP HIM',116,217,'#bfe8ff',6);
-  else if(mult>1)txt('POINTS',116,217,'#7a7096',6);
+  else for(i=0;i<GOAL;i++){var gx=114+i*9,got=i<totos;   // the goal: five totonou
+    px('#000',gx,216,8,8);px(got?'#ffd84a':'#2a2244',gx+1,217,6,6);if(got)px('#fff6e6',gx+2,218,2,2);}
   // the forecast
   px('#000',62,228,96,11);px('#221a40',63,229,94,9);
   if(state==='play'){
