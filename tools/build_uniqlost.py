@@ -5,22 +5,19 @@
 The world is a 38x20 grid of 32px tiles (1216x640), laid over the floor tiles the store maps
 already draw. Backgrounds are stored at that size; character sprites at 2x.
 The walkable grids live in tools/uniqlost_maps.json (one per map, see the legend in the game).
-Writes previews to art/preview/uniqlost-*.png and the cover to public/covers/uniqlost.png, and
-replaces each `NAME=img('...')` and the MAPS block in src/games/uniqlost/index.html.
+Writes previews to art/preview/uniqlost-*.png, the cover to public/covers/uniqlost.png, and the
+images and maps the game imports to src/games/uniqlost/assets.js.
 """
-import base64
-import io
 import json
-import re
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageFilter
 
-from sprites import frame, inked, regions, sheet_of
+from sprites import data_uri, frame, inked, regions, sheet_of, write_assets
 
 ROOT = Path(__file__).resolve().parent.parent
-GAME = ROOT / "src/games/uniqlost/index.html"
+ASSETS = ROOT / "src/games/uniqlost/assets.js"
 PREVIEW = ROOT / "art/preview"
 COVER = ROOT / "public/covers/uniqlost.png"
 MAPS = ROOT / "tools/uniqlost_maps.json"
@@ -122,15 +119,6 @@ def shopper(box: tuple[int, int, int, int]) -> Image.Image:
 # --- output --------------------------------------------------------------------------------
 
 
-def data_uri(image: Image.Image, kind: str = "PNG") -> str:
-    buffer = io.BytesIO()
-    if kind == "JPEG":
-        image.convert("RGB").save(buffer, "JPEG", quality=80, optimize=True, progressive=True)
-        return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode()
-    image.save(buffer, "PNG", optimize=True)
-    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
-
-
 def main() -> None:
     backgrounds = [background(name) for name in STAGES]
     him = sheet_of([walker(x, 205) for x in COLUMNS])
@@ -151,23 +139,13 @@ def main() -> None:
     COVER.parent.mkdir(exist_ok=True)
     cover.convert("RGB").save(COVER, optimize=True)
 
-    if not GAME.exists():
-        print(f"warning: {GAME.relative_to(ROOT)} does not exist yet: previews and cover only")
-        return
-    html = GAME.read_text()
-    images = {"manImg": data_uri(him), "herImg": data_uri(her), "crowdImg": data_uri(crowd)}
+    assets = {"MAN_IMG": data_uri(him), "HER_IMG": data_uri(her), "CROWD_IMG": data_uri(crowd)}
     for index, image in enumerate(backgrounds):
-        images[f"bg{index}Img"] = data_uri(image, "JPEG")
-    for name, uri in images.items():
-        pattern = re.compile(rf"{name}=img\('[^']*'\)")
-        if not pattern.search(html):
-            print(f"warning: {name}=img('...') not found")
-        html = pattern.sub(lambda _: f"{name}=img('{uri}')", html)
-    maps = json.loads(MAPS.read_text())
-    block = "var MAPS=" + json.dumps(maps, separators=(",", ":")) + ";"
-    html = re.sub(r"/\*MAPS\*/.*?/\*END MAPS\*/", lambda _: f"/*MAPS*/{block}/*END MAPS*/", html, flags=re.S)
-    GAME.write_text(html)
-    print("game", len(html) // 1024, "KB")
+        assets[f"BG{index}_IMG"] = data_uri(image, "JPEG")
+    # The walkable grids, warps, posts and shelves of each map (see the legend in main.js).
+    assets["MAPS"] = json.loads(MAPS.read_text())
+    size = write_assets(ASSETS, assets, "tools/build_uniqlost.py")
+    print("assets", size // 1024, "KB")
 
 
 if __name__ == "__main__":

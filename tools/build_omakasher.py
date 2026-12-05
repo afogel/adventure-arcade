@@ -5,21 +5,18 @@
 Dishes are cut from the four food sheets at one shared scale, so a cup stays smaller than a sushi
 board, and packed into one atlas. The room comes from the kaiseki sheets: the empty room is the
 background and the diner's own hands (with chopsticks) are what the seated view adds to it.
-Writes previews to art/preview/omakasher-*.png and the cover to public/covers/omakasher.png, and,
-if src/games/omakasher/index.html exists, replaces each `NAME=img('...')` in it.
+Writes previews to art/preview/omakasher-*.png, the cover to public/covers/omakasher.png and the
+images, as data URIs, to src/games/omakasher/assets.js (imported by the game's main.js).
 """
-import base64
-import io
-import re
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
 
-from sprites import grown, inked, opened, reached, regions
+from sprites import data_uri, grown, inked, opened, reached, regions, write_assets
 
 ROOT = Path(__file__).resolve().parent.parent
-GAME = ROOT / "src/games/omakasher/index.html"
+ASSETS = ROOT / "src/games/omakasher/assets.js"
 PREVIEW = ROOT / "art/preview"
 COVER = ROOT / "public/covers/omakasher.png"
 
@@ -355,16 +352,6 @@ def hands() -> tuple[Image.Image, int]:
 # --- output ---------------------------------------------------------------------------------
 
 
-def png_bytes(image: Image.Image) -> bytes:
-    buffer = io.BytesIO()
-    image.save(buffer, "PNG", optimize=True)
-    return buffer.getvalue()
-
-
-def data_uri(image: Image.Image) -> str:
-    return "data:image/png;base64," + base64.b64encode(png_bytes(image)).decode()
-
-
 # Cover: the seated view, with dishes on the table. (dish id, centre x, bottom y) on the 320x320
 # cover, back row first so the near dishes overlap the far ones.
 COVER_BOX = (304, 0, 1072, 768)
@@ -387,14 +374,15 @@ def cover_of(frames: list[Image.Image]) -> Image.Image:
 def main() -> None:
     frames = dish_frames()
     hand_image, hands_top = hands()
+    # export name in assets.js -> image; the preview is art/preview/omakasher-<dish|bg|hands>.png
     images = {
-        "dishImg": grid_of(frames, COLUMNS, DISH_COLOURS),
-        "bgImg": background(),
-        "handsImg": hand_image,
+        "DISH_IMG": grid_of(frames, COLUMNS, DISH_COLOURS),
+        "BG_IMG": background(),
+        "HANDS_IMG": hand_image,
     }
     PREVIEW.mkdir(parents=True, exist_ok=True)
     for name, image in images.items():
-        image.save(PREVIEW / f"omakasher-{name.removesuffix('Img')}.png", optimize=True)
+        image.save(PREVIEW / f"omakasher-{name.removesuffix('_IMG').lower()}.png", optimize=True)
 
     cover = cover_of(frames)
     COVER.parent.mkdir(parents=True, exist_ok=True)
@@ -405,20 +393,10 @@ def main() -> None:
         print(f"{name:12} {images[name].size[0]:4}x{images[name].size[1]:<4} {len(uri) // 1024:4} KB data URI")
     print(f"{'total':12} {sum(len(u) for u in uris.values()) // 1024:14} KB")
     print(f"dish atlas: {COLUMNS} columns x {-(-len(frames) // COLUMNS)} rows of {CELL[0]}x{CELL[1]}")
-    print(f"handsImg top row Y0 = {hands_top} (in {ROOM_OUT[0]}x{ROOM_OUT[1]})")
+    print(f"hands top row = {hands_top} (in {ROOM_OUT[0]}x{ROOM_OUT[1]}): HANDS_Y in main.js")
 
-    if GAME.exists():
-        html = GAME.read_text()
-        for name, uri in uris.items():
-            pattern = re.compile(rf"\b{name}=img\('[^']*'\)")
-            if not pattern.search(html):
-                print(f"warning: {name}=img('...') not found in {GAME.relative_to(ROOT)}")
-                continue
-            html = pattern.sub(lambda _: f"{name}=img('{uri}')", html)
-        GAME.write_text(html)
-        print("game", len(html) // 1024, "KB")
-    else:
-        print(f"warning: {GAME.relative_to(ROOT)} does not exist yet: previews and cover only")
+    size = write_assets(ASSETS, uris, "tools/build_omakasher.py")
+    print(f"{ASSETS.relative_to(ROOT)} {size // 1024} KB")
 
 
 if __name__ == "__main__":

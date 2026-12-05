@@ -3,21 +3,29 @@
     python3 tools/build_onsensei.py
 
 Sprites are stored at 4x the game's 160x240 world, which is the canvas's real resolution.
-Writes previews to art/preview/onsensei-*.png and the cover to public/covers/onsensei.png, and,
-if src/games/onsensei/index.html exists, replaces each `NAME=img('...')` in it.
+Writes previews to art/preview/onsensei-*.png, the cover to public/covers/onsensei.png and the
+game's images, as data URIs, to src/games/onsensei/assets.js (imported by main.js).
 """
-import base64
-import io
-import re
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
 
-from sprites import cutout, enclosed, grown, inked, opened, reached, regions, sheet_of
+from sprites import (
+    cutout,
+    data_uri,
+    enclosed,
+    grown,
+    inked,
+    opened,
+    reached,
+    regions,
+    sheet_of,
+    write_assets,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
-GAME = ROOT / "src/games/onsensei/index.html"
+ASSETS = ROOT / "src/games/onsensei/assets.js"
 PREVIEW = ROOT / "art/preview"
 COVER = ROOT / "public/covers/onsensei.png"
 SCALE = 4
@@ -297,30 +305,21 @@ def cheer_frame():
 # --- output
 
 
-def png_bytes(image: Image.Image) -> bytes:
-    buffer = io.BytesIO()
-    image.save(buffer, "PNG", optimize=True)
-    return buffer.getvalue()
-
-
-def data_uri(image: Image.Image) -> str:
-    return "data:image/png;base64," + base64.b64encode(png_bytes(image)).decode()
-
-
 def main() -> None:
     portraits = portrait_frames()
+    # Keyed by the preview's name; exported from assets.js as NAME_IMG.
     images = {
-        "bgImg": background(),
-        "walkImg": sheet_of(walk_frames(), 64),
-        "headImg": sheet_of(head_frames(), 64),
-        "portraitImg": sheet_of(portraits, 64),
-        "guestImg": sheet_of(guest_frames(), 48),
-        "propImg": sheet_of(prop_frames(), 64),
-        "cheerImg": sheet_of([cheer_frame()], 64),
+        "bg": background(),
+        "walk": sheet_of(walk_frames(), 64),
+        "head": sheet_of(head_frames(), 64),
+        "portrait": sheet_of(portraits, 64),
+        "guest": sheet_of(guest_frames(), 48),
+        "prop": sheet_of(prop_frames(), 64),
+        "cheer": sheet_of([cheer_frame()], 64),
     }
     PREVIEW.mkdir(parents=True, exist_ok=True)
     for name, image in images.items():
-        image.save(PREVIEW / f"onsensei-{name.removesuffix('Img')}.png", optimize=True)
+        image.save(PREVIEW / f"onsensei-{name}.png", optimize=True)
 
     # Cover: the empty onsen with him relaxing in front of it.
     cover = empty.crop((330, 60, 1044, 774 - 6)).resize((320, 320), Image.Resampling.LANCZOS).convert("RGBA")
@@ -334,18 +333,9 @@ def main() -> None:
         print(f"{name:12} {images[name].size[0]:4}x{images[name].size[1]:<4} {len(uri) // 1024:4} KB data URI")
     print(f"{'total':12} {sum(len(u) for u in uris.values()) // 1024:14} KB")
 
-    if GAME.exists():
-        html = GAME.read_text()
-        for name, uri in uris.items():
-            pattern = re.compile(rf"\b{name}=img\('[^']*'\)")
-            if not pattern.search(html):
-                print(f"warning: {name}=img('...') not found in {GAME.relative_to(ROOT)}")
-                continue
-            html = pattern.sub(lambda _: f"{name}=img('{uri}')", html)
-        GAME.write_text(html)
-        print("game", len(html) // 1024, "KB")
-    else:
-        print(f"warning: {GAME.relative_to(ROOT)} does not exist yet: previews and cover only")
+    exports = {f"{name.upper()}_IMG": uri for name, uri in uris.items()}
+    size = write_assets(ASSETS, exports, "tools/build_onsensei.py")
+    print(f"{ASSETS.relative_to(ROOT)} {size // 1024} KB")
 
 
 if __name__ == "__main__":

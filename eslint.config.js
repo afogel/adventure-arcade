@@ -5,7 +5,15 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  { ignores: ['dist/', '.astro/', '.wrangler/', 'worker-configuration.d.ts', 'src/games/*/'] },
+  {
+    ignores: [
+      'dist/',
+      '.astro/',
+      '.wrangler/',
+      'worker-configuration.d.ts',
+      'src/games/*/assets.js',
+    ],
+  },
   { linterOptions: { reportUnusedDisableDirectives: 'error', reportUnusedInlineConfigs: 'error' } },
 
   // The strictest presets typescript-eslint ships, with type information.
@@ -57,6 +65,29 @@ export default defineConfig(
     rules: {
       ...tseslint.configs.disableTypeChecked.rules,
       '@typescript-eslint/explicit-function-return-type': 'off',
+    },
+  },
+  // Game code: plain JavaScript modules (main.js and any it splits out), bundled into each game's page by tools/build-games.mjs.
+  // The shared engine (src/games/engine/*.ts) gets the full TypeScript rules above.
+  {
+    files: ['src/games/*/*.js'],
+    ...tseslint.configs.disableTypeChecked,
+    rules: {
+      ...tseslint.configs.disableTypeChecked.rules,
+      '@typescript-eslint/explicit-function-return-type': 'off',
+      'no-var': 'off',
+      'prefer-const': 'off',
+    },
+  },
+  // Build and test scripts run in Node.
+  {
+    files: ['tools/*.mjs'],
+    ...tseslint.configs.disableTypeChecked,
+    languageOptions: { globals: { ...globals.node } },
+    rules: {
+      ...tseslint.configs.disableTypeChecked.rules,
+      '@typescript-eslint/explicit-function-return-type': 'off',
+      'no-console': 'off',
     },
   },
 );

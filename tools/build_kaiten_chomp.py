@@ -1,21 +1,18 @@
-"""Rebuild Kaiten Chomp's character sprites from the art sheets and embed them in the game.
+"""Rebuild Kaiten Chomp's character sprites from the art sheets into the game's assets.js.
 
     python3 tools/build_kaiten_chomp.py
 
 Sprites are stored at 3x the game's 160x240 world, which is the canvas's real resolution.
 """
-import base64
-import io
-import re
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
-from sprites import frame, sheet_of
+from sprites import data_uri, frame, sheet_of, write_assets
 
 ROOT = Path(__file__).resolve().parent.parent
-GAME = ROOT / "src/games/kaiten-chomp/index.html"
+ASSETS = ROOT / "src/games/kaiten-chomp/assets.js"
 SCALE = 3
 
 counter = Image.open(ROOT / "art/sheets/05-sushi-counter.jpg")
@@ -65,20 +62,15 @@ def chef(sheet: Image.Image) -> Image.Image:
 
 chef_sheet = sheet_of([chef(calm), chef(happy)])
 
-
-def data_uri(image: Image.Image) -> str:
-    buffer = io.BytesIO()
-    image.save(buffer, "PNG", optimize=True)
-    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
-
-
-html = GAME.read_text()
-html = re.sub(r"herImg=img\('[^']+'\)", f"herImg=img('{data_uri(her_sheet)}')", html)
-html = re.sub(r"himImg=img\('[^']+'\)", f"himImg=img('{data_uri(chef_sheet)}')", html)
-GAME.write_text(html)
+# The names main.js imports.
+size = write_assets(
+    ASSETS,
+    {"HER_IMG": data_uri(her_sheet), "HIM_IMG": data_uri(chef_sheet)},
+    "tools/build_kaiten_chomp.py",
+)
 
 preview = ROOT / "art/preview"
 preview.mkdir(exist_ok=True)
 her_sheet.save(preview / "kaiten-chomp-her.png")
 chef_sheet.save(preview / "kaiten-chomp-chef.png")
-print("her", her_sheet.size, "chef", chef_sheet.size, "game", len(html) // 1024, "KB")
+print("her", her_sheet.size, "chef", chef_sheet.size, "assets", size // 1024, "KB")

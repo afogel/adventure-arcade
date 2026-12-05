@@ -3,5 +3,9 @@ dist/
 .wrangler/
 worker-configuration.d.ts
 package-lock.json
-# Games are self-contained single-file builds; leave them exactly as authored.
-src/games/*/index.html
+# Generated from art/sheets by tools/build_*.py.
+src/games/*/assets.js
+src/games/engine/font.css
+
+# Replay recordings, written by tools/game-replay.mjs.
+tests/games/
