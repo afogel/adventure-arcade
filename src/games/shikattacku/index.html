@@ -87,15 +87,44 @@
         padding: 0.5em 0.6em;
         cursor: pointer;
       }
+      #hud {
+        z-index: 2;
+      }
+      #coach {
+        position: absolute;
+        left: 2.5cqw;
+        right: 2.5cqw;
+        bottom: 26cqw;
+        min-height: 12.5cqw;
+        display: grid;
+        align-content: center;
+        text-align: center;
+        font-size: 2.7cqw;
+        line-height: 1.5;
+        color: var(--ink);
+        background: #0b1408d9;
+        border: 0.6cqw solid #fff3dc88;
+        padding: 1cqw 1.6cqw;
+        pointer-events: none;
+      }
+      #coach[hidden] {
+        display: none;
+      }
+      #coach b {
+        font-weight: normal;
+      }
+      .p {
+        color: #ff9fbf;
+      }
       #pad {
         position: absolute;
         left: 0;
         right: 0;
         bottom: 2.5cqw;
         display: flex;
-        gap: 3cqw;
+        gap: 2.4cqw;
         justify-content: center;
-        padding: 0 3cqw;
+        padding: 0 2.5cqw;
       }
       #pad[hidden] {
         display: none;
@@ -103,21 +132,31 @@
       #pad .act {
         flex: 1;
         font: inherit;
-        font-size: 5cqw;
+        font-size: 4.6cqw;
         line-height: 1.2;
         color: #1d1208;
         background: var(--yellow);
         border: 1cqw solid var(--ink);
         box-shadow: 1cqw 1cqw 0 #000;
-        padding: 0.8em 0.2em;
+        padding: 0.7em 0.1em;
+        min-height: 19cqw;
         cursor: pointer;
         touch-action: manipulation;
       }
       #pad .act small {
         display: block;
-        font-size: 2.4cqw;
-        margin-top: 0.5em;
-        opacity: 0.8;
+        font-size: 2.3cqw;
+        line-height: 1.4;
+        margin-top: 0.6em;
+      }
+      #pad #feed {
+        background: #ffd257;
+      }
+      #pad #step {
+        background: #9fe07a;
+      }
+      #pad .act.off {
+        opacity: 0.5;
       }
       #pad #bow {
         background: #ffb7a8;
@@ -130,8 +169,9 @@
         box-shadow: 0.4cqw 0.4cqw 0 #000;
       }
       .overlay {
-        position: absolute;
+        position: fixed; /* the whole screen, not just the 2:3 stage, so the panels fit on a phone */
         inset: 0;
+        z-index: 3;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -184,8 +224,15 @@
         padding: 0.6em 0.4em;
         margin: 0 0 0.9em;
       }
+      .panel .story {
+        font-size: 2.5cqw;
+        line-height: 1.7;
+        color: var(--ink);
+        border: 0.5cqw dashed #fff3dc66;
+        padding: 0.6em 0.4em;
+      }
       .panel .rules {
-        font-size: 2.4cqw;
+        font-size: 2.6cqw;
         line-height: 1.6;
         text-align: left;
         margin: 0 0 0.6em;
@@ -271,9 +318,11 @@
           ><button id="mute" type="button" aria-label="Toggle sound">SND</button>
         </div>
       </div>
+      <div id="coach" hidden aria-live="polite"></div>
       <div id="pad" hidden>
-        <button class="act" id="bow" type="button">BOW<small>calm deer by you</small></button>
-        <button class="act" id="step" type="button">STEP &gt;<small>one stone on</small></button>
+        <button class="act" id="bow" type="button">BOW<small></small></button>
+        <button class="act" id="feed" type="button">FEED<small></small></button>
+        <button class="act" id="step" type="button">STEP<small></small></button>
       </div>
       <div class="overlay" id="title">
         <div class="panel">
@@ -284,22 +333,26 @@
             deer<br />knock you out
           </p>
           <p class="rules">
-            Every move is one turn. More deer than crackers, so plan.<br />
-            <span class="g">BOWING</span> deer ask nicely. <span class="y">STAMPING</span> deer are
-            losing it. <span class="r">SWEARING</span> deer charge next turn.<br />
-            <span class="y">TAP</span> a deer by you to feed it, but others smell it.<br />
-            <span class="y">BOW</span> to buy time; each deer takes only a few.<br />
-            <span class="y">STEP</span> on: deer give up once you leave their patch.<br />
-            Fawns are patient (feed one, its mom is happy too). Bucks hit twice as hard.
+            Each turn, do one thing:<br />
+            <span class="y">STEP</span> one stone toward the torii.<br />
+            <span class="y">FEED</span> a deer a senbei. It's happy for good, but deer nearby smell
+            it and come over.<br />
+            <span class="p">BOW</span> to the deer following you: +2 turns each. Every deer takes
+            only a few bows.<br />
+            Then the deer move. A deer that wants senbei follows you with a tag: the number is turns
+            until it <span class="r">charges</span>, the <span class="p">pink</span> part its bows
+            left. It gives up once you walk far enough past its spot.<br />
+            A charge costs a heart (a buck: two), knocks you back and spills a senbei. A stall
+            halfway sells +3 senbei.
           </p>
           <p class="pick">PICK A LEVEL</p>
           <div class="lvls">
             <button class="btn lvl l0" id="start" data-level="0" type="button">
               FAWN <span>x1</span><small>6 senbei</small></button
             ><button class="btn lvl l1" data-level="1" type="button">
-              DOE <span>x1.5</span><small>5 senbei</small></button
+              DOE <span>x1.5</span><small>4 senbei</small></button
             ><button class="btn lvl l2" data-level="2" type="button">
-              BUCK <span>x2</span><small>4 senbei</small>
+              BUCK <span>x2</span><small>3 senbei</small>
             </button>
           </div>
         </div>
@@ -313,6 +366,7 @@
               id="rank"
             ></span>
           </p>
+          <p class="story" id="story"></p>
           <p class="dim" id="stats"></p>
           <p class="dim" id="bonus"></p>
           <p class="dim" id="mode"></p>
