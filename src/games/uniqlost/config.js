@@ -26,6 +26,8 @@ export const MAX_SCORE = 200000;
 export const MAX_HEARTS = 3;
 /** Seconds: each second under par at the exit is worth 20 points. */
 export const PAR_TIME = 150;
+/** Seconds: stage 3's star is for clearing it in under this (keep its STARS text in step). */
+export const STAR_TIME = 150;
 /** Each stage's star, and what it takes. */
 export const STARS = ['NO HITS', 'PAY FOR ALL 3 LUCKY BAGS', 'CLEAR IN UNDER 2:30', 'NO HITS'];
 export const STAR_POINTS = 2000;
