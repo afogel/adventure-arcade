@@ -76,6 +76,18 @@ export const GAMES: readonly GameDef[] = [
     maxScore: 200_000,
   },
   {
+    slug: 'uniqlost',
+    title: 'Uniqlost',
+    localTitle: 'ユニクロスト',
+    tagline: 'Lost in the store: grab the list, pay up, and find the way out.',
+    country: 'japan',
+    stop: 'Tokyo',
+    flag: '🇯🇵',
+    emoji: '🧦',
+    color: '#d3202f',
+    maxScore: 200_000,
+  },
+  {
     slug: 'shikattacku',
     title: 'Shikattacku!',
     localTitle: 'シカッタック',

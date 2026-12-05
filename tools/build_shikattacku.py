@@ -2,7 +2,7 @@
 
     python3 tools/build_shikattacku.py
 
-The deer (sheets 30-32) and the couple (sheets 32-33) are cut from sheets that sit on a fake
+The deer (sheets 40-42) and the couple (sheets 42-43) are cut from sheets that sit on a fake
 transparency checkerboard of two beiges, with a darker beige drop shadow under every figure. Each
 figure is flood-filled from the edges of its box through checkerboard and shadow colours; the
 dark outline stops the fill. The JPEG blur between outline and backdrop is peeled off, patches
@@ -39,25 +39,25 @@ def load(name: str) -> Image.Image:
 
 
 SHEETS = {
-    30: load("30-deer-idle-bow-walk-rest.jpg"),
-    31: load("31-deer-eating-hands.jpg"),
-    32: load("32-deer-attacks-couple.jpg"),
-    33: load("33-couple-damage.jpg"),
+    40: load("40-deer-idle-bow-walk-rest.jpg"),
+    41: load("41-deer-eating-hands.jpg"),
+    42: load("42-deer-attacks-couple.jpg"),
+    43: load("43-couple-damage.jpg"),
 }
-forest = load("34-nara-forest-path.jpg")
+forest = load("44-nara-forest-path.jpg")
 
 # --- scale -----------------------------------------------------------------------------------
-# Source px -> atlas px for the attack sheet (32); a standing buck comes out about 130 px tall.
+# Source px -> atlas px for the attack sheet (42); a standing buck comes out about 130 px tall.
 SCALE = 0.85
 # What brings each group of frames to the attack sheet's scale, measured on matching poses (a
 # standing doe is 84 px long in the idle row and 114 px on the attack sheet).
 GROUPS = {
-    "idle": 1.35,  # sheets 30/31, rows IDLE/STANDING and BOWING
-    "walk": 1.12,  # sheet 30, row WALKING
-    "rest": 1.12,  # sheet 30, row RESTING & EATING
-    "eat": 1.12,  # sheet 31, bottom row: eating crackers and eating from hands
-    "attack": 1.0,  # sheet 32
-    "hurt": 0.88,  # sheet 33: the couple is drawn a little bigger than on sheet 32
+    "idle": 1.35,  # sheets 40/41, rows IDLE/STANDING and BOWING
+    "walk": 1.12,  # sheet 40, row WALKING
+    "rest": 1.12,  # sheet 40, row RESTING & EATING
+    "eat": 1.12,  # sheet 41, bottom row: eating crackers and eating from hands
+    "attack": 1.0,  # sheet 42
+    "hurt": 0.88,  # sheet 43: the couple is drawn a little bigger than on sheet 42
 }
 FOOT = 4  # empty rows under the lowest point of every figure
 
@@ -79,47 +79,47 @@ FOOT = 4  # empty rows under the lowest point of every figure
 #   zoom:   extra scale for a frame drawn smaller than the rest of its kind (the running fawn)
 #   cx:     body centre x (sheet px) where the automatic one is thrown off
 DEER = [
-    ("buck_idle", 30, "idle", 300, 112, 398, 238, {"flip": True}),
-    ("buck_idle2", 30, "idle", 415, 112, 515, 238, {"holes": [(432, 219)]}),
-    ("buck_bow", 31, "eat", 54, 600, 216, 698, {"holes": [(176, 625)], "erase": [[(190, 676), (216, 676), (216, 698), (190, 698)]]}),
-    ("buck_walk1", 32, "attack", 995, 112, 1153, 242, {"holes": [(1114, 134)]}),
-    ("buck_walk2", 32, "attack", 553, 116, 717, 238, {"holes": [(640, 210)]}),
-    ("buck_eat1", 31, "eat", 54, 600, 216, 698, {"holes": [(176, 625)], "share": 0.01}),
-    ("buck_eat2", 31, "eat", 54, 600, 216, 698, {"holes": [(176, 625)], "share": 0.01,
+    ("buck_idle", 40, "idle", 300, 112, 398, 238, {"flip": True}),
+    ("buck_idle2", 40, "idle", 415, 112, 515, 238, {"holes": [(432, 219)]}),
+    ("buck_bow", 41, "eat", 54, 600, 216, 698, {"holes": [(176, 625)], "erase": [[(190, 676), (216, 676), (216, 698), (190, 698)]]}),
+    ("buck_walk1", 42, "attack", 995, 112, 1153, 242, {"holes": [(1114, 134)]}),
+    ("buck_walk2", 42, "attack", 553, 116, 717, 238, {"holes": [(640, 210)]}),
+    ("buck_eat1", 41, "eat", 54, 600, 216, 698, {"holes": [(176, 625)], "share": 0.01}),
+    ("buck_eat2", 41, "eat", 54, 600, 216, 698, {"holes": [(176, 625)], "share": 0.01,
                                                   "move": ([(190, 676), (216, 676), (216, 698), (190, 698)], -14, -14)}),
-    ("buck_rear", 32, "attack", 425, 380, 536, 560, {"holes": [(506, 471), (516, 488)]}),
-    ("buck_charge1", 32, "attack", 58, 262, 240, 388, {"holes": [(206, 292), (187, 363)]}),
-    ("buck_charge2", 32, "attack", 271, 272, 455, 386, {"holes": [(408, 284), (418, 288), (404, 366)]}),
-    ("doe_idle", 30, "idle", 970, 134, 1064, 238, {"flip": True}),
-    ("doe_look", 30, "idle", 870, 134, 952, 240, {"flip": True}),
-    ("doe_bow1", 30, "idle", 447, 290, 550, 382, {"holes": [(477, 340)], "flip": True}),
-    ("doe_bow2", 30, "idle", 711, 290, 820, 382, {"holes": [(768, 354)]}),
-    ("doe_walk1", 30, "walk", 547, 436, 675, 556, {}),
-    ("doe_walk2", 30, "walk", 702, 436, 829, 556, {"flip": True}),
-    ("doe_walk3", 30, "walk", 1030, 438, 1162, 557, {}),
-    ("doe_walk4", 30, "walk", 1194, 438, 1324, 556, {}),
-    ("doe_eat1", 31, "eat", 233, 600, 374, 698, {"share": 0.01}),
-    ("doe_eat2", 31, "eat", 233, 600, 374, 698, {"share": 0.01,
+    ("buck_rear", 42, "attack", 425, 380, 536, 560, {"holes": [(506, 471), (516, 488)]}),
+    ("buck_charge1", 42, "attack", 58, 262, 240, 388, {"holes": [(206, 292), (187, 363)]}),
+    ("buck_charge2", 42, "attack", 271, 272, 455, 386, {"holes": [(408, 284), (418, 288), (404, 366)]}),
+    ("doe_idle", 40, "idle", 970, 134, 1064, 238, {"flip": True}),
+    ("doe_look", 40, "idle", 870, 134, 952, 240, {"flip": True}),
+    ("doe_bow1", 40, "idle", 447, 290, 550, 382, {"holes": [(477, 340)], "flip": True}),
+    ("doe_bow2", 40, "idle", 711, 290, 820, 382, {"holes": [(768, 354)]}),
+    ("doe_walk1", 40, "walk", 547, 436, 675, 556, {}),
+    ("doe_walk2", 40, "walk", 702, 436, 829, 556, {"flip": True}),
+    ("doe_walk3", 40, "walk", 1030, 438, 1162, 557, {}),
+    ("doe_walk4", 40, "walk", 1194, 438, 1324, 556, {}),
+    ("doe_eat1", 41, "eat", 233, 600, 374, 698, {"share": 0.01}),
+    ("doe_eat2", 41, "eat", 233, 600, 374, 698, {"share": 0.01,
                                                   "move": ([(344, 674), (374, 674), (374, 698), (344, 698)], -8, -10)}),
-    ("doe_rear", 32, "attack", 271, 398, 381, 560, {"holes": [(366, 487)]}),
-    ("doe_charge1", 32, "attack", 185, 605, 355, 699, {}),
-    ("doe_charge2", 32, "attack", 476, 588, 621, 702, {"holes": [(527, 666), (557, 668)]}),
-    ("doe_rest", 30, "rest", 527, 626, 677, 696, {"flip": True}),
-    ("fawn_idle", 30, "idle", 1076, 149, 1151, 238, {"flip": True}),
-    ("fawn_idle2", 30, "idle", 1239, 150, 1309, 238, {"flip": True}),
-    ("fawn_bow", 31, "eat", 386, 627, 485, 700, {"erase": [[(458, 674), (485, 674), (485, 700), (458, 700)]]}),
-    ("fawn_eat1", 31, "eat", 386, 627, 485, 700, {"share": 0.01}),
-    ("fawn_eat2", 31, "eat", 386, 627, 485, 700, {"share": 0.01,
+    ("doe_rear", 42, "attack", 271, 398, 381, 560, {"holes": [(366, 487)]}),
+    ("doe_charge1", 42, "attack", 185, 605, 355, 699, {}),
+    ("doe_charge2", 42, "attack", 476, 588, 621, 702, {"holes": [(527, 666), (557, 668)]}),
+    ("doe_rest", 40, "rest", 527, 626, 677, 696, {"flip": True}),
+    ("fawn_idle", 40, "idle", 1076, 149, 1151, 238, {"flip": True}),
+    ("fawn_idle2", 40, "idle", 1239, 150, 1309, 238, {"flip": True}),
+    ("fawn_bow", 41, "eat", 386, 627, 485, 700, {"erase": [[(458, 674), (485, 674), (485, 700), (458, 700)]]}),
+    ("fawn_eat1", 41, "eat", 386, 627, 485, 700, {"share": 0.01}),
+    ("fawn_eat2", 41, "eat", 386, 627, 485, 700, {"share": 0.01,
                                                    "move": ([(458, 674), (485, 674), (485, 700), (458, 700)], -6, -8)}),
-    ("fawn_run", 32, "attack", 79, 616, 176, 698, {"zoom": 1.2}),
-    ("fawn_rest", 30, "rest", 209, 624, 319, 698, {"flip": True}),
-    ("buck_hand", 31, "eat", 497, 562, 645, 699, {"share": 0.01,
+    ("fawn_run", 42, "attack", 79, 616, 176, 698, {"zoom": 1.2}),
+    ("fawn_rest", 40, "rest", 209, 624, 319, 698, {"flip": True}),
+    ("buck_hand", 41, "eat", 497, 562, 645, 699, {"share": 0.01,
                                                   "keep": [(497, 562), (645, 562), (645, 612), (626, 612), (626, 699),
                                                            (497, 699)]}),
-    ("doe_hand", 31, "eat", 620, 578, 774, 699, {"share": 0.002, "tiny": 6,
+    ("doe_hand", 41, "eat", 620, 578, 774, 699, {"share": 0.002, "tiny": 6,
                                                  "keep": [(622, 622), (642, 622), (642, 578), (774, 578), (774, 632),
                                                           (745, 632), (745, 699), (622, 699)]}),
-    ("fawn_hand", 31, "eat", 740, 612, 866, 699, {"share": 0.01,
+    ("fawn_hand", 41, "eat", 740, 612, 866, 699, {"share": 0.01,
                                                   "keep": [(740, 646), (748, 646), (770, 632), (770, 612), (840, 612),
                                                            (840, 626), (856, 626), (856, 664), (846, 664), (846, 699),
                                                            (740, 699)],
@@ -127,30 +127,30 @@ DEER = [
 ]
 
 PEOPLE = [
-    ("him_stand", 32, "attack", 868, 98, 950, 242, {"flip": True}),
-    ("him_run", 32, "attack", 1222, 562, 1320, 708, {}),
-    ("him_hit", 33, "hurt", 440, 96, 552, 240, {"share": 0.01, "fx": [[(490, 112), (552, 112), (552, 196), (490, 196)]],
+    ("him_stand", 42, "attack", 868, 98, 950, 242, {"flip": True}),
+    ("him_run", 42, "attack", 1222, 562, 1320, 708, {}),
+    ("him_hit", 43, "hurt", 440, 96, 552, 240, {"share": 0.01, "fx": [[(490, 112), (552, 112), (552, 196), (490, 196)]],
                                               "plain": [[(500, 112), (552, 112), (552, 196), (500, 196)]]}),
-    ("him_knock", 33, "hurt", 326, 262, 470, 386, {"share": 0.02}),
-    ("him_tumble", 33, "hurt", 296, 424, 446, 532, {"keep": [(304, 424), (446, 424), (446, 532), (304, 532)]}),
-    ("him_dizzy1", 33, "hurt", 312, 538, 426, 712, {"share": 0.01,
+    ("him_knock", 43, "hurt", 326, 262, 470, 386, {"share": 0.02}),
+    ("him_tumble", 43, "hurt", 296, 424, 446, 532, {"keep": [(304, 424), (446, 424), (446, 532), (304, 532)]}),
+    ("him_dizzy1", 43, "hurt", 312, 538, 426, 712, {"share": 0.01,
                                                  "keep": [(312, 538), (426, 538), (426, 712), (342, 712), (342, 698), (312, 698)],
                                                  "holes": [(371, 678)],
                                                  "fx": [[(316, 538), (412, 538), (412, 590), (316, 590)]],
                                                  "ring": (327, 541, 404, 561),
                                                  "plain": [[(316, 538), (412, 538), (412, 566), (316, 566)]]}),
-    ("him_dizzy2", 33, "hurt", 574, 566, 662, 710, {}),
-    ("him_down", 33, "hurt", 431, 652, 570, 710, {}),
-    ("her_stand", 32, "attack", 1178, 112, 1260, 240, {}),
-    ("her_run", 32, "attack", 1140, 578, 1230, 706, {"keep": [(1160, 578), (1230, 578), (1230, 706), (1140, 706), (1140, 662), (1160, 662)]}),
-    ("her_hit", 33, "hurt", 1016, 96, 1128, 240, {"share": 0.01, "fx": [[(1066, 98), (1128, 98), (1128, 160), (1066, 160)]],
+    ("him_dizzy2", 43, "hurt", 574, 566, 662, 710, {}),
+    ("him_down", 43, "hurt", 431, 652, 570, 710, {}),
+    ("her_stand", 42, "attack", 1178, 112, 1260, 240, {}),
+    ("her_run", 42, "attack", 1140, 578, 1230, 706, {"keep": [(1160, 578), (1230, 578), (1230, 706), (1140, 706), (1140, 662), (1160, 662)]}),
+    ("her_hit", 43, "hurt", 1016, 96, 1128, 240, {"share": 0.01, "fx": [[(1066, 98), (1128, 98), (1128, 160), (1066, 160)]],
                                                 "plain": [[(1072, 98), (1128, 98), (1128, 160), (1072, 160)]]}),
-    ("her_knock", 33, "hurt", 809, 262, 954, 360, {}),
-    ("her_tumble", 33, "hurt", 1036, 440, 1184, 536, {"flip": True, "holes": [(1090, 490)]}),
-    ("her_dizzy1", 33, "hurt", 765, 538, 868, 712, {"share": 0.01, "fx": [[(765, 540), (868, 540), (868, 588), (765, 588)]],
+    ("her_knock", 43, "hurt", 809, 262, 954, 360, {}),
+    ("her_tumble", 43, "hurt", 1036, 440, 1184, 536, {"flip": True, "holes": [(1090, 490)]}),
+    ("her_dizzy1", 43, "hurt", 765, 538, 868, 712, {"share": 0.01, "fx": [[(765, 540), (868, 540), (868, 588), (765, 588)]],
                                                  "plain": [[(765, 540), (868, 540), (868, 588), (765, 588)]]}),
-    ("her_dizzy2", 33, "hurt", 905, 562, 988, 712, {}),
-    ("her_down", 33, "hurt", 1004, 646, 1161, 710, {"flip": True}),
+    ("her_dizzy2", 43, "hurt", 905, 562, 988, 712, {}),
+    ("her_down", 43, "hurt", 1004, 646, 1161, 710, {"flip": True}),
 ]
 
 DEER_CELL = (192, 160)

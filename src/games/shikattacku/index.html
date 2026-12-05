@@ -102,7 +102,7 @@ function lerp(a,b,t){return a+(b-a)*t;}
 function txt(s,x,y,c,size,align){ctx.font=(size||6)+'px "Press Start 2P",monospace';ctx.textAlign=align||'left';ctx.textBaseline='top';ctx.fillStyle='#000';ctx.fillText(s,x+.5,y+.5);ctx.fillStyle=c;ctx.fillText(s,x,y);}
 
 /* ---------- sprites ----------
-   Built by tools/build_shikattacku.py from art/sheets/30-34, stored at 4x.
+   Built by tools/build_shikattacku.py from art/sheets/40-44, stored at 4x.
    deer atlas: 8 columns of 192x160 cells, all facing right, feet 4px above the cell bottom (see DF below).
    people atlas: 8 columns of 224x176 cells, him 0-7 then her 8-15 (see PF).  bg: the forest path, 1376x768. */
 function img(src){var i=new Image();i.src=src;return i;}
