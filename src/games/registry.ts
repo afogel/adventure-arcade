@@ -75,6 +75,18 @@ export const GAMES: readonly GameDef[] = [
     color: '#c98a2b',
     maxScore: 200_000,
   },
+  {
+    slug: 'shikattacku',
+    title: 'Shikattacku!',
+    localTitle: 'シカッタック',
+    tagline: 'Nara Park. More deer than crackers. Plan every step to the shrine.',
+    country: 'japan',
+    stop: 'Nara',
+    flag: '🇯🇵',
+    emoji: '🦌',
+    color: '#8a5a2a',
+    maxScore: 200_000,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {
