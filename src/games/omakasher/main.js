@@ -146,8 +146,12 @@ const game = {
 
 /* ---------- small helpers ---------- */
 
-function pick(list) {
-  return list[Math.floor(Math.random() * list.length)];
+/** A random item of `list`; any but `avoid` when the list holds it and something else. */
+function pick(list, avoid) {
+  const i = list.indexOf(avoid);
+  if (i < 0 || list.length < 2) return list[Math.floor(Math.random() * list.length)];
+  const j = Math.floor(Math.random() * (list.length - 1));
+  return list[j < i ? j : j + 1];
 }
 
 function rnd(a, b) {
@@ -240,17 +244,24 @@ function startGame() {
 function chooseDish() {
   const course = COURSES[game.course];
   const r = Math.random();
-  let id;
+  let list = course.kosher;
+  let other = course.treif;
   if (game.served < 2)
-    id = pick(course.kosher); // a gentle start
-  else if (r < 0.1) id = Math.random() < 0.55 ? pick(TEAS) : pick(SAKES);
-  else
-    id =
-      Math.random() < game.level.kosherOdds * (course.lean || 1) + (course.lean ? 0.12 : 0)
-        ? pick(course.kosher)
-        : pick(course.treif);
-  // never the same dish twice in a row (though a reroll may land on it again)
-  if (id === game.lastDishId) id = Math.random() < 0.5 ? pick(course.kosher) : pick(course.treif);
+    other = course.kosher; // a gentle start
+  else if (r < 0.1) {
+    const tea = Math.random() < 0.55;
+    list = tea ? TEAS : SAKES;
+    other = tea ? SAKES : TEAS;
+  } else if (
+    Math.random() >=
+    game.level.kosherOdds * (course.lean || 1) + (course.lean ? 0.12 : 0)
+  ) {
+    list = course.treif;
+    other = course.kosher;
+  }
+  // never the same dish twice in a row: if it was the list's only dish, one from the other list
+  let id = pick(list, game.lastDishId);
+  if (id === game.lastDishId) id = pick(other, id);
   game.lastDishId = id;
   game.served++;
   return id;
@@ -358,7 +369,7 @@ function pushAway(d, dx, dy) {
   } else if (dish.kind === 'kosher') {
     game.combo = 1;
     game.rawScore = Math.max(0, game.rawScore - WASTE_PENALTY);
-    game.score = game.rawScore;
+    game.score = Math.min(MAX_SCORE, game.rawScore);
     showScore();
     sfx.waste();
     pop(x, y - 24 * s, 'MOTTAINAI!', '#ff7a6a', 1.1, 5);
@@ -548,8 +559,8 @@ stage.addEventListener('pointerup', (e) => {
     liftLidAt(drag.sx, drag.sy);
   drag = null;
 });
-stage.addEventListener('pointercancel', () => {
-  drag = null;
+stage.addEventListener('pointercancel', (e) => {
+  if (drag && e.pointerId === drag.id) drag = null;
 });
 
 const toggleMute = muteButton(document.getElementById('mute'));
@@ -909,12 +920,13 @@ function showResults(base, bonus) {
   setText('full', String(Math.floor(game.fill)));
   setText('course', String(game.course + 1));
   setText('best', String(game.best));
-  setHtml(
-    'misses',
-    game.misses.length
-      ? 'TREIF YOU ATE:<br>' + game.misses.map((m) => '&middot; ' + m).join('<br>')
-      : '',
-  );
+  // dish names go in as text, never as HTML
+  const el = document.getElementById('misses');
+  el.textContent = '';
+  if (game.misses.length) {
+    el.append('TREIF YOU ATE:');
+    for (const m of game.misses) el.append(document.createElement('br'), '\u00b7 ' + m);
+  }
 }
 
 onLevelPick(LEVELS, (level) => {
