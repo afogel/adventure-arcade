@@ -11,7 +11,7 @@
  *   page HUD      the score line and the game-over panel (DOM)
  *   render        draw(): the scene, the characters, in-scene status, the panel under the scene
  *   input         taps and keys
- * The rules never draw; drawing only reads state (one exception is noted in drawTwistMarks).
+ * The rules never draw; drawing only reads state.
  */
 import {
   BG_IMG,
@@ -287,6 +287,7 @@ let steam = [];
 let snow = [];
 let particles = [];
 let petals = [];
+let fx = []; // little effects on him: breath, sweat, steam and zen sparkles
 let secondT = 0; // points are shown once a second...
 let secondPoints = 0; // ...totted up here
 let warnT = 0;
@@ -550,6 +551,7 @@ function startGame() {
   popups = [];
   particles = [];
   snow = [];
+  fx = [];
   secondT = 0;
   secondPoints = 0;
   warnT = 0;
@@ -1073,10 +1075,12 @@ function update(dt) {
     if (overT <= 0) elOver.hidden = false;
   }
   updFeedback(dt);
+  sakuraSparkle(dt);
+  updFx(dt);
 }
 
-// One frame of play. Order matters: totonou() may end the game halfway through (a win), and
-// the rest of the frame still runs.
+// One frame of play. Order matters: totonou() (in updCycle) may end the game with a win, and
+// then the rest of the frame's play logic is skipped so the game ends only once.
 function updPlay(dt) {
   playT += dt;
   music(dt);
@@ -1097,6 +1101,7 @@ function updPlay(dt) {
   hud();
   elSoak.textContent = 'SOAK ' + clock(playT);
   updCycle(dt);
+  if (state !== 'play') return;
   if (!curEvent && nextEvent && playT >= nextEvent.at) startEvent();
   if (curEvent && playT >= curEvent.end) endEvent();
   updTwists(dt);
@@ -1297,6 +1302,93 @@ function updAmbient(dt) {
       return s.y < SCENE_H;
     });
   }
+}
+// Moves and spawns the little effects on him; they never touch the rules.
+function updFx(dt) {
+  for (const q of fx) {
+    q.life -= dt;
+    q.x += q.vx * dt;
+    q.y += q.vy * dt;
+    q.vy += (q.g || 0) * dt;
+  }
+  fx = fx.filter(function (q) {
+    return q.life > 0;
+  });
+  if (state !== 'play' || dt <= 0) return;
+  const p = himPos();
+  const x = p[0];
+  const y = p[1];
+  const foot = p[2];
+  const hy = foot ? y - 20 : y - 8;
+  const mx = foot ? x + (walk && walk.dx < 0 ? -2 : 2) : x + 2;
+  const c = chill();
+  const h = hotLv();
+  const rm = reduceMotion ? 0.4 : 1;
+  // b: frosty breath, s: sweat drops, v: steam off his head, z: zen sparkles
+  if (c && Math.random() < dt * (c > 1 ? 2.6 : 1.6) * rm)
+    fx.push({
+      k: 'b',
+      x: mx,
+      y: foot ? y - 19 : y - 6,
+      vx: rnd(2, 6) * (walk && walk.dx < 0 ? -1 : 1),
+      vy: -rnd(2, 5),
+      life: 1.1,
+      max: 1.1,
+    });
+  if (h && Math.random() < dt * (h > 1 ? 5 : 2.5) * rm) {
+    const s = Math.random() < 0.5 ? -1 : 1;
+    fx.push({
+      k: 's',
+      x: x + s * rnd(4, 6),
+      y: hy - rnd(2, 4),
+      vx: s * rnd(1, 3),
+      vy: -4,
+      g: 40,
+      life: 0.7,
+      max: 0.7,
+    });
+  }
+  if (h && Math.random() < dt * (h > 1 ? 6 : 3) * rm)
+    fx.push({
+      k: 'v',
+      x: x + rnd(-5, 5),
+      y: foot ? y - 26 : y - 14,
+      vx: 0,
+      vy: -rnd(5, 9),
+      life: 1,
+      max: 1,
+      s: Math.random() * 6,
+    });
+  if (zoneOK() && !crowded() && Math.random() < dt * (zen >= 70 ? 1.4 : 0.6) * rm)
+    fx.push({
+      k: 'z',
+      x: x + rnd(-11, 11),
+      y: foot ? y - rnd(12, 28) : y - rnd(4, 16),
+      vx: 0,
+      vy: -2,
+      life: 0.8,
+      max: 0.8,
+    });
+}
+// Pink sparkles off him while sakura doubles his points (15 a second on average).
+function sakuraSparkle(dt) {
+  if (
+    state === 'play' &&
+    sakura &&
+    !walk &&
+    spot !== 'deck' &&
+    hint() === null &&
+    !reduceMotion &&
+    Math.random() < dt * 15
+  )
+    particles.push({
+      x: PLACES[spot].x + rnd(-8, 8),
+      y: PLACES[spot].y - rnd(4, 14),
+      vx: rnd(-8, 8),
+      vy: -rnd(5, 15),
+      life: 0.4,
+      c: '#ff9ab8',
+    });
 }
 function updFeedback(dt) {
   if (banner) {
@@ -1945,8 +2037,6 @@ function hint() {
 /* ---------- in-scene status: his state is readable from him and the scene, so eyes can stay on the onsen ----------
    a little thermometer (+ prune bar) that follows him; his head shivers / sweats / wrinkles / sparkles;
    the zen level as a reddening vignette; the next totonou step glowing on its pool; goal lanterns and the forecast up top. */
-let fx = []; // little effects on him: breath, sweat, steam and zen sparkles
-let fxLast = 0; // the animation clock when fx last moved
 let thermoSide = -1; // which side of him the thermometer stands: -1 left, 1 right
 // Too hot with a towel to hand: tell the player to tap him.
 function towelCue() {
@@ -1987,76 +2077,6 @@ function heatCol() {
   if (heat < FREEZING) return '#9fd8ff';
   if (heat < bandFloor()) return '#5aa8ff';
   return HEAT_OK_COLOUR;
-}
-// Effects spawned and moved here (draw time), so the simulation in update() stays untouched.
-// (They do draw on Math.random, so they must stay in this order within draw().)
-function stepFx() {
-  const dt = Math.min(0.05, Math.max(0, now - fxLast));
-  fxLast = now;
-  for (const q of fx) {
-    q.life -= dt;
-    q.x += q.vx * dt;
-    q.y += q.vy * dt;
-    q.vy += (q.g || 0) * dt;
-  }
-  fx = fx.filter(function (q) {
-    return q.life > 0;
-  });
-  if (state !== 'play' || dt <= 0) return;
-  const p = himPos();
-  const x = p[0];
-  const y = p[1];
-  const foot = p[2];
-  const hy = foot ? y - 20 : y - 8;
-  const mx = foot ? x + (walk && walk.dx < 0 ? -2 : 2) : x + 2;
-  const c = chill();
-  const h = hotLv();
-  const rm = reduceMotion ? 0.4 : 1;
-  // b: frosty breath, s: sweat drops, v: steam off his head, z: zen sparkles
-  if (c && Math.random() < dt * (c > 1 ? 2.6 : 1.6) * rm)
-    fx.push({
-      k: 'b',
-      x: mx,
-      y: foot ? y - 19 : y - 6,
-      vx: rnd(2, 6) * (walk && walk.dx < 0 ? -1 : 1),
-      vy: -rnd(2, 5),
-      life: 1.1,
-      max: 1.1,
-    });
-  if (h && Math.random() < dt * (h > 1 ? 5 : 2.5) * rm) {
-    const s = Math.random() < 0.5 ? -1 : 1;
-    fx.push({
-      k: 's',
-      x: x + s * rnd(4, 6),
-      y: hy - rnd(2, 4),
-      vx: s * rnd(1, 3),
-      vy: -4,
-      g: 40,
-      life: 0.7,
-      max: 0.7,
-    });
-  }
-  if (h && Math.random() < dt * (h > 1 ? 6 : 3) * rm)
-    fx.push({
-      k: 'v',
-      x: x + rnd(-5, 5),
-      y: foot ? y - 26 : y - 14,
-      vx: 0,
-      vy: -rnd(5, 9),
-      life: 1,
-      max: 1,
-      s: Math.random() * 6,
-    });
-  if (zoneOK() && !crowded() && Math.random() < dt * (zen >= 70 ? 1.4 : 0.6) * rm)
-    fx.push({
-      k: 'z',
-      x: x + rnd(-11, 11),
-      y: foot ? y - rnd(12, 28) : y - rnd(4, 16),
-      vx: 0,
-      vy: -2,
-      life: 0.8,
-      max: 0.8,
-    });
 }
 function drawFx() {
   for (const q of fx) {
@@ -2406,7 +2426,6 @@ function draw() {
   drawPetals();
   drawTwistMarks();
   for (const q of particles) px(q.c, Math.round(q.x * 2) / 2, Math.round(q.y * 2) / 2, 1, 1);
-  stepFx();
   drawFx();
   drawVignette();
   drawStepTag();
@@ -2612,24 +2631,6 @@ function drawTwistMarks() {
       px('#ffffff', MILK_CRATE[0] + 2, MILK_CRATE[1] - 14, 3, 1);
     }
   }
-  // pink sparkles off him while sakura doubles his points. (This spawns particles and draws on
-  // Math.random from draw(); it stays here so the random sequence stays as it was.)
-  if (
-    sakura &&
-    !walk &&
-    spot !== 'deck' &&
-    hint() === null &&
-    !reduceMotion &&
-    Math.random() < 0.25
-  )
-    particles.push({
-      x: PLACES[spot].x + rnd(-8, 8),
-      y: PLACES[spot].y - rnd(4, 14),
-      vx: rnd(-8, 8),
-      vy: -rnd(5, 15),
-      life: 0.4,
-      c: '#ff9ab8',
-    });
 }
 function drawPetals() {
   if (sakura) {

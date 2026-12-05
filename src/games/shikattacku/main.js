@@ -104,7 +104,8 @@ let stone = 0, // the couple's stone (0..PATH)
   hits = 0,
   stallUsed = false,
   won = false,
-  overT = 0; // countdown until the game-over panel shows
+  overT = 0, // countdown until the game-over panel shows
+  loseT = 0; // countdown from the last heart lost to the game ending
 let deer = [],
   popups = [], // floating text
   sparks = [], // the burst of a charge
@@ -113,9 +114,9 @@ let busy = 0, // input is ignored while > 0
   bowT = 0, // the couple's bow animation
   stepT = 0, // the couple's walk animation
   hitT = 0, // counts down from HIT_TIME through the knock-back
-  hitWho = 'him', // who the last charge hit
+  hitWho = { him: false, her: false }, // who the last charge hit (one or both of them)
   knockFrom = 0, // the stone the couple was knocked back from
-  lastHit = ''; // who to show dazed now and then once hurt
+  lastHit = { him: false, her: false }; // who to show dazed now and then once hurt
 
 /* ---------- game rules ---------- */
 
@@ -127,7 +128,7 @@ function hungry(d) {
   return d.state === 'hungry' || d.state === 'rear';
 }
 function feedable(d) {
-  return d.state !== 'fed' && d.state !== 'gone' && (hungry(d) || dist(d) <= 1);
+  return d.state !== 'fed' && (hungry(d) || dist(d) <= 1);
 }
 function freeSlot() {
   const used = {};
@@ -135,18 +136,22 @@ function freeSlot() {
     if (hungry(d)) used[d.slot] = 1;
   });
   for (let i = 0; i < SLOTS.length; i++) if (!used[i]) return i;
-  return SLOTS.length - 1;
+  return -1; // every place around the couple is taken
 }
 function slotX(d) {
   return stone + SLOTS[d.slot];
 }
-/** A deer starts following the couple. */
+/** A deer starts following the couple, if there is room around them; false if there is not, and
+    it stays where it is until a place frees up. */
 function engage(d) {
+  const slot = freeSlot();
+  if (slot < 0) return false;
   d.state = 'hungry';
   d.patience = TYPES[d.type].patience;
-  d.slot = freeSlot();
+  d.slot = slot;
   d.bubble = '';
   sfx.notice();
+  return true;
 }
 /** Speech bubble; `life` 0 (or none) keeps it up until replaced. */
 function say(d, text, life) {
@@ -213,11 +218,11 @@ function layout() {
     let at = spot[0],
       n = spot[1];
     if (n >= 2 && Math.random() < 0.55) {
-      // a doe with her fawn on the other side of the path; she is always up
+      // a doe with her fawn on the other side of the path; when she lies down, so does her fawn
       const mom = add('doe', at);
-      mom.state = 'idle';
       const kid = add('fawn', at + (Math.random() < 0.5 ? 0 : 1), mom);
       kid.lane = -mom.lane;
+      if (mom.state === 'rest') kid.state = 'rest';
       n -= 2;
       at++;
     }
@@ -255,7 +260,8 @@ function startGame() {
   bowT = 0;
   stepT = 0;
   hitT = 0;
-  lastHit = '';
+  loseT = 0;
+  lastHit = { him: false, her: false };
   layout();
   elTitle.hidden = true;
   elOver.hidden = true;
@@ -281,10 +287,8 @@ function playerTurn(kind, target) {
     feed(target, true);
     // the smell of a cracker: lying and idle deer close by get up and come over
     deer.forEach(function (d) {
-      if ((d.state === 'idle' || d.state === 'rest') && dist(d) <= 3 && d.sulk <= 0) {
-        engage(d);
+      if ((d.state === 'idle' || d.state === 'rest') && dist(d) <= 3 && d.sulk <= 0 && engage(d))
         say(d, 'senbei?!', 1.2);
-      }
     });
     busy = BUSY_FEED;
   } else if (kind === 'bow') {
@@ -392,10 +396,7 @@ function deerTurn(justFed) {
       return;
     }
     if (d.state === 'idle' && dist(d) <= TYPES[d.type].notice) engage(d);
-    else if (d.state === 'rest' && d.home === stone) {
-      engage(d);
-      say(d, 'senbei?', 1);
-    }
+    else if (d.state === 'rest' && d.home === stone && engage(d)) say(d, 'senbei?', 1);
   });
   if (chargers.length) charge(chargers);
 }
@@ -403,11 +404,12 @@ function deerTurn(justFed) {
    the charger eats it off the ground and is done with you. With no crackers left it just stomps off for a while. */
 function charge(list) {
   let dmg = 0;
+  hitWho = { him: false, her: false };
   list.forEach(function (d) {
     dmg += TYPES[d.type].dmg;
     d.chargeT = 0.42;
     say(d, 'attacku!', 1.8);
-    hitWho = SLOTS[d.slot] > 0 ? 'him' : 'her';
+    hitWho[SLOTS[d.slot] > 0 ? 'him' : 'her'] = true;
     if (senbei > 0) {
       senbei--;
       d.state = 'fed';
@@ -428,18 +430,19 @@ function charge(list) {
   hitT = HIT_TIME;
   busy = BUSY_HIT;
   sfx.hit();
-  for (let i = 0; i < 10; i++)
-    sparks.push({
-      x: COUPLE_X + (hitWho === 'him' ? 6 : -6),
-      y: GROUND_Y - 24,
-      vx: Math.random() * 80 - 40,
-      vy: -Math.random() * 60 - 10,
-      life: 0.6,
-      c: pick(['#fff3dc', '#ffd257', '#ff9a4a']),
-    });
-  if (hearts <= 0) {
-    setTimeout(lose, 900);
-  }
+  ['him', 'her'].forEach(function (who) {
+    if (!hitWho[who]) return;
+    for (let i = 0; i < 10; i++)
+      sparks.push({
+        x: COUPLE_X + (who === 'him' ? 6 : -6),
+        y: GROUND_Y - 24,
+        vx: Math.random() * 80 - 40,
+        vy: -Math.random() * 60 - 10,
+        life: 0.6,
+        c: pick(['#fff3dc', '#ffd257', '#ff9a4a']),
+      });
+  });
+  if (hearts <= 0) loseT = 0.9;
 }
 
 /* ---------- the end: scoring and the game-over panel ---------- */
@@ -568,6 +571,10 @@ function update(dt) {
   bowT = Math.max(0, bowT - dt);
   stepT = Math.max(0, stepT - dt);
   if (hitT > 0) hitT = Math.max(0, hitT - dt);
+  if (loseT > 0) {
+    loseT -= dt;
+    if (loseT <= 0) lose();
+  }
   // the camera follows the couple; during a hit it waits for the impact, then flies back with them
   const target = hitT > 1.15 ? knockFrom : stone;
   const rate = hitT > 0 ? 5 : 9;
@@ -777,7 +784,7 @@ function coupleFigures() {
     else if (hitT > 0) {
       // the knock-back: hit, flung through the air (the other one runs after), tumble, dazed
       const e = HIT_TIME - hitT,
-        me = who === hitWho;
+        me = hitWho[who];
       if (e < 0.25) f = me ? F.hit : F.stand;
       else if (e < 0.85) {
         f = me ? F.knock : F.run;
@@ -787,7 +794,7 @@ function coupleFigures() {
     } else if (stepT > 0 || (phase === 'over' && won))
       f = Math.floor(clock * 8) % 2 ? F.run : F.stand;
     else if (dazed) f = Math.floor(clock * 2) % 2 ? F.dizzy : F.dazed;
-    else if (hurt && who === lastHit && Math.floor(clock / 2.5) % 3 === 0) f = F.dazed;
+    else if (hurt && lastHit[who] && Math.floor(clock / 2.5) % 3 === 0) f = F.dazed;
     if (bowT > 0 && hitT <= 0) {
       // tip forward over 0.2 s, hold, straighten up over the last 0.2 s
       rot =

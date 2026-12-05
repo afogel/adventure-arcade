@@ -127,19 +127,19 @@
         background: #e23b4e;
         box-shadow: inset 0 3px 0 #a31f33;
       }
-      .dpad .u {
+      .dpad .pad-u {
         left: 33%;
         top: 0;
       }
-      .dpad .d {
+      .dpad .pad-d {
         left: 33%;
         bottom: 0;
       }
-      .dpad .l {
+      .dpad .pad-l {
         left: 0;
         top: 33%;
       }
-      .dpad .r {
+      .dpad .pad-r {
         right: 0;
         top: 33%;
       }
@@ -310,7 +310,7 @@
             </p>
             <p class="pick">PICK A LEVEL</p>
             <div class="lvls">
-              <button class="btn lvl l0" id="start" data-level="0" type="button">
+              <button class="btn lvl l0" data-level="0" type="button">
                 WEEKDAY <span>x1</span></button
               ><button class="btn lvl l1" data-level="1" type="button">
                 WEEKEND <span>x1.5</span></button
@@ -353,10 +353,10 @@
       </div>
       <div id="pad">
         <div class="dpad">
-          <button class="u" type="button" data-d="0,-1" aria-label="Up">&#9650;</button
-          ><button class="l" type="button" data-d="-1,0" aria-label="Left">&#9664;</button
-          ><button class="r" type="button" data-d="1,0" aria-label="Right">&#9654;</button
-          ><button class="d" type="button" data-d="0,1" aria-label="Down">&#9660;</button>
+          <button class="pad-u" type="button" data-d="0,-1" aria-label="Up">&#9650;</button
+          ><button class="pad-l" type="button" data-d="-1,0" aria-label="Left">&#9664;</button
+          ><button class="pad-r" type="button" data-d="1,0" aria-label="Right">&#9654;</button
+          ><button class="pad-d" type="button" data-d="0,1" aria-label="Down">&#9660;</button>
         </div>
       </div>
     </div>

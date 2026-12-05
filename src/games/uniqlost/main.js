@@ -36,6 +36,7 @@ import {
   MAX_HEARTS,
   PAR_TIME,
   STARS,
+  STAR_TIME,
   STAR_POINTS,
   LEVELS,
   HERO_SPEED,
@@ -1070,17 +1071,20 @@ function spawnBonus() {
   pop(sh.at[0], sh.at[1] - 1.4, 'SALE!', '#ffd84a', 1.6);
   sfx.bonus();
 }
-/* Out of the booth onto the open floor beside it, trying down, right, up, left. */
+/* Out of the booth onto the open floor beside it, trying down, right, up, left. Never into another booth
+   (standing in one he didn't walk into wouldn't hide him): with only booths around he stays put. */
 function kickOutOfBooth() {
   var cx = Math.round(hero.x),
     cy = Math.round(hero.y);
   for (var k = 0; k < 4; k++) {
-    var d = DIRS[(k + 2) % 4];
-    if (tileAt(cx + d[0], cy + d[1]) !== '#' && !usedBooths[(cy + d[1]) * COLS + cx + d[0]]) {
-      hero.x = cx + d[0];
-      hero.y = cy + d[1];
+    var d = DIRS[(k + 2) % 4],
+      x = cx + d[0],
+      y = cy + d[1];
+    if (heroCanEnter(x, y) && tileAt(x, y) !== 'H') {
+      hero.x = x;
+      hero.y = y;
       hero.dx = hero.dy = 0;
-      hero.lastTile = hero.y * COLS + hero.x;
+      hero.lastTile = y * COLS + x;
       return;
     }
   }
@@ -1154,6 +1158,23 @@ function tickEffects(dt) {
     p.vy += 9 * dt; // gravity, in tiles/s²
     if (p.t > p.life) particles.splice(i, 1);
   }
+  glintBags(dt);
+}
+/* A glint now and then rising off each lucky bag still on its shelf: about 2.4 a second per bag. */
+function glintBags(dt) {
+  if (reduceMotion || !map) return; // only where the floor is drawn
+  bags.forEach(function (b) {
+    if (b.state === 'shelf' && Math.random() < 2.4 * dt)
+      particles.push({
+        x: b.x + randomBetween(-0.4, 0.4),
+        y: b.y - 0.4,
+        vx: 0,
+        vy: -1,
+        life: 0.5,
+        t: 0,
+        c: '#ffd84a',
+      });
+  });
 }
 /* The stage's clocks: power-ups running out, the sale rush, flash sales. */
 function tickStageTimers(dt) {
@@ -1396,9 +1417,9 @@ function stageClear() {
     timePoints = Math.max(0, Math.round((PAR_TIME - stageTime) * 20));
   addScore(stagePoints + timePoints);
   stageTally = 'STAGE ' + (stage + 1) + ' CLEAR +' + stagePoints + '<br>TIME BONUS +' + timePoints;
-  // stage 2's star is for paying for every bag, stage 3's for beating par, the others' for not getting caught
+  // stage 2's star is for paying for every bag, stage 3's for its time, the others' for not getting caught
   var star =
-    stage === 1 ? bagsPaid >= BAGS_PER_STAGE : stage === 2 ? stageTime < PAR_TIME : !hitThisStage;
+    stage === 1 ? bagsPaid >= BAGS_PER_STAGE : stage === 2 ? stageTime < STAR_TIME : !hitThisStage;
   stars.push(star);
   if (star) {
     addScore(STAR_POINTS);
@@ -1975,18 +1996,6 @@ function drawPickups() {
     ctx.arc(px, py + 2, 15, 0, Math.PI * 2);
     ctx.fill();
     drawIcon(ctx, 'luck', px - 12, py - 14 + bob, 24);
-    // A glint rising off the bag. This draws on Math.random and adds to the particles from the draw pass,
-    // so the game's random sequence depends on how often it is drawn.
-    if (!reduceMotion && Math.random() < 0.04)
-      particles.push({
-        x: b.x + randomBetween(-0.4, 0.4),
-        y: b.y - 0.4,
-        vx: 0,
-        vy: -1,
-        life: 0.5,
-        t: 0,
-        c: '#ffd84a',
-      });
   });
   // blinking for its last 2.5 seconds
   if (bonusItem && (bonusItem.t > 2.5 || reduceMotion || Math.floor(clock * 6) % 2)) {
@@ -2202,7 +2211,7 @@ function drawGoals(g, w, h, u) {
       x += gap + 4 * u;
       return;
     }
-    g.fillStyle = l.now && blink && !l.count ? '#ffd84a' : '#000';
+    g.fillStyle = l.now && blink ? '#ffd84a' : '#000';
     g.fillRect(x - 2 * u, y - 2 * u, s + 4 * u, s + 4 * u);
     g.fillStyle = l.done ? '#3a5a2a' : '#3a2622';
     g.fillRect(x, y, s, s);
