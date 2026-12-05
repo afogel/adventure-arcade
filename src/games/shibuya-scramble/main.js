@@ -1208,8 +1208,10 @@ function rankFor(score) {
 
 /** Floating text, kept inside the screen (8px text is ~4px per character either side). */
 function pop(x, y, text, color, life) {
+  const half = 4 + text.length * 4;
   game.popups.push({
-    x: Math.max(4 + text.length * 4, Math.min(W - 4 - text.length * 4, x)),
+    // text too wide to fit is centred rather than clamped past the far edge
+    x: half * 2 > W ? W / 2 : Math.max(half, Math.min(W - half, x)),
     y: y,
     text: text,
     color: color,
@@ -1492,6 +1494,7 @@ function gameOver() {
   sfx.over();
   const base = game.score;
   game.score = Math.round(game.score * level.m);
+  updateHud();
   document.getElementById('mode').textContent = levelLabel(level, base);
   reportScore(game.score);
   if (game.score > best) {
