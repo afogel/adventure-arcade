@@ -91,6 +91,7 @@ python3 tools/build_onsensei.py
 python3 tools/build_omakasher.py
 python3 tools/build_uniqlost.py      # also writes the walkable grids from tools/uniqlost_maps.json
 python3 tools/build_shikattacku.py
+python3 tools/build_golden_gaiden.py # Hiro's guests: reuses the couple cut for Shikattacku!
 ```
 
 `art/preview/` holds the generated strips so you can see what each game got.
