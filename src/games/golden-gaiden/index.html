@@ -83,8 +83,8 @@
         position: absolute;
         left: 2.5cqw;
         right: 2.5cqw;
-        top: 112cqw;
-        min-height: 11cqw;
+        top: 116cqw;
+        min-height: 9cqw;
         display: block;
         text-align: center;
         font-size: 2.4cqw;
@@ -94,9 +94,34 @@
         padding: 0.8cqw 1.6cqw;
         pointer-events: none;
       }
-      #coach.up {
-        top: 27cqw;
-        z-index: 2;
+      #coach .now {
+        display: block;
+        font-size: 3.4cqw;
+        color: var(--yellow);
+      }
+      #coach .now b {
+        font-weight: normal;
+      }
+      #coach .tipline {
+        display: block;
+        margin-top: 0.5em;
+      }
+      #card .tip {
+        margin: 0 0 1em;
+        font-size: 2.4cqw;
+        line-height: 1.6;
+        text-align: left;
+        border: 0.5cqw dashed #ffd25799;
+        padding: 0.5em 0.7em;
+      }
+      #card .tip::before {
+        content: 'TIP ';
+        color: var(--yellow);
+      }
+      .panel .legend {
+        font-size: 2.5cqw;
+        line-height: 1.6;
+        margin: 0 0 0.6em;
       }
       #coach[hidden] {
         display: none;
@@ -123,8 +148,8 @@
         background: var(--yellow);
         border: 0.9cqw solid var(--ink);
         box-shadow: 0.9cqw 0.9cqw 0 #000;
-        padding: 0.45em 0.1em;
-        min-height: 18cqw;
+        padding: 0.35em 0.1em;
+        min-height: 15cqw;
         cursor: pointer;
         touch-action: manipulation;
       }
@@ -388,11 +413,16 @@
             <span class="g">ORDER</span> above 0.
           </p>
           <p class="rules">
-            Each month: <span class="y">ROLL</span> two dice, move by one die or both, and the
-            square you land on happens: <span class="b">REGULARS</span> pay,
-            <span class="r">TROUBLE</span> (drunks, neighbours, landlords) makes you choose.<br />
-            Every stool earns money times <span class="g">ORDER</span>. ORDER slips each month;
-            under 6 the alley goes wild.
+            <span class="y">EACH MONTH</span><br />
+            1 <span class="y">ROLL</span> two dice<br />
+            2 <span class="y">MOVE</span> by one die, or both<br />
+            3 <span class="y">DEAL</span> with the square you land on<br />
+            4 <span class="y">CLOSE</span>: stools earn money x <span class="g">ORDER</span>, you
+            pay rent
+          </p>
+          <p class="legend">
+            <span class="b">CASH</span> pays · <span class="r">DRAMA</span> you choose ·
+            <span class="g">RULES</span> +ORDER · <span class="y">SHOP</span> upgrades
           </p>
           <p class="pick">PICK A LEVEL</p>
           <div class="lvls">

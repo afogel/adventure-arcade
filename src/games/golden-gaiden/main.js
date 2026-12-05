@@ -20,14 +20,15 @@ const W = 320,
   H = 480,
   SCALE = 2,
   MAX_SCORE = 200000;
-const SQ = 44, // a board square, world px
-  BX = 6, // the board's top-left corner
-  BY = 46;
+const SQ = 42, // a board square, world px
+  BX = 13, // the board's top-left corner
+  BY = 60,
+  STEPS_Y = BY + 7 * SQ + 4; // the ROLL / MOVE / DEAL / CLOSE strip under the board
 const IN_X0 = BX + SQ, // the bar, inside the ring
   IN_Y0 = BY + SQ,
   IN_X1 = BX + 6 * SQ,
   IN_Y1 = BY + 6 * SQ;
-const COUNTER_Y = 206; // the counter top, in the bar
+const COUNTER_Y = 212; // the counter top, in the bar
 const STEP_TIME = 0.17, // the pawn's hop from one square to the next
   ROLL_TIME = 0.75;
 // people atlas: 96x124 cells, him_stand, him_dizzy2, her_stand, her_dizzy2; feet 4 px above the bottom
@@ -209,6 +210,7 @@ function startGame() {
 }
 
 function startMonth() {
+  coachTip = '';
   monthLog = [];
   visitor = null;
   phase = 'roll';
@@ -231,10 +233,12 @@ function roll() {
   dice = [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
   elPad.hidden = true;
   sfx.roll();
+  coach();
 }
 
 function offerMoves() {
   phase = 'choose';
+  coachTip = '';
   options = R.moves(dice[0], dice[1]).map(function (m) {
     return { label: m.label, steps: m.steps, to: (s.pos + m.steps) % R.N };
   });
@@ -245,7 +249,7 @@ function offerMoves() {
         id: 'move' + m.label,
         kind: kind,
         html:
-          '<span style="font-size:3.6cqw">' + m.label + '</span><small>' + R.KINDS[kind].name + '<br>' +
+          '<span style="font-size:3.2cqw">MOVE ' + m.label + '</span><small>to ' + R.KINDS[kind].name + '<br>' +
           preview(kind, m) + '</small>',
         onPick: function () {
           move(m);
@@ -274,7 +278,7 @@ function preview(kind, m) {
     case 'tab':
       return (s.ious.length ? String(s.ious.length) + ' owe you' : 'no tabs') + extra;
     case 'luck':
-      return 'something good?' + extra;
+      return 'a surprise' + extra;
     default:
       return '';
   }
@@ -288,7 +292,8 @@ function move(m) {
   for (let k = 1; k <= m.steps; k++) path.push((s.pos + k) % R.N);
   pawnFrom = s.pos;
   hopT = 0;
-  elCoach.hidden = true;
+  coachTip = '';
+  coach();
 }
 
 /** Called each time the pawn lands on a square during a move. */
@@ -302,7 +307,7 @@ function hopped(i) {
     const c = centre(0);
     pop('+' + String(R.barPay(s)) + 'k', c.x, c.y - 14, '#ffd257');
     sfx.coin();
-    tip('passbar', 'Passed <span class="y">YOUR BAR</span>: the bottle-keep fees, +' + String(R.barPay(s)) + 'k. Passing it pays every lap.');
+    tip('passbar', 'Passed <span class="y">HOME</span>: the bottle-keep fees, +' + String(R.barPay(s)) + 'k. Passing it pays every lap.');
   } // prettier-ignore
 }
 
@@ -312,13 +317,13 @@ function arrived() {
   burst(c.x, c.y, R.KINDS[kind].color, 8);
   switch (kind) {
     case 'bar':
-      autoSquare('YOUR BAR', 'Home. You tidy up and collect the bottle-keep fees.', { money: R.barPay(s), order: 1 }, 'bar');
+      autoSquare('HOME', 'Home. You tidy up and collect the bottle-keep fees.', { money: R.barPay(s), order: 1 }, 'bar');
       break;
     case 'reg':
-      autoSquare('REGULARS', 'Your regulars bring their friends: ' + String(s.seats) + ' stools x 7k x ORDER.', { money: R.regularsPay(s) }, 'reg');
+      autoSquare('CASH: REGULARS', 'Your regulars bring their friends: ' + String(s.seats) + ' stools x 7k x ORDER.', { money: R.regularsPay(s) }, 'reg');
       break;
     case 'assoc':
-      autoSquare('ASSOCIATION', 'The Golden Gai association meets. Everyone agrees on the rules again. Dues: 5k.', { money: -5, order: 2 }, 'assoc');
+      autoSquare('RULES: THE ASSOCIATION', 'The Golden Gai association meets. Everyone agrees on the rules again. Dues: 5k.', { money: -5, order: 2 }, 'assoc');
       break;
     case 'luck': {
       const l = R.LUCKY[Math.floor(Math.random() * R.LUCKY.length)];
@@ -358,13 +363,13 @@ function autoSquare(title, text, fx, kind) {
 }
 
 const SQUARE_TIPS = {
-  bar: '<span class="y">YOUR BAR</span>: landing here pays the bottle-keep fees and +1 <span class="g">ORDER</span>.',
-  reg: '<span class="b">REGULARS</span> pay more the more stools you have and the higher your <span class="g">ORDER</span>.',
-  assoc: 'The green <span class="g">ASSOCIATION</span> is how you win back <span class="g">ORDER</span>. Aim for it when ORDER drops.',
+  bar: '<span class="y">HOME</span>: landing here pays the bottle-keep fees and +1 <span class="g">ORDER</span>.',
+  reg: '<span class="b">CASH</span> pay more the more stools you have and the higher your <span class="g">ORDER</span>.',
+  assoc: 'The green <span class="g">RULES</span> square is how you win back <span class="g">ORDER</span>. Aim for it when ORDER drops.',
   luck: '<span class="y">LUCKY</span> squares are a surprise, nearly always a good one.',
   tab: '<span class="p">TABS</span>: everyone who ran a tab pays you back x1.5, or skips town (4 in 10 do).',
   shop: 'Upgrades last all year: the sooner you buy, the more they pay. Keep enough for the rent!',
-  trb: '<span class="r">TROUBLE</span>: pick how to deal with it. Cash now, or <span class="g">ORDER</span> for later? Each choice shows exactly what it costs.',
+  trb: '<span class="r">DRAMA</span>: pick how to deal with it. Cash now, or <span class="g">ORDER</span> for later? Each choice shows exactly what it costs.',
 }; // prettier-ignore
 
 function tabSquare() {
@@ -479,7 +484,7 @@ function troubleSquare() {
     };
   }); // prettier-ignore
   showCard({
-    title: (wild ? 'WILD ALLEY: ' : 'TROUBLE: ') + card.title,
+    title: (wild ? 'WILD DRAMA: ' : 'DRAMA: ') + card.title,
     color: R.KINDS.trb.color,
     text: card.text,
     buttons: buttons,
@@ -521,7 +526,7 @@ function closeMonth() {
     lines: lines,
     buttons: [{ html: !last ? 'NEXT MONTH' : s.over === 'year' ? 'SEE THE YEAR' : 'GAME OVER', go: true, onPick: last ? endGame : startMonth }],
   });
-  if (!tip('close', 'Every month: each stool earns <span class="y">16k x ORDER</span> (ORDER 6 = x1.0), then rent is paid and <span class="g">ORDER</span> slips by 1.')) coach();
+  tip('close', 'Every month ends like this: each stool earns <span class="y">16k x ORDER</span>, you pay rent, and <span class="g">ORDER</span> slips by 1 on its own.');
 } // prettier-ignore
 
 function endGame() {
@@ -616,42 +621,50 @@ function showCard(c) {
   elCard.appendChild(box);
   elCard.hidden = false;
   elPad.hidden = true;
-  elCoach.hidden = true; // a tip shown with the card moves up over the bar (see tip)
-  elCoach.classList.add('up');
+  elCoach.hidden = true;
 }
 function hideCard() {
   elCard.hidden = true;
-  elCoach.classList.remove('up');
   cardButtons = [];
 }
 
-/* ---------- coach ---------- */
+/* ---------- coach ----------
+   Under the board, one line always says what to do right now; a tip (each shown once a game)
+   explains something new under it. While a card is open the tip goes on the card instead. */
+
+let coachTip = '';
 
 /** Shows a tip once a game; returns true if it was shown now. */
 function tip(key, html) {
   if (seen[key]) return false;
   seen[key] = true;
-  elCoach.innerHTML = html;
-  elCoach.hidden = false;
+  if (!elCard.hidden) {
+    elCard.insertBefore(el('p', 'tip', html), elCard.querySelector('.choices'));
+  } else {
+    coachTip = html;
+    coach();
+  }
   return true;
 }
 
-/** The standing hint for the current phase (when no new tip is due). */
+/** The line that says what to do now, plus the latest tip. */
 function coach() {
+  let now = '';
   if (phase === 'roll') {
-    if (s.month === 1 && tip('start', 'You are <span class="y">Hiro</span>: yakitori, five stools, one year. Each month you <span class="y">ROLL</span> two dice, then pick: move by one die, or both. Tap <span class="y">ROLL</span>.')) return;
-    if (s.order < R.ORDER_CALM && tip('wild', '<span class="g">ORDER</span> is under 6: the alley is going <span class="r">wild</span>. Each point under 6 turns 2 squares into cracked red <span class="r">TROUBLE</span>.')) return;
-    if (s.order <= 2 && tip('danger', '<span class="r">ORDER ' + String(s.order) + '!</span> At 0 the police close your bar. Head for a green <span class="g">ASSOCIATION</span> or pick +ORDER choices.')) return;
-    if (s.money < s.rent && tip('broke', 'Rent is ' + String(s.rent) + 'k and you have ' + String(s.money) + 'k. Takings help, but steer for blue <span class="b">REGULARS</span>.')) return;
-    elCoach.innerHTML =
-      MONTH_NAMES[s.month - 1] + ' (' + String(13 - s.month) + ' months left). This month you will earn about <span class="g">' +
-      String(R.takings(s)) + 'k</span> and pay <span class="r">' + String(s.rent) + 'k</span> rent.';
-    elCoach.hidden = false;
+    if (s.month === 1) tip('start', 'You are <span class="y">Hiro</span>. Make money for 12 months, pay rent, keep <span class="g">ORDER</span> above 0.');
+    else if (s.order < R.ORDER_CALM) tip('wild', '<span class="g">ORDER</span> under 6: cracked squares turned into <span class="r">DRAMA</span>. Raise ORDER to fix.');
+    if (s.order <= 2) tip('danger', '<span class="r">ORDER ' + String(s.order) + '!</span> At 0 the police close you down. Aim for green <span class="g">RULES</span> squares.');
+    if (s.money + R.takings(s) < s.rent) tip('broke', '<span class="r">Rent danger:</span> aim for blue <span class="b">CASH</span> squares.');
+    now = '<b>TAP ROLL</b> to roll two dice.';
+  } else if (phase === 'rolling') {
+    now = '<b>ROLLING...</b>';
   } else if (phase === 'choose') {
-    if (tip('choose', 'Move <span class="y">' + options.map(function (o) { return o.label; }).join('</span> or <span class="y">') + '</span> steps. The glowing squares show where; each button says what happens there.')) return;
-    elCoach.innerHTML = 'Pick a square. Tap a button, or a glowing square on the board.';
-    elCoach.hidden = false;
+    now = '<b>PICK A DIE</b> to move Hiro.';
+      } else if (phase === 'moving') {
+    now = '<b>WALKING...</b>';
   }
+  elCoach.innerHTML = '<span class="now">' + now + '</span>' + (coachTip ? '<span class="tipline">' + coachTip + '</span>' : '');
+  elCoach.hidden = now === '';
 } // prettier-ignore
 
 /* ---------- update ---------- */
@@ -725,6 +738,7 @@ function draw() {
   drawBar();
   drawDice();
   drawPawn();
+  drawSteps();
   sparks.forEach(function (p) {
     px(p.c, Math.round(p.x), Math.round(p.y), 2, 2);
   });
@@ -743,17 +757,24 @@ function draw() {
   });
 }
 
-/* Up top: the month, the money; then ORDER as ten lanterns (the white line marks 6: under it,
-   squares go wild), what ORDER does to the takings, the rent and the stools. */
+/* Up top, in three labelled blocks: MONEY, MONTH, and ORDER (ten lanterns; the white line marks
+   6, under which squares go wild). Under them, what this month will bring: EARN and RENT. */
 function drawHud() {
-  px('#0a0612', 0, 0, W, 44);
-  txt(MONTH_NAMES[clamp(s.month, 1, 12) - 1], 6, 4, '#ff6fae', 8);
-  txt(String(s.month) + '/12', 6, 14, '#fff3dc', 6);
+  px('#0a0612', 0, 0, W, BY - 4);
   const money = Math.round(moneyShown);
-  txt(fmt(money), 150, 3, money < s.rent ? '#ff7a8a' : '#ffd257', 16, 'center');
-  txt('ORDER', 6, 29, '#7fe08a', 6);
+  txt('MONEY', 6, 4, '#c8b8d8', 6);
+  txt(fmt(money), 6, 13, money < s.rent ? '#ff7a8a' : '#ffd257', 16);
+  txt('MONTH', 150, 4, '#c8b8d8', 6);
+  txt(
+    MONTH_NAMES[clamp(s.month, 1, 12) - 1] + ' ' + String(s.month) + '/12',
+    150,
+    15,
+    '#ff6fae',
+    8,
+  );
+  txt('ORDER', 6, 38, '#c8b8d8', 6);
   for (let k = 0; k < R.ORDER_MAX; k++) {
-    const x = 38 + k * 11,
+    const x = 40 + k * 10,
       lit = k < s.order;
     const c = !lit
       ? '#2a1e30'
@@ -762,21 +783,36 @@ function drawHud() {
         : s.order < R.ORDER_CALM
           ? '#ffb03a'
           : '#7fe08a';
-    px('#000', x, 25, 9, 14);
-    px(c, x + 1, 26, 7, 12);
-    if (lit) px('#ffffff55', x + 2, 27, 2, 9);
-    px('#000', x + 1, 30, 7, 1);
-    px('#000', x + 1, 34, 7, 1);
-    if (k === R.ORDER_CALM - 1) px('#fff3dc', x + 9, 23, 2, 18);
+    px('#000', x, 34, 9, 14);
+    px(c, x + 1, 35, 7, 12);
+    if (lit) px('#ffffff55', x + 2, 36, 2, 9);
+    if (k === R.ORDER_CALM - 1) px('#fff3dc', x + 9, 32, 1, 18);
   }
-  const f = R.orderFactor(s);
-  txt('x' + f.toFixed(1), 150, 28, f >= 1 ? '#7fe08a' : '#ff9aa8', 8);
-  txt('RENT ' + String(s.rent) + 'k', 192, 25, '#ff9aa8', 6);
+  txt(String(s.order), 144, 37, s.order <= 2 ? '#ff4a5a' : '#fff3dc', 8);
+  txt('EARN +' + String(R.takings(s)) + 'k', 172, 34, '#7fe08a', 6);
+  txt('RENT -' + String(s.rent) + 'k', 172, 44, '#ff9aa8', 6);
   const owed = s.ious.reduce(function (a, b) {
     return a + b;
   }, 0);
-  txt(String(s.seats) + ' STOOLS', 192, 35, '#fff3dc', 6);
-  if (owed) txt('TABS ' + String(owed) + 'k', W - 4, 35, '#d4a8ff', 6, 'right');
+  if (owed) txt('TABS ' + String(owed) + 'k', W - 4, 44, '#d4a8ff', 6, 'right');
+}
+
+/* Under the board: the four steps of a month, the current one lit. */
+function drawSteps() {
+  if (phase === 'title' || phase === 'over') return;
+  const step = { roll: 0, rolling: 0, choose: 1, moving: 1, card: 2, close: 3 }[phase];
+  ['ROLL', 'MOVE', 'DEAL', 'CLOSE'].forEach(function (name, k) {
+    const w = 72,
+      x = BX + k * (w + 2),
+      on = k === step;
+    px('#000', x, STEPS_Y, w, 13);
+    px(on ? '#ffd257' : k < step ? '#3a2a4e' : '#22162e', x + 1, STEPS_Y + 1, w - 2, 11);
+    ctx.font = '6px "Press Start 2P",monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = on ? '#1d1208' : k < step ? '#9a8aaa' : '#c8b8d8';
+    ctx.fillText(String(k + 1) + ' ' + name, x + w / 2, STEPS_Y + 4);
+  });
 }
 
 function drawBoard() {
@@ -788,6 +824,14 @@ function drawBoard() {
       x = BX + c.x * SQ,
       y = BY + c.y * SQ;
     drawSquare(i, x, y);
+    // while you choose, every square you can't reach fades back
+    if (
+      targets.length &&
+      !targets.some(function (m) {
+        return m.to === i;
+      })
+    )
+      px('#120c1cb0', x, y, SQ, SQ);
   }
   targets.forEach(function (m) {
     const c = R.cell(m.to),
@@ -800,9 +844,9 @@ function drawBoard() {
     px(col, x, y, 2, SQ);
     px(col, x + SQ - 2, y, 2, SQ);
     // the tag: how many steps
-    const w = m.label.length * 8 + 6;
+    const w = m.label.length * 8 + 6; // prettier-ignore
     const tx = clamp(x + SQ / 2 - w / 2, 2, W - w - 2),
-      ty = c.y === 0 ? y + SQ - 4 : y - 10;
+      ty = c.y === 0 ? y - 2 : y - 10;
     px('#000', tx - 1, ty - 1, w + 2, 14);
     px('#ffd257', tx, ty, w, 12);
     ctx.font = '8px "Press Start 2P",monospace';
@@ -828,16 +872,16 @@ function drawSquare(i, x, y) {
     px('#ff4a5a66', x + 30, y + 30, 1, 8);
     px('#ff4a5a66', x + 31, y + 30, 6, 1);
   }
-  drawIcon(kind, x + SQ / 2, y + 20);
-  const label = wild ? 'WILD' : K.short;
+  drawIcon(kind, x + SQ / 2, y + 19);
+  const label = wild ? 'WILD!' : K.short;
   ctx.font = '6px "Press Start 2P",monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.fillStyle = wild ? '#ff7a8a' : '#fff3dc';
-  ctx.fillText(label, x + SQ / 2, y + SQ - 10);
+  ctx.fillText(label, x + SQ / 2, y + SQ - 9);
   if (i === 0) {
     // home star
-    px('#ffd257', x + SQ - 9, y + 9, 3, 3);
+    px('#ffd257', x + SQ - 8, y + 9, 3, 3);
   }
 }
 
@@ -932,8 +976,8 @@ function drawBar() {
   const wild = s.order < R.ORDER_CALM;
   // a neon sign: BAR, flickering when the alley is wild
   const neonOn = !wild || reduceMotion || Math.floor(clock * 7) % 5 !== 0;
-  px('#120a10', x0 + 76, y0 + 6, 68, 18);
-  txt('HIRO', x0 + 110, y0 + 10, neonOn ? '#ff6fae' : '#5a2a40', 8, 'center');
+  px('#120a10', x0 + 71, y0 + 6, 68, 18);
+  txt('HIRO', x0 + 105, y0 + 10, neonOn ? '#ff6fae' : '#5a2a40', 8, 'center');
   for (let row = 0; row < 2; row++) {
     const sy = y0 + 46 + row * 30;
     px('#5a3a22', x0 + 4, sy, w - 8, 3);
@@ -952,7 +996,7 @@ function drawBar() {
   // Hiro behind the counter, fanning the grill; he holds his head while trouble is at the counter
   const hold = stress > 0;
   ctx.save();
-  ctx.translate(x0 + 118, COUNTER_Y + 24);
+  ctx.translate(x0 + 112, COUNTER_Y + 24);
   ctx.scale(1.5, 1.5); // the star of the show, a size up from everyone else
   drawFigure(0, 0, HIRO, hold);
   ctx.restore();
@@ -969,7 +1013,7 @@ function drawBar() {
     px('#e8f4ff', gx - 1, COUNTER_Y - 5, 3, 5);
     px(k % 2 ? '#d8a040' : '#fff3dc', gx - 1, COUNTER_Y - 3, 3, 3);
   }
-  drawGrill(x0 + 90, COUNTER_Y);
+  drawGrill(x0 + 84, COUNTER_Y);
   // floor
   px('#3a2418', x0, COUNTER_Y + 37, w, h);
   for (let k = 0; k < 6; k++) px('#2e1c12', x0, COUNTER_Y + 44 + k * 12, w, 1);
@@ -1238,16 +1282,12 @@ function drawDice() {
   if (phase !== 'rolling' && phase !== 'choose') return;
   const tumbling = phase === 'rolling';
   const cx = (IN_X0 + IN_X1) / 2,
-    cy = IN_Y0 + 44;
+    cy = IN_Y0 + 30;
   [0, 1].forEach(function (k) {
     const face = tumbling ? 1 + Math.floor((clock * 17 + k * 3) % 6) : dice[k];
     const jump = tumbling && !reduceMotion ? Math.abs(Math.sin(clock * 14 + k)) * 10 : 0;
     drawDie(cx - 30 + k * 36, cy - jump, face, k === 0 ? '#fff3dc' : '#ffd8e8');
   });
-  if (!tumbling) {
-    px('#000000aa', cx - 52, cy + 28, 104, 12);
-    txt('ROLLED ' + String(dice[0]) + ' & ' + String(dice[1]), cx, cy + 30, '#ffd257', 8, 'center');
-  }
 }
 function drawDie(x, y, face, color) {
   const X = Math.round(x),
