@@ -103,7 +103,7 @@ ctx.imageSmoothingEnabled = false;
 var px = pixelPainter(ctx);
 var stage = document.getElementById('stage');
 var elScore = document.getElementById('score'),
-  elCombo = document.getElementById('combo');
+  elStatus = document.getElementById('status');
 var elTitle = document.getElementById('title'),
   elOver = document.getElementById('over');
 var reduceMotion = prefersReducedMotion();
@@ -259,6 +259,7 @@ var items = [], // plates on the belt: { dist, type, plate }; type null once emp
   shakeLeft = 0,
   overDelay = 0, // the results panel shows after this
   chewLeft = 0,
+  chewTime = CHEW_TIME, // how long the current chew takes, for the chew bar
   stunLeft = 0;
 var loveLeft = 0, // the shrimp swoon
   flashLeft = 0, // the pink screen flash that goes with it
@@ -473,6 +474,10 @@ function addFever(n) {
   }
 }
 
+function startChew(time) {
+  chewLeft = chewTime = time;
+}
+
 /** A plate has reached her mouth. */
 function eat(flight) {
   var type = flight.type,
@@ -493,19 +498,19 @@ function eat(flight) {
   } else if (bad) {
     // in a fever she shrugs wasabi off
     score += 5;
-    chewLeft = chew;
+    startChew(chew);
     sfx.eat(1);
     popup(MOUTH_X, popY, 'SPICY! +5', '#8fd14f');
   } else if (type === 'tea') {
     teaLeft = TEA_TIME;
-    chewLeft = CHEW_TIME_DRINK;
+    startChew(CHEW_TIME_DRINK);
     sfx.gold();
     popup(MOUTH_X, popY, 'FAST CHEW', '#8fd14f');
     burst(MOUTH_X, MOUTH_Y, ['#fff', '#8fd14f'], 8, 80);
   } else if (type === 'gold') {
     score += 100 * (feverLeft > 0 ? 2 : 1);
     eaten++;
-    chewLeft = chew;
+    startChew(chew);
     addTime(5);
     plateStack.push(flight.plate);
     sfx.gold();
@@ -537,7 +542,7 @@ function eatSushi(type, plate, popY, chew) {
   }
   score += pts;
   eaten++;
-  chewLeft = chew;
+  startChew(chew);
   plateStack.push(plate);
   if (shrimp) {
     sfx.love();
@@ -650,7 +655,13 @@ function updateRound(dt, d) {
       updateHud();
     }
   }
-  teaLeft = Math.max(0, teaLeft - dt);
+  if (teaLeft > 0) {
+    teaLeft -= dt;
+    if (teaLeft <= 0) {
+      teaLeft = 0;
+      updateHud();
+    }
+  }
   updateCraving(dt, d);
   var sec = Math.ceil(timeLeft);
   if (sec !== lastSec) {
@@ -1004,7 +1015,7 @@ function drawPopups() {
 function drawChewBar() {
   if (state !== 'play' || chewLeft <= 0 || feverLeft > 0) return;
   px('#000', HER_X + 7, HER_Y - 6, 26, 4);
-  px('#8fd14f', HER_X + 8, HER_Y - 5, Math.round(24 * (1 - Math.min(1, chewLeft / CHEW_TIME))), 2);
+  px('#8fd14f', HER_X + 8, HER_Y - 5, Math.round(24 * (1 - Math.min(1, chewLeft / chewTime))), 2);
 }
 
 /** The tray of her last three bites, top left; flashes gold for a set, red for a dud. */
@@ -1104,7 +1115,7 @@ function music(dt, d) {
 
 function updateHud() {
   elScore.textContent = String(score).padStart(6, '0');
-  elCombo.textContent = feverLeft > 0 ? 'FEVER x2' : teaLeft > 0 ? 'TEA' : '';
+  elStatus.textContent = feverLeft > 0 ? 'FEVER x2' : teaLeft > 0 ? 'TEA' : '';
 }
 
 function rankFor(finalScore) {
