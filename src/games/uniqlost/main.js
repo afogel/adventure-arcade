@@ -1,4 +1,14 @@
 // uniqlost: game code. Built into one inline script by tools/build-games.mjs.
+//
+// A maze chase through a Uniqlo store in the New Year sale: he clears the price tags off each floor while the
+// crowd hunts him, then runs for the exit; on the street he also has to find Arielle. Here: the state, the
+// rules (stage setup, movement, the crowd's minds, pickups, the frame update), the screens between stages,
+// then drawing and input. The numbers and names the rules use are in config.js, the pixel icons in icons.ts,
+// and the generated images and store maps in assets.js (tools/build_uniqlost.py).
+import { beep, initAudio, muteButton } from '../engine/audio';
+import { clamp, img, prefersReducedMotion } from '../engine/draw';
+import { startLoop } from '../engine/loop';
+import { bestScore, levelLabel, onLevelPick, reportScore } from '../engine/arcade';
 import {
   MAN_IMG,
   HER_IMG,
@@ -9,691 +19,171 @@ import {
   BG3_IMG,
   BG4_IMG,
   BG5_IMG,
+  MAPS,
 } from './assets.js';
+import { drawIcon } from './icons';
+import {
+  TILE,
+  COLS,
+  ROWS,
+  WORLD_W,
+  WORLD_H,
+  TILE_COUNT,
+  STAGE_MAPS,
+  LAST_STAGE,
+  STAGE_SUBTITLES,
+  MAX_SCORE,
+  MAX_HEARTS,
+  PAR_TIME,
+  STARS,
+  STAR_POINTS,
+  LEVELS,
+  HERO_SPEED,
+  KINDS,
+  GREETER,
+  BARGAIN_HUNTER,
+  CART_GUY,
+  LOST_TOURIST,
+  PHASES,
+  BONUS_AT,
+  BONUS_POINTS,
+  ITEM_NAMES,
+  BAG_KINDS,
+  BAGS_PER_STAGE,
+  BAG_PAY,
+  RUSH_AT,
+  RUSH_SIZE,
+  FLASH_FIRST,
+  FLASH_EVERY,
+  FLASH_LEN,
+} from './config.js';
 
-/* ---------- the world ----------
-   A 38x20 grid of 32px tiles laid over the store map's own floor tiles. Positions are in tiles: (3,5) is the centre
-   of column 3, row 5. Grid legend (tools/uniqlost_maps.json): '#' blocked, '.' floor, 'S' start, 'E' exit, 'C' till
-   (plain floor here), 'H' fitting-room booth (only he fits), 'A' where Arielle may wait (street).
-   warps: pairs of tiles joined by an escalator or a passage through the edge of the floor. Each end names the way
-   you walk to go in; you come out of the other end. */
-var T = 32,
-  COLS = 38,
-  ROWS = 20,
-  WW = COLS * T,
-  WH = ROWS * T,
-  N = COLS * ROWS,
-  MAXSCORE = 200000,
-  PAR = 150;
-/*MAPS*/ var MAPS = [
-  {
-    id: 's1',
-    exitLabel: 'EXIT',
-    grid: [
-      '######################################',
-      '######################################',
-      '####.S...........................#####',
-      '####..###.###..###..###..###.###.#####',
-      '####..###.###..###..###..###.###.#####',
-      '..CC...............................H.H',
-      '.........#.##.......###..###.#.###....',
-      '#.....##.#.##..###..###..###.#.#######',
-      '#....###.#.##..###..###..###.#.#######',
-      '.....###..............................',
-      '.....###.#.##..###..###..####..#......',
-      '.....###.#.##..###..###..####..#.#....',
-      '#...####.#.##..###..###..####..#.#####',
-      '##..####.#.##..###..###..####..#..####',
-      '##..####.#.##..###..###..####..#..####',
-      '#####.............................####',
-      '..###.#..#.##.####..####..#.##.#.C####',
-      '..###.#..#.##.####..####..#.##.#.C####',
-      '#.###.#..#.##.####EE####..#.##.#..####',
-      '#.............####EE####..........####',
-    ],
-    staff: [
-      [13, 9],
-      [30, 5],
-      [8, 15],
-      [30, 15],
-    ],
-    power: [
-      [1, 6],
-      [36, 9],
-      [1, 19],
-      [32, 19],
-    ],
-    shelves: [
-      { at: [7, 5], kind: 'knit' },
-      { at: [11, 5], kind: 'jacket' },
-      { at: [18, 3], kind: 'tee' },
-      { at: [24, 4], kind: 'ut' },
-      { at: [32, 3], kind: 'jeans' },
-      { at: [24, 7], kind: 'knit' },
-      { at: [13, 12], kind: 'jacket' },
-      { at: [16, 9], kind: 'tee' },
-      { at: [29, 12], kind: 'socks' },
-      { at: [5, 17], kind: 'kids' },
-      { at: [27, 17], kind: 'jacket' },
-      { at: [36, 10], kind: 'bag' },
-    ],
-    warps: [[[0, 9, 'L'], [37, 9, 'R'], '']],
-  },
-  {
-    id: 's2a',
-    exitLabel: 'ELEVATOR',
-    grid: [
-      '######################################',
-      '######################################',
-      '##########...............##H#H#HH#####',
-      '##########.###.###..###..#........####',
-      '##########.###.###..###..#........#H#H',
-      '.........#.................##.###.....',
-      '..##..##.#.##.......###.............##',
-      '#.##..##.#.##..###..###.#########.####',
-      '#........#.##..###..###.#########.####',
-      '....####................#########.....',
-      '....####...##..###..###.#########.....',
-      '....####.#.##..###..###.###.EE.##.....',
-      '#........#.##..###..###.###....##....#',
-      '#...####.#.##..###..###.##.....##.####',
-      '....####.#.##..###..###...........####',
-      '.S.......................########.####',
-      '..CC..C..C..C.####..#############....#',
-      '####.###########......###......##.##.#',
-      '####.#############..#####..##..##.##.#',
-      '..............####..#####..##........#',
-    ],
-    staff: [
-      [14, 2],
-      [33, 6],
-      [13, 13],
-      [29, 13],
-    ],
-    power: [
-      [1, 5],
-      [37, 9],
-      [0, 19],
-      [36, 19],
-    ],
-    shelves: [
-      { at: [4, 5], kind: 'ut' },
-      { at: [14, 3], kind: 'jacket' },
-      { at: [23, 3], kind: 'tee' },
-      { at: [13, 7], kind: 'knit' },
-      { at: [8, 10], kind: 'knit' },
-      { at: [3, 13], kind: 'tee' },
-      { at: [18, 11], kind: 'jacket' },
-      { at: [23, 12], kind: 'jeans' },
-      { at: [26, 17], kind: 'tee' },
-      { at: [36, 16], kind: 'kids' },
-      { at: [29, 18], kind: 'kids' },
-    ],
-    warps: [
-      [[24, 6, 'D'], [24, 14, 'U'], 'ESCALATOR'],
-      [[31, 6, 'D'], [31, 14, 'U'], 'ESCALATOR'],
-      [[0, 9, 'L'], [37, 9, 'R'], ''],
-    ],
-  },
-  {
-    id: 's2b',
-    exitLabel: 'EXIT',
-    grid: [
-      '######################################',
-      '######################################',
-      '####......##################......####',
-      '####..###...###########..###.###.S####',
-      '####..###...###########..###.###..####',
-      '............###########..............#',
-      '...........#...CC.CC..#..###.###..##.#',
-      '#..........##########.#..###.###..##.#',
-      '###.####.....................###.....#',
-      '.....#...........................#####',
-      '.....#....###..###..###..#####...#####',
-      '.....#....###..###..###..#####...#####',
-      '#..#.###.................#####...#####',
-      '#.........###..###..###...............',
-      '########..###..###..###..###########..',
-      '########.................###########..',
-      '########........#....#...#####.##.##..',
-      '########..###...#....#...#####.##.##..',
-      '#H#H##H##.###..##EEEE##..#####.##.##.#',
-      '...............##EEEE##..............#',
-    ],
-    staff: [
-      [9, 3],
-      [24, 8],
-      [9, 15],
-      [33, 17],
-    ],
-    power: [
-      [4, 2],
-      [36, 8],
-      [1, 11],
-      [37, 17],
-    ],
-    shelves: [
-      { at: [9, 4], kind: 'tee' },
-      { at: [28, 2], kind: 'jacket' },
-      { at: [32, 4], kind: 'knit' },
-      { at: [24, 7], kind: 'tee' },
-      { at: [28, 6], kind: 'ut' },
-      { at: [13, 10], kind: 'knit' },
-      { at: [18, 13], kind: 'jeans' },
-      { at: [23, 10], kind: 'jacket' },
-      { at: [32, 11], kind: 'shoes' },
-      { at: [30, 17], kind: 'jeans' },
-      { at: [9, 17], kind: 'jacket' },
-      { at: [36, 15], kind: 'jacket' },
-    ],
-    warps: [[[0, 5, 'L'], [37, 13, 'R'], '']],
-  },
-  {
-    id: 's3a',
-    exitLabel: 'ELEVATOR',
-    grid: [
-      '######################################',
-      '######################################',
-      '##########...............#############',
-      '##########.###.###..###..########.####',
-      '##########.###.###..###..#.##..##.##.#',
-      '...#######...............#.##..##.##.#',
-      '...#######.##.......###..............#',
-      '#..#######.##..###..###.##############',
-      '#..#H#H#H#.##..###..###.##############',
-      '........................##############',
-      '...##.###..##..###..###.##..EE.##..##.',
-      '..########.##..###..###.###.#####..##.',
-      '##########.##..###..###.###.#####.....',
-      '##########.##..###..###.##..#####.####',
-      '#####H#H##.##..###..###...........####',
-      '...##....#...............########.####',
-      '...C..C..C..C.###....############.####',
-      '####.###########.....####......##.##C#',
-      '####.###########.....####..##..##.##.#',
-      '..............####..#####..##.....S..#',
-    ],
-    staff: [
-      [10, 5],
-      [10, 15],
-      [30, 6],
-      [26, 14],
-    ],
-    power: [
-      [2, 5],
-      [36, 4],
-      [2, 19],
-      [37, 12],
-    ],
-    shelves: [
-      { at: [10, 3], kind: 'jacket' },
-      { at: [14, 4], kind: 'tee' },
-      { at: [10, 12], kind: 'tee' },
-      { at: [14, 11], kind: 'knit' },
-      { at: [19, 12], kind: 'jeans' },
-      { at: [23, 11], kind: 'jacket' },
-      { at: [29, 5], kind: 'kids' },
-      { at: [34, 11], kind: 'ut' },
-      { at: [27, 14], kind: 'socks' },
-      { at: [29, 17], kind: 'tee' },
-      { at: [36, 18], kind: 'kids' },
-    ],
-    warps: [
-      [[24, 6, 'D'], [24, 14, 'U'], 'ESCALATOR'],
-      [[31, 6, 'D'], [31, 14, 'U'], 'ESCALATOR'],
-      [[0, 10, 'L'], [37, 10, 'R'], ''],
-    ],
-  },
-  {
-    id: 's3b',
-    exitLabel: 'ESCALATOR',
-    grid: [
-      '######################################',
-      '######################################',
-      '####......############################',
-      '#####.###.#############..E############',
-      '#####.###.#############..E############',
-      '#.###.....#############...........###.',
-      '#.###.###.#############..###.###..###.',
-      '#.###.###.##.........##..###.###..###.',
-      '#............................###......',
-      '#.###.##.........................#####',
-      '#.###.##..###..###..###..####....#####',
-      '#.###.##..###..###..###..####....#####',
-      '..............#CCC.####..####....#####',
-      '..........###..###..###...............',
-      '########..###..###..###..############.',
-      '########.................############.',
-      '########........#....#...#####.##.##..',
-      '#...S.....###...#....#...#####.##.##..',
-      '#.#..#..#.###..##....##..#####.##.##.#',
-      '#.#..#..#......##....##..............#',
-    ],
-    staff: [
-      [9, 3],
-      [33, 7],
-      [14, 15],
-      [30, 19],
-    ],
-    power: [
-      [5, 2],
-      [37, 5],
-      [1, 12],
-      [36, 19],
-    ],
-    shelves: [
-      { at: [5, 3], kind: 'tee' },
-      { at: [5, 6], kind: 'ut' },
-      { at: [9, 10], kind: 'knit' },
-      { at: [6, 17], kind: 'kids' },
-      { at: [11, 16], kind: 'jacket' },
-      { at: [33, 16], kind: 'jeans' },
-      { at: [36, 16], kind: 'jacket' },
-      { at: [28, 7], kind: 'knit' },
-      { at: [27, 13], kind: 'tee' },
-      { at: [32, 11], kind: 'bag' },
-      { at: [32, 7], kind: 'jacket' },
-      { at: [23, 11], kind: 'knit' },
-    ],
-    warps: [[[0, 13, 'L'], [37, 13, 'R'], '']],
-  },
-  {
-    id: 's4',
-    exitLabel: 'METRO / BUS',
-    grid: [
-      '######################################',
-      '######################################',
-      '######################################',
-      '######################################',
-      '######################################',
-      '#.........#...S...#####.....##########',
-      '#.###.###...........###.....##########',
-      '#.###.###...................##########',
-      '#.###A###...............#......#######',
-      '##........########......##############',
-      '##################.......#############',
-      '##################.......#############',
-      '############............##########.###',
-      '###################.....#.EEE.#...A..#',
-      '###################.............######',
-      '########........A..............EE.....',
-      '########..............#.....#.###.....',
-      '################......################',
-      '######################################',
-      '######################################',
-    ],
-    staff: [
-      [6, 9],
-      [27, 6],
-      [9, 16],
-      [36, 15],
-    ],
-    power: [
-      [1, 8],
-      [30, 8],
-      [8, 15],
-      [37, 16],
-    ],
-    shelves: [
-      { at: [1, 5], kind: 'ut' },
-      { at: [5, 7], kind: 'bag' },
-      { at: [12, 8], kind: 'tee' },
-      { at: [16, 8], kind: 'bag' },
-      { at: [13, 12], kind: 'tee' },
-      { at: [16, 12], kind: 'shoes' },
-      { at: [21, 7], kind: 'ut' },
-      { at: [23, 6], kind: 'ut' },
-      { at: [35, 13], kind: 'shoes' },
-      { at: [11, 15], kind: 'bag' },
-    ],
-    warps: [[[1, 5, 'U'], [37, 16, 'R'], '']],
-  },
-]; /*END MAPS*/
-var STAGE_MAPS = [[0], [1, 2], [3, 4], [5]]; // stages 2 and 3 have two layouts each: one is picked per run
-
-function img(src) {
-  var i = new Image();
-  i.src = src;
-  return i;
-}
-function ok(i) {
-  return i.complete && i.naturalWidth > 1;
-}
-/* sprites (built by tools/build_uniqlost.py from art/sheets/): man and her 60x92 frames at 2x: front, step, right,
-   left, back, cheer;  crowd 68x80 at the map's own scale: greeter, bargain hunter, cart guy, lost tourist */
-var manImg = img(MAN_IMG),
-  herImg = img(HER_IMG),
-  crowdImg = img(CROWD_IMG);
-var bg0Img = img(BG0_IMG),
-  bg1Img = img(BG1_IMG),
-  bg2Img = img(BG2_IMG),
-  bg3Img = img(BG3_IMG),
-  bg4Img = img(BG4_IMG),
-  bg5Img = img(BG5_IMG);
-var BGS = [bg0Img, bg1Img, bg2Img, bg3Img, bg4Img, bg5Img];
-
-var cv = document.getElementById('game'),
-  ctx = cv.getContext('2d');
-var hudCv = document.getElementById('hud'),
-  hx = hudCv.getContext('2d');
+/* ---------- the page ---------- */
+var gameCanvas = document.getElementById('game'),
+  ctx = gameCanvas.getContext('2d');
+var hudCanvas = document.getElementById('hud'),
+  hudCtx = hudCanvas.getContext('2d');
 var view = document.getElementById('view'),
   pad = document.getElementById('pad');
 var elTitle = document.getElementById('title'),
   elCard = document.getElementById('card'),
   elOver = document.getElementById('over');
-var reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches;
-function pick(a) {
+var reduceMotion = prefersReducedMotion();
+var FONT = '"Press Start 2P",monospace';
+/* sprites (built by tools/build_uniqlost.py from art/sheets/): man and her 60x92 frames at 2x: front, step, right,
+   left, back, cheer;  crowd 68x80 at the map's own scale: greeter, bargain hunter, cart guy, lost tourist */
+var manImg = img(MAN_IMG),
+  herImg = img(HER_IMG),
+  crowdImg = img(CROWD_IMG);
+var FRAME_W = 60, // a frame of him or her
+  FRAME_H = 92,
+  FRAME_FRONT = 0,
+  FRAME_STEP = 1,
+  FRAME_RIGHT = 2,
+  FRAME_LEFT = 3,
+  FRAME_BACK = 4,
+  FRAME_CHEER = 5,
+  CROWD_W = 68, // a frame of a shopper
+  CROWD_H = 80;
+// the store maps' floors, one per map in MAPS order
+var BGS = [BG0_IMG, BG1_IMG, BG2_IMG, BG3_IMG, BG4_IMG, BG5_IMG].map(img);
+/* Whether image i is ready to draw (until then the game draws stand-ins). */
+function loaded(i) {
+  return i.complete && i.naturalWidth > 1;
+}
+
+function pickOne(a) {
   return a[Math.floor(Math.random() * a.length)];
 }
-function rnd(a, b) {
+function randomBetween(a, b) {
   return a + Math.random() * (b - a);
 }
-function clamp(v, a, b) {
-  return v < a ? a : v > b ? b : v;
-}
-var FONT = '"Press Start 2P",monospace';
 
-/* ---------- pixel icons ---------- */
-var ICONS = {
-  tee: [
-    '.kk....kk.',
-    'kmmk..kmmk',
-    'kmmmkkmmmk',
-    'kmmmmmmmmk',
-    '.kkmmmmkk.',
-    '..kmmmmk..',
-    '..kmmmmk..',
-    '..kmmmmk..',
-    '..kmmmmk..',
-    '..kkkkkk..',
-  ],
-  ut: [
-    '.kk....kk.',
-    'kmmk..kmmk',
-    'kmmmkkmmmk',
-    'kmmmmmmmmk',
-    '.kkmrrmkk.',
-    '..krwwrk..',
-    '..kmrrmk..',
-    '..kmmmmk..',
-    '..kmmmmk..',
-    '..kkkkkk..',
-  ],
-  knit: [
-    '.kkk..kkk.',
-    'kmmmkkmmmk',
-    'kmmmmmmmmk',
-    'kmddddddmk',
-    'kmkmmmmkmk',
-    'kmkddddkmk',
-    'kmkmmmmkmk',
-    'kdkmmmmkdk',
-    'kkkddddkkk',
-    '..kkkkkk..',
-  ],
-  jacket: [
-    '..kkkkkk..',
-    '.kmmwwmmk.',
-    'kmmmwmmmmk',
-    'kddmwmmddk',
-    'kmmmwmmmmk',
-    'kddmwmmddk',
-    'kmmmwmmmmk',
-    'kddmwmmddk',
-    'kmmmwmmmmk',
-    'kkkkkkkkkk',
-  ],
-  jeans: [
-    '.kkkkkkkk.',
-    '.kmmmmmmk.',
-    '.kmwmmwmk.',
-    '.kmmmmmmk.',
-    '.kmmkkmmk.',
-    '.kmmkkmmk.',
-    '.kmmkkmmk.',
-    '.kmmkkmmk.',
-    '.kddkkddk.',
-    '.kkkkkkkk.',
-  ],
-  socks: [
-    '.kkk......',
-    '.kwk......',
-    '.kmk..kkk.',
-    '.kmk..kwk.',
-    '.kmk..kmk.',
-    'kmmk..kmk.',
-    'kmdk.kmmk.',
-    'kkk..kmdk.',
-    '.....kkk..',
-    '..........',
-  ],
-  kids: [
-    '..........',
-    '..kk..kk..',
-    '.kmmkkmmk.',
-    '.kmmmmmmk.',
-    '..kmwwmk..',
-    '..kmmmmk..',
-    '..kmmmmk..',
-    '..kmkkmk..',
-    '..kk..kk..',
-    '..........',
-  ],
-  bag: [
-    '...kkkk...',
-    '..k....k..',
-    '..k....k..',
-    '.kkkkkkkk.',
-    '.kmmmmmmk.',
-    '.kmrrrrmk.',
-    '.kmrwwrmk.',
-    '.kmrrrrmk.',
-    '.kmmmmmmk.',
-    '.kkkkkkkk.',
-  ],
-  shoes: [
-    '..........',
-    '..........',
-    '.kkk......',
-    '.kmmk.....',
-    '.kmmmkkk..',
-    '.kmmmmmmk.',
-    'kmmwwmmmmk',
-    'krrrrrrrrk',
-    'kkkkkkkkkk',
-    '..........',
-  ],
-  phones: [
-    '..kkkkkk..',
-    '.kmmmmmmk.',
-    'km......mk',
-    'k........k',
-    'k........k',
-    'kkk....kkk',
-    'krrk..krrk',
-    'krrk..krrk',
-    'kkkk..kkkk',
-    '..........',
-  ],
-  coin: [
-    '..........',
-    '...kkkk...',
-    '..kyyyyk..',
-    '.kywyyyyk.',
-    '.kywyyyyk.',
-    '.kyyyyyyk.',
-    '.kyyyyyyk.',
-    '..kyyyyk..',
-    '...kkkk...',
-    '..........',
-  ],
-  exit: [
-    'kkkkkkkk..',
-    'kmmmmmmk..',
-    'kmmmmmmk..',
-    'kmmmmmmkk.',
-    'kmmmwmmmwk',
-    'kmmmmmmkk.',
-    'kmmmmmmk..',
-    'kmmmmmmk..',
-    'kmmmmmmk..',
-    'kkkkkkkk..',
-  ],
-  heart: [
-    '..........',
-    '.kk...kk..',
-    'krrk.krrk.',
-    'krwrkrrrk.',
-    'krrrrrrrk.',
-    '.krrrrrk..',
-    '..krrrk...',
-    '...krk....',
-    '....k.....',
-    '..........',
-  ],
-  luck: [
-    '...kkkk...',
-    '..kyyyyk..',
-    '.kkkkkkkk.',
-    'krrrrrrrrk',
-    'krrwwwwrrk',
-    'krrwrrwrrk',
-    'krrwwwwrrk',
-    'krrrrrrrrk',
-    'krrrrrrrrk',
-    'kkkkkkkkkk',
-  ],
-  star: [
-    '....kk....',
-    '...kyyk...',
-    'kkkkyykkkk',
-    'kyyyyyyyyk',
-    '.kyyyyyyk.',
-    '..kyyyyk..',
-    '.kyykkyyk.',
-    '.kyk..kyk.',
-    '.kk....kk.',
-    '..........',
-  ],
-  lock: [
-    '...kkkk...',
-    '..k....k..',
-    '..k....k..',
-    '.kkkkkkkk.',
-    '.kyyyyyyk.',
-    '.kyykkyyk.',
-    '.kyykkyyk.',
-    '.kyyyyyyk.',
-    '.kkkkkkkk.',
-    '..........',
-  ],
-};
-var ICOL = {
-  tee: '#7fc8ff',
-  ut: '#ffffff',
-  knit: '#e23b4e',
-  jacket: '#3a4c90',
-  jeans: '#4a78c8',
-  socks: '#c8c8d0',
-  kids: '#ffd84a',
-  bag: '#e8d2a8',
-  shoes: '#ffffff',
-  phones: '#ffffff',
-  coin: '#ffd84a',
-  exit: '#4fbf6f',
-  heart: '#ff5a7a',
-  lock: '#ffd84a',
-  luck: '#e23b4e',
-  star: '#ffd84a',
-};
-var INAME = {
-  tee: 'AIRISM TEE',
-  ut: 'UT TEE',
-  knit: 'HEATTECH',
-  jacket: 'PUFFER',
-  jeans: 'JEANS',
-  socks: 'SOCKS',
-  kids: 'KIDS TEE',
-  bag: 'TOTE BAG',
-  shoes: 'SNEAKERS',
-};
-var iconCache = {};
-function shade(hex, f) {
-  var n = parseInt(hex.slice(1), 16),
-    r = n >> 16,
-    g = (n >> 8) & 255,
-    b = n & 255;
-  return 'rgb(' + Math.round(r * f) + ',' + Math.round(g * f) + ',' + Math.round(b * f) + ')';
-}
-function icon(k) {
-  if (iconCache[k]) return iconCache[k];
-  var c = document.createElement('canvas');
-  c.width = 10;
-  c.height = 10;
-  var x = c.getContext('2d'),
-    rows = ICONS[k],
-    m = ICOL[k];
-  var pal = {
-    k: '#1a1020',
-    m: m,
-    d: shade(m, 0.68),
-    w: '#ffffff',
-    r: '#e23b4e',
-    g: '#7f8a96',
-    y: '#ffd84a',
-  };
-  for (var j = 0; j < 10; j++)
-    for (var i = 0; i < 10; i++) {
-      var ch = rows[j][i];
-      if (ch !== '.') {
-        x.fillStyle = pal[ch];
-        x.fillRect(i, j, 1, 1);
-      }
-    }
-  return (iconCache[k] = c);
-}
-function drawIcon(g, k, x, y, s) {
-  g.imageSmoothingEnabled = false;
-  g.drawImage(icon(k), x, y, s, s);
-}
+/* ---------- state ----------
+   Positions are in tiles: (3,5) is the centre of column 3, row 5. Timers named ...T count down in seconds
+   unless noted. */
+// the run
+var gameState = 'title', // title, card (stage intro), play, caught, clear (stage won), over
+  level = LEVELS[0],
+  stage = 0,
+  score = 0,
+  hearts = MAX_HEARTS,
+  runTime = 0, // counts up
+  bagsOpened = [], // what every lucky bag held, for the end tally
+  bonusFinds = [], // bonus items picked up
+  stars = [], // one per stage cleared
+  stageTally = ''; // the last stage's points, for the next card and the end screen
+var bestStore = bestScore('uniqlost.best'),
+  best = bestStore.read();
 
-/* ---------- audio ---------- */
-var ac = null,
-  muted = false;
-function initAudio() {
-  if (ac) return;
-  try {
-    ac = new (window.AudioContext || window.webkitAudioContext)();
-  } catch (e) {
-    ac = null;
-  }
-}
-function beep(f, d, type, v, slide, delay) {
-  if (!ac || muted) return;
-  try {
-    var t = ac.currentTime + (delay || 0),
-      o = ac.createOscillator(),
-      g = ac.createGain();
-    o.type = type || 'square';
-    o.frequency.setValueAtTime(f, t);
-    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f + slide), t + d);
-    g.gain.setValueAtTime(v || 0.07, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + d);
-    o.connect(g);
-    g.connect(ac.destination);
-    o.start(t);
-    o.stop(t + d + 0.03);
-  } catch (e) {}
-}
-var tickT = 0,
-  tagFlip = 0,
-  sirenT = 0;
+// the stage: its map and what is left on the floor
+var map = null,
+  grid = null,
+  stageTime = 0, // counts up
+  tags = null, // 1 where a price tag still lies, by tile index
+  tagCount = 0,
+  tagTotal = 0,
+  tagsTaken = 0, // tags picked up
+  headphoneSpots = [], // the headphones
+  bonusItem = null, // a bonus sale item while it lasts
+  her = null, // Arielle, on the street
+  usedBooths = {}, // fitting-room booths he has used, by tile index
+  warpEnds = [], // both ends of every warp, for drawing
+  warpByTile = {}, // warps by the tile you step into them from
+  scatterCorners = []; // each shopper's scatter corner
+
+// the New Year sale
+var bags = [],
+  bagsHeld = 0, // bags he carries, unpaid
+  bagsPaid = 0, // this stage, for its star
+  rushT = 0, // to the sale rush
+  rushDone = false,
+  rushShoppers = [], // the rush's shoppers
+  flash = null, // the flash sale on, if any
+  nextFlashT = 0,
+  sneakersT = 0, // faster (a lucky bag's sneakers)
+  sweaterT = 0, // slower (a lucky bag's XL sweater)
+  clogCooldownT = 0, // between "SUMIMASEN!"s
+  hitThisStage = false; // caught this stage: no star for stages 1 and 4
+
+// the people
+var hero = null,
+  crowd = [],
+  hideTime = 0, // counts up while he hides in a booth
+  heroHidden = false,
+  phaseIndex = 0, // into PHASES
+  phaseT = 0,
+  headphonesT = 0, // headphones on
+  bumpChain = 0, // shoppers bumped on one pair of headphones
+  caughtT = 0, // the caught scene
+  caughtBy = null,
+  invulnT = 0, // safe (blinking) after being caught
+  sayCooldownT = 0, // between "say"s
+  clearT = 0, // the stage-clear scene
+  exitFlashT = 0; // the green flash when the exit opens
+
+// effects and view
+var popups = [], // floating text
+  particles = [],
+  clock = 0, // the clock for animation, counts up
+  camX = 0, // the view's top left in world pixels
+  camY = 0,
+  scale = 1, // CSS pixels per world pixel
+  viewW = 1, // the view in CSS pixels
+  viewH = 1,
+  dpr = 1;
+
+/* ---------- sound effects ---------- */
+var tagSoundCooldownT = 0, // tags picked up in a run tick at most this often
+  tagHigh = 0, // and alternate between a high and a low tick
+  sirenCooldownT = 0;
+/** Every sound in the game, by event. Counted down in update(). */
 var sfx = {
   tag: function () {
-    if (tickT > 0) return;
-    tickT = 0.09;
-    tagFlip ^= 1;
-    beep(tagFlip ? 520 : 400, 0.06, 'triangle', 0.05, tagFlip ? 160 : -120);
+    if (tagSoundCooldownT > 0) return;
+    tagSoundCooldownT = 0.09;
+    tagHigh ^= 1;
+    beep(tagHigh ? 520 : 400, 0.06, 'triangle', 0.05, tagHigh ? 160 : -120);
   },
   item: function () {
     [880, 1175, 1568].forEach(function (f, i) {
@@ -742,9 +232,10 @@ var sfx = {
       beep(f, 0.1, 'triangle', 0.06, 0, i * 0.08);
     });
   },
+  // the crowd's hum, quicker and higher while they're scared off
   siren: function (scared) {
-    if (sirenT > 0) return;
-    sirenT = scared ? 0.22 : 0.42;
+    if (sirenCooldownT > 0) return;
+    sirenCooldownT = scared ? 0.22 : 0.42;
     if (scared) {
       beep(240, 0.18, 'triangle', 0.018, 120);
     } else {
@@ -753,342 +244,283 @@ var sfx = {
   },
 };
 
-/* ---------- levels ----------
-   chasers per stage, their speed (tiles/s, +0.2 each stage), how long the headphones last */
-var LEVELS = [
-    { n: 'WEEKDAY', m: 1, crowd: [2, 3, 4, 4], speed: 3.4, power: 8 },
-    { n: 'WEEKEND', m: 1.5, crowd: [3, 4, 4, 4], speed: 3.9, power: 6.5 },
-    { n: 'SALE DAY', m: 2, crowd: [4, 4, 4, 4], speed: 4.4, power: 5 },
-  ],
-  LV = LEVELS[0];
-var HERO_SPEED = 5.4;
-var KINDS = [
-  { name: 'GREETER', col: '#ff4a5a', line: 'Irasshaimase! Try this on!', face: -1 },
-  { name: 'BARGAIN HUNTER', col: '#ff7ad0', line: 'Those headphones are MINE!', face: 0 },
-  { name: 'CART GUY', col: '#ffa030', line: 'Coming through!', face: 1 },
-  { name: 'LOST TOURIST', col: '#5ac8ff', line: 'Sumimasen! Which way is out?', face: 1 },
-];
-// scatter and chase: every so often the crowd drifts off to its own corner of the floor, then hunts again
-var PHASES = [
-  ['scatter', 6],
-  ['chase', 20],
-  ['scatter', 6],
-  ['chase', 20],
-  ['scatter', 4],
-  ['chase', 1e9],
-];
-var BONUS_AT = [70, 170],
-  BONUS_PTS = [500, 800, 1200, 2000];
-/* the New Year sale: sealed lucky bags (fukubukuro) with a surprise inside, a rush of shoppers when the doors open,
-   and flash sales on one aisle at a time */
-var BAG_KINDS = [
-  { k: 'phones', name: 'HEADPHONES!', w: 3 },
-  { k: 'speed', name: 'SNEAKERS! ZOOM', w: 2.5 },
-  { k: 'heart', name: 'SPARE HEART!', w: 1.5 },
-  { k: 'dud', name: 'XL SWEATER... HEAVY', w: 3 },
-];
-var BAG_PAY = 800,
-  RUSH_AT = [30, 25, 20],
-  RUSH_N = [4, 5, 6],
-  FLASH_FIRST = 22,
-  FLASH_EVERY = 32,
-  FLASH_LEN = 12;
-var STARS = ['NO HITS', 'PAY FOR ALL 3 LUCKY BAGS', 'CLEAR IN UNDER 2:30', 'NO HITS'];
-
-/* ---------- state ---------- */
-var state = 'title',
-  stageI = 0,
-  map = null,
-  grid = null,
-  score = 0,
-  hearts = 3,
-  best = 0,
-  stageT = 0,
-  runT = 0;
-var bags = [],
-  held = 0,
-  paidStage = 0,
-  bagLog = [],
-  rushT = 0,
-  rushed = false,
-  walkers = [],
-  flash = null,
-  flashT = 0,
-  speedT = 0,
-  slowT = 0,
-  hitStage = false,
-  stars = [],
-  clogT = 0;
-var tags = null,
-  tagCount = 0,
-  tagTotal = 0,
-  eaten = 0,
-  powers = [],
-  bonus = null,
-  bonusGot = [],
-  her = null,
-  closed = {},
-  hideT = 0,
-  hidden = false,
-  warps = [],
-  warpAt = {},
-  corners = [];
-var hero = null,
-  crowd = [],
-  pops = [],
-  parts = [],
-  phaseI = 0,
-  phaseT = 0,
-  powerT = 0,
-  chain = 0,
-  caughtT = 0,
-  caughtBy = null,
-  invuln = 0,
-  msgT = 0,
-  clearT = 0,
-  tm = 0,
-  openT = 0;
-var camX = 0,
-  camY = 0,
-  scale = 1,
-  vw = 1,
-  vh = 1,
-  dpr = 1,
-  lastTally = '';
-try {
-  best = +localStorage.getItem('uniqlost.best') || 0;
-} catch (e) {}
-function setLevel(i) {
-  LV = LEVELS[i] || LEVELS[0];
-}
-
-function cell(x, y) {
+/* ---------- the floor: what is where, and who can walk there ----------
+   Grid legend (tools/uniqlost_maps.json): '#' blocked, '.' floor, 'S' start, 'E' exit, 'C' till (plain floor
+   to walk on), 'H' fitting-room booth (only he fits), 'A' where Arielle may wait (street). A map's warps are
+   pairs of tiles joined by an escalator or a passage through the edge of the floor: each end names the way you
+   walk to go in ('U', 'L', 'D', 'R'), and you come out of the other end. Tiles are indexed y * COLS + x. */
+function tileAt(x, y) {
   return x < 0 || y < 0 || x >= COLS || y >= ROWS ? '#' : grid[y][x];
 }
-function heroCan(x, y) {
-  var c = cell(x, y);
-  return c !== '#' && !closed[y * COLS + x];
+function heroCanEnter(x, y) {
+  var c = tileAt(x, y);
+  return c !== '#' && !usedBooths[y * COLS + x];
 }
-function crowdCan(x, y) {
-  var c = cell(x, y);
+function crowdCanEnter(x, y) {
+  var c = tileAt(x, y);
   return c !== '#' && c !== 'H';
 }
+// up, left, down, right: the order of a walker's `face`
 var DIRS = [
     [0, -1],
     [-1, 0],
     [0, 1],
     [1, 0],
   ],
-  DIRK = { U: [0, -1], L: [-1, 0], D: [0, 1], R: [1, 0] };
-
-/* breadth-first distances from a tile over the crowd's walkable floor, warps included */
-var bfsCache = {};
-function dist(tx, ty) {
+  DIR_BY_LETTER = { U: [0, -1], L: [-1, 0], D: [0, 1], R: [1, 0] };
+/* Steps from every tile to (tx, ty) over the crowd's walkable floor, warps included (-1: no way there), by
+   tile index. Breadth-first; kept for the rest of the frame, as the floor and the warps don't change. */
+var distanceCache = {};
+function distancesTo(tx, ty) {
   var key = tx + ',' + ty;
-  if (bfsCache[key]) return bfsCache[key];
-  var d = new Int16Array(N).fill(-1),
-    q = new Int16Array(N * 2),
-    h = 0,
-    t = 0;
-  d[ty * COLS + tx] = 0;
-  q[t++] = tx;
-  q[t++] = ty;
-  while (h < t) {
-    var x = q[h++],
-      y = q[h++],
-      v = d[y * COLS + x],
+  if (distanceCache[key]) return distanceCache[key];
+  var steps = new Int16Array(TILE_COUNT).fill(-1),
+    queue = new Int16Array(TILE_COUNT * 2), // x, y pairs
+    head = 0,
+    tail = 0;
+  steps[ty * COLS + tx] = 0;
+  queue[tail++] = tx;
+  queue[tail++] = ty;
+  while (head < tail) {
+    var x = queue[head++],
+      y = queue[head++],
+      here = steps[y * COLS + x],
       k,
       nx,
       ny,
       i;
     for (k = 0; k < 5; k++) {
+      // the four neighbours, then the warp out of this tile, if any
       if (k < 4) {
         nx = x + DIRS[k][0];
         ny = y + DIRS[k][1];
       } else {
-        var w = warpAt[y * COLS + x];
+        var w = warpByTile[y * COLS + x];
         if (!w) break;
         nx = w.to[0];
         ny = w.to[1];
       }
-      if (!crowdCan(nx, ny)) continue;
+      if (!crowdCanEnter(nx, ny)) continue;
       i = ny * COLS + nx;
-      if (d[i] >= 0) continue;
-      d[i] = v + 1;
-      q[t++] = nx;
-      q[t++] = ny;
+      if (steps[i] >= 0) continue;
+      steps[i] = here + 1;
+      queue[tail++] = nx;
+      queue[tail++] = ny;
     }
   }
-  return (bfsCache[key] = d);
+  return (distanceCache[key] = steps);
 }
-
-/* ---------- a stage ---------- */
-var findCache = {};
-function find(ch) {
-  if (findCache[ch]) return findCache[ch];
-  var out = (findCache[ch] = []);
+/* Every tile of one kind ('E', 'C', ...) as [x, y], kept for the stage. */
+var tilesOfCache = {};
+function tilesOf(ch) {
+  if (tilesOfCache[ch]) return tilesOfCache[ch];
+  var out = (tilesOfCache[ch] = []);
   for (var y = 0; y < ROWS; y++)
     for (var x = 0; x < COLS; x++) if (grid[y][x] === ch) out.push([x, y]);
   return out;
 }
+/* Tiles split into groups that touch, for one label per exit or row of tills. */
+function touchingGroups(tiles) {
+  var out = [],
+    seen = {};
+  tiles.forEach(function (t) {
+    var k = t[0] + ',' + t[1];
+    if (seen[k]) return;
+    var group = [],
+      queue = [t];
+    seen[k] = 1;
+    while (queue.length) {
+      var u = queue.pop();
+      group.push(u);
+      tiles.forEach(function (v) {
+        var kv = v[0] + ',' + v[1];
+        if (!seen[kv] && Math.abs(v[0] - u[0]) + Math.abs(v[1] - u[1]) === 1) {
+          seen[kv] = 1;
+          queue.push(v);
+        }
+      });
+    }
+    out.push(group);
+  });
+  return out;
+}
+/* his goal: clear the tags (and, outside, find Arielle), then reach the exit */
+function exitOpen() {
+  return tagCount === 0 && (!her || her.found);
+}
+/* Where to point him: the exit once it's open; until then Arielle, the tills while he has bags to pay for,
+   and the last few stragglers of tags. */
+function goalTiles() {
+  if (exitOpen()) return tilesOf('E');
+  var out = [];
+  if (her && !her.found) out.push([her.x, her.y]);
+  if (bagsHeld > 0)
+    touchingGroups(tilesOf('C')).forEach(function (group) {
+      out.push(group[0]);
+    });
+  if (tagCount > 0 && tagCount <= 12)
+    for (var i = 0; i < TILE_COUNT; i++) if (tags[i]) out.push([i % COLS, Math.floor(i / COLS)]);
+  return out;
+}
+
+/* ---------- a stage ---------- */
 function startStage() {
-  map = MAPS[pick(STAGE_MAPS[stageI])];
+  map = MAPS[pickOne(STAGE_MAPS[stage])];
   grid = map.grid;
-  bfsCache = {};
-  closed = {};
-  findCache = {};
-  var s = find('S')[0];
+  distanceCache = {};
+  usedBooths = {};
+  tilesOfCache = {};
+  var start = tilesOf('S')[0];
   hero = {
-    x: s[0],
-    y: s[1],
+    x: start[0],
+    y: start[1],
     dx: 0,
     dy: 0,
-    want: null,
-    face: 2,
+    want: null, // the way the player last asked for, taken at the next chance
+    face: 2, // up, left, down, right (see DIRS)
     moving: false,
-    step: 0,
-    sx: s[0],
-    sy: s[1],
-    trail: [],
-    lastTile: s[1] * COLS + s[0],
-    booth: -1,
+    step: 0, // walking time, for the walk cycle
+    startX: start[0],
+    startY: start[1],
+    trail: [], // where he has been, [x, y, face]: she follows it
+    lastTile: start[1] * COLS + start[0],
+    booth: -1, // the booth he hides in
   };
-  // warps, keyed by the tile you step into them from
-  warps = [];
-  warpAt = {};
+  warpEnds = [];
+  warpByTile = {};
   (map.warps || []).forEach(function (w) {
-    var a = { x: w[0][0], y: w[0][1], dir: DIRK[w[0][2]], label: w[2] },
-      b = { x: w[1][0], y: w[1][1], dir: DIRK[w[1][2]], label: w[2] };
-    warps.push(a, b);
-    warpAt[a.y * COLS + a.x] = { dir: a.dir, to: [b.x, b.y], out: b.dir };
-    warpAt[b.y * COLS + b.x] = { dir: b.dir, to: [a.x, a.y], out: a.dir };
+    var a = { x: w[0][0], y: w[0][1], dir: DIR_BY_LETTER[w[0][2]], label: w[2] },
+      b = { x: w[1][0], y: w[1][1], dir: DIR_BY_LETTER[w[1][2]], label: w[2] };
+    warpEnds.push(a, b);
+    warpByTile[a.y * COLS + a.x] = { dir: a.dir, to: [b.x, b.y], out: b.dir };
+    warpByTile[b.y * COLS + b.x] = { dir: b.dir, to: [a.x, a.y], out: a.dir };
   });
   // each shopper's corner for scatter: the open tile nearest each corner of the floor
-  corners = [
+  scatterCorners = [
     [COLS - 1, 0],
     [0, 0],
     [COLS - 1, ROWS - 1],
     [0, ROWS - 1],
   ].map(function (c) {
-    var bestC = null,
-      bd = 1e9;
+    var nearest = null,
+      nearestD = 1e9;
     for (var y = 0; y < ROWS; y++)
       for (var x = 0; x < COLS; x++)
-        if (crowdCan(x, y)) {
+        if (crowdCanEnter(x, y)) {
           var d = Math.hypot(x - c[0], y - c[1]);
-          if (d < bd) {
-            bd = d;
-            bestC = [x, y];
+          if (d < nearestD) {
+            nearestD = d;
+            nearest = [x, y];
           }
         }
-    return bestC;
+    return nearest;
   });
   // a price tag on every open tile but the start: clearing them all opens the exit
-  tags = new Uint8Array(N);
+  tags = new Uint8Array(TILE_COUNT);
   tagCount = 0;
   for (var y = 0; y < ROWS; y++)
     for (var x = 0; x < COLS; x++) {
       var c = grid[y][x];
-      if ((c === '.' || c === 'C') && !(x === s[0] && y === s[1])) {
+      if ((c === '.' || c === 'C') && !(x === start[0] && y === start[1])) {
         tags[y * COLS + x] = 1;
         tagCount++;
       }
     }
-  powers = map.power.map(function (p) {
-    var i = p[1] * COLS + p[0];
-    if (tags[i]) {
-      tags[i] = 0;
-      tagCount--;
-    }
+  // pickups, Arielle and lucky bags take the place of a tag
+  headphoneSpots = map.power.map(function (p) {
+    untag(p[0], p[1]);
     return { x: p[0], y: p[1], got: false };
   });
   her = null;
-  bonus = null;
-  eaten = 0;
-  if (stageI === 3) {
-    var a = pick(find('A'));
+  bonusItem = null;
+  tagsTaken = 0;
+  if (stage === LAST_STAGE) {
+    var a = pickOne(tilesOf('A'));
     her = { x: a[0], y: a[1], found: false, face: 2, step: 0 };
-    var ai = a[1] * COLS + a[0];
-    if (tags[ai]) {
-      tags[ai] = 0;
-      tagCount--;
-    }
+    untag(a[0], a[1]);
   }
-  // lucky bags: three per store floor, spread out, by the shelves
   bags = [];
-  held = 0;
-  paidStage = 0;
-  walkers = [];
+  bagsHeld = 0;
+  bagsPaid = 0;
+  rushShoppers = [];
   flash = null;
-  flashT = FLASH_FIRST;
-  speedT = 0;
-  slowT = 0;
-  hitStage = false;
-  rushed = stageI === 3;
-  rushT = RUSH_AT[LEVELS.indexOf(LV)];
-  if (stageI < 3) {
+  nextFlashT = FLASH_FIRST;
+  sneakersT = 0;
+  sweaterT = 0;
+  hitThisStage = false;
+  rushDone = stage === LAST_STAGE;
+  rushT = RUSH_AT[LEVELS.indexOf(level)];
+  // lucky bags: three per store floor, by the shelves, away from the start and from each other
+  if (stage < LAST_STAGE) {
     var pool = map.shelves.filter(function (sh) {
         return (
-          Math.abs(sh.at[0] - s[0]) + Math.abs(sh.at[1] - s[1]) > 6 && crowdCan(sh.at[0], sh.at[1])
+          Math.abs(sh.at[0] - start[0]) + Math.abs(sh.at[1] - start[1]) > 6 &&
+          crowdCanEnter(sh.at[0], sh.at[1])
         );
       }),
       guard = 0;
-    while (bags.length < 3 && pool.length && guard++ < 200) {
+    while (bags.length < BAGS_PER_STAGE && pool.length && guard++ < 200) {
       var far = pool.filter(function (sh) {
         return !bags.some(function (b) {
           return Math.abs(b.x - sh.at[0]) + Math.abs(b.y - sh.at[1]) < 10;
         });
       });
-      var sh = pick(far.length ? far : pool);
+      var sh = pickOne(far.length ? far : pool);
       pool.splice(pool.indexOf(sh), 1);
-      bags.push({ x: sh.at[0], y: sh.at[1], state: 'shelf', content: luckyDraw() });
+      // state: shelf, held (by him), gone (to the bargain hunter)
+      bags.push({ x: sh.at[0], y: sh.at[1], state: 'shelf', content: drawLuckyBagContent() });
     }
     bags.forEach(function (b) {
-      var bi = b.y * COLS + b.x;
-      if (tags[bi]) {
-        tags[bi] = 0;
-        tagCount--;
-      }
+      untag(b.x, b.y);
     });
   }
   tagTotal = tagCount;
   // the crowd starts at its posts and joins in a few seconds apart
   crowd = [];
-  var n = LV.crowd[stageI],
-    rel = [1, 3, 5, 7];
+  var n = level.crowd[stage],
+    joinAfter = [1, 3, 5, 7];
   for (var k = 0; k < n; k++) {
-    var h = map.staff[k];
+    var post = map.staff[k];
     crowd.push({
-      kind: k,
-      x: h[0],
-      y: h[1],
-      hx: h[0],
-      hy: h[1],
+      kind: k, // index into KINDS
+      x: post[0],
+      y: post[1],
+      postX: post[0],
+      postY: post[1],
       dx: 0,
       dy: 0,
-      mode: 'wait',
-      wait: rel[k],
-      face: 1,
+      mode: 'wait', // wait (at the post), scatter, chase, scared (headphones), sulk (bumped: back to the post)
+      wait: joinAfter[k],
+      face: 1, // the way the sprite looks: -1 left, 1 right
       step: 0,
-      charge: 0,
+      charge: 0, // the lost tourist: seconds left charging at him
     });
   }
-  phaseI = 0;
+  phaseIndex = 0;
   phaseT = PHASES[0][1];
-  powerT = 0;
-  chain = 0;
+  headphonesT = 0;
+  bumpChain = 0;
   caughtT = 0;
-  invuln = 0;
-  hideT = 0;
-  hidden = false;
-  pops = [];
-  parts = [];
-  stageT = 0;
-  openT = 0;
+  invulnT = 0;
+  hideTime = 0;
+  heroHidden = false;
+  popups = [];
+  particles = [];
+  stageTime = 0;
+  exitFlashT = 0;
   snapCam();
   showCard();
 }
-function luckyDraw() {
+/* Takes a tag off tile (x, y), if there is one there, without scoring it. */
+function untag(x, y) {
+  var i = y * COLS + x;
+  if (tags[i]) {
+    tags[i] = 0;
+    tagCount--;
+  }
+}
+/* What's in a lucky bag: one of BAG_KINDS by its odds. */
+function drawLuckyBagContent() {
   var tot = 0,
     i;
   for (i = 0; i < BAG_KINDS.length; i++) tot += BAG_KINDS[i].w;
@@ -1099,57 +531,44 @@ function luckyDraw() {
   }
   return BAG_KINDS[0];
 }
+/* After he's caught: everyone back to the start of the stage, the tags as they are. */
 function resetPositions() {
-  hero.x = hero.sx;
-  hero.y = hero.sy;
+  hero.x = hero.startX;
+  hero.y = hero.startY;
   hero.dx = hero.dy = 0;
   hero.want = null;
   hero.trail = [];
-  hero.lastTile = hero.sy * COLS + hero.sx;
-  hidden = false;
-  hideT = 0;
-  var rel = [1, 2.5, 4, 5.5];
+  hero.lastTile = hero.startY * COLS + hero.startX;
+  heroHidden = false;
+  hideTime = 0;
+  var joinAfter = [1, 2.5, 4, 5.5];
   crowd.forEach(function (c, k) {
-    c.x = c.hx;
-    c.y = c.hy;
+    c.x = c.postX;
+    c.y = c.postY;
     c.dx = c.dy = 0;
     c.mode = 'wait';
-    c.wait = rel[k];
+    c.wait = joinAfter[k];
     c.charge = 0;
   });
   if (her && her.found) {
     her.x = hero.x;
     her.y = hero.y;
   }
-  powerT = 0;
-  invuln = 1.5;
-  phaseI = 0;
+  headphonesT = 0;
+  invulnT = 1.5;
+  phaseIndex = 0;
   phaseT = PHASES[0][1];
 }
-
-/* his goal: clear the tags (and, outside, find Arielle), then reach the exit */
-function exitOpen() {
-  return tagCount === 0 && (!her || her.found);
-}
-function goalTiles() {
-  if (exitOpen()) return find('E');
-  var out = [];
-  if (her && !her.found) out.push([her.x, her.y]);
-  if (held > 0)
-    groups(find('C')).forEach(function (gr) {
-      out.push(gr[0]);
-    });
-  if (tagCount > 0 && tagCount <= 12)
-    for (var i = 0; i < N; i++) if (tags[i]) out.push([i % COLS, Math.floor(i / COLS)]); // the last few stragglers get pointers
-  return out;
-}
-
 /* ---------- movement on the grid ----------
    Everything walks from tile centre to tile centre and turns at centres. He may reverse at any time, and a turn
    asked for just before or after a centre is taken there (the corner is cut a little, so turns feel quick). */
+
+/* Moves walker m (anything with x, y, dx, dy) `distance` tiles along its way. At each tile centre it reaches,
+   decide(m, x, y) picks the way on (dx, dy); zero means it stops there. */
 function advance(m, distance, decide) {
-  var guard = 0;
-  while (distance > 1e-6 && guard++ < 8) {
+  var left = distance,
+    guard = 0;
+  while (left > 1e-6 && guard++ < 8) {
     var cx = Math.round(m.x),
       cy = Math.round(m.y);
     if (Math.abs(m.x - cx) < 1e-6 && Math.abs(m.y - cy) < 1e-6) {
@@ -1157,31 +576,31 @@ function advance(m, distance, decide) {
       m.y = cy;
       decide(m, cx, cy);
       if (!m.dx && !m.dy) return;
-      cx = Math.round(m.x);
-      cy = Math.round(m.y);
     }
+    // the next tile centre along the way
     var tx = m.dx > 0 ? Math.floor(m.x + 1e-6) + 1 : m.dx < 0 ? Math.ceil(m.x - 1e-6) - 1 : m.x;
     var ty = m.dy > 0 ? Math.floor(m.y + 1e-6) + 1 : m.dy < 0 ? Math.ceil(m.y - 1e-6) - 1 : m.y;
-    var rem = Math.abs(tx - m.x) + Math.abs(ty - m.y),
-      mv = Math.min(rem, distance);
-    m.x += m.dx * mv;
-    m.y += m.dy * mv;
-    distance -= mv;
-    if (mv >= rem - 1e-6) {
+    var toCentre = Math.abs(tx - m.x) + Math.abs(ty - m.y),
+      step = Math.min(toCentre, left);
+    m.x += m.dx * step;
+    m.y += m.dy * step;
+    left -= step;
+    if (step >= toCentre - 1e-6) {
       m.x = tx;
       m.y = ty;
     }
   }
 }
+/* Stepping into an escalator or an edge passage from tile (cx, cy) going `dir`: out of the other end, walking
+   on if the way is open. False if there's no warp that way. */
 function warpFrom(m, cx, cy, dir) {
-  // stepping into an escalator or an edge passage: out of the other end
-  var w = warpAt[cy * COLS + cx];
+  var w = warpByTile[cy * COLS + cx];
   if (!w || !dir || dir[0] !== w.dir[0] || dir[1] !== w.dir[1]) return false;
   m.x = w.to[0];
   m.y = w.to[1];
   var ox = -w.out[0],
     oy = -w.out[1],
-    can = m === hero ? heroCan : crowdCan;
+    can = m === hero ? heroCanEnter : crowdCanEnter;
   if (can(m.x + ox, m.y + oy)) {
     m.dx = ox;
     m.dy = oy;
@@ -1191,44 +610,52 @@ function warpFrom(m, cx, cy, dir) {
   }
   return true;
 }
+/* His choice at a tile centre: arriving there first (pickups, the exit), then a warp, the way the player asked
+   for if it's open, or on the way he was going until a wall stops him. */
 function heroDecide(m, cx, cy) {
   var ti = cy * COLS + cx;
   if (ti !== m.lastTile) {
     m.lastTile = ti;
-    arrive(cx, cy);
-    if (state !== 'play') return;
+    arriveAt(cx, cy);
+    if (gameState !== 'play') return;
   }
   var w = m.want;
-  if (warpFrom(m, cx, cy, w && !heroCan(cx + w[0], cy + w[1]) ? w : [m.dx, m.dy])) {
+  if (warpFrom(m, cx, cy, w && !heroCanEnter(cx + w[0], cy + w[1]) ? w : [m.dx, m.dy])) {
     sfx.warp();
     sparkle(cx, cy, 8, ['#c8a8ff', '#fff6e6']);
     m.lastTile = m.y * COLS + m.x;
-    arrive(m.x, m.y);
+    arriveAt(m.x, m.y);
     snapCam();
     return;
   }
-  if (w && heroCan(cx + w[0], cy + w[1])) {
+  if (w && heroCanEnter(cx + w[0], cy + w[1])) {
     m.dx = w[0];
     m.dy = w[1];
-  } else if (!heroCan(cx + m.dx, cy + m.dy)) {
+  } else if (!heroCanEnter(cx + m.dx, cy + m.dy)) {
     m.dx = 0;
     m.dy = 0;
   }
 }
+/* The way a move faces: 0 up, 1 left, 2 down, 3 right (as DIRS). */
 function faceOf(dx, dy) {
   return dy < 0 ? 0 : dx < 0 ? 1 : dy > 0 ? 2 : 3;
-} // up, left, down, right
+}
 
+/* ---------- the crowd ----------
+   Like the maze-chase classic: each shopper heads for its own target tile, chosen by its character, and at each
+   tile centre takes the way on that brings it closest (never turning back unless boxed in). */
+
+/* Shopper c's target tile, or null to wander. */
 function crowdTarget(c) {
   var hx = Math.round(hero.x),
     hy = Math.round(hero.y);
-  if (c.mode === 'sulk') return [c.hx, c.hy];
-  if (c.mode === 'scatter') return corners[c.kind];
-  if (hidden) return corners[c.kind];
+  if (c.mode === 'sulk') return [c.postX, c.postY];
+  if (c.mode === 'scatter') return scatterCorners[c.kind];
+  if (heroHidden) return scatterCorners[c.kind];
   switch (c.kind) {
-    case 0:
-      return [hx, hy]; // the greeter: right behind him
-    case 1: {
+    case GREETER:
+      return [hx, hy]; // right behind him
+    case BARGAIN_HUNTER: {
       // the bargain hunter: races him for the lucky bags, then camps on the headphones, until he comes close
       var near = Math.abs(c.x - hero.x) + Math.abs(c.y - hero.y) < 5;
       var spots = bags
@@ -1240,36 +667,37 @@ function crowdTarget(c) {
         });
       if (spots.length) near = false;
       else {
-        spots = powers
+        spots = headphoneSpots
           .filter(function (p) {
             return !p.got;
           })
           .map(function (p) {
             return [p.x, p.y];
           });
-        if (bonus) spots.push([bonus.x, bonus.y]);
+        if (bonusItem) spots.push([bonusItem.x, bonusItem.y]);
       }
       if (near || !spots.length) return [hx, hy];
-      var hd = dist(hx, hy),
-        bestT = spots[0],
-        bd = 1e9;
-      spots.forEach(function (g) {
-        var v = hd[g[1] * COLS + g[0]];
-        if (v < 0) v = 999;
-        if (v < bd) {
-          bd = v;
-          bestT = g;
+      // the spot nearest him
+      var fromHim = distancesTo(hx, hy),
+        target = spots[0],
+        nearestD = 1e9;
+      spots.forEach(function (spot) {
+        var d = fromHim[spot[1] * COLS + spot[0]];
+        if (d < 0) d = 999;
+        if (d < nearestD) {
+          nearestD = d;
+          target = spot;
         }
       });
-      return bestT;
+      return target;
     }
-    case 2: {
-      // the cart guy: four tiles ahead of him
+    case CART_GUY: {
+      // four tiles ahead of him, to cut him off
       var f = DIRS[hero.face],
         ax = hx,
         ay = hy;
       for (var i = 0; i < 4; i++) {
-        if (crowdCan(ax + f[0], ay + f[1])) {
+        if (crowdCanEnter(ax + f[0], ay + f[1])) {
           ax += f[0];
           ay += f[1];
         } else break;
@@ -1277,48 +705,49 @@ function crowdTarget(c) {
       return [ax, ay];
     }
     default:
-      return c.charge > 0 ? [hx, hy] : null; // the lost tourist wanders until he spots him
+      return c.charge > 0 ? [hx, hy] : null; // LOST_TOURIST: wanders until he spots him
   }
 }
+/* Whether shopper c can see him: same row or column, close, nothing in between. */
 function sees(c) {
-  // same row or column, close, nothing in between
   var cx = Math.round(c.x),
     cy = Math.round(c.y),
     hx = Math.round(hero.x),
     hy = Math.round(hero.y);
-  if (hidden || (cx !== hx && cy !== hy)) return false;
+  if (heroHidden || (cx !== hx && cy !== hy)) return false;
   var d = Math.abs(cx - hx) + Math.abs(cy - hy);
   if (d > 12) return false;
   var sx = Math.sign(hx - cx),
     sy = Math.sign(hy - cy);
-  for (var i = 1; i < d; i++) if (!crowdCan(cx + sx * i, cy + sy * i)) return false;
+  for (var i = 1; i < d; i++) if (!crowdCanEnter(cx + sx * i, cy + sy * i)) return false;
   return true;
 }
+/* Shopper c's choice of way at tile centre (cx, cy). */
 function crowdDecide(c, cx, cy) {
-  if (c.mode === 'sulk' && cx === c.hx && cy === c.hy) {
+  if (c.mode === 'sulk' && cx === c.postX && cy === c.postY) {
     c.mode = 'wait';
     c.wait = 1.5;
     c.dx = c.dy = 0;
     return;
   }
-  // options: the open ways on (no turning back unless boxed in), plus a warp if he is standing at one
+  // options: the open ways on (no turning back unless boxed in), plus a warp if it's standing at one
   var opts = [],
-    rev = null,
-    w = warpAt[cy * COLS + cx];
+    back = null,
+    w = warpByTile[cy * COLS + cx];
   for (var k = 0; k < 4; k++) {
     var d = DIRS[k],
       to = null;
-    if (crowdCan(cx + d[0], cy + d[1])) to = [cx + d[0], cy + d[1]];
+    if (crowdCanEnter(cx + d[0], cy + d[1])) to = [cx + d[0], cy + d[1]];
     else if (w && d[0] === w.dir[0] && d[1] === w.dir[1]) to = w.to;
     if (!to) continue;
     if (d[0] === -c.dx && d[1] === -c.dy && (c.dx || c.dy)) {
-      rev = { d: d, to: to };
+      back = { d: d, to: to };
       continue;
     }
     opts.push({ d: d, to: to });
   }
   if (!opts.length) {
-    if (rev) opts = [rev];
+    if (back) opts = [back];
     else {
       c.dx = c.dy = 0;
       return;
@@ -1326,101 +755,150 @@ function crowdDecide(c, cx, cy) {
   }
   var choice = null;
   if (c.mode === 'scared') {
-    // keep away from him
-    var hd = dist(Math.round(hero.x), Math.round(hero.y)),
-      bd = -1;
+    // keep away from him, give or take
+    var fromHim = distancesTo(Math.round(hero.x), Math.round(hero.y)),
+      farthest = -1;
     opts.forEach(function (o) {
-      var v = hd[o.to[1] * COLS + o.to[0]] + Math.random() * 3;
-      if (v > bd) {
-        bd = v;
+      var d = fromHim[o.to[1] * COLS + o.to[0]] + Math.random() * 3;
+      if (d > farthest) {
+        farthest = d;
         choice = o;
       }
     });
   } else {
-    var tg = crowdTarget(c);
-    if (tg) {
-      var td = dist(tg[0], tg[1]),
-        best2 = 1e9;
+    var target = crowdTarget(c);
+    if (target) {
+      // the way that's fewest steps from the target, with a little dither to break ties
+      var toTarget = distancesTo(target[0], target[1]),
+        nearest = 1e9;
       opts.forEach(function (o) {
-        var v = td[o.to[1] * COLS + o.to[0]];
-        if (v < 0) v = 9999;
-        v += Math.random() * 0.3;
-        if (v < best2) {
-          best2 = v;
+        var d = toTarget[o.to[1] * COLS + o.to[0]];
+        if (d < 0) d = 9999;
+        d += Math.random() * 0.3;
+        if (d < nearest) {
+          nearest = d;
           choice = o;
         }
       });
     } else {
+      // wander: mostly straight on
       choice = opts.find(function (o) {
         return o.d[0] === c.dx && o.d[1] === c.dy;
       });
-      if (!choice || Math.random() < 0.4) choice = pick(opts);
+      if (!choice || Math.random() < 0.4) choice = pickOne(opts);
     }
   }
   c.dx = choice.d[0];
   c.dy = choice.d[1];
   if (c.dx) c.face = c.dx;
-  if (!crowdCan(cx + c.dx, cy + c.dy)) warpFrom(c, cx, cy, choice.d);
+  if (!crowdCanEnter(cx + c.dx, cy + c.dy)) warpFrom(c, cx, cy, choice.d);
+}
+/* A rush shopper's choice at a tile centre: mostly toward the flash sale while there is one, otherwise
+   wandering. They don't take warps. */
+function rushShopperDecide(c, cx, cy) {
+  var opts = [];
+  for (var k = 0; k < 4; k++) {
+    var d = DIRS[k];
+    if (
+      crowdCanEnter(cx + d[0], cy + d[1]) &&
+      !(d[0] === -c.dx && d[1] === -c.dy && (c.dx || c.dy))
+    )
+      opts.push(d);
+  }
+  if (!opts.length) {
+    for (k = 0; k < 4; k++) if (crowdCanEnter(cx + DIRS[k][0], cy + DIRS[k][1])) opts.push(DIRS[k]);
+  }
+  if (!opts.length) {
+    c.dx = c.dy = 0;
+    return;
+  }
+  var choice = null;
+  if (flash && Math.random() < 0.8) {
+    var toSale = distancesTo(flash.x, flash.y),
+      nearest = 1e9;
+    opts.forEach(function (d) {
+      var v = toSale[(cy + d[1]) * COLS + cx + d[0]];
+      if (v < 0) v = 999;
+      v += Math.random() * 1.5;
+      if (v < nearest) {
+        nearest = v;
+        choice = d;
+      }
+    });
+  } else {
+    choice = opts.find(function (d) {
+      return d[0] === c.dx && d[1] === c.dy;
+    });
+    if (!choice || Math.random() < 0.35) choice = pickOne(opts);
+  }
+  c.dx = choice[0];
+  c.dy = choice[1];
+  if (c.dx) c.face = c.dx;
 }
 
-/* ---------- arriving on a tile: pickups and goals ---------- */
+/* ---------- things that happen ---------- */
+/* Points, with `text` floating up from (x, y) if given. */
 function addScore(p, x, y, col, text) {
-  score = Math.min(MAXSCORE, score + p);
+  score = Math.min(MAX_SCORE, score + p);
   if (text !== undefined) pop(x, y, text, col || '#fff6e6');
 }
+/* Floating text at tile (x, y), rising and fading over `life` seconds. */
 function pop(x, y, text, col, life) {
-  pops.push({ x: x, y: y, text: text, col: col, t: 0, life: life || 1.1 });
+  popups.push({ x: x, y: y, text: text, col: col, t: 0, life: life || 1.1 });
 }
+/* A burst of n particles in random colours from `cols` (fewer with reduced motion). */
 function sparkle(x, y, n, cols) {
   for (var i = 0; i < (reduceMotion ? 4 : n); i++)
-    parts.push({
+    particles.push({
       x: x,
       y: y,
-      vx: rnd(-3, 3),
-      vy: rnd(-4, -1),
-      life: rnd(0.4, 0.8),
+      vx: randomBetween(-3, 3),
+      vy: randomBetween(-4, -1),
+      life: randomBetween(0.4, 0.8),
       t: 0,
-      c: pick(cols || ['#ffd84a', '#fff6e6', '#ff9ab8', '#8fd14f']),
+      c: pickOne(cols || ['#ffd84a', '#fff6e6', '#ff9ab8', '#8fd14f']),
     });
 }
+/* Him grumbling (no more than once every 1.6 s). */
 function say(text, col) {
-  if (msgT > 0) return;
-  msgT = 1.6;
+  if (sayCooldownT > 0) return;
+  sayCooldownT = 1.6;
   pop(hero.x, hero.y - 1.6, text, col || '#ffb7c9', 1.4);
   sfx.nope();
 }
-function opened(x, y) {
-  openT = 2.5;
+function announceExitOpen(x, y) {
+  exitFlashT = 2.5;
   sfx.open();
   pop(x, y - 2, map.exitLabel + ' IS OPEN!', '#8fd14f', 2.2);
 }
-function arrive(x, y) {
+/* He reached tile (x, y): whatever is on it happens. */
+function arriveAt(x, y) {
   var i = y * COLS + x;
   if (tags[i]) {
     tags[i] = 0;
     tagCount--;
-    eaten++;
+    tagsTaken++;
     addScore(flash && flash.set[i] ? 20 : 10);
     sfx.tag();
-    if (BONUS_AT.indexOf(eaten) >= 0) spawnBonus();
+    if (BONUS_AT.indexOf(tagsTaken) >= 0) spawnBonus();
     if (tagCount === 0) {
       addScore(1000, x, y - 1, '#ffd84a', 'EVERY TAG! +1000');
-      if (exitOpen()) opened(x, y);
+      if (exitOpen()) announceExitOpen(x, y);
       else pop(x, y - 2, 'NOW FIND ARIELLE!', '#ff9ad8', 2);
     }
   }
-  powers.forEach(function (p) {
+  headphoneSpots.forEach(function (p) {
     if (!p.got && p.x === x && p.y === y) {
       p.got = true;
       addScore(50);
-      headphones(x, y);
+      putOnHeadphones(x, y);
     }
   });
   bags.forEach(function (b) {
     if (b.state === 'shelf' && b.x === x && b.y === y) {
       b.state = 'held';
-      held++;
-      bagLog.push(b.content.k);
+      bagsHeld++;
+      bagsOpened.push(b.content.k);
       addScore(100);
       sfx.bonus();
       sparkle(x, y, 16, ['#e23b4e', '#ffd84a', '#fff6e6']);
@@ -1431,43 +909,43 @@ function arrive(x, y) {
         b.content.k === 'dud' ? '#ffb0b0' : '#ffd84a',
         1.8,
       );
-      if (b.content.k === 'phones') headphones(x, y);
-      else if (b.content.k === 'speed') speedT = 7;
+      if (b.content.k === 'phones') putOnHeadphones(x, y);
+      else if (b.content.k === 'speed') sneakersT = 7;
       else if (b.content.k === 'heart') {
-        if (hearts < 3) hearts++;
+        if (hearts < MAX_HEARTS) hearts++;
         else addScore(500, x, y - 2.2, '#ffd84a', 'FULL HEARTS +500');
-      } else slowT = 5;
-      if (held === 1) pop(x, y - 2.4, 'PAY AT A TILL!', '#8fd14f', 1.8);
+      } else sweaterT = 5;
+      if (bagsHeld === 1) pop(x, y - 2.4, 'PAY AT A TILL!', '#8fd14f', 1.8);
     }
   });
-  if (held > 0 && cell(x, y) === 'C') {
-    var pay = BAG_PAY * held;
-    paidStage += held;
+  if (bagsHeld > 0 && tileAt(x, y) === 'C') {
+    var pay = BAG_PAY * bagsHeld;
+    bagsPaid += bagsHeld;
     addScore(
       pay,
       x,
       y - 1,
       '#8fd14f',
-      'PAID FOR ' + held + ' BAG' + (held > 1 ? 'S' : '') + ' +' + pay,
+      'PAID FOR ' + bagsHeld + ' BAG' + (bagsHeld > 1 ? 'S' : '') + ' +' + pay,
     );
-    held = 0;
+    bagsHeld = 0;
     sfx.open();
     sparkle(x, y, 16, ['#ffd84a', '#fff6e6']);
   }
-  if (bonus && bonus.x === x && bonus.y === y) {
-    var bp = BONUS_PTS[stageI];
-    addScore(bp, x, y - 1, '#ffd84a', INAME[bonus.kind] + ' +' + bp);
+  if (bonusItem && bonusItem.x === x && bonusItem.y === y) {
+    var bonusPoints = BONUS_POINTS[stage];
+    addScore(bonusPoints, x, y - 1, '#ffd84a', ITEM_NAMES[bonusItem.kind] + ' +' + bonusPoints);
     sfx.item();
     sparkle(x, y, 14);
-    bonusGot.push(bonus.kind);
-    bonus = null;
+    bonusFinds.push(bonusItem.kind);
+    bonusItem = null;
   }
-  var c = cell(x, y);
+  var c = tileAt(x, y);
   if (c === 'E') {
     if (exitOpen()) {
-      if (held > 0) {
+      if (bagsHeld > 0) {
         pop(x, y - 2.6, 'BEEP! UNPAID BAGS STAY HERE', '#ff7a8a', 2.4);
-        held = 0;
+        bagsHeld = 0;
       }
       stageClear();
     } else say(tagCount > 0 ? tagCount + ' TAGS LEFT!' : 'FIND ARIELLE!', '#ff7a8a');
@@ -1478,20 +956,21 @@ function arrive(x, y) {
     sfx.her();
     sparkle(x, y, 20, ['#ff9ad8', '#ffd84a', '#fff6e6']);
     hero.trail = [];
-    if (exitOpen()) opened(x, y);
+    if (exitOpen()) announceExitOpen(x, y);
     else pop(x, y - 2, 'NOW CLEAR THE TAGS!', '#ffd84a', 2);
   }
-  if (c === 'H' && !closed[i]) {
-    hidden = true;
-    hideT = 0;
+  if (c === 'H' && !usedBooths[i]) {
+    heroHidden = true;
+    hideTime = 0;
     hero.booth = i;
     sfx.hide();
     pop(x, y - 1.4, 'HIDING...', '#c8a8ff', 1);
   }
 }
-function headphones(x, y) {
-  powerT = LV.power;
-  chain = 0;
+/* Headphones on: he can't hear the crowd, and they're scared of him (turning around). */
+function putOnHeadphones(x, y) {
+  headphonesT = level.power;
+  bumpChain = 0;
   sfx.power();
   pop(x, y - 1.2, "CAN'T HEAR YOU!", '#7fd0ff', 1.4);
   crowd.forEach(function (c) {
@@ -1504,15 +983,16 @@ function headphones(x, y) {
     }
   });
 }
-function startFlash() {
-  // a flash sale on one aisle: its tags count double, and the crowd heads for it
-  var opts = [];
-  for (var i = 0; i < N; i++) if (tags[i]) opts.push(i);
-  if (opts.length < 6) return;
-  var best3 = null,
-    bn = 0;
+/* A flash sale on one aisle: its tags count double, and the rush heads for it. The aisle is the best of a
+   dozen tries: a run of up to nine open tiles across or down through a random tag, with the most tags on it. */
+function startFlashSale() {
+  var tagged = [];
+  for (var i = 0; i < TILE_COUNT; i++) if (tags[i]) tagged.push(i);
+  if (tagged.length < 6) return;
+  var aisle = null,
+    aisleTags = 0;
   for (var t = 0; t < 12; t++) {
-    var o = pick(opts),
+    var o = pickOne(tagged),
       ox = o % COLS,
       oy = Math.floor(o / COLS);
     [
@@ -1526,354 +1006,77 @@ function startFlash() {
       for (k = 1; k <= 4; k++) {
         cx = ox + d[0] * k;
         cy = oy + d[1] * k;
-        if (cell(cx, cy) === '#') break;
+        if (tileAt(cx, cy) === '#') break;
         run.push([cx, cy]);
       }
       for (k = 1; k <= 4; k++) {
         cx = ox - d[0] * k;
         cy = oy - d[1] * k;
-        if (cell(cx, cy) === '#') break;
+        if (tileAt(cx, cy) === '#') break;
         run.unshift([cx, cy]);
       }
       var n = run.filter(function (r) {
         return tags[r[1] * COLS + r[0]];
       }).length;
-      if (n > bn) {
-        bn = n;
-        best3 = run;
+      if (n > aisleTags) {
+        aisleTags = n;
+        aisle = run;
       }
     });
   }
-  if (!best3) return;
-  var set = {};
-  best3.forEach(function (r) {
+  if (!aisle) return;
+  var set = {}; // the aisle's tiles by index
+  aisle.forEach(function (r) {
     set[r[1] * COLS + r[0]] = 1;
   });
-  var mid = best3[Math.floor(best3.length / 2)];
-  flash = { set: set, tiles: best3, x: mid[0], y: mid[1], t: FLASH_LEN };
+  var mid = aisle[Math.floor(aisle.length / 2)];
+  flash = { set: set, tiles: aisle, x: mid[0], y: mid[1], t: FLASH_LEN };
   pop(mid[0], mid[1] - 1.5, 'FLASH SALE! 50% OFF', '#ff7ad0', 2);
   sfx.bonus();
 }
+/* Doors open: a crowd of sale shoppers pours in at the entrance, one after another. */
 function startRush() {
-  // doors open: a crowd of sale shoppers pours in at the entrance
-  rushed = true;
-  var ex = find('E'),
-    n = RUSH_N[LEVELS.indexOf(LV)];
+  rushDone = true;
+  var ex = tilesOf('E'),
+    n = RUSH_SIZE[LEVELS.indexOf(level)];
   for (var i = 0; i < n; i++) {
     var e = ex[i % ex.length];
-    walkers.push({ x: e[0], y: e[1], dx: 0, dy: 0, look: i % 4, face: 1, step: 0, wait: i * 0.9 });
+    rushShoppers.push({
+      x: e[0],
+      y: e[1],
+      dx: 0,
+      dy: 0,
+      look: i % 4, // which crowd sprite they borrow
+      face: 1,
+      step: 0,
+      wait: i * 0.9,
+    });
   }
   pop(ex[0][0], ex[0][1] - 2, 'DOORS OPEN! SALE RUSH!', '#ff7ad0', 2.4);
   sfx.caught();
 }
-function walkerDecide(c, cx, cy) {
-  var opts = [];
-  for (var k = 0; k < 4; k++) {
-    var d = DIRS[k];
-    if (crowdCan(cx + d[0], cy + d[1]) && !(d[0] === -c.dx && d[1] === -c.dy && (c.dx || c.dy)))
-      opts.push(d);
-  }
-  if (!opts.length) {
-    for (k = 0; k < 4; k++) if (crowdCan(cx + DIRS[k][0], cy + DIRS[k][1])) opts.push(DIRS[k]);
-  }
-  if (!opts.length) {
-    c.dx = c.dy = 0;
-    return;
-  }
-  var ch = null;
-  if (flash && Math.random() < 0.8) {
-    var td = dist(flash.x, flash.y),
-      bd = 1e9;
-    opts.forEach(function (d) {
-      var v = td[(cy + d[1]) * COLS + cx + d[0]];
-      if (v < 0) v = 999;
-      v += Math.random() * 1.5;
-      if (v < bd) {
-        bd = v;
-        ch = d;
-      }
-    });
-  } else {
-    ch = opts.find(function (d) {
-      return d[0] === c.dx && d[1] === c.dy;
-    });
-    if (!ch || Math.random() < 0.35) ch = pick(opts);
-  }
-  c.dx = ch[0];
-  c.dy = ch[1];
-  if (c.dx) c.face = c.dx;
-}
+/* Like a bonus fruit: a sale item turns up by a shelf, away from him, for ten seconds. */
 function spawnBonus() {
-  // like a bonus fruit: a sale item turns up by a shelf for a little while
   var hx = Math.round(hero.x),
     hy = Math.round(hero.y);
   var spots = map.shelves.filter(function (sh) {
-    return Math.abs(sh.at[0] - hx) + Math.abs(sh.at[1] - hy) > 5 && crowdCan(sh.at[0], sh.at[1]);
+    return (
+      Math.abs(sh.at[0] - hx) + Math.abs(sh.at[1] - hy) > 5 && crowdCanEnter(sh.at[0], sh.at[1])
+    );
   });
   if (!spots.length) return;
-  var sh = pick(spots);
-  bonus = { x: sh.at[0], y: sh.at[1], kind: sh.kind, t: 10 };
+  var sh = pickOne(spots);
+  bonusItem = { x: sh.at[0], y: sh.at[1], kind: sh.kind, t: 10 };
   pop(sh.at[0], sh.at[1] - 1.4, 'SALE!', '#ffd84a', 1.6);
   sfx.bonus();
 }
-
-/* ---------- the loop ---------- */
-function update(dt) {
-  tm += dt;
-  if (tickT > 0) tickT -= dt;
-  if (sirenT > 0) sirenT -= dt;
-  if (msgT > 0) msgT -= dt;
-  if (openT > 0) openT -= dt;
-  for (var i = pops.length - 1; i >= 0; i--) {
-    pops[i].t += dt;
-    if (pops[i].t > pops[i].life) pops.splice(i, 1);
-  }
-  for (i = parts.length - 1; i >= 0; i--) {
-    var p = parts[i];
-    p.t += dt;
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-    p.vy += 9 * dt;
-    if (p.t > p.life) parts.splice(i, 1);
-  }
-  if (state === 'caught') {
-    caughtT -= dt;
-    if (caughtT <= 0) {
-      if (hearts <= 0) gameOver(false);
-      else {
-        resetPositions();
-        state = 'play';
-      }
-    }
-    return;
-  }
-  if (state === 'clear') {
-    clearT -= dt;
-    if (clearT <= 0) nextStage();
-    return;
-  }
-  if (state !== 'play') return;
-  stageT += dt;
-  runT += dt;
-  bfsCache = {};
-  if (invuln > 0) invuln -= dt;
-  if (bonus) {
-    bonus.t -= dt;
-    if (bonus.t <= 0) bonus = null;
-  }
-  if (speedT > 0) speedT -= dt;
-  if (slowT > 0) slowT -= dt;
-  if (clogT > 0) clogT -= dt;
-  if (!rushed) {
-    rushT -= dt;
-    if (rushT <= 0) startRush();
-  }
-  if (stageI < 3) {
-    if (flash) {
-      flash.t -= dt;
-      if (flash.t <= 0) flash = null;
-    } else {
-      flashT -= dt;
-      if (flashT <= 0) {
-        flashT = FLASH_EVERY;
-        startFlash();
-      }
-    }
-  }
-  sfx.siren(powerT > 0);
-  // the scatter/chase rhythm pauses while the headphones are on
-  if (powerT > 0) {
-    powerT -= dt;
-    if (powerT <= 0)
-      crowd.forEach(function (c) {
-        if (c.mode === 'scared') c.mode = PHASES[phaseI][0];
-      });
-  } else {
-    phaseT -= dt;
-    if (phaseT <= 0 && phaseI < PHASES.length - 1) {
-      phaseI++;
-      phaseT = PHASES[phaseI][1];
-      crowd.forEach(function (c) {
-        if (c.mode === 'chase' || c.mode === 'scatter') {
-          c.mode = PHASES[phaseI][0];
-          if (c.dx || c.dy) {
-            c.dx = -c.dx;
-            c.dy = -c.dy;
-          }
-        }
-      });
-    }
-  }
-  // him
-  var hx0 = hero.x,
-    hy0 = hero.y,
-    h = hero,
-    w = h.want;
-  if (w && w[0] === -h.dx && w[1] === -h.dy && (h.dx || h.dy)) {
-    h.dx = w[0];
-    h.dy = w[1];
-  } else if (w && (h.dx || h.dy) && (w[0] !== h.dx || w[1] !== h.dy)) {
-    // cornering: a turn asked for within a third of a tile of a centre
-    var cx = Math.round(h.x),
-      cy = Math.round(h.y);
-    if (Math.abs(h.x - cx) + Math.abs(h.y - cy) < 0.34 && heroCan(cx + w[0], cy + w[1])) {
-      h.x = cx;
-      h.y = cy;
-      h.dx = 0;
-      h.dy = 0;
-    }
-  }
-  if (!h.dx && !h.dy && w) {
-    var cx2 = Math.round(h.x),
-      cy2 = Math.round(h.y);
-    h.x = cx2;
-    h.y = cy2;
-    heroDecide(h, cx2, cy2);
-    if (state !== 'play') return;
-  }
-  if (hidden) {
-    hideT += dt;
-    var bx = h.booth % COLS,
-      by = Math.floor(h.booth / COLS);
-    if (Math.abs(h.x - bx) + Math.abs(h.y - by) > 0.4) {
-      hidden = false;
-      closed[h.booth] = true;
-    } else if (hideT > 4) {
-      pop(h.x, h.y - 1.4, 'ALL DONE IN THERE?', '#c8a8ff', 1.3);
-      hidden = false;
-      closed[h.booth] = true;
-      kickOut();
-    }
-  }
-  var clog = walkers.some(function (c) {
-    return c.wait <= 0 && Math.abs(c.x - h.x) < 0.7 && Math.abs(c.y - h.y) < 0.7;
-  });
-  if (clog && clogT <= 0) {
-    clogT = 2;
-    pop(h.x, h.y - 1.5, 'SUMIMASEN!', '#fff6e6', 0.9);
-  }
-  var hs =
-    HERO_SPEED *
-    (speedT > 0 ? 1.35 : 1) *
-    (slowT > 0 ? 0.7 : 1) *
-    (1 - 0.06 * held) *
-    (clog ? 0.55 : 1);
-  if (speedT > 0 && h.moving && !reduceMotion && Math.random() < 0.5)
-    parts.push({
-      x: h.x - h.dx * 0.4,
-      y: h.y + 0.3,
-      vx: -h.dx * 2,
-      vy: -0.5,
-      life: 0.3,
-      t: 0,
-      c: '#fff6e6',
-    });
-  advance(h, hs * dt, heroDecide);
-  if (state !== 'play') return;
-  h.moving = Math.abs(h.x - hx0) + Math.abs(h.y - hy0) > 1e-4;
-  if (h.moving) {
-    var mx = h.x - hx0,
-      my = h.y - hy0;
-    if (Math.abs(mx) + Math.abs(my) < 1.5) h.face = faceOf(mx, my);
-    else h.face = faceOf(h.dx, h.dy);
-    h.step += dt;
-    var lt = h.trail[h.trail.length - 1];
-    if (!lt || Math.abs(lt[0] - h.x) + Math.abs(lt[1] - h.y) >= 0.1) {
-      h.trail.push([h.x, h.y, h.face]);
-      if (h.trail.length > 40) h.trail.shift();
-    }
-  }
-  // her, a little behind him once found
-  if (her && her.found) {
-    var k2 = h.trail.length - 12;
-    if (k2 >= 0) {
-      var tp = h.trail[k2];
-      var mv = Math.abs(tp[0] - her.x) + Math.abs(tp[1] - her.y) > 1e-4;
-      if (mv) {
-        her.step += dt;
-        her.face = tp[2];
-      }
-      her.x = tp[0];
-      her.y = tp[1];
-    }
-  }
-  // the crowd. The greeter gets pushier as the tags run out.
-  var spd = LV.speed + 0.2 * stageI,
-    left = tagCount / Math.max(1, tagTotal);
-  crowd.forEach(function (c) {
-    if (c.mode === 'wait') {
-      c.wait -= dt;
-      c.step += dt * 0.3;
-      if (c.wait <= 0) c.mode = powerT > 0 ? 'scared' : PHASES[phaseI][0];
-      return;
-    }
-    if (c.kind === 3) {
-      if (sees(c)) {
-        if (c.charge <= 0) pop(c.x, c.y - 1.6, '!', '#5ac8ff', 0.8);
-        c.charge = 1.5;
-      } else if (c.charge > 0) c.charge -= dt;
-    }
-    var v = c.mode === 'scared' ? 2.4 : c.mode === 'sulk' ? 9 : spd;
-    if (c.kind === 0 && c.mode !== 'scared' && c.mode !== 'sulk') {
-      if (left < 0.1) {
-        v *= 1.15;
-        if (c.mode === 'scatter') c.mode = 'chase';
-      } else if (left < 0.25) v *= 1.07;
-    }
-    if (c.kind === 3 && c.charge > 0 && c.mode === 'chase') v *= 1.3;
-    var x0 = c.x,
-      y0 = c.y;
-    advance(c, v * dt, crowdDecide);
-    if (Math.abs(c.x - x0) + Math.abs(c.y - y0) > 1e-4) c.step += dt;
-  });
-  walkers.forEach(function (c) {
-    if (c.wait > 0) {
-      c.wait -= dt;
-      return;
-    }
-    var x0 = c.x,
-      y0 = c.y;
-    advance(c, 2.6 * dt, walkerDecide);
-    if (Math.abs(c.x - x0) + Math.abs(c.y - y0) > 1e-4) c.step += dt;
-  });
-  // the bargain hunter beats him to a bag
-  crowd.forEach(function (c) {
-    if (c.kind !== 1 || c.mode === 'sulk' || c.mode === 'scared') return;
-    bags.forEach(function (b) {
-      if (b.state === 'shelf' && Math.abs(c.x - b.x) + Math.abs(c.y - b.y) < 0.3) {
-        b.state = 'gone';
-        pop(b.x, b.y - 1.4, 'SOLD OUT!', '#ff7ad0', 1.6);
-        sfx.nope();
-      }
-    });
-  });
-  // run-ins
-  for (var j = 0; j < crowd.length; j++) {
-    var c = crowd[j];
-    if (c.mode === 'sulk') continue;
-    if (Math.abs(c.x - h.x) < 0.6 && Math.abs(c.y - h.y) < 0.6) {
-      if (c.mode === 'scared') {
-        chain++;
-        var pts = 200 * Math.pow(2, Math.min(3, chain - 1));
-        c.mode = 'sulk';
-        addScore(pts, c.x, c.y - 1.4, '#7fd0ff', 'NO THANKS! +' + pts);
-        sfx.bump(chain);
-        sparkle(c.x, c.y - 0.5, 10, ['#7fd0ff', '#fff6e6']);
-      } else if (invuln <= 0 && !hidden) {
-        caught(c);
-        return;
-      }
-    }
-  }
-  followCam(dt);
-}
-function kickOut() {
-  // out of the booth onto the open floor beside it
+/* Out of the booth onto the open floor beside it, trying down, right, up, left. */
+function kickOutOfBooth() {
   var cx = Math.round(hero.x),
     cy = Math.round(hero.y);
   for (var k = 0; k < 4; k++) {
     var d = DIRS[(k + 2) % 4];
-    if (cell(cx + d[0], cy + d[1]) !== '#' && !closed[(cy + d[1]) * COLS + cx + d[0]]) {
+    if (tileAt(cx + d[0], cy + d[1]) !== '#' && !usedBooths[(cy + d[1]) * COLS + cx + d[0]]) {
       hero.x = cx + d[0];
       hero.y = cy + d[1];
       hero.dx = hero.dy = 0;
@@ -1882,134 +1085,426 @@ function kickOut() {
     }
   }
 }
+/* Shopper c caught him: a heart gone, and his bags and power-ups with it. */
 function caught(c) {
-  state = 'caught';
+  gameState = 'caught';
   caughtT = 1.8;
   caughtBy = c;
   hearts--;
-  hitStage = true;
+  hitThisStage = true;
   sfx.caught();
   hero.dx = hero.dy = 0;
-  if (held > 0) {
+  if (bagsHeld > 0) {
     pop(hero.x, hero.y - 2.4, 'DROPPED THE LUCKY BAGS!', '#ff7a8a', 1.8);
-    held = 0;
+    bagsHeld = 0;
   }
-  slowT = 0;
-  speedT = 0;
+  sweaterT = 0;
+  sneakersT = 0;
 }
+
+/* ---------- the loop ---------- */
+function update(dt) {
+  clock += dt;
+  tickEffects(dt);
+  if (gameState === 'caught') {
+    caughtT -= dt;
+    if (caughtT <= 0) {
+      if (hearts <= 0) gameOver(false);
+      else {
+        resetPositions();
+        gameState = 'play';
+      }
+    }
+    return;
+  }
+  if (gameState === 'clear') {
+    clearT -= dt;
+    if (clearT <= 0) nextStage();
+    return;
+  }
+  if (gameState !== 'play') return;
+  stageTime += dt;
+  runTime += dt;
+  distanceCache = {}; // everyone moves: last frame's distances are stale
+  tickStageTimers(dt);
+  tickCrowdPhase(dt);
+  if (!moveHero(dt)) return; // he made it out of the open exit
+  moveHer(dt);
+  moveCrowd(dt);
+  moveRushShoppers(dt);
+  bargainHunterGrabsBags();
+  if (!checkRunIns()) return;
+  followCam(dt);
+}
+/* Cooldowns, floating text and particles: these run on every screen. */
+function tickEffects(dt) {
+  if (tagSoundCooldownT > 0) tagSoundCooldownT -= dt;
+  if (sirenCooldownT > 0) sirenCooldownT -= dt;
+  if (sayCooldownT > 0) sayCooldownT -= dt;
+  if (exitFlashT > 0) exitFlashT -= dt;
+  for (var i = popups.length - 1; i >= 0; i--) {
+    popups[i].t += dt;
+    if (popups[i].t > popups[i].life) popups.splice(i, 1);
+  }
+  for (i = particles.length - 1; i >= 0; i--) {
+    var p = particles[i];
+    p.t += dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 9 * dt; // gravity, in tiles/s²
+    if (p.t > p.life) particles.splice(i, 1);
+  }
+}
+/* The stage's clocks: power-ups running out, the sale rush, flash sales. */
+function tickStageTimers(dt) {
+  if (invulnT > 0) invulnT -= dt;
+  if (bonusItem) {
+    bonusItem.t -= dt;
+    if (bonusItem.t <= 0) bonusItem = null;
+  }
+  if (sneakersT > 0) sneakersT -= dt;
+  if (sweaterT > 0) sweaterT -= dt;
+  if (clogCooldownT > 0) clogCooldownT -= dt;
+  if (!rushDone) {
+    rushT -= dt;
+    if (rushT <= 0) startRush();
+  }
+  if (stage < LAST_STAGE) {
+    if (flash) {
+      flash.t -= dt;
+      if (flash.t <= 0) flash = null;
+    } else {
+      nextFlashT -= dt;
+      if (nextFlashT <= 0) {
+        nextFlashT = FLASH_EVERY;
+        startFlashSale();
+      }
+    }
+  }
+}
+/* The headphones running out, and the scatter/chase rhythm, which pauses while they're on. Changing phase turns
+   everyone around, so the player can see it happen. */
+function tickCrowdPhase(dt) {
+  sfx.siren(headphonesT > 0);
+  if (headphonesT > 0) {
+    headphonesT -= dt;
+    if (headphonesT <= 0)
+      crowd.forEach(function (c) {
+        if (c.mode === 'scared') c.mode = PHASES[phaseIndex][0];
+      });
+  } else {
+    phaseT -= dt;
+    if (phaseT <= 0 && phaseIndex < PHASES.length - 1) {
+      phaseIndex++;
+      phaseT = PHASES[phaseIndex][1];
+      crowd.forEach(function (c) {
+        if (c.mode === 'chase' || c.mode === 'scatter') {
+          c.mode = PHASES[phaseIndex][0];
+          if (c.dx || c.dy) {
+            c.dx = -c.dx;
+            c.dy = -c.dy;
+          }
+        }
+      });
+    }
+  }
+}
+/* Him, for one frame. False if the stage stopped being played on the way (he reached the open exit). */
+function moveHero(dt) {
+  var h = hero,
+    x0 = h.x,
+    y0 = h.y,
+    w = h.want;
+  if (w && w[0] === -h.dx && w[1] === -h.dy && (h.dx || h.dy)) {
+    // turning back: at once
+    h.dx = w[0];
+    h.dy = w[1];
+  } else if (w && (h.dx || h.dy) && (w[0] !== h.dx || w[1] !== h.dy)) {
+    // cornering: a turn asked for within a third of a tile of a centre snaps him to it, to turn below
+    var cx = Math.round(h.x),
+      cy = Math.round(h.y);
+    if (Math.abs(h.x - cx) + Math.abs(h.y - cy) < 0.34 && heroCanEnter(cx + w[0], cy + w[1])) {
+      h.x = cx;
+      h.y = cy;
+      h.dx = 0;
+      h.dy = 0;
+    }
+  }
+  if (!h.dx && !h.dy && w) {
+    // standing still with somewhere to go: decide now
+    var sx = Math.round(h.x),
+      sy = Math.round(h.y);
+    h.x = sx;
+    h.y = sy;
+    heroDecide(h, sx, sy);
+    if (gameState !== 'play') return false;
+  }
+  if (heroHidden) {
+    // a booth hides him until he steps out, or for four seconds
+    hideTime += dt;
+    var bx = h.booth % COLS,
+      by = Math.floor(h.booth / COLS);
+    if (Math.abs(h.x - bx) + Math.abs(h.y - by) > 0.4) {
+      heroHidden = false;
+      usedBooths[h.booth] = true;
+    } else if (hideTime > 4) {
+      pop(h.x, h.y - 1.4, 'ALL DONE IN THERE?', '#c8a8ff', 1.3);
+      heroHidden = false;
+      usedBooths[h.booth] = true;
+      kickOutOfBooth();
+    }
+  }
+  // the rush's shoppers get in his way
+  var clog = rushShoppers.some(function (c) {
+    return c.wait <= 0 && Math.abs(c.x - h.x) < 0.7 && Math.abs(c.y - h.y) < 0.7;
+  });
+  if (clog && clogCooldownT <= 0) {
+    clogCooldownT = 2;
+    pop(h.x, h.y - 1.5, 'SUMIMASEN!', '#fff6e6', 0.9);
+  }
+  var speed =
+    HERO_SPEED *
+    (sneakersT > 0 ? 1.35 : 1) *
+    (sweaterT > 0 ? 0.7 : 1) *
+    (1 - 0.06 * bagsHeld) *
+    (clog ? 0.55 : 1);
+  if (sneakersT > 0 && h.moving && !reduceMotion && Math.random() < 0.5)
+    particles.push({
+      x: h.x - h.dx * 0.4,
+      y: h.y + 0.3,
+      vx: -h.dx * 2,
+      vy: -0.5,
+      life: 0.3,
+      t: 0,
+      c: '#fff6e6',
+    });
+  advance(h, speed * dt, heroDecide);
+  if (gameState !== 'play') return false;
+  h.moving = Math.abs(h.x - x0) + Math.abs(h.y - y0) > 1e-4;
+  if (h.moving) {
+    // face the way he moved (a warp jumps far: then the way he's going)
+    var mx = h.x - x0,
+      my = h.y - y0;
+    if (Math.abs(mx) + Math.abs(my) < 1.5) h.face = faceOf(mx, my);
+    else h.face = faceOf(h.dx, h.dy);
+    h.step += dt;
+    var last = h.trail[h.trail.length - 1];
+    if (!last || Math.abs(last[0] - h.x) + Math.abs(last[1] - h.y) >= 0.1) {
+      h.trail.push([h.x, h.y, h.face]);
+      if (h.trail.length > 40) h.trail.shift();
+    }
+  }
+  return true;
+}
+/* Her, once found: a dozen trail points behind him. */
+function moveHer(dt) {
+  if (!her || !her.found) return;
+  var k = hero.trail.length - 12;
+  if (k < 0) return;
+  var spot = hero.trail[k];
+  if (Math.abs(spot[0] - her.x) + Math.abs(spot[1] - her.y) > 1e-4) {
+    her.step += dt;
+    her.face = spot[2];
+  }
+  her.x = spot[0];
+  her.y = spot[1];
+}
+/* The crowd. The greeter gets pushier as the tags run out; the lost tourist charges when he sees him. */
+function moveCrowd(dt) {
+  var speed = level.speed + 0.2 * stage,
+    tagsLeft = tagCount / Math.max(1, tagTotal);
+  crowd.forEach(function (c) {
+    if (c.mode === 'wait') {
+      c.wait -= dt;
+      c.step += dt * 0.3;
+      if (c.wait <= 0) c.mode = headphonesT > 0 ? 'scared' : PHASES[phaseIndex][0];
+      return;
+    }
+    if (c.kind === LOST_TOURIST) {
+      if (sees(c)) {
+        if (c.charge <= 0) pop(c.x, c.y - 1.6, '!', '#5ac8ff', 0.8);
+        c.charge = 1.5;
+      } else if (c.charge > 0) c.charge -= dt;
+    }
+    var v = c.mode === 'scared' ? 2.4 : c.mode === 'sulk' ? 9 : speed;
+    if (c.kind === GREETER && c.mode !== 'scared' && c.mode !== 'sulk') {
+      if (tagsLeft < 0.1) {
+        v *= 1.15;
+        if (c.mode === 'scatter') c.mode = 'chase';
+      } else if (tagsLeft < 0.25) v *= 1.07;
+    }
+    if (c.kind === LOST_TOURIST && c.charge > 0 && c.mode === 'chase') v *= 1.3;
+    var x0 = c.x,
+      y0 = c.y;
+    advance(c, v * dt, crowdDecide);
+    if (Math.abs(c.x - x0) + Math.abs(c.y - y0) > 1e-4) c.step += dt;
+  });
+}
+function moveRushShoppers(dt) {
+  rushShoppers.forEach(function (c) {
+    if (c.wait > 0) {
+      c.wait -= dt;
+      return;
+    }
+    var x0 = c.x,
+      y0 = c.y;
+    advance(c, 2.6 * dt, rushShopperDecide);
+    if (Math.abs(c.x - x0) + Math.abs(c.y - y0) > 1e-4) c.step += dt;
+  });
+}
+/* The bargain hunter beats him to a bag: it's gone. */
+function bargainHunterGrabsBags() {
+  crowd.forEach(function (c) {
+    if (c.kind !== BARGAIN_HUNTER || c.mode === 'sulk' || c.mode === 'scared') return;
+    bags.forEach(function (b) {
+      if (b.state === 'shelf' && Math.abs(c.x - b.x) + Math.abs(c.y - b.y) < 0.3) {
+        b.state = 'gone';
+        pop(b.x, b.y - 1.4, 'SOLD OUT!', '#ff7ad0', 1.6);
+        sfx.nope();
+      }
+    });
+  });
+}
+/* Run-ins with the crowd: a scared shopper bumped away scores (doubling along a chain), anyone else catches
+   him. False if he was caught. */
+function checkRunIns() {
+  for (var c of crowd) {
+    if (c.mode === 'sulk') continue;
+    if (Math.abs(c.x - hero.x) < 0.6 && Math.abs(c.y - hero.y) < 0.6) {
+      if (c.mode === 'scared') {
+        bumpChain++;
+        var points = 200 * Math.pow(2, Math.min(3, bumpChain - 1));
+        c.mode = 'sulk';
+        addScore(points, c.x, c.y - 1.4, '#7fd0ff', 'NO THANKS! +' + points);
+        sfx.bump(bumpChain);
+        sparkle(c.x, c.y - 0.5, 10, ['#7fd0ff', '#fff6e6']);
+      } else if (invulnT <= 0 && !heroHidden) {
+        caught(c);
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/* ---------- from stage to stage ---------- */
+/* He's out: the stage's points, its star, and on the street the win. The next stage follows in clearT. */
 function stageClear() {
-  state = 'clear';
+  gameState = 'clear';
   clearT = 3.2;
-  var stage = 1000 * (stageI + 1),
-    time = Math.max(0, Math.round((PAR - stageT) * 20));
-  addScore(stage + time);
-  lastTally = 'STAGE ' + (stageI + 1) + ' CLEAR +' + stage + '<br>TIME BONUS +' + time;
-  var star = stageI === 1 ? paidStage >= 3 : stageI === 2 ? stageT < 150 : !hitStage;
+  var stagePoints = 1000 * (stage + 1),
+    timePoints = Math.max(0, Math.round((PAR_TIME - stageTime) * 20));
+  addScore(stagePoints + timePoints);
+  stageTally = 'STAGE ' + (stage + 1) + ' CLEAR +' + stagePoints + '<br>TIME BONUS +' + timePoints;
+  // stage 2's star is for paying for every bag, stage 3's for beating par, the others' for not getting caught
+  var star =
+    stage === 1 ? bagsPaid >= BAGS_PER_STAGE : stage === 2 ? stageTime < PAR_TIME : !hitThisStage;
   stars.push(star);
   if (star) {
-    addScore(2000);
-    lastTally += '<br>&#9733; ' + STARS[stageI] + ' +2000';
-  } else lastTally += '<br>NO STAR (' + STARS[stageI] + ')';
+    addScore(STAR_POINTS);
+    stageTally += '<br>&#9733; ' + STARS[stage] + ' +' + STAR_POINTS;
+  } else stageTally += '<br>NO STAR (' + STARS[stage] + ')';
   sfx.clear();
   sparkle(hero.x, hero.y - 0.5, 30);
-  pop(hero.x, hero.y - 2, stageI === 3 ? 'HOME FREE!' : 'STAGE CLEAR!', '#ffd84a', 3);
-  if (stageI === 3) {
-    var hp = hearts * 1000;
-    addScore(5000 + hp);
-    lastTally += '<br>WIN +5000 &middot; HEARTS +' + hp;
+  pop(hero.x, hero.y - 2, stage === LAST_STAGE ? 'HOME FREE!' : 'STAGE CLEAR!', '#ffd84a', 3);
+  if (stage === LAST_STAGE) {
+    var heartPoints = hearts * 1000;
+    addScore(5000 + heartPoints);
+    stageTally += '<br>WIN +5000 &middot; HEARTS +' + heartPoints;
   }
 }
 function nextStage() {
-  if (stageI >= 3) {
+  if (stage >= LAST_STAGE) {
     gameOver(true);
     return;
   }
-  stageI++;
+  stage++;
   startStage();
 }
 function startGame() {
   initAudio();
   elTitle.hidden = true;
   elOver.hidden = true;
-  stageI = 0;
+  stage = 0;
   score = 0;
-  hearts = 3;
-  runT = 0;
-  lastTally = '';
-  bonusGot = [];
-  bagLog = [];
+  hearts = MAX_HEARTS;
+  runTime = 0;
+  stageTally = '';
+  bonusFinds = [];
+  bagsOpened = [];
   stars = [];
   startStage();
 }
+/* A change of screen: the d-pad shows only while playing, which changes the layout. */
 function setState(st) {
-  state = st;
+  gameState = st;
   padLayout();
 }
+/* The card before each stage: last stage's tally, then what this one asks of him. */
 function showCard() {
   setState('card');
-  var sub = [
-    'FLOOR 3 · HE TOOK A WRONG TURN',
-    'FLOOR 2 · STILL LOST',
-    'FLOOR 1 · ALMOST THERE',
-    'OUTSIDE · WHERE DID SHE GO?',
-  ][stageI];
-  document.getElementById('cardTitle').textContent = 'STAGE ' + (stageI + 1) + ' OF 4';
-  document.getElementById('cardSub').textContent = sub;
+  document.getElementById('cardTitle').textContent = 'STAGE ' + (stage + 1) + ' OF 4';
+  document.getElementById('cardSub').textContent = STAGE_SUBTITLES[stage];
   var txt =
-    stageI < 3
+    stage < LAST_STAGE
       ? 'Clear all ' + tagTotal + ' price tags.<br>Then the ' + map.exitLabel + ' opens: run!'
       : 'Find Arielle and clear all ' +
         tagTotal +
         ' tags.<br>Then catch the ' +
         map.exitLabel +
         '!';
-  if (stageI < 3) txt += '<br><span class="r">3 lucky bags</span>: pay at a till!';
-  txt += '<br><span class="y">&#9733; ' + STARS[stageI] + '</span>';
+  if (stage < LAST_STAGE) txt += '<br><span class="r">3 lucky bags</span>: pay at a till!';
+  txt += '<br><span class="y">&#9733; ' + STARS[stage] + '</span>';
   if (
-    warps.some(function (w) {
+    warpEnds.some(function (w) {
       return w.label;
     })
   )
     txt += '<br><span class="b">Escalators are shortcuts.</span>';
-  else if (warps.length) txt += '<br><span class="b">Purple doorways are shortcuts.</span>';
-  if (lastTally) txt = '<span class="g">' + lastTally + '</span><br><br>' + txt;
+  else if (warpEnds.length) txt += '<br><span class="b">Purple doorways are shortcuts.</span>';
+  if (stageTally) txt = '<span class="g">' + stageTally + '</span><br><br>' + txt;
   document.getElementById('cardText').innerHTML = txt;
-  drawGoals(document.getElementById('cardGoals').getContext('2d'), 600, 80, true, 2);
+  drawGoals(document.getElementById('cardGoals').getContext('2d'), 600, 80, 2);
   elCard.hidden = false;
 }
-function go() {
-  if (state !== 'card') return;
+/* GO: from the card into the stage. */
+function dismissCard() {
+  if (gameState !== 'card') return;
   initAudio();
   elCard.hidden = true;
-  state = 'play';
+  gameState = 'play';
 }
+/* The run is over: the level's multiplier, the arcade and the best score are told, and the end screen shows. */
 function gameOver(won) {
   setState('over');
-  var base = score;
-  score = Math.min(MAXSCORE, Math.round(base * LV.m));
+  score = Math.min(MAX_SCORE, Math.round(score * level.m));
+  reportScore(score);
+  if (score > best) {
+    best = score;
+    bestStore.save(best);
+  }
+  showOverScreen(won);
+}
+function showOverScreen(won) {
   document.getElementById('verdict').innerHTML = won ? 'HOME<br>FREE!' : 'STILL<br>SHOPPING';
-  var got = bonusGot.length ? '<br>SALE FINDS: ' + bonusGot.length : '';
-  if (bagLog.length) {
-    var cnt = {};
-    bagLog.forEach(function (k) {
-      cnt[k] = (cnt[k] || 0) + 1;
+  var finds = bonusFinds.length ? '<br>SALE FINDS: ' + bonusFinds.length : '';
+  if (bagsOpened.length) {
+    var count = {};
+    bagsOpened.forEach(function (k) {
+      count[k] = (count[k] || 0) + 1;
     });
-    got +=
+    finds +=
       '<br>LUCKY BAGS HELD: ' +
       BAG_KINDS.filter(function (b) {
-        return cnt[b.k];
+        return count[b.k];
       })
         .map(function (b) {
-          return (
-            cnt[b.k] +
-            ' ' +
-            { phones: 'HEADPHONES', speed: 'SNEAKERS', heart: 'HEART', dud: 'XL SWEATER' }[b.k]
-          );
+          return count[b.k] + ' ' + b.short;
         })
         .join(', ');
   }
   if (stars.length)
-    got +=
+    finds +=
       '<br>STARS ' +
       stars
         .map(function (x) {
@@ -2017,34 +1512,28 @@ function gameOver(won) {
         })
         .join('');
   document.getElementById('bonus').innerHTML =
-    (won ? lastTally : 'Made it to stage ' + (stageI + 1) + ' of 4') + got;
-  document.getElementById('mode').textContent = LV.n + ' x' + LV.m;
-  try {
-    window.parent.postMessage({ type: 'arcade:score', score: score }, location.origin);
-  } catch (e) {} // report to the arcade shell
-  if (score > best) {
-    best = score;
-    try {
-      localStorage.setItem('uniqlost.best', best);
-    } catch (e) {}
-  }
+    (won ? stageTally : 'Made it to stage ' + (stage + 1) + ' of 4') + finds;
+  document.getElementById('mode').textContent = levelLabel(level);
   document.getElementById('final').textContent = score;
   document.getElementById('best').textContent = best;
   document.getElementById('rank').textContent = won
-    ? runT < 480
+    ? runTime < 480
       ? 'SPEED SHOPPER'
       : 'FOUND THE WAY'
-    : stageI >= 2
+    : stage >= 2
       ? 'ALMOST OUT'
-      : stageI >= 1
+      : stage >= 1
         ? 'WINDOW SHOPPER'
         : 'LOST IN HEATTECH';
-  var oc = document.getElementById('overArt').getContext('2d');
-  oc.clearRect(0, 0, 160, 72);
-  oc.imageSmoothingEnabled = false;
-  if (ok(manImg)) {
-    oc.drawImage(manImg, (won ? 5 : 0) * 60, 0, 60, 92, won ? 36 : 56, 2, 44, 68);
-    if (won && ok(herImg)) oc.drawImage(herImg, 5 * 60, 0, 60, 92, 82, 2, 44, 68);
+  // him standing there, or the two of them cheering
+  var art = document.getElementById('overArt').getContext('2d');
+  art.clearRect(0, 0, 160, 72);
+  art.imageSmoothingEnabled = false;
+  if (loaded(manImg)) {
+    var frame = won ? FRAME_CHEER : FRAME_FRONT;
+    art.drawImage(manImg, frame * FRAME_W, 0, FRAME_W, FRAME_H, won ? 36 : 56, 2, 44, 68);
+    if (won && loaded(herImg))
+      art.drawImage(herImg, FRAME_CHEER * FRAME_W, 0, FRAME_W, FRAME_H, 82, 2, 44, 68);
   }
   elOver.hidden = false;
 }
@@ -2052,27 +1541,27 @@ function gameOver(won) {
 /* ---------- camera and layout ---------- */
 function layout() {
   var r = view.getBoundingClientRect();
-  vw = Math.max(1, r.width);
-  vh = Math.max(1, r.height);
+  viewW = Math.max(1, r.width);
+  viewH = Math.max(1, r.height);
   dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-  cv.width = Math.round(vw * dpr);
-  cv.height = Math.round(vh * dpr);
-  var whole = Math.min(vw / WW, vh / WH);
+  gameCanvas.width = Math.round(viewW * dpr);
+  gameCanvas.height = Math.round(viewH * dpr);
+  var whole = Math.min(viewW / WORLD_W, viewH / WORLD_H);
   // the whole floor when it fits at a readable size; otherwise at least 18 tiles across, following him
-  scale = whole >= 0.5 ? whole : Math.min(vh / WH, vw / (18 * T));
-  var hr = hudCv.getBoundingClientRect();
-  hudCv.width = Math.round(hr.width * dpr);
-  hudCv.height = Math.round(hr.height * dpr);
+  scale = whole >= 0.5 ? whole : Math.min(viewH / WORLD_H, viewW / (18 * TILE));
+  var hr = hudCanvas.getBoundingClientRect();
+  hudCanvas.width = Math.round(hr.width * dpr);
+  hudCanvas.height = Math.round(hr.height * dpr);
   snapCam();
 }
 function camTarget() {
-  var w = vw / scale,
-    h = vh / scale,
-    px = hero ? hero.x * T + T / 2 : WW / 2,
-    py = hero ? hero.y * T : WH / 2;
+  var w = viewW / scale,
+    h = viewH / scale,
+    px = hero ? hero.x * TILE + TILE / 2 : WORLD_W / 2,
+    py = hero ? hero.y * TILE : WORLD_H / 2;
   return [
-    w >= WW ? (WW - w) / 2 : clamp(px - w / 2, 0, WW - w),
-    h >= WH ? (WH - h) / 2 : clamp(py - h / 2, 0, WH - h),
+    w >= WORLD_W ? (WORLD_W - w) / 2 : clamp(px - w / 2, 0, WORLD_W - w),
+    h >= WORLD_H ? (WORLD_H - h) / 2 : clamp(py - h / 2, 0, WORLD_H - h),
   ];
 }
 function snapCam() {
@@ -2090,17 +1579,21 @@ function padLayout() {
   var coarse = window.matchMedia && matchMedia('(pointer:coarse)').matches;
   pad.classList.toggle(
     'on',
-    !!coarse && window.innerHeight > window.innerWidth && state !== 'title' && state !== 'over',
+    !!coarse &&
+      window.innerHeight > window.innerWidth &&
+      gameState !== 'title' &&
+      gameState !== 'over',
   );
   layout();
 }
 
 /* ---------- drawing ---------- */
+/* A copy of a sprite sheet washed over with colour `col` (deep blue while they can't get his attention), made
+   once it has loaded and kept under `key`. */
 var tintCache = {};
 function tinted(im, key, col) {
-  // a washed copy of a sprite sheet: deep blue while they can't get his attention
   if (tintCache[key]) return tintCache[key];
-  if (!ok(im)) return im;
+  if (!loaded(im)) return im;
   var c = document.createElement('canvas');
   c.width = im.naturalWidth;
   c.height = im.naturalHeight;
@@ -2111,13 +1604,15 @@ function tinted(im, key, col) {
   x.fillRect(0, 0, c.width, c.height);
   return (tintCache[key] = c);
 }
+/* A soft shadow on the floor under someone, in world pixels. */
 function shadow(x, y, w) {
   ctx.fillStyle = 'rgba(30,15,10,.35)';
   ctx.beginPath();
   ctx.ellipse(x, y, w, w * 0.35, 0, 0, Math.PI * 2);
   ctx.fill();
 }
-function wtxt(s, x, y, col, size, align) {
+/* Text on the floor, outlined in ink so it reads on any tile; centred on (x, y) unless `align` says. */
+function worldText(s, x, y, col, size, align) {
   ctx.font = size + 'px ' + FONT;
   ctx.textAlign = align || 'center';
   ctx.textBaseline = 'middle';
@@ -2128,10 +1623,11 @@ function wtxt(s, x, y, col, size, align) {
   ctx.fillStyle = col;
   ctx.fillText(s, x, y);
 }
+/* A speech bubble pointing down at (x, y), kept on screen sideways. */
 function bubble(s, x, y, col) {
   ctx.font = '8px ' + FONT;
   var w = ctx.measureText(s).width + 12;
-  var bx = clamp(x - w / 2, camX + 4, camX + vw / scale - w - 4),
+  var bx = clamp(x - w / 2, camX + 4, camX + viewW / scale - w - 4),
     by = y - 22;
   ctx.fillStyle = '#1a1020';
   ctx.fillRect(bx - 2, by - 2, w + 4, 20);
@@ -2148,49 +1644,52 @@ function bubble(s, x, y, col) {
   ctx.textBaseline = 'middle';
   ctx.fillText(s, bx + 6, by + 8.5);
 }
-function walkerFrame(face, moving, step) {
-  // up, left, down, right -> sheet frames, with a step for walking
+/* Which frame of him or her to draw for a facing (up, left, down, right), with a step for walking: the front
+   frame alternates with the step frame, the back frame flips, and the side frames bob. */
+function personFrame(face, moving, step) {
   var ph = moving && !reduceMotion ? Math.floor(step * 7) % 2 : 0;
-  if (face === 2) return { f: ph ? 1 : 0, flip: false, bob: 0 };
-  if (face === 0) return { f: 4, flip: !!ph, bob: 0 };
-  return { f: face === 3 ? 2 : 3, flip: false, bob: ph ? -1 : 0 };
+  if (face === 2) return { f: ph ? FRAME_STEP : FRAME_FRONT, flip: false, bob: 0 };
+  if (face === 0) return { f: FRAME_BACK, flip: !!ph, bob: 0 };
+  return { f: face === 3 ? FRAME_RIGHT : FRAME_LEFT, flip: false, bob: ph ? -1 : 0 };
 }
-function drawWalker(im, x, y, face, moving, step, cheer) {
-  var px = x * T + T / 2,
-    py = y * T + T / 2 + 12,
+/* Him or her (sprite sheet im) standing on tile (x, y). */
+function drawPerson(im, x, y, face, moving, step, cheer) {
+  var px = x * TILE + TILE / 2,
+    py = y * TILE + TILE / 2 + 12,
     w = 30,
     hh = 46;
   shadow(px, py - 1, 11);
-  if (!ok(im)) {
+  if (!loaded(im)) {
     ctx.fillStyle = '#2f3f78';
     ctx.fillRect(px - 8, py - 30, 16, 30);
     return;
   }
-  var fr = cheer ? { f: 5, flip: false, bob: 0 } : walkerFrame(face, moving, step);
+  var fr = cheer ? { f: FRAME_CHEER, flip: false, bob: 0 } : personFrame(face, moving, step);
   ctx.save();
   if (fr.flip) {
     ctx.translate(px, 0);
     ctx.scale(-1, 1);
     ctx.translate(-px, 0);
   }
-  ctx.drawImage(im, fr.f * 60, 0, 60, 92, px - w / 2, py - hh + fr.bob, w, hh);
+  ctx.drawImage(im, fr.f * FRAME_W, 0, FRAME_W, FRAME_H, px - w / 2, py - hh + fr.bob, w, hh);
   ctx.restore();
 }
+/* One of the crowd: a ring in their colour, blue and wobbling while scared (white as the headphones run out). */
 function drawShopper(c) {
-  var px = c.x * T + T / 2,
-    py = c.y * T + T / 2 + 12,
+  var px = c.x * TILE + TILE / 2,
+    py = c.y * TILE + TILE / 2 + 12,
     k = KINDS[c.kind];
   if (c.mode === 'sulk') {
     // bumped away: just a shopping bag hurrying back to his post
-    var b = reduceMotion ? 0 : Math.round(Math.sin(tm * 14) * 2);
+    var b = reduceMotion ? 0 : Math.round(Math.sin(clock * 14) * 2);
     ctx.globalAlpha = 0.85;
     drawIcon(ctx, 'bag', px - 10, py - 26 + b, 20);
     ctx.globalAlpha = 1;
-    wtxt('HMPH', px, py - 32, '#fff6e6', 6);
+    worldText('HMPH', px, py - 32, '#fff6e6', 6);
     return;
   }
   var scared = c.mode === 'scared',
-    ending = scared && powerT < 2 && !reduceMotion && Math.floor(tm * 6) % 2;
+    ending = scared && headphonesT < 2 && !reduceMotion && Math.floor(clock * 6) % 2;
   var bob = !reduceMotion && c.mode !== 'wait' ? (Math.floor(c.step * 7) % 2 ? -1 : 0) : 0;
   // a coloured ring on the floor says who's who
   var ring = scared ? (ending ? '#ffffff' : '#3a6aff') : k.col;
@@ -2205,34 +1704,34 @@ function drawShopper(c) {
       ? tinted(crowdImg, 'white', 'rgba(255,255,255,.75)')
       : tinted(crowdImg, 'blue', 'rgba(40,80,255,.72)')
     : crowdImg;
-  if (!ok(crowdImg)) {
+  if (!loaded(crowdImg)) {
     ctx.fillStyle = scared ? '#3a6aff' : k.col;
     ctx.fillRect(px - 8, py - 34, 16, 34);
   } else {
     var flip = k.face !== 0 && c.face !== k.face,
       w = 44,
       hh = 52,
-      wob = scared && !reduceMotion ? Math.sin(tm * 20) * 0.08 : 0;
+      wob = scared && !reduceMotion ? Math.sin(clock * 20) * 0.08 : 0;
     ctx.save();
     ctx.translate(px, py);
     ctx.rotate(wob);
     if (flip) ctx.scale(-1, 1);
     ctx.translate(-px, -py);
-    ctx.drawImage(im, c.kind * 68, 0, 68, 80, px - w / 2, py - hh + bob + 1, w, hh);
+    ctx.drawImage(im, c.kind * CROWD_W, 0, CROWD_W, CROWD_H, px - w / 2, py - hh + bob + 1, w, hh);
     ctx.restore();
   }
-  if (scared) wtxt('?', px + 13, py - 50, ending ? '#ffffff' : '#7fd0ff', 11);
-  else if (c.mode === 'wait') wtxt('...', px, py - 56, '#fff6e6', 7);
-  else if (c.kind === 3 && c.charge > 0) wtxt('!', px + 12, py - 50, '#5ac8ff', 12);
+  if (scared) worldText('?', px + 13, py - 50, ending ? '#ffffff' : '#7fd0ff', 11);
+  else if (c.mode === 'wait') worldText('...', px, py - 56, '#fff6e6', 7);
+  else if (c.kind === LOST_TOURIST && c.charge > 0) worldText('!', px + 12, py - 50, '#5ac8ff', 12);
 }
-function drawWalkerShopper(c) {
-  // sale shoppers: no ring, they don't chase, they just get in the way
-  var px = c.x * T + T / 2,
-    py = c.y * T + T / 2 + 12,
+/* Sale shoppers: washed out, no ring; they don't chase, they just get in the way. */
+function drawRushShopper(c) {
+  var px = c.x * TILE + TILE / 2,
+    py = c.y * TILE + TILE / 2 + 12,
     bob = !reduceMotion ? (Math.floor(c.step * 6) % 2 ? -1 : 0) : 0,
     k = KINDS[c.look];
   shadow(px, py - 1, 9);
-  if (!ok(crowdImg)) {
+  if (!loaded(crowdImg)) {
     ctx.fillStyle = '#a08070';
     ctx.fillRect(px - 7, py - 30, 14, 30);
     return;
@@ -2247,10 +1746,10 @@ function drawWalkerShopper(c) {
   }
   ctx.drawImage(
     tinted(crowdImg, 'sale', 'rgba(255,240,220,.35)'),
-    c.look * 68,
+    c.look * CROWD_W,
     0,
-    68,
-    80,
+    CROWD_W,
+    CROWD_H,
     px - 19,
     py - 45 + bob,
     38,
@@ -2259,11 +1758,11 @@ function drawWalkerShopper(c) {
   ctx.restore();
   drawIcon(ctx, 'luck', px + 6, py - 22, 10);
 }
+/* A pulsing ring and a bobbing arrow over a goal tile. */
 function beacon(x, y, col) {
-  // a pulsing ring and a bobbing arrow over a goal tile
-  var px = x * T + T / 2,
-    py = y * T + T / 2,
-    ph = reduceMotion ? 0.5 : (tm * 1.4) % 1;
+  var px = x * TILE + TILE / 2,
+    py = y * TILE + TILE / 2,
+    ph = reduceMotion ? 0.5 : (clock * 1.4) % 1;
   ctx.strokeStyle = col;
   ctx.globalAlpha = 1 - ph;
   ctx.lineWidth = 3;
@@ -2271,7 +1770,7 @@ function beacon(x, y, col) {
   ctx.ellipse(px, py + 6, 8 + ph * 16, (8 + ph * 16) * 0.45, 0, 0, Math.PI * 2);
   ctx.stroke();
   ctx.globalAlpha = 1;
-  var b = reduceMotion ? 0 : Math.round(Math.sin(tm * 5) * 3);
+  var b = reduceMotion ? 0 : Math.round(Math.sin(clock * 5) * 3);
   ctx.fillStyle = '#1a1020';
   ctx.beginPath();
   ctx.moveTo(px - 8, py - 30 + b);
@@ -2285,186 +1784,202 @@ function beacon(x, y, col) {
   ctx.lineTo(px, py - 23 + b);
   ctx.fill();
 }
-function groups(tiles) {
-  // touching tiles together, for one label per exit
-  var out = [],
-    seen = {};
-  tiles.forEach(function (t) {
-    var k = t[0] + ',' + t[1];
-    if (seen[k]) return;
-    var gr = [],
-      q = [t];
-    seen[k] = 1;
-    while (q.length) {
-      var u = q.pop();
-      gr.push(u);
-      tiles.forEach(function (v) {
-        var kv = v[0] + ',' + v[1];
-        if (!seen[kv] && Math.abs(v[0] - u[0]) + Math.abs(v[1] - u[1]) === 1) {
-          seen[kv] = 1;
-          q.push(v);
-        }
-      });
-    }
-    out.push(gr);
-  });
-  return out;
-}
+/* One frame of the floor, drawn back to front in world pixels, then the screen-space overlays and the HUD. */
 function draw() {
-  var g = ctx;
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.fillStyle = '#120d0c';
-  g.fillRect(0, 0, vw, vh);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#120d0c';
+  ctx.fillRect(0, 0, viewW, viewH);
   if (!map) {
     drawHud();
     return;
   }
   var sx = scale * dpr;
-  g.setTransform(sx, 0, 0, sx, -camX * sx, -camY * sx);
-  g.imageSmoothingEnabled = true;
-  var bg = BGS[MAPS.indexOf(map)],
-    i,
-    x,
-    y;
-  if (ok(bg)) g.drawImage(bg, 0, 0, WW, WH);
+  ctx.setTransform(sx, 0, 0, sx, -camX * sx, -camY * sx);
+  var open = exitOpen(),
+    goals = gameState === 'play' || gameState === 'caught' ? goalTiles() : null;
+  drawFloor();
+  drawBooths();
+  drawWarps();
+  drawExits(open);
+  drawSaleSigns();
+  drawTags();
+  drawPickups();
+  if (goals)
+    goals.forEach(function (t) {
+      var isHer = her && !her.found && t[0] === her.x && t[1] === her.y;
+      beacon(t[0], t[1], open ? '#8fd14f' : isHer ? '#ff9ad8' : '#ffd84a');
+    });
+  drawActors();
+  drawCarried();
+  if (gameState === 'caught' && caughtBy) drawCaught();
+  drawEffects();
+  // screen space
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawWashes();
+  if (goals) drawEdgeArrows(goals, open);
+  drawHud();
+}
+/* The store map (or, until it loads, a plain floor with the walls blocked in). */
+function drawFloor() {
+  ctx.imageSmoothingEnabled = true;
+  var bg = BGS[MAPS.indexOf(map)];
+  if (loaded(bg)) ctx.drawImage(bg, 0, 0, WORLD_W, WORLD_H);
   else {
-    g.fillStyle = '#e8c896';
-    g.fillRect(0, 0, WW, WH);
-    for (y = 0; y < ROWS; y++)
-      for (x = 0; x < COLS; x++)
+    ctx.fillStyle = '#e8c896';
+    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+    for (var y = 0; y < ROWS; y++)
+      for (var x = 0; x < COLS; x++)
         if (grid[y][x] === '#') {
-          g.fillStyle = '#7a5a40';
-          g.fillRect(x * T, y * T, T, T);
+          ctx.fillStyle = '#7a5a40';
+          ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
         }
   }
-  g.imageSmoothingEnabled = false;
-  var open = exitOpen();
-  // closed fitting rooms get their curtain drawn
-  for (var key in closed) {
-    var cx = key % COLS,
-      cy = Math.floor(key / COLS);
-    g.fillStyle = '#8a3a4a';
-    g.fillRect(cx * T + 4, cy * T + 2, T - 8, T - 6);
-    g.fillStyle = '#b04a5e';
-    for (i = 0; i < 4; i++) g.fillRect(cx * T + 6 + i * 6, cy * T + 2, 3, T - 6);
+  ctx.imageSmoothingEnabled = false;
+}
+/* Used fitting rooms get their curtain drawn. */
+function drawBooths() {
+  for (var key in usedBooths) {
+    var bx = (key % COLS) * TILE,
+      by = Math.floor(key / COLS) * TILE;
+    ctx.fillStyle = '#8a3a4a';
+    ctx.fillRect(bx + 4, by + 2, TILE - 8, TILE - 6);
+    ctx.fillStyle = '#b04a5e';
+    for (var i = 0; i < 4; i++) ctx.fillRect(bx + 6 + i * 6, by + 2, 3, TILE - 6);
   }
-  // warps: a purple glow and an arrow pointing in
-  warps.forEach(function (w) {
-    var px = w.x * T + T / 2,
-      py = w.y * T + T / 2,
-      a = reduceMotion ? 0.45 : 0.3 + 0.2 * Math.sin(tm * 4 + w.x);
-    g.fillStyle = 'rgba(170,120,255,' + a + ')';
-    g.fillRect(w.x * T + 2, w.y * T + 2, T - 4, T - 4);
-    g.save();
-    g.translate(px + w.dir[0] * 9, py + w.dir[1] * 9);
-    g.rotate(Math.atan2(w.dir[1], w.dir[0]));
-    g.fillStyle = '#1a1020';
-    g.beginPath();
-    g.moveTo(8, 0);
-    g.lineTo(-5, -7);
-    g.lineTo(-5, 7);
-    g.fill();
-    g.fillStyle = '#e0ccff';
-    g.beginPath();
-    g.moveTo(5, 0);
-    g.lineTo(-3, -4);
-    g.lineTo(-3, 4);
-    g.fill();
-    g.restore();
-    if (w.label) wtxt(w.label, px, py + (w.dir[1] > 0 ? -20 : 22), '#e0ccff', 6);
+}
+/* Warps: a purple glow and an arrow pointing in, and escalators say so. */
+function drawWarps() {
+  warpEnds.forEach(function (w) {
+    var px = w.x * TILE + TILE / 2,
+      py = w.y * TILE + TILE / 2,
+      a = reduceMotion ? 0.45 : 0.3 + 0.2 * Math.sin(clock * 4 + w.x);
+    ctx.fillStyle = 'rgba(170,120,255,' + a + ')';
+    ctx.fillRect(w.x * TILE + 2, w.y * TILE + 2, TILE - 4, TILE - 4);
+    ctx.save();
+    ctx.translate(px + w.dir[0] * 9, py + w.dir[1] * 9);
+    ctx.rotate(Math.atan2(w.dir[1], w.dir[0]));
+    ctx.fillStyle = '#1a1020';
+    ctx.beginPath();
+    ctx.moveTo(8, 0);
+    ctx.lineTo(-5, -7);
+    ctx.lineTo(-5, 7);
+    ctx.fill();
+    ctx.fillStyle = '#e0ccff';
+    ctx.beginPath();
+    ctx.moveTo(5, 0);
+    ctx.lineTo(-3, -4);
+    ctx.lineTo(-3, 4);
+    ctx.fill();
+    ctx.restore();
+    if (w.label) worldText(w.label, px, py + (w.dir[1] > 0 ? -20 : 22), '#e0ccff', 6);
   });
-  // exit: always labelled, locked until the tags are cleared
-  var ex = find('E');
-  ex.forEach(function (e) {
-    g.fillStyle = open
-      ? reduceMotion || Math.floor(tm * 3) % 2
+}
+/* The exit: always labelled, red and locked until the stage's goals are met, then flashing green. */
+function drawExits(open) {
+  var exits = tilesOf('E');
+  exits.forEach(function (e) {
+    ctx.fillStyle = open
+      ? reduceMotion || Math.floor(clock * 3) % 2
         ? 'rgba(80,220,120,.55)'
         : 'rgba(80,220,120,.3)'
       : 'rgba(255,90,90,.18)';
-    g.fillRect(e[0] * T + 1, e[1] * T + 1, T - 2, T - 2);
+    ctx.fillRect(e[0] * TILE + 1, e[1] * TILE + 1, TILE - 2, TILE - 2);
   });
-  groups(ex).forEach(function (gr) {
+  touchingGroups(exits).forEach(function (group) {
+    // the label over the middle of the group's top row
     var lx = 0,
       ly = 1e9;
-    gr.forEach(function (e) {
+    group.forEach(function (e) {
       lx += e[0];
       ly = Math.min(ly, e[1]);
     });
-    lx /= gr.length;
-    var px = lx * T + T / 2,
-      py = ly * T - 4;
-    wtxt(map.exitLabel, px, py, open ? '#8fd14f' : '#ffb0b0', 11);
-    if (!open) drawIcon(g, 'lock', px - 9, py - 30, 18);
+    lx /= group.length;
+    var px = lx * TILE + TILE / 2,
+      py = ly * TILE - 4;
+    worldText(map.exitLabel, px, py, open ? '#8fd14f' : '#ffb0b0', 11);
+    if (!open) drawIcon(ctx, 'lock', px - 9, py - 30, 18);
   });
-  // flash sale aisle
+}
+/* The sale: the flash sale aisle, the tills (lit up while he carries bags) and the rush counting down by the
+   entrance. */
+function drawSaleSigns() {
   if (flash) {
-    var fa = reduceMotion ? 0.3 : 0.22 + 0.12 * Math.sin(tm * 8);
+    var fa = reduceMotion ? 0.3 : 0.22 + 0.12 * Math.sin(clock * 8);
     flash.tiles.forEach(function (t) {
-      g.fillStyle = 'rgba(255,90,170,' + fa + ')';
-      g.fillRect(t[0] * T + 1, t[1] * T + 1, T - 2, T - 2);
+      ctx.fillStyle = 'rgba(255,90,170,' + fa + ')';
+      ctx.fillRect(t[0] * TILE + 1, t[1] * TILE + 1, TILE - 2, TILE - 2);
     });
-    if (reduceMotion || flash.t > 3 || Math.floor(tm * 6) % 2)
-      wtxt('50% OFF', flash.x * T + T / 2, flash.y * T - 2, '#ff9ad8', 9);
+    if (reduceMotion || flash.t > 3 || Math.floor(clock * 6) % 2)
+      worldText('50% OFF', flash.x * TILE + TILE / 2, flash.y * TILE - 2, '#ff9ad8', 9);
   }
-  // tills: lit up while he carries bags
-  find('C').forEach(function (c) {
-    g.fillStyle =
-      held > 0
-        ? reduceMotion || Math.floor(tm * 3) % 2
+  tilesOf('C').forEach(function (c) {
+    ctx.fillStyle =
+      bagsHeld > 0
+        ? reduceMotion || Math.floor(clock * 3) % 2
           ? 'rgba(140,220,90,.55)'
           : 'rgba(140,220,90,.3)'
         : 'rgba(255,216,74,.14)';
-    g.fillRect(c[0] * T + 2, c[1] * T + 2, T - 4, T - 4);
+    ctx.fillRect(c[0] * TILE + 2, c[1] * TILE + 2, TILE - 4, TILE - 4);
   });
-  if (held > 0)
-    groups(find('C')).forEach(function (gr) {
-      wtxt('PAY', gr[0][0] * T + T / 2, gr[0][1] * T - 4, '#8fd14f', 8);
+  if (bagsHeld > 0)
+    touchingGroups(tilesOf('C')).forEach(function (group) {
+      worldText('PAY', group[0][0] * TILE + TILE / 2, group[0][1] * TILE - 4, '#8fd14f', 8);
     });
-  // the rush, counting down by the entrance
-  if (!rushed && rushT < 10) {
-    var e0 = ex[0];
-    wtxt('SALE RUSH IN ' + Math.ceil(rushT), e0[0] * T + T / 2, e0[1] * T + T + 12, '#ff9ad8', 9);
+  if (!rushDone && rushT < 10) {
+    var door = tilesOf('E')[0];
+    worldText(
+      'SALE RUSH IN ' + Math.ceil(rushT),
+      door[0] * TILE + TILE / 2,
+      door[1] * TILE + TILE + 12,
+      '#ff9ad8',
+      9,
+    );
   }
-  // the trail of price tags
-  for (i = 0; i < N; i++)
+}
+/* The trail of price tags (pink on the flash sale aisle). */
+function drawTags() {
+  for (var i = 0; i < TILE_COUNT; i++)
     if (tags[i]) {
-      var tx = (i % COLS) * T + T / 2,
-        ty = Math.floor(i / COLS) * T + T / 2 + 4,
+      var tx = (i % COLS) * TILE + TILE / 2,
+        ty = Math.floor(i / COLS) * TILE + TILE / 2 + 4,
         hot = flash && flash.set[i];
-      g.fillStyle = '#1a1020';
-      g.fillRect(tx - 3, ty - 3, 6, 6);
-      g.fillStyle = hot ? '#ff5aa0' : '#ffd84a';
-      g.fillRect(tx - 2, ty - 2, 4, 4);
-      g.fillStyle = '#fff6c0';
-      g.fillRect(tx - 2, ty - 2, 2, 2);
+      ctx.fillStyle = '#1a1020';
+      ctx.fillRect(tx - 3, ty - 3, 6, 6);
+      ctx.fillStyle = hot ? '#ff5aa0' : '#ffd84a';
+      ctx.fillRect(tx - 2, ty - 2, 4, 4);
+      ctx.fillStyle = '#fff6c0';
+      ctx.fillRect(tx - 2, ty - 2, 2, 2);
     }
-  // headphones: big blinking pickups
-  powers.forEach(function (p) {
+}
+/* Headphones (big blinking pickups), lucky bags on the shelves and the bonus sale item. */
+function drawPickups() {
+  headphoneSpots.forEach(function (p) {
     if (p.got) return;
-    var px = p.x * T + T / 2,
-      py = p.y * T + T / 2,
-      on = reduceMotion || Math.floor(tm * 4) % 2;
-    g.fillStyle = 'rgba(127,208,255,' + (on ? 0.55 : 0.25) + ')';
-    g.beginPath();
-    g.arc(px, py + 2, 14, 0, Math.PI * 2);
-    g.fill();
-    drawIcon(g, 'phones', px - 11, py - 10, 22);
+    var px = p.x * TILE + TILE / 2,
+      py = p.y * TILE + TILE / 2,
+      on = reduceMotion || Math.floor(clock * 4) % 2;
+    ctx.fillStyle = 'rgba(127,208,255,' + (on ? 0.55 : 0.25) + ')';
+    ctx.beginPath();
+    ctx.arc(px, py + 2, 14, 0, Math.PI * 2);
+    ctx.fill();
+    drawIcon(ctx, 'phones', px - 11, py - 10, 22);
   });
-  // lucky bags on the shelves
   bags.forEach(function (b) {
     if (b.state !== 'shelf') return;
-    var px = b.x * T + T / 2,
-      py = b.y * T + T / 2,
-      bb = reduceMotion ? 0 : Math.round(Math.sin(tm * 3 + b.x) * 2);
-    g.fillStyle =
-      'rgba(255,216,74,' + (reduceMotion ? 0.35 : 0.25 + 0.15 * Math.sin(tm * 5 + b.y)) + ')';
-    g.beginPath();
-    g.arc(px, py + 2, 15, 0, Math.PI * 2);
-    g.fill();
-    drawIcon(g, 'luck', px - 12, py - 14 + bb, 24);
+    var px = b.x * TILE + TILE / 2,
+      py = b.y * TILE + TILE / 2,
+      bob = reduceMotion ? 0 : Math.round(Math.sin(clock * 3 + b.x) * 2);
+    ctx.fillStyle =
+      'rgba(255,216,74,' + (reduceMotion ? 0.35 : 0.25 + 0.15 * Math.sin(clock * 5 + b.y)) + ')';
+    ctx.beginPath();
+    ctx.arc(px, py + 2, 15, 0, Math.PI * 2);
+    ctx.fill();
+    drawIcon(ctx, 'luck', px - 12, py - 14 + bob, 24);
+    // A glint rising off the bag. This draws on Math.random and adds to the particles from the draw pass,
+    // so the game's random sequence depends on how often it is drawn.
     if (!reduceMotion && Math.random() < 0.04)
-      parts.push({
-        x: b.x + rnd(-0.4, 0.4),
+      particles.push({
+        x: b.x + randomBetween(-0.4, 0.4),
         y: b.y - 0.4,
         vx: 0,
         vy: -1,
@@ -2473,38 +1988,28 @@ function draw() {
         c: '#ffd84a',
       });
   });
-  // the bonus sale item
-  if (bonus && (bonus.t > 2.5 || reduceMotion || Math.floor(tm * 6) % 2)) {
-    var bpx = bonus.x * T + T / 2,
-      bpy = bonus.y * T + T / 2,
-      bb = reduceMotion ? 0 : Math.round(Math.sin(tm * 4) * 2);
-    g.fillStyle = '#1a1020';
-    g.beginPath();
-    g.arc(bpx, bpy + bb, 14, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#ffd84a';
-    g.beginPath();
-    g.arc(bpx, bpy + bb, 12, 0, Math.PI * 2);
-    g.fill();
-    drawIcon(g, bonus.kind, bpx - 9, bpy - 9 + bb, 18);
+  // blinking for its last 2.5 seconds
+  if (bonusItem && (bonusItem.t > 2.5 || reduceMotion || Math.floor(clock * 6) % 2)) {
+    var px = bonusItem.x * TILE + TILE / 2,
+      py = bonusItem.y * TILE + TILE / 2,
+      bob = reduceMotion ? 0 : Math.round(Math.sin(clock * 4) * 2);
+    ctx.fillStyle = '#1a1020';
+    ctx.beginPath();
+    ctx.arc(px, py + bob, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffd84a';
+    ctx.beginPath();
+    ctx.arc(px, py + bob, 12, 0, Math.PI * 2);
+    ctx.fill();
+    drawIcon(ctx, bonusItem.kind, px - 9, py - 9 + bob, 18);
   }
-  if (state === 'play' || state === 'caught')
-    goalTiles().forEach(function (t) {
-      beacon(
-        t[0],
-        t[1],
-        open
-          ? '#8fd14f'
-          : her && !her.found && t[0] === her.x && t[1] === her.y
-            ? '#ff9ad8'
-            : '#ffd84a',
-      );
-    });
-  // characters, back to front
+}
+/* Everyone, back to front (the higher up the floor, the further back). */
+function drawActors() {
   var actors = crowd.map(function (c) {
     return { y: c.y, c: c };
   });
-  walkers.forEach(function (c) {
+  rushShoppers.forEach(function (c) {
     if (c.wait <= 0) actors.push({ y: c.y, w: c });
   });
   actors.push({ y: hero.y + 0.01, me: true });
@@ -2512,111 +2017,135 @@ function draw() {
   actors.sort(function (a, b) {
     return a.y - b.y;
   });
-  var cheer = state === 'clear';
+  var cheer = gameState === 'clear';
   actors.forEach(function (a) {
-    if (a.me) {
-      var blink = invuln > 0 && !reduceMotion && Math.floor(tm * 12) % 2;
-      if (hidden) {
-        wtxt('zZ', hero.x * T + T / 2, hero.y * T - 6, '#c8a8ff', 8);
-        return;
-      }
-      var face = state === 'caught' && !reduceMotion ? Math.floor(tm * 10) % 4 : hero.face; // caught: he spins
-      if (!blink)
-        drawWalker(manImg, hero.x, hero.y, face, hero.moving && state === 'play', hero.step, cheer);
-      if (powerT > 0 && state === 'play')
-        drawIcon(g, 'phones', hero.x * T + T / 2 - 9, hero.y * T - 26, 18);
-    } else if (a.her) {
-      drawWalker(
-        herImg,
-        her.x,
-        her.y,
-        her.found ? her.face : 2,
-        her.found && hero.moving,
-        her.step,
-        cheer || (!her.found && Math.floor(tm * 1.5) % 2 === 0),
-      );
-      if (!her.found && (reduceMotion || Math.floor(tm * 2) % 2))
-        drawIcon(g, 'heart', her.x * T + T / 2 - 8, her.y * T - 28, 16);
-    } else if (a.w) drawWalkerShopper(a.w);
+    if (a.me) drawHero(cheer);
+    else if (a.her) drawHer(cheer);
+    else if (a.w) drawRushShopper(a.w);
     else drawShopper(a.c);
   });
-  // what he's carrying, and how he feels about it
-  if (state !== 'clear') {
-    var hpx = hero.x * T + T / 2,
-      hpy = hero.y * T + T / 2;
-    for (i = 0; i < held; i++) drawIcon(g, 'luck', hpx + 10 + i * 7, hpy - 4 - i * 3, 14);
-    if (slowT > 0) {
-      drawIcon(g, 'knit', hpx - 24, hpy - 30, 14);
-      wtxt('XL', hpx - 17, hpy - 34, '#ffb0b0', 6);
-    }
-    if (speedT > 0) drawIcon(g, 'shoes', hpx - 24, hpy - 30, 14);
+}
+function drawHero(cheer) {
+  var blink = invulnT > 0 && !reduceMotion && Math.floor(clock * 12) % 2;
+  if (heroHidden) {
+    worldText('zZ', hero.x * TILE + TILE / 2, hero.y * TILE - 6, '#c8a8ff', 8);
+    return;
   }
-  if (state === 'caught' && caughtBy) {
-    bubble(KINDS[caughtBy.kind].line, caughtBy.x * T + T / 2, caughtBy.y * T - 22, '#1a1020');
-    for (i = 0; i < 3; i++) {
-      var an = tm * 5 + i * 2.1;
-      wtxt(
-        '*',
-        hero.x * T + T / 2 + Math.cos(an) * 12,
-        hero.y * T - 20 + Math.sin(an) * 4,
-        '#ffd84a',
-        8,
-      );
-    }
+  // caught: he spins
+  var face = gameState === 'caught' && !reduceMotion ? Math.floor(clock * 10) % 4 : hero.face;
+  if (!blink)
+    drawPerson(manImg, hero.x, hero.y, face, hero.moving && gameState === 'play', hero.step, cheer);
+  if (headphonesT > 0 && gameState === 'play')
+    drawIcon(ctx, 'phones', hero.x * TILE + TILE / 2 - 9, hero.y * TILE - 26, 18);
+}
+function drawHer(cheer) {
+  // until found she waves (cheering on and off) under a blinking heart
+  drawPerson(
+    herImg,
+    her.x,
+    her.y,
+    her.found ? her.face : 2,
+    her.found && hero.moving,
+    her.step,
+    cheer || (!her.found && Math.floor(clock * 1.5) % 2 === 0),
+  );
+  if (!her.found && (reduceMotion || Math.floor(clock * 2) % 2))
+    drawIcon(ctx, 'heart', her.x * TILE + TILE / 2 - 8, her.y * TILE - 28, 16);
+}
+/* What he's carrying, and how he feels about it. */
+function drawCarried() {
+  if (gameState === 'clear') return;
+  var px = hero.x * TILE + TILE / 2,
+    py = hero.y * TILE + TILE / 2;
+  for (var i = 0; i < bagsHeld; i++) drawIcon(ctx, 'luck', px + 10 + i * 7, py - 4 - i * 3, 14);
+  if (sweaterT > 0) {
+    drawIcon(ctx, 'knit', px - 24, py - 30, 14);
+    worldText('XL', px - 17, py - 34, '#ffb0b0', 6);
   }
-  parts.forEach(function (p) {
-    g.globalAlpha = 1 - p.t / p.life;
-    g.fillStyle = p.c;
-    g.fillRect(p.x * T + T / 2 - 1.5, p.y * T + T / 2 - 1.5, 3, 3);
+  if (sneakersT > 0) drawIcon(ctx, 'shoes', px - 24, py - 30, 14);
+}
+/* Caught: what the shopper says, and stars round his head. */
+function drawCaught() {
+  bubble(
+    KINDS[caughtBy.kind].line,
+    caughtBy.x * TILE + TILE / 2,
+    caughtBy.y * TILE - 22,
+    '#1a1020',
+  );
+  for (var i = 0; i < 3; i++) {
+    var an = clock * 5 + i * 2.1;
+    worldText(
+      '*',
+      hero.x * TILE + TILE / 2 + Math.cos(an) * 12,
+      hero.y * TILE - 20 + Math.sin(an) * 4,
+      '#ffd84a',
+      8,
+    );
+  }
+}
+/* Particles, then the floating text (kept on screen sideways). */
+function drawEffects() {
+  particles.forEach(function (p) {
+    ctx.globalAlpha = 1 - p.t / p.life;
+    ctx.fillStyle = p.c;
+    ctx.fillRect(p.x * TILE + TILE / 2 - 1.5, p.y * TILE + TILE / 2 - 1.5, 3, 3);
   });
-  g.globalAlpha = 1;
-  pops.forEach(function (p) {
-    g.globalAlpha = Math.min(1, (p.life - p.t) * 3);
-    wtxt(
+  ctx.globalAlpha = 1;
+  popups.forEach(function (p) {
+    ctx.globalAlpha = Math.min(1, (p.life - p.t) * 3);
+    worldText(
       p.text,
-      clamp(p.x * T + T / 2, camX + 70, camX + vw / scale - 70),
-      p.y * T + T / 2 - p.t * 18,
+      clamp(p.x * TILE + TILE / 2, camX + 70, camX + viewW / scale - 70),
+      p.y * TILE + TILE / 2 - p.t * 18,
       p.col,
       9,
     );
   });
-  g.globalAlpha = 1;
-  // screen space: a blue wash while the headphones are on, and off-screen pointers
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (powerT > 0 && state === 'play') {
-    g.fillStyle =
-      'rgba(60,110,255,' +
-      (powerT < 2 && !reduceMotion && Math.floor(tm * 6) % 2 ? 0.04 : 0.1) +
-      ')';
-    g.fillRect(0, 0, vw, vh);
-  }
-  if (openT > 0 && !reduceMotion) {
-    g.fillStyle = 'rgba(120,255,150,' + (openT / 2.5) * 0.25 + ')';
-    g.fillRect(0, 0, vw, vh);
-  }
-  if (state === 'play' || state === 'caught') {
-    var pts = goalTiles().map(function (t) {
-      return { x: t[0], y: t[1], c: open ? '#8fd14f' : '#ffd84a', goal: true };
-    });
-    if (bonus) pts.push({ x: bonus.x, y: bonus.y, c: '#ffd84a', goal: true });
-    crowd.forEach(function (c) {
-      if (c.mode !== 'sulk')
-        pts.push({ x: c.x, y: c.y, c: c.mode === 'scared' ? '#3a6aff' : KINDS[c.kind].col });
-    });
-    pts.forEach(function (p) {
-      edgeArrow((p.x * T + T / 2 - camX) * scale, (p.y * T + T / 2 - camY) * scale, p.c, p.goal);
-    });
-  }
-  drawHud();
+  ctx.globalAlpha = 1;
 }
+/* Screen space: a blue wash while the headphones are on (flickering as they run out), a green one as the exit
+   opens. */
+function drawWashes() {
+  if (headphonesT > 0 && gameState === 'play') {
+    ctx.fillStyle =
+      'rgba(60,110,255,' +
+      (headphonesT < 2 && !reduceMotion && Math.floor(clock * 6) % 2 ? 0.04 : 0.1) +
+      ')';
+    ctx.fillRect(0, 0, viewW, viewH);
+  }
+  if (exitFlashT > 0 && !reduceMotion) {
+    ctx.fillStyle = 'rgba(120,255,150,' + (exitFlashT / 2.5) * 0.25 + ')';
+    ctx.fillRect(0, 0, viewW, viewH);
+  }
+}
+/* Arrows at the edge of the screen toward goals and shoppers out of view. */
+function drawEdgeArrows(goals, open) {
+  var pts = goals.map(function (t) {
+    return { x: t[0], y: t[1], c: open ? '#8fd14f' : '#ffd84a', goal: true };
+  });
+  if (bonusItem) pts.push({ x: bonusItem.x, y: bonusItem.y, c: '#ffd84a', goal: true });
+  crowd.forEach(function (c) {
+    if (c.mode !== 'sulk')
+      pts.push({ x: c.x, y: c.y, c: c.mode === 'scared' ? '#3a6aff' : KINDS[c.kind].col });
+  });
+  pts.forEach(function (p) {
+    edgeArrow(
+      (p.x * TILE + TILE / 2 - camX) * scale,
+      (p.y * TILE + TILE / 2 - camY) * scale,
+      p.c,
+      p.goal,
+    );
+  });
+}
+/* An arrow at the edge of the screen pointing at screen point (sx, sy), if that's off screen. */
 function edgeArrow(sx, sy, col, goal) {
-  var m = 14;
-  if (sx >= 0 && sx <= vw && sy >= 0 && sy <= vh) return;
-  var cx = vw / 2,
-    cy = vh / 2,
+  var m = 14; // margin
+  if (sx >= 0 && sx <= viewW && sy >= 0 && sy <= viewH) return;
+  var cx = viewW / 2,
+    cy = viewH / 2,
     dx = sx - cx,
     dy = sy - cy,
-    k = Math.min((vw / 2 - m) / Math.abs(dx || 1e-6), (vh / 2 - m) / Math.abs(dy || 1e-6)),
+    k = Math.min((viewW / 2 - m) / Math.abs(dx || 1e-6), (viewH / 2 - m) / Math.abs(dy || 1e-6)),
     ax = cx + dx * k,
     ay = cy + dy * k,
     an = Math.atan2(dy, dx),
@@ -2638,8 +2167,9 @@ function edgeArrow(sx, sy, col, goal) {
   ctx.fill();
   ctx.restore();
 }
-/* the goal as a strip: tags left (counting down), Arielle on the street, then the exit */
-function drawGoals(g, w, h, center, u) {
+/* The stage's goals as a strip, centred on a w x h canvas at u device pixels per pixel: tags left (counting
+   down), Arielle on the street, then the exit. For the HUD and the stage card. */
+function drawGoals(g, w, h, u) {
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, w, h);
   g.imageSmoothingEnabled = false;
@@ -2647,19 +2177,19 @@ function drawGoals(g, w, h, center, u) {
     gap = s * 0.45,
     list = [],
     open = exitOpen(),
-    blink = reduceMotion || Math.floor(tm * 3) % 2;
+    blink = reduceMotion || Math.floor(clock * 3) % 2;
   list.push({ k: 'coin', done: tagCount === 0, now: tagCount > 0, count: tagCount });
   if (her) list.push({ k: 'heart', done: her.found, now: !her.found });
   list.push({ arrow: 1 });
   list.push({ k: 'exit', done: false, now: open });
   g.font = Math.round(10 * u) + 'px ' + FONT;
-  var tw = 0;
+  var width = 0;
   list.forEach(function (l) {
-    tw += l.arrow
+    width += l.arrow
       ? gap + 4 * u
       : s + gap + (l.count ? g.measureText(String(l.count)).width + 4 * u : 0);
   });
-  var x = center ? (w - tw) / 2 : 0,
+  var x = (w - width) / 2,
     y = (h - s) / 2;
   list.forEach(function (l) {
     if (l.arrow) {
@@ -2697,17 +2227,17 @@ function drawGoals(g, w, h, center, u) {
       x += g.measureText(String(l.count)).width + 4 * u;
     }
   });
-  return tw;
 }
+/* The HUD bar: stage, hearts, the goals strip (drawn at full resolution on a scratch canvas) and the score. */
 var scratch = document.createElement('canvas');
 function drawHud() {
-  var w = hudCv.width,
-    h = hudCv.height,
-    g = hx;
+  var w = hudCanvas.width,
+    h = hudCanvas.height,
+    g = hudCtx;
   if (!w || !h) return;
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, w, h);
-  if (state === 'title' || !map) return;
+  if (gameState === 'title' || !map) return;
   var u = dpr,
     W = w / u,
     H = h / u;
@@ -2719,11 +2249,11 @@ function drawHud() {
   g.textAlign = 'left';
   g.fillStyle = '#ffd84a';
   g.fillText(
-    small ? 'ST' + (stageI + 1) : 'STAGE ' + (stageI + 1) + '/4',
+    small ? 'ST' + (stage + 1) : 'STAGE ' + (stage + 1) + '/4',
     8,
     H / 2 - (small ? 8 : 0),
   );
-  for (var i = 0; i < 3; i++) {
+  for (var i = 0; i < MAX_HEARTS; i++) {
     g.globalAlpha = i < hearts ? 1 : 0.25;
     drawIcon(g, 'heart', (small ? 6 : 110) + i * 15, small ? H / 2 + 2 : H / 2 - 8, 16);
   }
@@ -2739,73 +2269,69 @@ function drawHud() {
     ch = Math.round(H * u);
   if (scratch.width !== cw) scratch.width = cw;
   if (scratch.height !== ch) scratch.height = ch;
-  drawGoals(scratch.getContext('2d'), cw, ch, true, u);
+  drawGoals(scratch.getContext('2d'), cw, ch, u);
   g.drawImage(scratch, left, 0, gw, H);
 }
 
-/* ---------- loop + input ---------- */
-var last = 0;
-function frame(ts) {
-  var dt = Math.min(0.05, (ts - last) / 1000 || 0);
-  last = ts;
-  if (!document.hidden) update(dt);
-  draw();
-  requestAnimationFrame(frame);
-}
+/* ---------- input ----------
+   Swipes, taps, the d-pad and the keys all just say which way he should go next (hero.want). */
 function setWant(dx, dy) {
   if (!hero) return;
   hero.want = [dx, dy];
 }
-var sw = null;
+/* The way along the larger of dx and dy. */
+function wantAlong(dx, dy) {
+  if (Math.abs(dx) > Math.abs(dy)) setWant(Math.sign(dx), 0);
+  else setWant(0, Math.sign(dy));
+}
+var swipe = null; // the pointer's last position while it's down
 view.addEventListener('pointerdown', function (e) {
-  if (state === 'card') {
-    go();
+  if (gameState === 'card') {
+    dismissCard();
     return;
   }
-  if (state !== 'play') return;
-  sw = { x: e.clientX, y: e.clientY, moved: false };
+  if (gameState !== 'play') return;
+  swipe = { x: e.clientX, y: e.clientY, moved: false };
   try {
     view.setPointerCapture(e.pointerId);
-  } catch (err) {}
+  } catch {
+    /* the pointer is already gone: the swipe just ends early */
+  }
 });
 view.addEventListener('pointermove', function (e) {
-  if (!sw) return;
-  var dx = e.clientX - sw.x,
-    dy = e.clientY - sw.y;
+  if (!swipe) return;
+  var dx = e.clientX - swipe.x,
+    dy = e.clientY - swipe.y;
   if (Math.abs(dx) + Math.abs(dy) > 18) {
-    if (Math.abs(dx) > Math.abs(dy)) setWant(Math.sign(dx), 0);
-    else setWant(0, Math.sign(dy));
-    sw.x = e.clientX;
-    sw.y = e.clientY;
-    sw.moved = true;
+    wantAlong(dx, dy);
+    swipe.x = e.clientX;
+    swipe.y = e.clientY;
+    swipe.moved = true;
   }
 });
 view.addEventListener('pointerup', function (e) {
-  if (!sw) return;
-  if (!sw.moved && hero) {
+  if (!swipe) return;
+  if (!swipe.moved && hero) {
     // a tap: head toward where he tapped
     var r = view.getBoundingClientRect(),
-      px = (hero.x * T + T / 2 - camX) * scale,
-      py = (hero.y * T + T / 2 - camY) * scale,
+      px = (hero.x * TILE + TILE / 2 - camX) * scale,
+      py = (hero.y * TILE + TILE / 2 - camY) * scale,
       dx = e.clientX - r.left - px,
       dy = e.clientY - r.top - py;
-    if (Math.abs(dx) + Math.abs(dy) > 10) {
-      if (Math.abs(dx) > Math.abs(dy)) setWant(Math.sign(dx), 0);
-      else setWant(0, Math.sign(dy));
-    }
+    if (Math.abs(dx) + Math.abs(dy) > 10) wantAlong(dx, dy);
   }
-  sw = null;
+  swipe = null;
 });
 view.addEventListener('pointercancel', function () {
-  sw = null;
+  swipe = null;
 });
 Array.prototype.forEach.call(document.querySelectorAll('.dpad button'), function (b) {
   var d = b.getAttribute('data-d').split(',').map(Number);
   b.addEventListener('pointerdown', function (e) {
     e.preventDefault();
     initAudio();
-    if (state === 'card') {
-      go();
+    if (gameState === 'card') {
+      dismissCard();
       return;
     }
     setWant(d[0], d[1]);
@@ -2817,6 +2343,7 @@ Array.prototype.forEach.call(document.querySelectorAll('.dpad button'), function
     });
   });
 });
+// arrows and WASD
 var KEYS = {
   ArrowUp: [0, -1],
   ArrowDown: [0, 1],
@@ -2835,8 +2362,8 @@ window.addEventListener('keydown', function (e) {
   var k = e.key;
   if (KEYS[k]) {
     e.preventDefault();
-    if (state === 'card') {
-      go();
+    if (gameState === 'card') {
+      dismissCard();
       return;
     }
     setWant(KEYS[k][0], KEYS[k][1]);
@@ -2845,30 +2372,22 @@ window.addEventListener('keydown', function (e) {
   if (k === ' ' || k === 'Enter') {
     e.preventDefault();
     if (e.repeat) return;
-    if (state === 'title') startGame();
-    else if (state === 'card') go();
-    else if (state === 'over') startGame();
+    if (gameState === 'title') startGame();
+    else if (gameState === 'card') dismissCard();
+    else if (gameState === 'over') startGame();
   } else if (k === 'm' || k === 'M') toggleMute();
 });
-var elMute = document.getElementById('mute');
-function toggleMute() {
-  muted = !muted;
-  elMute.textContent = muted ? 'OFF' : 'SND';
-}
-elMute.addEventListener('click', function (e) {
-  e.stopPropagation();
-  toggleMute();
-  elMute.blur();
-});
-Array.prototype.forEach.call(document.querySelectorAll('.lvl'), function (b) {
-  b.addEventListener('click', function () {
-    setLevel(+b.getAttribute('data-level'));
-    startGame();
-  });
+
+/* ---------- buttons, and off we go ---------- */
+// M toggles the sound too (see keydown above)
+var toggleMute = muteButton(document.getElementById('mute'));
+onLevelPick(LEVELS, function (picked) {
+  level = picked;
+  startGame();
 });
 document.getElementById('go').addEventListener('click', function (e) {
   e.stopPropagation();
-  go();
+  dismissCard();
 });
 document.getElementById('levels').addEventListener('click', function () {
   map = null;
@@ -2879,4 +2398,4 @@ document.getElementById('levels').addEventListener('click', function () {
 document.getElementById('again').addEventListener('click', startGame);
 window.addEventListener('resize', padLayout);
 padLayout();
-requestAnimationFrame(frame);
+startLoop(update, draw, { pauseWhenHidden: true });

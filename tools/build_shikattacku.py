@@ -16,20 +16,19 @@ cells, each figure centred on its body with its feet (or, lying down, its lowest
 above the bottom of its cell. All deer face right.
 
 Writes previews to art/preview/shikattacku-*.png and the cover to public/covers/shikattacku.png,
-and, if src/games/shikattacku/index.html exists, replaces each `NAME=img('...')` in it.
+and the three images to src/games/shikattacku/assets.js (DEER_IMG, PPL_IMG, BG_IMG).
 """
 import base64
 import io
-import re
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from sprites import grown, opened, reached, regions
+from sprites import data_uri, grown, opened, reached, regions, write_assets
 
 ROOT = Path(__file__).resolve().parent.parent
-GAME = ROOT / "src/games/shikattacku/index.html"
+ASSETS = ROOT / "src/games/shikattacku/assets.js"
 PREVIEW = ROOT / "art/preview"
 COVER = ROOT / "public/covers/shikattacku.png"
 
@@ -432,15 +431,11 @@ def preview_of(atlas: Image.Image, cell: tuple[int, int], specs) -> Image.Image:
 
 
 def jpeg_uri(image: Image.Image, quality: int = 85) -> str:
+    """Baseline (not progressive) JPEG at `quality`: unlike sprites.data_uri, which would re-encode
+    the scenery differently."""
     buffer = io.BytesIO()
     image.save(buffer, "JPEG", quality=quality, optimize=True)
     return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode()
-
-
-def png_uri(image: Image.Image) -> str:
-    buffer = io.BytesIO()
-    image.save(buffer, "PNG", optimize=True)
-    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
 
 
 # The cover: a square of the path up to the torii, scaled to 320 px; the couple flee up the path to
@@ -508,20 +503,20 @@ def main() -> None:
     deer_frames, deer_cell = cells(DEER, DEER_CELL)
     people_frames, people_cell = cells(PEOPLE, PEOPLE_CELL)
     images = {
-        "deerImg": grid_of(deer_frames, COLUMNS, COLOURS),
-        "pplImg": grid_of(people_frames, COLUMNS, COLOURS),
+        "DEER_IMG": grid_of(deer_frames, COLUMNS, COLOURS),
+        "PPL_IMG": grid_of(people_frames, COLUMNS, COLOURS),
     }
     PREVIEW.mkdir(parents=True, exist_ok=True)
-    preview_of(images["deerImg"], deer_cell, DEER).save(PREVIEW / "shikattacku-deer.png", optimize=True)
-    preview_of(images["pplImg"], people_cell, PEOPLE).save(PREVIEW / "shikattacku-people.png", optimize=True)
+    preview_of(images["DEER_IMG"], deer_cell, DEER).save(PREVIEW / "shikattacku-deer.png", optimize=True)
+    preview_of(images["PPL_IMG"], people_cell, PEOPLE).save(PREVIEW / "shikattacku-people.png", optimize=True)
 
     deer_names, people_names = [s[0] for s in DEER], [s[0] for s in PEOPLE]
     cover = cover_of(dict(zip(deer_names, deer_frames)), dict(zip(people_names, people_frames)))
     COVER.parent.mkdir(parents=True, exist_ok=True)
     cover.save(COVER, optimize=True)
 
-    uris = {name: png_uri(image) for name, image in images.items()}
-    uris["bgImg"] = jpeg_uri(forest)
+    uris = {name: data_uri(image) for name, image in images.items()}
+    uris["BG_IMG"] = jpeg_uri(forest)
     for name, uri in uris.items():
         print(f"{name:12} {len(uri) // 1024:5} KB data URI")
     print(f"{'total':12} {sum(len(u) for u in uris.values()) // 1024:5} KB")
@@ -530,19 +525,8 @@ def main() -> None:
     report_heights("deer", deer_frames, deer_names, ["buck_idle", "doe_idle", "fawn_idle"])
     report_heights("people", people_frames, people_names, ["him_stand", "her_stand"])
 
-    if GAME.exists():
-        html = GAME.read_text()
-        for name, uri in uris.items():
-            pattern = re.compile(rf"\b{name}=img\('[^']*'\)")
-            if not pattern.search(html):
-                print(f"warning: {name}=img('...') not found in {GAME.relative_to(ROOT)}")
-                continue
-            html = pattern.sub(lambda _: f"{name}=img('{uri}')", html)
-        GAME.write_text(html)
-        print("game", len(html) // 1024, "KB")
-    else:
-        print(f"warning: {GAME.relative_to(ROOT)} does not exist yet: previews and cover only")
-
+    size = write_assets(ASSETS, uris, "tools/build_shikattacku.py")
+    print("assets.js", size // 1024, "KB")
 
 if __name__ == "__main__":
     main()

@@ -1,21 +1,18 @@
-"""Rebuild Shibuya Scramble's character sprites from the art sheets and embed them in the game.
+"""Rebuild Shibuya Scramble's character sprites from the art sheets into the game's assets.js.
 
     python3 tools/build_shibuya_scramble.py
 
 Sprites are stored at 4x the game's 160x240 world, which is the canvas's real resolution.
 """
-import base64
-import io
-import re
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
-from sprites import frame, sheet_of
+from sprites import data_uri, frame, sheet_of, write_assets
 
 ROOT = Path(__file__).resolve().parent.parent
-GAME = ROOT / "src/games/shibuya-scramble/index.html"
+ASSETS = ROOT / "src/games/shibuya-scramble/assets.js"
 SCALE = 4
 
 walk = Image.open(ROOT / "art/sheets/01-walk-casual.jpg")
@@ -49,19 +46,14 @@ def him(centre_x: int) -> Image.Image:
 him_sheet = sheet_of([him(140), him(1241)])
 
 
-def data_uri(image: Image.Image) -> str:
-    buffer = io.BytesIO()
-    image.save(buffer, "PNG", optimize=True)
-    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
-
-
-html = GAME.read_text()
-html = re.sub(r"herImg=img\('[^']+'\)", f"herImg=img('{data_uri(her_sheet)}')", html)
-html = re.sub(r"himImg=img\('[^']+'\)", f"himImg=img('{data_uri(him_sheet)}')", html)
-GAME.write_text(html)
+size = write_assets(
+    ASSETS,
+    {"HER_IMG": data_uri(her_sheet), "HIM_IMG": data_uri(him_sheet)},
+    "tools/build_shibuya_scramble.py",
+)
 
 preview = ROOT / "art/preview"
 preview.mkdir(exist_ok=True)
 her_sheet.save(preview / "shibuya-scramble-her.png")
 him_sheet.save(preview / "shibuya-scramble-him.png")
-print("her", her_sheet.size, "him", him_sheet.size, "game", len(html) // 1024, "KB")
+print("her", her_sheet.size, "him", him_sheet.size, "assets", size // 1024, "KB")

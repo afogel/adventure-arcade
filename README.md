@@ -24,7 +24,8 @@ Open http://localhost:4321. The backoffice is at `/backoffice`.
 | Path                          | What it is                                                    |
 | ----------------------------- | ------------------------------------------------------------- |
 | `src/games/registry.ts`       | The list of games (title, stop on the trip, cartridge colour) |
-| `src/games/<slug>/index.html` | Each game: one self-contained HTML file                       |
+| `src/games/<slug>/`           | Each game: `index.html`, `main.js`, generated `assets.js`     |
+| `src/games/engine/`           | Shared engine: sound, drawing, frame loop, scores, font       |
 | `src/pages/index.astro`       | The library: shelf, hall of fame, latest news                 |
 | `src/pages/play/[slug].astro` | The cabinet: game in an iframe plus its high scores           |
 | `src/pages/cabinet/[slug].ts` | Serves game HTML; unreleased games only to the backoffice     |
@@ -66,11 +67,13 @@ saved.
 
 ## Add a game
 
-1. Put the game at `src/games/<slug>/index.html` (single file, no network requests).
-2. When the game ends, report the score to the arcade:
-   ```js
-   window.parent.postMessage({ type: 'arcade:score', score }, location.origin);
-   ```
+1. Put the game in `src/games/<slug>/`: `index.html` (markup and styles, with
+   `<link rel="stylesheet" href="../engine/font.css">` and `<script type="module" src="./main.js"></script>`),
+   `main.js` (the code) and `assets.js` (images as data URIs, written by its tool in `tools/`).
+   `tools/build-games.mjs` bundles them into one self-contained file; games make no network requests.
+2. Use the shared engine in `src/games/engine/` for sound, drawing helpers, the frame loop, the
+   level buttons and the best score, and report the final score with `reportScore(score)` from
+   `engine/arcade.ts`.
 3. Add an entry to `src/games/registry.ts` (its `country` picks the Japan or Korea shelf) and a
    square cover at `public/covers/<slug>.png`.
 4. Push. It shows up in the backoffice as "Hidden" until you mark it coming soon or release it.
@@ -78,15 +81,15 @@ saved.
 ## Character art
 
 The source sprite sheets live in `art/sheets/`. Each game has a small Python script in `tools/`
-that cuts the frames it needs out of those sheets, removes the backdrop and embeds the result in
-the game's HTML (needs `pip install pillow numpy`):
+that cuts the frames it needs out of those sheets, removes the backdrop and writes the result to
+the game's `assets.js` (needs `pip install pillow numpy`):
 
 ```bash
 python3 tools/build_kaiten_chomp.py
 python3 tools/build_shibuya_scramble.py
 python3 tools/build_onsensei.py
 python3 tools/build_omakasher.py
-python3 tools/build_uniqlost.py      # also embeds the walkable grids from tools/uniqlost_maps.json
+python3 tools/build_uniqlost.py      # also writes the walkable grids from tools/uniqlost_maps.json
 python3 tools/build_shikattacku.py
 ```
 
@@ -95,8 +98,15 @@ python3 tools/build_shikattacku.py
 ## Checks
 
 ```bash
-npm run check    # binding types, Prettier, ESLint, astro check — the same as CI
+npm run check        # binding types, Prettier, ESLint, astro check — the same as CI
+npm run test:games   # replays every game and compares it with its recording (tests/games/)
 ```
+
+`test:games` plays each game for 90 seconds on each level with seeded randomness, a frozen clock
+and seeded taps, swipes and key presses, and compares the canvas pixels, the page text and the
+scores reported with the recordings. A pure refactor must pass it unchanged; after an intended
+gameplay change, re-record with `npm run test:games:record`. Pixels depend on the machine's text
+rendering, so record and check on the same machine.
 
 ESLint runs typescript-eslint's `strictTypeChecked` and `stylisticTypeChecked` presets plus
 Astro's strict accessibility rules, with zero warnings allowed. `astro check` fails on hints.
