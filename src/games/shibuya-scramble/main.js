@@ -93,14 +93,42 @@ const game = {
   popups: [], // floating text: { x, y, text, color, life }
   particles: [], // { x, y, vx, vy, life, color, heart? }
   cars: [], // { x, y, v, sprite }: only while the light is red
-  lanes: [], // the five lanes she crosses: { y, dir, speed, peds: [{ x, sprite, stride }], gap, near }
+  lanes: [], // the five lanes she crosses: { y, dir, speed, peds: [{ x, sprite, stride, cosplay }], gap, near }
   backLanes: [], // the three behind the photo spot
+
+  // strategy
+  request: null, // this round's shot request (one of REQUESTS)
+  lastRequest: null, // so the same request never comes twice in a row
+  streak: 0, // shots in a row graded NICE or better without a photobomb
+
+  // photo Easter eggs (see `luck`)
+  crow: null, // a crow flying through the shot: { x, y, vx, life }
+  peace: 0, // seconds left of a stranger's peace sign over her shoulder
+  hachiko: 0, // seconds left of the dog statue wagging its tail
+  replay: 0, // seconds left of the last great photo on the big screen
+  replayImage: null,
 };
 
 /** True while she is mid-step. */
 function isMoving() {
   return game.move && game.move.t < game.move.d;
 }
+
+/**
+ * A second random stream, only for the shot requests and the photo Easter eggs. Keeping them off
+ * Math.random leaves the crowd's sequence (and the seeded replay's crowd) exactly as it was.
+ */
+function makeLuck(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+let luck = makeLuck(Date.now());
 
 /* ================= sprites ================= */
 
@@ -477,8 +505,28 @@ function makePed(role) {
 }
 /** 28 walkers, most of them salarymen and cosplayers. */
 const PEDS = [];
-for (let i = 0; i < 28; i++)
-  PEDS.push(makePed(i % 7 < 3 ? ROLE.SALARYMAN : i % 7 < 5 ? ROLE.COSPLAYER : ROLE.PLAIN));
+const PED_ROLES = [];
+for (let i = 0; i < 28; i++) {
+  const role = i % 7 < 3 ? ROLE.SALARYMAN : i % 7 < 5 ? ROLE.COSPLAYER : ROLE.PLAIN;
+  PEDS.push(makePed(role));
+  PED_ROLES.push(role);
+}
+
+/* ---------- photo Easter eggs ---------- */
+
+/** A Tokyo crow, wings up and wings down, facing right. */
+const CROW_ROWS = [
+  ['..K.......', '..KK......', '...KK..KK.', '.KKKKKKKKY', 'KKKKKKKK..', '...KK.....'],
+  ['..........', '.......KK.', '.KKKKKKKKY', 'KKKKKKKK..', '..KKK.....', '.KK.......'],
+];
+const CROW = CROW_ROWS.map(function (rows) {
+  return sprite(rows, { K: '#0d0a14', Y: '#55556a' });
+});
+/** A hand making a peace sign. */
+const PEACE = sprite(
+  ['S..S', 'S..S', 'SS.S', '.SSS', 'SSSS', 'SSSS', '.SS.', '.CC.', '.CC.', '.CC.', '.CC.', '.CC.'],
+  { S: '#ffdcc0', C: '#ff9ab8' },
+);
 
 /* ---------- traffic ---------- */
 
@@ -551,6 +599,10 @@ const sfx = {
   },
   tick() {
     beep(1200, 0.04, 'square', 0.04);
+  },
+  caw() {
+    beep(700, 0.12, 'sawtooth', 0.05, -250, 0.08);
+    beep(650, 0.14, 'sawtooth', 0.05, -250, 0.26);
   },
   nope() {
     beep(110, 0.08, 'square', 0.05);
@@ -691,6 +743,11 @@ function zebraBar(bx, by, bw, bh) {
   );
 }
 
+/** Which ad the big screen shows: 0 sushi, 1 heart, 2 colour bars (each for 2.5 s). */
+function bigScreenAd() {
+  return Math.floor(game.time / 2.5) % 3;
+}
+
 /** The skyline: stars, towers, the round tower, the big screen and the ticker. */
 function drawSkyline() {
   px('#0d0a1a', 0, 0, W, 90);
@@ -714,8 +771,12 @@ function drawSkyline() {
   px('#4a4560', 136, 9, 2, 3);
   // the big screen cycles every 2.5 s: a sushi ad, a beating heart, colour bars
   px('#0d0a1a', 33, 30, 38, 26);
-  const ad = Math.floor(game.time / 2.5) % 3;
-  if (ad === 0) {
+  const ad = bigScreenAd();
+  if (game.replay > 0 && game.replayImage) {
+    // Easter egg: a great photo goes up on the big screen, live
+    ctx.drawImage(game.replayImage, 0, 24, 160, 107, 34, 31, 36, 24);
+    if (blink(2)) px('#e23b4e', 36, 33, 2, 2);
+  } else if (ad === 0) {
     px('#e23b4e', 34, 31, 36, 24);
     ctx.drawImage(NIGIRI, 36, 33 + blink(3), 32, 20);
   } else if (ad === 1) {
@@ -738,12 +799,23 @@ function drawSkyline() {
   ctx.restore();
 }
 
+/** The left end of the train (five 50px cars): some of it shows while it's between -250 and W. */
+function trainPos() {
+  return Math.floor((game.time * 70) % 900) - 260;
+}
+
+/** True while some of the train is on the bridge. */
+function trainInView() {
+  const x = trainPos();
+  return x > -250 && x < W;
+}
+
 /** The railway bridge, and the green-striped train that rumbles over it every ~13 s. */
 function drawBridge() {
   px('#3a3550', 0, 66, W, 2);
   px('#55556a', 0, 74, W, 3);
   for (let x = 3; x < W; x += 14) px('#3a3550', x, 68, 2, 6);
-  const trainX = Math.floor((game.time * 70) % 900) - 260;
+  const trainX = trainPos();
   if (trainX < W) {
     ctx.save();
     ctx.beginPath();
@@ -842,8 +914,13 @@ function drawPavement() {
   px(furLight, 12, 218, 3, 2);
   px(furDark, 14, 218, 1, 1);
   px('#0d0a1a', 10, 217, 1, 1);
-  px(furDark, 5, 222, 1, 3);
-  px(furDark, 5, 221, 1, 1);
+  if (game.hachiko > 0 && blink(8)) {
+    px(furDark, 4, 218, 1, 3); // Easter egg: a perfect shot, and even he wags his tail
+    px(furDark, 5, 221, 1, 1);
+  } else {
+    px(furDark, 5, 222, 1, 3);
+    px(furDark, 5, 221, 1, 1);
+  }
   px('#e23b4e', 8, 220, 4, 1);
 }
 
@@ -906,6 +983,28 @@ function drawCrowd() {
   for (const ent of ents) {
     if (ent[1] === KIND_PED) drawPed(ent[2], ent[0]);
     else drawCar(ent[2]);
+  }
+}
+
+/** Easter egg: a stranger behind her throws a peace sign over her shoulder. */
+function drawPeace() {
+  if (game.peace <= 0) return;
+  const wave = blink(5) * 0.5; // already up for the snap, then a little wave
+  ctx.drawImage(PEACE, Math.round(game.herX) + 7, Math.round(game.herY) - 46 - wave, 4, 12);
+}
+
+/** Easter egg: a crow flaps through the frame just as the shutter goes. */
+function drawCrow() {
+  const crow = game.crow;
+  if (!crow) return;
+  const wings = CROW[blink(10)];
+  if (crow.vx > 0) ctx.drawImage(wings, Math.round(crow.x), Math.round(crow.y));
+  else {
+    ctx.save();
+    ctx.translate(Math.round(crow.x) + 10, Math.round(crow.y));
+    ctx.scale(-1, 1);
+    ctx.drawImage(wings, 0, 0);
+    ctx.restore();
   }
 }
 
@@ -1017,7 +1116,33 @@ function capturePhoto() {
   } catch {
     /* a tainted or lost canvas: the photo stays black */
   }
+  if (shot.purikura) decoratePurikura(pen, photo.width, photo.height);
   shot.image = photo;
+}
+
+/** Easter egg: a perfect clean shot develops as a photo-booth sticker, all frames and sparkles. */
+function decoratePurikura(pen, w, h) {
+  const p = pixelPainter(pen);
+  p('#ff9ab8', 0, 0, w, 8);
+  p('#ff9ab8', 0, h - 8, w, 8);
+  p('#ff9ab8', 0, 0, 8, h);
+  p('#ff9ab8', w - 8, 0, 8, h);
+  p('#fff6e6', 8, 8, w - 16, 2);
+  p('#fff6e6', 8, h - 10, w - 16, 2);
+  for (let i = 0; i < 12; i++)
+    p(i % 2 ? '#ffd84a' : '#fff6e6', 4 + i * 14, i % 2 ? 2 : h - 6, 4, 4);
+  pen.drawImage(HEART, 14, 16, 27, 24);
+  pen.drawImage(HEART, w - 36, h - 44, 18, 16);
+  // four-point sparkles
+  for (const [sx, sy] of [
+    [w - 30, 22],
+    [22, h - 34],
+    [w - 52, 46],
+  ]) {
+    p('#fff6e6', sx - 6, sy - 1, 14, 3);
+    p('#fff6e6', sx, sy - 7, 3, 14);
+    p('#ffd84a', sx, sy - 1, 3, 3);
+  }
 }
 
 /** The viewfinder: the world dimmed outside it, corner brackets, a crosshair and a REC dot. */
@@ -1060,8 +1185,10 @@ function drawPolaroid() {
   ctx.fillText(shot.grade, SPOT_X + 1, py + 88);
   if (shot.age > 0.3) {
     shadowText('+' + shot.points, SPOT_X, py + 106, '#ffd84a');
-    const note = shot.bomb ? 'PHOTOBOMB!' : shot.clean ? 'CLEAN SHOT' : '';
-    if (note) shadowText(note, SPOT_X, py + 118, shot.bomb ? '#ff7a8a' : '#8fd14f');
+    // the notes come in one by one
+    const shown = Math.min(shot.notes.length, Math.floor((shot.age - 0.3) / 0.2) + 1);
+    for (let i = 0; i < shown; i++)
+      shadowText(shot.notes[i][0], SPOT_X, py + 118 + i * 11, shot.notes[i][1]);
   }
 }
 
@@ -1074,6 +1201,14 @@ function counterColour(photo, i) {
   if (photo.base >= 300) return '#ffd84a';
   if (photo.base >= 100) return '#8fd14f';
   return photo.base ? '#4aa3ff' : '#55556a';
+}
+
+/** This round's request under the timer: green while the shot would get it right now. */
+function drawRequest() {
+  const request = game.request;
+  if (!request || (game.phase !== 'cross' && game.phase !== 'aim')) return;
+  const live = game.phase === 'aim' && requestMet(request, game.finderX, liveClean(game.finderX));
+  shadowText(request.label, W / 2, 31, live ? (blink(6) ? '#3aff7a' : '#8fd14f') : '#ffd84a');
 }
 
 /** The walk-signal timer bar and the film counter. */
@@ -1114,8 +1249,10 @@ function draw() {
   if (game.phase === 'cross' && game.stepIndex < SPOT_STEP && game.screen !== 'over')
     drawSpotMarker();
   drawCrowd();
+  drawPeace();
   drawHer(); // the star is never hidden behind the crowd
   drawParticles();
+  drawCrow();
   if (game.captureShot && game.shot) capturePhoto();
   drawHim();
   ctx.font = FONT;
@@ -1128,6 +1265,7 @@ function draw() {
     ctx.fillRect(0, 0, W, H);
   }
   if (game.screen !== 'title') drawTimerAndFilm();
+  if (playing) drawRequest();
   ctx.restore();
 }
 
@@ -1189,13 +1327,84 @@ const GRADES = [
 const MISSED = { base: 0, grade: 'MISSED!' };
 const CLEAN_BONUS = 50; // no walker inside the frame
 const SECOND_BONUS = 5; // per whole second left on the walk signal
+const REQUEST_BONUS = 100; // the shot got this round's request (it must be framed, not MISSED)
+const STREAK_BONUS = 50; // per shot of the streak before this one
+const STREAK_GRADE = 100; // NICE or better, without a photobomb, keeps the streak going
+const QUICK_SECONDS = 5;
+
+/**
+ * Shot requests: one per round, shown under the timer. Each asks for something that only lines
+ * up now and then, so it's a choice: wait for it (and lose seconds, or the light) or just shoot.
+ * `met(fx, clean)` is read at the snap; `can()` says if it's fair to ask for this round.
+ */
+const REQUESTS = [
+  { label: 'GET THE TRAIN', short: 'TRAIN', met: trainInView },
+  {
+    label: 'HEART ON SCREEN',
+    short: 'HEART',
+    met: function () {
+      return bigScreenAd() === 1 && game.replay <= 0;
+    },
+  },
+  {
+    label: 'GET A COSPLAYER',
+    short: 'COSPLAYER',
+    met: function (fx) {
+      return cosplayerInFrame(fx);
+    },
+  },
+  {
+    label: 'NOBODY ELSE',
+    short: 'SOLO',
+    met: function (fx, clean) {
+      return clean;
+    },
+  },
+  {
+    label: QUICK_SECONDS + ' SECONDS LEFT',
+    short: 'QUICK',
+    met: function () {
+      return game.timeLeft >= QUICK_SECONDS;
+    },
+    can: function () {
+      return game.lightTime >= QUICK_SECONDS + 4;
+    },
+  },
+];
+
+function requestMet(request, fx, clean) {
+  return request.met(fx, clean);
+}
+
+/** True if a cosplayer is inside a viewfinder centred at fx (the two near lanes or the back lanes). */
+function cosplayerInFrame(fx) {
+  for (const lane of [game.lanes[3], game.lanes[4]].concat(game.backLanes))
+    for (const ped of lane.peds) if (ped.cosplay && Math.abs(ped.x - fx) < FRAME_W / 2) return true;
+  return false;
+}
+
+/** True if no walker in the two near lanes is inside a viewfinder centred at fx. */
+function liveClean(fx) {
+  for (const lane of [game.lanes[3], game.lanes[4]])
+    for (const ped of lane.peds) if (Math.abs(ped.x - fx) < FRAME_W / 2 + 4) return false;
+  return true;
+}
+
+/** A request for the round, never the same one twice running. */
+function pickRequest() {
+  const options = REQUESTS.filter(function (r) {
+    return r !== game.lastRequest && (!r.can || r.can());
+  });
+  game.request = options[Math.floor(luck() * options.length)];
+  game.lastRequest = game.request;
+}
 
 // final score -> rank on the ROLL DONE panel
 const RANKS = [
-  { below: 500, rank: 'LOST TOURIST' },
-  { below: 1000, rank: 'SNAPSHOOTER' },
-  { below: 1500, rank: 'STREET PRO' },
-  { below: 2000, rank: 'COVER SHOT' },
+  { below: 600, rank: 'LOST TOURIST' },
+  { below: 1200, rank: 'SNAPSHOOTER' },
+  { below: 1800, rank: 'STREET PRO' },
+  { below: 2500, rank: 'COVER SHOT' },
 ];
 const TOP_RANK = 'SCRAMBLE LEGEND';
 
@@ -1254,7 +1463,14 @@ function gapFor(lane) {
 }
 
 function newPed(x) {
-  return { x: x, sprite: pick(PEDS), stride: Math.random() * 2 };
+  // (the same random draw as pick(PEDS), so the seeded replay's crowd is unchanged)
+  const i = Math.floor(Math.random() * PEDS.length);
+  return {
+    x: x,
+    sprite: PEDS[i],
+    stride: Math.random() * 2,
+    cosplay: PED_ROLES[i] === ROLE.COSPLAYER,
+  };
 }
 
 /** Fresh lanes, already full of walkers. Lanes alternate direction. */
@@ -1379,17 +1595,33 @@ function snap() {
   // the two lanes nearest the spot are in the picture: a walker right in front of her photobombs,
   // and any walker inside the frame spoils a clean shot
   let bomb = false,
-    clean = true,
     points = base;
   for (const lane of [game.lanes[3], game.lanes[4]])
-    for (const ped of lane.peds) {
-      if (Math.abs(ped.x - SPOT_X) < 6) bomb = true;
-      if (Math.abs(ped.x - fx) < FRAME_W / 2 + 4) clean = false;
-    }
+    for (const ped of lane.peds) if (Math.abs(ped.x - SPOT_X) < 6) bomb = true;
+  const clean = liveClean(fx),
+    notes = [],
+    gotRequest = base > 0 && game.request && requestMet(game.request, fx, clean && !bomb);
   if (base) {
     if (bomb) points = Math.round(points / 2);
     else if (clean) points += CLEAN_BONUS;
     points += Math.ceil(game.timeLeft) * SECOND_BONUS;
+  }
+  if (bomb && base) notes.push(['PHOTOBOMB!', '#ff7a8a']);
+  else if (clean && base) notes.push(['CLEAN SHOT', '#8fd14f']);
+  if (gotRequest) {
+    points += REQUEST_BONUS;
+    notes.push([game.request.short + '! +' + REQUEST_BONUS, '#4aa3ff']);
+  }
+  // the streak: NICE or better without a photobomb, shot after shot
+  if (base >= STREAK_GRADE && !bomb) {
+    game.streak++;
+    if (game.streak > 1) {
+      points += STREAK_BONUS * (game.streak - 1);
+      notes.push(['STREAK x' + game.streak + ' +' + STREAK_BONUS * (game.streak - 1), '#ff9ab8']);
+    }
+  } else {
+    if (game.streak > 1) notes.push(['STREAK LOST', '#8a8aa0']);
+    game.streak = 0;
   }
   game.score += points;
   game.shot = {
@@ -1402,7 +1634,10 @@ function snap() {
     base: base,
     age: 0, // seconds since the snap
     image: null, // filled in by capturePhoto on the next frame
+    purikura: base >= 300 && clean && !bomb,
+    notes: notes,
   };
+  photoEggs(game.shot, fx, fy);
   game.photos.push(game.shot);
   game.captureShot = true;
   game.phase = 'result';
@@ -1414,6 +1649,34 @@ function snap() {
   } else if (base >= 100 && !bomb) sfx.good();
   else sfx.meh();
   updateHud();
+}
+
+/**
+ * The photo Easter eggs, decided at the snap so they're in the picture: a crow flying through,
+ * a stranger's peace sign, a photo-booth sticker frame, and the dog statue wagging its tail.
+ * They never change the score. (Both luck draws always happen, to keep the stream simple.)
+ */
+function photoEggs(shot, fx, fy) {
+  const crowRoll = luck(),
+    peaceRoll = luck(),
+    framed = shot.base > 0 && !shot.bomb;
+  if (crowRoll < 0.2) {
+    const vx = crowRoll < 0.1 ? 110 : -110;
+    game.crow = { x: fx - 5 - vx * 0.08, y: fy - 20, vx: vx, life: 1.6 };
+    pop(fx, fy - 26, 'KAA!', '#c8ccd8');
+    sfx.caw();
+    shot.notes.push(['CROW CAMEO', '#c8ccd8']);
+  }
+  if (framed && peaceRoll < 0.2) {
+    game.peace = 1.6;
+    shot.notes.push(['PEACE!', '#ffd84a']);
+  }
+  if (shot.purikura) shot.notes.push(['PURIKURA!', '#ff9ab8']);
+  if (shot.base >= 300 && !shot.bomb) {
+    game.hachiko = 1.6;
+    pop(10, 206, 'WAN!', '#ffd84a', 1.2);
+    hearts(10, 204, 1);
+  }
 }
 
 /* ---------- rounds ---------- */
@@ -1433,6 +1696,13 @@ function startGame() {
   game.herX = START_X;
   game.herY = START_Y;
   game.move = null;
+  game.streak = 0;
+  game.lastRequest = null;
+  game.crow = null;
+  game.peace = 0;
+  game.hachiko = 0;
+  game.replay = 0;
+  game.replayImage = null;
   elTitle.hidden = true;
   elOver.hidden = true;
   fillLanes();
@@ -1452,11 +1722,18 @@ function startRound() {
   game.timeLeft = game.lightTime;
   game.lastSec = 0;
   if (game.herX !== START_X || game.herY !== START_Y) moveTo(stepPos(0), 0.25);
+  pickRequest();
   pop(W / 2, 120, 'SHOT ' + (game.round + 1) + '/' + SHOTS, '#fff6e6', 1.2);
 }
 
 function nextRound() {
-  const wasRed = game.phase === 'red';
+  const wasRed = game.phase === 'red',
+    shot = game.shot;
+  // Easter egg: a GREAT or PERFECT photo goes up on the big screen for a few seconds
+  if (shot && shot.image && shot.base >= 200 && !shot.bomb) {
+    game.replay = 3;
+    game.replayImage = shot.image;
+  }
   game.round++;
   if (game.round >= SHOTS) {
     gameOver();
@@ -1473,6 +1750,7 @@ function redLight() {
   game.stepIndex = 0;
   game.queuedTap = false;
   game.photos.push({ image: null, points: 0, grade: 'RED' });
+  game.streak = 0;
   moveTo(stepPos(0), 0.35);
   sfx.honk();
   if (!reduceMotion) game.shake = 0.3;
@@ -1564,6 +1842,15 @@ function updateEffects(dt) {
   game.invincible = Math.max(0, game.invincible - dt);
   game.flash = Math.max(0, game.flash - dt);
   game.shake = Math.max(0, game.shake - dt);
+  game.peace = Math.max(0, game.peace - dt);
+  game.hachiko = Math.max(0, game.hachiko - dt);
+  game.replay = Math.max(0, game.replay - dt);
+  if (game.crow) {
+    game.crow.x += game.crow.vx * dt;
+    game.crow.y -= 12 * dt;
+    game.crow.life -= dt;
+    if (game.crow.life <= 0) game.crow = null;
+  }
   for (const p of game.particles) {
     p.vy += (p.heart ? 20 : 260) * dt; // hearts float, sparks fall
     p.x += p.vx * dt;
