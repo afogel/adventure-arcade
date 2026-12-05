@@ -2,7 +2,11 @@
 //
 // Each round she crosses five lanes of crowd one tap at a time (a walker in her lane knocks her
 // back a step), turns round on the photo spot, and he snaps her with a sweeping viewfinder. The
-// walk signal runs out into a red light that wastes the shot. Six shots make the roll.
+// walk signal runs out into a red light that wastes the shot. Six shots make the roll (seven
+// once a streak of three earns an extra frame). Now and then a crow perches on a signal and
+// then flies through the frame, and an omamori charm lies in one of the lanes (she can carry
+// two, and each one left at the end of the roll scores). A weak shot can be retaken while the
+// light lasts, and later rounds sometimes ask for two things in one shot (a combo request).
 //
 // Sections, in order: config (fixed numbers), state (the one mutable `game` object), sprites
 // (the leads, the crowd, the cars), sound, rendering (reads `game`, never changes the rules), and
@@ -22,6 +26,7 @@ const W = 160; // the world is 160x240 pixels...
 const H = 240;
 const SCALE = 4; // ...drawn at 4x, the canvas's real resolution
 const SHOTS = 6; // photos on the roll, one per round
+const EXTRA_STREAK = 3; // the first streak this long earns one more shot (game.shots)
 
 /** Feet lines of the five crowd lanes she crosses, nearest first. */
 const LANE_Y = [201, 190, 179, 168, 158];
@@ -39,6 +44,23 @@ const FRAME_W = 40; // the viewfinder
 const FRAME_H = 48;
 const AIM_Y = SPOT_Y - 19; // a perfect shot centres the viewfinder at (SPOT_X, AIM_Y)
 const SWEEP = 50; // how far the viewfinder swings either side of SPOT_X
+
+/* The crow (see updateCrow): it lands on a signal as a tell, then flies through the frame. */
+const CROW_CHANCE = 0.5; // of the rounds after the first
+const CROW_PERCH = 1.5; // seconds on the signal before it flies
+const CROW_SPEED = 80; // px/s: half a second across a viewfinder
+const CROW_DIVE = 0.35; // seconds to swoop from the signal down to its flight line
+const CROW_PERCH_Y = 53; // the top of the perched crow, feet on the signal box (y 60)
+/** The omamori charm: a chance per round after the first, while she carries fewer than CHARM_MAX. */
+const CHARM_CHANCE = 0.35;
+const CHARM_SAFE = 1.2; // seconds she can't be bumped after the charm takes a bump
+const CHARM_MAX = 2; // charms she can carry
+const CHARM_BANK = 150; // points per charm still carried at the end of the roll (before the multiplier)
+/* The retake: a weak shot (CROPPED, MISSED or photobombed) can be thrown away once a round. */
+const RETAKE_MIN = 3; // seconds of light the shot must leave for a retake
+const RETAKE_GRACE = 0.25; // seconds after the snap before the RETAKE button shows
+/** The RETAKE button above the settled polaroid, in world pixels (any other tap keeps the shot). */
+const RETAKE_BTN = { x: 80 - 30, y: 52 - 19, w: 60, h: 15 };
 
 /**
  * Difficulty levels: harder play, bigger multiplier on the final score.
@@ -63,7 +85,8 @@ const game = {
   phase: 'cross', // within a round: 'cross' -> 'aim' -> 'result', or 'red' when the light runs out
   time: 0, // seconds since load: drives every blink and animation
   score: 0,
-  round: 0, // 0..SHOTS-1
+  round: 0, // 0..shots-1
+  shots: SHOTS, // photos on this roll: SHOTS, or one more once a streak earns an extra frame
   lightTime: 12, // this round's walk signal, in seconds
   timeLeft: 12, // of the walk signal
   lastSec: 0, // whole seconds left at the last tick sound
@@ -82,6 +105,7 @@ const game = {
   finderX: SPOT_X, // viewfinder centre
   finderY: AIM_Y,
   shot: null, // the current round's photo result (see snap)
+  retaken: false, // this round's shot has already been retaken once
   captureShot: false, // the next draw copies the viewfinder's view into shot.image
   redTime: 0, // seconds left of the red light's traffic
   overDelay: 0, // seconds until the ROLL DONE panel appears
@@ -97,12 +121,16 @@ const game = {
   backLanes: [], // the three behind the photo spot
 
   // strategy
-  request: null, // this round's shot request (one of REQUESTS)
+  request: null, // this round's shot request (one of REQUESTS, or a combo of two: COMBOS)
   lastRequest: null, // so the same request never comes twice in a row
   streak: 0, // shots in a row graded NICE or better without a photobomb
 
+  // the crow and the charm (see `luck`)
+  crow: null, // this round's crow: { state: 'wait' | 'perch' | 'fly', t, wait, dir, x, y, y0, y1 }
+  charmStep: 0, // the lane (1..5) an omamori charm lies in this round, 0 for none
+  charm: 0, // charms she carries (up to CHARM_MAX): each saves her from one bump or photobomb
+
   // photo Easter eggs (see `luck`)
-  crow: null, // a crow flying through the shot: { x, y, vx, life }
   peace: 0, // seconds left of a stranger's peace sign over her shoulder
   hachiko: 0, // seconds left of the dog statue wagging its tail
   replay: 0, // seconds left of the last great photo on the big screen
@@ -115,8 +143,9 @@ function isMoving() {
 }
 
 /**
- * A second random stream, only for the shot requests and the photo Easter eggs. Keeping them off
- * Math.random leaves the crowd's sequence (and the seeded replay's crowd) exactly as it was.
+ * A second random stream, only for the shot requests, the crow, the charm and the photo Easter
+ * eggs. Keeping them off Math.random leaves the crowd's sequence (and the seeded replay's crowd)
+ * exactly as it was.
  */
 function makeLuck(seed) {
   let a = seed >>> 0;
@@ -514,13 +543,33 @@ for (let i = 0; i < 28; i++) {
 
 /* ---------- photo Easter eggs ---------- */
 
-/** A Tokyo crow, wings up and wings down, facing right. */
+/** A Tokyo crow, wings up and wings down, facing right (a sheen on the wings keeps it readable). */
 const CROW_ROWS = [
-  ['..K.......', '..KK......', '...KK..KK.', '.KKKKKKKKY', 'KKKKKKKK..', '...KK.....'],
-  ['..........', '.......KK.', '.KKKKKKKKY', 'KKKKKKKK..', '..KKK.....', '.KK.......'],
+  ['..G.......', '..GK......', '...KG..KK.', '.KKKKKKEKY', 'KKKKKKKK..', '...KK.....'],
+  ['..........', '.......KK.', '.GGGKKKEKY', 'KKKKKKKK..', '..KKG.....', '.KG.......'],
 ];
+const CROW_PALETTE = { K: '#0d0a14', G: '#6a6a92', Y: '#8a8aa0', E: '#fff6e6' };
 const CROW = CROW_ROWS.map(function (rows) {
-  return sprite(rows, { K: '#0d0a14', Y: '#55556a' });
+  return sprite(rows, CROW_PALETTE);
+});
+/** The crow perched on a signal, facing right; its feet are the bottom row. */
+const CROW_PERCHED = sprite(
+  [
+    '.......GG.',
+    '......GKEY',
+    '..GGGGKKK.',
+    '.GKKKKKKK.',
+    'GKKKKKKK..',
+    'K...KKK...',
+    '.....Y.Y..',
+  ],
+  CROW_PALETTE,
+);
+/** An omamori charm: a red brocade pouch with a gold knot and a gold crest. */
+const OMAMORI = sprite(['.Y.Y.', '..Y..', 'RRRRR', 'RYYYR', 'RRYRR', 'RRYRR', 'rRRRr'], {
+  R: '#e23b4e',
+  r: '#a8243a',
+  Y: '#ffd84a',
 });
 /** A hand making a peace sign. */
 const PEACE = sprite(
@@ -600,12 +649,21 @@ const sfx = {
   tick() {
     beep(1200, 0.04, 'square', 0.04);
   },
+  chime() {
+    [1568, 2093, 2637].forEach(function (f, i) {
+      beep(f, 0.12, 'triangle', 0.05, 0, i * 0.06);
+    });
+  },
   caw() {
     beep(700, 0.12, 'sawtooth', 0.05, -250, 0.08);
     beep(650, 0.14, 'sawtooth', 0.05, -250, 0.26);
   },
   nope() {
     beep(110, 0.08, 'square', 0.05);
+  },
+  retake() {
+    beep(1400, 0.07, 'square', 0.05, -900);
+    beep(1100, 0.07, 'square', 0.05, -700, 0.08);
   },
   over() {
     [523, 659, 784, 1047].forEach(function (f, i) {
@@ -743,9 +801,14 @@ function zebraBar(bx, by, bw, bh) {
   );
 }
 
-/** Which ad the big screen shows: 0 sushi, 1 heart, 2 colour bars (each for 2.5 s). */
+/** Which ad the big screen shows at time t: 0 sushi, 1 heart, 2 colour bars (each for 2.5 s). */
+function bigScreenAdAt(t) {
+  return Math.floor(t / 2.5) % 3;
+}
+
+/** Which ad the big screen shows now. */
 function bigScreenAd() {
-  return Math.floor(game.time / 2.5) % 3;
+  return bigScreenAdAt(game.time);
 }
 
 /** The skyline: stars, towers, the round tower, the big screen and the ticker. */
@@ -799,15 +862,24 @@ function drawSkyline() {
   ctx.restore();
 }
 
-/** The left end of the train (five 50px cars): some of it shows while it's between -250 and W. */
+/** The left end of the train (five 50px cars) at time t: some of it shows between -250 and W. */
+function trainPosAt(t) {
+  return Math.floor((t * 70) % 900) - 260;
+}
+
 function trainPos() {
-  return Math.floor((game.time * 70) % 900) - 260;
+  return trainPosAt(game.time);
+}
+
+/** True while some of the train is on the bridge at time t. */
+function trainInViewAt(t) {
+  const x = trainPosAt(t);
+  return x > -250 && x < W;
 }
 
 /** True while some of the train is on the bridge. */
 function trainInView() {
-  const x = trainPos();
-  return x > -250 && x < W;
+  return trainInViewAt(game.time);
 }
 
 /** The railway bridge, and the green-striped train that rumbles over it every ~13 s. */
@@ -993,19 +1065,36 @@ function drawPeace() {
   ctx.drawImage(PEACE, Math.round(game.herX) + 7, Math.round(game.herY) - 46 - wave, 4, 12);
 }
 
-/** Easter egg: a crow flaps through the frame just as the shutter goes. */
+/** The crow: perched on a signal (flapping just before it goes), then flying through the frame. */
 function drawCrow() {
   const crow = game.crow;
-  if (!crow) return;
-  const wings = CROW[blink(10)];
-  if (crow.vx > 0) ctx.drawImage(wings, Math.round(crow.x), Math.round(crow.y));
+  if (!crow || crow.state === 'wait') return;
+  const leaving = crow.state === 'perch' && crow.t > CROW_PERCH - 0.3,
+    pose = crow.state === 'perch' && !leaving ? CROW_PERCHED : CROW[blink(10)],
+    x = Math.round(crow.x),
+    // perched, it bobs its head (a tell that catches the eye); about to go, it crouches up
+    y = Math.round(crow.y) - (leaving ? 1 : crow.state === 'perch' ? blink(2.5) * 0.5 : 0);
+  if (crow.dir > 0) ctx.drawImage(pose, x, y);
   else {
     ctx.save();
-    ctx.translate(Math.round(crow.x) + 10, Math.round(crow.y));
+    ctx.translate(x + 10, y);
     ctx.scale(-1, 1);
-    ctx.drawImage(wings, 0, 0);
+    ctx.drawImage(pose, 0, 0);
     ctx.restore();
   }
+}
+
+/** The omamori charm, bobbing and glinting where she'd stand in its lane, while she crosses. */
+function drawOmamori() {
+  const i = game.charmStep;
+  if (!i || game.screen !== 'play' || game.phase !== 'cross') return;
+  // (where stepPos(i) puts her, without making an array every frame)
+  const x = Math.round((START_X + ((SPOT_X - START_X) * i) / SPOT_STEP) * 4) / 4 - 2.5,
+    y = LANE_Y[i - 1] - 10 - blink(3);
+  px(SHADE, x, LANE_Y[i - 1] - 1, 5, 1);
+  ctx.drawImage(OMAMORI, x, y);
+  const glint = Math.floor(game.time * 5) % 8; // a glint runs down the pouch now and then
+  if (glint < 4) px('#fff6e6', x + 1, y + 2 + glint, 1, 1);
 }
 
 /** Her: she walks away from us into the crowd, then turns round for the photo. */
@@ -1183,6 +1272,14 @@ function drawPolaroid() {
   ctx.drawImage(shot.image, SPOT_X - 30, py + 4, 60, 72);
   ctx.fillStyle = shot.base >= 300 ? '#e23b4e' : '#1b1530';
   ctx.fillText(shot.grade, SPOT_X + 1, py + 88);
+  // a weak shot offers a retake, above the polaroid (clear of the notes below it)
+  if (shot.retake && shot.age > RETAKE_GRACE) {
+    const b = RETAKE_BTN;
+    px('#000', b.x + 1, b.y + 1, b.w, b.h);
+    px(blink(4) ? '#3aff7a' : '#8fd14f', b.x, b.y, b.w, b.h);
+    ctx.fillStyle = '#1b1530';
+    ctx.fillText('RETAKE', SPOT_X, b.y + b.h - 4);
+  }
   if (shot.age > 0.3) {
     shadowText('+' + shot.points, SPOT_X, py + 106, '#ffd84a');
     // the notes come in one by one
@@ -1208,10 +1305,12 @@ function drawRequest() {
   const request = game.request;
   if (!request || (game.phase !== 'cross' && game.phase !== 'aim')) return;
   const live = game.phase === 'aim' && requestMet(request, game.finderX, liveClean(game.finderX));
-  shadowText(request.label, W / 2, 31, live ? (blink(6) ? '#3aff7a' : '#8fd14f') : '#ffd84a');
+  // a combo is pink until both halves line up
+  const idle = request.parts ? '#ff9ab8' : '#ffd84a';
+  shadowText(request.label, W / 2, 31, live ? (blink(6) ? '#3aff7a' : '#8fd14f') : idle);
 }
 
-/** The walk-signal timer bar and the film counter. */
+/** The walk-signal timer bar, the film counter and the charms she carries. */
 function drawTimerAndFilm() {
   const red = game.phase === 'red' || game.phase === 'result',
     low = game.timeLeft < 3;
@@ -1225,10 +1324,15 @@ function drawTimerAndFilm() {
     red && game.phase === 'red' ? 60 : Math.round((60 * game.timeLeft) / game.lightTime),
     5,
   );
-  for (let i = 0; i < SHOTS; i++) {
-    px('#000', 3 + i * 9, 14, 8, 7);
-    px(counterColour(game.photos[i], i), 4 + i * 9, 15, 6, 5);
+  // an extra frame squeezes the counter up so it stays clear of the timer bar
+  const pitch = game.shots > SHOTS ? 8 : 9;
+  for (let i = 0; i < game.shots; i++) {
+    px('#000', 3 + i * pitch, 14, pitch - 1, 7);
+    px(counterColour(game.photos[i], i), 4 + i * pitch, 15, pitch - 3, 5);
   }
+  // (banked at the end of the roll, so they leave the HUD then)
+  if (game.screen === 'play')
+    for (let i = 0; i < game.charm; i++) ctx.drawImage(OMAMORI, 4 + game.shots * pitch + i * 7, 14);
 }
 
 /* ---------- one frame ---------- */
@@ -1249,6 +1353,7 @@ function draw() {
   if (game.phase === 'cross' && game.stepIndex < SPOT_STEP && game.screen !== 'over')
     drawSpotMarker();
   drawCrowd();
+  drawOmamori();
   drawPeace();
   drawHer(); // the star is never hidden behind the crowd
   drawParticles();
@@ -1274,32 +1379,55 @@ function draw() {
 const POLAROID_W = 72,
   POLAROID_H = 92;
 
-/** Six polaroids in two rows of three; a red-light round shows RED LIGHT instead of a photo. */
+const ROLL_W = 232, // the roll canvas in its own pixels (it is 2x)
+  ROLL_H = 196,
+  ROLL_PITCH_X = 76, // a polaroid and its gap
+  ROLL_PITCH_Y = 96;
+
+/**
+ * The polaroids in two rows (three and three, or four and three with an extra frame, shrunk to
+ * fit and centred); a red-light round shows RED LIGHT instead of a photo.
+ */
 function drawRoll(rollCanvas, photos) {
-  const pen = rollCanvas.getContext('2d');
-  pen.setTransform(2, 0, 0, 2, 0, 0);
+  const pen = rollCanvas.getContext('2d'),
+    n = Math.max(SHOTS, photos.length),
+    perRow = Math.ceil(n / 2),
+    s = Math.min(1, (ROLL_W - 4) / (perRow * ROLL_PITCH_X)),
+    top = (ROLL_H - s * (ROLL_PITCH_Y + POLAROID_H)) / 2;
+  pen.setTransform(1, 0, 0, 1, 0, 0);
+  pen.clearRect(0, 0, rollCanvas.width, rollCanvas.height);
   pen.imageSmoothingEnabled = false;
-  pen.clearRect(0, 0, 232, 196);
   pen.font = FONT;
   pen.textAlign = 'center';
-  for (let i = 0; i < SHOTS; i++) {
+  for (let i = 0; i < n; i++) {
     const photo = photos[i],
-      ox = 4 + (i % 3) * 76,
-      oy = 4 + Math.floor(i / 3) * 96;
+      row = i < perRow ? 0 : 1,
+      col = row ? i - perRow : i,
+      inRow = row ? n - perRow : perRow,
+      left = (ROLL_W - s * ((inRow - 1) * ROLL_PITCH_X + POLAROID_W)) / 2;
+    // each polaroid is drawn at full size in its own scaled frame
+    pen.setTransform(
+      2 * s,
+      0,
+      0,
+      2 * s,
+      2 * (left + col * ROLL_PITCH_X * s),
+      2 * (top + row * ROLL_PITCH_Y * s),
+    );
     pen.fillStyle = '#000';
-    pen.fillRect(ox + 2, oy + 2, POLAROID_W, POLAROID_H);
+    pen.fillRect(2, 2, POLAROID_W, POLAROID_H);
     pen.fillStyle = '#fff6e6';
-    pen.fillRect(ox, oy, POLAROID_W, POLAROID_H);
+    pen.fillRect(0, 0, POLAROID_W, POLAROID_H);
     pen.fillStyle = '#1b1530';
-    pen.fillRect(ox + 6, oy + 6, 60, 72);
-    if (photo && photo.image) pen.drawImage(photo.image, ox + 6, oy + 6, 60, 72);
+    pen.fillRect(6, 6, 60, 72);
+    if (photo && photo.image) pen.drawImage(photo.image, 6, 6, 60, 72);
     else {
       pen.fillStyle = '#e23b4e';
-      pen.fillText('RED', ox + 36, oy + 40);
-      pen.fillText('LIGHT', ox + 36, oy + 52);
+      pen.fillText('RED', 36, 40);
+      pen.fillText('LIGHT', 36, 52);
     }
     pen.fillStyle = photo && photo.grade === 'PERFECT!' ? '#e23b4e' : '#1b1530';
-    pen.fillText(photo ? String(photo.points) : '-', ox + 37, oy + 89);
+    pen.fillText(photo ? String(photo.points) : '-', 37, 89);
   }
 }
 
@@ -1331,24 +1459,36 @@ const REQUEST_BONUS = 100; // the shot got this round's request (it must be fram
 const STREAK_BONUS = 50; // per shot of the streak before this one
 const STREAK_GRADE = 100; // NICE or better, without a photobomb, keeps the streak going
 const QUICK_SECONDS = 5;
+const CROW_BONUS = 75; // the crow flying through the frame (it must be framed, not MISSED)
+const COMBO_BONUS = 250; // both halves of a combo request in one shot (instead of REQUEST_BONUS)
+const COMBO_FROM = 2; // the first round (from 0) that can ask for a combo
+const COMBO_CHANCE = 0.4;
+const COMBO_QUICK_LIGHT = QUICK_SECONDS + 6; // the light a combo with QUICK needs (s)
+const COMBO_LEAD = 3; // seconds into the round before a timed combo is checked (crossing, replay)
 
 /**
  * Shot requests: one per round, shown under the timer. Each asks for something that only lines
  * up now and then, so it's a choice: wait for it (and lose seconds, or the light) or just shoot.
- * `met(fx, clean)` is read at the snap; `can()` says if it's fair to ask for this round.
+ * `met(fx, clean)` is read at the snap; `can()` says if it's fair to ask for this round. `tag`
+ * names it in a combo; `at(t)` (timed requests only) says if it lines up at time t.
  */
 const REQUESTS = [
-  { label: 'GET THE TRAIN', short: 'TRAIN', met: trainInView },
+  { label: 'GET THE TRAIN', short: 'TRAIN', tag: 'TRAIN', met: trainInView, at: trainInViewAt },
   {
     label: 'HEART ON SCREEN',
     short: 'HEART',
+    tag: 'HEART',
     met: function () {
       return bigScreenAd() === 1 && game.replay <= 0;
+    },
+    at: function (t) {
+      return bigScreenAdAt(t) === 1;
     },
   },
   {
     label: 'GET A COSPLAYER',
     short: 'COSPLAYER',
+    tag: 'COSPLAY',
     met: function (fx) {
       return cosplayerInFrame(fx);
     },
@@ -1356,6 +1496,7 @@ const REQUESTS = [
   {
     label: 'NOBODY ELSE',
     short: 'SOLO',
+    tag: 'SOLO',
     met: function (fx, clean) {
       return clean;
     },
@@ -1363,6 +1504,7 @@ const REQUESTS = [
   {
     label: QUICK_SECONDS + ' SECONDS LEFT',
     short: 'QUICK',
+    tag: 'QUICK',
     met: function () {
       return game.timeLeft >= QUICK_SECONDS;
     },
@@ -1372,8 +1514,44 @@ const REQUESTS = [
   },
 ];
 
+const QUICK = REQUESTS[4];
+
+/**
+ * Combo requests: every pair of different requests, labelled 'TRAIN + SOLO'. Both halves must line
+ * up at the snap. `comboFair` says which of them are fair to ask for in a round.
+ */
+const COMBOS = [];
+for (let i = 0; i < REQUESTS.length; i++)
+  for (let j = i + 1; j < REQUESTS.length; j++)
+    COMBOS.push({
+      label: REQUESTS[i].tag + ' + ' + REQUESTS[j].tag,
+      short: 'COMBO',
+      parts: [REQUESTS[i], REQUESTS[j]],
+    });
+
 function requestMet(request, fx, clean) {
+  if (request.parts) return request.parts[0].met(fx, clean) && request.parts[1].met(fx, clean);
   return request.met(fx, clean);
+}
+
+/**
+ * True if a combo can be got this round: QUICK only on a long light and never with a timed
+ * request (it may not line up before 5 s are left); two timed requests only if they overlap for
+ * half a second while the light is green, after she has had time to cross.
+ */
+function comboFair(combo) {
+  const a = combo.parts[0],
+    b = combo.parts[1];
+  if (a === QUICK || b === QUICK) return game.lightTime >= COMBO_QUICK_LIGHT && !a.at && !b.at;
+  if (!a.at && !b.at) return true;
+  // the timed half (or both) must hold for half a second in a row while the light is usable
+  let run = 0;
+  for (let t = COMBO_LEAD; t < game.lightTime - 0.5; t += 0.1) {
+    const now = game.time + t;
+    run = (!a.at || a.at(now)) && (!b.at || b.at(now)) ? run + 1 : 0;
+    if (run >= 5) return true;
+  }
+  return false;
 }
 
 /** True if a cosplayer is inside a viewfinder centred at fx (the two near lanes or the back lanes). */
@@ -1390,11 +1568,17 @@ function liveClean(fx) {
   return true;
 }
 
-/** A request for the round, never the same one twice running. */
+/** A request for the round (from COMBO_FROM, sometimes a combo), never the same one twice running. */
 function pickRequest() {
-  const options = REQUESTS.filter(function (r) {
-    return r !== game.lastRequest && (!r.can || r.can());
-  });
+  let options = null;
+  if (game.round >= COMBO_FROM && luck() < COMBO_CHANCE)
+    options = COMBOS.filter(function (c) {
+      return c !== game.lastRequest && comboFair(c);
+    });
+  if (!options || !options.length)
+    options = REQUESTS.filter(function (r) {
+      return r !== game.lastRequest && (!r.can || r.can());
+    });
   game.request = options[Math.floor(luck() * options.length)];
   game.lastRequest = game.request;
 }
@@ -1563,6 +1747,101 @@ function knockBack() {
   burst(game.herX, game.herY - 14, ['#fff', '#ffb0a0'], 6, 70);
 }
 
+/* ---------- the omamori charm ---------- */
+
+/** A few gold sparks in a fixed ring (no Math.random: the crowd's sequence stays as it was). */
+function charmSparkle(x, y) {
+  for (let i = 0; i < 6; i++)
+    game.particles.push({
+      x: x,
+      y: y,
+      vx: Math.cos(i * 1.047) * 40,
+      vy: Math.sin(i * 1.047) * 30 - 40,
+      life: 0.6,
+      color: i % 2 ? '#ffd84a' : '#fff6e6',
+    });
+}
+
+/** She steps onto the charm and keeps it for a bump or photobomb (or the end of the roll). */
+function collectCharm() {
+  game.charm++;
+  game.charmStep = 0;
+  sfx.chime();
+  pop(game.herX, game.herY - 42, 'OMAMORI!', '#ffd84a');
+  charmSparkle(game.herX, game.herY - 10);
+}
+
+/** The charm takes a bump for her: she keeps her step and is briefly safe. */
+function charmSavesBump() {
+  game.charm--;
+  game.invincible = CHARM_SAFE;
+  sfx.chime();
+  pop(game.herX, game.herY - 42, 'SAVED!', '#ffd84a');
+  charmSparkle(game.herX, game.herY - 20);
+}
+
+/* ---------- the crow ---------- */
+
+/** A crow for this round: it lands on either signal after 1-4 s (sooner on a short light). */
+function newCrow() {
+  const right = luck() < 0.5;
+  return {
+    state: 'wait',
+    t: 0,
+    wait: 1 + luck() * clamp(game.lightTime - 6, 0, 3),
+    dir: right ? -1 : 1, // it flies away from its signal, across the frame
+    x: right ? 142 : 8, // on top of the signal boxes (see drawStreetFront)
+    y: CROW_PERCH_Y,
+    y0: CROW_PERCH_Y,
+    y1: AIM_Y - 21 + luck() * 6, // its flight line: through the top of the viewfinder band
+  };
+}
+
+/**
+ * The crow waits and perches only while the light is green, then hops off with a caw, swoops down
+ * to its flight line and flies off the far side of the screen. It doesn't come back that round.
+ */
+function updateCrow(dt) {
+  const crow = game.crow;
+  if (!crow || (crow.state !== 'fly' && game.phase !== 'cross' && game.phase !== 'aim')) return;
+  crow.t += dt;
+  if (crow.state === 'wait') {
+    if (crow.t >= crow.wait) {
+      crow.state = 'perch';
+      crow.t = 0;
+    }
+  } else if (crow.state === 'perch') {
+    if (crow.t >= CROW_PERCH) {
+      crow.state = 'fly';
+      crow.t = 0;
+      sfx.caw();
+      pop(crow.x + 5, crow.y0 - 2, 'KAA!', '#c8ccd8');
+    }
+  } else {
+    // a little hop up off the signal, then a swoop down to the flight line
+    const u = Math.min(1, crow.t / CROW_DIVE);
+    crow.x += crow.dir * CROW_SPEED * dt;
+    crow.y = crow.y0 + (crow.y1 - crow.y0) * u * u - 8 * u * (1 - u);
+    if (crow.x < -12 || crow.x > W + 2) game.crow = null;
+  }
+}
+
+/**
+ * True if the flying crow is well inside a viewfinder centred at (fx, fy): its middle at least
+ * CROW_MARGIN px in from every edge, so most of it is in the photo even after the one frame it
+ * flies on between the snap and the capture.
+ */
+function crowInFrame(fx, fy) {
+  const crow = game.crow;
+  return (
+    !!crow &&
+    crow.state === 'fly' &&
+    Math.abs(crow.x + 5 - fx) <= FRAME_W / 2 - CROW_MARGIN &&
+    Math.abs(crow.y + 3 - fy) <= FRAME_H / 2 - CROW_MARGIN
+  );
+}
+const CROW_MARGIN = 4;
+
 /* ---------- the viewfinder ---------- */
 
 /** The viewfinder's sweep speed in px/s: faster each round and on harder levels. */
@@ -1600,26 +1879,49 @@ function snap() {
     points = base;
   for (const lane of [game.lanes[3], game.lanes[4]])
     for (const ped of lane.peds) if (Math.abs(ped.x - SPOT_X) < 6) bomb = true;
+  // a charm she carries wards off the photobomb (and is used up)
+  const charmed = bomb && base > 0 && game.charm > 0; // (refunded if the shot is retaken)
+  if (charmed) {
+    bomb = false;
+    game.charm--;
+  }
   const clean = liveClean(fx),
     notes = [],
-    gotRequest = base > 0 && game.request && requestMet(game.request, fx, clean && !bomb);
+    gotRequest = base > 0 && game.request && requestMet(game.request, fx, clean && !bomb),
+    gotCrow = base > 0 && crowInFrame(fx, fy);
   if (base) {
     if (bomb) points = Math.round(points / 2);
     else if (clean) points += CLEAN_BONUS;
     points += Math.ceil(game.timeLeft) * SECOND_BONUS;
   }
-  if (bomb && base) notes.push(['PHOTOBOMB!', '#ff7a8a']);
+  if (charmed) notes.push(['CHARM SAVED IT', '#ffd84a']);
+  else if (bomb && base) notes.push(['PHOTOBOMB!', '#ff7a8a']);
   else if (clean && base) notes.push(['CLEAN SHOT', '#8fd14f']);
   if (gotRequest) {
-    points += REQUEST_BONUS;
-    notes.push([game.request.short + '! +' + REQUEST_BONUS, '#4aa3ff']);
+    const bonus = game.request.parts ? COMBO_BONUS : REQUEST_BONUS;
+    points += bonus;
+    notes.push([game.request.short + '! +' + bonus, '#4aa3ff']);
+  }
+  if (gotCrow) {
+    points += CROW_BONUS;
+    notes.push(['KAA-MEO! +' + CROW_BONUS, '#c8ccd8']);
+    pop(fx, fy - 26, 'KAA!', '#c8ccd8');
+    sfx.caw();
   }
   // the streak: NICE or better without a photobomb, shot after shot
+  const streakBefore = game.streak,
+    shotsBefore = game.shots;
   if (base >= STREAK_GRADE && !bomb) {
     game.streak++;
     if (game.streak > 1) {
       points += STREAK_BONUS * (game.streak - 1);
       notes.push(['STREAK x' + game.streak + ' +' + STREAK_BONUS * (game.streak - 1), '#ff9ab8']);
+    }
+    // the first long enough streak on the roll earns one more shot
+    if (game.streak >= EXTRA_STREAK && game.shots === SHOTS) {
+      game.shots = SHOTS + 1;
+      notes.push(['EXTRA FRAME!', '#3aff7a']);
+      pop(W / 2, 48, 'EXTRA FRAME!', '#3aff7a', 1); // above the polaroid
     }
   } else {
     if (game.streak > 1) notes.push(['STREAK LOST', '#8a8aa0']);
@@ -1638,8 +1940,13 @@ function snap() {
     image: null, // filled in by capturePhoto on the next frame
     purikura: base >= 300 && clean && !bomb,
     notes: notes,
+    // a weak shot can be thrown away (see retake) once a round, with enough light left
+    retake: (base < STREAK_GRADE || bomb) && game.timeLeft >= RETAKE_MIN && !game.retaken,
+    streakBefore: streakBefore, // what a retake puts back
+    charmed: charmed,
+    shotsBefore: shotsBefore,
   };
-  photoEggs(game.shot, fx, fy);
+  photoEggs(game.shot);
   game.photos.push(game.shot);
   game.captureShot = true;
   game.phase = 'result';
@@ -1654,21 +1961,38 @@ function snap() {
 }
 
 /**
- * The photo Easter eggs, decided at the snap so they're in the picture: a crow flying through,
- * a stranger's peace sign, a photo-booth sticker frame, and the dog statue wagging its tail.
- * They never change the score. (Both luck draws always happen, to keep the stream simple.)
+ * Throws the weak shot away: its points, its place on the roll and its effect on the streak are
+ * undone (a charm it used stays used), and he aims again with the light running on from where it
+ * stopped. Only once a round.
  */
-function photoEggs(shot, fx, fy) {
-  const crowRoll = luck(),
-    peaceRoll = luck(),
+function retake() {
+  const shot = game.shot;
+  game.score -= shot.points;
+  game.photos.pop();
+  game.streak = shot.streakBefore;
+  game.shots = shot.shotsBefore;
+  if (shot.charmed) game.charm++; // the charm went on a shot that's being thrown away
+  game.retaken = true;
+  game.shot = null;
+  game.captureShot = false;
+  game.peace = 0; // the stranger's peace sign was for the discarded shot
+  game.flash = 0;
+  game.popups = []; // the discarded shot's KAA! and friends
+  game.phase = 'aim';
+  game.queuedTap = false;
+  sfx.retake();
+  pop(SPOT_X, SPOT_Y + 14, 'RETAKE!', '#3aff7a', 1.1);
+  updateHud();
+}
+
+/**
+ * The photo Easter eggs, decided at the snap so they're in the picture: a stranger's peace sign,
+ * a photo-booth sticker frame, and the dog statue wagging its tail. They never change the score.
+ * (The luck draw always happens, to keep the stream simple.)
+ */
+function photoEggs(shot) {
+  const peaceRoll = luck(),
     framed = shot.base > 0 && !shot.bomb;
-  if (crowRoll < 0.2) {
-    const vx = crowRoll < 0.1 ? 110 : -110;
-    game.crow = { x: fx - 5 - vx * 0.08, y: fy - 20, vx: vx, life: 1.6 };
-    pop(fx, fy - 26, 'KAA!', '#c8ccd8');
-    sfx.caw();
-    shot.notes.push(['CROW CAMEO', '#c8ccd8']);
-  }
   if (framed && peaceRoll < 0.2) {
     game.peace = 1.6;
     shot.notes.push(['PEACE!', '#ffd84a']);
@@ -1688,6 +2012,7 @@ function startGame() {
   game.screen = 'play';
   game.score = 0;
   game.round = 0;
+  game.shots = SHOTS;
   game.photos = [];
   game.popups = [];
   game.particles = [];
@@ -1701,6 +2026,8 @@ function startGame() {
   game.streak = 0;
   game.lastRequest = null;
   game.crow = null;
+  game.charmStep = 0;
+  game.charm = 0;
   game.peace = 0;
   game.hachiko = 0;
   game.replay = 0;
@@ -1719,13 +2046,21 @@ function startRound() {
   game.stunned = 0;
   game.invincible = 0;
   game.shot = null;
+  game.retaken = false;
   game.cars = [];
-  game.lightTime = 14 - game.round - level.lightCut;
+  // (never under 5 s, even for the extra frame on the hardest level)
+  game.lightTime = Math.max(5, 14 - game.round - level.lightCut);
   game.timeLeft = game.lightTime;
   game.lastSec = 0;
   if (game.herX !== START_X || game.herY !== START_Y) moveTo(stepPos(0), 0.25);
   pickRequest();
-  pop(W / 2, 120, 'SHOT ' + (game.round + 1) + '/' + SHOTS, '#fff6e6', 1.2);
+  // after the first round, maybe a crow, and maybe a charm in one of the lanes
+  game.crow = game.round > 0 && luck() < CROW_CHANCE ? newCrow() : null;
+  game.charmStep =
+    game.round > 0 && game.charm < CHARM_MAX && luck() < CHARM_CHANCE
+      ? 1 + Math.floor(luck() * LANE_Y.length)
+      : 0;
+  pop(W / 2, 120, 'SHOT ' + (game.round + 1) + '/' + game.shots, '#fff6e6', 1.2);
 }
 
 function nextRound() {
@@ -1737,7 +2072,8 @@ function nextRound() {
     game.replayImage = shot.image;
   }
   game.round++;
-  if (game.round >= SHOTS) {
+  game.crow = null;
+  if (game.round >= game.shots) {
     gameOver();
     return;
   }
@@ -1753,6 +2089,8 @@ function redLight() {
   game.queuedTap = false;
   game.photos.push({ image: null, points: 0, grade: 'RED' });
   game.streak = 0;
+  game.crow = null; // scared off by the traffic
+  game.charmStep = 0;
   moveTo(stepPos(0), 0.35);
   sfx.honk();
   if (!reduceMotion) game.shake = 0.3;
@@ -1770,9 +2108,14 @@ function gameOver() {
   game.screen = 'over';
   game.overDelay = 0.5;
   sfx.over();
+  // each charm still carried is banked, before the level multiplier
+  const bank = game.charm * CHARM_BANK;
+  game.score += bank;
   const base = game.score;
   game.score = Math.round(game.score * level.m);
   updateHud();
+  document.getElementById('bank').textContent = bank ? 'OMAMORI x' + game.charm + ' +' + bank : '';
+  elOver.classList.toggle('banked', bank > 0);
   document.getElementById('mode').textContent = levelLabel(level, base);
   reportScore(game.score);
   if (game.score > best) {
@@ -1822,14 +2165,20 @@ function updateRound(dt) {
   }
   // she's only checked between steps
   if (game.phase === 'cross' && !isMoving()) {
-    if (bumped()) knockBack();
-    else if (game.stepIndex >= SPOT_STEP) startAiming();
-    else if (game.queuedTap && game.stunned <= 0) {
-      game.queuedTap = false;
-      stepOn();
+    if (bumped()) {
+      if (game.charm) charmSavesBump();
+      else knockBack();
+    } else {
+      if (game.charmStep && game.stepIndex === game.charmStep) collectCharm();
+      if (game.stepIndex >= SPOT_STEP) startAiming();
+      else if (game.queuedTap && game.stunned <= 0) {
+        game.queuedTap = false;
+        stepOn();
+      }
     }
   }
   if (game.phase === 'aim') updateAim(dt);
+  updateCrow(dt);
   if (game.phase === 'result' && game.shot) {
     game.shot.age += dt;
     if (game.shot.age > 2.4) nextRound();
@@ -1848,12 +2197,6 @@ function updateEffects(dt) {
   game.peace = Math.max(0, game.peace - dt);
   game.hachiko = Math.max(0, game.hachiko - dt);
   game.replay = Math.max(0, game.replay - dt);
-  if (game.crow) {
-    game.crow.x += game.crow.vx * dt;
-    game.crow.y -= 12 * dt;
-    game.crow.life -= dt;
-    if (game.crow.life <= 0) game.crow = null;
-  }
   for (const p of game.particles) {
     p.vy += (p.heart ? 20 : 260) * dt; // hearts float, sparks fall
     p.x += p.vx * dt;
@@ -1890,6 +2233,22 @@ function updateHud() {
   elScore.textContent = String(game.score).padStart(6, '0');
 }
 
+/** True if the world point (x, y) is on the RETAKE button, while it's showing. */
+function onRetakeButton(x, y) {
+  const shot = game.shot,
+    b = RETAKE_BTN;
+  return (
+    game.phase === 'result' &&
+    !!shot &&
+    shot.retake &&
+    shot.age > RETAKE_GRACE &&
+    x >= b.x &&
+    x <= b.x + b.w &&
+    y >= b.y - 2 &&
+    y <= b.y + b.h + 2
+  );
+}
+
 /** One tap: step, snap, or move on from the result, depending on the phase. */
 function tap() {
   if (game.screen !== 'play') return;
@@ -1904,12 +2263,19 @@ function tap() {
     }
     if (game.stepIndex < SPOT_STEP) stepOn();
   } else if (game.phase === 'aim') snap();
-  else if (game.phase === 'result' && game.shot && game.shot.age > 0.7) nextRound();
+  else if (game.phase === 'result' && game.shot) {
+    if (game.shot.age > 0.7) nextRound();
+  }
 }
 
 const toggleMute = muteButton(document.getElementById('mute'));
-stage.addEventListener('pointerdown', function () {
-  tap();
+stage.addEventListener('pointerdown', function (e) {
+  // the RETAKE button takes a deliberate tap on it; a tap anywhere else keeps the shot
+  const box = canvas.getBoundingClientRect(),
+    x = ((e.clientX - box.left) / box.width) * W,
+    y = ((e.clientY - box.top) / box.height) * H;
+  if (onRetakeButton(x, y)) retake();
+  else tap();
 });
 window.addEventListener('keydown', function (e) {
   if (e.key === ' ' || e.key === 'Enter') {
@@ -1918,6 +2284,7 @@ window.addEventListener('keydown', function (e) {
     if (game.screen === 'title' || (game.screen === 'over' && game.overDelay <= 0)) startGame();
     else tap();
   } else if (e.key === 'm' || e.key === 'M') toggleMute();
+  else if ((e.key === 'r' || e.key === 'R') && onRetakeButton(RETAKE_BTN.x, RETAKE_BTN.y)) retake();
 });
 onLevelPick(LEVELS, function (picked) {
   level = picked;

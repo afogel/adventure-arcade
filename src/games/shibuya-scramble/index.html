@@ -134,6 +134,10 @@
         opacity: 0.75;
         font-size: 3cqw;
       }
+      /* the title card has a lot of rules: tighter paragraphs keep it inside the stage */
+      #title p {
+        margin-bottom: 0.5em;
+      }
       .panel .pink {
         color: #ffb7c9;
         font-size: 3cqw;
@@ -141,7 +145,7 @@
       }
       .panel .rules {
         font-size: 3cqw;
-        line-height: 1.75;
+        line-height: 1.4;
         white-space: nowrap;
         text-align: left;
         display: inline-block;
@@ -162,6 +166,17 @@
       }
       .lv {
         color: #ff4a7a;
+      }
+      /* the banked charms, a line of its own above the level */
+      #bank {
+        display: block;
+      }
+      #bank:empty {
+        display: none;
+      }
+      /* ...and a slightly smaller roll makes room for it */
+      #over.banked #roll {
+        width: 63cqw;
       }
       .g {
         color: #8fd14f;
@@ -235,14 +250,16 @@
             = more points<br /><span class="g">CLEAN</span> no crowd, +50<br /><span class="r"
               >PHOTOBOMB</span
             >
-            halves it<br /><span class="r">RED LIGHT</span> wastes a shot<br /><span class="lv"
-              >REQUEST</span
+            halves it<br /><span class="g">RETAKE</span> a bad shot, 3s+<br /><span class="r"
+              >RED LIGHT</span
             >
-            wait for it, +100<br /><span class="lv">STREAK</span> NICE+ in a row<br /><span
+            wastes a shot<br /><span class="lv">REQUEST</span> +100, COMBO +250<br /><span
               class="lv"
-              >6 SHOTS</span
+              >STREAK</span
             >
-            on the roll
+            3 NICE+ = <span class="lv">+1 FRAME</span><br /><span class="g">CROW</span> snap it,
+            +75<br /><span class="y">OMAMORI</span>
+            shield, unused +150
           </p>
           <p class="pick">PICK A LEVEL</p>
           <div class="lvls">
@@ -263,7 +280,7 @@
           </p>
           <canvas id="roll" width="464" height="392" aria-label="Your six photos"></canvas>
           <p class="dim">BEST <span id="best">0</span></p>
-          <p class="dim" id="mode"></p>
+          <p class="dim"><span class="y" id="bank"></span><span id="mode"></span></p>
           <button class="btn" id="again" type="button">AGAIN</button>
           <button class="btn ghost" id="levels" type="button">LEVELS</button>
         </div>
