@@ -102,6 +102,18 @@ export const GAMES: readonly GameDef[] = [
     color: '#8a5a2a',
     maxScore: 200_000,
   },
+  {
+    slug: 'golden-gaiden',
+    title: 'Golden Gaiden',
+    localTitle: 'ゴールデン外伝',
+    tagline: 'A year running a five-stool bar in Golden Gai. Keep order, make rent.',
+    country: 'japan',
+    stop: 'Shinjuku',
+    flag: '🇯🇵',
+    emoji: '🍶',
+    color: '#e8508a',
+    maxScore: 200_000,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {
