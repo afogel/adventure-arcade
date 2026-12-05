@@ -1,11 +1,14 @@
 /**
  * The game library. To add a game:
- *   1. Put its self-contained HTML at src/games/<slug>/index.html
+ *   1. Put it at src/games/<slug>/: index.html (markup and styles) and main.js (code, using the
+ *      shared engine in src/games/engine/). See the README.
  *   2. In its game-over code, report the score to the arcade shell:
  *        window.parent.postMessage({ type: 'arcade:score', score }, location.origin)
  *   3. Add an entry here and a cover at public/covers/<slug>.png
  * It then appears in the backoffice as "Hidden" until you mark it coming soon or release it.
  */
+import sources from 'virtual:arcade-games';
+
 export type Country = 'japan' | 'korea';
 
 export interface GameDef {
@@ -105,13 +108,7 @@ export function findGame(slug: string | undefined): GameDef | undefined {
   return GAMES.find((game) => game.slug === slug);
 }
 
-const sources = import.meta.glob<string>('./*/index.html', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-});
-
-/** The game's HTML document, served into the cabinet iframe. */
+/** The game's HTML document, built into one self-contained file, served into the cabinet iframe. */
 export function gameSource(slug: string): string | undefined {
-  return sources[`./${slug}/index.html`];
+  return sources[slug];
 }

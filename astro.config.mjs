@@ -1,6 +1,8 @@
 import cloudflare from '@astrojs/cloudflare';
 import { defineConfig } from 'astro/config';
 
+import { arcadeGames } from './tools/build-games.mjs';
+
 export default defineConfig({
   output: 'server',
   adapter: cloudflare({ imageService: 'passthrough' }),
@@ -8,6 +10,8 @@ export default defineConfig({
   session: false,
   devToolbar: { enabled: false },
   vite: {
+    // Builds each game (src/games/<slug>/) into the single HTML file the cabinet serves.
+    plugins: [arcadeGames()],
     // Tells the offline cache when a new version of the site (games included) is out.
     define: { 'import.meta.env.ARCADE_BUILD': JSON.stringify(new Date().toISOString()) },
   },
