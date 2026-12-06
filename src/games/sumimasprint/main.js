@@ -19,7 +19,24 @@
 //
 // Sections, in order: config, state (the one mutable `game` object), sprites, sound, rendering
 // (reads `game`, never changes the rules), and rules, input and menus.
-import { TILES1_IMG, HER_IMG, HIM_IMG, CROWD_IMG, ATLAS_IMG, ATLAS } from './assets.js';
+import {
+  TILES1_IMG,
+  TILES2_IMG,
+  TILES3_IMG,
+  HER_IMG,
+  HIM_IMG,
+  CROWD_IMG,
+  ATLAS_IMG,
+  ATLAS,
+  SCENE_HER1_IMG,
+  SCENE_HER2_IMG,
+  SCENE_HER3_IMG,
+  SCENE_HER4_IMG,
+  SCENE_HIM1_IMG,
+  SCENE_HIM2_IMG,
+  SCENE_HIM3_IMG,
+  SCENE_HIM4_IMG,
+} from './assets.js';
 import { TAXI_IMG } from '../shibuya-scramble/assets.js';
 import { beep, unlockAudio, muteButton } from '../engine/audio';
 import { clamp, img, pixelPainter, textPainter } from '../engine/draw';
@@ -43,10 +60,8 @@ const T = {
   CURB_UP: 5,
   ALLEY: 6,
   FINISH: 7,
+  SCRAMBLE: 8, // Harajuku's finish is the scramble, two strips tall: this is its lower half
 };
-/** Where the road starts in a CURB_UP strip and ends in a CURB_DOWN one, from the strip's bottom. */
-const ROAD_IN = 21;
-const ROAD_OUT = 18;
 
 const LEFT = 38; // the walkable pavement between the shopfronts (feet x)
 const RIGHT = 134;
@@ -106,6 +121,13 @@ const POINTS = {
  * Stages: n name, m score multiplier (read by the engine's level helpers), time to make the
  * train, the street from start (first) to finish (last) as strip kinds, crowd gap between waves.
  */
+/*
+ * Each stage also has: its tile image; `up` and `down`, where the road starts in each strip that
+ * leads onto a road and ends in each that leads off one (px from the strip's bottom); `finish`,
+ * how far into the last strip the finish line is; `waves`, how likely each kind of crowd wave is
+ * (see spawnWave); `rain`; and which side of the street its side alleys (and so the Chabad
+ * mobile) are on.
+ */
 const LEVELS = [
   {
     n: 'YANAKA',
@@ -113,6 +135,75 @@ const LEVELS = [
     time: 60,
     gap: [16, 30],
     street: '0010206010 5443 020016002010 54443 01060200 0010 7',
+    tiles: 0,
+    up: { 5: 21 },
+    down: { 3: 18 },
+    finish: 20,
+    waves: {
+      towards: 5,
+      ahead: 4,
+      slow: 3,
+      zombie: 2,
+      kids: 3,
+      guide: 1,
+      lost: 1,
+      tour: 1,
+      pair: 2,
+    },
+    rain: false,
+    alley: 'left',
+  },
+  {
+    // Harajuku in the afternoon: tour groups, schoolkids, and the scramble at the end
+    n: 'HARAJUKU',
+    m: 1.5,
+    time: 65,
+    gap: [13, 26],
+    street: '0010260100 5443 0201600201 54443 0102600201 0 0 87',
+    tiles: 1,
+    up: { 5: 21, 8: 17 },
+    down: { 3: 18, 7: 20 },
+    finish: 26,
+    waves: {
+      towards: 4,
+      ahead: 3,
+      slow: 2,
+      zombie: 3,
+      kids: 4,
+      guide: 2,
+      lost: 2,
+      tour: 4,
+      pair: 1,
+    },
+    rain: false,
+    alley: 'left',
+  },
+  {
+    // Shinjuku at rush hour, in the rain: umbrellas everywhere, salarymen running for trains
+    n: 'SHINJUKU',
+    m: 2,
+    time: 70,
+    gap: [12, 24],
+    street: '0010206010 5443 0201060102 544443 0106020100 5443 0201600 7',
+    tiles: 2,
+    up: { 5: 21 },
+    down: { 3: 19 },
+    finish: 20,
+    waves: {
+      towards: 5,
+      ahead: 3,
+      slow: 1,
+      zombie: 2,
+      kids: 1,
+      guide: 1,
+      lost: 1,
+      tour: 1,
+      pair: 4,
+      late: 3,
+      umbrella: 5,
+    },
+    rain: true,
+    alley: 'right',
   },
 ];
 
@@ -128,17 +219,22 @@ function layout(stage) {
     });
   const crossings = [];
   kinds.forEach(function (kind, i) {
-    if (kind === T.CURB_UP) {
-      const end = kinds.indexOf(T.CURB_DOWN, i);
-      crossings.push({
-        from: i * STRIP_H + ROAD_IN,
-        to: end * STRIP_H + ROAD_OUT,
-        offset: crossings.length * 5.5, // so the lights aren't all in step
-      });
-    }
+    if (stage.up[kind] === undefined) return;
+    let end = i + 1;
+    while (end < kinds.length && stage.down[kinds[end]] === undefined) end++;
+    crossings.push({
+      from: i * STRIP_H + stage.up[kind],
+      to: end * STRIP_H + stage.down[kinds[end]],
+      offset: crossings.length * 5.5, // so the lights aren't all in step
+    });
   });
-  const finishStrip = kinds.lastIndexOf(T.FINISH);
-  return { kinds, crossings, length: kinds.length * STRIP_H, finish: finishStrip * STRIP_H + 20 };
+  const finishStrip = kinds.length - 1;
+  return {
+    kinds,
+    crossings,
+    length: kinds.length * STRIP_H,
+    finish: finishStrip * STRIP_H + stage.finish,
+  };
 }
 
 /* ================= state ================= */
@@ -202,7 +298,13 @@ const input = { left: false, right: false, up: false, pointer: null };
 
 /* ================= sprites ================= */
 
-const tilesImg = img(TILES1_IMG);
+const tileImgs = [img(TILES1_IMG), img(TILES2_IMG), img(TILES3_IMG)];
+/* The cutscene's four panels for each runner: the wide shot, passing the candle, the wick
+   catching, and the two of them behind the lit menorah. */
+const sceneImgs = {
+  her: [img(SCENE_HER1_IMG), img(SCENE_HER2_IMG), img(SCENE_HER3_IMG), img(SCENE_HER4_IMG)],
+  him: [img(SCENE_HIM1_IMG), img(SCENE_HIM2_IMG), img(SCENE_HIM3_IMG), img(SCENE_HIM4_IMG)],
+};
 /* HER_IMG: her from behind, 20x28 frames: running x4, standing, tapping her foot x2, stumbling,
    dashing, bowing. */
 const herImg = img(HER_IMG);
@@ -223,12 +325,26 @@ function runnerImg() {
 const HER_W = 20;
 const HER_H = 28;
 const HER_F = { run: 0, stand: 4, tap: 5, stumble: 7, dash: 8, bow: 9 };
-/* CROWD_IMG: seven kinds of walker, four 24x24 frames each: walking away x2, walking towards x2.
-   The grandma, the tourist and the umbrella are drawn walking towards her only. */
+/* CROWD_IMG: twelve kinds of walker, six 24x24 frames each: walking away x2, walking towards x2,
+   standing (each their own idle: the watch, the phone, the map...), bumped. */
 const crowdImg = img(CROWD_IMG);
 const PED_W = 24;
 const PED_H = 24;
-const K = { SALARYMAN: 0, ZOMBIE: 1, SCHOOLKID: 2, GRANDMA: 3, TOURIST: 4, GUIDE: 5, UMBRELLA: 6 };
+const K = {
+  SALARYMAN: 0,
+  OFFICE: 1,
+  GRANDMA: 2,
+  ZOMBIE: 3, // the teen on his phone
+  SCHOOLGIRL: 4,
+  SCHOOLBOY: 5,
+  TOURIST: 6,
+  GUIDE: 7,
+  UMBRELLA: 8,
+  STROLLER: 9,
+  LATE: 10, // running for his train
+  OLDMAN: 11,
+};
+const PED_FRAMES = 6;
 /* ATLAS_IMG: icons, street props and the Chabad mobile; ATLAS says where each is (4x pixels). */
 const atlasImg = img(ATLAS_IMG);
 
@@ -380,7 +496,7 @@ function lightOf(crossing) {
 }
 
 function drawStreet() {
-  if (!ready(tilesImg)) {
+  if (!ready(tileImgs[level.tiles])) {
     px('#55525e', 0, 0, W, H);
     return;
   }
@@ -392,7 +508,7 @@ function drawStreet() {
     const kind = street.kinds[i];
     // a hair of overlap hides the seam between strips
     ctx.drawImage(
-      tilesImg,
+      tileImgs[level.tiles],
       0,
       kind * STRIP_H * SCALE,
       W * SCALE,
@@ -455,12 +571,12 @@ function drawRabbi(chabad, y) {
 
 function drawPed(p, y) {
   const moving = p.v !== 0 && !p.held;
-  const step = moving ? Math.floor(game.time * (Math.abs(p.v) < 10 ? 3 : 5) + p.phase) % 2 : 0;
-  const f = p.kind * 4 + (p.v < 0 ? 2 : 0) + step;
-  // someone she just walked into wobbles, with a "!"
-  const wobble = p.bumped > 0 ? Math.sin(game.time * 50) * 0.8 : 0;
-  drawFrame(crowdImg, f, PED_W, PED_H, p.x + wobble, y + 1, false);
-  if (p.bumped > 0) txt('!', p.x + 6, y - PED_H - 2, '#ff4a4a', 6, 'center');
+  const pace = Math.abs(p.v) < 10 ? 3 : Math.abs(p.v) > 30 ? 8 : 5;
+  const step = Math.floor(game.time * pace + p.phase) % 2;
+  let f = p.v < 0 ? 2 + step : step;
+  if (!moving) f = 4; // standing: waiting at a light, or lost
+  if (p.bumped > 0) f = 5;
+  drawFrame(crowdImg, p.kind * PED_FRAMES + f, PED_W, PED_H, p.x, y + 1, false);
   if (p.lost) {
     // a lost tourist's question, in a little bubble
     px('#fff6e6', p.x + 3, y - PED_H - 6, 7, 7);
@@ -562,25 +678,38 @@ function draw() {
   drawItems();
   drawPeople();
   drawCars();
+  if (level.rain) drawRain();
   drawPopups();
   ctx.restore();
   if (game.screen === 'play') drawHud();
   if (game.scene) drawScene();
 }
 
+/** Shinjuku's rain: thin streaks slanting across, the same few dozen falling on a loop. */
+function drawRain() {
+  ctx.fillStyle = 'rgba(180,200,255,.35)';
+  for (let i = 0; i < 46; i++) {
+    const x = ((i * 37 + game.time * 40) % (W + 20)) - 10;
+    const y = ((i * 53 + game.time * 260) % (H + 20)) - 10;
+    ctx.fillRect(x, y, 0.5, 5);
+  }
+}
+
 /* ---------- the candle-lighting cutscene ---------- */
 
 /*
- * Staged like a film, between letterbox bars: ARRIVE (a wide shot of the van at dusk, the rabbi
- * waving, the runner walking up), ASK (the two close-ups and his question), then LIGHT (the
- * menorah on its table, the shamash first and then each candle catching, the glow growing) and
- * CHEER, or SAD if she keeps going.
+ * Staged like a film, between letterbox bars, from Ariel's cutscene panels: ARRIVE (the wide shot,
+ * panning from the van to the runner), ASK (the two close-ups over it, and his question), then
+ * LIGHT in three shots (the rabbi passing the lit shamash across, the wick catching, then the
+ * menorah drawn in code lighting candle by candle) and CHEER (the two of them behind the lit
+ * menorah). SAD if the runner keeps going.
  */
-const SCENE = { arrive: 1.8, light: 3.8, cheer: 2.6, sad: 1.5 };
+const SCENE = { arrive: 2.4, light: 6.2, cheer: 2.8, sad: 1.5 };
 const BAR = 26; // letterbox bar height
+const PASS_SHOT = 1.7; // LIGHT: seconds on the candle being passed...
+const WICK_SHOT = 3.1; // ...until this many on the wick catching, then the menorah
 const CANDLE_X = [-16, -12, -8, -4, 4, 8, 12, 16]; // in menorah units, lit left to right
-const SHAMASH_AT = 0.7; // seconds into LIGHT the shamash catches...
-const CANDLE_AT = 1.1; // ...then the first candle,
+const CANDLE_AT = WICK_SHOT + 0.35; // seconds into LIGHT the first candle catches,
 const CANDLE_GAP = 0.27; // and each next one after this long
 
 /** The two answers, as world boxes under the close-ups. */
@@ -589,10 +718,43 @@ const CHOICES = [
   { x: 84, y: 184, w: 64, h: 18, label: 'KEEP GOING', pick: 'pass' },
 ];
 
-/** How many candles are lit `t` seconds into LIGHT (the shamash counts as -1 until it's lit). */
+/** How many candles are lit `t` seconds into LIGHT (-1 before the menorah shot). */
 function candlesLit(t) {
-  if (t < SHAMASH_AT) return -1;
+  if (t < WICK_SHOT) return -1;
   return clamp(Math.floor((t - CANDLE_AT) / CANDLE_GAP) + 1, 0, CANDLE_X.length);
+}
+
+/**
+ * Draws one of the cutscene panels filling the space between the bars, `pan` 0..1 across its
+ * width and `zoom` times the bars' height. Returns where a point of the panel (0..1 across and
+ * down) ends up on screen, for the glow laid over a flame.
+ */
+function drawPanel(image, pan, zoom) {
+  const h = (H - 2 * BAR) * zoom,
+    w = h * (640 / 352);
+  const x0 = -(w - W) * pan,
+    y0 = BAR + (H - 2 * BAR - h) / 2;
+  if (ready(image)) ctx.drawImage(image, x0, y0, w, h);
+  else px('#1b1530', 0, 0, W, H);
+  return function (rx, ry) {
+    return [x0 + rx * w, y0 + ry * h];
+  };
+}
+
+/** A soft, flickering pool of candlelight at (x, y). */
+function candleGlow(x, y, size) {
+  const r = size * (1 + 0.08 * Math.sin(game.time * 19));
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, 'rgba(255,220,140,.55)');
+  g.addColorStop(1, 'rgba(255,150,60,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+}
+
+/** Ease in and out, 0..1. */
+function ease(t) {
+  const c = clamp(t, 0, 1);
+  return c * c * (3 - 2 * c);
 }
 
 /** One flame: a flickering teardrop of light, `s` world pixels per menorah unit. */
@@ -682,26 +844,16 @@ function drawRunnerBig(x, y, size, frame) {
 function drawScene() {
   const scene = game.scene;
   const t = scene.t;
+  const shots = sceneImgs[runner];
   ctx.save();
+  px('#000', 0, 0, W, H);
   if (scene.phase === 'arrive') {
-    // dusk over the street, the van parked, the rabbi waving the runner over
-    const sky = ctx.createLinearGradient(0, BAR, 0, 150);
-    sky.addColorStop(0, '#2a1f4a');
-    sky.addColorStop(1, '#e88a5a');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, W, 150);
-    px('#4a4656', 0, 150, W, H - 150);
-    px('#5c5868', 0, 150, W, 3);
-    for (let x = -10; x < W; x += 22) px('#3a3646', x + ((t * 6) % 22), 172, 12, 1);
-    drawSprite('van', 58, 168, false, 1, 2);
-    drawSprite(Math.floor(t * 3) % 2 ? 'rabbi_wave' : 'rabbi_ask', 128, 176, false, 1, 2);
-    // the runner walks in from the bottom of the frame
-    const walk = Math.min(1, t / 1.3);
-    drawRunnerBig(108 - walk * 10, 250 - walk * 40, 2.2, Math.floor(t * 7) % 4);
-    warmGlow(60, 130, 0.25);
+    // the wide shot, panning from the van to the runner walking up
+    drawPanel(shots[0], ease(t / SCENE.arrive) * 0.85, 1);
   } else if (scene.phase === 'ask') {
-    px('#1b1530', 0, 0, W, H);
-    warmGlow(40, 120, 0.35);
+    drawPanel(shots[0], 0.85, 1);
+    ctx.fillStyle = 'rgba(13,10,26,.6)';
+    ctx.fillRect(0, 0, W, H);
     drawSprite('rabbi_face', 40, 168, false, 1, 2);
     if (runner === 'him') drawSprite('his_face', 122, 168, true, 1, 2);
     else drawRunnerBig(124, 176, 3, HER_F.stand);
@@ -711,7 +863,7 @@ function drawScene() {
     txt(typed('SHALOM! DID YOU', t), 80, 40, '#1b1530', 6, 'center');
     txt(typed('LIGHT CANDLES YET?', t - 0.6), 80, 52, '#1b1530', 6, 'center');
     if (t > 1.2) {
-      px('rgba(13,10,26,.75)', 0, 168, W, 46);
+      px('rgba(13,10,26,.8)', 0, 168, W, 46);
       txt(
         '-' + CANDLE_COST + 's  +' + POINTS.candles + '  GLOW x2',
         80,
@@ -734,56 +886,74 @@ function drawScene() {
         );
       }
     }
+  } else if (scene.phase === 'light' && t < PASS_SHOT) {
+    // the lit shamash passed across, panning from his hand to the runner's
+    drawPanel(shots[1], ease(t / PASS_SHOT), 1.05);
+  } else if (scene.phase === 'light' && t < WICK_SHOT) {
+    // the wick catching, the camera creeping in on the flame
+    const k = (t - PASS_SHOT) / (WICK_SHOT - PASS_SHOT);
+    const at = drawPanel(shots[2], 0.5, 1 + 0.15 * ease(k));
+    const [fx, fy] = at(0.5, 0.3);
+    candleGlow(fx, fy, 16 + 26 * ease(k * 1.5));
+    sparkles(fx, fy, 6, 8);
   } else if (scene.phase === 'light') {
-    // the menorah on the van's folding table; the camera eases in as it lights
+    // the menorah on the van's folding table, candle by candle
     const lit = candlesLit(t);
     px('#140c12', 0, 0, W, H);
-    warmGlow(80, 112, lit < 0 ? 0.05 : 0.2 + 0.8 * (lit / CANDLE_X.length));
-    const zoom = 2 + Math.min(1, t / SCENE.light) * 0.4;
+    warmGlow(80, 112, 0.25 + 0.75 * (Math.max(0, lit) / CANDLE_X.length));
+    const zoom = 2 + ease((t - WICK_SHOT) / (SCENE.light - WICK_SHOT)) * 0.4;
     px('#5a3420', 0, 168, W, 46);
     px('#7a4a2a', 0, 168, W, 3);
-    drawMenorah(80, 170, zoom, lit);
+    drawMenorah(80, 170, zoom, Math.max(0, lit));
     drawSprite('rabbi_light', 26, 214, false, 1, 2);
-    if (lit >= 0 && lit < CANDLE_X.length) {
-      // a spark where the next candle is catching
-      const x = lit === -1 ? 0 : CANDLE_X[lit];
-      sparkles(80 + x * zoom, 170 - 37 * zoom, 4, 6);
-    }
+    if (lit < CANDLE_X.length)
+      sparkles(80 + CANDLE_X[Math.max(0, lit)] * zoom, 170 - 37 * zoom, 4, 6);
   } else if (scene.phase === 'cheer') {
-    px('#140c12', 0, 0, W, H);
-    warmGlow(80, 110, 1);
-    if (runner === 'him') {
-      drawSprite('together', 80, 176, false, 1, 2);
-    } else {
-      px('#5a3420', 0, 168, W, 46);
-      drawMenorah(80, 170, 2.4, CANDLE_X.length);
-      drawSprite('rabbi_cheer', 30, 212, false, 1, 2);
-      drawRunnerBig(128, 214, 2.4, HER_F.stand);
-    }
+    // the two of them behind the lit menorah
+    // panning from the rabbi across the menorah to the runner
+    const at = drawPanel(shots[3], 0.15 + 0.7 * ease(t / SCENE.cheer), 1);
+    const [mx, my] = at(0.6, 0.62);
+    candleGlow(mx, my, 40);
     sparkles(80, 100, 60, 24);
   } else {
-    px('#1b1530', 0, 0, W, H);
-    drawSprite('rabbi_sad', 80, 170, false, 1, 3);
+    drawPanel(shots[0], 0.85, 1);
+    ctx.fillStyle = 'rgba(13,10,26,.7)';
+    ctx.fillRect(0, 0, W, H);
+    drawSprite('rabbi_sad', 80, 180, false, 1, 3);
   }
   // letterbox bars slide in, and every shot opens from black
   const bars = Math.min(1, (scene.total || 0) / 0.3) * BAR;
   px('#000', 0, 0, W, bars);
   px('#000', 0, H - bars, W, bars);
-  if (t < 0.25) {
-    ctx.fillStyle = 'rgba(0,0,0,' + (1 - t / 0.25) + ')';
-    ctx.fillRect(0, 0, W, H);
+  const cut = scene.phase === 'light' ? [0, PASS_SHOT, WICK_SHOT] : [0];
+  for (const start of cut) {
+    const since = t - start;
+    if (since >= 0 && since < 0.25) {
+      ctx.fillStyle = 'rgba(0,0,0,' + (1 - since / 0.25) + ')';
+      ctx.fillRect(0, 0, W, H);
+    }
   }
   // captions sit in the bottom bar
-  const caption = {
+  let caption = {
     arrive: 'A MITZVAH VAN!',
     ask: '',
-    light: candlesLit(t) < 0 ? 'THE SHAMASH FIRST...' : 'ONE CANDLE AT A TIME',
     cheer: 'MAZAL TOV! +' + scene.points,
     sad: 'NEXT TIME!',
   }[scene.phase];
+  let from = 0;
+  if (scene.phase === 'light') {
+    if (t < PASS_SHOT) caption = 'THE SHAMASH...';
+    else if (t < WICK_SHOT) {
+      caption = 'THE WICK CATCHES';
+      from = PASS_SHOT;
+    } else {
+      caption = 'ONE CANDLE AT A TIME';
+      from = WICK_SHOT;
+    }
+  }
   if (caption)
     txt(
-      typed(caption, t, 30),
+      typed(caption, t - from, 30),
       80,
       H - 17,
       scene.phase === 'cheer' ? '#ffd84a' : '#fff6e6',
@@ -885,39 +1055,53 @@ function pick(list) {
   return list[Math.floor(Math.random() * list.length)];
 }
 
+/** A wave type, drawn by the stage's weights. */
+function pickWave() {
+  const entries = Object.entries(level.waves);
+  let r = Math.random() * entries.reduce((sum, [, w]) => sum + w, 0);
+  for (const [name, w] of entries) {
+    r -= w;
+    if (r < 0) return name;
+  }
+  return 'towards';
+}
+
 /** One wave of the crowd at street position `d`: who it is decides how she gets round it. */
 function spawnWave(d) {
-  const r = Math.random();
-  if (r < 0.26) {
-    // someone walking towards her
-    game.peds.push(
-      newPed(d, laneX(), -(14 + Math.random() * 12), pick([K.SALARYMAN, K.SALARYMAN, K.SCHOOLKID])),
-    );
-  } else if (r < 0.42) {
+  const wave = pickWave();
+  const commuter = [K.SALARYMAN, K.OFFICE, K.SCHOOLGIRL, K.SCHOOLBOY];
+  if (level.rain) commuter.push(K.UMBRELLA, K.UMBRELLA);
+  if (wave === 'towards') {
+    game.peds.push(newPed(d, laneX(), -(14 + Math.random() * 12), pick(commuter)));
+  } else if (wave === 'ahead') {
     // someone ahead going her way, but slower
-    game.peds.push(newPed(d, laneX(), 16 + Math.random() * 10, pick([K.SALARYMAN, K.SCHOOLKID])));
-  } else if (r < 0.52) {
-    // a grandma with her cart, coming her way very slowly: she takes up the pavement
-    game.peds.push(newPed(d, laneX(), -(5 + Math.random() * 3), K.GRANDMA, { wide: 13 }));
-  } else if (r < 0.64) {
-    // a phone-zombie drifting along, either way
+    game.peds.push(newPed(d, laneX(), 16 + Math.random() * 10, pick(commuter)));
+  } else if (wave === 'slow') {
+    // a grandma with her cart, an old man with his cane, a mum with a stroller: either way, slowly
+    const kind = pick([K.GRANDMA, K.OLDMAN, K.STROLLER]);
+    const v = (Math.random() < 0.5 ? -1 : 1) * (5 + Math.random() * 4);
+    game.peds.push(newPed(d, laneX(), v, kind, { wide: kind === K.OLDMAN ? 10 : 14 }));
+  } else if (wave === 'zombie') {
+    // a teen on his phone, drifting along, either way
     const v = Math.random() < 0.5 ? -9 : 8;
     game.peds.push(newPed(d, laneX(), v, K.ZOMBIE, { zigzag: 0.6 + Math.random() * 0.6 }));
-  } else if (r < 0.78) {
+  } else if (wave === 'kids') {
     // schoolkids walking slowly side by side: find the gap or wait behind them
     const n = 2 + Math.floor(Math.random() * 3);
     const start = LEFT + 4 + Math.random() * (RIGHT - LEFT - 8 - (n - 1) * 13);
     const v = 9 + Math.random() * 6;
     for (let i = 0; i < n; i++)
-      game.peds.push(newPed(d + (Math.random() - 0.5) * 3, start + i * 13, v, K.SCHOOLKID));
-  } else if (r < 0.82) {
+      game.peds.push(
+        newPed(d + (Math.random() - 0.5) * 3, start + i * 13, v, pick([K.SCHOOLGIRL, K.SCHOOLBOY])),
+      );
+  } else if (wave === 'guide') {
     // a tour guide heading the same way: fall in behind her flag and the crowd parts
     game.peds.push(newPed(d, laneX(), DRAFT_SPEED, K.GUIDE, { guide: true }));
-  } else if (r < 0.86) {
-    // a lost tourist, standing still at the side with a question
+  } else if (wave === 'lost') {
+    // a lost tourist, standing still at the side with a map
     const left = Math.random() < 0.5;
     game.peds.push(newPed(d, left ? LEFT + 6 : RIGHT - 6, 0, K.TOURIST, { wide: 12, lost: true }));
-  } else if (r < 0.93) {
+  } else if (wave === 'tour') {
     // a tour group: the guide and her flag, tourists with suitcases behind, all coming at her
     const x = LEFT + 14 + Math.random() * (RIGHT - LEFT - 28);
     const v = -(10 + Math.random() * 4);
@@ -929,11 +1113,17 @@ function spawnWave(d) {
           wide: 12,
         }),
       );
+  } else if (wave === 'late') {
+    // a businessman running for his train, straight at her
+    game.peds.push(newPed(d + 30, laneX(), -(34 + Math.random() * 8), K.LATE));
+  } else if (wave === 'umbrella') {
+    // umbrellas take up more pavement
+    game.peds.push(newPed(d, laneX(), -(12 + Math.random() * 8), K.UMBRELLA, { wide: 15 }));
   } else {
-    // a pair of salarymen coming at her
+    // a pair of commuters coming at her
     const x = LEFT + 10 + Math.random() * (RIGHT - LEFT - 32);
     const v = -(12 + Math.random() * 8);
-    game.peds.push(newPed(d, x, v, K.SALARYMAN), newPed(d + 2, x + 12, v, K.SALARYMAN));
+    game.peds.push(newPed(d, x, v, pick(commuter)), newPed(d + 2, x + 12, v, pick(commuter)));
   }
   // now and then, a coin beside them
   const r2 = Math.random();
@@ -950,7 +1140,9 @@ function spawnCrossingCrowd(crossing) {
         crossing.to + 4 + Math.random() * 8,
         laneX(),
         -(15 + Math.random() * 10),
-        [K.SALARYMAN, K.ZOMBIE, K.SCHOOLKID][i % 3],
+        [K.SALARYMAN, K.OFFICE, K.ZOMBIE, K.SCHOOLGIRL, level.rain ? K.UMBRELLA : K.SCHOOLBOY][
+          i % 5
+        ],
       ),
     );
 }
@@ -1323,8 +1515,9 @@ function furnish() {
   if (alleys.length && Math.random() < CHABAD_CHANCE) {
     const i = alleys[Math.floor(Math.random() * alleys.length)];
     const d = i * STRIP_H + 10;
-    game.chabad = { d, rabbi: { d: d - 3, x: 58 }, met: null };
-    props.push({ d, x: 24, type: 'van', wide: 50, v: 0 });
+    const right = level.alley === 'right';
+    game.chabad = { d, rabbi: { d: d - 3, x: right ? 102 : 58 }, met: null };
+    props.push({ d, x: right ? 136 : 24, type: 'van', wide: 50, v: 0, flip: right });
   }
 }
 
