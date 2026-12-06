@@ -64,8 +64,7 @@ var gameCanvas = document.getElementById('game'),
   ctx = gameCanvas.getContext('2d');
 var hudCanvas = document.getElementById('hud'),
   hudCtx = hudCanvas.getContext('2d');
-var view = document.getElementById('view'),
-  pad = document.getElementById('pad');
+var view = document.getElementById('view');
 var elTitle = document.getElementById('title'),
   elCard = document.getElementById('card'),
   elOver = document.getElementById('over');
@@ -620,6 +619,12 @@ function heroDecide(m, cx, cy) {
     arriveAt(cx, cy);
     if (gameState !== 'play') return;
   }
+  if (m.route && steerAlongRoute(m, cx, cy)) {
+    // there: he stops
+    m.dx = 0;
+    m.dy = 0;
+    return;
+  }
   var w = m.want;
   if (warpFrom(m, cx, cy, w && !heroCanEnter(cx + w[0], cy + w[1]) ? w : [m.dx, m.dy])) {
     sfx.warp();
@@ -636,6 +641,111 @@ function heroDecide(m, cx, cy) {
     m.dx = 0;
     m.dy = 0;
   }
+}
+/* Tap to walk: at each tile centre, the next step of the route he was given becomes the way he wants to go.
+   A step to a tile that isn't next door is a warp: he walks into it. At the end of the route he stops. */
+function steerAlongRoute(m, cx, cy) {
+  var r = m.route;
+  while (r.length && r[0][0] === cx && r[0][1] === cy) r.shift();
+  if (!r.length) {
+    m.route = null;
+    m.target = null;
+    m.want = null;
+    return true;
+  }
+  var nx = r[0][0],
+    ny = r[0][1];
+  if (Math.abs(nx - cx) + Math.abs(ny - cy) === 1) m.want = [nx - cx, ny - cy];
+  else {
+    var w = warpByTile[cy * COLS + cx];
+    m.want = w ? w.dir : null;
+    if (!w) m.route = null;
+  }
+  return false;
+}
+/* The hero's shortest walk from (sx,sy) to every tile, warps included: [steps, previous tile] per tile. */
+function heroRoutesFrom(sx, sy) {
+  var dist = new Int16Array(TILE_COUNT).fill(-1),
+    prev = new Int32Array(TILE_COUNT).fill(-1),
+    queue = [sx, sy],
+    head = 0;
+  dist[sy * COLS + sx] = 0;
+  while (head < queue.length) {
+    var x = queue[head++],
+      y = queue[head++],
+      i = y * COLS + x;
+    var next = DIRS.map(function (d) {
+      return [x + d[0], y + d[1]];
+    });
+    var w = warpByTile[i];
+    if (w) next.push(w.to);
+    for (var step of next) {
+      var nx = step[0],
+        ny = step[1];
+      if (!heroCanEnter(nx, ny)) continue;
+      var j = ny * COLS + nx;
+      if (dist[j] >= 0) continue;
+      dist[j] = dist[i] + 1;
+      prev[j] = i;
+      queue.push(nx, ny);
+    }
+  }
+  return { dist: dist, prev: prev };
+}
+function routeTo(routes, ti) {
+  var out = [];
+  for (var i = ti; i >= 0 && routes.dist[i] > 0; i = routes.prev[i])
+    out.unshift([i % COLS, Math.floor(i / COLS)]);
+  return out;
+}
+/* A tap on tile (tx,ty): send him there, or to the reachable tile nearest it. If he's between two tiles, the
+   route starts from whichever end is quicker, turning him round if that's the one behind him. */
+function walkTo(tx, ty) {
+  var h = hero,
+    cx = Math.round(h.x),
+    cy = Math.round(h.y),
+    starts = [[cx, cy, Math.abs(h.x - cx) + Math.abs(h.y - cy)]];
+  if (h.dx || h.dy) {
+    var ax = h.dx > 0 ? Math.floor(h.x + 1e-6) : h.dx < 0 ? Math.ceil(h.x - 1e-6) : cx,
+      ay = h.dy > 0 ? Math.floor(h.y + 1e-6) : h.dy < 0 ? Math.ceil(h.y - 1e-6) : cy;
+    starts = [
+      [ax, ay, Math.abs(h.x - ax) + Math.abs(h.y - ay)],
+      [ax + h.dx, ay + h.dy, Math.abs(h.x - ax - h.dx) + Math.abs(h.y - ay - h.dy)],
+    ];
+  }
+  var best = null;
+  starts.forEach(function (st) {
+    if (!heroCanEnter(st[0], st[1])) return;
+    var routes = heroRoutesFrom(st[0], st[1]),
+      goal = -1,
+      goalScore = 1e9;
+    for (var i = 0; i < TILE_COUNT; i++) {
+      if (routes.dist[i] < 0) continue;
+      // nearest reachable tile to the tap, then the shortest walk
+      var score = Math.hypot((i % COLS) - tx, Math.floor(i / COLS) - ty) * 1000 + routes.dist[i];
+      if (score < goalScore) {
+        goalScore = score;
+        goal = i;
+      }
+    }
+    if (goal < 0) return;
+    var cost = st[2] + routes.dist[goal];
+    if (!best || cost < best.cost)
+      best = { cost: cost, start: st, route: routeTo(routes, goal), goal: goal };
+  });
+  if (!best) return;
+  var s0 = best.start;
+  // head for the route's first tile: turn round if it's behind him
+  var bx = s0[0] - h.x,
+    by = s0[1] - h.y;
+  if (Math.abs(bx) + Math.abs(by) > 1e-6) {
+    h.dx = Math.sign(bx);
+    h.dy = Math.sign(by);
+  }
+  h.route = [[s0[0], s0[1]]].concat(best.route);
+  h.target = [best.goal % COLS, Math.floor(best.goal / COLS)];
+  h.want = null;
+  if (h.dx === 0 && h.dy === 0 && steerAlongRoute(h, cx, cy)) h.want = null;
 }
 /* The way a move faces: 0 up, 1 left, 2 down, 3 right (as DIRS). */
 function faceOf(dx, dy) {
@@ -657,8 +767,8 @@ function crowdTarget(c) {
     case GREETER:
       return [hx, hy]; // right behind him
     case BARGAIN_HUNTER: {
-      // the bargain hunter: races him for the lucky bags, then camps on the headphones, until he comes close
-      var near = Math.abs(c.x - hero.x) + Math.abs(c.y - hero.y) < 5;
+      // the bargain hunter only wants the lucky bags: she races him for the one nearest him. With none left
+      // on the shelves, she comes after him like everyone else.
       var spots = bags
         .filter(function (b) {
           return b.state === 'shelf';
@@ -666,19 +776,7 @@ function crowdTarget(c) {
         .map(function (b) {
           return [b.x, b.y];
         });
-      if (spots.length) near = false;
-      else {
-        spots = headphoneSpots
-          .filter(function (p) {
-            return !p.got;
-          })
-          .map(function (p) {
-            return [p.x, p.y];
-          });
-        if (bonusItem) spots.push([bonusItem.x, bonusItem.y]);
-      }
-      if (near || !spots.length) return [hx, hy];
-      // the spot nearest him
+      if (!spots.length) return [hx, hy];
       var fromHim = distancesTo(hx, hy),
         target = spots[0],
         nearestD = 1e9;
@@ -1251,7 +1349,7 @@ function moveHero(dt) {
       h.dy = 0;
     }
   }
-  if (!h.dx && !h.dy && w) {
+  if (!h.dx && !h.dy && (w || h.route)) {
     // standing still with somewhere to go: decide now
     var sx = Math.round(h.x),
       sy = Math.round(h.y);
@@ -1456,7 +1554,7 @@ function startGame() {
   stars = [];
   startStage();
 }
-/* A change of screen: the d-pad shows only while playing, which changes the layout. */
+/* A change of screen. */
 function setState(st) {
   gameState = st;
   padLayout();
@@ -1475,6 +1573,9 @@ function showCard() {
         map.exitLabel +
         '!';
   if (stage < LAST_STAGE) txt += '<br><span class="r">3 lucky bags</span>: pay at a till!';
+  if (stage === 0)
+    txt +=
+      '<br><span class="b">Headphones: shoppers turn blue.</span><br><span class="b">Walk into them!</span><br>Tap anywhere to walk there.';
   txt += '<br><span class="y">&#9733; ' + STARS[stage] + '</span>';
   if (
     warpEnds.some(function (w) {
@@ -1568,8 +1669,8 @@ function layout() {
   gameCanvas.width = Math.round(viewW * dpr);
   gameCanvas.height = Math.round(viewH * dpr);
   var whole = Math.min(viewW / WORLD_W, viewH / WORLD_H);
-  // the whole floor when it fits at a readable size; otherwise at least 18 tiles across, following him
-  scale = whole >= 0.5 ? whole : Math.min(viewH / WORLD_H, viewW / (18 * TILE));
+  // the whole floor when it fits at a readable size; otherwise fill the height (at least 12 tiles across), following him
+  scale = whole >= 0.5 ? whole : Math.min(viewH / WORLD_H, viewW / (12 * TILE));
   var hr = hudCanvas.getBoundingClientRect();
   hudCanvas.width = Math.round(hr.width * dpr);
   hudCanvas.height = Math.round(hr.height * dpr);
@@ -1597,14 +1698,6 @@ function followCam(dt) {
   camY += (c[1] - camY) * k;
 }
 function padLayout() {
-  var coarse = window.matchMedia && matchMedia('(pointer:coarse)').matches;
-  pad.classList.toggle(
-    'on',
-    !!coarse &&
-      window.innerHeight > window.innerWidth &&
-      gameState !== 'title' &&
-      gameState !== 'over',
-  );
   layout();
 }
 
@@ -1805,6 +1898,40 @@ function beacon(x, y, col) {
   ctx.lineTo(px, py - 23 + b);
   ctx.fill();
 }
+/* Where he's walking to: a dotted trail along the route and a ring on the tile, plus a ripple where the finger
+   landed. */
+function drawRoute() {
+  if (tapMark) {
+    tapMark.t += 1 / 60;
+    if (tapMark.t > 0.4) tapMark = null;
+    else {
+      ctx.strokeStyle = 'rgba(255,255,255,' + (1 - tapMark.t / 0.4) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(tapMark.x, tapMark.y, 6 + tapMark.t * 40, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  if (!hero || !hero.route || gameState !== 'play') return;
+  ctx.fillStyle = 'rgba(255,255,255,.75)';
+  hero.route.forEach(function (t, k) {
+    if (k % 2) return;
+    ctx.fillRect(t[0] * TILE + TILE / 2 - 2, t[1] * TILE + TILE / 2 + 8, 4, 4);
+  });
+  if (hero.target) {
+    var px = hero.target[0] * TILE + TILE / 2,
+      py = hero.target[1] * TILE + TILE / 2 + 10,
+      ph = reduceMotion ? 0 : Math.sin(clock * 8) * 1.5;
+    ctx.strokeStyle = '#1a1020';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(px, py, 11 + ph, 5 + ph * 0.45, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+}
 /* One frame of the floor, drawn back to front in world pixels, then the screen-space overlays and the HUD. */
 function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1825,6 +1952,7 @@ function draw() {
   drawSaleSigns();
   drawTags();
   drawPickups();
+  drawRoute();
   if (goals)
     goals.forEach(function (t) {
       var isHer = her && !her.found && t[0] === her.x && t[1] === her.y;
@@ -2044,8 +2172,26 @@ function drawHero(cheer) {
   var face = gameState === 'caught' && !reduceMotion ? Math.floor(clock * 10) % 4 : hero.face;
   if (!blink)
     drawPerson(manImg, hero.x, hero.y, face, hero.moving && gameState === 'play', hero.step, cheer);
-  if (headphonesT > 0 && gameState === 'play')
-    drawIcon(ctx, 'phones', hero.x * TILE + TILE / 2 - 9, hero.y * TILE - 26, 18);
+  if (headphonesT > 0 && gameState === 'play') {
+    // headphones on: a ring that shrinks as they run out, and what to do now
+    var hpx = hero.x * TILE + TILE / 2,
+      hpy = hero.y * TILE + TILE / 2 + 12,
+      left = headphonesT / level.power,
+      ending = headphonesT < 2 && !reduceMotion && Math.floor(clock * 6) % 2;
+    ctx.strokeStyle = ending ? '#ffffff' : '#7fd0ff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(hpx, hpy - 1, 10 + 14 * left, (10 + 14 * left) * 0.42, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    drawIcon(ctx, 'phones', hpx - 9, hero.y * TILE - 26, 18);
+    worldText(
+      ending ? 'ALMOST OVER!' : 'BUMP THEM!',
+      hpx,
+      hero.y * TILE - 36,
+      ending ? '#ffffff' : '#7fd0ff',
+      8,
+    );
+  }
 }
 function drawHer(cheer) {
   // until found she waves (cheering on and off) under a blinking heart
@@ -2283,74 +2429,28 @@ function drawHud() {
 }
 
 /* ---------- input ----------
-   Swipes, taps, the d-pad and the keys all just say which way he should go next (hero.want). */
+   Tap or click where he should go: he walks there along the shortest way. The arrow keys still work on a
+   keyboard (they say which way he should go next, as in the maze-chase classic). */
+var tapMark = null; // where the last tap landed, for a little ripple
 function setWant(dx, dy) {
   if (!hero) return;
+  hero.route = null;
+  hero.target = null;
   hero.want = [dx, dy];
 }
-/* The way along the larger of dx and dy. */
-function wantAlong(dx, dy) {
-  if (Math.abs(dx) > Math.abs(dy)) setWant(Math.sign(dx), 0);
-  else setWant(0, Math.sign(dy));
-}
-var swipe = null; // the pointer's last position while it's down
 view.addEventListener('pointerdown', function (e) {
   if (gameState === 'card') {
     dismissCard();
     return;
   }
-  if (gameState !== 'play') return;
-  swipe = { x: e.clientX, y: e.clientY, moved: false };
-  try {
-    view.setPointerCapture(e.pointerId);
-  } catch {
-    /* the pointer is already gone: the swipe just ends early */
-  }
-});
-view.addEventListener('pointermove', function (e) {
-  if (!swipe) return;
-  var dx = e.clientX - swipe.x,
-    dy = e.clientY - swipe.y;
-  if (Math.abs(dx) + Math.abs(dy) > 18) {
-    wantAlong(dx, dy);
-    swipe.x = e.clientX;
-    swipe.y = e.clientY;
-    swipe.moved = true;
-  }
-});
-view.addEventListener('pointerup', function (e) {
-  if (!swipe) return;
-  if (!swipe.moved && hero) {
-    // a tap: head toward where he tapped
-    var r = view.getBoundingClientRect(),
-      px = (hero.x * TILE + TILE / 2 - camX) * scale,
-      py = (hero.y * TILE + TILE / 2 - camY) * scale,
-      dx = e.clientX - r.left - px,
-      dy = e.clientY - r.top - py;
-    if (Math.abs(dx) + Math.abs(dy) > 10) wantAlong(dx, dy);
-  }
-  swipe = null;
-});
-view.addEventListener('pointercancel', function () {
-  swipe = null;
-});
-Array.prototype.forEach.call(document.querySelectorAll('.dpad button'), function (b) {
-  var d = b.getAttribute('data-d').split(',').map(Number);
-  b.addEventListener('pointerdown', function (e) {
-    e.preventDefault();
-    initAudio();
-    if (gameState === 'card') {
-      dismissCard();
-      return;
-    }
-    setWant(d[0], d[1]);
-    b.classList.add('down');
-  });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) {
-    b.addEventListener(ev, function () {
-      b.classList.remove('down');
-    });
-  });
+  if (gameState !== 'play' || !hero) return;
+  initAudio();
+  var r = view.getBoundingClientRect(),
+    wx = (e.clientX - r.left) / scale + camX,
+    wy = (e.clientY - r.top) / scale + camY;
+  // his sprite stands a little above his tile: aim at the tile under the finger
+  walkTo(Math.floor(wx / TILE), Math.floor(wy / TILE));
+  tapMark = { x: wx, y: wy, t: 0 };
 });
 // arrows and WASD
 var KEYS = {

@@ -48,7 +48,7 @@ export const HERO_SPEED = 5.4;
    face: which way the sprite faces (-1 left, 1 right, 0 never flipped). */
 export const KINDS = [
   { name: 'GREETER', col: '#ff4a5a', line: 'Irasshaimase! Try this on!', face: -1 },
-  { name: 'BARGAIN HUNTER', col: '#ff7ad0', line: 'Those headphones are MINE!', face: 0 },
+  { name: 'BARGAIN HUNTER', col: '#ff7ad0', line: 'That lucky bag was MINE!', face: 0 },
   { name: 'CART GUY', col: '#ffa030', line: 'Coming through!', face: 1 },
   { name: 'LOST TOURIST', col: '#5ac8ff', line: 'Sumimasen! Which way is out?', face: 1 },
 ];
