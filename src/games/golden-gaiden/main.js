@@ -40,6 +40,9 @@ const IN_X0 = BX + SQ, // the bar, inside the ring
   IN_Y1 = BY + 6 * SQ;
 const STEP_TIME = 0.17, // the pawn's hop from one square to the next
   ROLL_TIME = 0.75;
+// Costs (rent, drift, a drama's price) are routine bookkeeping: soft amber, never alarm red.
+// Red is kept for real danger: shortfalls, ORDER WILD, game over.
+const COST = '#f0c27a';
 const MONTH_NAMES = [
   'JAN',
   'FEB',
@@ -186,7 +189,7 @@ function el(tag, cls, html) {
   return e;
 }
 
-/** "+¥20k  -2 ORDER" for an fx, as HTML (green good, red bad). */
+/** "+¥20k  -2 ORDER" for an fx, as HTML (green gains, amber costs: costs are routine, not alarms). */
 function fxHtml(fx) {
   if (!fx) return '';
   if (fx.chance) {
@@ -195,11 +198,11 @@ function fxHtml(fx) {
     const lose = fxHtml(fx.chance.lose) || 'nothing';
     return String(p) + '%: ' + win + '<br>' + String(100 - p) + '%: ' + lose;
   }
-  if (fx.inspect) return 'ORDER 5+: <span class="g">+1 ORDER</span><br>else <span class="r">-¥30k</span>';
+  if (fx.inspect) return 'ORDER 5+: <span class="g">+1 ORDER</span><br>else <span class="c">-¥30k</span>';
   const parts = [];
-  if (fx.money) parts.push('<span class="' + (fx.money > 0 ? 'g' : 'r') + '">' + signed(fx.money) + '</span>');
-  if (fx.order) parts.push('<span class="' + (fx.order > 0 ? 'g' : 'r') + '">' + (fx.order > 0 ? '+' : '') + String(fx.order) + ' ORDER</span>');
-  if (fx.rent) parts.push('<span class="r">RENT +' + String(fx.rent) + 'k/mo</span>');
+  if (fx.money) parts.push('<span class="' + (fx.money > 0 ? 'g' : 'c') + '">' + signed(fx.money) + '</span>');
+  if (fx.order) parts.push('<span class="' + (fx.order > 0 ? 'g' : 'c') + '">' + (fx.order > 0 ? '+' : '') + String(fx.order) + ' ORDER</span>');
+  if (fx.rent) parts.push('<span class="c">RENT +' + String(fx.rent) + 'k/mo</span>');
   if (fx.rent === 0) parts.push('<span class="g">lease: no rise</span>');
   if (fx.iou) parts.push('<span class="p">owes you ' + String(fx.iou) + 'k</span>');
   return parts.join(' ');
@@ -218,9 +221,9 @@ function popFx(fx) {
   if (fx.money > 0) joy = 1.6;
   if (fx.order > 0) strict = 1.6;
   const p = pawnAt();
-  if (fx.money) fly(signed(fx.money), fx.money > 0 ? '#7fe08a' : '#ff7a8a', p.x, p.y, MONEY_AT, 0);
-  if (fx.order) fly((fx.order > 0 ? '+' : '') + String(fx.order) + ' ORDER', fx.order > 0 ? '#7fe08a' : '#ff7a8a', p.x, p.y + 10, ORDER_AT, 0.15);
-  if (fx.rent) pop('RENT +' + String(fx.rent) + 'k', 250, 52, '#ff7a8a', 1.8);
+  if (fx.money) fly(signed(fx.money), fx.money > 0 ? '#7fe08a' : COST, p.x, p.y, MONEY_AT, 0);
+  if (fx.order) fly((fx.order > 0 ? '+' : '') + String(fx.order) + ' ORDER', fx.order > 0 ? '#7fe08a' : COST, p.x, p.y + 10, ORDER_AT, 0.15);
+  if (fx.rent) pop('RENT +' + String(fx.rent) + 'k', 250, 52, COST, 1.8);
 } // prettier-ignore
 
 /* ---------- the month ---------- */
@@ -398,7 +401,7 @@ function autoSquare(title, text, fx, kind) {
   phase = 'card';
   const r = R.apply(s, fx, Math.random);
   popFx(r.fx);
-  monthLog.push([title, fxText(r.fx), r.fx.money < 0 || r.fx.order < 0 ? 'r' : 'g']);
+  monthLog.push([title, fxText(r.fx), r.fx.money < 0 || r.fx.order < 0 ? 'c' : 'g']);
   if (r.fx.money > 0) sfx.coin();
   if (r.fx.order > 0) sfx.calm();
   showCard({
@@ -418,7 +421,7 @@ const SQUARE_TIPS = {
   luck: '<span class="y">LUCKY</span> squares are a surprise, nearly always a good one.',
   tab: '<span class="p">IOUS</span>: everyone who owes you money (an IOU) pays you back x1.5, or skips town (4 in 10 do).',
   shop: 'Upgrades last all year: the sooner you buy, the more they pay. Keep enough for the rent!',
-  trb: '<span class="r">DRAMA</span>: pick how to deal with it. Cash now, or <span class="g">ORDER</span> for later? Each choice shows its cost, but every drama becomes an alley <span class="y">story</span> that adds to your sales for the rest of the year. An <span class="p">IOU</span> is money owed to you: collect it on <span class="p">IOUS</span> squares.',
+  trb: '<span class="d">DRAMA</span>: pick how to deal with it. Cash now, or <span class="g">ORDER</span> for later? Each choice shows its cost, but every drama becomes an alley <span class="y">story</span> that adds to your sales for the rest of the year. An <span class="p">IOU</span> is money owed to you: collect it on <span class="p">IOUS</span> squares.',
 }; // prettier-ignore
 
 function tabSquare() {
@@ -438,7 +441,7 @@ function tabSquare() {
       'IOU of ' + String(t.owed) + 'k',
       t.paid
         ? '<span class="g">paid +' + String(t.got) + 'k</span>'
-        : '<span class="r">skipped town</span>',
+        : '<span class="c">skipped town</span>',
     ];
   });
   const got = results.reduce(function (a, t) {
@@ -451,7 +454,7 @@ function tabSquare() {
   monthLog.push([
     'IOUs collected',
     got > 0 ? '+' + String(got) + 'k' : 'nothing',
-    got > 0 ? 'g' : 'r',
+    got > 0 ? 'g' : 'c',
   ]);
   showCard({
     title: 'IOUS',
@@ -472,14 +475,14 @@ function shopSquare() {
     return {
       html:
         '<span class="k">' + String(i + 1) + '</span><span class="l">' + u.name + '<br><span style="font-size:2.2cqw">' +
-        u.text + '</span></span><span class="fx"><span class="r">-¥' + String(u.cost) + 'k</span>' +
+        u.text + '</span></span><span class="fx"><span class="c">-¥' + String(u.cost) + 'k</span>' +
         (afford && s.money - u.cost < s.rent ? '<br><span class="r">rent!</span>' : '') + '</span>',
       disabled: !afford,
       icon: key,
       onPick: function () {
         if (!R.buy(s, key)) return;
         sfx.buy();
-        pop('-' + String(u.cost) + 'k', MONEY_AT.x + 50, MONEY_AT.y + 4, '#ff7a8a');
+        pop('-' + String(u.cost) + 'k', MONEY_AT.x + 50, MONEY_AT.y + 4, COST);
         monthLog.push(['Bought: ' + u.name, '-' + String(u.cost) + 'k', 'y']);
         joy = 1.2;
         stampThen('BOUGHT!', 'good', closeMonth);
@@ -528,11 +531,11 @@ function troubleSquare() {
         else if (r.won === false || bad) sfx.nope();
         else sfx.calm();
         const luck = r.won === null ? '' : r.won ? ' (lucky!)' : ' (unlucky)';
-        monthLog.push([card.title + ': ' + o.label + luck, fxText(r.fx), bad ? 'r' : 'g']);
+        monthLog.push([card.title + ': ' + o.label + luck, fxText(r.fx), bad ? 'c' : 'g']);
         stress = 0.6;
         monthLog.push(['A new alley story', '+' + String(R.STORY_PAY) + 'k sales/mo', 'y']);
         fly('+1 STORY', '#ffd257', IN_X0 + 105, IN_Y0 + 90, { x: IN_X0 + 30, y: IN_Y0 + 8 }, 0.2);
-        stampThen((fxHtml(r.fx) || 'NO CHANGE') + '<br><span class="y">+1 STORY</span>', bad ? 'bad' : 'good', closeMonth);
+        stampThen((fxHtml(r.fx) || 'NO CHANGE') + '<br><span class="y">+1 STORY</span>', 'story', closeMonth);
       },
     };
   }); // prettier-ignore
@@ -565,15 +568,15 @@ function closeMonth() {
     fly('', '#ffd257', IN_X0 + stools[k % 4] + (k >= 4 ? 8 : 0), IN_Y0 + 186, MONEY_AT, k * 0.07, true);
   }
   fly('+' + String(res.takings) + 'k', '#7fe08a', IN_X0 + 105, IN_Y0 + 170, MONEY_AT, 0.35);
-  fly('-' + String(res.rent) + 'k', '#ff7a8a', MONEY_AT.x, MONEY_AT.y + 6, { x: W + 30, y: MONEY_AT.y - 10 }, 1.0);
-  if (res.drift) fly('-' + String(res.drift) + ' ORDER', '#ff7a8a', IN_X0 + 105, IN_Y0 + 120, ORDER_AT, 0.6);
+  fly('-' + String(res.rent) + 'k', COST, MONEY_AT.x, MONEY_AT.y + 6, { x: W + 30, y: MONEY_AT.y - 10 }, 1.0);
+  if (res.drift) fly('-' + String(res.drift) + ' ORDER', COST, IN_X0 + 105, IN_Y0 + 120, ORDER_AT, 0.6);
   sfx.close();
   const lines = monthLog.map(function (l) {
     return [l[0], l[2] ? '<span class="' + l[2] + '">' + l[1] + '</span>' : l[1]];
   });
   lines.push(['Sales: ' + String(s.seats) + ' stools x16k' + (s.stories ? ' + ' + String(s.stories) + (s.stories === 1 ? ' story x' : ' stories x') + String(R.STORY_PAY) + 'k' : '') + ', ORDER ' + String(orderNow) + ' (x' + factor + ')' + (s.owned.karaoke ? ' x1.3' : ''), '<span class="g">+' + String(res.takings) + 'k</span>']);
-  lines.push(['Rent', '<span class="r">-' + String(res.rent) + 'k</span>']);
-  if (res.drift) lines.push([s.owned.karaoke && !s.owned.rules ? 'ORDER slips (and the karaoke)' : s.owned.karaoke ? 'The karaoke wears on ORDER' : 'ORDER slips: the alley never sleeps', '<span class="r">-' + String(res.drift) + ' ORDER</span>']);
+  lines.push(['Rent', '<span class="c">-' + String(res.rent) + 'k</span>']);
+  if (res.drift) lines.push([s.owned.karaoke && !s.owned.rules ? 'ORDER slips (and the karaoke)' : s.owned.karaoke ? 'The karaoke wears on ORDER' : 'ORDER slips: the alley never sleeps', '<span class="c">-' + String(res.drift) + ' ORDER</span>']);
   lines.push(['<span class="y">Money</span>', '<span class="y">' + fmt(s.money) + '</span>']);
   const short = s.money + R.takings(s) - s.rent;
   if (!s.over && short < 0) lines.push(['<span class="r">Next month you are ' + String(-short) + 'k short of rent! Find money.</span>', '']);
@@ -759,7 +762,7 @@ function coach() {
   let now = '';
   if (phase === 'roll') {
     if (s.month === 1) tip('start', 'You are <span class="y">Hiro</span>. Make money for 12 months, pay rent, keep <span class="g">ORDER</span> above 0.');
-    else if (s.order < R.ORDER_CALM) tip('wild', '<span class="g">ORDER</span> under 6: cracked squares turned into <span class="r">DRAMA</span>. Raise ORDER to fix.');
+    else if (s.order < R.ORDER_CALM) tip('wild', '<span class="g">ORDER</span> under 6: cracked squares turned into <span class="d">DRAMA</span>. Raise ORDER to fix.');
     if (s.order <= 2) tip('danger', '<span class="r">ORDER ' + String(s.order) + '!</span> At 0 the police close you down. Aim for green <span class="g">RULES</span> squares.');
     if (s.money + R.takings(s) < s.rent) tip('broke', '<span class="r">Rent danger:</span> aim for blue <span class="b">CASH</span> squares.');
     now = '<b>TAP ROLL</b> to roll two dice.';
@@ -973,7 +976,7 @@ function drawHud() {
   txt(state[0], 143, 38, state[1], 6);
   // this month
   const net = R.takings(s) - s.rent;
-  txt('MONTH END ' + (net >= 0 ? '+' : '') + String(net) + 'k', 190, 32, net >= 0 ? '#7fe08a' : '#ff7a8a', 6);
+  txt('MONTH END ' + (net >= 0 ? '+' : '') + String(net) + 'k', 190, 32, net >= 0 ? '#7fe08a' : COST, 6);
   txt('sales ' + String(R.takings(s)) + ' rent ' + String(s.rent), 190, 42, '#c8b8d8', 6);
 } // prettier-ignore
 

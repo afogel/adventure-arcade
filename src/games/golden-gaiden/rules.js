@@ -33,7 +33,7 @@ export const LEVELS = [
 export const KINDS = {
   bar: { name: 'HOME', short: 'HOME', color: '#ffd257' },
   reg: { name: 'CASH', short: 'CASH', color: '#4aa3ff' },
-  trb: { name: 'DRAMA', short: 'DRAMA', color: '#ff4a5a' },
+  trb: { name: 'DRAMA', short: 'DRAMA', color: '#ff4fd8' },
   shop: { name: 'SHOP', short: 'SHOP', color: '#ffb03a' },
   assoc: { name: 'RULES', short: 'RULES', color: '#5fd16f' },
   tab: { name: 'IOUS', short: 'IOUS', color: '#c58bff' },
