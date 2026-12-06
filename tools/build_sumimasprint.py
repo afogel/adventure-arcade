@@ -86,6 +86,15 @@ HER_X = [140, 361, 573, 790, 1015, 1238]
 HER_KEEP = [0, 1, 2, 3, 4, 6, 7, 8, 10, 11]
 
 
+# Him from behind, until his own running sheet is drawn: his back view from the walk sheet (01),
+# mirrored on alternate frames for a stride, in her ten slots.
+def him_sheet() -> Image.Image:
+    cut = cutter("01-walk-casual.jpg")
+    back = cut((1015, 205), (218, 306), HER_SIZE, 0.05)
+    step = back.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    return sheet_of([back, step, back, step, back, back, step, back, step, back])
+
+
 def her_sheet() -> Image.Image:
     cut = cutter("20-sumimasprint-her.png")
     frames = [cut((x, y), (218, 306), HER_SIZE, 0.05) for y in (218, 582) for x in HER_X]
@@ -128,8 +137,9 @@ def crowd_sheet() -> Image.Image:
 
 # Everything else, packed into one atlas: name -> (sheet, box on the sheet, world size, options).
 # Icons (23), street props (24) and the Chabad mobile (25). The van's frames 1 and 2 (lit sign
-# glowing) and the close-up of him are unused: the side view has the table of candles, and the
-# runner is her. "together" (him lighting with the rabbi) is unused until it's redrawn with her.
+# glowing) and the lit menorah are unused: the side view has the table of candles, and the game
+# draws its own menorah so it can light it candle by candle. The close-up of him and "together"
+# (him lighting with the rabbi) are used when he's the runner.
 ATLAS = {
     "coin": ("23-sumimasprint-icons.png", (96, 140, 228, 288), (10, 11)),
     "onigiri": ("23-sumimasprint-icons.png", (340, 136, 500, 296), (12, 12)),
@@ -156,7 +166,8 @@ ATLAS = {
     "rabbi_cheer": ("25-sumimasprint-chabad.png", (855, 290, 1055, 500), (24, 25)),
     "rabbi_sad": ("25-sumimasprint-chabad.png", (1110, 300, 1310, 500), (24, 24)),
     "rabbi_face": ("25-sumimasprint-chabad.png", (76, 536, 224, 740), (36, 50)),
-    "menorah": ("25-sumimasprint-chabad.png", (1126, 548, 1290, 738), (36, 42), 0.05, 40),
+    "his_face": ("25-sumimasprint-chabad.png", (404, 538, 544, 740), (34, 50)),
+    "together": ("25-sumimasprint-chabad.png", (684, 534, 976, 740), (70, 50)),
 }
 
 
@@ -203,6 +214,8 @@ def main() -> None:
     assets = {f"TILES{index + 1}_IMG": data_uri(image, "JPEG", 82) for index, image in enumerate(levels)}
     her, crowd = her_sheet(), crowd_sheet()
     assets["HER_IMG"] = data_uri(her)
+    him = him_sheet()
+    assets["HIM_IMG"] = data_uri(him)
     assets["CROWD_IMG"] = data_uri(crowd)
     things, where = atlas()
     assets["ATLAS_IMG"] = data_uri(things)
@@ -211,6 +224,7 @@ def main() -> None:
     PREVIEW.mkdir(exist_ok=True)
     levels[0].resize((320, levels[0].height // 2), Image.Resampling.LANCZOS).save(PREVIEW / "sumimasprint-tiles-1.png")
     her.save(PREVIEW / "sumimasprint-her.png")
+    him.save(PREVIEW / "sumimasprint-him.png")
     crowd.save(PREVIEW / "sumimasprint-crowd.png")
     things.save(PREVIEW / "sumimasprint-atlas.png")
     cover(levels[0], her).save(COVER, optimize=True)

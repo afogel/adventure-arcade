@@ -19,7 +19,7 @@
 //
 // Sections, in order: config, state (the one mutable `game` object), sprites, sound, rendering
 // (reads `game`, never changes the rules), and rules, input and menus.
-import { TILES1_IMG, HER_IMG, CROWD_IMG, ATLAS_IMG, ATLAS } from './assets.js';
+import { TILES1_IMG, HER_IMG, HIM_IMG, CROWD_IMG, ATLAS_IMG, ATLAS } from './assets.js';
 import { TAXI_IMG } from '../shibuya-scramble/assets.js';
 import { beep, unlockAudio, muteButton } from '../engine/audio';
 import { clamp, img, pixelPainter, textPainter } from '../engine/draw';
@@ -85,8 +85,15 @@ const CHABAD_CHANCE = 0.7; // that the Chabad mobile is out on this run
 const CANDLE_COST = 4; // seconds of clock lighting candles takes
 const GLOW = 15; // seconds of doubled points afterwards
 
+const DRAFT_GAP = 16; // px behind a tour guide that counts as drafting her flag
+const DRAFT_SPEED = 27; // px/s: the guide's pace, which drafting holds her to
+const HELP_TIME = 1.2; // seconds spent pointing a lost tourist the right way
+const DEED_BONUS = 200; // per good deed at the station...
+const MENSCH = 3; // ...doubled with this many deeds or more
+
 const POINTS = {
   candles: 500,
+  help: 150,
   pass: 10,
   close: 25,
   bow: 20,
@@ -179,6 +186,10 @@ const game = {
   candles: 0, // 1 once she has lit candles this run
   drinks: 0,
   whistles: 0,
+  deeds: 0, // good deeds: lost tourists helped, candles lit
+  helping: 0, // seconds left pointing a tourist the right way
+  drafting: false, // right behind a tour guide's flag: the crowd parts
+  card: false, // carrying the transit card: the gates at the station double the time bonus
   spawnD: 0, // the next crowd wave appears here
   popups: [],
   particles: [],
@@ -195,6 +206,20 @@ const tilesImg = img(TILES1_IMG);
 /* HER_IMG: her from behind, 20x28 frames: running x4, standing, tapping her foot x2, stumbling,
    dashing, bowing. */
 const herImg = img(HER_IMG);
+/* HIM_IMG: him from behind, in the same ten slots (his back view from the walk sheet, until his
+   own running sheet is drawn). */
+const himImg = img(HIM_IMG);
+/** Who's running: picked on the title card, kept on this device. */
+const RUNNER_KEY = 'sumimasprint.runner';
+let runner = 'her';
+try {
+  if (localStorage.getItem(RUNNER_KEY) === 'him') runner = 'him';
+} catch {
+  /* private mode: she runs */
+}
+function runnerImg() {
+  return runner === 'him' ? himImg : herImg;
+}
 const HER_W = 20;
 const HER_H = 28;
 const HER_F = { run: 0, stand: 4, tap: 5, stumble: 7, dash: 8, bow: 9 };
@@ -208,11 +233,11 @@ const K = { SALARYMAN: 0, ZOMBIE: 1, SCHOOLKID: 2, GRANDMA: 3, TOURIST: 4, GUIDE
 const atlasImg = img(ATLAS_IMG);
 
 /** Draws atlas sprite `name` at world size with its bottom centre at (x, y). */
-function drawSprite(name, x, y, flip, alpha) {
+function drawSprite(name, x, y, flip, alpha, scale) {
   const at = ATLAS[name];
   if (!at || !ready(atlasImg)) return;
-  const w = at[2] / SCALE,
-    h = at[3] / SCALE;
+  const w = (at[2] / SCALE) * (scale || 1),
+    h = (at[3] / SCALE) * (scale || 1);
   ctx.save();
   if (alpha !== undefined) ctx.globalAlpha = alpha;
   ctx.translate(Math.round(x * SCALE) / SCALE, Math.round(y * SCALE) / SCALE);
@@ -436,6 +461,11 @@ function drawPed(p, y) {
   const wobble = p.bumped > 0 ? Math.sin(game.time * 50) * 0.8 : 0;
   drawFrame(crowdImg, f, PED_W, PED_H, p.x + wobble, y + 1, false);
   if (p.bumped > 0) txt('!', p.x + 6, y - PED_H - 2, '#ff4a4a', 6, 'center');
+  if (p.lost) {
+    // a lost tourist's question, in a little bubble
+    px('#fff6e6', p.x + 3, y - PED_H - 6, 7, 7);
+    txt('?', p.x + 6.5, y - PED_H - 5, '#1b1530', 5, 'center');
+  }
 }
 
 function drawHer(y) {
@@ -455,7 +485,9 @@ function drawHer(y) {
     ctx.ellipse(x, y - 12, 13, 17, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  drawFrame(herImg, f, HER_W, HER_H, x, y + 1, false);
+  drawFrame(runnerImg(), f, HER_W, HER_H, x, y + 1, false);
+  if (game.drafting) txt('DRAFT', x, y - HER_H - 2, '#4aa3ff', 5, 'center');
+  if (game.card) drawSprite('card', x + 9, y - HER_H + 6, false);
   if (game.bowWindow > 0 && blink(6)) txt('BOW!', x, y - HER_H - 9, '#ffd84a', 6, 'center');
 }
 
@@ -538,64 +570,227 @@ function draw() {
 
 /* ---------- the candle-lighting cutscene ---------- */
 
-/** The two answers, as world boxes on the cutscene card. */
+/*
+ * Staged like a film, between letterbox bars: ARRIVE (a wide shot of the van at dusk, the rabbi
+ * waving, the runner walking up), ASK (the two close-ups and his question), then LIGHT (the
+ * menorah on its table, the shamash first and then each candle catching, the glow growing) and
+ * CHEER, or SAD if she keeps going.
+ */
+const SCENE = { arrive: 1.8, light: 3.8, cheer: 2.6, sad: 1.5 };
+const BAR = 26; // letterbox bar height
+const CANDLE_X = [-16, -12, -8, -4, 4, 8, 12, 16]; // in menorah units, lit left to right
+const SHAMASH_AT = 0.7; // seconds into LIGHT the shamash catches...
+const CANDLE_AT = 1.1; // ...then the first candle,
+const CANDLE_GAP = 0.27; // and each next one after this long
+
+/** The two answers, as world boxes under the close-ups. */
 const CHOICES = [
-  { x: 14, y: 176, w: 62, h: 18, label: 'LIGHT', pick: 'light' },
-  { x: 84, y: 176, w: 62, h: 18, label: 'KEEP GOING', pick: 'pass' },
+  { x: 12, y: 184, w: 64, h: 18, label: 'LIGHT', pick: 'light' },
+  { x: 84, y: 184, w: 64, h: 18, label: 'KEEP GOING', pick: 'pass' },
 ];
+
+/** How many candles are lit `t` seconds into LIGHT (the shamash counts as -1 until it's lit). */
+function candlesLit(t) {
+  if (t < SHAMASH_AT) return -1;
+  return clamp(Math.floor((t - CANDLE_AT) / CANDLE_GAP) + 1, 0, CANDLE_X.length);
+}
+
+/** One flame: a flickering teardrop of light, `s` world pixels per menorah unit. */
+function flame(x, y, s, seed) {
+  const tall = 3 + (Math.sin(game.time * 17 + seed * 2.3) > 0.2 ? 1 : 0);
+  const lean = Math.sin(game.time * 9 + seed) > 0.6 ? 0.5 : 0;
+  ctx.fillStyle = 'rgba(255,170,60,.35)';
+  ctx.beginPath();
+  ctx.arc(x + 0.5 * s, y - 2 * s, 3 * s, 0, Math.PI * 2);
+  ctx.fill();
+  px('#ff8a2a', x - 0.5 * s + lean * s, y - tall * s, 2 * s, tall * s);
+  px('#ffd84a', x + lean * s, y - (tall - 0.5) * s, 1 * s, (tall - 1) * s);
+  px('#fff6d0', x + lean * s, y - 1.5 * s, 1 * s, 1 * s);
+}
+
+/**
+ * The menorah, drawn rather than cut from a sheet so each candle can catch on its own: centre
+ * `cx`, base on `baseY`, `s` world pixels per unit, `lit` candles burning (-1: not even the shamash).
+ */
+function drawMenorah(cx, baseY, s, lit) {
+  const gold = '#f0c050',
+    shade = '#b8862a',
+    dark = '#3a2410';
+  const r = function (c, x, y, w, h) {
+    px(c, cx + x * s, baseY + y * s, w * s, h * s);
+  };
+  // outline first, a unit larger all round, then the gold over it
+  for (const [c, grow] of [
+    [dark, 0.5],
+    [gold, 0],
+  ]) {
+    r(c, -10 - grow, -2 - grow, 20 + 2 * grow, 2 + 2 * grow);
+    r(c, -4 - grow, -4 - grow, 8 + 2 * grow, 2 + 2 * grow);
+    r(c, -1 - grow, -35 - grow, 2 + 2 * grow, 31 + 2 * grow);
+    for (let i = 1; i <= 4; i++) {
+      const bar = -24 + 3 * i;
+      r(c, -4 * i - grow, -30 - grow, 1.5 + 2 * grow, bar + 30 + 1.5 + 2 * grow);
+      r(c, 4 * i - 1.5 - grow, -30 - grow, 1.5 + 2 * grow, bar + 30 + 1.5 + 2 * grow);
+      r(c, -4 * i - grow, bar - grow, 8 * i + 2 * grow, 1.5 + 2 * grow);
+    }
+    for (const x of CANDLE_X) r(c, x - 1.5 - grow, -32 - grow, 3 + 2 * grow, 2 + 2 * grow);
+    r(c, -1.5 - grow, -36 - grow, 3 + 2 * grow, 2 + 2 * grow);
+  }
+  r(shade, -10, -0.8, 20, 0.8);
+  r(shade, 0.3, -35, 0.7, 31);
+  // candles, then their flames
+  const candle = function (x, top, on, seed) {
+    r('#fff6e6', x - 0.5, top, 1, 4);
+    r(dark, x - 0.2, top - 0.8, 0.4, 0.8);
+    if (on) flame(cx + (x - 0.5) * s, baseY + (top - 0.4) * s, s * 0.8, seed);
+  };
+  CANDLE_X.forEach(function (x, i) {
+    candle(x, -36, i < lit, i);
+  });
+  candle(0, -40, lit >= 0, 9);
+}
+
+/** The warm light the lit candles throw, brighter with each one. */
+function warmGlow(cx, cy, strength) {
+  const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 90);
+  g.addColorStop(0, 'rgba(255,190,90,' + 0.55 * strength + ')');
+  g.addColorStop(0.5, 'rgba(255,140,60,' + 0.22 * strength + ')');
+  g.addColorStop(1, 'rgba(255,120,40,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function sparkles(cx, cy, spread, n) {
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.4 + game.time * 0.8;
+    const r = spread * (0.4 + (0.6 * ((i * 37) % 10)) / 10);
+    if (Math.sin(game.time * 6 + i) > 0.3)
+      px(i % 2 ? '#ffd84a' : '#fff6d0', cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.6, 1, 1);
+  }
+}
+
+/** Text typed out a letter at a time, `rate` letters a second from `t` = 0. */
+function typed(text, t, rate) {
+  return text.slice(0, Math.max(0, Math.floor(t * (rate || 24))));
+}
+
+/** The runner from behind, `size` times bigger, feet at (x, y). */
+function drawRunnerBig(x, y, size, frame) {
+  drawFrame(runnerImg(), frame, HER_W, HER_H, x, y, false, HER_W * size, HER_H * size);
+}
 
 function drawScene() {
   const scene = game.scene;
-  ctx.fillStyle = 'rgba(13,10,26,.82)';
-  ctx.fillRect(0, 0, W, H);
-  // the card
-  px('#fff6e6', 6, 52, W - 12, 150);
-  px('#1b1530', 8, 54, W - 16, 146);
-  if (scene.phase === 'ask') {
-    drawSprite('rabbi_face', 34, 124, false);
-    // his speech bubble
-    px('#fff6e6', 58, 70, 92, 40);
-    px('#fff6e6', 54, 96, 6, 4);
-    txt('SHALOM!', 104, 74, '#1b1530', 6, 'center');
-    txt('DID YOU LIGHT', 104, 86, '#1b1530', 5, 'center');
-    txt('CANDLES YET?', 104, 95, '#1b1530', 5, 'center');
-    txt(
-      '-' + CANDLE_COST + 's, +' + POINTS.candles + ' & GLOW x2',
-      80,
-      136,
-      '#ffd84a',
-      5,
-      'center',
-    );
-    txt('...or save the time', 80, 148, '#fff6e6', 5, 'center');
-    for (const [i, choice] of CHOICES.entries()) {
-      const lit = i === 0;
-      px('#000', choice.x + 1, choice.y + 1, choice.w, choice.h);
-      px(lit ? '#ffd84a' : '#3a3160', choice.x, choice.y, choice.w, choice.h);
+  const t = scene.t;
+  ctx.save();
+  if (scene.phase === 'arrive') {
+    // dusk over the street, the van parked, the rabbi waving the runner over
+    const sky = ctx.createLinearGradient(0, BAR, 0, 150);
+    sky.addColorStop(0, '#2a1f4a');
+    sky.addColorStop(1, '#e88a5a');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, 150);
+    px('#4a4656', 0, 150, W, H - 150);
+    px('#5c5868', 0, 150, W, 3);
+    for (let x = -10; x < W; x += 22) px('#3a3646', x + ((t * 6) % 22), 172, 12, 1);
+    drawSprite('van', 58, 168, false, 1, 2);
+    drawSprite(Math.floor(t * 3) % 2 ? 'rabbi_wave' : 'rabbi_ask', 128, 176, false, 1, 2);
+    // the runner walks in from the bottom of the frame
+    const walk = Math.min(1, t / 1.3);
+    drawRunnerBig(108 - walk * 10, 250 - walk * 40, 2.2, Math.floor(t * 7) % 4);
+    warmGlow(60, 130, 0.25);
+  } else if (scene.phase === 'ask') {
+    px('#1b1530', 0, 0, W, H);
+    warmGlow(40, 120, 0.35);
+    drawSprite('rabbi_face', 40, 168, false, 1, 2);
+    if (runner === 'him') drawSprite('his_face', 122, 168, true, 1, 2);
+    else drawRunnerBig(124, 176, 3, HER_F.stand);
+    // his question, in a speech bubble over the shot
+    px('#fff6e6', 8, 34, 144, 34);
+    px('#fff6e6', 30, 68, 6, 5);
+    txt(typed('SHALOM! DID YOU', t), 80, 40, '#1b1530', 6, 'center');
+    txt(typed('LIGHT CANDLES YET?', t - 0.6), 80, 52, '#1b1530', 6, 'center');
+    if (t > 1.2) {
+      px('rgba(13,10,26,.75)', 0, 168, W, 46);
       txt(
-        choice.label,
-        choice.x + choice.w / 2,
-        choice.y + 6,
-        lit ? '#1b1530' : '#fff6e6',
+        '-' + CANDLE_COST + 's  +' + POINTS.candles + '  GLOW x2',
+        80,
+        173,
+        '#ffd84a',
         5,
         'center',
       );
+      for (const [i, choice] of CHOICES.entries()) {
+        const lit = i === 0;
+        px('#000', choice.x + 1, choice.y + 1, choice.w, choice.h);
+        px(lit ? '#ffd84a' : '#3a3160', choice.x, choice.y, choice.w, choice.h);
+        txt(
+          choice.label,
+          choice.x + choice.w / 2,
+          choice.y + 6,
+          lit ? '#1b1530' : '#fff6e6',
+          5,
+          'center',
+        );
+      }
     }
   } else if (scene.phase === 'light') {
-    // the menorah brightens as he lights it
-    drawSprite('menorah', 80, 150, false, 0.25 + 0.75 * Math.min(1, scene.t / 2));
-    drawSprite('rabbi_light', 36, 192, false);
-    txt('LIGHTING...', 80, 62, '#ffd84a', 6, 'center');
+    // the menorah on the van's folding table; the camera eases in as it lights
+    const lit = candlesLit(t);
+    px('#140c12', 0, 0, W, H);
+    warmGlow(80, 112, lit < 0 ? 0.05 : 0.2 + 0.8 * (lit / CANDLE_X.length));
+    const zoom = 2 + Math.min(1, t / SCENE.light) * 0.4;
+    px('#5a3420', 0, 168, W, 46);
+    px('#7a4a2a', 0, 168, W, 3);
+    drawMenorah(80, 170, zoom, lit);
+    drawSprite('rabbi_light', 26, 214, false, 1, 2);
+    if (lit >= 0 && lit < CANDLE_X.length) {
+      // a spark where the next candle is catching
+      const x = lit === -1 ? 0 : CANDLE_X[lit];
+      sparkles(80 + x * zoom, 170 - 37 * zoom, 4, 6);
+    }
   } else if (scene.phase === 'cheer') {
-    drawSprite('menorah', 80, 150, false);
-    drawSprite('rabbi_cheer', 36, 193, false);
-    txt('MAZAL TOV!', 80, 62, '#ffd84a', 8, 'center');
-    txt('+' + scene.points, 98, 166, '#5aff8a', 6, 'center');
-    txt('GLOW x2 for ' + GLOW + 's', 98, 178, '#ffd84a', 5, 'center');
+    px('#140c12', 0, 0, W, H);
+    warmGlow(80, 110, 1);
+    if (runner === 'him') {
+      drawSprite('together', 80, 176, false, 1, 2);
+    } else {
+      px('#5a3420', 0, 168, W, 46);
+      drawMenorah(80, 170, 2.4, CANDLE_X.length);
+      drawSprite('rabbi_cheer', 30, 212, false, 1, 2);
+      drawRunnerBig(128, 214, 2.4, HER_F.stand);
+    }
+    sparkles(80, 100, 60, 24);
   } else {
-    drawSprite('rabbi_sad', 80, 150, false);
-    txt('NEXT TIME!', 80, 70, '#fff6e6', 8, 'center');
+    px('#1b1530', 0, 0, W, H);
+    drawSprite('rabbi_sad', 80, 170, false, 1, 3);
   }
+  // letterbox bars slide in, and every shot opens from black
+  const bars = Math.min(1, (scene.total || 0) / 0.3) * BAR;
+  px('#000', 0, 0, W, bars);
+  px('#000', 0, H - bars, W, bars);
+  if (t < 0.25) {
+    ctx.fillStyle = 'rgba(0,0,0,' + (1 - t / 0.25) + ')';
+    ctx.fillRect(0, 0, W, H);
+  }
+  // captions sit in the bottom bar
+  const caption = {
+    arrive: 'A MITZVAH VAN!',
+    ask: '',
+    light: candlesLit(t) < 0 ? 'THE SHAMASH FIRST...' : 'ONE CANDLE AT A TIME',
+    cheer: 'MAZAL TOV! +' + scene.points,
+    sad: 'NEXT TIME!',
+  }[scene.phase];
+  if (caption)
+    txt(
+      typed(caption, t, 30),
+      80,
+      H - 17,
+      scene.phase === 'cheer' ? '#ffd84a' : '#fff6e6',
+      6,
+      'center',
+    );
+  ctx.restore();
 }
 
 /* ================= rules, input and menus ================= */
@@ -715,7 +910,14 @@ function spawnWave(d) {
     const v = 9 + Math.random() * 6;
     for (let i = 0; i < n; i++)
       game.peds.push(newPed(d + (Math.random() - 0.5) * 3, start + i * 13, v, K.SCHOOLKID));
-  } else if (r < 0.88) {
+  } else if (r < 0.82) {
+    // a tour guide heading the same way: fall in behind her flag and the crowd parts
+    game.peds.push(newPed(d, laneX(), DRAFT_SPEED, K.GUIDE, { guide: true }));
+  } else if (r < 0.86) {
+    // a lost tourist, standing still at the side with a question
+    const left = Math.random() < 0.5;
+    game.peds.push(newPed(d, left ? LEFT + 6 : RIGHT - 6, 0, K.TOURIST, { wide: 12, lost: true }));
+  } else if (r < 0.93) {
     // a tour group: the guide and her flag, tourists with suitcases behind, all coming at her
     const x = LEFT + 14 + Math.random() * (RIGHT - LEFT - 28);
     const v = -(10 + Math.random() * 4);
@@ -774,6 +976,9 @@ function updatePed(p, dt) {
     return;
   }
   p.d = next;
+  // walkers coming at her step aside while she drafts a guide's flag
+  if (game.drafting && p.v < 0 && p.d > game.d && p.d - game.d < 45 && Math.abs(p.x - game.x) < 15)
+    p.x = clamp(p.x + (p.x >= game.x ? 1 : -1) * 34 * dt, LEFT, RIGHT);
   if (p.zigzag)
     p.x = clamp(p.x + Math.sin(game.time * 1.3 + p.phase * 3) * p.zigzag * 12 * dt, LEFT, RIGHT);
 }
@@ -866,7 +1071,8 @@ function updateHer(dt) {
   game.safe = Math.max(0, game.safe - dt);
   game.bowWindow = Math.max(0, game.bowWindow - dt);
   game.bowPose = Math.max(0, game.bowPose - dt);
-  if (game.stunned > 0) return;
+  game.helping = Math.max(0, game.helping - dt);
+  if (game.stunned > 0 || game.helping > 0) return;
 
   // steering: the finger's x, or the arrow keys
   let steer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
@@ -899,9 +1105,26 @@ function updateHer(dt) {
       if (!ahead || p.d < ahead.d) ahead = p;
     }
   }
+  // drafting: right behind a guide walking her way
+  game.drafting = game.peds.some(function (p) {
+    return p.guide && p.d > game.d && p.d - game.d < DRAFT_GAP && Math.abs(p.x - game.x) < 9;
+  });
+  if (game.drafting) speed = Math.min(speed, DRAFT_SPEED + 2);
   let next = game.d + speed * dt;
   if (ahead) next = Math.min(next, Math.max(game.d, ahead.d - 5));
   updateVending(ahead, dt);
+  // a lost tourist she walks up to gets directions
+  if (ahead && ahead.lost) {
+    ahead.lost = false;
+    ahead.v = -12;
+    ahead.touched = true;
+    game.helping = HELP_TIME;
+    game.deeds++;
+    const n = gain(POINTS.help);
+    addPoints(n);
+    sfx.pickup();
+    pop(game.x, screenY(game.d) - 40, 'THIS WAY! +' + n, '#5aff8a', 1.2, 6);
+  }
 
   // the kerb: on red she waits, unless she dashes across
   const crossing = nextCrossing();
@@ -963,7 +1186,7 @@ function updateHer(dt) {
     Math.abs(chabad.rabbi.x - game.x) < 10 &&
     Math.abs(chabad.rabbi.d - game.d) < 6
   ) {
-    game.scene = { phase: 'ask', t: 0, points: 0 };
+    game.scene = { phase: 'arrive', t: 0, total: 0, points: 0 };
     game.dashing = false;
     input.pointer = null;
     beep(880, 0.08, 'triangle', 0.06);
@@ -978,6 +1201,10 @@ function collect(item) {
     const n = gain(POINTS.coin);
     addPoints(n);
     pop(item.x, y, '+' + n, '#ffd84a', 0.7, 5);
+  } else if (item.type === 'card') {
+    sfx.pickup();
+    game.card = true;
+    pop(item.x, y, 'TRANSIT CARD! TAP AT THE GATES', '#4aa3ff', 1.4, 5);
   } else if (item.type === 'onigiri') {
     sfx.pickup();
     game.stamina = STAMINA;
@@ -1011,10 +1238,10 @@ function updateVending(ahead, dt) {
 
 /* ---------- the candle-lighting cutscene ---------- */
 
-/** Her answer to the rabbi. */
+/** The runner's answer to the rabbi. */
 function answer(pick) {
   const scene = game.scene;
-  if (!scene || scene.phase !== 'ask' || scene.t < 0.4) return;
+  if (!scene || scene.phase !== 'ask' || scene.t < 1.2) return;
   scene.t = 0;
   if (pick === 'light') {
     scene.phase = 'light';
@@ -1029,16 +1256,28 @@ function answer(pick) {
 
 function updateScene(dt) {
   const scene = game.scene;
+  const before = scene.phase === 'light' ? candlesLit(scene.t) : 0;
   scene.t += dt;
-  if (scene.phase === 'light' && scene.t > 2) {
+  scene.total = (scene.total || 0) + dt;
+  if (scene.phase === 'light' && candlesLit(scene.t) !== before)
+    beep(1200 + candlesLit(scene.t) * 90, 0.06, 'triangle', 0.05);
+  if (scene.phase === 'arrive' && scene.t > SCENE.arrive) {
+    scene.phase = 'ask';
+    scene.t = 0;
+  } else if (scene.phase === 'light' && scene.t > SCENE.light) {
     scene.phase = 'cheer';
     scene.t = 0;
     scene.points = POINTS.candles * multiplier();
     addPoints(scene.points);
     game.candles = 1;
+    game.deeds++;
     game.glow = GLOW;
     game.chabad.met = 'lit';
-  } else if ((scene.phase === 'cheer' && scene.t > 1.6) || (scene.phase === 'sad' && scene.t > 1))
+    sfx.wave();
+  } else if (
+    (scene.phase === 'cheer' && scene.t > SCENE.cheer) ||
+    (scene.phase === 'sad' && scene.t > SCENE.sad)
+  )
     game.scene = null;
 }
 
@@ -1070,6 +1309,11 @@ function furnish() {
     props.push({ d: watched.to + 14, x: 146, type: 'koban', wide: 8, v: 0 });
   }
   game.props = props;
+  // one transit card per run, tucked against a shopfront somewhere in the middle of the street
+  const middle = Math.floor(street.kinds.length * (0.35 + Math.random() * 0.3));
+  const cardD = middle * STRIP_H + 18;
+  if (!roadAt(cardD))
+    game.items.push({ d: cardD, x: Math.random() < 0.5 ? LEFT + 2 : RIGHT - 2, type: 'card' });
   // the Chabad mobile, parked across a side alley (not the first), on some runs
   const alleys = [];
   street.kinds.forEach(function (kind, i) {
@@ -1090,7 +1334,8 @@ function updateContacts() {
     if (touching(p)) {
       p.touched = true;
       // only walkers coming at her (or ones she steers into side-on) knock her
-      if (game.safe <= 0 && game.stunned <= 0 && (p.v < 0 || Math.abs(p.d - game.d) < 2.5)) {
+      const knocks = p.v < 0 || Math.abs(p.d - game.d) < 2.5;
+      if (game.safe <= 0 && game.stunned <= 0 && !game.drafting && !p.lost && knocks) {
         p.bumped = 0.6;
         bump('ped');
       }
@@ -1186,6 +1431,10 @@ function startGame() {
     candles: 0,
     drinks: 0,
     whistles: 0,
+    deeds: 0,
+    helping: 0,
+    drafting: false,
+    card: false,
     spawnD: 70,
     popups: [],
     particles: [],
@@ -1200,9 +1449,9 @@ function startGame() {
 
 function rankFor(won, score) {
   if (!won) return 'The doors closed in your face.';
-  if (score >= 6000) return 'Tokyo local. Nobody saw you coming.';
-  if (score >= 4000) return 'Smooth operator.';
-  if (score >= 2500) return 'Made it, a bit sweaty.';
+  if (score >= 3500) return 'Tokyo local. Nobody saw you coming.';
+  if (score >= 2500) return 'Smooth operator.';
+  if (score >= 1600) return 'Made it, a bit sweaty.';
   return 'Made it. Just.';
 }
 
@@ -1211,8 +1460,11 @@ function endRun(won) {
   game.won = won;
   game.overDelay = 1.2;
   game.dashing = false;
-  const timeBonus = won ? Math.ceil(game.timeLeft) * POINTS.timeLeft : 0;
-  game.score += timeBonus;
+  // the transit card taps her through the gates: double the time bonus
+  const timeBonus = won ? Math.ceil(game.timeLeft) * POINTS.timeLeft * (game.card ? 2 : 1) : 0;
+  // good deeds pay at the station, double for a real mensch
+  const deedBonus = game.deeds * DEED_BONUS * (game.deeds >= MENSCH ? 2 : 1);
+  game.score += timeBonus + deedBonus;
   const base = game.score;
   game.score = Math.round(game.score * level.m);
   if (won) {
@@ -1231,7 +1483,11 @@ function endRun(won) {
   document.getElementById('best').textContent = String(best);
   document.getElementById('mode').textContent = levelLabel(level, base);
   const lines = [
-    ['TIME LEFT', won ? '+' + timeBonus : 'none'],
+    ['TIME LEFT', won ? '+' + timeBonus + (game.card ? ' (CARD x2)' : '') : 'none'],
+    [
+      'GOOD DEEDS',
+      game.deeds + (deedBonus ? ' +' + deedBonus : '') + (game.deeds >= MENSCH ? ' MENSCH!' : ''),
+    ],
     ['PASSES', String(game.passes)],
     ['BEST COMBO', String(game.bestCombo)],
     ['GREEN WAVES', String(game.waves)],
@@ -1363,6 +1619,22 @@ window.addEventListener('keyup', function (e) {
   const held = KEYS[e.key];
   if (held) input[held] = false;
 });
+/** The runner buttons on the title card: HER or HIM. */
+function showRunner() {
+  for (const button of document.querySelectorAll('.who'))
+    button.classList.toggle('on', button.dataset['who'] === runner);
+}
+for (const button of document.querySelectorAll('.who'))
+  button.addEventListener('click', function () {
+    runner = button.dataset['who'] === 'him' ? 'him' : 'her';
+    try {
+      localStorage.setItem(RUNNER_KEY, runner);
+    } catch {
+      /* private mode: kept for this visit only */
+    }
+    showRunner();
+  });
+showRunner();
 onLevelPick(LEVELS, function (picked) {
   level = picked;
   startGame();
