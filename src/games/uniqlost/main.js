@@ -64,7 +64,8 @@ var gameCanvas = document.getElementById('game'),
   ctx = gameCanvas.getContext('2d');
 var hudCanvas = document.getElementById('hud'),
   hudCtx = hudCanvas.getContext('2d');
-var view = document.getElementById('view');
+var view = document.getElementById('view'),
+  pad = document.getElementById('pad');
 var elTitle = document.getElementById('title'),
   elCard = document.getElementById('card'),
   elOver = document.getElementById('over');
@@ -1554,7 +1555,7 @@ function startGame() {
   stars = [];
   startStage();
 }
-/* A change of screen. */
+/* A change of screen: the arrow pad shows only while playing, which changes the layout. */
 function setState(st) {
   gameState = st;
   padLayout();
@@ -1575,7 +1576,7 @@ function showCard() {
   if (stage < LAST_STAGE) txt += '<br><span class="r">3 lucky bags</span>: pay at a till!';
   if (stage === 0)
     txt +=
-      '<br><span class="b">Headphones: shoppers turn blue.</span><br><span class="b">Walk into them!</span><br>Tap anywhere to walk there.';
+      '<br><span class="b">Headphones: shoppers turn blue.</span><br><span class="b">Walk into them!</span><br>Tap anywhere to walk there, or use the arrows.';
   txt += '<br><span class="y">&#9733; ' + STARS[stage] + '</span>';
   if (
     warpEnds.some(function (w) {
@@ -1698,6 +1699,14 @@ function followCam(dt) {
   camY += (c[1] - camY) * k;
 }
 function padLayout() {
+  var coarse = window.matchMedia && matchMedia('(pointer:coarse)').matches;
+  pad.classList.toggle(
+    'on',
+    !!coarse &&
+      window.innerHeight > window.innerWidth &&
+      gameState !== 'title' &&
+      gameState !== 'over',
+  );
   layout();
 }
 
@@ -2429,8 +2438,8 @@ function drawHud() {
 }
 
 /* ---------- input ----------
-   Tap or click where he should go: he walks there along the shortest way. The arrow keys still work on a
-   keyboard (they say which way he should go next, as in the maze-chase classic). */
+   Tap or click where he should go: he walks there along the shortest way. The arrow pad and the arrow keys
+   say which way he should go next, as in the maze-chase classic, and drop any tapped route. */
 var tapMark = null; // where the last tap landed, for a little ripple
 function setWant(dx, dy) {
   if (!hero) return;
@@ -2451,6 +2460,24 @@ view.addEventListener('pointerdown', function (e) {
   // his sprite stands a little above his tile: aim at the tile under the finger
   walkTo(Math.floor(wx / TILE), Math.floor(wy / TILE));
   tapMark = { x: wx, y: wy, t: 0 };
+});
+Array.prototype.forEach.call(document.querySelectorAll('.dpad button'), function (b) {
+  var d = b.getAttribute('data-d').split(',').map(Number);
+  b.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    initAudio();
+    if (gameState === 'card') {
+      dismissCard();
+      return;
+    }
+    setWant(d[0], d[1]);
+    b.classList.add('down');
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) {
+    b.addEventListener(ev, function () {
+      b.classList.remove('down');
+    });
+  });
 });
 // arrows and WASD
 var KEYS = {
