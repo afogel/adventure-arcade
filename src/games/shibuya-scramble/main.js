@@ -12,7 +12,21 @@
 // (the leads, the crowd, the cars), sound, rendering (reads `game`, never changes the rules), and
 // rules, input and menus (the only code that changes `game`, apart from the photo capture).
 // It stays one module because the lint setup only relaxes type-checked rules for main.js.
-import { HER_IMG, HIM_IMG } from './assets.js';
+import {
+  HER_IMG,
+  HIM_IMG,
+  HER2_IMG,
+  HIM2_IMG,
+  CROW_IMG,
+  PED_IMG,
+  DOG_IMG,
+  ADS_IMG,
+  STICKER_IMG,
+  TAXI_IMG,
+  BOMBER_IMG,
+  CHARM_IMG,
+  BURN_IMG,
+} from './assets.js';
 import { beep, unlockAudio, muteButton } from '../engine/audio';
 import { clamp, img, lerp, pixelPainter, prefersReducedMotion } from '../engine/draw';
 import { startLoop } from '../engine/loop';
@@ -50,7 +64,7 @@ const CROW_CHANCE = 0.5; // of the rounds after the first
 const CROW_PERCH = 1.5; // seconds on the signal before it flies
 const CROW_SPEED = 80; // px/s: half a second across a viewfinder
 const CROW_DIVE = 0.35; // seconds to swoop from the signal down to its flight line
-const CROW_PERCH_Y = 53; // the top of the perched crow, feet on the signal box (y 60)
+const CROW_PERCH_Y = 46; // the top of the perched crow's frame, feet on the signal box (y 60)
 /** The omamori charm: a chance per round after the first, while she carries fewer than CHARM_MAX. */
 const CHARM_CHANCE = 0.35;
 const CHARM_SAFE = 1.2; // seconds she can't be bumped after the charm takes a bump
@@ -116,8 +130,8 @@ const game = {
   shake: 0, // seconds left of screen shake
   popups: [], // floating text: { x, y, text, color, life }
   particles: [], // { x, y, vx, vy, life, color, heart? }
-  cars: [], // { x, y, v, sprite }: only while the light is red
-  lanes: [], // the five lanes she crosses: { y, dir, speed, peds: [{ x, sprite, stride, cosplay }], gap, near }
+  cars: [], // { x, y, v, sprite (a taxi in TAXI_IMG) }: only while the light is red
+  lanes: [], // the five lanes she crosses: { y, dir, speed, peds: [{ x, kind, stride, cosplay }], gap, near }
   backLanes: [], // the three behind the photo spot
 
   // strategy
@@ -129,6 +143,8 @@ const game = {
   crow: null, // this round's crow: { state: 'wait' | 'perch' | 'fly', t, wait, dir, x, y, y0, y1 }
   charmStep: 0, // the lane (1..5) an omamori charm lies in this round, 0 for none
   charm: 0, // charms she carries (up to CHARM_MAX): each saves her from one bump or photobomb
+  charmPose: 0, // seconds left of her holding up a charm she's just picked up
+  burn: null, // a used charm burning up: { x, y, t }
 
   // photo Easter eggs (see `luck`)
   peace: 0, // seconds left of a stranger's peace sign over her shoulder
@@ -219,13 +235,20 @@ const HEART = sprite(
 
 /* ---------- the leads ---------- */
 
-/* Her: 26x40 frames = facing us, mid-step, walking away, cheering (see HER_FRAME).
-   Him: 34x36 frames = watching, thrilled.
-   Both sheets are stored at 4x (the canvas's real resolution) and built by
+/* Her: 26x40 frames = facing us, mid-step, walking away, cheering (see HER_FRAME), and 32x40
+   poses = peace sign, stumbling (2), running, holding up the omamori, looking up, eyes shut
+   (see HER_POSE). Him: 34x36 frames = watching, thrilled (HIM_FRAME), and with the camera =
+   watching, camera to his eye, checking the screen, "!?", annoyed (HIM_CAM).
+   All sheets are stored at 4x (the canvas's real resolution) and built by
    tools/build_shibuya_scramble.py from art/sheets/. */
 const herImg = img(HER_IMG);
 const himImg = img(HIM_IMG);
+const herPoseImg = img(HER2_IMG);
+const himCamImg = img(HIM2_IMG);
 const HER_FRAME = { FRONT: 0, STEP: 1, AWAY: 2, CHEER: 3 };
+const HER_POSE = { PEACE: 0, STUMBLE: 1, RUN: 3, CHARM: 4, LOOK_UP: 5, BLINK: 6 };
+const HIM_FRAME = { WATCH: 0, THRILLED: 1 };
+const HIM_CAM = { WATCH: 0, AIM: 1, CHECK: 2, SURPRISED: 3, ANNOYED: 4 };
 
 /** True once a sheet has loaded and can be drawn. */
 function ready(image) {
@@ -234,379 +257,92 @@ function ready(image) {
 
 /* ---------- the crowd: little walkers, two frames each ---------- */
 
-const HAIRS = [
-  '#1a1420',
-  '#1a1420',
-  '#2a1a22',
-  '#3a2418',
-  '#6a4a28',
-  '#c8a060',
-  '#3a2418',
-  '#1a1420',
-  '#1a1420',
-  '#ff8fae',
-];
-const SKINS = ['#ffdcc0', '#f5c8a0', '#e8b890'];
-const COATS = [
-  '#3a4a8a',
-  '#8a3a4a',
-  '#2f6a5a',
-  '#5a5a6a',
-  '#c79a20',
-  '#d9d9e8',
-  '#7a4a8a',
-  '#1e2b34',
-  '#b85a2a',
-];
-const PANTS = ['#1b1530', '#2b2a4a', '#3a3a4a', '#4a3a2a'];
-const INK = [26, 16, 32]; // the outline colour the hand-drawn leads use
+/* PED_IMG: seven kinds of walker, two 16x23 frames each, facing right: a salaryman, a gyaru, a
+   tourist with a selfie stick, a high-schooler, a knight cosplayer, a magical-girl cosplayer and
+   a delivery rider. Walkers heading left use a mirrored copy, made once the sheet has loaded. */
+const pedImg = img(PED_IMG);
+const PED_KINDS = 7;
+const PED_FRAMES = PED_KINDS * 2;
+const PED_FRAME_W = 16 * SCALE;
+const PED_FRAME_H = 23 * SCALE;
+const PED_COSPLAY = [false, false, false, false, true, true, false];
+/** 28 slots, so the crowd mix is weighted: plenty of salarymen, a few of everyone else. */
+const PEDS = [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6];
+let pedImgLeft = null;
 
-/** `hex` darkened (k < 0) or lightened (k > 0) by the fraction |k|, as an rgb() string. */
-function tone(hex, k) {
-  const n = parseInt(hex.slice(1), 16),
-    rgb = [n >> 16, (n >> 8) & 255, n & 255].map(function (v) {
-      return clamp(Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k), 0, 255);
-    });
-  return 'rgb(' + rgb.join(',') + ')';
-}
-
-/** Outlines the opaque pixels of the w x h area at (x0, 0) with a one-pixel ink edge. */
-function inkEdges(pen, x0, w, h) {
-  const image = pen.getImageData(x0, 0, w, h),
-    data = image.data,
-    solid = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) solid[i] = data[i * 4 + 3] > 0 ? 1 : 0;
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const i = y * w + x;
-      if (solid[i]) continue;
-      if (
-        (x > 0 && solid[i - 1]) ||
-        (x < w - 1 && solid[i + 1]) ||
-        (y > 0 && solid[i - w]) ||
-        (y < h - 1 && solid[i + w])
-      ) {
-        data[i * 4] = INK[0];
-        data[i * 4 + 1] = INK[1];
-        data[i * 4 + 2] = INK[2];
-        data[i * 4 + 3] = 255;
-      }
-    }
-  pen.putImageData(image, x0, 0);
-}
-
-const ROLE = { PLAIN: 0, SALARYMAN: 1, COSPLAYER: 2 };
-const PED_GRID = 3; // canvas pixels per block
-const PED_COLS = 14; // a walker frame is 14x28 blocks
-const PED_ROWS = 28;
-/** Width and height of one walker frame in the sheet, in canvas pixels. */
-const PED_FRAME_W = PED_COLS * PED_GRID;
-const PED_FRAME_H = PED_ROWS * PED_GRID;
-
-/* Walkers are built from big blocks (the old 14x28 grid, tripled to the canvas's real pixels),
-   then get fine detail and an ink outline so they sit alongside the hand-drawn leads.
-   `kind` picks an accessory: 0 buttons, 1 (salarymen only) none, 2 cap, 3 face mask,
-   4 white belt, 5 tote bag, 6 glasses. */
-function makePed(role) {
-  const suit = role === ROLE.SALARYMAN,
-    anime = role === ROLE.COSPLAYER;
-  const S = PED_GRID,
-    FWD = PED_FRAME_W,
-    c = document.createElement('canvas');
-  c.width = FWD * 2;
-  c.height = PED_FRAME_H;
-  const pen = c.getContext('2d');
-  // blocks, in grid units
-  function block(col, a, b, w, h) {
-    pen.fillStyle = col;
-    pen.fillRect(a * S, b * S, w * S, h * S);
+/** The walker sheet mirrored (frame i ends up at PED_FRAMES - 1 - i), or null until it loads. */
+function pedSheetLeft() {
+  if (!pedImgLeft && ready(pedImg)) {
+    const c = document.createElement('canvas');
+    c.width = pedImg.naturalWidth;
+    c.height = pedImg.naturalHeight;
+    const pen = c.getContext('2d');
+    pen.translate(c.width, 0);
+    pen.scale(-1, 1);
+    pen.drawImage(pedImg, 0, 0);
+    pedImgLeft = c;
   }
-  const dot = pixelPainter(pen); // detail, in real pixels
-  // (the order of these random picks is part of the seeded replay: keep it)
-  let hair = pick(HAIRS),
-    coat = pick(COATS),
-    pants = pick(PANTS),
-    skin = pick(SKINS),
-    kind = Math.floor(Math.random() * 7),
-    drop = Math.random() < 0.5 ? 0 : 2; // shorter walkers: everything above the legs drops 2 blocks
-  // salarymen: dark suit, white shirt, tie, tidy dark hair, and often a briefcase or glasses
-  const tie = pick(['#e23b4e', '#4aa3ff', '#c79a20', '#8fd14f', '#b05ad8']),
-    tieD = tone(tie, -0.3),
-    caseOn = suit && Math.random() < 0.6;
-  if (suit) {
-    const cloth = pick([
-      ['#23233a', '#1b1b2e'],
-      ['#2e3340', '#23262f'],
-      ['#1e2a44', '#172036'],
-      ['#3a3a48', '#2a2a36'],
-      ['#2b2622', '#1f1b18'],
-    ]);
-    coat = cloth[0];
-    pants = cloth[1];
-    hair = pick(['#1a1020', '#241a1a', '#2a2230', '#6a6a78']);
-    kind = pick([1, 1, 1, 3, 6, 6]);
-  } else if (kind === 1) kind = 0;
-  // cosplayers: made-up anime types with loud hair, big bright eyes and a signature prop
-  const look = Math.floor(Math.random() * 5), // 0 hero, 1 sailor, 2 cat, 3 swordsman, 4 magical girl
-    iris = pick(['#4aa3ff', '#3aff7a', '#b05ad8', '#ff7a45', '#ff4a7a']),
-    trim = pick(['#e23b4e', '#ffd84a', '#4aa3ff', '#fff6e6']);
-  if (anime) {
-    drop = 2;
-    kind = 0;
-    hair = pick([
-      '#ff6fa8',
-      '#4aa3ff',
-      '#3fd98a',
-      '#ffd84a',
-      '#b05ad8',
-      '#ff7a45',
-      '#e8ecf4',
-      '#e23b4e',
-    ]);
-    if (look === 1) {
-      coat = '#f4f4ff';
-      pants = '#23335a';
-    } else if (look === 3) {
-      coat = '#3a1e2e';
-      pants = '#1b1b2e';
-    } else if (look === 4) {
-      coat = '#ff9ab8';
-      pants = '#fff6e6';
-    } else coat = pick(['#e2622b', '#2a6ad8', '#2f8f4a', '#6a3ab0']);
-  }
-  const skinD = tone(skin, -0.14),
-    coatD = tone(coat, -0.28),
-    coatL = tone(coat, 0.2),
-    hairL = tone(hair, 0.28),
-    pantsD = tone(pants, -0.3);
-  for (let f = 0; f < 2; f++) {
-    // o: the frame's left edge in blocks, O: in pixels; t/ty: the drop in blocks/pixels
-    const o = f * PED_COLS,
-      O = o * S,
-      t = drop,
-      ty = t * S;
-    // legs and shoes
-    block(pants, o + 4, 20, 3, f ? 6 : 7);
-    block(pants, o + 8, 20, 3, f ? 7 : 6);
-    block('#0d0a1a', o + 4, f ? 26 : 27, 3, 1);
-    block('#0d0a1a', o + 8, f ? 27 : 26, 3, 1);
-    dot(pantsD, O + 18, 60, 3, (f ? 6 : 7) * S);
-    dot(pantsD, O + 30, 60, 3, (f ? 7 : 6) * S);
-    dot('#6a6a80', O + 12, (f ? 26 : 27) * S + 2, 9, 1);
-    dot('#6a6a80', O + 24, (f ? 27 : 26) * S + 2, 9, 1);
-    // coat, with a lit side, a shaded side, a collar and hands
-    block(coat, o + 3, 11 + t, 9, 10 - t);
-    block(coat, o + 2, 12 + t, 1, 6);
-    block(coat, o + 12, 12 + t, 1, 6);
-    dot(coatD, O + 30, 33 + ty, 6, 30 - ty);
-    dot(coatL, O + 9, 33 + ty, 2, 30 - ty);
-    dot(coatD, O + 9, 61, 27, 2);
-    dot(coatD, O + 9, 36 + ty, 1, 18);
-    dot(coatD, O + 35, 36 + ty, 1, 18);
-    dot(coatD, O + 38, 36 + ty, 1, 18);
-    dot(coatL, O + 17, 33 + ty, 11, 2);
-    dot(tone(coat, 0.38), O + 20, 35 + ty, 5, 2);
-    dot(skin, O + 6, 51 + ty, 3, 3);
-    dot(skinD, O + 36, 51 + ty, 3, 3);
-    if (kind === 0) for (let bt = 0; bt < 3; bt++) dot(coatL, O + 22, 40 + ty + bt * 6, 2, 2); // buttons
-    if (suit) {
-      block('#fff6e6', o + 6, 11 + t, 3, 4);
-      block(tie, o + 7, 12 + t, 1, 4);
-      dot(tieD, O + 23, 36 + ty, 1, 12);
-      dot(coatD, O + 17, 33 + ty, 2, 14);
-      dot(coatD, O + 28, 33 + ty, 2, 14);
-    } // shirt, tie, lapels
-    if (caseOn) {
-      dot('#3a2a1c', O + 33, 54 + ty, 9, 8);
-      dot('#5c4024', O + 33, 54 + ty, 9, 1);
-      dot('#c79a20', O + 37, 57 + ty, 1, 2);
-      dot('#1a1020', O + 36, 52 + ty, 3, 2);
-    } // briefcase
-    if (kind === 4) {
-      block('#fff6e6', o + 3, 15 + t, 9, 1);
-      dot('#d9cdb8', O + 9, 47 + ty, 27, 1);
-    }
-    if (kind === 5) {
-      block('#c79a20', o + 10, 15 + t, 3, 5);
-      dot('#8a6a10', O + 30, 45 + ty, 9, 2);
-      dot('#e8c040', O + 31, 48 + ty, 2, 10);
-      dot('#8a6a10', O + 33, 40 + ty, 1, 5);
-    } // tote bag
-    // head: rounded, shaded, with a proper little face
-    block(skin, o + 3, 3 + t, 9, 8);
-    dot(skinD, O + 31, 15 + ty, 5, 18);
-    dot(skinD, O + 9, 31 + ty, 27, 2);
-    pen.clearRect(O + 9, 31 + ty, 2, 2);
-    pen.clearRect(O + 34, 31 + ty, 2, 2);
-    block(hair, o + 2, 1 + t, 11, 4);
-    block(hair, o + 2, 5 + t, 1, 4);
-    block(hair, o + 12, 5 + t, 1, 4);
-    dot(hair, O + 11, 15 + ty, 4, 2);
-    dot(hair, O + 18, 15 + ty, 5, 3);
-    dot(hair, O + 27, 15 + ty, 5, 2); // fringe
-    dot(hairL, O + 12, 5 + ty, 14, 2);
-    dot(hairL, O + 10, 8 + ty, 3, 2);
-    pen.clearRect(O + 6, 3 + ty, 2, 2);
-    pen.clearRect(O + 37, 3 + ty, 2, 2);
-    dot('#1a1020', O + 15, 21 + ty, 3, 5);
-    dot('#1a1020', O + 27, 21 + ty, 3, 5);
-    dot('#fff6e6', O + 15, 21 + ty, 1, 2);
-    dot('#fff6e6', O + 27, 21 + ty, 1, 2);
-    dot('rgba(255,110,130,.5)', O + 11, 27 + ty, 4, 2);
-    dot('rgba(255,110,130,.5)', O + 30, 27 + ty, 4, 2);
-    if (kind !== 3) dot('#8a4a44', O + 20, 29 + ty, 5, 1);
-    if (kind === 2) {
-      block(coat, o + 2, t, 11, 3);
-      block(coat, o + 1, 3 + t, 13, 1);
-      dot(coatL, O + 9, 1 + ty, 20, 2);
-      dot(coatD, O + 3, 11 + ty, 39, 1);
-    } // cap
-    if (kind === 3) {
-      block('#f4f4ff', o + 4, 9 + t, 7, 2);
-      dot('#c8c8dc', O + 12, 32 + ty, 21, 1);
-      dot('#c8c8dc', O + 9, 28 + ty, 3, 1);
-      dot('#c8c8dc', O + 33, 28 + ty, 3, 1);
-    } // face mask
-    if (kind === 6) {
-      dot('#1a1020', O + 12, 20 + ty, 9, 1);
-      dot('#1a1020', O + 24, 20 + ty, 9, 1);
-      dot('#1a1020', O + 21, 21 + ty, 3, 1);
-    } // glasses
-    if (anime) {
-      dot(iris, O + 15, 23 + ty, 3, 3);
-      dot(iris, O + 27, 23 + ty, 3, 3);
-      dot('#fff6e6', O + 15, 21 + ty, 2, 2);
-      dot('#fff6e6', O + 27, 21 + ty, 2, 2); // big shiny eyes
-      if (look === 0 || look === 3) {
-        dot(hair, O + 8, 5, 5, 5);
-        dot(hair, O + 14, 1, 6, 9);
-        dot(hair, O + 22, 3, 6, 7);
-        dot(hair, O + 30, 0, 5, 10);
-        dot(hairL, O + 15, 2, 2, 5);
-        dot(hairL, O + 31, 1, 2, 5);
-      } // gravity-defying spikes
-      if (look === 0) {
-        dot(trim, O + 9, 33 + ty, 27, 4);
-        dot(tone(trim, -0.25), O + 9, 36 + ty, 27, 1);
-        dot(trim, O + 33, 37 + ty, 4, 11 + f * 2);
-        dot('#fff6e6', O + 11, 13 + ty, 22, 2);
-      } // hero: scarf and headband
-      if (look === 1) {
-        dot(hair, O + 2, 16 + ty, 6, 24);
-        dot(hair, O + 34, 16 + ty, 6, 24);
-        dot(hairL, O + 3, 18 + ty, 2, 18);
-        dot(trim, O + 3, 14 + ty, 5, 3);
-        dot(trim, O + 34, 14 + ty, 5, 3);
-        dot('#23335a', O + 12, 33 + ty, 18, 4);
-        dot('#fff6e6', O + 13, 36 + ty, 16, 1);
-        dot('#e23b4e', O + 19, 37 + ty, 4, 6);
-      } // twin tails, sailor collar
-      if (look === 2) {
-        dot(hair, O + 8, 2, 6, 7);
-        dot(hair, O + 28, 2, 6, 7);
-        dot('#ff9ab8', O + 10, 4, 2, 4);
-        dot('#ff9ab8', O + 30, 4, 2, 4);
-        dot(coatL, O + 9, 33 + ty, 27, 3);
-        dot(hair, O + 38, 48 + ty, 3, 12);
-        dot(hair, O + 36, 58 + ty, 3, 3);
-      } // cat ears, hood and tail
-      if (look === 3) {
-        dot('#5c4024', O + 36, 22, 3, 10);
-        dot('#c79a20', O + 34, 32, 7, 2);
-        dot('#c8ccd8', O + 3, 60, 3, 14);
-        dot(trim, O + 9, 33 + ty, 27, 3);
-        dot(coatD, O + 6, 36 + ty, 3, 34 - ty);
-        dot(coatD, O + 36, 36 + ty, 3, 34 - ty);
-      } // swordsman: hilt, blade tip, cloak
-      if (look === 4) {
-        dot('#ff4a7a', O + 10, 3, 9, 6);
-        dot('#ff4a7a', O + 25, 3, 9, 6);
-        dot('#e23b4e', O + 18, 4, 8, 5);
-        dot('#ffd84a', O + 38, 40 + ty, 2, 14);
-        dot('#ffd84a', O + 36, 36 + ty, 6, 5);
-        dot('#fff6e6', O + 38, 37 + ty, 2, 3);
-        dot('#fff6e6', O + 9, 58, 27, 3);
-      } // magical girl: bow, star wand, frills
-    }
-    inkEdges(pen, O, FWD, PED_FRAME_H);
-  }
-  return c;
-}
-/** 28 walkers, most of them salarymen and cosplayers. */
-const PEDS = [];
-const PED_ROLES = [];
-for (let i = 0; i < 28; i++) {
-  const role = i % 7 < 3 ? ROLE.SALARYMAN : i % 7 < 5 ? ROLE.COSPLAYER : ROLE.PLAIN;
-  PEDS.push(makePed(role));
-  PED_ROLES.push(role);
+  return pedImgLeft;
 }
 
 /* ---------- photo Easter eggs ---------- */
 
-/** A Tokyo crow, wings up and wings down, facing right (a sheen on the wings keeps it readable). */
-const CROW_ROWS = [
-  ['..G.......', '..GK......', '...KG..KK.', '.KKKKKKEKY', 'KKKKKKKK..', '...KK.....'],
-  ['..........', '.......KK.', '.GGGKKKEKY', 'KKKKKKKK..', '..KKG.....', '.KG.......'],
-];
-const CROW_PALETTE = { K: '#0d0a14', G: '#6a6a92', Y: '#8a8aa0', E: '#fff6e6' };
-const CROW = CROW_ROWS.map(function (rows) {
-  return sprite(rows, CROW_PALETTE);
-});
-/** The crow perched on a signal, facing right; its feet are the bottom row. */
-const CROW_PERCHED = sprite(
-  [
-    '.......GG.',
-    '......GKEY',
-    '..GGGGKKK.',
-    '.GKKKKKKK.',
-    'GKKKKKKK..',
-    'K...KKK...',
-    '.....Y.Y..',
-  ],
-  CROW_PALETTE,
-);
-/** An omamori charm: a red brocade pouch with a gold knot and a gold crest. */
-const OMAMORI = sprite(['.Y.Y.', '..Y..', 'RRRRR', 'RYYYR', 'RRYRR', 'RRYRR', 'rRRRr'], {
-  R: '#e23b4e',
-  r: '#a8243a',
-  Y: '#ffd84a',
-});
-/** A hand making a peace sign. */
-const PEACE = sprite(
-  ['S..S', 'S..S', 'SS.S', '.SSS', 'SSSS', 'SSSS', '.SS.', '.CC.', '.CC.', '.CC.', '.CC.', '.CC.'],
-  { S: '#ffdcc0', C: '#ff9ab8' },
-);
+/* CROW_IMG: 15x15 frames facing right (feet on the bottom row when perched): perched (2),
+   cawing (2), taking off (2), wings up (2), wings down (2), gliding (2). */
+const crowImg = img(CROW_IMG);
+const CROW_SIZE = 15;
+let crowRimmed = null;
+
+/**
+ * The crow sheet with a pale rim round each bird, made once it loads: a black crow on a dark
+ * night skyline (or a dark crowd) is otherwise very hard to spot. Null until then.
+ */
+function crowSheet() {
+  if (!crowRimmed && ready(crowImg)) {
+    const c = document.createElement('canvas');
+    c.width = crowImg.naturalWidth;
+    c.height = crowImg.naturalHeight;
+    const pen = c.getContext('2d');
+    for (const [dx, dy] of [
+      [-3, 0],
+      [3, 0],
+      [0, -3],
+      [0, 3],
+    ])
+      pen.drawImage(crowImg, dx, dy);
+    pen.globalCompositeOperation = 'source-in';
+    pen.fillStyle = '#a8a8c8';
+    pen.fillRect(0, 0, c.width, c.height);
+    pen.globalCompositeOperation = 'source-over';
+    pen.drawImage(crowImg, 0, 0);
+    crowRimmed = c;
+  }
+  return crowRimmed;
+}
+const CROW_FRAME = { PERCH: 0, CAW: 2, TAKEOFF: 4, FLAP: 6, GLIDE: 10 };
+/* CHARM_IMG: the omamori lying in the road, 10x12, six frames of a glint. BURN_IMG: 16x18, six
+   frames of it going up in flames when it's used, then six of it crumbling to ash. */
+const charmImg = img(CHARM_IMG);
+const burnImg = img(BURN_IMG);
+const BURN_FRAMES = 12;
+const BURN_TIME = 1; // seconds for the whole burn
+/* BOMBER_IMG: the photobomber rising behind her shoulder with a peace sign, 17x12, three frames. */
+const bomberImg = img(BOMBER_IMG);
+/* STICKER_IMG: purikura stickers, 10x10 (40x40 on the 4x photo): pink heart, red heart, gold
+   star, blue star, sparkles, pink bow, flower, white cat. */
+const stickerImg = img(STICKER_IMG);
+/* DOG_IMG: Hachiko, 16x17: sitting (2), wagging his tail (2), tilting his head (2). */
+const dogImg = img(DOG_IMG);
+/* ADS_IMG: four big-screen ads, 36x24: a mascot, ramen, an idol, a fizzy drink. */
+const adsImg = img(ADS_IMG);
 
 /* ---------- traffic ---------- */
 
-const CAR_W = 40;
-const CAR_H = 19;
-/** A little car facing right, in its body colour and its roof/trim colour. */
-function makeCar(body, roof) {
-  const c = document.createElement('canvas');
-  c.width = CAR_W;
-  c.height = CAR_H;
-  const fill = pixelPainter(c.getContext('2d'));
-  fill('#ffd84a', 17, 0, 5, 2); // roof light
-  fill(roof, 8, 2, 22, 6);
-  fill('#9fd8ff', 10, 3, 8, 4); // windows
-  fill('#9fd8ff', 20, 3, 8, 4);
-  fill(body, 0, 7, 40, 8);
-  fill(roof, 0, 12, 40, 1);
-  fill('#fff8c0', 38, 9, 2, 3); // headlight
-  fill('#e23b4e', 0, 9, 1, 3); // tail light
-  fill('#0d0a1a', 5, 13, 8, 6); // wheels
-  fill('#0d0a1a', 27, 13, 8, 6);
-  fill('#8a8aa0', 8, 15, 2, 2);
-  fill('#8a8aa0', 30, 15, 2, 2);
-  return c;
-}
-/** A yellow taxi, a green one and a black cab. */
-const CARS = [
-  makeCar('#ffd84a', '#c79a20'),
-  makeCar('#2f8f4a', '#1e5a30'),
-  makeCar('#23233a', '#3a3a5a'),
-];
+const CAR_W = 44;
+const CAR_H = 18;
+/* TAXI_IMG: a yellow taxi, a green one and a black cab, 44x18, facing right. */
+const taxiImg = img(TAXI_IMG);
+const CARS = [0, 1, 2];
 
 /* ================= sound ================= */
 
@@ -714,7 +450,6 @@ ctx.imageSmoothingEnabled = false;
 const px = pixelPainter(ctx);
 
 const FONT = '8px "Press Start 2P",monospace';
-const HER_W = 26; // her frame in world pixels (the sheet is 4x)
 const HER_H = 40;
 const HIM_W = 34;
 const HIM_H = 36;
@@ -801,9 +536,23 @@ function zebraBar(bx, by, bw, bh) {
   );
 }
 
-/** Which ad the big screen shows at time t: 0 sushi, 1 heart, 2 colour bars (each for 2.5 s). */
+/** The big screen's ads, 2.5 s each. The heart comes round a third of the time. */
+const AD = { SUSHI: 0, HEART: 1, BARS: 2, MASCOT: 3, RAMEN: 4, IDOL: 5, DRINK: 6 };
+const AD_CYCLE = [
+  AD.SUSHI,
+  AD.HEART,
+  AD.MASCOT,
+  AD.RAMEN,
+  AD.HEART,
+  AD.IDOL,
+  AD.DRINK,
+  AD.HEART,
+  AD.BARS,
+];
+
+/** Which ad (one of AD) the big screen shows at time t. */
 function bigScreenAdAt(t) {
-  return Math.floor(t / 2.5) % 3;
+  return AD_CYCLE[Math.floor(t / 2.5) % AD_CYCLE.length];
 }
 
 /** Which ad the big screen shows now. */
@@ -832,17 +581,30 @@ function drawSkyline() {
   px('#fff6e6', 141, 16, 1, 2);
   px('#fff6e6', 139, 17, 3, 1);
   px('#4a4560', 136, 9, 2, 3);
-  // the big screen cycles every 2.5 s: a sushi ad, a beating heart, colour bars
+  // the big screen cycles every 2.5 s through its ads (see AD_CYCLE)
   px('#0d0a1a', 33, 30, 38, 26);
   const ad = bigScreenAd();
   if (game.replay > 0 && game.replayImage) {
     // Easter egg: a great photo goes up on the big screen, live
     ctx.drawImage(game.replayImage, 0, 24, 160, 107, 34, 31, 36, 24);
     if (blink(2)) px('#e23b4e', 36, 33, 2, 2);
-  } else if (ad === 0) {
+  } else if (ad >= AD.MASCOT) {
+    if (ready(adsImg))
+      ctx.drawImage(
+        adsImg,
+        (ad - AD.MASCOT) * 36 * SCALE,
+        0,
+        36 * SCALE,
+        24 * SCALE,
+        34,
+        31,
+        36,
+        24,
+      );
+  } else if (ad === AD.SUSHI) {
     px('#e23b4e', 34, 31, 36, 24);
     ctx.drawImage(NIGIRI, 36, 33 + blink(3), 32, 20);
-  } else if (ad === 1) {
+  } else if (ad === AD.HEART) {
     px('#1b1530', 34, 31, 36, 24);
     const size = blink(4) ? 2 : 1;
     ctx.drawImage(HEART, 52 - 4.5 * size, 43 - 4 * size, 9 * size, 8 * size);
@@ -971,29 +733,18 @@ function drawPavement() {
   px('#6a6a84', 4, 238, 12, 1);
   px('#55556a', 6, 232, 8, 1);
   px('#55556a', 6, 234, 6, 1);
-  // ...and the dog, waiting as ever
-  const fur = '#8a6238',
-    furLight = '#b88a52',
-    furDark = '#5c4024';
-  px(furDark, 6, 227, 8, 2);
-  px(fur, 6, 221, 6, 6);
-  px(furLight, 7, 222, 2, 4);
-  px(fur, 11, 223, 2, 4);
-  px(fur, 7, 215, 6, 6);
-  px(furLight, 8, 216, 3, 3);
-  px(furDark, 7, 214, 1, 2);
-  px(furDark, 12, 214, 1, 2);
-  px(furLight, 12, 218, 3, 2);
-  px(furDark, 14, 218, 1, 1);
-  px('#0d0a1a', 10, 217, 1, 1);
-  if (game.hachiko > 0 && blink(8)) {
-    px(furDark, 4, 218, 1, 3); // Easter egg: a perfect shot, and even he wags his tail
-    px(furDark, 5, 221, 1, 1);
-  } else {
-    px(furDark, 5, 222, 1, 3);
-    px(furDark, 5, 221, 1, 1);
-  }
-  px('#e23b4e', 8, 220, 4, 1);
+  // ...and the dog, waiting as ever: now and then he tilts his head, and a perfect shot gets
+  // his tail going
+  const dogFrame =
+    game.hachiko > 0
+      ? 2 + blink(8)
+      : game.time % 7 > 6.2
+        ? 4 + blink(3)
+        : game.time % 4 > 3.8
+          ? 1
+          : 0;
+  if (ready(dogImg))
+    ctx.drawImage(dogImg, dogFrame * 16 * SCALE, 0, 16 * SCALE, 17 * SCALE, 2, 213, 16, 17);
 }
 
 /* ---------- the people ---------- */
@@ -1011,11 +762,14 @@ function drawSpotMarker() {
   px(c, SPOT_X + 8, SPOT_Y + 1, 1, 3);
 }
 
-/** A walker with its feet on line y, swinging between its two frames. */
-function drawPed(ped, y) {
+/** A walker with its feet on line y, facing the way its lane walks, swinging between its two frames. */
+function drawPed(ped, y, dir) {
+  const sheet = dir < 0 ? pedSheetLeft() : ready(pedImg) ? pedImg : null;
+  if (!sheet) return;
+  const f = ped.kind * 2 + (Math.floor(game.time * 6 + ped.stride) % 2);
   ctx.drawImage(
-    ped.sprite,
-    (Math.floor(game.time * 6 + ped.stride) % 2) * PED_FRAME_W,
+    sheet,
+    (dir < 0 ? PED_FRAMES - 1 - f : f) * PED_FRAME_W,
     0,
     PED_FRAME_W,
     PED_FRAME_H,
@@ -1028,12 +782,26 @@ function drawPed(ped, y) {
 
 /** A car; the sprite faces right, so cars driving left are mirrored. */
 function drawCar(car) {
-  if (car.v > 0) ctx.drawImage(car.sprite, Math.round(car.x), car.y - CAR_H);
+  if (!ready(taxiImg)) return;
+  const sw = CAR_W * SCALE,
+    sh = CAR_H * SCALE;
+  if (car.v > 0)
+    ctx.drawImage(
+      taxiImg,
+      car.sprite * sw,
+      0,
+      sw,
+      sh,
+      Math.round(car.x),
+      car.y - CAR_H,
+      CAR_W,
+      CAR_H,
+    );
   else {
     ctx.save();
     ctx.translate(Math.round(car.x) + CAR_W, car.y - CAR_H);
     ctx.scale(-1, 1);
-    ctx.drawImage(car.sprite, 0, 0);
+    ctx.drawImage(taxiImg, car.sprite * sw, 0, sw, sh, 0, 0, CAR_W, CAR_H);
     ctx.restore();
   }
 }
@@ -1047,78 +815,140 @@ function byDepth(a, b) {
 /** The crowd and the traffic, back to front. */
 function drawCrowd() {
   const ents = [];
-  for (const lane of game.lanes) for (const ped of lane.peds) ents.push([lane.y, KIND_PED, ped]);
+  for (const lane of game.lanes)
+    for (const ped of lane.peds) ents.push([lane.y, KIND_PED, ped, lane.dir]);
   for (const lane of game.backLanes)
-    for (const ped of lane.peds) ents.push([lane.y, KIND_PED, ped]);
+    for (const ped of lane.peds) ents.push([lane.y, KIND_PED, ped, lane.dir]);
   for (const car of game.cars) ents.push([car.y, KIND_CAR, car]);
   ents.sort(byDepth);
   for (const ent of ents) {
-    if (ent[1] === KIND_PED) drawPed(ent[2], ent[0]);
+    if (ent[1] === KIND_PED) drawPed(ent[2], ent[0], ent[3]);
     else drawCar(ent[2]);
   }
 }
 
-/** Easter egg: a stranger behind her throws a peace sign over her shoulder. */
+/** Easter egg: a stranger pops up behind her shoulder with a peace sign (cycling three frames). */
 function drawPeace() {
-  if (game.peace <= 0) return;
-  const wave = blink(5) * 0.5; // already up for the snap, then a little wave
-  ctx.drawImage(PEACE, Math.round(game.herX) + 7, Math.round(game.herY) - 46 - wave, 4, 12);
+  if (game.peace <= 0 || !ready(bomberImg)) return;
+  const f = Math.floor(game.time * 3) % 3;
+  ctx.drawImage(
+    bomberImg,
+    f * 17 * SCALE,
+    0,
+    17 * SCALE,
+    12 * SCALE,
+    Math.round(game.herX) + 1,
+    Math.round(game.herY) - 42,
+    17,
+    12,
+  );
 }
 
-/** The crow: perched on a signal (flapping just before it goes), then flying through the frame. */
-function drawCrow() {
-  const crow = game.crow;
-  if (!crow || crow.state === 'wait') return;
-  const leaving = crow.state === 'perch' && crow.t > CROW_PERCH - 0.3,
-    pose = crow.state === 'perch' && !leaving ? CROW_PERCHED : CROW[blink(10)],
-    x = Math.round(crow.x),
-    // perched, it bobs its head (a tell that catches the eye); about to go, it crouches up
-    y = Math.round(crow.y) - (leaving ? 1 : crow.state === 'perch' ? blink(2.5) * 0.5 : 0);
-  if (crow.dir > 0) ctx.drawImage(pose, x, y);
+/** One crow frame at (x, y), mirrored when it faces left. */
+function drawCrowFrame(f, x, y, dir) {
+  const sw = CROW_SIZE * SCALE,
+    sheet = crowSheet();
+  if (dir > 0) ctx.drawImage(sheet, f * sw, 0, sw, sw, x, y, CROW_SIZE, CROW_SIZE);
   else {
     ctx.save();
-    ctx.translate(x + 10, y);
+    ctx.translate(x + CROW_SIZE, y);
     ctx.scale(-1, 1);
-    ctx.drawImage(pose, 0, 0);
+    ctx.drawImage(sheet, f * sw, 0, sw, sw, 0, 0, CROW_SIZE, CROW_SIZE);
     ctx.restore();
   }
 }
 
-/** The omamori charm, bobbing and glinting where she'd stand in its lane, while she crosses. */
+/**
+ * The crow: perched on a signal (shifting about, a caw, then crouching to go), then flapping
+ * through the frame (gliding as it swoops down off the signal).
+ */
+function drawCrow() {
+  const crow = game.crow;
+  if (!crow || crow.state === 'wait' || !crowSheet()) return;
+  let f;
+  if (crow.state === 'perch')
+    f =
+      crow.t > CROW_PERCH - 0.25
+        ? CROW_FRAME.TAKEOFF
+        : crow.t > CROW_PERCH - 0.7
+          ? CROW_FRAME.CAW + blink(6)
+          : CROW_FRAME.PERCH + blink(1.5);
+  else if (crow.t < CROW_DIVE) f = crow.t < 0.12 ? CROW_FRAME.TAKEOFF + 1 : CROW_FRAME.GLIDE;
+  else f = CROW_FRAME.FLAP + (Math.floor(game.time * 12) % 4);
+  drawCrowFrame(f, Math.round(crow.x), Math.round(crow.y), crow.dir);
+}
+
+/** The omamori charm, glinting where she'd stand in its lane, while she crosses. */
 function drawOmamori() {
   const i = game.charmStep;
-  if (!i || game.screen !== 'play' || game.phase !== 'cross') return;
+  if (!i || game.screen !== 'play' || game.phase !== 'cross' || !ready(charmImg)) return;
   // (where stepPos(i) puts her, without making an array every frame)
-  const x = Math.round((START_X + ((SPOT_X - START_X) * i) / SPOT_STEP) * 4) / 4 - 2.5,
-    y = LANE_Y[i - 1] - 10 - blink(3);
-  px(SHADE, x, LANE_Y[i - 1] - 1, 5, 1);
-  ctx.drawImage(OMAMORI, x, y);
-  const glint = Math.floor(game.time * 5) % 8; // a glint runs down the pouch now and then
-  if (glint < 4) px('#fff6e6', x + 1, y + 2 + glint, 1, 1);
+  const x = Math.round((START_X + ((SPOT_X - START_X) * i) / SPOT_STEP) * 4) / 4 - 5,
+    y = LANE_Y[i - 1] - 12 - blink(3) * 0.5;
+  px(SHADE, x + 2, LANE_Y[i - 1] - 1, 6, 1);
+  ctx.drawImage(charmImg, (Math.floor(game.time * 6) % 6) * 40, 0, 40, 48, x, y, 10, 12);
+}
+
+/** A used charm burning up (and crumbling to ash) where it saved her. */
+function drawBurn() {
+  const burn = game.burn;
+  if (!burn || !ready(burnImg)) return;
+  const f = Math.min(BURN_FRAMES - 1, Math.floor((burn.t / BURN_TIME) * BURN_FRAMES));
+  ctx.drawImage(
+    burnImg,
+    f * 64,
+    0,
+    64,
+    72,
+    Math.round(burn.x) - 8,
+    Math.round(burn.y) - 18,
+    16,
+    18,
+  );
+}
+
+/** Her frame for this moment: [sheet, frame, width, mirrored]. Reads `game` only. */
+function herLook() {
+  const playing = game.screen === 'play',
+    shot = game.shot,
+    crow = game.crow;
+  if (!playing) {
+    // idling on the title: shifting her weight, and blinking now and then
+    if (game.time % 3.2 > 3.05) return [herPoseImg, HER_POSE.BLINK, 32, false];
+    return [herImg, blink(2.5) ? HER_FRAME.STEP : HER_FRAME.FRONT, 26, false];
+  }
+  if (game.stunned > 0) return [herPoseImg, HER_POSE.STUMBLE + blink(8), 32, false];
+  if (game.phase === 'red' && isMoving()) return [herPoseImg, HER_POSE.RUN, 32, true]; // back to the kerb
+  if (game.phase === 'aim') {
+    // the crow catches her eye; otherwise she poses for him
+    if (crow && crow.state === 'fly') return [herPoseImg, HER_POSE.LOOK_UP, 32, crow.x < game.herX];
+    return [herPoseImg, HER_POSE.PEACE, 32, false];
+  }
+  if (game.phase === 'result') {
+    const great = shot && shot.base >= 100 && !shot.bomb;
+    return [herImg, great ? HER_FRAME.CHEER : HER_FRAME.FRONT, 26, false];
+  }
+  if (game.charmPose > 0 && !isMoving()) return [herPoseImg, HER_POSE.CHARM, 32, false];
+  return [herImg, HER_FRAME.AWAY, 26, false];
 }
 
 /** Her: she walks away from us into the crowd, then turns round for the photo. */
 function drawHer() {
   const playing = game.screen === 'play',
-    shot = game.shot,
     posing = playing && (game.phase === 'aim' || game.phase === 'result'),
-    great = game.phase === 'result' && shot && shot.base >= 100 && !shot.bomb;
-  let frame;
-  if (game.stunned > 0) frame = HER_FRAME.FRONT;
-  else if (posing) frame = great ? HER_FRAME.CHEER : HER_FRAME.FRONT;
-  else if (!playing)
-    frame = blink(2.5) ? HER_FRAME.STEP : HER_FRAME.FRONT; // idling on the title
-  else frame = HER_FRAME.AWAY;
-  const x = Math.round(game.herX * 2) / 2,
+    look = herLook(),
+    sheet = look[0],
+    w = look[2],
+    x = Math.round(game.herX * 2) / 2,
     y = Math.round(game.herY * 2) / 2,
     hop = isMoving() ? blink(14) : 0;
-  if (!ready(herImg)) return;
+  if (!ready(sheet)) return;
   ctx.save();
   ctx.translate(x, y - hop);
-  if (game.stunned > 0) ctx.rotate(Math.sin(game.time * 30) * 0.25); // bumped: she wobbles
-  const sw = HER_W * SCALE,
+  if (look[3]) ctx.scale(-1, 1);
+  const sw = w * SCALE,
     sh = HER_H * SCALE;
-  ctx.drawImage(herImg, frame * sw, 0, sw, sh, -HER_W / 2, 2 - HER_H, HER_W, HER_H);
+  ctx.drawImage(sheet, look[1] * sw, 0, sw, sh, -w / 2, 2 - HER_H, w, HER_H);
   ctx.restore();
   // dark clothes in a dark crowd: a little marker bobs over her head while she crosses
   if (playing && !posing) {
@@ -1132,36 +962,38 @@ function drawHer() {
   }
 }
 
-/** Him, in the bottom-right corner with his camera: thrilled when she's bumped or the shot is good. */
+/**
+ * Him, in the bottom-right corner with his camera: to his eye while aiming, then checking the
+ * shot; thrilled by a good one, annoyed by a miss or a photobomb, startled by a bump, the red
+ * light or a crow in the picture.
+ */
 function drawHim() {
   const playing = game.screen === 'play',
     shot = game.shot,
-    thrilled =
-      (game.stunned > 0 || (game.phase === 'result' && shot && shot.points >= 200)) && playing,
-    raised = game.phase === 'aim' && playing;
-  if (ready(himImg)) {
-    const sw = HIM_W * SCALE,
-      sh = HIM_H * SCALE;
-    ctx.drawImage(
-      himImg,
-      (thrilled ? 1 : 0) * sw,
-      0,
-      sw,
-      sh,
-      125,
-      205 + blink(2) * 0.5,
-      HIM_W,
-      HIM_H,
-    );
+    result = playing && game.phase === 'result' && shot;
+  let sheet = himCamImg,
+    f = HIM_CAM.WATCH;
+  if (playing && game.phase === 'aim') f = HIM_CAM.AIM;
+  else if (result && shot.points >= 200) {
+    sheet = himImg;
+    f = HIM_FRAME.THRILLED;
+  } else if (result && (shot.bomb || !shot.base)) f = HIM_CAM.ANNOYED;
+  else if (result && shot.crow) f = HIM_CAM.SURPRISED;
+  else if (result) f = HIM_CAM.CHECK;
+  else if (playing && (game.stunned > 0 || game.phase === 'red')) f = HIM_CAM.SURPRISED;
+  if (!ready(sheet)) return;
+  const sw = HIM_W * SCALE,
+    sh = HIM_H * SCALE;
+  ctx.drawImage(sheet, f * sw, 0, sw, sh, 125, 205 + blink(2) * 0.5, HIM_W, HIM_H);
+  if (sheet === himImg) {
+    // the thrilled frame has no camera in his hands: it hangs at his chest
+    px('#0d0a1a', 121, 228, 12, 8);
+    px('#55556a', 122, 229, 10, 6);
+    px('#0d0a1a', 124, 230, 5, 4);
+    px('#9fd8ff', 125, 231, 3, 2);
+    px('#e23b4e', 130, 229, 1, 1);
+    px('#0d0a1a', 123, 227, 3, 1);
   }
-  // the camera: raised to his eye while aiming
-  const cy = raised ? 221 : 228;
-  px('#0d0a1a', 121, cy, 12, 8);
-  px('#55556a', 122, cy + 1, 10, 6);
-  px('#0d0a1a', 124, cy + 2, 5, 4);
-  px('#9fd8ff', 125, cy + 3, 3, 2);
-  px('#e23b4e', 130, cy + 1, 1, 1);
-  px('#0d0a1a', 123, cy - 1, 3, 1);
 }
 
 function drawParticles() {
@@ -1220,19 +1052,30 @@ function decoratePurikura(pen, w, h) {
   p('#fff6e6', 8, h - 10, w - 16, 2);
   for (let i = 0; i < 12; i++)
     p(i % 2 ? '#ffd84a' : '#fff6e6', 4 + i * 14, i % 2 ? 2 : h - 6, 4, 4);
-  pen.drawImage(HEART, 14, 16, 27, 24);
-  pen.drawImage(HEART, w - 36, h - 44, 18, 16);
-  // four-point sparkles
-  for (const [sx, sy] of [
-    [w - 30, 22],
-    [22, h - 34],
-    [w - 52, 46],
-  ]) {
-    p('#fff6e6', sx - 6, sy - 1, 14, 3);
-    p('#fff6e6', sx, sy - 7, 3, 14);
-    p('#ffd84a', sx, sy - 1, 3, 3);
-  }
+  // stickers round the edges, kept clear of her in the middle
+  if (!ready(stickerImg)) return;
+  for (const [k, sx, sy] of PURIKURA_STICKERS)
+    pen.drawImage(
+      stickerImg,
+      k * 40,
+      0,
+      40,
+      40,
+      sx < 0 ? w + sx : sx,
+      sy < 0 ? h + sy : sy,
+      40,
+      40,
+    );
 }
+/** [sticker, x, y] on the 160x192 photo; negative x/y count from the right/bottom edge. */
+const PURIKURA_STICKERS = [
+  [0, 10, 12], // pink heart
+  [2, -50, 10], // gold star
+  [5, -48, 60], // bow
+  [4, 12, -62], // sparkles
+  [7, -50, -54], // cat
+  [6, 14, 70], // flower
+];
 
 /** The viewfinder: the world dimmed outside it, corner brackets, a crosshair and a REC dot. */
 function drawViewfinder() {
@@ -1332,7 +1175,8 @@ function drawTimerAndFilm() {
   }
   // (banked at the end of the roll, so they leave the HUD then)
   if (game.screen === 'play')
-    for (let i = 0; i < game.charm; i++) ctx.drawImage(OMAMORI, 4 + game.shots * pitch + i * 7, 14);
+    for (let i = 0; i < game.charm; i++)
+      ctx.drawImage(charmImg, 0, 0, 40, 48, 4 + game.shots * pitch + i * 7, 14, 6, 7);
 }
 
 /* ---------- one frame ---------- */
@@ -1356,6 +1200,7 @@ function draw() {
   drawOmamori();
   drawPeace();
   drawHer(); // the star is never hidden behind the crowd
+  drawBurn();
   drawParticles();
   drawCrow();
   if (game.captureShot && game.shot) capturePhoto();
@@ -1479,10 +1324,10 @@ const REQUESTS = [
     short: 'HEART',
     tag: 'HEART',
     met: function () {
-      return bigScreenAd() === 1 && game.replay <= 0;
+      return bigScreenAd() === AD.HEART && game.replay <= 0;
     },
     at: function (t) {
-      return bigScreenAdAt(t) === 1;
+      return bigScreenAdAt(t) === AD.HEART;
     },
   },
   {
@@ -1649,14 +1494,8 @@ function gapFor(lane) {
 }
 
 function newPed(x) {
-  // (the same random draw as pick(PEDS), so the seeded replay's crowd is unchanged)
-  const i = Math.floor(Math.random() * PEDS.length);
-  return {
-    x: x,
-    sprite: PEDS[i],
-    stride: Math.random() * 2,
-    cosplay: PED_ROLES[i] === ROLE.COSPLAYER,
-  };
+  const kind = pick(PEDS);
+  return { x: x, kind: kind, stride: Math.random() * 2, cosplay: PED_COSPLAY[kind] };
 }
 
 /** Fresh lanes, already full of walkers. Lanes alternate direction. */
@@ -1766,6 +1605,7 @@ function charmSparkle(x, y) {
 function collectCharm() {
   game.charm++;
   game.charmStep = 0;
+  game.charmPose = 0.6;
   sfx.chime();
   pop(game.herX, game.herY - 42, 'OMAMORI!', '#ffd84a');
   charmSparkle(game.herX, game.herY - 10);
@@ -1774,10 +1614,16 @@ function collectCharm() {
 /** The charm takes a bump for her: she keeps her step and is briefly safe. */
 function charmSavesBump() {
   game.charm--;
+  burnCharm();
   game.invincible = CHARM_SAFE;
   sfx.chime();
   pop(game.herX, game.herY - 42, 'SAVED!', '#ffd84a');
   charmSparkle(game.herX, game.herY - 20);
+}
+
+/** The used charm goes up in flames beside her. */
+function burnCharm() {
+  game.burn = { x: game.herX + 10, y: game.herY - 14, t: 0 };
 }
 
 /* ---------- the crow ---------- */
@@ -1790,10 +1636,10 @@ function newCrow() {
     t: 0,
     wait: 1 + luck() * clamp(game.lightTime - 6, 0, 3),
     dir: right ? -1 : 1, // it flies away from its signal, across the frame
-    x: right ? 142 : 8, // on top of the signal boxes (see drawStreetFront)
+    x: right ? 140 : 6, // on top of the signal boxes (see drawStreetFront)
     y: CROW_PERCH_Y,
     y0: CROW_PERCH_Y,
-    y1: AIM_Y - 21 + luck() * 6, // its flight line: through the top of the viewfinder band
+    y1: AIM_Y - 26 + luck() * 6, // its frame's top on its flight line, through the viewfinder band
   };
 }
 
@@ -1815,14 +1661,14 @@ function updateCrow(dt) {
       crow.state = 'fly';
       crow.t = 0;
       sfx.caw();
-      pop(crow.x + 5, crow.y0 - 2, 'KAA!', '#c8ccd8');
+      pop(crow.x + CROW_SIZE / 2, crow.y0 + 4, 'KAA!', '#c8ccd8');
     }
   } else {
     // a little hop up off the signal, then a swoop down to the flight line
     const u = Math.min(1, crow.t / CROW_DIVE);
     crow.x += crow.dir * CROW_SPEED * dt;
     crow.y = crow.y0 + (crow.y1 - crow.y0) * u * u - 8 * u * (1 - u);
-    if (crow.x < -12 || crow.x > W + 2) game.crow = null;
+    if (crow.x < -CROW_SIZE - 2 || crow.x > W + 2) game.crow = null;
   }
 }
 
@@ -1836,8 +1682,8 @@ function crowInFrame(fx, fy) {
   return (
     !!crow &&
     crow.state === 'fly' &&
-    Math.abs(crow.x + 5 - fx) <= FRAME_W / 2 - CROW_MARGIN &&
-    Math.abs(crow.y + 3 - fy) <= FRAME_H / 2 - CROW_MARGIN
+    Math.abs(crow.x + CROW_SIZE / 2 - fx) <= FRAME_W / 2 - CROW_MARGIN &&
+    Math.abs(crow.y + CROW_SIZE / 2 - fy) <= FRAME_H / 2 - CROW_MARGIN
   );
 }
 const CROW_MARGIN = 4;
@@ -1883,6 +1729,7 @@ function snap() {
   const charmed = bomb && base > 0 && game.charm > 0; // (refunded if the shot is retaken)
   if (charmed) {
     bomb = false;
+    burnCharm();
     game.charm--;
   }
   const clean = liveClean(fx),
@@ -1944,6 +1791,7 @@ function snap() {
     retake: (base < STREAK_GRADE || bomb) && game.timeLeft >= RETAKE_MIN && !game.retaken,
     streakBefore: streakBefore, // what a retake puts back
     charmed: charmed,
+    crow: gotCrow,
     shotsBefore: shotsBefore,
   };
   photoEggs(game.shot);
@@ -2028,6 +1876,8 @@ function startGame() {
   game.crow = null;
   game.charmStep = 0;
   game.charm = 0;
+  game.charmPose = 0;
+  game.burn = null;
   game.peace = 0;
   game.hachiko = 0;
   game.replay = 0;
@@ -2195,6 +2045,11 @@ function updateEffects(dt) {
   game.flash = Math.max(0, game.flash - dt);
   game.shake = Math.max(0, game.shake - dt);
   game.peace = Math.max(0, game.peace - dt);
+  game.charmPose = Math.max(0, game.charmPose - dt);
+  if (game.burn) {
+    game.burn.t += dt;
+    if (game.burn.t >= BURN_TIME) game.burn = null;
+  }
   game.hachiko = Math.max(0, game.hachiko - dt);
   game.replay = Math.max(0, game.replay - dt);
   for (const p of game.particles) {
