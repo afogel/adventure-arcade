@@ -2,19 +2,17 @@
 
     python3 tools/build_sumimasprint.py
 
-The tile sheet holds eight full-width street strips in two columns of four, each boxed on the
+Each level's tile sheet (19, 32, 33) holds eight full-width street strips in two columns of four, each boxed on the
 grey grid. Each strip is cut from its box and scaled to 640 pixels wide (the canvas's real width,
 4x the 160-pixel world), then the eight are stacked into one tall JPEG, top to bottom in sheet
 order: plain, tactile & manhole, drain & leaves, curb down, crossing, curb up, side alley, finish.
 
-Her running sheet (20) and the crowd sheet (22) are cut into 4x frames like the other games'
+Her running sheet (20), his (26) and the crowd sheets (27-29) are cut into 4x frames like the other games'
 sprites; the icons, street props and Chabad mobile go into one atlas. Taxis still come from Shibuya Scramble.
 """
 from pathlib import Path
 
 from PIL import Image
-
-import numpy as np
 
 from sprites import data_uri, frame, sheet_backdrop, sheet_of, write_assets
 
@@ -25,28 +23,99 @@ PREVIEW = ROOT / "art/preview"
 
 STRIP = (640, 148)  # 160x37 world pixels
 
-# The boxes of the eight strips on each level's sheet, in reading order down each column.
-BOXES = [
-    (23, 31, 666, 181),
-    (22, 215, 666, 365),
-    (22, 400, 666, 548),
-    (23, 587, 666, 731),
-    (710, 31, 1354, 181),
-    (710, 215, 1354, 364),
-    (710, 400, 1354, 548),
-    (710, 587, 1354, 731),
+# Each level's sheet: the boxes of its eight strips, in reading order down each column.
+LEVEL_SHEETS = [
+    (
+        "19-sumimasprint-tiles-1.png",
+        [
+            (23, 31, 666, 181),
+            (22, 215, 666, 365),
+            (22, 400, 666, 548),
+            (23, 587, 666, 731),
+            (710, 31, 1354, 181),
+            (710, 215, 1354, 364),
+            (710, 400, 1354, 548),
+            (710, 587, 1354, 731),
+        ],
+    ),
+    # Harajuku: the side alley (7) is drawn short, and the finish (8) is the scramble, two strips tall.
+    (
+        "32-sumimasprint-tiles-2.png",
+        [
+            (63, 26, 625, 169),
+            (63, 204, 625, 358),
+            (63, 388, 625, 553),
+            (69, 582, 619, 742),
+            (751, 26, 1313, 169),
+            (751, 204, 1313, 358),
+            (751, 388, 1313, 473),
+            (757, 507, 1307, 742),
+        ],
+    ),
+    # Shinjuku in the rain.
+    (
+        "33-sumimasprint-tiles-3.png",
+        [
+            (63, 26, 625, 169),
+            (63, 204, 625, 358),
+            (63, 388, 625, 553),
+            (69, 582, 619, 742),
+            (751, 26, 1313, 169),
+            (751, 204, 1313, 358),
+            (751, 388, 1313, 553),
+            (757, 582, 1307, 742),
+        ],
+    ),
 ]
-LEVEL_SHEETS = ["19-sumimasprint-tiles-1.png"]
 
 
-def strips(name: str) -> Image.Image:
+def strips(name: str, boxes: list) -> Image.Image:
+    """The level's strips stacked into one tall image, in sheet order, 640x148 each.
+
+    A box much shorter than the rest (Harajuku's side alley) keeps its shape and is topped up with
+    the plain strip's top; one twice the height (the scramble) becomes two strips, its lower half
+    appended as a ninth.
+    """
     sheet = Image.open(ROOT / "art/sheets" / name).convert("RGB")
-    tall = Image.new("RGB", (STRIP[0], STRIP[1] * len(BOXES)))
-    for index, (left, top, right, bottom) in enumerate(BOXES):
+    cuts = []
+    for left, top, right, bottom in boxes:
         # One pixel in from the box edge keeps the grid line out of the strip.
-        cut = sheet.crop((left + 1, top + 1, right - 1, bottom - 1)).resize(STRIP, Image.Resampling.LANCZOS)
-        tall.paste(cut, (0, index * STRIP[1]))
+        cuts.append(sheet.crop((left + 1, top + 1, right - 1, bottom - 1)))
+    normal = sorted(c.height / c.width for c in cuts)[len(cuts) // 2]
+    out, extra = [], []
+    for cut in cuts:
+        ratio = cut.height / cut.width
+        if ratio > normal * 1.4:
+            both = cut.resize((STRIP[0], STRIP[1] * 2), Image.Resampling.LANCZOS)
+            out.append(both.crop((0, 0, STRIP[0], STRIP[1])))
+            extra.append(both.crop((0, STRIP[1], STRIP[0], STRIP[1] * 2)))
+        elif ratio < normal * 0.75:
+            height = round(STRIP[0] * ratio)
+            short = cut.resize((STRIP[0], height), Image.Resampling.LANCZOS)
+            strip = out[0].copy() if out else Image.new("RGB", STRIP)
+            strip.paste(short, (0, STRIP[1] - height))
+            out.append(strip)
+        else:
+            out.append(cut.resize(STRIP, Image.Resampling.LANCZOS))
+    out += extra
+    tall = Image.new("RGB", (STRIP[0], STRIP[1] * len(out)))
+    for index, strip in enumerate(out):
+        tall.paste(strip, (0, index * STRIP[1]))
     return tall
+
+
+# The candle-lighting cutscene: four panels per runner (wide shot, passing the candle, the wick
+# catching, together behind the lit menorah), each about 665x367 in a 2x2 grid.
+PANEL_SIZE = (640, 352)
+CUTSCENES = {
+    "her": ("30-sumimasprint-cutscene-her.png", [(12, 9, 677, 375), (700, 9, 1364, 375), (12, 393, 677, 765), (700, 393, 1364, 765)]),
+    "him": ("31-sumimasprint-cutscene-him.png", [(11, 8, 677, 376), (699, 8, 1365, 376), (11, 392, 677, 766), (699, 392, 1365, 766)]),
+}
+
+
+def panels(name: str, boxes: list) -> list:
+    sheet = Image.open(ROOT / "art/sheets" / name).convert("RGB")
+    return [sheet.crop((l + 3, t + 3, r - 3, b - 3)).resize(PANEL_SIZE, Image.Resampling.LANCZOS) for l, t, r, b in boxes]
 
 
 def cover(tiles: Image.Image, her: Image.Image) -> Image.Image:
@@ -86,13 +155,13 @@ HER_X = [140, 361, 573, 790, 1015, 1238]
 HER_KEEP = [0, 1, 2, 3, 4, 6, 7, 8, 10, 11]
 
 
-# Him from behind, until his own running sheet is drawn: his back view from the walk sheet (01),
-# mirrored on alternate frames for a stride, in her ten slots.
+# Him from behind (sheet 26), laid out like hers: running x4, standing, cheering / tapping his foot
+# x2, stumbling, dashing, bowing, waving. Kept in her ten slots.
 def him_sheet() -> Image.Image:
-    cut = cutter("01-walk-casual.jpg")
-    back = cut((1015, 205), (218, 306), HER_SIZE, 0.05)
-    step = back.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-    return sheet_of([back, step, back, step, back, back, step, back, step, back])
+    cut = cutter("26-sumimasprint-him.png")
+    frames = [cut((x, y), (230, 326), HER_SIZE, 0.05) for y in (200, 578) for x in HER_X]
+    # his second row has no squeeze: tap x2, stumble, dash, bow
+    return sheet_of([frames[i] for i in [0, 1, 2, 3, 4, 6, 7, 8, 9, 10]])
 
 
 def her_sheet() -> Image.Image:
@@ -101,45 +170,56 @@ def her_sheet() -> Image.Image:
     return sheet_of([frames[i] for i in HER_KEEP])
 
 
-# The crowd (24x24 cells, feet on the bottom row). The crowd sheet has, per row: two walking away,
-# one walking towards, then whoever the artist put in the last two columns. Each kind gets four
-# frames: away x2, towards x2. (A stopped walker shows its first towards frame; a bumped one is
-# shaken in the game, with a "!".)
+# The crowd (24x24 cells, feet on the bottom row): sheets 27-29, four people each, one per row.
+# Columns: walking away x2, walking towards x2, standing (each their own idle), bumped.
 PED_SIZE = (24, 24)
-PED_X = [390, 602, 818, 1010, 1240]
-PED_Y = [95, 290, 470, 652]
+PED_X = [140, 358, 588, 788, 1015, 1245]
+CROWD_SHEETS = [
+    # salaryman, office worker, grandma with her cart, headphones teen on his phone
+    ("27-sumimasprint-crowd-d.png", [103, 292, 482, 665]),
+    # schoolgirl, schoolboy, tourist with suitcase (idle: the map), tour guide with her flag
+    ("28-sumimasprint-crowd-e.png", [117, 297, 487, 670]),
+    # umbrella commuter, mum with a stroller, businessman running late, old man with a cane
+    ("29-sumimasprint-crowd-f.png", [105, 295, 478, 665]),
+]
+
+
+# Which column each kind's six frames (away x2, towards x2, idle, bumped) come from. The artist
+# drew a few rows in another order; a negative column is that column mirrored.
+KIND_COLUMNS = [
+    [0, 1, 2, 3, 4, 5],  # salaryman
+    [0, 1, 2, 3, 4, 5],  # office worker
+    [0, 1, 2, 3, 4, 5],  # grandma
+    [0, 1, 2, 3, 4, 5],  # teen on his phone
+    [1, -1, 2, 3, 4, 0],  # schoolgirl: front, back, towards x2, waving, back
+    [1, -1, 2, 3, 4, 0],  # schoolboy
+    [1, -1, 2, 3, 0, 5],  # tourist: the map first
+    [1, 5, 2, 3, 4, 0],  # tour guide
+    [0, 1, 2, 3, 4, 5],  # umbrella
+    [0, 1, 2, 3, 4, 5],  # mum with a stroller
+    [0, 1, 2, 3, 4, 5],  # running late
+    [0, 1, 2, 3, 4, 5],  # old man with a cane
+]
 
 
 def crowd_sheet() -> Image.Image:
-    cut = cutter("22-sumimasprint-crowd-b.png")
-    b = [[cut((x, y), (176, 176), PED_SIZE, 0.2) for x in PED_X] for y in PED_Y]
-    # The guide's flag pokes above the row: his front frame sits a little higher.
-    b[3][2] = cut((PED_X[2], 642), (176, 176), PED_SIZE, 0.2)
-    # The bottom row's boxes reach up into the labels of the row above: clear what isn't figure.
-    for c, (cols, rows) in enumerate([(56, 10), (56, 10), (62, 14), (96, 10), (96, 10)]):
-        b[3][c] = clear_top(b[3][c], cols, rows)
-
-    def mirror(image: Image.Image) -> Image.Image:
-        return image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-
-    kinds = [
-        [b[0][0], b[0][1], b[0][2], b[0][4]],  # salaryman
-        [b[1][0], b[1][1], b[1][2], b[1][4]],  # phone-zombie
-        [b[2][0], b[2][1], b[2][2], mirror(b[2][2])],  # schoolkid
-        # grandma with her cart, the tourist and the umbrella only ever walk towards her
-        [b[0][3], mirror(b[0][3]), b[0][3], mirror(b[0][3])],
-        [b[2][3], b[2][4], b[2][3], b[2][4]],
-        [b[3][0], b[3][1], b[3][2], mirror(b[3][2])],  # tour guide with the flag
-        [b[3][3], b[3][4], b[3][3], b[3][4]],
-    ]
-    return sheet_of([f for kind in kinds for f in kind], 64)
+    rows = []
+    for name, ys in CROWD_SHEETS:
+        cut = cutter(name)
+        for y in ys:
+            rows.append([cut((x, y), (184, 184), PED_SIZE, 0.2) for x in PED_X])
+    frames = []
+    for row, columns in zip(rows, KIND_COLUMNS):
+        for c in columns:
+            frames.append(row[c] if c >= 0 else row[-c].transpose(Image.Transpose.FLIP_LEFT_RIGHT))
+    return sheet_of(frames, 96)
 
 
 # Everything else, packed into one atlas: name -> (sheet, box on the sheet, world size, options).
 # Icons (23), street props (24) and the Chabad mobile (25). The van's frames 1 and 2 (lit sign
 # glowing) and the lit menorah are unused: the side view has the table of candles, and the game
-# draws its own menorah so it can light it candle by candle. The close-up of him and "together"
-# (him lighting with the rabbi) are used when he's the runner.
+# draws its own menorah so it can light it candle by candle. The close-up of him is used when he's
+# the runner; "together" gave way to the cutscene panels (30, 31).
 ATLAS = {
     "coin": ("23-sumimasprint-icons.png", (96, 140, 228, 288), (10, 11)),
     "onigiri": ("23-sumimasprint-icons.png", (340, 136, 500, 296), (12, 12)),
@@ -167,7 +247,6 @@ ATLAS = {
     "rabbi_sad": ("25-sumimasprint-chabad.png", (1110, 300, 1310, 500), (24, 24)),
     "rabbi_face": ("25-sumimasprint-chabad.png", (76, 536, 224, 740), (36, 50)),
     "his_face": ("25-sumimasprint-chabad.png", (404, 538, 544, 740), (34, 50)),
-    "together": ("25-sumimasprint-chabad.png", (684, 534, 976, 740), (70, 50)),
 }
 
 
@@ -202,15 +281,8 @@ def atlas() -> tuple[Image.Image, dict]:
     return packed, where
 
 
-def clear_top(image: Image.Image, columns: int, rows: int) -> Image.Image:
-    """Clears the top `rows` of the leftmost `columns` pixels: label text the box caught."""
-    pixels = np.asarray(image).copy()
-    pixels[:rows, :columns] = 0
-    return Image.fromarray(pixels, "RGBA")
-
-
 def main() -> None:
-    levels = [strips(name) for name in LEVEL_SHEETS]
+    levels = [strips(name, boxes) for name, boxes in LEVEL_SHEETS]
     assets = {f"TILES{index + 1}_IMG": data_uri(image, "JPEG", 82) for index, image in enumerate(levels)}
     her, crowd = her_sheet(), crowd_sheet()
     assets["HER_IMG"] = data_uri(her)
@@ -220,9 +292,13 @@ def main() -> None:
     things, where = atlas()
     assets["ATLAS_IMG"] = data_uri(things)
     assets["ATLAS"] = where
+    for who, (name, boxes) in CUTSCENES.items():
+        for index, panel in enumerate(panels(name, boxes)):
+            assets[f"SCENE_{who.upper()}{index + 1}_IMG"] = data_uri(panel, "JPEG", 80)
     size = write_assets(ASSETS, assets, "tools/build_sumimasprint.py")
     PREVIEW.mkdir(exist_ok=True)
-    levels[0].resize((320, levels[0].height // 2), Image.Resampling.LANCZOS).save(PREVIEW / "sumimasprint-tiles-1.png")
+    for index, tiles in enumerate(levels):
+        tiles.resize((320, tiles.height // 2), Image.Resampling.LANCZOS).save(PREVIEW / f"sumimasprint-tiles-{index + 1}.png")
     her.save(PREVIEW / "sumimasprint-her.png")
     him.save(PREVIEW / "sumimasprint-him.png")
     crowd.save(PREVIEW / "sumimasprint-crowd.png")

@@ -92,7 +92,7 @@ python3 tools/build_omakasher.py
 python3 tools/build_uniqlost.py      # also writes the walkable grids from tools/uniqlost_maps.json
 python3 tools/build_shikattacku.py
 python3 tools/build_golden_gaiden.py  # sheets 50-55
-python3 tools/build_sumimasprint.py   # sheets 19-25: street, her, crowd, icons, props, Chabad mobile
+python3 tools/build_sumimasprint.py   # sheets 19-33: streets, her, him, crowd, icons, props, Chabad mobile, cutscene
 ```
 
 `art/preview/` holds the generated strips so you can see what each game got.
