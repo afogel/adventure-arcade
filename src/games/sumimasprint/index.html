@@ -203,6 +203,23 @@
       .lvl.l2 {
         background: #ff5a6e;
       }
+      .whos {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 2cqw;
+        margin-bottom: 1em;
+      }
+      .who {
+        font-size: 3.4cqw;
+        padding: 0.6em 0.2em;
+        border-width: 0.7cqw;
+        background: #3a3160;
+        color: var(--ink);
+      }
+      .who.on {
+        background: var(--yellow);
+        color: #1b1530;
+      }
       .lvl:disabled {
         background: #3a3160;
         color: #8a82a8;
@@ -227,23 +244,23 @@
       <div class="overlay" id="title">
         <div class="panel">
           <h1>SUMIMA<br />SPRINT</h1>
-          <p class="pink">Tokyo on foot.<br />Everyone is in your way.</p>
-          <p>Get to the station<br />before the train leaves!</p>
+          <p class="pink">Tokyo on foot. Make the train.<br />Everyone is in your way.</p>
           <p class="rules">
             <span class="y">STEER</span> drag, or &larr; &rarr;<br /><span class="y">DASH</span>
-            drag up, or &uarr;<br /><span class="g">CLOSE PASS</span> builds xCOMBO<br /><span
-              class="r"
+            drag up, or &uarr;<br /><span class="g">CLOSE PASS</span> = COMBO<br /><span class="r"
               >BUMP</span
             >
-            loses it...<br /><span class="y">TAP</span> to bow: keep half<br /><span class="r"
-              >RED LIGHT</span
+            tap to bow<br /><span class="r">RED LIGHT</span> wait or dash<br /><span class="g"
+              >TOUR FLAG</span
             >
-            wait, or dash across<br /><span class="g">GREEN WAVE</span> arrive on green<br /><span
-              class="y"
-              >VENDING</span
-            >
-            stop for a drink<br /><span class="lv">MITZVAH VAN</span> say hi...
+            draft it<br /><span class="g">LOST?</span> help out<br /><span class="y">CARD</span> x2
+            time bonus<br /><span class="lv">MITZVAH VAN</span> say hi
           </p>
+          <p class="pick">WHO'S RUNNING?</p>
+          <div class="whos">
+            <button class="btn who" data-who="her" type="button">HER</button
+            ><button class="btn who" data-who="him" type="button">HIM</button>
+          </div>
           <p class="pick">PICK A STAGE</p>
           <div class="lvls">
             <button class="btn lvl l0" data-level="0" type="button">YANAKA <span>x1</span></button
