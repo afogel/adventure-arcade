@@ -1,194 +1,246 @@
-"""Rebuild Golden Gaiden's images and embed them in the game.
+"""Rebuild Golden Gaiden's images from the art sheets and embed them in the game.
 
     python3 tools/build_golden_gaiden.py
 
-Hiro, who runs the bar, is drawn by the game itself (as are the board and the customers). His
-two favourite guests, Ariel and Arielle, are the same cut-outs Shikattacku! uses (art/sheets/42-43,
-cut by tools/build_shikattacku.py): standing, and holding their heads when trouble walks in. Each
-frame is cropped to a 96x124 cell with the feet 4 px above its bottom and packed into one atlas,
-him then her.
+Sheets (art/sheets/50-55, all 1376x768 on a light grid unless said otherwise):
+  50  Hiro behind his counter, 12 poses. Each is cut off at the top of its counter, so the game
+      can stand him behind the counter of the bar scene.
+  51  Ariel (top row) and Arielle (bottom row) on bar stools, 6 poses each.
+  52  The trouble-makers, 15 figures with a name under (or over) each: the names are left out.
+  53  Icons in wooden frames on a dark board (not a grid): the squares and the upgrades. The inside
+      of each frame is taken, without its label.
+  54  The empty bar: a square from its middle is the scene inside the board.
+  55  The cover: a square around Hiro and the couple in the alley.
 
-The cover is a little night alley of bar fronts drawn here: Hiro in front, holding his head, with
-the two guests beside him.
+Every figure is cut out (sprites.cutout), cropped to its pixels, scaled to the size the game
+draws it at times two (the game's world is 320x480 at 2x) and packed into one atlas per sheet.
+The frame rectangles go into assets.js with the images, as [x, y, w, h] in atlas pixels; the
+game anchors each figure at the middle of its bottom edge.
 
-Writes art/preview/golden-gaiden-people.png, public/covers/golden-gaiden.png and
-src/games/golden-gaiden/assets.js (PPL_IMG).
+Writes art/preview/golden-gaiden-*.png, public/covers/golden-gaiden.png and
+src/games/golden-gaiden/assets.js.
 """
-import random
+import base64
+import io
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+import numpy as np
+from PIL import Image, ImageDraw
 
-from build_shikattacku import PEOPLE, PEOPLE_CELL, cells, grid_of
-from sprites import data_uri, write_assets
+from sprites import cutout, data_uri, grown, largest, opened, write_assets
 
 ROOT = Path(__file__).resolve().parent.parent
+SHEETS = ROOT / "art/sheets"
 ASSETS = ROOT / "src/games/golden-gaiden/assets.js"
-PREVIEW = ROOT / "art/preview/golden-gaiden-people.png"
+PREVIEW = ROOT / "art/preview"
 COVER = ROOT / "public/covers/golden-gaiden.png"
 
-# Atlas order: him_stand, him_dizzy2, her_stand, her_dizzy2 (the game indexes these).
-FRAMES = ["him_stand", "him_dizzy2", "her_stand", "her_dizzy2"]
-CROP = (64, 52, 160, 176)  # the part of Shikattacku's 224x176 cell a standing figure fills
-COLOURS = 64
+
+def load(name: str) -> Image.Image:
+    return Image.open(SHEETS / name).convert("RGB")
 
 
-def frames() -> list[Image.Image]:
-    specs = [next(s for s in PEOPLE if s[0] == name) for name in FRAMES]
-    cut, cell = cells(specs, PEOPLE_CELL)
-    assert cell == PEOPLE_CELL, cell
-    return [image.crop(CROP) for image in cut]
+# --- frames ------------------------------------------------------------------------------------
+# (name, box x0, y0, x1, y1 in sheet px). Hiro's boxes end at the top of his counter.
+
+HIRO_TOP = [(40, 287), (400, 642)]  # each row's top and counter line
+HIRO_X = [[20, 255, 480, 705, 925, 1140, 1360], [20, 260, 475, 690, 920, 1125, 1360]]
+HIRO_NAMES = [
+    ["idle", "fan1", "fan2", "pour", "cheer", "panic"],
+    ["idle2", "panic2", "shrug", "rules", "calm", "bow"],
+]
+HIRO = [
+    (HIRO_NAMES[row][k], HIRO_X[row][k], HIRO_TOP[row][0], HIRO_X[row][k + 1], HIRO_TOP[row][1])
+    for row in range(2)
+    for k in range(6)
+]
+
+GUEST_X = [20, 245, 470, 690, 905, 1120, 1360]
+GUESTS = [
+    (f"{who}_{pose}", GUEST_X[k], y0, GUEST_X[k + 1], y1)
+    for who, y0, y1 in [("him", 30, 372), ("her", 405, 740)]
+    for k, pose in enumerate(["idle", "toast", "laugh", "giggle", "back", "shock"])
+]
+
+CAST = [
+    ("salaryman", 45, 55, 255, 338),
+    ("broke", 260, 55, 425, 338),
+    ("studentA", 430, 55, 578, 338),
+    ("studentB", 580, 55, 730, 338),
+    ("studentC", 732, 55, 885, 338),
+    ("landlord", 870, 55, 1065, 338),
+    ("punk", 1060, 40, 1210, 338),
+    ("mama", 1215, 45, 1350, 338),
+    ("tourist", 55, 440, 250, 732),
+    ("argueA", 270, 445, 478, 732),
+    ("argueB", 480, 445, 668, 732),
+    ("suitA", 690, 445, 815, 732),
+    ("suitB", 825, 445, 960, 732),
+    ("singer", 970, 440, 1170, 732),
+    ("inspector", 1180, 440, 1335, 732),
+]
+
+# Icons: the inside of each wooden frame (x0, y0) with a common size, on sheet 53.
+ICON_SIZE = 128
+ICONS = [
+    ("bar", 74, 94),
+    ("reg", 300, 94),
+    ("trb", 524, 94),
+    ("shop", 747, 94),
+    ("assoc", 74, 294),
+    ("tab", 300, 294),
+    ("luck", 524, 294),
+    ("wild", 747, 294),
+    ("karaoke", 1187, 294),
+    ("stool", 74, 570),
+    ("rules", 257, 570),
+    ("bouncer", 440, 570),
+    ("ledger", 624, 570),
+    ("lease", 807, 570),
+    ("shelf", 990, 570),
+]
+
+# The size each kind of figure is drawn at in the game, in world px (stored at twice that).
+HEIGHT = {"hiro": 66, "guest": 74, "cast": 92}
+ICON_PX = 24  # world px
 
 
-def preview(atlas: Image.Image) -> Image.Image:
-    board = Image.new("RGBA", atlas.size, (92, 140, 84, 255))
-    board.alpha_composite(atlas)
+# The grid's light greys. Given explicitly: found automatically they would include the black of
+# the outlines and labels, which cover a good part of these sheets.
+BACKDROP = [[186, 195, 200], [190, 197, 207], [188, 201, 211]]
+
+
+GRID = np.array([157, 172, 186])  # the grid lines' darker blue-grey
+
+
+def grid_lines(sheet: Image.Image) -> np.ndarray:
+    """Where the sheet's grid lines run: every row and column mostly in the grid lines' colour."""
+    rgb = np.asarray(sheet).astype(int)
+    near = np.abs(rgb - GRID).max(axis=-1) < 22
+    cols = near.mean(axis=0) > 0.2
+    rows = near.mean(axis=1) > 0.2
+    on = rows[:, None] | cols[None, :]
+    return on & (np.abs(rgb - GRID).max(axis=-1) < 30)
+
+
+def figure(sheet: Image.Image, box, grid: np.ndarray, keep_share: float = 0.06) -> Image.Image:
+    """The figure in `box`, without the backdrop or the grid lines that run up to it.
+
+    cutout() takes the flat grey; the grid lines are a darker grey that some of the artwork shares
+    (a silver suit), so they go only where they touch what is already gone, and only on a line.
+    """
+    x0, y0, x1, y1 = box
+    pixels = np.asarray(cutout(sheet, box, tolerance=14, colours=BACKDROP)).copy()
+    gridlike = grid[y0:y1, x0:x1]
+    gone = pixels[..., 3] == 0
+    while True:
+        more = grown(gone) & gridlike & ~gone
+        if not more.any():
+            break
+        gone |= more
+    gone = ~opened(~gone)
+    pixels[gone] = 0
+    image = largest(Image.fromarray(pixels, "RGBA"), keep_share)
+    return image.crop(image.getbbox())
+
+
+def hard(image: Image.Image) -> Image.Image:
+    pixels = np.asarray(image).copy()
+    pixels[..., 3] = np.where(pixels[..., 3] > 128, 255, 0)
+    pixels[pixels[..., 3] == 0] = 0
+    return Image.fromarray(pixels, "RGBA")
+
+
+def scaled(image: Image.Image, factor: float) -> Image.Image:
+    size = (max(1, round(image.width * factor)), max(1, round(image.height * factor)))
+    return hard(image.resize(size, Image.Resampling.LANCZOS))
+
+
+def atlas(frames: list[Image.Image], width: int = 1024) -> tuple[Image.Image, list[list[int]]]:
+    """Shelf-packs frames left to right, row by row; returns the atlas and [x, y, w, h] of each."""
+    rects, x, y, row = [], 0, 0, 0
+    for f in frames:
+        if x + f.width > width:
+            x, y, row = 0, y + row + 2, 0
+        rects.append([x, y, f.width, f.height])
+        x += f.width + 2
+        row = max(row, f.height)
+    sheet = Image.new("RGBA", (width, y + row))
+    for f, (fx, fy, _, _) in zip(frames, rects):
+        sheet.alpha_composite(f, (fx, fy))
+    return sheet, rects
+
+
+def quantised(image: Image.Image, colours: int = 128) -> Image.Image:
+    alpha = image.getchannel("A")
+    rgb = image.convert("RGB").quantize(colours, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    result = rgb.convert("RGBA")
+    result.putalpha(alpha)
+    return result
+
+
+def preview(sheet: Image.Image, rects, names, path: Path) -> None:
+    board = Image.new("RGBA", sheet.size, (92, 140, 84, 255))
+    board.alpha_composite(sheet)
     draw = ImageDraw.Draw(board)
-    w = CROP[2] - CROP[0]
-    for index, name in enumerate(FRAMES):
-        draw.text((index * w + 3, 2), f"{index} {name}", fill=(230, 240, 220))
-    return board.convert("RGB")
+    for (x, y, w, h), name in zip(rects, names):
+        draw.rectangle([x, y, x + w - 1, y + h - 1], outline=(70, 110, 64))
+        draw.text((x + 2, y + 1), name, fill=(255, 255, 200))
+    board.convert("RGB").save(path, optimize=True)
 
 
-# --- cover -------------------------------------------------------------------------------------
-
-FRONTS = [(52, 34, 28), (40, 46, 60), (62, 44, 38), (42, 40, 54), (58, 40, 60), (46, 38, 32)]
-NEON = [(255, 79, 154), (255, 210, 87), (90, 209, 255), (143, 255, 143), (255, 140, 60)]
-
-
-def alley() -> Image.Image:
-    """A 160x160 night alley: a row of narrow two-storey bar fronts, lanterns, wires, wet street."""
-    rnd = random.Random(7)
-    image = Image.new("RGBA", (160, 160), (20, 16, 40, 255))
-    draw = ImageDraw.Draw(image)
-    for _ in range(14):
-        draw.point((rnd.randrange(160), rnd.randrange(22)), fill=(255, 243, 220, 255))
-    x = -6
-    i = 0
-    while x < 160:
-        w = rnd.choice([24, 26, 28, 30])
-        top = rnd.randrange(14, 30)
-        wall = FRONTS[i % len(FRONTS)]
-        draw.rectangle([x, top, x + w - 1, 118], fill=wall + (255,))
-        draw.line([x, top, x + w - 1, top], fill=tuple(min(255, c + 30) for c in wall) + (255,))
-        draw.line([x + w - 1, top, x + w - 1, 118], fill=(16, 12, 22, 255))
-        # upstairs window, lit
-        lit = rnd.choice([(255, 210, 120), (255, 160, 90), (120, 200, 255)])
-        draw.rectangle([x + 5, top + 8, x + w - 7, top + 22], fill=(18, 14, 24, 255))
-        draw.rectangle([x + 6, top + 9, x + w - 8, top + 21], fill=lit + (255,))
-        draw.line([x + w // 2 - 1, top + 9, x + w // 2 - 1, top + 21], fill=(30, 22, 30, 255))
-        # door with a noren curtain
-        dx = x + 4
-        draw.rectangle([dx, 88, dx + 12, 118], fill=(24, 18, 22, 255))
-        draw.rectangle([dx, 88, dx + 12, 98], fill=rnd.choice([(40, 60, 140), (150, 40, 50), (230, 220, 200)]) + (255,))
-        draw.line([dx + 6, 88, dx + 6, 98], fill=(20, 14, 20, 255))
-        draw.rectangle([dx + 1, 99, dx + 11, 118], fill=(255, 200, 120, 255))
-        # vertical neon sign
-        neon = NEON[(i * 2 + 1) % len(NEON)]
-        sx = x + w - 9
-        draw.rectangle([sx - 1, top + 26, sx + 5, top + 58], fill=(10, 8, 14, 255))
-        draw.rectangle([sx, top + 27, sx + 4, top + 57], fill=neon + (255,))
-        for k in range(4):
-            draw.rectangle([sx + 1, top + 30 + k * 7, sx + 3, top + 33 + k * 7], fill=(40, 20, 30, 255))
-        # red lantern by the door
-        lx = dx + 17
-        draw.line([lx + 2, 80, lx + 2, 82], fill=(20, 14, 20, 255))
-        draw.ellipse([lx - 1, 82, lx + 5, 93], fill=(220, 40, 40, 255), outline=(60, 10, 14, 255))
-        draw.line([lx, 87, lx + 4, 87], fill=(255, 120, 90, 255))
-        x += w
-        i += 1
-    # wires
-    for k, (y0, y1) in enumerate([(10, 18), (16, 12), (6, 24)]):
-        draw.line([0, y0, 80, y0 + 6, 160, y1], fill=(10, 8, 12, 255))
-    # wet street with neon reflections
-    draw.rectangle([0, 119, 159, 159], fill=(28, 24, 34, 255))
-    for _ in range(40):
-        rx, ry = rnd.randrange(160), rnd.randrange(122, 160)
-        c = rnd.choice(NEON + [(255, 200, 120)])
-        draw.line([rx, ry, rx + rnd.randrange(2, 6), ry], fill=tuple(v // 3 for v in c) + (255,))
-    return image
+def jpeg_uri(image: Image.Image, quality: int = 82) -> str:
+    buffer = io.BytesIO()
+    image.convert("RGB").save(buffer, "JPEG", quality=quality, optimize=True)
+    return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode()
 
 
-def bubble(cover: Image.Image, tail: tuple[int, int], text: str) -> None:
-    """A pixel speech bubble whose tail points down-left at `tail` (cover px)."""
-    small = Image.new("RGBA", (160, 160))
-    draw = ImageDraw.Draw(small)
-    font = ImageFont.load_default()
-    tx, ty = tail[0] // 2, tail[1] // 2
-    width = int(draw.textlength(text, font=font))
-    left, top = tx - 6, ty - 22
-    box = [left, top, left + width + 9, top + 14]
-    draw.rectangle(box, fill=(255, 250, 236, 255), outline=(26, 16, 32, 255))
-    draw.polygon([(tx, ty), (left + 6, box[3]), (left + 13, box[3])], fill=(255, 250, 236, 255),
-                 outline=(26, 16, 32, 255))
-    draw.line([(left + 7, box[3]), (left + 12, box[3])], fill=(255, 250, 236, 255))
-    draw.text((left + 5, top + 2), text, fill=(196, 30, 40, 255), font=font)
-    cover.alpha_composite(small.resize((320, 320), Image.Resampling.NEAREST))
-
-
-def hiro(draw: ImageDraw.ImageDraw, x: int, y: int) -> None:
-    """Hiro holding his head, as the game's drawFigure draws him (feet at x, y, 160 px space)."""
-    skin, top, bottom, hair = (238, 188, 144), (42, 58, 106), (42, 42, 58), (26, 20, 16)
-
-    def px(c, a, b, w=1, h=1):
-        draw.rectangle([x + a, y + b, x + a + w - 1, y + b + h - 1], fill=c + (255,))
-
-    k = (0, 0, 0)
-    px((0, 0, 0), -10, -1, 21, 3)
-    px(k, -7, -20, 15, 20)
-    px(bottom, -6, -19, 6, 17)
-    px(bottom, 1, -19, 6, 17)
-    px((26, 16, 24), -7, -3, 7, 3)
-    px((26, 16, 24), 1, -3, 7, 3)
-    px(k, -11, -40, 23, 22)
-    px(top, -10, -39, 21, 20)
-    px(k, -8, -56, 17, 17)
-    px(skin, -7, -55, 15, 15)
-    px((26, 16, 24), -4, -49, 2, 2)
-    px((26, 16, 24), 3, -49, 2, 2)
-    px((138, 74, 58), -1, -44, 4, 1)
-    px(hair, -7, -57, 15, 4)
-    px((255, 243, 220), -8, -54, 17, 3)
-    px((200, 50, 47), -1, -54, 3, 3)
-    px((255, 243, 220), 9, -55, 3, 2)
-    px((255, 243, 220), 10, -53, 3, 2)
-    px(k, -14, -56, 5, 18)
-    px(k, 10, -56, 5, 18)
-    px(top, -13, -50, 3, 12)
-    px(top, 11, -50, 3, 12)
-    px(skin, -13, -55, 4, 5)
-    px(skin, 10, -55, 4, 5)
-    px((159, 216, 255), 6, -60, 2, 3)
-
-
-def cover_of(people: dict[str, Image.Image]) -> Image.Image:
-    small = alley()
-    hiro(ImageDraw.Draw(small), 62, 154)
-    cover = small.resize((320, 320), Image.Resampling.NEAREST)
-    shadows = Image.new("RGBA", cover.size)
-    draw = ImageDraw.Draw(shadows)
-    placed = []
-    for name, left, feet in [("her_dizzy2", 170, 300), ("him_dizzy2", 226, 306)]:
-        sprite = people[name]
-        sprite = sprite.crop(sprite.getbbox())
-        placed.append((feet, left, sprite))
-        draw.ellipse([left + 8, feet - 5, left + sprite.width - 8, feet + 4], fill=(8, 6, 12, 160))
-    cover.alpha_composite(shadows)
-    for feet, left, sprite in placed:
-        cover.alpha_composite(sprite, (left, feet - sprite.height + 1))
-    bubble(cover, (150, 176), "RENT UP?!")
-    return cover.convert("RGB")
+def group(sheet_name: str, specs, height: int) -> list[Image.Image]:
+    """Cuts every figure of a sheet and scales them all by one factor, so they keep their sizes
+    relative to each other: the median figure comes out `height` world px tall."""
+    sheet = load(sheet_name)
+    grid = grid_lines(sheet)
+    cut = [figure(sheet, spec[1:], grid) for spec in specs]
+    ref = sorted(c.height for c in cut)[len(cut) // 2]
+    factor = height * 2 / ref
+    return [scaled(c, factor) for c in cut]
 
 
 def main() -> None:
-    cut = frames()
-    atlas = grid_of(cut, len(cut), COLOURS)
-    PREVIEW.parent.mkdir(parents=True, exist_ok=True)
-    preview(atlas).save(PREVIEW, optimize=True)
-    cover_of(dict(zip(FRAMES, cut))).save(COVER, optimize=True)
-    uri = data_uri(atlas)
-    size = write_assets(ASSETS, {"PPL_IMG": uri}, "tools/build_golden_gaiden.py")
-    print(f"people atlas: {len(cut)} frames of {cut[0].width}x{cut[0].height}, assets.js {size // 1024} KB")
+    PREVIEW.mkdir(parents=True, exist_ok=True)
+    out = {}
+    for key, sheet_name, specs, height in [
+        ("HIRO", "50-golden-gai-hiro.jpg", HIRO, HEIGHT["hiro"]),
+        ("GUESTS", "51-golden-gai-guests-seated.jpg", GUESTS, HEIGHT["guest"]),
+        ("CAST", "52-golden-gai-troublemakers.jpg", CAST, HEIGHT["cast"]),
+    ]:
+        frames = group(sheet_name, specs, height)
+        sheet, rects = atlas(frames)
+        sheet = quantised(sheet)
+        names = [s[0] for s in specs]
+        preview(sheet, rects, names, PREVIEW / f"golden-gaiden-{key.lower()}.png")
+        out[f"{key}_IMG"] = data_uri(sheet)
+        out[f"{key}_FRAMES"] = dict(zip(names, rects))
+    icons_sheet = load("53-golden-gai-icons.jpg")
+    icons = [
+        icons_sheet.crop((x, y, x + ICON_SIZE, y + ICON_SIZE))
+        .resize((ICON_PX * 2, ICON_PX * 2), Image.Resampling.LANCZOS)
+        .convert("RGBA")
+        for _, x, y in ICONS
+    ]
+    sheet, rects = atlas(icons, (ICON_PX * 2 + 2) * 8)
+    preview(sheet, rects, [i[0] for i in ICONS], PREVIEW / "golden-gaiden-icons.png")
+    out["ICONS_IMG"] = data_uri(quantised(sheet))
+    out["ICONS_FRAMES"] = {name: rect for (name, _, _), rect in zip(ICONS, rects)}
+    # the bar scene: a square from the middle of the empty bar, at 2x the 210 px inner square
+    bar = load("54-golden-gai-bar.jpg")
+    out["BAR_IMG"] = jpeg_uri(bar.crop((300, 0, 1068, 768)).resize((420, 420), Image.Resampling.LANCZOS))
+    # the cover
+    alley = load("55-golden-gai-alley-cover.jpg")
+    COVER.parent.mkdir(parents=True, exist_ok=True)
+    alley.crop((300, 0, 1068, 768)).resize((320, 320), Image.Resampling.LANCZOS).save(COVER, optimize=True)
+    size = write_assets(ASSETS, out, "tools/build_golden_gaiden.py")
+    print(f"assets.js {size // 1024} KB")
 
 
 if __name__ == "__main__":

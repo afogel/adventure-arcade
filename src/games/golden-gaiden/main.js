@@ -11,7 +11,17 @@ import { beep, initAudio, unlockAudio, muteButton } from '../engine/audio';
 import { img, pixelPainter, textPainter, clamp, lerp, prefersReducedMotion } from '../engine/draw';
 import { startLoop } from '../engine/loop';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
-import { PPL_IMG } from './assets.js';
+import {
+  BAR_IMG,
+  HIRO_IMG,
+  HIRO_FRAMES,
+  GUESTS_IMG,
+  GUESTS_FRAMES,
+  CAST_IMG,
+  CAST_FRAMES,
+  ICONS_IMG,
+  ICONS_FRAMES,
+} from './assets.js';
 import * as R from './rules.js';
 
 /* ---------- config ---------- */
@@ -20,20 +30,16 @@ const W = 320,
   H = 480,
   SCALE = 2,
   MAX_SCORE = 200000;
-const SQ = 44, // a board square, world px
-  BX = 6, // the board's top-left corner
-  BY = 46;
+const SQ = 42, // a board square, world px
+  BX = 13, // the board's top-left corner
+  BY = 60,
+  STEPS_Y = BY + 7 * SQ + 4; // the ROLL / MOVE / DEAL / CLOSE strip under the board
 const IN_X0 = BX + SQ, // the bar, inside the ring
   IN_Y0 = BY + SQ,
   IN_X1 = BX + 6 * SQ,
   IN_Y1 = BY + 6 * SQ;
-const COUNTER_Y = 206; // the counter top, in the bar
 const STEP_TIME = 0.17, // the pawn's hop from one square to the next
   ROLL_TIME = 0.75;
-// people atlas: 96x124 cells, him_stand, him_dizzy2, her_stand, her_dizzy2; feet 4 px above the bottom
-const CELL_W = 96,
-  CELL_H = 124,
-  FRAME = { him: 0, himHold: 1, her: 2, herHold: 3 };
 const MONTH_NAMES = [
   'JAN',
   'FEB',
@@ -49,41 +55,25 @@ const MONTH_NAMES = [
   'DEC',
 ];
 
-/* How each trouble-maker looks when they walk up to the counter (see drawFigure). */
-const LOOKS = {
-  salaryman: { skin: '#f0c49a', hair: '#1a1410', style: 'short', top: '#5a6070', bottom: '#3a3e48', tie: '#c8322f', flush: true },
-  broke: { skin: '#e8b88a', hair: '#3a2a1a', style: 'messy', top: '#8a7a5a', bottom: '#4a4038', flush: true },
-  students: { skin: '#f2caa0', hair: '#141018', style: 'short', top: '#202a48', bottom: '#202a48', flush: true },
-  landlord: { skin: '#e2b48c', hair: '#d8d8d0', style: 'bald', top: '#6a4a2a', bottom: '#4a3a2a', glasses: true, prop: 'cane' },
-  neighbour: { skin: '#f0c49a', hair: '#ff6fae', style: 'spiky', top: '#1a1a1a', bottom: '#2a2a3a', prop: 'mic' },
-  mama: { skin: '#f6d2b0', hair: '#2a1a20', style: 'big', top: '#b0306a', bottom: '#b0306a', prop: 'fan', lips: true },
-  tourist: { skin: '#f6d0b8', hair: '#d8a040', style: 'cap', top: '#3ac0a0', bottom: '#d8c8a0', prop: 'camera' },
-  brawler: { skin: '#e0a880', hair: '#101010', style: 'short', top: '#e8e8e0', bottom: '#2a3a6a', flush: true },
-  suits: { skin: '#e8bc94', hair: '#101010', style: 'slick', top: '#7a3ab0', bottom: '#5a2a80', shades: true },
-  singer: { skin: '#f0c49a', hair: '#5a3a20', style: 'short', top: '#c86a2a', bottom: '#3a3a48', flush: true, prop: 'mic' },
-  inspector: { skin: '#f0c8a0', hair: '#1a1410', style: 'cap', top: '#e8ecf0', bottom: '#3a4a5a', glasses: true, prop: 'clip' },
-}; // prettier-ignore
-/* Hiro, the proprietor: indigo samue jacket, white hachimaki headband, a fan for the grill. */
-const HIRO = {
-  skin: '#eebc90',
-  hair: '#1a1410',
-  style: 'hachimaki',
-  top: '#2a3a6a',
-  bottom: '#2a2a3a',
-  prop: 'uchiwa',
+/* Who brought each kind of trouble: frames of the cast atlas, drawn side by side. */
+const VISITORS = {
+  salaryman: ['salaryman'],
+  broke: ['broke'],
+  students: ['studentA', 'studentB', 'studentC'],
+  landlord: ['landlord'],
+  neighbour: ['punk'],
+  mama: ['mama'],
+  tourist: ['tourist'],
+  brawler: ['argueA', 'argueB'],
+  suits: ['suitA', 'suitB'],
+  singer: ['singer'],
+  inspector: ['inspector'],
 };
-/* Who sits on the stools (seen from behind): hair and jacket colours. */
-const CROWD = [
-  ['#1a1410', '#4a5468'],
-  ['#3a2414', '#8a2a30'],
-  ['#c8c0b0', '#3a4a3a'],
-  ['#141018', '#d8b040'],
-  ['#5a3a20', '#2a3a6a'],
-  ['#1a1410', '#6a4a7a'],
-  ['#2a1a10', '#c86a2a'],
-  ['#d8a040', '#3ac0a0'],
-  ['#101010', '#e8e8e0'],
-];
+// Where things stand in the bar picture (the inner square of the board), in world px from its
+// top-left corner: the back counter Hiro stands behind, and the two stools the guests sit on.
+const HIRO_AT = { x: 134, y: 124 },
+  HIM_AT = { x: 30, y: 209 },
+  HER_AT = { x: 80, y: 209 };
 
 /* ---------- canvas, DOM and drawing helpers ---------- */
 
@@ -99,7 +89,11 @@ const elTitle = document.getElementById('title'),
 const reduceMotion = prefersReducedMotion();
 const px = pixelPainter(ctx);
 const txt = textPainter(ctx);
-const people = img(PPL_IMG);
+const barImg = img(BAR_IMG),
+  hiroImg = img(HIRO_IMG),
+  guestsImg = img(GUESTS_IMG),
+  castImg = img(CAST_IMG),
+  iconsImg = img(ICONS_IMG);
 const best = bestScore('golden-gaiden.best');
 
 /* ---------- state ---------- */
@@ -115,8 +109,10 @@ let dice = [1, 1],
   path = [], // squares still to hop through
   hopT = 0, // the current hop's progress (0..1)
   pawnFrom = 0, // the square the pawn is hopping from
-  visitor = null, // who is at the counter: a LOOKS key
-  stress = 0, // Hiro (and his guests) hold their heads while > 0
+  visitor = null, // who is at the counter: a VISITORS key
+  stress = 0, // Hiro (and his guests) panic while > 0
+  joy = 0, // ... cheer while > 0 (money came in)
+  strict = 0, // ... Hiro points at the house rules while > 0 (ORDER went up)
   monthLog = [], // this month's lines for the closing card: [label, value, colour]
   popups = [],
   sparks = [],
@@ -183,6 +179,8 @@ function fxText(fx) {
 }
 /** Floats an fx's numbers up from the HUD. */
 function popFx(fx) {
+  if (fx.money > 0) joy = 1.6;
+  if (fx.order > 0) strict = 1.6;
   if (fx.money) pop(signed(fx.money), 150, 26, fx.money > 0 ? '#7fe08a' : '#ff7a8a');
   if (fx.order) pop((fx.order > 0 ? '+' : '') + String(fx.order) + ' ORDER', 60, 40, fx.order > 0 ? '#7fe08a' : '#ff7a8a');
   if (fx.rent) pop('RENT +' + String(fx.rent) + 'k', 250, 40, '#ff7a8a');
@@ -202,6 +200,8 @@ function startGame() {
   moneyShown = s.money;
   visitor = null;
   stress = 0;
+  joy = 0;
+  strict = 0;
   overT = 0;
   elTitle.hidden = true;
   elOver.hidden = true;
@@ -209,6 +209,7 @@ function startGame() {
 }
 
 function startMonth() {
+  coachTip = '';
   monthLog = [];
   visitor = null;
   phase = 'roll';
@@ -231,10 +232,12 @@ function roll() {
   dice = [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
   elPad.hidden = true;
   sfx.roll();
+  coach();
 }
 
 function offerMoves() {
   phase = 'choose';
+  coachTip = '';
   options = R.moves(dice[0], dice[1]).map(function (m) {
     return { label: m.label, steps: m.steps, to: (s.pos + m.steps) % R.N };
   });
@@ -245,7 +248,7 @@ function offerMoves() {
         id: 'move' + m.label,
         kind: kind,
         html:
-          '<span style="font-size:3.6cqw">' + m.label + '</span><small>' + R.KINDS[kind].name + '<br>' +
+          '<span style="font-size:3.2cqw">MOVE ' + m.label + '</span><small>to ' + R.KINDS[kind].name + '<br>' +
           preview(kind, m) + '</small>',
         onPick: function () {
           move(m);
@@ -274,7 +277,7 @@ function preview(kind, m) {
     case 'tab':
       return (s.ious.length ? String(s.ious.length) + ' owe you' : 'no tabs') + extra;
     case 'luck':
-      return 'something good?' + extra;
+      return 'a surprise' + extra;
     default:
       return '';
   }
@@ -288,7 +291,8 @@ function move(m) {
   for (let k = 1; k <= m.steps; k++) path.push((s.pos + k) % R.N);
   pawnFrom = s.pos;
   hopT = 0;
-  elCoach.hidden = true;
+  coachTip = '';
+  coach();
 }
 
 /** Called each time the pawn lands on a square during a move. */
@@ -302,7 +306,7 @@ function hopped(i) {
     const c = centre(0);
     pop('+' + String(R.barPay(s)) + 'k', c.x, c.y - 14, '#ffd257');
     sfx.coin();
-    tip('passbar', 'Passed <span class="y">YOUR BAR</span>: the bottle-keep fees, +' + String(R.barPay(s)) + 'k. Passing it pays every lap.');
+    tip('passbar', 'Passed <span class="y">HOME</span>: the bottle-keep fees, +' + String(R.barPay(s)) + 'k. Passing it pays every lap.');
   } // prettier-ignore
 }
 
@@ -312,13 +316,13 @@ function arrived() {
   burst(c.x, c.y, R.KINDS[kind].color, 8);
   switch (kind) {
     case 'bar':
-      autoSquare('YOUR BAR', 'Home. You tidy up and collect the bottle-keep fees.', { money: R.barPay(s), order: 1 }, 'bar');
+      autoSquare('HOME', 'Home. You tidy up and collect the bottle-keep fees.', { money: R.barPay(s), order: 1 }, 'bar');
       break;
     case 'reg':
-      autoSquare('REGULARS', 'Your regulars bring their friends: ' + String(s.seats) + ' stools x 7k x ORDER.', { money: R.regularsPay(s) }, 'reg');
+      autoSquare('CASH: REGULARS', 'Your regulars bring their friends: ' + String(s.seats) + ' stools x 7k x ORDER.', { money: R.regularsPay(s) }, 'reg');
       break;
     case 'assoc':
-      autoSquare('ASSOCIATION', 'The Golden Gai association meets. Everyone agrees on the rules again. Dues: 5k.', { money: -5, order: 2 }, 'assoc');
+      autoSquare('RULES: THE ASSOCIATION', 'The Golden Gai association meets. Everyone agrees on the rules again. Dues: 5k.', { money: -5, order: 2 }, 'assoc');
       break;
     case 'luck': {
       const l = R.LUCKY[Math.floor(Math.random() * R.LUCKY.length)];
@@ -358,13 +362,13 @@ function autoSquare(title, text, fx, kind) {
 }
 
 const SQUARE_TIPS = {
-  bar: '<span class="y">YOUR BAR</span>: landing here pays the bottle-keep fees and +1 <span class="g">ORDER</span>.',
-  reg: '<span class="b">REGULARS</span> pay more the more stools you have and the higher your <span class="g">ORDER</span>.',
-  assoc: 'The green <span class="g">ASSOCIATION</span> is how you win back <span class="g">ORDER</span>. Aim for it when ORDER drops.',
+  bar: '<span class="y">HOME</span>: landing here pays the bottle-keep fees and +1 <span class="g">ORDER</span>.',
+  reg: '<span class="b">CASH</span> pay more the more stools you have and the higher your <span class="g">ORDER</span>.',
+  assoc: 'The green <span class="g">RULES</span> square is how you win back <span class="g">ORDER</span>. Aim for it when ORDER drops.',
   luck: '<span class="y">LUCKY</span> squares are a surprise, nearly always a good one.',
   tab: '<span class="p">TABS</span>: everyone who ran a tab pays you back x1.5, or skips town (4 in 10 do).',
   shop: 'Upgrades last all year: the sooner you buy, the more they pay. Keep enough for the rent!',
-  trb: '<span class="r">TROUBLE</span>: pick how to deal with it. Cash now, or <span class="g">ORDER</span> for later? Each choice shows exactly what it costs.',
+  trb: '<span class="r">DRAMA</span>: pick how to deal with it. Cash now, or <span class="g">ORDER</span> for later? Each choice shows exactly what it costs.',
 }; // prettier-ignore
 
 function tabSquare() {
@@ -421,6 +425,7 @@ function shopSquare() {
         u.text + '</span></span><span class="fx"><span class="r">-¥' + String(u.cost) + 'k</span>' +
         (afford && s.money - u.cost < s.rent ? '<br><span class="r">rent!</span>' : '') + '</span>',
       disabled: !afford,
+      icon: key,
       onPick: function () {
         if (!R.buy(s, key)) return;
         sfx.buy();
@@ -479,7 +484,8 @@ function troubleSquare() {
     };
   }); // prettier-ignore
   showCard({
-    title: (wild ? 'WILD ALLEY: ' : 'TROUBLE: ') + card.title,
+    title: (wild ? 'WILD DRAMA: ' : 'DRAMA: ') + card.title,
+    portrait: card.who,
     color: R.KINDS.trb.color,
     text: card.text,
     buttons: buttons,
@@ -521,7 +527,7 @@ function closeMonth() {
     lines: lines,
     buttons: [{ html: !last ? 'NEXT MONTH' : s.over === 'year' ? 'SEE THE YEAR' : 'GAME OVER', go: true, onPick: last ? endGame : startMonth }],
   });
-  if (!tip('close', 'Every month: each stool earns <span class="y">16k x ORDER</span> (ORDER 6 = x1.0), then rent is paid and <span class="g">ORDER</span> slips by 1.')) coach();
+  tip('close', 'Every month ends like this: each stool earns <span class="y">16k x ORDER</span>, you pay rent, and <span class="g">ORDER</span> slips by 1 on its own.');
 } // prettier-ignore
 
 function endGame() {
@@ -584,8 +590,35 @@ function setPad(list) {
   elPad.hidden = false;
 }
 
+/** A little canvas with atlas frames side by side, at `scale` of their stored size. */
+function framesCanvas(atlas, rects, scale) {
+  const c = document.createElement('canvas');
+  const list = rects.filter(Boolean);
+  c.width = Math.max(1, list.reduce(function (a, r) { return a + Math.round(r[2] * scale) - 4; }, 4));
+  c.height = Math.max(1, Math.max.apply(null, list.map(function (r) { return Math.round(r[3] * scale); }).concat([1])));
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  let x = 0;
+  list.forEach(function (r) {
+    const w = Math.round(r[2] * scale),
+      hh = Math.round(r[3] * scale);
+    if (atlas.complete && atlas.naturalWidth > 1) g.drawImage(atlas, r[0], r[1], r[2], r[3], x, c.height - hh, w, hh);
+    x += w - 4;
+  });
+  return c;
+} // prettier-ignore
+
 function showCard(c) {
   elCard.innerHTML = '';
+  if (c.portrait) {
+    // whoever brought the trouble, beside the title
+    const who = (VISITORS[c.portrait] || []).map(function (n) {
+      return CAST_FRAMES[n];
+    });
+    const pic = framesCanvas(castImg, who, 0.5);
+    pic.className = 'portrait';
+    elCard.appendChild(pic);
+  }
   const h = el('h2', '', c.title);
   h.style.color = c.color;
   elCard.appendChild(h);
@@ -605,6 +638,11 @@ function showCard(c) {
   c.buttons.forEach(function (b) {
     const e = el('button', 'opt' + (b.go ? ' go' : ''), b.html);
     e.type = 'button';
+    if (b.icon && ICONS_FRAMES[b.icon]) {
+      const ic = framesCanvas(iconsImg, [ICONS_FRAMES[b.icon]], 0.5);
+      ic.className = 'ic';
+      e.insertBefore(ic, e.firstChild);
+    }
     e.disabled = b.disabled === true;
     e.addEventListener('click', function () {
       if (e.disabled) return;
@@ -616,42 +654,50 @@ function showCard(c) {
   elCard.appendChild(box);
   elCard.hidden = false;
   elPad.hidden = true;
-  elCoach.hidden = true; // a tip shown with the card moves up over the bar (see tip)
-  elCoach.classList.add('up');
+  elCoach.hidden = true;
 }
 function hideCard() {
   elCard.hidden = true;
-  elCoach.classList.remove('up');
   cardButtons = [];
 }
 
-/* ---------- coach ---------- */
+/* ---------- coach ----------
+   Under the board, one line always says what to do right now; a tip (each shown once a game)
+   explains something new under it. While a card is open the tip goes on the card instead. */
+
+let coachTip = '';
 
 /** Shows a tip once a game; returns true if it was shown now. */
 function tip(key, html) {
   if (seen[key]) return false;
   seen[key] = true;
-  elCoach.innerHTML = html;
-  elCoach.hidden = false;
+  if (!elCard.hidden) {
+    elCard.insertBefore(el('p', 'tip', html), elCard.querySelector('.choices'));
+  } else {
+    coachTip = html;
+    coach();
+  }
   return true;
 }
 
-/** The standing hint for the current phase (when no new tip is due). */
+/** The line that says what to do now, plus the latest tip. */
 function coach() {
+  let now = '';
   if (phase === 'roll') {
-    if (s.month === 1 && tip('start', 'You are <span class="y">Hiro</span>: yakitori, five stools, one year. Each month you <span class="y">ROLL</span> two dice, then pick: move by one die, or both. Tap <span class="y">ROLL</span>.')) return;
-    if (s.order < R.ORDER_CALM && tip('wild', '<span class="g">ORDER</span> is under 6: the alley is going <span class="r">wild</span>. Each point under 6 turns 2 squares into cracked red <span class="r">TROUBLE</span>.')) return;
-    if (s.order <= 2 && tip('danger', '<span class="r">ORDER ' + String(s.order) + '!</span> At 0 the police close your bar. Head for a green <span class="g">ASSOCIATION</span> or pick +ORDER choices.')) return;
-    if (s.money < s.rent && tip('broke', 'Rent is ' + String(s.rent) + 'k and you have ' + String(s.money) + 'k. Takings help, but steer for blue <span class="b">REGULARS</span>.')) return;
-    elCoach.innerHTML =
-      MONTH_NAMES[s.month - 1] + ' (' + String(13 - s.month) + ' months left). This month you will earn about <span class="g">' +
-      String(R.takings(s)) + 'k</span> and pay <span class="r">' + String(s.rent) + 'k</span> rent.';
-    elCoach.hidden = false;
+    if (s.month === 1) tip('start', 'You are <span class="y">Hiro</span>. Make money for 12 months, pay rent, keep <span class="g">ORDER</span> above 0.');
+    else if (s.order < R.ORDER_CALM) tip('wild', '<span class="g">ORDER</span> under 6: cracked squares turned into <span class="r">DRAMA</span>. Raise ORDER to fix.');
+    if (s.order <= 2) tip('danger', '<span class="r">ORDER ' + String(s.order) + '!</span> At 0 the police close you down. Aim for green <span class="g">RULES</span> squares.');
+    if (s.money + R.takings(s) < s.rent) tip('broke', '<span class="r">Rent danger:</span> aim for blue <span class="b">CASH</span> squares.');
+    now = '<b>TAP ROLL</b> to roll two dice.';
+  } else if (phase === 'rolling') {
+    now = '<b>ROLLING...</b>';
   } else if (phase === 'choose') {
-    if (tip('choose', 'Move <span class="y">' + options.map(function (o) { return o.label; }).join('</span> or <span class="y">') + '</span> steps. The glowing squares show where; each button says what happens there.')) return;
-    elCoach.innerHTML = 'Pick a square. Tap a button, or a glowing square on the board.';
-    elCoach.hidden = false;
+    now = '<b>PICK A DIE</b> to move Hiro.';
+      } else if (phase === 'moving') {
+    now = '<b>WALKING...</b>';
   }
+  elCoach.innerHTML = '<span class="now">' + now + '</span>' + (coachTip ? '<span class="tipline">' + coachTip + '</span>' : '');
+  elCoach.hidden = now === '';
 } // prettier-ignore
 
 /* ---------- update ---------- */
@@ -677,6 +723,8 @@ function update(dt) {
     }
   }
   if (stress > 0 && stress < 90) stress -= dt;
+  if (joy > 0) joy -= dt;
+  if (strict > 0) strict -= dt;
   // squares going wild (or tame) flash as they flip
   const wc = R.wildCount(s);
   if (wc !== wildBefore) {
@@ -725,6 +773,7 @@ function draw() {
   drawBar();
   drawDice();
   drawPawn();
+  drawSteps();
   sparks.forEach(function (p) {
     px(p.c, Math.round(p.x), Math.round(p.y), 2, 2);
   });
@@ -743,17 +792,24 @@ function draw() {
   });
 }
 
-/* Up top: the month, the money; then ORDER as ten lanterns (the white line marks 6: under it,
-   squares go wild), what ORDER does to the takings, the rent and the stools. */
+/* Up top, in three labelled blocks: MONEY, MONTH, and ORDER (ten lanterns; the white line marks
+   6, under which squares go wild). Under them, what this month will bring: EARN and RENT. */
 function drawHud() {
-  px('#0a0612', 0, 0, W, 44);
-  txt(MONTH_NAMES[clamp(s.month, 1, 12) - 1], 6, 4, '#ff6fae', 8);
-  txt(String(s.month) + '/12', 6, 14, '#fff3dc', 6);
+  px('#0a0612', 0, 0, W, BY - 4);
   const money = Math.round(moneyShown);
-  txt(fmt(money), 150, 3, money < s.rent ? '#ff7a8a' : '#ffd257', 16, 'center');
-  txt('ORDER', 6, 29, '#7fe08a', 6);
+  txt('MONEY', 6, 4, '#c8b8d8', 6);
+  txt(fmt(money), 6, 13, money < s.rent ? '#ff7a8a' : '#ffd257', 16);
+  txt('MONTH', 150, 4, '#c8b8d8', 6);
+  txt(
+    MONTH_NAMES[clamp(s.month, 1, 12) - 1] + ' ' + String(s.month) + '/12',
+    150,
+    15,
+    '#ff6fae',
+    8,
+  );
+  txt('ORDER', 6, 38, '#c8b8d8', 6);
   for (let k = 0; k < R.ORDER_MAX; k++) {
-    const x = 38 + k * 11,
+    const x = 40 + k * 10,
       lit = k < s.order;
     const c = !lit
       ? '#2a1e30'
@@ -762,21 +818,36 @@ function drawHud() {
         : s.order < R.ORDER_CALM
           ? '#ffb03a'
           : '#7fe08a';
-    px('#000', x, 25, 9, 14);
-    px(c, x + 1, 26, 7, 12);
-    if (lit) px('#ffffff55', x + 2, 27, 2, 9);
-    px('#000', x + 1, 30, 7, 1);
-    px('#000', x + 1, 34, 7, 1);
-    if (k === R.ORDER_CALM - 1) px('#fff3dc', x + 9, 23, 2, 18);
+    px('#000', x, 34, 9, 14);
+    px(c, x + 1, 35, 7, 12);
+    if (lit) px('#ffffff55', x + 2, 36, 2, 9);
+    if (k === R.ORDER_CALM - 1) px('#fff3dc', x + 9, 32, 1, 18);
   }
-  const f = R.orderFactor(s);
-  txt('x' + f.toFixed(1), 150, 28, f >= 1 ? '#7fe08a' : '#ff9aa8', 8);
-  txt('RENT ' + String(s.rent) + 'k', 192, 25, '#ff9aa8', 6);
+  txt(String(s.order), 144, 37, s.order <= 2 ? '#ff4a5a' : '#fff3dc', 8);
+  txt('EARN +' + String(R.takings(s)) + 'k', 172, 34, '#7fe08a', 6);
+  txt('RENT -' + String(s.rent) + 'k', 172, 44, '#ff9aa8', 6);
   const owed = s.ious.reduce(function (a, b) {
     return a + b;
   }, 0);
-  txt(String(s.seats) + ' STOOLS', 192, 35, '#fff3dc', 6);
-  if (owed) txt('TABS ' + String(owed) + 'k', W - 4, 35, '#d4a8ff', 6, 'right');
+  if (owed) txt('TABS ' + String(owed) + 'k', W - 4, 44, '#d4a8ff', 6, 'right');
+}
+
+/* Under the board: the four steps of a month, the current one lit. */
+function drawSteps() {
+  if (phase === 'title' || phase === 'over') return;
+  const step = { roll: 0, rolling: 0, choose: 1, moving: 1, card: 2, close: 3 }[phase];
+  ['ROLL', 'MOVE', 'DEAL', 'CLOSE'].forEach(function (name, k) {
+    const w = 72,
+      x = BX + k * (w + 2),
+      on = k === step;
+    px('#000', x, STEPS_Y, w, 13);
+    px(on ? '#ffd257' : k < step ? '#3a2a4e' : '#22162e', x + 1, STEPS_Y + 1, w - 2, 11);
+    ctx.font = '6px "Press Start 2P",monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = on ? '#1d1208' : k < step ? '#9a8aaa' : '#c8b8d8';
+    ctx.fillText(String(k + 1) + ' ' + name, x + w / 2, STEPS_Y + 4);
+  });
 }
 
 function drawBoard() {
@@ -788,6 +859,14 @@ function drawBoard() {
       x = BX + c.x * SQ,
       y = BY + c.y * SQ;
     drawSquare(i, x, y);
+    // while you choose, every square you can't reach fades back
+    if (
+      targets.length &&
+      !targets.some(function (m) {
+        return m.to === i;
+      })
+    )
+      px('#120c1cb0', x, y, SQ, SQ);
   }
   targets.forEach(function (m) {
     const c = R.cell(m.to),
@@ -800,9 +879,9 @@ function drawBoard() {
     px(col, x, y, 2, SQ);
     px(col, x + SQ - 2, y, 2, SQ);
     // the tag: how many steps
-    const w = m.label.length * 8 + 6;
+    const w = m.label.length * 8 + 6; // prettier-ignore
     const tx = clamp(x + SQ / 2 - w / 2, 2, W - w - 2),
-      ty = c.y === 0 ? y + SQ - 4 : y - 10;
+      ty = c.y === 0 ? y - 2 : y - 10;
     px('#000', tx - 1, ty - 1, w + 2, 14);
     px('#ffd257', tx, ty, w, 12);
     ctx.font = '8px "Press Start 2P",monospace';
@@ -828,95 +907,32 @@ function drawSquare(i, x, y) {
     px('#ff4a5a66', x + 30, y + 30, 1, 8);
     px('#ff4a5a66', x + 31, y + 30, 6, 1);
   }
-  drawIcon(kind, x + SQ / 2, y + 20);
-  const label = wild ? 'WILD' : K.short;
+  drawFrame(iconsImg, ICONS_FRAMES[kind], x + SQ / 2, y + 31, 0.5);
+  if (wild) drawFrame(iconsImg, ICONS_FRAMES.wild, x + SQ / 2, y + 31, 0.5);
+  const label = wild ? 'WILD!' : K.short;
   ctx.font = '6px "Press Start 2P",monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.fillStyle = wild ? '#ff7a8a' : '#fff3dc';
-  ctx.fillText(label, x + SQ / 2, y + SQ - 10);
+  ctx.fillText(label, x + SQ / 2, y + SQ - 9);
   if (i === 0) {
     // home star
-    px('#ffd257', x + SQ - 9, y + 9, 3, 3);
+    px('#ffd257', x + SQ - 8, y + 9, 3, 3);
   }
 }
 
-/** A 16x14 pixel icon for each kind of square, centred on (cx, cy). */
-function drawIcon(kind, cx, cy) {
-  const x = Math.round(cx - 8),
-    y = Math.round(cy - 8);
-  switch (kind) {
-    case 'bar': // noren curtain over a door
-      px('#000', x + 1, y + 1, 14, 14);
-      px('#c8322f', x + 2, y + 2, 12, 6);
-      px('#000', x + 5, y + 2, 1, 6);
-      px('#000', x + 10, y + 2, 1, 6);
-      px('#ffcf7a', x + 3, y + 8, 10, 6);
-      px('#fff3dc', x + 7, y + 4, 2, 2);
-      break;
-    case 'reg': // sake flask and cup
-      px('#000', x + 3, y, 6, 15);
-      px('#e8ecf0', x + 4, y + 1, 4, 3);
-      px('#e8ecf0', x + 3, y + 4, 6, 10);
-      px('#4aa3ff', x + 4, y + 7, 4, 3);
-      px('#000', x + 10, y + 9, 6, 6);
-      px('#e8ecf0', x + 11, y + 10, 4, 4);
-      px('#4aa3ff', x + 11, y + 10, 4, 1);
-      break;
-    case 'trb': // a jagged burst with "!"
-      px('#000', x + 1, y + 2, 14, 12);
-      px('#000', x + 5, y, 6, 16);
-      px('#ff4a5a', x + 2, y + 3, 12, 10);
-      px('#ff4a5a', x + 6, y + 1, 4, 14);
-      px('#ffd257', x + 7, y + 3, 2, 6);
-      px('#ffd257', x + 7, y + 11, 2, 2);
-      break;
-    case 'shop': // a striped paper lantern
-      px('#000', x + 3, y, 10, 16);
-      px('#000', x + 2, y + 3, 12, 10);
-      px('#ffb03a', x + 3, y + 3, 10, 10);
-      px('#ffb03a', x + 4, y + 1, 8, 14);
-      px('#c8322f', x + 3, y + 6, 10, 1);
-      px('#c8322f', x + 3, y + 10, 10, 1);
-      px('#1a1410', x + 5, y, 6, 1);
-      px('#1a1410', x + 5, y + 15, 6, 1);
-      break;
-    case 'assoc': // a rules scroll with a stamp
-      px('#000', x + 1, y + 1, 14, 14);
-      px('#fff3dc', x + 2, y + 2, 12, 12);
-      px('#8a7a6a', x + 4, y + 4, 8, 1);
-      px('#8a7a6a', x + 4, y + 6, 8, 1);
-      px('#8a7a6a', x + 4, y + 8, 5, 1);
-      px('#5fd16f', x + 9, y + 9, 4, 4);
-      px('#2a8a3a', x + 10, y + 10, 2, 2);
-      break;
-    case 'tab': // a ledger with a yen sign
-      px('#000', x + 2, y, 12, 16);
-      px('#c58bff', x + 3, y + 1, 10, 14);
-      px('#5a3a8a', x + 3, y + 1, 2, 14);
-      px('#fff3dc', x + 7, y + 4, 1, 2);
-      px('#fff3dc', x + 11, y + 4, 1, 2);
-      px('#fff3dc', x + 8, y + 6, 3, 1);
-      px('#fff3dc', x + 7, y + 8, 5, 1);
-      px('#fff3dc', x + 9, y + 7, 1, 6);
-      break;
-    case 'luck': // a star
-      px('#000', x + 6, y, 4, 16);
-      px('#000', x, y + 5, 16, 5);
-      px('#000', x + 2, y + 9, 12, 5);
-      px('#ffd257', x + 7, y + 1, 2, 14);
-      px('#ffd257', x + 1, y + 6, 14, 3);
-      px('#ffd257', x + 3, y + 9, 10, 2);
-      px('#ffd257', x + 3, y + 11, 3, 2);
-      px('#ffd257', x + 10, y + 11, 3, 2);
-      break;
-    default:
-      break;
-  }
-}
+/** Draws atlas frame [x, y, w, h] at `scale`, anchored at the middle of its bottom edge. */
+function drawFrame(atlas, rect, cx, bottom, scale) {
+  if (!rect || !(atlas.complete && atlas.naturalWidth > 1)) return;
+  const w = rect[2] * scale,
+    h = rect[3] * scale;
+  ctx.drawImage(atlas, rect[0], rect[1], rect[2], rect[3], Math.round(cx - w / 2), Math.round(bottom - h), w, h);
+} // prettier-ignore
 
-/* The bar, inside the ring: shelves, the two of you behind the counter, the stools in front.
-   The crowd gets rowdier as ORDER falls; whoever brought tonight's trouble stands at the end. */
+/* The bar, inside the ring: Hiro behind his counter, Ariel and Arielle on the two front stools,
+   and whoever brought tonight's trouble standing at the right. They all react: panic while
+   trouble is at the counter, cheer when money comes in; Hiro points at the house rules when
+   ORDER goes up, and fans his grill the rest of the time. */
 function drawBar() {
   const x0 = IN_X0,
     y0 = IN_Y0,
@@ -926,328 +942,44 @@ function drawBar() {
   ctx.beginPath();
   ctx.rect(x0, y0, w, h);
   ctx.clip();
-  // back wall and shelves
   px('#2a1810', x0, y0, w, h);
-  px('#3a2418', x0, y0, w, 120);
-  const wild = s.order < R.ORDER_CALM;
-  // a neon sign: BAR, flickering when the alley is wild
-  const neonOn = !wild || reduceMotion || Math.floor(clock * 7) % 5 !== 0;
-  px('#120a10', x0 + 76, y0 + 6, 68, 18);
-  txt('HIRO', x0 + 110, y0 + 10, neonOn ? '#ff6fae' : '#5a2a40', 8, 'center');
-  for (let row = 0; row < 2; row++) {
-    const sy = y0 + 46 + row * 30;
-    px('#5a3a22', x0 + 4, sy, w - 8, 3);
-    for (let k = 0; k < 14; k++) {
-      const bx = x0 + 8 + k * 15,
-        tall = 10 + ((k * 7 + row * 3) % 5) * 2;
-      const c = ['#3a7a3a', '#8a4a1a', '#c8c0a0', '#2a4a6a', '#a02a2a', '#d8a040'][
-        (k + row * 2) % 6
-      ];
-      px('#000', bx - 1, sy - tall - 1, 7, tall + 1);
-      px(c, bx, sy - tall, 5, tall);
-      px(c, bx + 1, sy - tall - 4, 3, 4);
-      px('#ffffff44', bx + 1, sy - tall + 2, 1, tall - 4);
-    }
+  if (barImg.complete && barImg.naturalWidth > 1) ctx.drawImage(barImg, x0, y0, w, h);
+  // when the alley goes wild, the light goes a little red
+  if (s.order < R.ORDER_CALM && phase !== 'title') px(s.order <= 2 ? '#ff20302e' : '#ff40401a', x0, y0, w, h);
+  const beat = reduceMotion ? 0 : Math.floor(clock * 2.5) % 2;
+  let pose = beat ? 'fan1' : 'fan2';
+  if (stress > 0) pose = beat ? 'panic' : 'panic2';
+  else if (joy > 0) pose = 'cheer';
+  else if (strict > 0) pose = 'rules';
+  else if (phase === 'over' && s.over === 'year') pose = 'bow';
+  else if (phase === 'title' || phase === 'roll') pose = Math.floor(clock * 0.5) % 4 === 0 ? 'idle2' : 'idle';
+  drawFrame(hiroImg, HIRO_FRAMES[pose], x0 + HIRO_AT.x, y0 + HIRO_AT.y, 0.5);
+  let mood = 'idle';
+  if (stress > 0) mood = 'shock';
+  else if (joy > 0) mood = beat ? 'toast' : 'laugh';
+  drawFrame(guestsImg, GUESTS_FRAMES['him_' + mood], x0 + HIM_AT.x, y0 + HIM_AT.y, 0.5);
+  drawFrame(guestsImg, GUESTS_FRAMES['her_' + (mood === 'laugh' ? 'giggle' : mood)], x0 + HER_AT.x, y0 + HER_AT.y, 0.5);
+  if (visitor) {
+    const who = VISITORS[visitor] || [];
+    const sway = reduceMotion ? 0 : Math.round(Math.sin(clock * 3) * 1.5);
+    who.forEach(function (name, k) {
+      drawFrame(castImg, CAST_FRAMES[name], x0 + w - 30 - (who.length - 1 - k) * 26 + (k % 2 ? -sway : sway), y0 + h - 1, 0.5);
+    });
   }
-  // Hiro behind the counter, fanning the grill; he holds his head while trouble is at the counter
-  const hold = stress > 0;
-  ctx.save();
-  ctx.translate(x0 + 118, COUNTER_Y + 24);
-  ctx.scale(1.5, 1.5); // the star of the show, a size up from everyone else
-  drawFigure(0, 0, HIRO, hold);
   ctx.restore();
-  // the counter
-  px('#000', x0, COUNTER_Y - 1, w, 1);
-  px('#a8703a', x0, COUNTER_Y, w, 7);
-  px('#c8904a', x0, COUNTER_Y, w, 2);
-  px('#5a3418', x0, COUNTER_Y + 7, w, 30);
-  px('#4a2a12', x0, COUNTER_Y + 20, w, 1);
-  // glasses on the counter
-  for (let k = 0; k < s.seats; k++) {
-    const gx = stoolX(k);
-    px('#000', gx - 2, COUNTER_Y - 6, 5, 6);
-    px('#e8f4ff', gx - 1, COUNTER_Y - 5, 3, 5);
-    px(k % 2 ? '#d8a040' : '#fff3dc', gx - 1, COUNTER_Y - 3, 3, 3);
-  }
-  drawGrill(x0 + 90, COUNTER_Y);
-  // floor
-  px('#3a2418', x0, COUNTER_Y + 37, w, h);
-  for (let k = 0; k < 6; k++) px('#2e1c12', x0, COUNTER_Y + 44 + k * 12, w, 1);
-  // stools and the crowd on them
-  const full = Math.min(
-    s.seats,
-    Math.max(1, Math.round(s.seats * clamp(R.orderFactor(s), 0.5, 1))),
-  );
-  for (let k = 0; k < s.seats; k++) {
-    const sx = stoolX(k);
-    px('#000', sx - 1, COUNTER_Y + 50, 3, 22);
-    px('#8a8a90', sx, COUNTER_Y + 50, 1, 22);
-    px('#000', sx - 8, COUNTER_Y + 46, 17, 6);
-    px('#c8322f', sx - 7, COUNTER_Y + 47, 15, 4);
-    if (k < full) drawCustomer(k, sx, COUNTER_Y + 46, wild);
-  }
-  // the guests at the end of the counter: Ariel and Arielle (they flinch at trouble too)
-  drawPerson(
-    hold ? FRAME.herHold : FRAME.her,
-    x0 + 20,
-    COUNTER_Y + 48,
-    hold ? 0 : Math.sin(clock * 2) * 0.6,
-  );
-  drawPerson(
-    hold ? FRAME.himHold : FRAME.him,
-    x0 + 46,
-    COUNTER_Y + 50,
-    hold ? 0 : Math.sin(clock * 2 + 1) * 0.6,
-  );
-  if (visitor) drawVisitor(visitor);
-  ctx.restore();
-}
-function stoolX(k) {
-  const left = IN_X0 + 66,
-    span = IN_X1 - 6 - left;
-  return Math.round(left + (span * (k + 0.5)) / s.seats);
-}
-
-/** Hiro's charcoal grill on the counter: glowing coals, a row of skewers, a little smoke. */
-function drawGrill(x, top) {
-  px('#000', x - 1, top - 9, 58, 10);
-  px('#3a3a40', x, top - 8, 56, 8);
-  for (let k = 0; k < 9; k++) {
-    const glow = reduceMotion ? 0 : Math.floor(clock * 6 + k * 1.7) % 3;
-    px(glow === 0 ? '#ffb03a' : glow === 1 ? '#ff6a2a' : '#c8322f', x + 2 + k * 6, top - 4, 5, 3);
-  }
-  for (let k = 0; k < 6; k++) {
-    const sx = x + 4 + k * 9;
-    px('#d8c8a0', sx, top - 11, 8, 1); // the skewer
-    px('#000', sx + 1, top - 13, 6, 4);
-    px(k % 2 ? '#a8602a' : '#c87a3a', sx + 2, top - 12, 4, 2); // chicken, nicely charred
-  }
-  if (!reduceMotion) {
-    for (let k = 0; k < 4; k++) {
-      const p = (clock * 0.6 + k * 0.25) % 1;
-      px(
-        '#d8d0e055',
-        Math.round(x + 10 + k * 12 + Math.sin(p * 6 + k) * 3),
-        Math.round(top - 16 - p * 30),
-        3,
-        3,
-      );
-    }
-  }
-}
-
-/** One of the couple from the atlas, drawn at half size, feet at (cx, feetY). */
-function drawPerson(frame, cx, feetY, bob) {
-  if (!(people.complete && people.naturalWidth > 1)) return;
-  const dw = CELL_W / 2,
-    dh = CELL_H / 2;
-  ctx.drawImage(people, frame * CELL_W, 0, CELL_W, CELL_H, Math.round(cx - dw / 2), Math.round(feetY - dh + 2 + (reduceMotion ? 0 : bob)), dw, dh);
 } // prettier-ignore
-
-/** A customer on a stool, from behind: back, shoulders, head; rowdy ones wave a bottle. */
-function drawCustomer(k, x, seatY, wild) {
-  const look = CROWD[(k * 5 + s.month) % CROWD.length];
-  const rowdy = wild && (k + s.month) % 3 !== 0;
-  const bob = reduceMotion
-    ? 0
-    : rowdy
-      ? Math.round(Math.sin(clock * 9 + k) * 1.5)
-      : Math.round(Math.sin(clock * 1.5 + k));
-  const y = seatY + bob;
-  px('#000', x - 8, y - 20, 17, 21);
-  px(look[1], x - 7, y - 19, 15, 20); // back
-  px('#000', x - 5, y - 32, 11, 13);
-  px(look[0], x - 4, y - 31, 9, 11); // back of the head
-  if (rowdy) {
-    // an arm up with a bottle, and a "!"
-    const side = k % 2 ? 1 : -1;
-    const ax = x + side * 9;
-    px('#000', ax - 2, y - 34, 4, 16);
-    px(look[1], ax - 1, y - 33, 2, 14);
-    px('#3a7a3a', ax - 1, y - 42, 3, 8);
-    if (Math.floor(clock * 3 + k) % 2 === 0) txt('!', x, y - 46, '#ff4a5a', 8, 'center');
-  } else if (s.order >= 8 && Math.floor(clock * 0.7 + k) % 4 === 0) {
-    // a happy note
-    px('#7fe08a', x + 6, y - 46, 1, 7);
-    px('#7fe08a', x + 6, y - 46, 3, 1);
-    px('#7fe08a', x + 4, y - 40, 3, 2);
-  }
-}
-
-/** Whoever brought tonight's trouble, standing in front of the counter at the right. */
-function drawVisitor(who) {
-  const L = LOOKS[who];
-  const sway = reduceMotion ? 0 : Math.round(Math.sin(clock * 3) * 1.5);
-  const feet = COUNTER_Y + 44;
-  if (who === 'students' || who === 'brawler' || who === 'suits') {
-    drawFigure(IN_X1 - 56 - sway, feet - 2, L);
-    drawFigure(IN_X1 - 30 + sway, feet, L);
-  } else drawFigure(IN_X1 - 34 + sway, feet, L);
-  // the speech bubble: "!!"
-  const bx = IN_X1 - 50,
-    by = feet - 74;
-  px('#000', bx - 1, by - 1, 26, 14);
-  px('#fff3dc', bx, by, 24, 12);
-  px('#fff3dc', bx + 14, by + 12, 3, 3);
-  txt('!!', bx + 12, by + 2, '#e8384a', 8, 'center');
-}
-
-/** A standing pixel person facing you, ~20x60, feet at (cx, feetY); `hold`: hands on head. */
-function drawFigure(cx, feetY, L, hold) {
-  const x = Math.round(cx),
-    y = Math.round(feetY);
-  // shadow
-  px('#00000066', x - 10, y - 1, 21, 3);
-  // legs and shoes
-  px('#000', x - 7, y - 20, 15, 20);
-  px(L.bottom, x - 6, y - 19, 6, 17);
-  px(L.bottom, x + 1, y - 19, 6, 17);
-  px('#1a1018', x - 7, y - 3, 7, 3);
-  px('#1a1018', x + 1, y - 3, 7, 3);
-  // body and arms
-  px('#000', x - 11, y - 40, 23, 22);
-  px(L.top, x - 10, y - 39, 21, 20);
-  px('#00000033', x - 10, y - 39, 3, 20);
-  if (!hold) {
-    px(L.skin, x - 10, y - 21, 3, 3); // hands
-    px(L.skin, x + 8, y - 21, 3, 3);
-  }
-  if (L.tie) {
-    px('#fff3dc', x - 2, y - 39, 5, 4);
-    px(L.tie, x - 1, y - 37, 3, 12);
-  }
-  if (L.top === L.bottom) px('#00000044', x - 10, y - 26, 21, 2); // a sash or a belt
-  // head
-  px('#000', x - 8, y - 56, 17, 17);
-  px(L.skin, x - 7, y - 55, 15, 15);
-  px('#1a1018', x - 4, y - 49, 2, 2); // eyes
-  px('#1a1018', x + 3, y - 49, 2, 2);
-  px(L.lips ? '#c8322f' : '#8a4a3a', x - 1, y - 44, 4, 1);
-  if (L.flush) {
-    px('#ff6a6a', x - 6, y - 46, 3, 2);
-    px('#ff6a6a', x + 4, y - 46, 3, 2);
-  }
-  if (L.glasses) {
-    px('#1a1018', x - 6, y - 50, 5, 4);
-    px('#1a1018', x + 2, y - 50, 5, 4);
-    px('#cfe8ff', x - 5, y - 49, 3, 2);
-    px('#cfe8ff', x + 3, y - 49, 3, 2);
-  }
-  if (L.shades) px('#000', x - 6, y - 50, 13, 3);
-  // hair
-  switch (L.style) {
-    case 'short':
-      px(L.hair, x - 7, y - 56, 15, 5);
-      px(L.hair, x - 8, y - 53, 2, 5);
-      px(L.hair, x + 7, y - 53, 2, 5);
-      break;
-    case 'messy':
-      px(L.hair, x - 8, y - 58, 17, 6);
-      px(L.hair, x - 9, y - 55, 3, 7);
-      px(L.hair, x + 7, y - 56, 3, 8);
-      px(L.hair, x - 3, y - 60, 3, 2);
-      px(L.hair, x + 3, y - 60, 2, 2);
-      break;
-    case 'bald':
-      px(L.hair, x - 8, y - 52, 2, 6);
-      px(L.hair, x + 7, y - 52, 2, 6);
-      px('#ffffff55', x - 3, y - 54, 4, 2);
-      break;
-    case 'spiky':
-      for (let k = 0; k < 5; k++) px(L.hair, x - 8 + k * 4, y - 61 + (k % 2) * 2, 3, 7);
-      px(L.hair, x - 7, y - 56, 15, 3);
-      break;
-    case 'big':
-      px(L.hair, x - 10, y - 64, 21, 12);
-      px(L.hair, x - 10, y - 54, 3, 10);
-      px(L.hair, x + 8, y - 54, 3, 10);
-      px('#ffd257', x + 5, y - 62, 3, 3); // a hairpin
-      break;
-    case 'slick':
-      px(L.hair, x - 7, y - 57, 15, 4);
-      px('#ffffff66', x - 3, y - 56, 6, 1);
-      break;
-    case 'hachimaki':
-      px(L.hair, x - 7, y - 57, 15, 4);
-      px('#fff3dc', x - 8, y - 54, 17, 3);
-      px('#c8322f', x - 1, y - 54, 3, 3); // the red rising sun on the band
-      px('#fff3dc', x + 9, y - 55, 3, 2); // the knot's tails
-      px('#fff3dc', x + 10, y - 53, 3, 2);
-      break;
-    case 'cap':
-      px(L.hair, x - 7, y - 54, 15, 2);
-      px(L.top === '#e8ecf0' ? '#2a3a5a' : '#e8384a', x - 8, y - 59, 17, 5);
-      px(L.top === '#e8ecf0' ? '#2a3a5a' : '#e8384a', x - 10, y - 55, 8, 2);
-      break;
-    default:
-      break;
-  }
-  if (hold) {
-    // arms up, hands on the head, a bead of sweat
-    px('#000', x - 14, y - 56, 5, 18);
-    px('#000', x + 10, y - 56, 5, 18);
-    px(L.top, x - 13, y - 50, 3, 12);
-    px(L.top, x + 11, y - 50, 3, 12);
-    px(L.skin, x - 13, y - 55, 4, 5);
-    px(L.skin, x + 10, y - 55, 4, 5);
-    px('#9fd8ff', x + 6, y - 60, 2, 3);
-    return;
-  }
-  // props, in the right hand
-  switch (L.prop) {
-    case 'uchiwa': {
-      // fanning the grill
-      const f = reduceMotion ? 0 : Math.round(Math.sin(clock * 10) * 2);
-      px('#000', x + 9, y - 28 + f, 11, 10);
-      px('#e8384a', x + 10, y - 27 + f, 9, 8);
-      px('#fff3dc', x + 13, y - 25 + f, 3, 3);
-      px('#8a5a2a', x + 9, y - 19 + f, 2, 3);
-      break;
-    }
-    case 'mic':
-      px('#000', x + 9, y - 30, 4, 10);
-      px('#c0c0c8', x + 10, y - 29, 2, 8);
-      px('#3a3a40', x + 9, y - 33, 4, 4);
-      break;
-    case 'fan':
-      px('#000', x + 7, y - 34, 12, 8);
-      px('#ff6fae', x + 8, y - 33, 10, 6);
-      px('#fff3dc', x + 10, y - 31, 6, 1);
-      break;
-    case 'cane':
-      px('#5a3418', x + 11, y - 22, 2, 22);
-      px('#5a3418', x + 8, y - 23, 5, 2);
-      break;
-    case 'camera':
-      px('#000', x - 4, y - 36, 9, 6);
-      px('#3a3a40', x - 3, y - 35, 7, 4);
-      px('#9fd8ff', x, y - 34, 2, 2);
-      break;
-    case 'clip':
-      px('#000', x + 7, y - 32, 9, 12);
-      px('#c8a070', x + 8, y - 31, 7, 10);
-      px('#fff3dc', x + 9, y - 29, 5, 7);
-      break;
-    default:
-      break;
-  }
-}
 
 /* The two dice, tumbling while they roll, then waiting over the bar until you choose. */
 function drawDice() {
   if (phase !== 'rolling' && phase !== 'choose') return;
   const tumbling = phase === 'rolling';
   const cx = (IN_X0 + IN_X1) / 2,
-    cy = IN_Y0 + 44;
+    cy = IN_Y0 + 30;
   [0, 1].forEach(function (k) {
     const face = tumbling ? 1 + Math.floor((clock * 17 + k * 3) % 6) : dice[k];
     const jump = tumbling && !reduceMotion ? Math.abs(Math.sin(clock * 14 + k)) * 10 : 0;
     drawDie(cx - 30 + k * 36, cy - jump, face, k === 0 ? '#fff3dc' : '#ffd8e8');
   });
-  if (!tumbling) {
-    px('#000000aa', cx - 52, cy + 28, 104, 12);
-    txt('ROLLED ' + String(dice[0]) + ' & ' + String(dice[1]), cx, cy + 30, '#ffd257', 8, 'center');
-  }
 }
 function drawDie(x, y, face, color) {
   const X = Math.round(x),

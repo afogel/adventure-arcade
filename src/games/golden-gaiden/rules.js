@@ -6,7 +6,7 @@
 // the bar closes the month: every stool earns money times ORDER, and the rent is paid.
 //
 // ORDER (0-10) is how well the house rules hold. It slips by one every month on its own, and
-// every point under 6 turns two more squares of the alley into TROUBLE. At 0 the police close
+// every point under 6 turns two more squares of the alley into TROUBLE (shown as DRAMA). At 0 the police close
 // the bar. Money under 0 when rent is due: evicted. Score: money at the end plus ORDER x 10k.
 //
 // All money is in thousands of yen (k).
@@ -30,13 +30,13 @@ export const LEVELS = [
 /* ---------- the board ---------- */
 
 export const KINDS = {
-  bar: { name: 'YOUR BAR', short: 'BAR', color: '#ffd257' },
-  reg: { name: 'REGULARS', short: 'REG', color: '#4aa3ff' },
-  trb: { name: 'TROUBLE', short: 'TRB', color: '#ff4a5a' },
+  bar: { name: 'HOME', short: 'HOME', color: '#ffd257' },
+  reg: { name: 'CASH', short: 'CASH', color: '#4aa3ff' },
+  trb: { name: 'DRAMA', short: 'DRAMA', color: '#ff4a5a' },
   shop: { name: 'SHOP', short: 'SHOP', color: '#ffb03a' },
-  assoc: { name: 'ASSOCIATION', short: 'ASSOC', color: '#5fd16f' },
-  tab: { name: 'TABS', short: 'TAB', color: '#c58bff' },
-  luck: { name: 'LUCKY', short: 'LUCK', color: '#fff3dc' },
+  assoc: { name: 'RULES', short: 'RULES', color: '#5fd16f' },
+  tab: { name: 'TABS', short: 'TABS', color: '#c58bff' },
+  luck: { name: 'LUCKY', short: 'LUCKY', color: '#fff3dc' },
 };
 // clockwise from the top-left corner: 7 along the top, 5 down the right, 7 back along the
 // bottom, 5 up the left
@@ -78,9 +78,9 @@ export function isWild(s, i) {
 export const UPGRADES = {
   stool: { name: 'EXTRA STOOL', cost: 50, text: '+1 stool: +16k takings a month' },
   rules: { name: 'HOUSE RULES SIGN', cost: 60, text: 'ORDER no longer slips each month' },
-  bouncer: { name: 'BOUNCER', cost: 70, text: 'every TROUBLE choice costs 1 less ORDER' },
+  bouncer: { name: 'BOUNCER', cost: 70, text: 'every DRAMA choice costs 1 less ORDER' },
   karaoke: { name: 'KARAOKE MACHINE', cost: 80, text: 'takings x1.3, but -1 ORDER a month' },
-  ledger: { name: 'TAB BOOK', cost: 30, text: 'every tab is paid back at TAB squares' },
+  ledger: { name: 'TAB BOOK', cost: 30, text: 'every tab is paid back at TABS squares' },
   lease: { name: 'LONG LEASE', cost: 90, text: 'the landlord can no longer raise the rent' },
   shelf: { name: 'BOTTLE-KEEP SHELF', cost: 40, text: '+25k more each time you pass your bar' },
 };
