@@ -77,11 +77,14 @@ const VISITORS = {
 const HIRO_AT = { x: 132, y: 128 },
   HIM_AT = { x: 32, y: 209 },
   HER_AT = { x: 86, y: 209 };
-// Sprites are stored one pixel per art pixel and drawn this many world px per art pixel (whole
-// screen pixels at 2x, so they stay sharp). Icons are stored at 2x.
-const HIRO_SCALE = 2,
-  GUEST_SCALE = 1.5,
-  CAST_SCALE = 2;
+// Sprites are stored at the screen size they are drawn at (Hiro and the trouble-makers 2 world
+// px per art pixel, the seated guests 1.5; see tools/build_golden_gaiden.py), so they are drawn
+// one stored pixel per screen pixel: half a world px. Icons are stored at 2x.
+const SPRITE_SCALE = 1 / SCALE;
+// Hiro's pawn on the board is his head at half the size he has in the bar: the top PAWN_HEAD
+// stored rows of his idle frame.
+const PAWN_SCALE = SPRITE_SCALE / 2,
+  PAWN_HEAD = 76;
 
 /* ---------- canvas, DOM and drawing helpers ---------- */
 
@@ -652,11 +655,13 @@ function setPad(list) {
   elPad.hidden = false;
 }
 
-/** A little canvas with atlas frames side by side, at `scale` of their stored size. */
-function framesCanvas(atlas, rects, scale) {
+/** A little canvas with atlas frames side by side, at `scale` of their stored size, each
+    overlapping the one before by `overlap` px. */
+function framesCanvas(atlas, rects, scale, overlap) {
   const c = document.createElement('canvas');
   const list = rects.filter(Boolean);
-  c.width = Math.max(1, list.reduce(function (a, r) { return a + Math.round(r[2] * scale) - 4; }, 4));
+  const ov = overlap === undefined ? 4 : overlap;
+  c.width = Math.max(1, list.reduce(function (a, r) { return a + Math.round(r[2] * scale) - ov; }, ov));
   c.height = Math.max(1, Math.max.apply(null, list.map(function (r) { return Math.round(r[3] * scale); }).concat([1])));
   const g = c.getContext('2d');
   g.imageSmoothingEnabled = false;
@@ -665,7 +670,7 @@ function framesCanvas(atlas, rects, scale) {
     const w = Math.round(r[2] * scale),
       hh = Math.round(r[3] * scale);
     if (atlas.complete && atlas.naturalWidth > 1) g.drawImage(atlas, r[0], r[1], r[2], r[3], x, c.height - hh, w, hh);
-    x += w - 4;
+    x += w - ov;
   });
   return c;
 } // prettier-ignore
@@ -677,8 +682,10 @@ function showCard(c) {
     const who = (VISITORS[c.portrait] || []).map(function (n) {
       return CAST_FRAMES[n];
     });
-    const pic = framesCanvas(castImg, who, 1);
+    // stored at 4 screen px per art pixel, which is about what the card shows them at
+    const pic = framesCanvas(castImg, who, 1, 16);
     pic.className = 'portrait';
+    pic.style.imageRendering = 'auto'; // detailed, not pixel art: let the browser filter it
     elCard.appendChild(pic);
   }
   const h = el('h2', '', c.title);
@@ -1121,21 +1128,21 @@ function drawBar() {
   else if (strict > 0) pose = 'rules';
   else if (phase === 'over' && s.over === 'year') pose = 'bow';
   else if (phase === 'title' || phase === 'roll') pose = Math.floor(clock * 0.5) % 4 === 0 ? 'idle2' : 'idle';
-  drawFrame(hiroImg, HIRO_FRAMES[pose], x0 + HIRO_AT.x, y0 + HIRO_AT.y, HIRO_SCALE);
+  drawFrame(hiroImg, HIRO_FRAMES[pose], x0 + HIRO_AT.x, y0 + HIRO_AT.y, SPRITE_SCALE);
   let mood = 'idle';
   if (stress > 0) mood = 'shock';
   else if (joy > 0) mood = beat ? 'toast' : 'laugh';
   shadow(x0 + HIM_AT.x, y0 + HIM_AT.y, 34);
   shadow(x0 + HER_AT.x, y0 + HER_AT.y, 34);
-  drawFrame(guestsImg, GUESTS_FRAMES['him_' + mood], x0 + HIM_AT.x, y0 + HIM_AT.y, GUEST_SCALE);
-  drawFrame(guestsImg, GUESTS_FRAMES['her_' + (mood === 'laugh' ? 'giggle' : mood)], x0 + HER_AT.x, y0 + HER_AT.y, GUEST_SCALE);
+  drawFrame(guestsImg, GUESTS_FRAMES['him_' + mood], x0 + HIM_AT.x, y0 + HIM_AT.y, SPRITE_SCALE);
+  drawFrame(guestsImg, GUESTS_FRAMES['her_' + (mood === 'laugh' ? 'giggle' : mood)], x0 + HER_AT.x, y0 + HER_AT.y, SPRITE_SCALE);
   if (visitor) {
     const who = VISITORS[visitor] || [];
     const sway = reduceMotion ? 0 : Math.round(Math.sin(clock * 3) * 1.5);
     who.forEach(function (name, k) {
       const vx = x0 + w - 30 - (who.length - 1 - k) * 26 + (k % 2 ? -sway : sway);
       shadow(vx, y0 + h - 1, 30);
-      drawFrame(castImg, CAST_FRAMES[name], vx, y0 + h - 1, CAST_SCALE);
+      drawFrame(castImg, CAST_FRAMES[name], vx, y0 + h - 1, SPRITE_SCALE);
     });
   }
   // every DRAMA dealt with is a story the alley tells: each one adds to the month's sales
@@ -1223,13 +1230,17 @@ function drawPawn() {
   px('#00000088', Math.round(p.x - 9 + lift / 6), Math.round(p.y + 10), Math.round(18 - lift / 3), 3);
   const r = HIRO_FRAMES.idle;
   if (!r || !(hiroImg.complete && hiroImg.naturalWidth > 1)) return;
-  const hh = 19, // the head: the top rows of the frame
-    w = r[2] * sx,
-    h = hh * sy;
+  const hh = PAWN_HEAD,
+    w = r[2] * PAWN_SCALE * sx,
+    h = hh * PAWN_SCALE * sy;
   // a gold ring so you can always find him
   px('#000', Math.round(p.x - w / 2) - 2, Math.round(p.y + 11 - lift - h) - 2, Math.round(w) + 4, Math.round(h) + 4);
   px('#ffd257', Math.round(p.x - w / 2) - 1, Math.round(p.y + 11 - lift - h) - 1, Math.round(w) + 2, Math.round(h) + 2);
+  // drawn smaller than stored: filtered, not dropped pixels
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(hiroImg, r[0], r[1], r[2], hh, Math.round(p.x - w / 2), Math.round(p.y + 11 - lift - h), w, h);
+  ctx.imageSmoothingEnabled = false;
 } // prettier-ignore
 
 /* ---------- input ---------- */
