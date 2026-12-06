@@ -12,8 +12,9 @@ Sheets (art/sheets/50-55, all 1376x768 on a light grid unless said otherwise):
   54  The empty bar: a square from its middle is the scene inside the board.
   55  The cover: a square around Hiro and the couple in the alley.
 
-Every figure is cut out (sprites.cutout), brought back to one pixel per art pixel (see native),
-cropped and packed into one atlas per sheet; the game scales them up by whole screen pixels.
+Every figure is cut out (sprites.cutout), filtered down to the screen px the game draws it at
+(see detailed and FACTOR), cropped to the art pixels native() keeps and packed into one paletted
+atlas per sheet; the game draws one stored pixel per screen pixel.
 The frame rectangles go into assets.js with the images, as [x, y, w, h] in atlas pixels; the
 game anchors each figure at the middle of its bottom edge.
 
@@ -144,9 +145,15 @@ def figure(sheet: Image.Image, box, grid: np.ndarray, keep_share: float = 0.06) 
 # The sheets are pixel art blown up from 240x134: one art pixel is 1376 / 240 = 5.73 sheet px.
 ART = 1376 / 240
 
+# Screen px per art pixel each sheet's figures are stored at: the game draws Hiro and the
+# trouble-makers at 2 world px per art pixel and the seated guests at 1.5, and a world px is two
+# screen px.
+FACTOR = {"HIRO": 4, "GUESTS": 3, "CAST": 4}
 
-def native(sheet: Image.Image, cut: Image.Image, box) -> Image.Image:
-    """`cut` (the figure in `box`, sheet px) back at one pixel per art pixel, cropped to it.
+
+def native(sheet: Image.Image, cut: Image.Image, box) -> tuple[Image.Image, tuple[int, int]]:
+    """`cut` (the figure in `box`, sheet px) back at one pixel per art pixel, cropped to it, and
+    where its top-left corner is, in art pixels.
 
     Each art pixel takes the colour at the middle of its block (no blending with the backdrop),
     and is solid where most of its block is. Edge pixels left the colour of the backdrop (the
@@ -182,7 +189,50 @@ def native(sheet: Image.Image, cut: Image.Image, box) -> Image.Image:
         solid &= ~drop
     out[~solid] = 0
     image = Image.fromarray(out, "RGBA")
-    return image.crop(image.getbbox())
+    bbox = image.getbbox()
+    return image.crop(bbox), (i0 + bbox[0], j0 + bbox[1])
+
+
+def detailed(sheet: Image.Image, cut: Image.Image, box, factor: int) -> Image.Image:
+    """The figure at `factor` px per art pixel, filtered down from the sheet rather than
+    collapsed to one colour per art pixel, so faces keep the sheet's detail.
+
+    It covers exactly the art pixels native() keeps (so the game's layout doesn't move): their
+    rectangle on the sheet is resized to `factor` times native()'s size. The cut-out's mask is
+    shrunk by a sheet pixel first, and the resize is done on premultiplied colour, so no grey
+    from the backdrop bleeds into the edge.
+    """
+    small, (ai, aj) = native(sheet, cut, box)
+    x0, y0, x1, y1 = box
+    rgb = np.asarray(sheet).astype(np.float32)
+    mask = np.zeros(rgb.shape[:2], bool)
+    mask[y0:y1, x0:x1] = np.asarray(cut)[..., 3] > 0
+    mask = ~grown(~mask)
+    # and only inside the art pixels native() keeps: that drops the bits of grid line and the
+    # pale JPEG fringe its vote leaves out
+    keep = np.asarray(small)[..., 3] > 0
+    ys = np.clip((np.arange(rgb.shape[0]) // ART).astype(int) - aj, -1, small.height)
+    xs = np.clip((np.arange(rgb.shape[1]) // ART).astype(int) - ai, -1, small.width)
+    inside = (ys >= 0) & (ys < small.height)
+    across = (xs >= 0) & (xs < small.width)
+    blocks = np.zeros(rgb.shape[:2], bool)
+    blocks[np.ix_(inside, across)] = keep[np.ix_(ys[inside], xs[across])]
+    mask &= blocks
+    alpha = mask.astype(np.float32)
+    region = (ai * ART, aj * ART, (ai + small.width) * ART, (aj + small.height) * ART)
+    size = (small.width * factor, small.height * factor)
+
+    def resize(channel: np.ndarray) -> np.ndarray:
+        image = Image.fromarray(channel, "F").resize(size, Image.Resampling.LANCZOS, box=region)
+        return np.asarray(image)
+
+    a = np.clip(resize(alpha), 0, 1)
+    colour = np.dstack([resize(rgb[..., c] * alpha) for c in range(3)])
+    colour = np.clip(colour / np.maximum(a, 1e-3)[..., None], 0, 255)
+    a = np.where(a < 0.08, 0, a)
+    out = np.dstack([colour, a * 255]).round().astype(np.uint8)
+    out[out[..., 3] == 0] = 0
+    return Image.fromarray(out, "RGBA")
 
 
 def hard(image: Image.Image) -> Image.Image:
@@ -220,14 +270,21 @@ def quantised(image: Image.Image, colours: int = 128) -> Image.Image:
     return result
 
 
-def preview(sheet: Image.Image, rects, names, path: Path) -> None:
+def paletted(image: Image.Image, colours: int = 256) -> Image.Image:
+    """A palette of `colours` RGBA entries (soft edges included): a fifth of the full PNG's size,
+    and next to no visible change on these figures."""
+    return image.quantize(colours, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+
+
+def preview(sheet: Image.Image, rects, names, path: Path, paletted: bool = False) -> None:
     board = Image.new("RGBA", sheet.size, (92, 140, 84, 255))
     board.alpha_composite(sheet)
     draw = ImageDraw.Draw(board)
     for (x, y, w, h), name in zip(rects, names):
         draw.rectangle([x, y, x + w - 1, y + h - 1], outline=(70, 110, 64))
         draw.text((x + 2, y + 1), name, fill=(255, 255, 200))
-    board.convert("RGB").save(path, optimize=True)
+    board = board.convert("RGB")
+    (board.quantize(256, dither=Image.Dither.NONE) if paletted else board).save(path, optimize=True)
 
 
 def jpeg_uri(image: Image.Image, quality: int = 82) -> str:
@@ -236,12 +293,12 @@ def jpeg_uri(image: Image.Image, quality: int = 82) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode()
 
 
-def group(sheet_name: str, specs) -> list[Image.Image]:
-    """Every figure of a sheet, cut out at one pixel per art pixel (the game scales them up by a
-    whole number of screen pixels, so they stay sharp)."""
+def group(sheet_name: str, specs, factor: int) -> list[Image.Image]:
+    """Every figure of a sheet, cut out at `factor` px per art pixel: the screen px it is drawn
+    at (world scale x 2), so the game draws one stored pixel per screen pixel."""
     sheet = load(sheet_name)
     grid = grid_lines(sheet)
-    return [native(sheet, figure(sheet, spec[1:], grid), spec[1:]) for spec in specs]
+    return [detailed(sheet, figure(sheet, spec[1:], grid), spec[1:], factor) for spec in specs]
 
 
 def main() -> None:
@@ -252,11 +309,11 @@ def main() -> None:
         ("GUESTS", "51-golden-gai-guests-seated.jpg", GUESTS),
         ("CAST", "52-golden-gai-troublemakers.jpg", CAST),
     ]:
-        frames = group(sheet_name, specs)
-        sheet, rects = atlas(frames, 512)
+        frames = group(sheet_name, specs, FACTOR[key])
+        sheet, rects = atlas(frames, 1024)
         names = [s[0] for s in specs]
-        preview(sheet, rects, names, PREVIEW / f"golden-gaiden-{key.lower()}.png")
-        out[f"{key}_IMG"] = data_uri(sheet)
+        preview(sheet, rects, names, PREVIEW / f"golden-gaiden-{key.lower()}.png", paletted=True)
+        out[f"{key}_IMG"] = data_uri(paletted(sheet))
         out[f"{key}_FRAMES"] = dict(zip(names, rects))
     icons_sheet = load("53-golden-gai-icons.jpg")
     inset = 12  # the frame's own border
