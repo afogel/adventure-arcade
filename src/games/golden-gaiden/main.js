@@ -201,7 +201,7 @@ function fxHtml(fx) {
   if (fx.order) parts.push('<span class="' + (fx.order > 0 ? 'g' : 'r') + '">' + (fx.order > 0 ? '+' : '') + String(fx.order) + ' ORDER</span>');
   if (fx.rent) parts.push('<span class="r">RENT +' + String(fx.rent) + 'k/mo</span>');
   if (fx.rent === 0) parts.push('<span class="g">lease: no rise</span>');
-  if (fx.iou) parts.push('<span class="p">TAB ' + String(fx.iou) + 'k</span>');
+  if (fx.iou) parts.push('<span class="p">owes you ' + String(fx.iou) + 'k</span>');
   return parts.join(' ');
 } // prettier-ignore
 /** A one-line plain description of a resolved fx, for the closing card. */
@@ -210,7 +210,7 @@ function fxText(fx) {
   if (fx.money) parts.push(signed(fx.money));
   if (fx.order) parts.push((fx.order > 0 ? '+' : '') + String(fx.order) + ' ORDER');
   if (fx.rent) parts.push('rent +' + String(fx.rent) + 'k');
-  if (fx.iou) parts.push('tab ' + String(fx.iou) + 'k');
+  if (fx.iou) parts.push('IOU ' + String(fx.iou) + 'k');
   return parts.length ? parts.join(' ') : 'no change';
 }
 /** Floats an fx's numbers up from the HUD. */
@@ -318,7 +318,7 @@ function preview(kind, m) {
     case 'assoc':
       return '+2 ORDER' + extra;
     case 'tab':
-      return (s.ious.length ? String(s.ious.length) + ' owe you' : 'no tabs') + extra;
+      return (s.ious.length ? String(s.ious.length) + ' owe you' : 'nobody owes') + extra;
     case 'luck':
       return 'a surprise' + extra;
     default:
@@ -352,11 +352,11 @@ function hopped(i) {
   if (i === 0 && path.length > 0) {
     // passing your bar (landing on it is handled as its square)
     s.money += R.barPay(s);
-    monthLog.push(['Passed your bar: bottle-keep fees', '+' + String(R.barPay(s)) + 'k', 'g']);
+    monthLog.push(['Passed HOME: bottle fees', '+' + String(R.barPay(s)) + 'k', 'g']);
     const c = centre(0);
     fly('+' + String(R.barPay(s)) + 'k', '#ffd257', c.x, c.y - 14, MONEY_AT, 0);
     sfx.coin();
-    tip('passbar', 'Passed <span class="y">HOME</span>: the bottle-keep fees, +' + String(R.barPay(s)) + 'k. Passing it pays every lap.');
+    tip('passbar', 'Passed <span class="y">HOME</span>: regulars pay to keep their bottles on your shelf, +' + String(R.barPay(s)) + 'k. Passing it pays every lap.');
   } // prettier-ignore
 }
 
@@ -366,13 +366,13 @@ function arrived() {
   burst(c.x, c.y, R.KINDS[kind].color, 8);
   switch (kind) {
     case 'bar':
-      autoSquare('HOME', 'Home. You tidy up and collect the bottle-keep fees.', { money: R.barPay(s), order: 1 }, 'bar');
+      autoSquare('HOME', 'Home. You tidy up, and regulars pay to keep their bottles on your shelf.', { money: R.barPay(s), order: 1 }, 'bar');
       break;
     case 'reg':
-      autoSquare('CASH: REGULARS', 'Your regulars bring their friends: ' + String(s.seats) + ' stools x 7k x ORDER.', { money: R.regularsPay(s) }, 'reg');
+      autoSquare('CASH: REGULARS', 'Your regulars bring their friends: ' + String(s.seats) + ' stools x 7k, more when ORDER is high.', { money: R.regularsPay(s) }, 'reg');
       break;
     case 'assoc':
-      autoSquare('RULES: THE ASSOCIATION', 'The Golden Gai association meets. Everyone agrees on the rules again. Dues: 5k.', { money: -5, order: 2 }, 'assoc');
+      autoSquare('RULES: ALLEY MEETING', 'The bar owners of the alley meet and agree on the rules again. Dues: 5k.', { money: -5, order: 2 }, 'assoc');
       break;
     case 'luck': {
       const l = R.LUCKY[Math.floor(Math.random() * R.LUCKY.length)];
@@ -412,20 +412,20 @@ function autoSquare(title, text, fx, kind) {
 }
 
 const SQUARE_TIPS = {
-  bar: '<span class="y">HOME</span>: landing here pays the bottle-keep fees and +1 <span class="g">ORDER</span>.',
+  bar: '<span class="y">HOME</span>: your own bar. Regulars pay to keep their bottles here, and you get +1 <span class="g">ORDER</span>.',
   reg: '<span class="b">CASH</span> pay more the more stools you have and the higher your <span class="g">ORDER</span>.',
   assoc: 'The green <span class="g">RULES</span> square is how you win back <span class="g">ORDER</span>. Aim for it when ORDER drops.',
   luck: '<span class="y">LUCKY</span> squares are a surprise, nearly always a good one.',
-  tab: '<span class="p">TABS</span>: everyone who ran a tab pays you back x1.5, or skips town (4 in 10 do).',
+  tab: '<span class="p">IOUS</span>: everyone who owes you money (an IOU) pays you back x1.5, or skips town (4 in 10 do).',
   shop: 'Upgrades last all year: the sooner you buy, the more they pay. Keep enough for the rent!',
-  trb: '<span class="r">DRAMA</span>: pick how to deal with it. Cash now, or <span class="g">ORDER</span> for later? Each choice shows exactly what it costs.',
+  trb: '<span class="r">DRAMA</span>: pick how to deal with it. Cash now, or <span class="g">ORDER</span> for later? Each choice shows exactly what it costs. An <span class="p">IOU</span> is money owed to you: collect it on <span class="p">IOUS</span> squares.',
 }; // prettier-ignore
 
 function tabSquare() {
   phase = 'card';
   if (s.ious.length === 0) {
     autoSquare(
-      'TABS',
+      'IOUS',
       'Nobody owes you anything. A regular settles his bill early anyway.',
       { money: 10 },
       'tab',
@@ -435,7 +435,7 @@ function tabSquare() {
   const results = R.collectTabs(s, Math.random);
   const lines = results.map(function (t) {
     return [
-      'Tab of ' + String(t.owed) + 'k',
+      'IOU of ' + String(t.owed) + 'k',
       t.paid
         ? '<span class="g">paid +' + String(t.got) + 'k</span>'
         : '<span class="r">skipped town</span>',
@@ -449,12 +449,12 @@ function tabSquare() {
     sfx.coin();
   } else sfx.nope();
   monthLog.push([
-    'Tabs collected',
+    'IOUs collected',
     got > 0 ? '+' + String(got) + 'k' : 'nothing',
     got > 0 ? 'g' : 'r',
   ]);
   showCard({
-    title: 'TABS',
+    title: 'IOUS',
     color: R.KINDS.tab.color,
     text: 'You go round the alleys collecting what people owe.',
     lines: lines,
@@ -554,7 +554,8 @@ function closeMonth() {
   }
   phase = 'close';
   visitor = null;
-  const factor = R.orderFactor(s).toFixed(1);
+  const factor = R.orderFactor(s).toFixed(1),
+    orderNow = s.order;
   const res = R.closeMonth(s);
   // the till: a coin off every stool, the takings, then the rent going out
   const stools = [23, 77, 135, 190];
@@ -568,7 +569,7 @@ function closeMonth() {
   const lines = monthLog.map(function (l) {
     return [l[0], l[2] ? '<span class="' + l[2] + '">' + l[1] + '</span>' : l[1]];
   });
-  lines.push(['Takings (' + String(s.seats) + ' stools x16k x' + factor + (s.owned.karaoke ? ' x1.3' : '') + ')', '<span class="g">+' + String(res.takings) + 'k</span>']);
+  lines.push(['Sales: ' + String(s.seats) + ' stools x16k, ORDER ' + String(orderNow) + ' (x' + factor + ')' + (s.owned.karaoke ? ' x1.3' : ''), '<span class="g">+' + String(res.takings) + 'k</span>']);
   lines.push(['Rent', '<span class="r">-' + String(res.rent) + 'k</span>']);
   if (res.drift) lines.push([s.owned.karaoke && !s.owned.rules ? 'ORDER slips (and the karaoke)' : s.owned.karaoke ? 'The karaoke wears on ORDER' : 'ORDER slips: the alley never sleeps', '<span class="r">-' + String(res.drift) + ' ORDER</span>']);
   lines.push(['<span class="y">Money</span>', '<span class="y">' + fmt(s.money) + '</span>']);
@@ -583,7 +584,7 @@ function closeMonth() {
     lines: lines,
     buttons: [{ html: !last ? 'NEXT MONTH' : s.over === 'year' ? 'SEE THE YEAR' : 'GAME OVER', go: true, onPick: last ? endGame : startMonth }],
   });
-  tip('close', 'Every month ends like this: each stool earns <span class="y">16k x ORDER</span>, you pay rent, and <span class="g">ORDER</span> slips by 1 on its own.');
+  tip('close', 'Every month ends like this: each stool earns about <span class="y">16k</span>, more when <span class="g">ORDER</span> is high, less when low. You pay rent, and ORDER slips by 1 on its own.');
 } // prettier-ignore
 
 function endGame() {
@@ -620,7 +621,7 @@ function endGame() {
   document.getElementById('story').textContent = story[s.over] || '';
   document.getElementById('stats').textContent =
     String(s.seats) + ' stools, ' + String(Object.keys(s.owned).length) + ' upgrades, ' +
-    String(s.stats.troubles) + ' troubles, rent ' + String(s.rent) + 'k, takings ' +
+    String(s.stats.troubles) + ' troubles, rent ' + String(s.rent) + 'k, sales ' +
     String(s.stats.takings) + 'k'; // prettier-ignore
   document.getElementById('mode').textContent = levelLabel(level, base);
   overT = 1.2;
@@ -934,11 +935,13 @@ function drawFlyers() {
 
 /* Up top: MONEY (it flashes as money lands in it), the year as 12 pips, ORDER as ten lanterns
    with its state in a word (CALM from 6, ROWDY under 6 where squares go wild, WILD at 2 and
-   under), and THIS MONTH: what closing time will bring, takings minus rent. */
+   under), and MONTH END: what closing time will bring, sales minus rent. */
 function drawHud() {
   px('#0a0612', -8, -8, W + 16, BY + 4);
   const money = Math.round(moneyShown);
   txt('MONEY', 6, 4, '#c8b8d8', 6);
+  const owed = s.ious.reduce(function (a, b) { return a + b; }, 0);
+  if (owed > 0) txt('+' + String(owed) + 'k OWED', 46, 4, '#c58bff', 6);
   if (moneyPulse > 0) px('#ffd25733', 2, 10, 120, 22);
   txt(fmt(money), 6, 13, moneyPulse > 0 ? '#fff3dc' : money < s.rent ? '#ff7a8a' : '#ffd257', 16);
   // the year
@@ -968,8 +971,8 @@ function drawHud() {
   txt(state[0], 143, 38, state[1], 6);
   // this month
   const net = R.takings(s) - s.rent;
-  txt('THIS MONTH', 190, 32, '#c8b8d8', 6);
-  txt('+' + String(R.takings(s)) + '-' + String(s.rent) + '=' + (net >= 0 ? '+' : '') + String(net) + 'k', 190, 42, net >= 0 ? '#7fe08a' : '#ff7a8a', 6);
+  txt('MONTH END ' + (net >= 0 ? '+' : '') + String(net) + 'k', 190, 32, net >= 0 ? '#7fe08a' : '#ff7a8a', 6);
+  txt('sales ' + String(R.takings(s)) + ' rent ' + String(s.rent), 190, 42, '#c8b8d8', 6);
 } // prettier-ignore
 
 /* Under the board: the four steps of a month, the current one lit. */

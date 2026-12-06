@@ -35,7 +35,7 @@ export const KINDS = {
   trb: { name: 'DRAMA', short: 'DRAMA', color: '#ff4a5a' },
   shop: { name: 'SHOP', short: 'SHOP', color: '#ffb03a' },
   assoc: { name: 'RULES', short: 'RULES', color: '#5fd16f' },
-  tab: { name: 'TABS', short: 'TABS', color: '#c58bff' },
+  tab: { name: 'IOUS', short: 'IOUS', color: '#c58bff' },
   luck: { name: 'LUCKY', short: 'LUCKY', color: '#fff3dc' },
 };
 // clockwise from the top-left corner: 7 along the top, 5 down the right, 7 back along the
@@ -76,13 +76,13 @@ export function isWild(s, i) {
 /* ---------- upgrades ---------- */
 
 export const UPGRADES = {
-  stool: { name: 'EXTRA STOOL', cost: 50, text: '+1 stool: +16k takings a month' },
+  stool: { name: 'EXTRA STOOL', cost: 50, text: '+1 stool: +16k sales a month' },
   rules: { name: 'HOUSE RULES SIGN', cost: 60, text: 'ORDER no longer slips each month' },
   bouncer: { name: 'BOUNCER', cost: 70, text: 'every DRAMA choice costs 1 less ORDER' },
-  karaoke: { name: 'KARAOKE MACHINE', cost: 80, text: 'takings x1.3, but -1 ORDER a month' },
-  ledger: { name: 'TAB BOOK', cost: 30, text: 'every tab is paid back at TABS squares' },
-  lease: { name: 'LONG LEASE', cost: 90, text: 'the landlord can no longer raise the rent' },
-  shelf: { name: 'BOTTLE-KEEP SHELF', cost: 40, text: '+25k more each time you pass your bar' },
+  karaoke: { name: 'KARAOKE MACHINE', cost: 80, text: 'sales x1.3, but -1 ORDER a month' },
+  ledger: { name: 'DEBT COLLECTOR', cost: 30, text: 'everyone who owes you pays up at IOUS' },
+  lease: { name: 'RENT FREEZE', cost: 90, text: 'the landlord can no longer raise the rent' },
+  shelf: { name: 'BIGGER BOTTLE SHELF', cost: 40, text: '+25k more each time you pass HOME' },
 };
 
 /* ---------- trouble cards ----------
@@ -106,9 +106,9 @@ export const CARDS = [
     title: 'EMPTY WALLET',
     text: 'His bill is 30k. His wallet holds one ticket stub.',
     opts: [
-      { label: 'Put it on his tab', fx: { iou: 30 } },
+      { label: 'He owes you (IOU)', fx: { iou: 30 } },
       { label: 'He washes glasses all night', fx: { order: 1 } },
-      { label: 'Call the koban', fx: { money: -5, order: 2 } },
+      { label: 'Call the police', fx: { money: -5, order: 2 } },
     ],
     weight: 2,
   },
@@ -123,7 +123,7 @@ export const CARDS = [
         fx: { chance: { p: 0.5, win: { money: 24 }, lose: { order: -1 } } },
       },
       { label: 'Let them go, ban them', fx: { order: 1 } },
-      { label: 'Put it on their tab', fx: { iou: 24 } },
+      { label: 'They owe you (IOU)', fx: { iou: 24 } },
     ],
     weight: 2,
   },
@@ -157,7 +157,7 @@ export const CARDS = [
     title: 'NEXT DOOR, ON THE ROOF',
     text: "Next door's staff are singing enka on the roof. Again. At 3am.",
     opts: [
-      { label: 'Complain to the association', fx: { money: -5, order: 1 } },
+      { label: 'Complain to the alley meeting', fx: { money: -5, order: 1 } },
       { label: 'Join the party', fx: { money: 15, order: -2 } },
       { label: 'Close the window', fx: { order: -1 } },
     ],
@@ -217,7 +217,7 @@ export const CARDS = [
     opts: [
       { label: 'Refuse', fx: { chance: { p: 0.5, win: {}, lose: { money: -30 } } } },
       { label: 'Pay them', fx: { money: -20, order: -2 } },
-      { label: 'Call the koban', fx: { money: -25, order: 1 } },
+      { label: 'Call the police', fx: { money: -25, order: 1 } },
     ],
   },
   {
@@ -262,7 +262,7 @@ export const LUCKY = [
   { title: 'TV CREW', text: 'A late-night show films in your bar.', fx: { money: 40, order: -1 } },
   { title: 'A NOVELIST', text: 'A famous novelist adopts your corner stool.', fx: { money: 20, order: 1 } },
   { title: 'HANAZONO FESTIVAL', text: 'The shrine festival spills into the alleys.', fx: { money: 35 } },
-  { title: 'OLD REGULAR', text: 'A regular comes back from Osaka and pays his old bottle.', fx: { money: 25 } },
+  { title: 'OLD REGULAR', text: 'A regular comes back from Osaka and pays for his kept bottle.', fx: { money: 25 } },
   { title: 'ARIEL & ARIELLE', text: 'Your two favourite travellers order every skewer on the menu. Twice.', fx: { money: 30, order: 1 } },
   { title: 'QUIET WEEK', text: 'Rain all week. Only the regulars come. Bliss.', fx: { order: 2 } },
 ]; // prettier-ignore
