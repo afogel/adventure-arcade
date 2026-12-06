@@ -1209,6 +1209,7 @@ function caught(c) {
 function update(dt) {
   clock += dt;
   tickEffects(dt);
+  if (gameState === 'play') updateMarkTip(dt);
   if (gameState === 'caught') {
     caughtT -= dt;
     if (caughtT <= 0) {
@@ -1553,6 +1554,8 @@ function startGame() {
   bonusFinds = [];
   bagsOpened = [];
   stars = [];
+  seenMarks = {};
+  markTip = null;
   startStage();
 }
 /* A change of screen: the arrow pad shows only while playing, which changes the layout. */
@@ -1574,19 +1577,16 @@ function showCard() {
         map.exitLabel +
         '!';
   if (stage < LAST_STAGE) txt += '<br><span class="r">3 lucky bags</span>: pay at a till!';
-  if (stage === 0)
-    txt +=
-      '<br><span class="b">Headphones: shoppers turn blue.</span><br><span class="b">Walk into them!</span><br>Tap anywhere to walk there, or use the arrows.';
+  if (stage === 0) txt += '<br>Tap anywhere to walk there, or use the arrows.';
   txt += '<br><span class="y">&#9733; ' + STARS[stage] + '</span>';
-  if (
-    warpEnds.some(function (w) {
-      return w.label;
-    })
-  )
-    txt += '<br><span class="b">Escalators are shortcuts.</span>';
-  else if (warpEnds.length) txt += '<br><span class="b">Purple doorways are shortcuts.</span>';
   if (stageTally) txt = '<span class="g">' + stageTally + '</span><br><br>' + txt;
   document.getElementById('cardText').innerHTML = txt;
+  var kinds = ['tag'];
+  if (her) kinds.push('her');
+  kinds.push('exit', 'phones');
+  if (stage < LAST_STAGE) kinds.push('luck', 'till');
+  if (warpEnds.length) kinds.push('warp');
+  document.getElementById('cardKey').innerHTML = keyHtml(kinds);
   drawGoals(document.getElementById('cardGoals').getContext('2d'), 600, 80, 2);
   elCard.hidden = false;
 }
@@ -1595,7 +1595,7 @@ function dismissCard() {
   if (gameState !== 'card') return;
   initAudio();
   elCard.hidden = true;
-  gameState = 'play';
+  setState('play');
 }
 /* The run is over: the level's multiplier, the arcade and the best score are told, and the end screen shows. */
 function gameOver(won) {
@@ -1699,12 +1699,14 @@ function followCam(dt) {
   camY += (c[1] - camY) * k;
 }
 function padLayout() {
+  elGoalbar.classList.toggle('on', !!map && gameState !== 'title' && gameState !== 'over');
   var coarse = window.matchMedia && matchMedia('(pointer:coarse)').matches;
   pad.classList.toggle(
     'on',
     !!coarse &&
       window.innerHeight > window.innerWidth &&
       gameState !== 'title' &&
+      gameState !== 'card' &&
       gameState !== 'over',
   );
   layout();
@@ -1971,11 +1973,13 @@ function draw() {
   drawCarried();
   if (gameState === 'caught' && caughtBy) drawCaught();
   drawEffects();
+  if (gameState === 'play') drawMarkTip();
   // screen space
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawWashes();
   if (goals) drawEdgeArrows(goals, open);
   drawHud();
+  updateGoalbar();
 }
 /* The store map (or, until it loads, a plain floor with the walls blocked in). */
 function drawFloor() {
@@ -2101,12 +2105,7 @@ function drawTags() {
       var tx = (i % COLS) * TILE + TILE / 2,
         ty = Math.floor(i / COLS) * TILE + TILE / 2 + 4,
         hot = flash && flash.set[i];
-      ctx.fillStyle = '#1a1020';
-      ctx.fillRect(tx - 3, ty - 3, 6, 6);
-      ctx.fillStyle = hot ? '#ff5aa0' : '#ffd84a';
-      ctx.fillRect(tx - 2, ty - 2, 4, 4);
-      ctx.fillStyle = '#fff6c0';
-      ctx.fillRect(tx - 2, ty - 2, 2, 2);
+      drawTagMark(ctx, tx, ty, 1, hot);
     }
 }
 /* Headphones (big blinking pickups), lucky bags on the shelves and the bonus sale item. */
@@ -2342,10 +2341,10 @@ function drawGoals(g, w, h, u) {
     list = [],
     open = exitOpen(),
     blink = reduceMotion || Math.floor(clock * 3) % 2;
-  list.push({ k: 'coin', done: tagCount === 0, now: tagCount > 0, count: tagCount });
+  list.push({ k: 'tag', done: tagCount === 0, now: tagCount > 0, count: tagCount });
   if (her) list.push({ k: 'heart', done: her.found, now: !her.found });
   list.push({ arrow: 1 });
-  list.push({ k: 'exit', done: false, now: open });
+  list.push({ k: open ? 'exit' : 'lock', done: false, now: open });
   g.font = Math.round(10 * u) + 'px ' + FONT;
   var width = 0;
   list.forEach(function (l) {
@@ -2371,7 +2370,8 @@ function drawGoals(g, w, h, u) {
     g.fillStyle = l.done ? '#3a5a2a' : '#3a2622';
     g.fillRect(x, y, s, s);
     g.globalAlpha = l.done ? 0.55 : 1;
-    drawIcon(g, l.k, x + 2 * u, y + 2 * u, s - 4 * u);
+    if (l.k === 'tag') drawTagMark(g, x + s / 2, y + s / 2, s / 10, false);
+    else drawIcon(g, l.k, x + 2 * u, y + 2 * u, s - 4 * u);
     g.globalAlpha = 1;
     if (l.done) {
       g.strokeStyle = '#8fd14f';
@@ -2435,6 +2435,303 @@ function drawHud() {
   if (scratch.height !== ch) scratch.height = ch;
   drawGoals(scratch.getContext('2d'), cw, ch, u);
   g.drawImage(scratch, left, 0, gw, H);
+}
+
+/* ---------- what's what ----------
+   Every marker on the floor has a picture (drawn as in the game) and a few words: in the key on the title
+   screen and stage cards, in the goal bar, and floating over it the first time it comes into view in a run. */
+var elGoalbar = document.getElementById('goalbar');
+/* A price tag as on the floor, centred on (cx, cy), u pixels per floor pixel. */
+function drawTagMark(g, cx, cy, u, hot) {
+  g.fillStyle = '#1a1020';
+  g.fillRect(cx - 3 * u, cy - 3 * u, 6 * u, 6 * u);
+  g.fillStyle = hot ? '#ff5aa0' : '#ffd84a';
+  g.fillRect(cx - 2 * u, cy - 2 * u, 4 * u, 4 * u);
+  g.fillStyle = '#fff6c0';
+  g.fillRect(cx - 2 * u, cy - 2 * u, 2 * u, 2 * u);
+}
+/* A tile of floor with a tint, for the key's pictures. */
+function keyTile(g, tint) {
+  g.fillStyle = '#e8c896';
+  g.fillRect(0, 0, TILE, TILE);
+  g.fillStyle = '#d8b480';
+  g.fillRect(0, TILE - 2, TILE, 2);
+  g.fillRect(TILE - 2, 0, 2, TILE);
+  if (tint) {
+    g.fillStyle = tint;
+    g.fillRect(2, 2, TILE - 4, TILE - 4);
+  }
+}
+function keyGlow(g, col) {
+  g.fillStyle = col;
+  g.beginPath();
+  g.arc(16, 17, 14, 0, Math.PI * 2);
+  g.fill();
+}
+var MARKS = {
+  tag: {
+    label: 'PRICE TAG: pick up all',
+    draw: function (g) {
+      keyTile(g);
+      drawTagMark(g, 16, 16, 2.4, false);
+    },
+  },
+  her: {
+    label: 'ARIELLE: find her',
+    draw: function (g) {
+      keyTile(g);
+      drawIcon(g, 'heart', 5, 5, 22);
+    },
+  },
+  exit: {
+    label: 'EXIT: opens once tags are gone',
+    tip: function () {
+      return map.exitLabel + (exitOpen() ? ' IS OPEN: GO!' : ': OPENS ONCE TAGS ARE GONE');
+    },
+    draw: function (g) {
+      keyTile(g, 'rgba(255,90,90,.45)');
+      drawIcon(g, 'lock', 7, 6, 18);
+    },
+  },
+  phones: {
+    label: 'HEADPHONES: scare shoppers',
+    draw: function (g) {
+      keyTile(g);
+      keyGlow(g, 'rgba(127,208,255,.6)');
+      drawIcon(g, 'phones', 5, 6, 22);
+    },
+  },
+  luck: {
+    label: 'LUCKY BAG: grab, then pay',
+    draw: function (g) {
+      keyTile(g);
+      keyGlow(g, 'rgba(255,216,74,.45)');
+      drawIcon(g, 'luck', 4, 3, 24);
+    },
+  },
+  till: {
+    label: 'TILL: pay for bags here',
+    draw: function (g) {
+      keyTile(g, 'rgba(140,220,90,.6)');
+      drawIcon(g, 'coin', 7, 7, 18);
+    },
+  },
+  warp: {
+    label: 'SHORTCUT: step in',
+    draw: function (g) {
+      keyTile(g, 'rgba(170,120,255,.5)');
+      g.fillStyle = '#1a1020';
+      g.beginPath();
+      g.moveTo(26, 16);
+      g.lineTo(10, 6);
+      g.lineTo(10, 26);
+      g.fill();
+      g.fillStyle = '#e0ccff';
+      g.beginPath();
+      g.moveTo(22, 16);
+      g.lineTo(12, 10);
+      g.lineTo(12, 22);
+      g.fill();
+    },
+  },
+  bonus: {
+    label: 'BONUS ITEM: grab it fast',
+    draw: function (g) {
+      keyTile(g);
+      g.fillStyle = '#1a1020';
+      g.beginPath();
+      g.arc(16, 16, 14, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#ffd84a';
+      g.beginPath();
+      g.arc(16, 16, 12, 0, Math.PI * 2);
+      g.fill();
+      drawIcon(g, 'tee', 7, 7, 18);
+    },
+  },
+};
+// pictures that aren't markers of their own: the exit once it's open
+var EXTRA_PICS = {
+  exitOpen: function (g) {
+    keyTile(g, 'rgba(80,220,120,.6)');
+    drawIcon(g, 'exit', 5, 5, 22);
+  },
+};
+var markPics = {};
+/* Marker k's picture, as an image URL. */
+function markPic(k) {
+  if (!markPics[k]) {
+    var c = document.createElement('canvas');
+    c.width = c.height = TILE * 2;
+    var g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.scale(2, 2);
+    if (MARKS[k]) MARKS[k].draw(g);
+    else EXTRA_PICS[k](g);
+    markPics[k] = c.toDataURL();
+  }
+  return markPics[k];
+}
+function markImg(k) {
+  return '<img alt="" src="' + markPic(k) + '">';
+}
+function keyHtml(kinds) {
+  return kinds
+    .map(function (k) {
+      return '<div>' + markImg(k) + '<span>' + MARKS[k].label + '</span></div>';
+    })
+    .join('');
+}
+document.getElementById('titleKey').innerHTML = keyHtml([
+  'tag',
+  'exit',
+  'phones',
+  'luck',
+  'till',
+  'warp',
+  'bonus',
+  'her',
+]);
+
+/* The goal bar: what to do next, in words. */
+var goalbarHtml = '';
+function updateGoalbar() {
+  if (!map || gameState === 'title' || gameState === 'over') return;
+  var open = exitOpen(),
+    html;
+  if (open) html = markImg('exitOpen') + '<span>' + map.exitLabel + ' OPEN: RUN!</span>';
+  else {
+    var parts = [];
+    if (tagCount)
+      parts.push(
+        markImg('tag') + '<span>' + tagCount + ' TAG' + (tagCount === 1 ? '' : 'S') + '</span>',
+      );
+    if (her && !her.found) parts.push(markImg('her') + '<span>FIND ARIELLE</span>');
+    html =
+      parts.join('<span>+</span>') +
+      '<span>THEN</span>' +
+      markImg('exit') +
+      '<span>' +
+      map.exitLabel +
+      '</span>';
+  }
+  if (bagsHeld)
+    html +=
+      '<span class="bags">' +
+      markImg('till') +
+      ' PAY: ' +
+      bagsHeld +
+      ' BAG' +
+      (bagsHeld === 1 ? '' : 'S') +
+      '</span>';
+  if (html === goalbarHtml) return;
+  goalbarHtml = html;
+  elGoalbar.innerHTML = html;
+  elGoalbar.classList.toggle('open', open);
+}
+
+/* First sightings: the first time each kind of marker is on screen in a run, it's ringed and named for a few
+   seconds, one at a time. */
+var seenMarks = {},
+  markTip = null, // { k, x, y, t } while one is named
+  markTipGap = 0; // seconds before the next
+function onScreen(x, y) {
+  var px = (x * TILE + TILE / 2 - camX) * scale,
+    py = (y * TILE + TILE / 2 - camY) * scale;
+  return px > 24 && px < viewW - 24 && py > 40 && py < viewH - 24;
+}
+/* The first of tiles ts on screen, or null. */
+function firstOnScreen(ts) {
+  for (var t of ts) if (onScreen(t[0], t[1])) return t;
+  return null;
+}
+function markSpot(k) {
+  if (k === 'tag') {
+    var best = null,
+      bd = 1e9;
+    for (var i = 0; i < TILE_COUNT; i++) {
+      if (!tags[i]) continue;
+      var x = i % COLS,
+        y = Math.floor(i / COLS),
+        d = Math.abs(x - hero.x) + Math.abs(y - hero.y);
+      if (d > 0.5 && d < bd && onScreen(x, y)) {
+        bd = d;
+        best = [x, y];
+      }
+    }
+    return best;
+  }
+  if (k === 'her') return her && !her.found ? firstOnScreen([[her.x, her.y]]) : null;
+  if (k === 'exit') return firstOnScreen(tilesOf('E'));
+  if (k === 'phones')
+    return firstOnScreen(
+      headphoneSpots
+        .filter(function (p) {
+          return !p.got;
+        })
+        .map(function (p) {
+          return [p.x, p.y];
+        }),
+    );
+  if (k === 'luck')
+    return firstOnScreen(
+      bags
+        .filter(function (b) {
+          return b.state === 'shelf';
+        })
+        .map(function (b) {
+          return [b.x, b.y];
+        }),
+    );
+  if (k === 'till') return stage < LAST_STAGE ? firstOnScreen(tilesOf('C')) : null;
+  if (k === 'warp')
+    return firstOnScreen(
+      warpEnds.map(function (w) {
+        return [w.x, w.y];
+      }),
+    );
+  return bonusItem ? firstOnScreen([[bonusItem.x, bonusItem.y]]) : null;
+}
+function updateMarkTip(dt) {
+  if (markTip) {
+    markTip.t -= dt;
+    // a tag picked up while it's named: that's the point made
+    if (markTip.k === 'tag' && !tags[markTip.y * COLS + markTip.x])
+      markTip.t = Math.min(markTip.t, 0.4);
+    if (markTip.t <= 0) {
+      markTip = null;
+      markTipGap = 0.6;
+    }
+    return;
+  }
+  if (markTipGap > 0) {
+    markTipGap -= dt;
+    return;
+  }
+  for (var k in MARKS) {
+    if (seenMarks[k]) continue;
+    var at = markSpot(k);
+    if (!at) continue;
+    seenMarks[k] = true;
+    markTip = { k: k, x: at[0], y: at[1], t: 3 };
+    return;
+  }
+}
+function drawMarkTip() {
+  if (!markTip) return;
+  var m = MARKS[markTip.k],
+    px = markTip.x * TILE + TILE / 2,
+    py = markTip.y * TILE + TILE / 2,
+    r = 17 + (reduceMotion ? 0 : 3 * Math.sin(clock * 8));
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#1a1020';
+  ctx.beginPath();
+  ctx.arc(px, py, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#fff6e6';
+  ctx.stroke();
+  bubble(m.tip ? m.tip() : m.label.toUpperCase(), px, py - r + 4, '#1a1020');
 }
 
 /* ---------- input ----------
