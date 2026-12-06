@@ -89,15 +89,19 @@
         display: block;
       }
       /* the arrow pad floats, see-through, over the map's bottom-right corner, so the map keeps the whole screen */
+      /* the padding is a margin around the arrows that still counts as the pad: a thumb that just misses an arrow
+         steers him rather than tapping the floor behind it */
       #pad {
         position: absolute;
-        right: 10px;
-        bottom: calc(10px + env(safe-area-inset-bottom));
+        right: 0;
+        bottom: env(safe-area-inset-bottom);
         z-index: 5;
         display: none;
-        width: min(40vw, 160px);
+        width: calc(min(40vw, 160px) + 28px);
         aspect-ratio: 1;
+        padding: 14px;
         opacity: 0.6;
+        touch-action: none;
       }
       #pad.on {
         display: block;
@@ -121,8 +125,7 @@
           0 3px 0 #000;
         border-radius: 10px;
         padding: 0;
-        cursor: pointer;
-        touch-action: none;
+        pointer-events: none;
       }
       .dpad button.down,
       .dpad button:active {
