@@ -12,8 +12,8 @@ Sheets (art/sheets/50-55, all 1376x768 on a light grid unless said otherwise):
   54  The empty bar: a square from its middle is the scene inside the board.
   55  The cover: a square around Hiro and the couple in the alley.
 
-Every figure is cut out (sprites.cutout), cropped to its pixels, scaled to the size the game
-draws it at times two (the game's world is 320x480 at 2x) and packed into one atlas per sheet.
+Every figure is cut out (sprites.cutout), brought back to one pixel per art pixel (see native),
+cropped and packed into one atlas per sheet; the game scales them up by whole screen pixels.
 The frame rectangles go into assets.js with the images, as [x, y, w, h] in atlas pixels; the
 game anchors each figure at the middle of its bottom edge.
 
@@ -25,7 +25,7 @@ import io
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageEnhance
 
 from sprites import cutout, data_uri, grown, largest, opened, write_assets
 
@@ -100,9 +100,7 @@ ICONS = [
     ("shelf", 990, 570),
 ]
 
-# The size each kind of figure is drawn at in the game, in world px (stored at twice that).
-HEIGHT = {"hiro": 66, "guest": 74, "cast": 92}
-ICON_PX = 24  # world px
+ICON_PX = 28  # world px (stored at twice that)
 
 
 # The grid's light greys. Given explicitly: found automatically they would include the black of
@@ -140,7 +138,50 @@ def figure(sheet: Image.Image, box, grid: np.ndarray, keep_share: float = 0.06) 
         gone |= more
     gone = ~opened(~gone)
     pixels[gone] = 0
-    image = largest(Image.fromarray(pixels, "RGBA"), keep_share)
+    return largest(Image.fromarray(pixels, "RGBA"), keep_share)
+
+
+# The sheets are pixel art blown up from 240x134: one art pixel is 1376 / 240 = 5.73 sheet px.
+ART = 1376 / 240
+
+
+def native(sheet: Image.Image, cut: Image.Image, box) -> Image.Image:
+    """`cut` (the figure in `box`, sheet px) back at one pixel per art pixel, cropped to it.
+
+    Each art pixel takes the colour at the middle of its block (no blending with the backdrop),
+    and is solid where most of its block is. Edge pixels left the colour of the backdrop (the
+    grey a JPEG smears into the outline) are dropped, which is what made the pale fringe.
+    """
+    x0, y0, x1, y1 = box
+    rgb = np.asarray(sheet).astype(int)
+    alpha = np.zeros((rgb.shape[0], rgb.shape[1]), bool)
+    alpha[y0:y1, x0:x1] = np.asarray(cut)[..., 3] > 0
+    i0, i1 = int(x0 // ART), int(np.ceil(x1 / ART))
+    j0, j1 = int(y0 // ART), int(np.ceil(y1 / ART))
+    out = np.zeros((j1 - j0, i1 - i0, 4), np.uint8)
+    offsets = [-1.6, 0.0, 1.6]
+    for j in range(j0, j1):
+        for i in range(i0, i1):
+            cx, cy = (i + 0.5) * ART, (j + 0.5) * ART
+            hits = [alpha[min(rgb.shape[0] - 1, int(cy + dy)), min(rgb.shape[1] - 1, int(cx + dx))] for dy in offsets for dx in offsets]
+            if sum(hits) < 5:
+                continue
+            ys = [min(rgb.shape[0] - 1, int(cy + dy)) for dy in offsets]
+            xs = [min(rgb.shape[1] - 1, int(cx + dx)) for dx in offsets]
+            block = rgb[np.ix_(ys, xs)].reshape(-1, 3)
+            out[j - j0, i - i0, :3] = np.median(block, axis=0)
+            out[j - j0, i - i0, 3] = 255
+    solid = out[..., 3] > 0
+    px = out[..., :3].astype(int)
+    pale = (px.mean(axis=-1) > 140) & (px.max(axis=-1) - px.min(axis=-1) < 36)
+    for _ in range(2):
+        edge = solid & grown(~solid)
+        drop = edge & pale
+        if not drop.any():
+            break
+        solid &= ~drop
+    out[~solid] = 0
+    image = Image.fromarray(out, "RGBA")
     return image.crop(image.getbbox())
 
 
@@ -195,35 +236,32 @@ def jpeg_uri(image: Image.Image, quality: int = 82) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode()
 
 
-def group(sheet_name: str, specs, height: int) -> list[Image.Image]:
-    """Cuts every figure of a sheet and scales them all by one factor, so they keep their sizes
-    relative to each other: the median figure comes out `height` world px tall."""
+def group(sheet_name: str, specs) -> list[Image.Image]:
+    """Every figure of a sheet, cut out at one pixel per art pixel (the game scales them up by a
+    whole number of screen pixels, so they stay sharp)."""
     sheet = load(sheet_name)
     grid = grid_lines(sheet)
-    cut = [figure(sheet, spec[1:], grid) for spec in specs]
-    ref = sorted(c.height for c in cut)[len(cut) // 2]
-    factor = height * 2 / ref
-    return [scaled(c, factor) for c in cut]
+    return [native(sheet, figure(sheet, spec[1:], grid), spec[1:]) for spec in specs]
 
 
 def main() -> None:
     PREVIEW.mkdir(parents=True, exist_ok=True)
     out = {}
-    for key, sheet_name, specs, height in [
-        ("HIRO", "50-golden-gai-hiro.jpg", HIRO, HEIGHT["hiro"]),
-        ("GUESTS", "51-golden-gai-guests-seated.jpg", GUESTS, HEIGHT["guest"]),
-        ("CAST", "52-golden-gai-troublemakers.jpg", CAST, HEIGHT["cast"]),
+    for key, sheet_name, specs in [
+        ("HIRO", "50-golden-gai-hiro.jpg", HIRO),
+        ("GUESTS", "51-golden-gai-guests-seated.jpg", GUESTS),
+        ("CAST", "52-golden-gai-troublemakers.jpg", CAST),
     ]:
-        frames = group(sheet_name, specs, height)
-        sheet, rects = atlas(frames)
-        sheet = quantised(sheet)
+        frames = group(sheet_name, specs)
+        sheet, rects = atlas(frames, 512)
         names = [s[0] for s in specs]
         preview(sheet, rects, names, PREVIEW / f"golden-gaiden-{key.lower()}.png")
         out[f"{key}_IMG"] = data_uri(sheet)
         out[f"{key}_FRAMES"] = dict(zip(names, rects))
     icons_sheet = load("53-golden-gai-icons.jpg")
+    inset = 12  # the frame's own border
     icons = [
-        icons_sheet.crop((x, y, x + ICON_SIZE, y + ICON_SIZE))
+        icons_sheet.crop((x + inset, y + inset, x + ICON_SIZE - inset, y + ICON_SIZE - inset))
         .resize((ICON_PX * 2, ICON_PX * 2), Image.Resampling.LANCZOS)
         .convert("RGBA")
         for _, x, y in ICONS
@@ -234,7 +272,10 @@ def main() -> None:
     out["ICONS_FRAMES"] = {name: rect for (name, _, _), rect in zip(ICONS, rects)}
     # the bar scene: a square from the middle of the empty bar, at 2x the 210 px inner square
     bar = load("54-golden-gai-bar.jpg")
-    out["BAR_IMG"] = jpeg_uri(bar.crop((300, 0, 1068, 768)).resize((420, 420), Image.Resampling.LANCZOS))
+    # darker and a little greyer than the original, so the characters stand out against it
+    scene = bar.crop((300, 0, 1068, 768)).resize((420, 420), Image.Resampling.LANCZOS)
+    scene = ImageEnhance.Brightness(ImageEnhance.Color(scene).enhance(0.75)).enhance(0.72)
+    out["BAR_IMG"] = jpeg_uri(scene)
     # the cover
     alley = load("55-golden-gai-alley-cover.jpg")
     COVER.parent.mkdir(parents=True, exist_ok=True)

@@ -177,6 +177,53 @@
         padding: 2.2cqw 2.4cqw 2.4cqw;
         text-align: center;
       }
+      #card.in {
+        animation: slide-up 0.22s ease-out;
+      }
+      @keyframes slide-up {
+        from {
+          transform: translateY(110%);
+        }
+        to {
+          transform: none;
+        }
+      }
+      #card .stamp {
+        position: absolute;
+        left: 50%;
+        top: 46%;
+        transform: translate(-50%, -50%) rotate(-8deg);
+        font-size: 4.4cqw;
+        line-height: 1.5;
+        padding: 0.4em 0.8em;
+        background: #fff3dc;
+        border: 1cqw solid #16601f;
+        box-shadow: 1cqw 1cqw 0 #000;
+        white-space: nowrap;
+        animation: stamp 0.25s ease-out;
+      }
+      #card .stamp.bad {
+        border-color: #a01828;
+      }
+      #card .stamp .g {
+        color: #16601f;
+      }
+      #card .stamp .r {
+        color: #a01828;
+      }
+      #card .stamp .p {
+        color: #5a2a8a;
+      }
+      @keyframes stamp {
+        from {
+          transform: translate(-50%, -50%) rotate(-8deg) scale(2.2);
+          opacity: 0;
+        }
+        to {
+          transform: translate(-50%, -50%) rotate(-8deg) scale(1);
+          opacity: 1;
+        }
+      }
       #card[hidden] {
         display: none;
       }
