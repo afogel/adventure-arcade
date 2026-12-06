@@ -2461,22 +2461,56 @@ view.addEventListener('pointerdown', function (e) {
   walkTo(Math.floor(wx / TILE), Math.floor(wy / TILE));
   tapMark = { x: wx, y: wy, t: 0 };
 });
-Array.prototype.forEach.call(document.querySelectorAll('.dpad button'), function (b) {
-  var d = b.getAttribute('data-d').split(',').map(Number);
-  b.addEventListener('pointerdown', function (e) {
-    e.preventDefault();
-    initAudio();
-    if (gameState === 'card') {
-      dismissCard();
-      return;
-    }
-    setWant(d[0], d[1]);
-    b.classList.add('down');
-  });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) {
-    b.addEventListener(ev, function () {
-      b.classList.remove('down');
-    });
+/* The arrow pad: anywhere on it (gaps and margin included) counts, by the angle from its centre, and sliding
+   the thumb round it turns him, as on a real d-pad. Its touches never reach the floor behind it. */
+var padButtons = {};
+Array.prototype.forEach.call(pad.querySelectorAll('button'), function (b) {
+  padButtons[b.getAttribute('data-d')] = b;
+});
+var padPointer = null, // the finger on the pad
+  padDir = null; // the arrow it's on, as 'dx,dy'
+function padAt(e) {
+  var r = pad.getBoundingClientRect(),
+    dx = e.clientX - (r.left + r.width / 2),
+    dy = e.clientY - (r.top + r.height / 2);
+  if (Math.abs(dx) + Math.abs(dy) < r.width * 0.08) return; // dead centre: keep the last arrow
+  var d = Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)],
+    key = d.join(',');
+  if (key === padDir) return;
+  if (padDir) padButtons[padDir].classList.remove('down');
+  padDir = key;
+  padButtons[key].classList.add('down');
+  setWant(d[0], d[1]);
+}
+function padRelease() {
+  if (padDir) padButtons[padDir].classList.remove('down');
+  padPointer = null;
+  padDir = null;
+}
+pad.addEventListener('pointerdown', function (e) {
+  e.preventDefault();
+  e.stopPropagation();
+  initAudio();
+  if (gameState === 'card') {
+    dismissCard();
+    return;
+  }
+  if (gameState !== 'play') return;
+  padRelease();
+  padPointer = e.pointerId;
+  try {
+    pad.setPointerCapture(e.pointerId);
+  } catch {
+    /* the finger is already gone: this press is all there is */
+  }
+  padAt(e);
+});
+pad.addEventListener('pointermove', function (e) {
+  if (e.pointerId === padPointer) padAt(e);
+});
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (ev) {
+  pad.addEventListener(ev, function (e) {
+    if (e.pointerId === padPointer) padRelease();
   });
 });
 // arrows and WASD
