@@ -16,6 +16,15 @@ def backdrop_colours(sheet: np.ndarray) -> np.ndarray:
     return keys[counts > sheet.shape[0] * sheet.shape[1] * 0.03].astype(int) * 10 + 5
 
 
+def sheet_backdrop(sheet: Image.Image, strip: int = 24) -> np.ndarray:
+    """The backdrop colours of a sheet, read from an empty strip along its top edge.
+
+    For sheets where one colour of the artwork (a navy jumper drawn eleven times, a flock of
+    crows) covers enough of the sheet for backdrop_colours() to mistake it for the backdrop.
+    """
+    return backdrop_colours(np.asarray(sheet.convert("RGB"))[:strip])
+
+
 def cutout(
     sheet: Image.Image,
     box: tuple[int, int, int, int],
@@ -140,13 +149,16 @@ def frame(
     out: tuple[int, int],
     solo: float = 0,
     tolerance: int = 15,
+    colours: np.ndarray | None = None,
 ) -> Image.Image:
     """Cut a `size` box centred on `centre`, clean its edges and scale it to `out` pixels.
 
     `solo` drops detached marks (sparkles, "!") smaller than that share of the figure itself.
+    `colours` is passed on to cutout() (see sheet_backdrop()).
     """
     (cx, cy), (w, h) = centre, size
-    cut = despeckled(cutout(sheet, (cx - w // 2, cy - h // 2, cx + w // 2, cy + h // 2), tolerance))
+    box = (cx - w // 2, cy - h // 2, cx + w // 2, cy + h // 2)
+    cut = despeckled(cutout(sheet, box, tolerance, colours))
     if solo:
         cut = largest(cut, solo)
     cut = cut.resize(out, Image.Resampling.LANCZOS)
