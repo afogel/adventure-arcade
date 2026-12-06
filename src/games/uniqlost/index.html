@@ -74,6 +74,61 @@
         padding: 6px 5px;
         cursor: pointer;
       }
+      /* what to do next, in words, between the HUD and the map */
+      #goalbar {
+        flex: 0 0 auto;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        height: 24px;
+        padding: 0 6px;
+        background: #2a1a16;
+        border-bottom: 2px solid #000;
+        font-size: 8px;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      #goalbar.on {
+        display: flex;
+      }
+      #goalbar img {
+        width: 16px;
+        height: 16px;
+        image-rendering: pixelated;
+      }
+      #goalbar.open {
+        color: #8fd14f;
+      }
+      #goalbar .bags {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        color: #8fd14f;
+        margin-left: 6px;
+      }
+      /* the picture key: each marker drawn as in the game, with what it's for */
+      .key {
+        display: grid;
+        grid-template-columns: repeat(2, auto);
+        gap: 6px 14px;
+        justify-content: center;
+        margin: 0 auto 0.9em;
+        font-size: 8px;
+        line-height: 1.5;
+        text-align: left;
+      }
+      .key div {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .key img {
+        flex: 0 0 auto;
+        width: 26px;
+        height: 26px;
+        image-rendering: pixelated;
+      }
       #view {
         position: relative;
         flex: 1 1 auto;
@@ -287,6 +342,7 @@
         <canvas id="hud" aria-label="Stage, hearts, shopping list and score"></canvas
         ><button id="mute" type="button" aria-label="Toggle sound">SND</button>
       </div>
+      <div id="goalbar" aria-live="polite"></div>
       <div id="view">
         <canvas id="game" aria-label="Uniqlo maze game"></canvas>
         <div class="overlay" id="title">
@@ -295,25 +351,21 @@
             <p class="pink">Ariel &amp; Arielle's great Japan adventure</p>
             <p>He's lost in the New Year sale!</p>
             <p class="rules">
-              <span class="y">GOAL</span> clear every price tag on the<br />&nbsp;floor, then run
-              for the EXIT.<br />&nbsp;Stage 4: also find Arielle.<br /><span class="y">MOVE</span>
-              tap where to go, or use the arrows<br /><span class="y">HEADPHONES</span> = shoppers
-              turn blue<br />&nbsp;and run: walk into them for points<br /><span class="y"
-                >LUCKY BAGS</span
+              <span class="y">GOAL</span> pick up every price tag,<br />&nbsp;then run for the EXIT.
+              Stage 4:<br />&nbsp;also find Arielle.<br /><span class="y">MOVE</span> tap where to
+              go, or use the arrows
+            </p>
+            <div class="key" id="titleKey"></div>
+            <p class="rules">
+              <span class="y">SALE RUSH</span> crowds pour in &amp; slow you<br /><span class="y"
+                >FLASH SALE</span
               >
-              hold a surprise.<br />&nbsp;Pay at a till for big points!<br /><span class="y"
-                >SALE RUSH</span
+              pink aisle = 2x tags<br /><span class="r">RED</span> greeter follows you<br /><span
+                class="p"
+                >PINK</span
               >
-              crowds pour in & slow you<br /><span class="y">FLASH SALE</span> pink aisle = 2x
-              tags<br /><span class="y">ESCALATORS</span> &amp; purple doors: shortcuts<br /><span
-                class="r"
-                >RED</span
-              >
-              greeter follows you<br /><span class="p">PINK</span> bargain hunter grabs the bags<br /><span
-                class="o"
-                >ORANGE</span
-              >
-              cart guy cuts you off<br /><span class="b">BLUE</span> lost tourist charges on sight
+              bargain hunter grabs the bags<br /><span class="o">ORANGE</span> cart guy cuts you
+              off<br /><span class="b">BLUE</span> lost tourist charges on sight
             </p>
             <p class="pick">PICK A LEVEL</p>
             <div class="lvls">
@@ -338,6 +390,7 @@
               style="width: 300px; height: 40px; max-width: 100%"
             ></canvas>
             <p id="cardText"></p>
+            <div class="key" id="cardKey"></div>
             <button class="btn" id="go" type="button">GO!</button>
           </div>
         </div>
