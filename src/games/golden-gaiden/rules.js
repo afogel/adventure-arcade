@@ -19,12 +19,13 @@ export const SEATS_MAX = 9;
 export const PER_SEAT = 16; // a stool's takings in a month, at ORDER 6
 export const BAR_PAY = 15; // bottle-keep fees, every time you pass or land on your bar
 export const ORDER_BONUS = 10; // per point of ORDER at the end
+export const STORY_PAY = 6; // every DRAMA you deal with becomes an alley story: +4k sales a month for good
 
 // difficulty: less money, higher rent, lower ORDER, and squares that start out wild
 export const LEVELS = [
   { n: 'TIPSY', m: 1, money: 120, rent: 60, order: 7, wild: 0 },
   { n: 'SMASHED', m: 1.5, money: 100, rent: 70, order: 6, wild: 2 },
-  { n: 'WASTED', m: 2, money: 90, rent: 80, order: 6, wild: 4 },
+  { n: 'WASTED', m: 2, money: 90, rent: 85, order: 6, wild: 4 },
 ];
 
 /* ---------- the board ---------- */
@@ -300,6 +301,7 @@ export function newGame(level, rnd) {
     seats: SEATS_START,
     rent: level.rent,
     ious: [],
+    stories: 0,
     owned: {},
     wildOrder: wildOrder,
     deck: [],
@@ -313,7 +315,9 @@ export function orderFactor(s) {
 }
 /** This month's takings if the bar closed now. */
 export function takings(s) {
-  return Math.round(s.seats * PER_SEAT * orderFactor(s) * (s.owned.karaoke ? 1.3 : 1));
+  return Math.round(
+    (s.seats * PER_SEAT + s.stories * STORY_PAY) * orderFactor(s) * (s.owned.karaoke ? 1.3 : 1),
+  );
 }
 export function regularsPay(s) {
   return Math.round(s.seats * 7 * orderFactor(s));
@@ -391,6 +395,7 @@ export function drawCard(s, rnd) {
     s.deck = shuffled(pile, rnd);
   }
   s.stats.troubles++;
+  s.stories++;
   return CARDS[s.deck.pop()];
 }
 

@@ -312,7 +312,7 @@ function preview(kind, m) {
     case 'reg':
       return '+' + String(R.regularsPay(s)) + 'k' + extra;
     case 'trb':
-      return 'a problem!' + extra;
+      return 'trouble, +1 story' + extra;
     case 'shop':
       return 'upgrades' + extra;
     case 'assoc':
@@ -418,7 +418,7 @@ const SQUARE_TIPS = {
   luck: '<span class="y">LUCKY</span> squares are a surprise, nearly always a good one.',
   tab: '<span class="p">IOUS</span>: everyone who owes you money (an IOU) pays you back x1.5, or skips town (4 in 10 do).',
   shop: 'Upgrades last all year: the sooner you buy, the more they pay. Keep enough for the rent!',
-  trb: '<span class="r">DRAMA</span>: pick how to deal with it. Cash now, or <span class="g">ORDER</span> for later? Each choice shows exactly what it costs. An <span class="p">IOU</span> is money owed to you: collect it on <span class="p">IOUS</span> squares.',
+  trb: '<span class="r">DRAMA</span>: pick how to deal with it. Cash now, or <span class="g">ORDER</span> for later? Each choice shows its cost, but every drama becomes an alley <span class="y">story</span> that adds to your sales for the rest of the year. An <span class="p">IOU</span> is money owed to you: collect it on <span class="p">IOUS</span> squares.',
 }; // prettier-ignore
 
 function tabSquare() {
@@ -530,7 +530,9 @@ function troubleSquare() {
         const luck = r.won === null ? '' : r.won ? ' (lucky!)' : ' (unlucky)';
         monthLog.push([card.title + ': ' + o.label + luck, fxText(r.fx), bad ? 'r' : 'g']);
         stress = 0.6;
-        stampThen(fxHtml(r.fx) || 'NO CHANGE', bad ? 'bad' : 'good', closeMonth);
+        monthLog.push(['A new alley story', '+' + String(R.STORY_PAY) + 'k sales/mo', 'y']);
+        fly('+1 STORY', '#ffd257', IN_X0 + 105, IN_Y0 + 90, { x: IN_X0 + 30, y: IN_Y0 + 8 }, 0.2);
+        stampThen((fxHtml(r.fx) || 'NO CHANGE') + '<br><span class="y">+1 STORY</span>', bad ? 'bad' : 'good', closeMonth);
       },
     };
   }); // prettier-ignore
@@ -538,7 +540,7 @@ function troubleSquare() {
     title: (wild ? 'WILD DRAMA: ' : 'DRAMA: ') + card.title,
     portrait: card.who,
     color: R.KINDS.trb.color,
-    text: card.text,
+    text: card.text + '<br><span class="y">Whatever you pick: +1 story, +' + String(R.STORY_PAY) + 'k sales every month.</span>',
     buttons: buttons,
   });
   if (wild) tip('wild-land', 'That square went <span class="r">wild</span> because <span class="g">ORDER</span> is under 6. Raise ORDER and it turns back.');
@@ -569,7 +571,7 @@ function closeMonth() {
   const lines = monthLog.map(function (l) {
     return [l[0], l[2] ? '<span class="' + l[2] + '">' + l[1] + '</span>' : l[1]];
   });
-  lines.push(['Sales: ' + String(s.seats) + ' stools x16k, ORDER ' + String(orderNow) + ' (x' + factor + ')' + (s.owned.karaoke ? ' x1.3' : ''), '<span class="g">+' + String(res.takings) + 'k</span>']);
+  lines.push(['Sales: ' + String(s.seats) + ' stools x16k' + (s.stories ? ' + ' + String(s.stories) + (s.stories === 1 ? ' story x' : ' stories x') + String(R.STORY_PAY) + 'k' : '') + ', ORDER ' + String(orderNow) + ' (x' + factor + ')' + (s.owned.karaoke ? ' x1.3' : ''), '<span class="g">+' + String(res.takings) + 'k</span>']);
   lines.push(['Rent', '<span class="r">-' + String(res.rent) + 'k</span>']);
   if (res.drift) lines.push([s.owned.karaoke && !s.owned.rules ? 'ORDER slips (and the karaoke)' : s.owned.karaoke ? 'The karaoke wears on ORDER' : 'ORDER slips: the alley never sleeps', '<span class="r">-' + String(res.drift) + ' ORDER</span>']);
   lines.push(['<span class="y">Money</span>', '<span class="y">' + fmt(s.money) + '</span>']);
@@ -1132,6 +1134,12 @@ function drawBar() {
       shadow(vx, y0 + h - 1, 30);
       drawFrame(castImg, CAST_FRAMES[name], vx, y0 + h - 1, CAST_SCALE);
     });
+  }
+  // every DRAMA dealt with is a story the alley tells: each one adds to the month's sales
+  if (s.stories > 0 && phase !== 'title') {
+    const label = 'STORIES ' + String(s.stories) + ' +' + String(s.stories * R.STORY_PAY) + 'k/mo';
+    px('#000000b0', x0 + 2, y0 + 2, label.length * 6 + 6, 11);
+    txt(label, x0 + 5, y0 + 4, '#ffd257', 6);
   }
   ctx.restore();
 } // prettier-ignore
