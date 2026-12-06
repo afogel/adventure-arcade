@@ -114,6 +114,18 @@ export const GAMES: readonly GameDef[] = [
     color: '#e8508a',
     maxScore: 200_000,
   },
+  {
+    slug: 'sumimasprint',
+    title: 'Sumimasprint',
+    localTitle: 'スミマスプリント',
+    tagline: 'Tokyo on foot. Weave through the crowd and make the train.',
+    country: 'japan',
+    stop: 'Tokyo',
+    flag: '🇯🇵',
+    emoji: '🚶',
+    color: '#ff9a4a',
+    maxScore: 200_000,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {
