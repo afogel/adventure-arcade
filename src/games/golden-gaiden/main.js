@@ -71,9 +71,14 @@ const VISITORS = {
 };
 // Where things stand in the bar picture (the inner square of the board), in world px from its
 // top-left corner: the back counter Hiro stands behind, and the two stools the guests sit on.
-const HIRO_AT = { x: 134, y: 124 },
-  HIM_AT = { x: 30, y: 209 },
-  HER_AT = { x: 80, y: 209 };
+const HIRO_AT = { x: 132, y: 128 },
+  HIM_AT = { x: 32, y: 209 },
+  HER_AT = { x: 86, y: 209 };
+// Sprites are stored one pixel per art pixel and drawn this many world px per art pixel (whole
+// screen pixels at 2x, so they stay sharp). Icons are stored at 2x.
+const HIRO_SCALE = 2,
+  GUEST_SCALE = 1.5,
+  CAST_SCALE = 2;
 
 /* ---------- canvas, DOM and drawing helpers ---------- */
 
@@ -119,8 +124,24 @@ let dice = [1, 1],
   wildFlash = {}, // square -> seconds left of its flip flash
   wildBefore = 0, // wild squares before the last change, to spot new ones
   moneyShown = 0, // the money in the HUD, counting toward s.money
-  overT = 0;
+  overT = 0,
+  flyers = [], // numbers and coins flying into the HUD
+  moneyPulse = 0, // the money box flashes as something lands in it
+  orderPulse = 0,
+  shakeT = 0, // the screen shakes while > 0
+  shakeAmp = 0,
+  orderHit = 0, // the bar flickers red after ORDER drops
+  orderSeen = 0, // ORDER last frame, to spot a drop
+  landFlash = {}, // square -> seconds left of the pawn's landing flash
+  squash = 0, // the pawn squashes as it lands
+  picked = null, // the dice the chosen move used: [bool, bool]
+  pickedT = 0,
+  rollFrom = 0; // where the dice were thrown from (world x)
 let seen = {}; // coach tips already shown this game
+
+// where things land in the HUD
+const MONEY_AT = { x: 40, y: 18 },
+  ORDER_AT = { x: 90, y: 40 };
 
 function fmt(k) {
   const sign = k < 0 ? '-' : '';
@@ -143,6 +164,21 @@ function burst(x, y, color, n) {
     sparks.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, t: 0, c: color });
   }
 }
+/** Sends a number (or a coin) flying from (x, y) into the HUD; it lands after `delay` + `dur`. */
+function fly(text, color, x, y, to, delay, coin) {
+  flyers.push({ text: text, color: color, x0: x, y0: y, to: to, t: -(delay || 0), dur: 0.55, coin: coin === true });
+} // prettier-ignore
+function shake(amp, time) {
+  if (reduceMotion) return;
+  shakeAmp = Math.max(shakeAmp, amp);
+  shakeT = Math.max(shakeT, time);
+}
+/** Where the pawn is now, for things that fly out of it. */
+function pawnAt() {
+  const c = centre(s.pos);
+  return { x: c.x, y: c.y - 8 };
+}
+
 function el(tag, cls, html) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -181,9 +217,10 @@ function fxText(fx) {
 function popFx(fx) {
   if (fx.money > 0) joy = 1.6;
   if (fx.order > 0) strict = 1.6;
-  if (fx.money) pop(signed(fx.money), 150, 26, fx.money > 0 ? '#7fe08a' : '#ff7a8a');
-  if (fx.order) pop((fx.order > 0 ? '+' : '') + String(fx.order) + ' ORDER', 60, 40, fx.order > 0 ? '#7fe08a' : '#ff7a8a');
-  if (fx.rent) pop('RENT +' + String(fx.rent) + 'k', 250, 40, '#ff7a8a');
+  const p = pawnAt();
+  if (fx.money) fly(signed(fx.money), fx.money > 0 ? '#7fe08a' : '#ff7a8a', p.x, p.y, MONEY_AT, 0);
+  if (fx.order) fly((fx.order > 0 ? '+' : '') + String(fx.order) + ' ORDER', fx.order > 0 ? '#7fe08a' : '#ff7a8a', p.x, p.y + 10, ORDER_AT, 0.15);
+  if (fx.rent) pop('RENT +' + String(fx.rent) + 'k', 250, 52, '#ff7a8a', 1.8);
 } // prettier-ignore
 
 /* ---------- the month ---------- */
@@ -203,6 +240,10 @@ function startGame() {
   joy = 0;
   strict = 0;
   overT = 0;
+  flyers = [];
+  landFlash = {};
+  picked = null;
+  orderSeen = s.order;
   elTitle.hidden = true;
   elOver.hidden = true;
   startMonth();
@@ -229,6 +270,8 @@ function roll() {
   if (phase !== 'roll') return;
   phase = 'rolling';
   rollT = ROLL_TIME;
+  rollFrom = IN_X0 + 8;
+  picked = null;
   dice = [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
   elPad.hidden = true;
   sfx.roll();
@@ -286,6 +329,13 @@ function preview(kind, m) {
 function move(m) {
   if (phase !== 'choose') return;
   phase = 'moving';
+  picked =
+    m.label.indexOf('+') !== -1
+      ? [true, true]
+      : m.steps === dice[0]
+        ? [true, false]
+        : [false, true];
+  pickedT = 0.9;
   elPad.hidden = true;
   path = [];
   for (let k = 1; k <= m.steps; k++) path.push((s.pos + k) % R.N);
@@ -304,7 +354,7 @@ function hopped(i) {
     s.money += R.barPay(s);
     monthLog.push(['Passed your bar: bottle-keep fees', '+' + String(R.barPay(s)) + 'k', 'g']);
     const c = centre(0);
-    pop('+' + String(R.barPay(s)) + 'k', c.x, c.y - 14, '#ffd257');
+    fly('+' + String(R.barPay(s)) + 'k', '#ffd257', c.x, c.y - 14, MONEY_AT, 0);
     sfx.coin();
     tip('passbar', 'Passed <span class="y">HOME</span>: the bottle-keep fees, +' + String(R.barPay(s)) + 'k. Passing it pays every lap.');
   } // prettier-ignore
@@ -395,7 +445,7 @@ function tabSquare() {
     return a + t.got;
   }, 0);
   if (got > 0) {
-    pop(signed(got), 150, 26, '#7fe08a');
+    fly(signed(got), '#7fe08a', pawnAt().x, pawnAt().y, MONEY_AT, 0);
     sfx.coin();
   } else sfx.nope();
   monthLog.push([
@@ -429,9 +479,10 @@ function shopSquare() {
       onPick: function () {
         if (!R.buy(s, key)) return;
         sfx.buy();
-        pop('-' + String(u.cost) + 'k', 150, 26, '#ff7a8a');
+        pop('-' + String(u.cost) + 'k', MONEY_AT.x + 50, MONEY_AT.y + 4, '#ff7a8a');
         monthLog.push(['Bought: ' + u.name, '-' + String(u.cost) + 'k', 'y']);
-        closeMonth();
+        joy = 1.2;
+        stampThen('BOUGHT!', 'good', closeMonth);
       },
     };
   }); // prettier-ignore
@@ -479,7 +530,7 @@ function troubleSquare() {
         const luck = r.won === null ? '' : r.won ? ' (lucky!)' : ' (unlucky)';
         monthLog.push([card.title + ': ' + o.label + luck, fxText(r.fx), bad ? 'r' : 'g']);
         stress = 0.6;
-        closeMonth();
+        stampThen(fxHtml(r.fx) || 'NO CHANGE', bad ? 'bad' : 'good', closeMonth);
       },
     };
   }); // prettier-ignore
@@ -505,9 +556,14 @@ function closeMonth() {
   visitor = null;
   const factor = R.orderFactor(s).toFixed(1);
   const res = R.closeMonth(s);
-  pop('+' + String(res.takings) + 'k', 120, 26, '#7fe08a');
-  pop('-' + String(res.rent) + 'k', 180, 26, '#ff7a8a', 1.8);
-  if (res.drift) pop('-' + String(res.drift) + ' ORDER', 60, 40, '#ff7a8a', 1.8);
+  // the till: a coin off every stool, the takings, then the rent going out
+  const stools = [23, 77, 135, 190];
+  for (let k = 0; k < Math.min(8, s.seats); k++) {
+    fly('', '#ffd257', IN_X0 + stools[k % 4] + (k >= 4 ? 8 : 0), IN_Y0 + 186, MONEY_AT, k * 0.07, true);
+  }
+  fly('+' + String(res.takings) + 'k', '#7fe08a', IN_X0 + 105, IN_Y0 + 170, MONEY_AT, 0.35);
+  fly('-' + String(res.rent) + 'k', '#ff7a8a', MONEY_AT.x, MONEY_AT.y + 6, { x: W + 30, y: MONEY_AT.y - 10 }, 1.0);
+  if (res.drift) fly('-' + String(res.drift) + ' ORDER', '#ff7a8a', IN_X0 + 105, IN_Y0 + 120, ORDER_AT, 0.6);
   sfx.close();
   const lines = monthLog.map(function (l) {
     return [l[0], l[2] ? '<span class="' + l[2] + '">' + l[1] + '</span>' : l[1]];
@@ -615,7 +671,7 @@ function showCard(c) {
     const who = (VISITORS[c.portrait] || []).map(function (n) {
       return CAST_FRAMES[n];
     });
-    const pic = framesCanvas(castImg, who, 0.5);
+    const pic = framesCanvas(castImg, who, 1);
     pic.className = 'portrait';
     elCard.appendChild(pic);
   }
@@ -653,9 +709,24 @@ function showCard(c) {
   });
   elCard.appendChild(box);
   elCard.hidden = false;
+  // slide up from the bottom
+  elCard.classList.remove('in');
+  void elCard.offsetWidth;
+  elCard.classList.add('in');
   elPad.hidden = true;
   elCoach.hidden = true;
 }
+/** Stamps what a choice did across the card, then moves on: the result sinks in before the
+    closing card replaces it. */
+function stampThen(html, kind, next) {
+  cardButtons = [];
+  elCard.querySelectorAll('button').forEach(function (b) {
+    b.disabled = true;
+  });
+  elCard.appendChild(el('div', 'stamp ' + kind, html));
+  setTimeout(next, 750);
+}
+
 function hideCard() {
   elCard.hidden = true;
   cardButtons = [];
@@ -709,6 +780,7 @@ function update(dt) {
     if (Math.random() < 0.5 && rollT > 0.12) sfx.rattle();
     if (rollT <= 0 && phase === 'rolling') {
       sfx.land();
+      shake(2, 0.18);
       offerMoves();
     }
   }
@@ -719,12 +791,56 @@ function update(dt) {
       pawnFrom = i;
       hopT = 0;
       hopped(i);
-      if (path.length === 0) arrived();
+      squash = 0.12;
+      if (path.length === 0) {
+        landFlash[i] = 0.5;
+        squash = 0.22;
+        shake(1.5, 0.15);
+        sfx.thud();
+        arrived();
+      }
     }
   }
   if (stress > 0 && stress < 90) stress -= dt;
   if (joy > 0) joy -= dt;
   if (strict > 0) strict -= dt;
+  if (shakeT > 0) shakeT -= dt;
+  else shakeAmp = 0;
+  if (orderHit > 0) orderHit -= dt;
+  if (moneyPulse > 0) moneyPulse -= dt;
+  if (orderPulse > 0) orderPulse -= dt;
+  if (squash > 0) squash -= dt;
+  if (pickedT > 0) pickedT -= dt;
+  Object.keys(landFlash).forEach(function (k) {
+    landFlash[k] -= dt;
+  });
+  landFlash = Object.fromEntries(
+    Object.entries(landFlash).filter(function (e) {
+      return e[1] > 0;
+    }),
+  );
+  // ORDER dropping: the bar flickers red, the screen jolts, a phone buzzes
+  if (phase !== 'title' && s.order < orderSeen) {
+    orderHit = 0.9;
+    shake(2.5, 0.25);
+    try {
+      if (navigator.vibrate) navigator.vibrate(s.order <= 2 ? [60, 40, 60] : 40);
+    } catch {
+      /* no vibration */
+    }
+  }
+  orderSeen = s.order;
+  flyers = flyers.filter(function (f) {
+    f.t += dt;
+    if (f.t >= f.dur) {
+      if (f.to === MONEY_AT) {
+        moneyPulse = 0.25;
+        if (f.coin) sfx.clink();
+      } else if (f.to === ORDER_AT) orderPulse = 0.25;
+      return false;
+    }
+    return true;
+  });
   // squares going wild (or tame) flash as they flip
   const wc = R.wildCount(s);
   if (wc !== wildBefore) {
@@ -767,13 +883,20 @@ function BOARD_KIND(i) {
 /* ---------- drawing ---------- */
 
 function draw() {
-  px('#120c1c', 0, 0, W, H);
+  ctx.save();
+  if (shakeT > 0)
+    ctx.translate(
+      Math.round(Math.sin(clock * 83) * shakeAmp),
+      Math.round(Math.cos(clock * 71) * shakeAmp),
+    );
+  px('#120c1c', -8, -8, W + 16, H + 16);
   drawHud();
   drawBoard();
   drawBar();
   drawDice();
   drawPawn();
   drawSteps();
+  drawFlyers();
   sparks.forEach(function (p) {
     px(p.c, Math.round(p.x), Math.round(p.y), 2, 2);
   });
@@ -790,47 +913,64 @@ function draw() {
     );
     ctx.globalAlpha = 1;
   });
+  ctx.restore();
 }
 
-/* Up top, in three labelled blocks: MONEY, MONTH, and ORDER (ten lanterns; the white line marks
-   6, under which squares go wild). Under them, what this month will bring: EARN and RENT. */
+/** Numbers and coins on their way into the HUD, on a little arc. */
+function drawFlyers() {
+  flyers.forEach(function (f) {
+    if (f.t < 0) return;
+    const k = clamp(f.t / f.dur, 0, 1),
+      e = k * k * (3 - 2 * k);
+    const x = lerp(f.x0, f.to.x, e),
+      y = lerp(f.y0, f.to.y, e) - (reduceMotion ? 0 : Math.sin(k * Math.PI) * 24);
+    if (f.coin) {
+      px('#000', Math.round(x) - 3, Math.round(y) - 3, 7, 7);
+      px('#ffd257', Math.round(x) - 2, Math.round(y) - 2, 5, 5);
+      px('#fff3dc', Math.round(x) - 1, Math.round(y) - 1, 1, 2);
+    } else txt(f.text, Math.round(x), Math.round(y) - 4, f.color, 8, 'center');
+  });
+}
+
+/* Up top: MONEY (it flashes as money lands in it), the year as 12 pips, ORDER as ten lanterns
+   with its state in a word (CALM from 6, ROWDY under 6 where squares go wild, WILD at 2 and
+   under), and THIS MONTH: what closing time will bring, takings minus rent. */
 function drawHud() {
-  px('#0a0612', 0, 0, W, BY - 4);
+  px('#0a0612', -8, -8, W + 16, BY + 4);
   const money = Math.round(moneyShown);
   txt('MONEY', 6, 4, '#c8b8d8', 6);
-  txt(fmt(money), 6, 13, money < s.rent ? '#ff7a8a' : '#ffd257', 16);
-  txt('MONTH', 150, 4, '#c8b8d8', 6);
-  txt(
-    MONTH_NAMES[clamp(s.month, 1, 12) - 1] + ' ' + String(s.month) + '/12',
-    150,
-    15,
-    '#ff6fae',
-    8,
-  );
-  txt('ORDER', 6, 38, '#c8b8d8', 6);
+  if (moneyPulse > 0) px('#ffd25733', 2, 10, 120, 22);
+  txt(fmt(money), 6, 13, moneyPulse > 0 ? '#fff3dc' : money < s.rent ? '#ff7a8a' : '#ffd257', 16);
+  // the year
+  const m = clamp(s.month, 1, 12);
+  txt(MONTH_NAMES[m - 1] + '  ' + String(m) + '/12', 150, 4, '#ff6fae', 6);
+  for (let k = 0; k < 12; k++) {
+    const x = 150 + k * 9,
+      now = k === m - 1 && phase !== 'title';
+    px('#000', x, 13, 8, 12);
+    px(k < m - 1 ? '#ff6fae' : now ? (Math.floor(clock * 3) % 2 || reduceMotion ? '#ffd257' : '#ff6fae') : '#2a1e30', x + 1, 14, 6, 10);
+  }
+  // ORDER
+  txt('ORDER', 6, 38, orderPulse > 0 ? '#fff3dc' : '#c8b8d8', 6);
+  const state = s.order >= R.ORDER_CALM ? ['CALM', '#7fe08a'] : s.order > 2 ? ['ROWDY', '#ffb03a'] : ['WILD', '#ff4a5a'];
   for (let k = 0; k < R.ORDER_MAX; k++) {
     const x = 40 + k * 10,
       lit = k < s.order;
-    const c = !lit
-      ? '#2a1e30'
-      : s.order <= 2
-        ? '#ff4a5a'
-        : s.order < R.ORDER_CALM
-          ? '#ffb03a'
-          : '#7fe08a';
+    const flick = orderHit > 0 && k === s.order && Math.floor(clock * 16) % 2 === 0;
     px('#000', x, 34, 9, 14);
-    px(c, x + 1, 35, 7, 12);
+    px(lit ? state[1] : flick ? '#ff4a5a' : '#2a1e30', x + 1, 35, 7, 12);
     if (lit) px('#ffffff55', x + 2, 36, 2, 9);
-    if (k === R.ORDER_CALM - 1) px('#fff3dc', x + 9, 32, 1, 18);
+    if (k === R.ORDER_CALM - 1) {
+      px('#fff3dc', x + 9, 31, 1, 20);
+      txt('6', x + 10, 50, '#9a8aaa', 4);
+    }
   }
-  txt(String(s.order), 144, 37, s.order <= 2 ? '#ff4a5a' : '#fff3dc', 8);
-  txt('EARN +' + String(R.takings(s)) + 'k', 172, 34, '#7fe08a', 6);
-  txt('RENT -' + String(s.rent) + 'k', 172, 44, '#ff9aa8', 6);
-  const owed = s.ious.reduce(function (a, b) {
-    return a + b;
-  }, 0);
-  if (owed) txt('TABS ' + String(owed) + 'k', W - 4, 44, '#d4a8ff', 6, 'right');
-}
+  txt(state[0], 143, 38, state[1], 6);
+  // this month
+  const net = R.takings(s) - s.rent;
+  txt('THIS MONTH', 190, 32, '#c8b8d8', 6);
+  txt('+' + String(R.takings(s)) + '-' + String(s.rent) + '=' + (net >= 0 ? '+' : '') + String(net) + 'k', 190, 42, net >= 0 ? '#7fe08a' : '#ff7a8a', 6);
+} // prettier-ignore
 
 /* Under the board: the four steps of a month, the current one lit. */
 function drawSteps() {
@@ -907,18 +1047,36 @@ function drawSquare(i, x, y) {
     px('#ff4a5a66', x + 30, y + 30, 1, 8);
     px('#ff4a5a66', x + 31, y + 30, 6, 1);
   }
-  drawFrame(iconsImg, ICONS_FRAMES[kind], x + SQ / 2, y + 31, 0.5);
-  if (wild) drawFrame(iconsImg, ICONS_FRAMES.wild, x + SQ / 2, y + 31, 0.5);
+  drawFrame(iconsImg, ICONS_FRAMES[kind], x + SQ / 2, y + 33, 0.5);
+  if (wild) {
+    // a square that has just gone wild cracks open
+    const grow =
+      wildFlash[i] !== undefined && !reduceMotion ? 1 - clamp(wildFlash[i] / 0.9, 0, 1) : 1;
+    const g = 0.5 * (0.3 + 0.7 * grow);
+    const r = ICONS_FRAMES.wild;
+    if (r) drawFrame(iconsImg, r, x + SQ / 2, y + 33 - (r[3] * (0.5 - g)) / 2, g);
+  }
+  if (landFlash[i] !== undefined) {
+    ctx.globalAlpha = clamp(landFlash[i] / 0.5, 0, 1) * 0.6;
+    px('#fff3dc', x + 2, y + 2, SQ - 4, SQ - 4);
+    ctx.globalAlpha = 1;
+  }
   const label = wild ? 'WILD!' : K.short;
   ctx.font = '6px "Press Start 2P",monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.fillStyle = wild ? '#ff7a8a' : '#fff3dc';
-  ctx.fillText(label, x + SQ / 2, y + SQ - 9);
+  ctx.fillText(label, x + SQ / 2, y + SQ - 8);
   if (i === 0) {
     // home star
     px('#ffd257', x + SQ - 8, y + 9, 3, 3);
   }
+}
+
+/** A soft oval shadow on the floor under someone standing (or sitting) at (cx, bottom). */
+function shadow(cx, bottom, w) {
+  px('#00000055', Math.round(cx - w / 2), Math.round(bottom - 3), Math.round(w), 4);
+  px('#00000033', Math.round(cx - w / 2) + 3, Math.round(bottom + 1), Math.round(w) - 6, 2);
 }
 
 /** Draws atlas frame [x, y, w, h] at `scale`, anchored at the middle of its bottom edge. */
@@ -946,6 +1104,8 @@ function drawBar() {
   if (barImg.complete && barImg.naturalWidth > 1) ctx.drawImage(barImg, x0, y0, w, h);
   // when the alley goes wild, the light goes a little red
   if (s.order < R.ORDER_CALM && phase !== 'title') px(s.order <= 2 ? '#ff20302e' : '#ff40401a', x0, y0, w, h);
+  // ORDER just dropped: the lights flicker red
+  if (orderHit > 0 && !reduceMotion && Math.floor(clock * 14) % 2 === 0) px('#ff203040', x0, y0, w, h);
   const beat = reduceMotion ? 0 : Math.floor(clock * 2.5) % 2;
   let pose = beat ? 'fan1' : 'fan2';
   if (stress > 0) pose = beat ? 'panic' : 'panic2';
@@ -953,17 +1113,21 @@ function drawBar() {
   else if (strict > 0) pose = 'rules';
   else if (phase === 'over' && s.over === 'year') pose = 'bow';
   else if (phase === 'title' || phase === 'roll') pose = Math.floor(clock * 0.5) % 4 === 0 ? 'idle2' : 'idle';
-  drawFrame(hiroImg, HIRO_FRAMES[pose], x0 + HIRO_AT.x, y0 + HIRO_AT.y, 0.5);
+  drawFrame(hiroImg, HIRO_FRAMES[pose], x0 + HIRO_AT.x, y0 + HIRO_AT.y, HIRO_SCALE);
   let mood = 'idle';
   if (stress > 0) mood = 'shock';
   else if (joy > 0) mood = beat ? 'toast' : 'laugh';
-  drawFrame(guestsImg, GUESTS_FRAMES['him_' + mood], x0 + HIM_AT.x, y0 + HIM_AT.y, 0.5);
-  drawFrame(guestsImg, GUESTS_FRAMES['her_' + (mood === 'laugh' ? 'giggle' : mood)], x0 + HER_AT.x, y0 + HER_AT.y, 0.5);
+  shadow(x0 + HIM_AT.x, y0 + HIM_AT.y, 34);
+  shadow(x0 + HER_AT.x, y0 + HER_AT.y, 34);
+  drawFrame(guestsImg, GUESTS_FRAMES['him_' + mood], x0 + HIM_AT.x, y0 + HIM_AT.y, GUEST_SCALE);
+  drawFrame(guestsImg, GUESTS_FRAMES['her_' + (mood === 'laugh' ? 'giggle' : mood)], x0 + HER_AT.x, y0 + HER_AT.y, GUEST_SCALE);
   if (visitor) {
     const who = VISITORS[visitor] || [];
     const sway = reduceMotion ? 0 : Math.round(Math.sin(clock * 3) * 1.5);
     who.forEach(function (name, k) {
-      drawFrame(castImg, CAST_FRAMES[name], x0 + w - 30 - (who.length - 1 - k) * 26 + (k % 2 ? -sway : sway), y0 + h - 1, 0.5);
+      const vx = x0 + w - 30 - (who.length - 1 - k) * 26 + (k % 2 ? -sway : sway);
+      shadow(vx, y0 + h - 1, 30);
+      drawFrame(castImg, CAST_FRAMES[name], vx, y0 + h - 1, CAST_SCALE);
     });
   }
   ctx.restore();
@@ -971,16 +1135,33 @@ function drawBar() {
 
 /* The two dice, tumbling while they roll, then waiting over the bar until you choose. */
 function drawDice() {
-  if (phase !== 'rolling' && phase !== 'choose') return;
+  const show = phase === 'rolling' || phase === 'choose' || (phase === 'moving' && pickedT > 0);
+  if (!show) return;
   const tumbling = phase === 'rolling';
   const cx = (IN_X0 + IN_X1) / 2,
     cy = IN_Y0 + 30;
+  const k0 = tumbling ? 1 - clamp(rollT / ROLL_TIME, 0, 1) : 1; // how far the throw has got
   [0, 1].forEach(function (k) {
     const face = tumbling ? 1 + Math.floor((clock * 17 + k * 3) % 6) : dice[k];
-    const jump = tumbling && !reduceMotion ? Math.abs(Math.sin(clock * 14 + k)) * 10 : 0;
-    drawDie(cx - 30 + k * 36, cy - jump, face, k === 0 ? '#fff3dc' : '#ffd8e8');
+    const tx = cx - 30 + k * 36;
+    const x = tumbling && !reduceMotion ? lerp(rollFrom + k * 20, tx, k0 * (2 - k0)) : tx;
+    const jump = tumbling && !reduceMotion ? Math.abs(Math.sin(k0 * Math.PI * 3 + k)) * (1 - k0) * 26 : 0;
+    const used = picked ? picked[k] : true;
+    ctx.save();
+    if (!used) ctx.globalAlpha = 0.35;
+    if (tumbling && !reduceMotion) {
+      ctx.translate(x + 12, cy - jump + 12);
+      ctx.rotate((1 - k0) * (k ? -7 : 9));
+      ctx.translate(-x - 12, -(cy - jump) - 12);
+    }
+    if (picked && used) {
+      // the dice the move used glow
+      px('#ffd257', Math.round(x) - 4, Math.round(cy) - 4, 32, 32);
+    }
+    drawDie(x, cy - jump, face, k === 0 ? '#fff3dc' : '#ffd8e8');
+    ctx.restore();
   });
-}
+} // prettier-ignore
 function drawDie(x, y, face, color) {
   const X = Math.round(x),
     Y = Math.round(y);
@@ -1003,30 +1184,39 @@ function drawDie(x, y, face, color) {
   });
 }
 
-/* You on the board: a little gold lantern that hops from square to square. */
+/* You on the board: Hiro's head (from his idle frame), hopping from square to square with a
+   squash as he lands. */
 function drawPawn() {
   if (phase === 'title') return;
   let p = centre(s.pos),
-    lift = 0;
+    lift = 0,
+    sx = 1,
+    sy = 1;
   if (phase === 'moving' && path.length) {
     const a = centre(pawnFrom),
       b = centre(path[0]);
     p = { x: lerp(a.x, b.x, hopT), y: lerp(a.y, b.y, hopT) };
-    lift = reduceMotion ? 0 : Math.sin(hopT * Math.PI) * 10;
+    lift = reduceMotion ? 0 : Math.sin(hopT * Math.PI) * 12;
+    if (!reduceMotion) {
+      sy = 1 + Math.sin(hopT * Math.PI) * 0.15;
+      sx = 2 - sy;
+    }
   }
-  const x = Math.round(p.x),
-    y = Math.round(p.y - 4 - lift);
-  px('#00000088', x - 7, Math.round(p.y + 9), 15, 3);
-  px('#000', x - 7, y - 9, 15, 19);
-  px('#000', x - 4, y - 12, 9, 25);
-  px('#e8384a', x - 6, y - 8, 13, 17);
-  px('#e8384a', x - 3, y - 11, 7, 23);
-  px('#ff8a7a', x - 4, y - 6, 3, 10);
-  px('#1a1018', x - 6, y - 3, 13, 1);
-  px('#1a1018', x - 6, y + 3, 13, 1);
-  px('#ffd257', x - 3, y - 13, 7, 2);
-  px('#ffd257', x - 3, y + 11, 7, 2);
-}
+  if (squash > 0 && !reduceMotion) {
+    sy = 1 - squash * 1.4;
+    sx = 1 + squash * 1.4;
+  }
+  px('#00000088', Math.round(p.x - 9 + lift / 6), Math.round(p.y + 10), Math.round(18 - lift / 3), 3);
+  const r = HIRO_FRAMES.idle;
+  if (!r || !(hiroImg.complete && hiroImg.naturalWidth > 1)) return;
+  const hh = 19, // the head: the top rows of the frame
+    w = r[2] * sx,
+    h = hh * sy;
+  // a gold ring so you can always find him
+  px('#000', Math.round(p.x - w / 2) - 2, Math.round(p.y + 11 - lift - h) - 2, Math.round(w) + 4, Math.round(h) + 4);
+  px('#ffd257', Math.round(p.x - w / 2) - 1, Math.round(p.y + 11 - lift - h) - 1, Math.round(w) + 2, Math.round(h) + 2);
+  ctx.drawImage(hiroImg, r[0], r[1], r[2], hh, Math.round(p.x - w / 2), Math.round(p.y + 11 - lift - h), w, h);
+} // prettier-ignore
 
 /* ---------- input ---------- */
 
@@ -1122,6 +1312,12 @@ const sfx = {
   },
   step: function () {
     beep(440, 0.04, 'triangle', 0.04, 60);
+  },
+  thud: function () {
+    beep(110, 0.08, 'square', 0.06, -40);
+  },
+  clink: function () {
+    beep(1568, 0.03, 'square', 0.03);
   },
   coin: function () {
     beep(988, 0.06, 'square', 0.04);
