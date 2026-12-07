@@ -1,11 +1,12 @@
 // Hikarikyu: a slow night walk through the light show in Hama-rikyu Gardens, in the rain.
-// Six scenes, one after another, each with one soothing thing to do and nothing to lose:
+// Seven scenes, one after another, each with one soothing thing to do and nothing to lose:
 //   1 the egg field (push an egg: its colour washes across the whole field)
 //   2 the forest (draw light across the leaves)
-//   3 the glass eggs (play eight notes; the forest sings them back)
-//   4 the net of light (touch it and it ripples like water)
-//   5 the old tree (trace it and flowers bloom, fade and fall)
-//   6 the pillars of wind (hold to breathe in, let go to breathe out)
+//   3 the tidal pond (turn the lit trees to new colours; ring the water that mirrors them)
+//   4 the glass eggs (play eight notes; the forest sings them back)
+//   5 the net of light (touch it and it ripples like water)
+//   6 the old tree (covered in flowers; trace it and more bloom, fade and fall)
+//   7 the pillars of wind (hold to breathe in, let go to breathe out)
 // There are no levels and no clock. When a scene has had enough, WALK ON appears; stay as long
 // as you like.
 //
@@ -23,6 +24,7 @@ import { glassEggs } from './scene-glass';
 import { netOfLight } from './scene-net';
 import { oldTree } from './scene-flowers';
 import { windPillars } from './scene-pillars';
+import { pond } from './scene-pond';
 import { WORLD_H, WORLD_W, canvasOf, need, seeded } from './world';
 import type { Scene, World } from './world';
 
@@ -137,6 +139,7 @@ type Mode = 'title' | 'walk' | 'over';
 const scenes: readonly Scene[] = [
   eggField(world),
   forest(world),
+  pond(world),
   glassEggs(world),
   netOfLight(world),
   oldTree(world),

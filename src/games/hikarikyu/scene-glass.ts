@@ -1,4 +1,4 @@
-// Scene 3, the glass eggs: small eggs of solid light on the forest floor, each full of drifting
+// Scene 4, the glass eggs: small eggs of solid light on the forest floor, each full of drifting
 // sparks. Every egg rings its own note. Play eight notes and the forest sings them back, over
 // and over, while you play along.
 import { eggTone } from './music';

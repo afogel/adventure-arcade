@@ -1,4 +1,4 @@
-// Scene 4, the net of light: a green lattice thrown over a dark clearing, moving like the
+// Scene 5, the net of light: a green lattice thrown over a dark clearing, moving like the
 // surface of water. Touch it and a ripple rolls out through the net, bending every line it meets.
 import { beep } from '../engine/audio';
 import { eggTone } from './music';

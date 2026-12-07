@@ -1,6 +1,6 @@
-// Scene 5, the old tree: a huge leaning trunk in the dark. Trace your finger along it and
-// flowers of light open where you touch, hold for a while, then let their petals fall and fade.
-// Left alone, a few still bloom and die on their own.
+// Scene 6, the old tree: a huge leaning trunk, covered from the mound to the last branch in
+// flowers of light that are always opening, holding, and letting their petals fall. Trace your
+// finger along it and bigger, brighter ones open where you touch.
 import { eggTone } from './music';
 import { WORLD_H, WORLD_W, canvasOf, dist, mix, paintWood, rgba, seeded } from './world';
 import type { Colour, Scene, World } from './world';
@@ -13,7 +13,10 @@ const SPACING = 11;
 const OPEN = 1.6;
 const HOLD = 9;
 const FADE = 2.5;
-const MOST = 150;
+const MOST = 420;
+/** How many flowers the tree carries by itself, and the seconds between new ones. */
+const COVER = 250;
+const WILD = 0.05;
 const PETALS: readonly Colour[] = [
   [255, 214, 90],
   [255, 150, 60],
@@ -111,12 +114,13 @@ export function oldTree(world: World): Scene {
   let wild = 0;
   let lastTone = 0;
 
-  const bloom = (x: number, y: number, byPlayer: boolean): void => {
+  const bloom = (x: number, y: number, byPlayer: boolean, age = 0): void => {
     flowers.push({
       x,
       y,
-      age: 0,
-      size: 4 + Math.random() * 6,
+      age,
+      // yours are bigger, so they stand out on a tree already in flower
+      size: byPlayer ? 8 + Math.random() * 5 : 3 + Math.random() * 5,
       colour: Math.floor(Math.random() * PETALS.length),
       petals: 6 + Math.floor(Math.random() * 4),
       turn: Math.random() * Math.PI,
@@ -128,6 +132,18 @@ export function oldTree(world: World): Scene {
       if (world.clock - lastTone > 0.3) {
         lastTone = world.clock;
         eggTone(Math.round((1 - y / WORLD_H) * 9), 0, 0.5);
+      }
+    }
+  };
+
+  /** One flower somewhere on the tree or its mound, opened by nobody. */
+  const wildBloom = (age: number): void => {
+    for (let tries = 0; tries < 12; tries++) {
+      const x = Math.random() * WORLD_W;
+      const y = 20 + Math.random() * (WORLD_H - 50);
+      if (onTree(x, y)) {
+        bloom(x, y, false, age);
+        return;
       }
     }
   };
@@ -186,20 +202,15 @@ export function oldTree(world: World): Scene {
       traced = false;
       last = null;
       wild = 0.5;
+      // it's already in full flower when you arrive, every bloom at a different point in its life
+      for (let i = 0; i < COVER; i++) wildBloom(Math.random() * (OPEN + HOLD));
     },
     update: (dt) => {
-      // a few bloom on their own, so the tree is never bare
+      // new ones keep opening as the old ones fade, so the tree stays covered
       wild -= dt;
       if (wild <= 0) {
-        wild = 0.9;
-        for (let tries = 0; tries < 8; tries++) {
-          const x = Math.random() * WORLD_W;
-          const y = 30 + Math.random() * (WORLD_H - 60);
-          if (onTree(x, y)) {
-            bloom(x, y, false);
-            break;
-          }
-        }
+        wild = WILD;
+        wildBloom(0);
       }
       for (const f of flowers) {
         const before = f.age;

@@ -1,4 +1,4 @@
-// Scene 6, the pillars of wind: tall ribbons of light, held up by moving air, towering over the
+// Scene 7, the pillars of wind: tall ribbons of light, held up by moving air, towering over the
 // lawn. Hold to breathe in and they rise and straighten; let go to breathe out and they sink and
 // swirl. A ring keeps a slow pace: four seconds in, six out. Five breaths and the walk is done.
 import { beep } from '../engine/audio';
