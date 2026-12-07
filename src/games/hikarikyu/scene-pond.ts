@@ -3,6 +3,7 @@
 // reflection. Touch the water and rings spread out, breaking the mirror until it settles again.
 import { beep } from '../engine/audio';
 import { eggTone } from './music';
+import { treeArt } from './trees';
 import {
   WORLD_H,
   WORLD_W,
@@ -226,8 +227,17 @@ export function pond(world: World): Scene {
     return found;
   };
 
-  const drawTree = (tree: Tree): void => {
+  const art = treeArt(() => undefined);
+  /** Which drawing each tree along the bank is: maple, pine, slender, wide, gnarled. */
+  const KINDS = [1, 5, 3, 4, 2] as const;
+
+  const drawTree = (tree: Tree, index: number): void => {
     const light = 0.85 + tree.flash * 0.3;
+    if (art.ready()) {
+      const colour = rgba(tree.rgb.map((v) => Math.min(255, v * (light + 0.1))));
+      art.draw(ctx, KINDS[index % KINDS.length] ?? 0, colour, tree.x, BANK + 17, tree.size * 2);
+      return;
+    }
     const shade = (k: 0 | 1 | 2): string => {
       const dark = DARK[k] ?? [0, 0, 0];
       const t = Math.min(1, TONE[k] * light);
@@ -306,7 +316,7 @@ export function pond(world: World): Scene {
       }
     },
     front: () => {
-      for (const tree of trees) drawTree(tree);
+      trees.forEach(drawTree);
       // the mirror: everything above the waterline, flipped, in thin strips the water pushes about
       const canvas = ctx.canvas;
       for (let y = WATER; y < SHORE; y += 2) {

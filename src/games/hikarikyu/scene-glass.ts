@@ -1,7 +1,8 @@
 // Scene 4, the glass eggs: small eggs of solid light on the forest floor, each full of drifting
 // sparks. Every egg rings its own note. Play eight notes and the forest sings them back, over
 // and over, while you play along.
-import { BG_GLASS } from './assets.js';
+import { img } from '../engine/draw';
+import { BG_GLASS, GLASS_CELL, GLASS_EGGS } from './assets.js';
 import { eggTone } from './music';
 import { WORLD_H, WORLD_W, canvasOf, dist, mix, paintOver, paintWood, rgba, seeded } from './world';
 import type { Colour, Scene, World } from './world';
@@ -79,6 +80,11 @@ export function glassEggs(world: World): Scene {
   }
 
   paintOver(bg, BG_GLASS);
+  // the glass egg art: eight eggs in a row, each with its own pattern of light caught inside
+  const sheet = img(GLASS_EGGS);
+  const cellW = GLASS_CELL[0] ?? 1;
+  const cellH = GLASS_CELL[1] ?? 1;
+  const [tintCanvas, tint] = canvasOf(cellW, cellH);
 
   let eggs: Egg[] = [];
   /** the melody: which egg, and how long after the note before it */
@@ -186,18 +192,36 @@ export function glassEggs(world: World): Scene {
       const order = [...eggs].sort((a, b) => a.y - b.y);
       for (const egg of order) {
         const x = Math.round(egg.x);
-        const cy = egg.y - egg.h / 2;
-        // its dark plinth
-        ctx.fillStyle = '#08070c';
-        ctx.fillRect(x - Math.round(egg.w * 0.6), egg.y - 2, Math.round(egg.w * 1.2), 5);
-        // the glass: a faint tinted body, a brighter rim
-        ctx.beginPath();
-        ctx.ellipse(x, cy, egg.w / 2, egg.h / 2, 0, 0, Math.PI * 2);
-        ctx.fillStyle = rgba(egg.tint, 0.2 + egg.ring * 0.4);
-        ctx.fill();
-        ctx.strokeStyle = rgba(mix(egg.tint, [255, 255, 255], 0.5), 0.55 + egg.ring * 0.4);
-        ctx.lineWidth = 1;
-        ctx.stroke();
+        const painted = sheet.complete && sheet.naturalWidth > 0;
+        // in the art the egg sits on a plinth, so its middle is higher
+        const cy = egg.y - egg.h * (painted ? 0.66 : 0.5);
+        if (painted) {
+          const kind = (egg.note * 3) % 8;
+          const tall = Math.round(egg.h * 1.24);
+          const wide = Math.round((tall * cellW) / cellH);
+          tint.globalCompositeOperation = 'source-over';
+          tint.clearRect(0, 0, cellW, cellH);
+          tint.drawImage(sheet, kind * cellW, 0, cellW, cellH, 0, 0, cellW, cellH);
+          tint.globalCompositeOperation = 'multiply';
+          tint.fillStyle = rgba(mix(egg.tint, [255, 255, 255], 0.2 + egg.ring * 0.6));
+          tint.fillRect(0, 0, cellW, cellH);
+          tint.globalCompositeOperation = 'destination-in';
+          tint.drawImage(sheet, kind * cellW, 0, cellW, cellH, 0, 0, cellW, cellH);
+          ctx.drawImage(tintCanvas, x - Math.round(wide / 2), egg.y + 4 - tall, wide, tall);
+        }
+        // until the art has loaded: its dark plinth
+        if (!painted) {
+          ctx.fillStyle = '#08070c';
+          ctx.fillRect(x - Math.round(egg.w * 0.6), egg.y - 2, Math.round(egg.w * 1.2), 5);
+          // the glass: a faint tinted body, a brighter rim
+          ctx.beginPath();
+          ctx.ellipse(x, cy, egg.w / 2, egg.h / 2, 0, 0, Math.PI * 2);
+          ctx.fillStyle = rgba(egg.tint, 0.2 + egg.ring * 0.4);
+          ctx.fill();
+          ctx.strokeStyle = rgba(mix(egg.tint, [255, 255, 255], 0.5), 0.55 + egg.ring * 0.4);
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
         // the sparks inside, drifting; they swirl faster while it rings
         for (const spark of egg.sparks) {
           const swirl = world.clock * (0.25 + egg.ring * 2) + spark.phase;
@@ -212,6 +236,7 @@ export function glassEggs(world: World): Scene {
           ctx.fillRect(sx, sy, 2, egg.h > 44 ? 2 : 1);
           if (egg.h > 40 && twinkle > 0.8) ctx.fillRect(sx, sy - 1, 1, 3);
         }
+        if (painted) continue;
         // a highlight down one side
         ctx.fillStyle = `rgba(255,255,255,${String(0.35 + egg.ring * 0.4)})`;
         ctx.fillRect(

@@ -15,10 +15,10 @@ const SPACING = 11;
 const OPEN = 1.6;
 const HOLD = 9;
 const FADE = 2.5;
-const MOST = 520;
+const MOST = 680;
 /** How many flowers the tree carries by itself, and the seconds between new ones. */
-const COVER = 340;
-const WILD = 0.036;
+const COVER = 470;
+const WILD = 0.026;
 const PETALS: readonly Colour[] = [
   [255, 214, 90],
   [255, 150, 60],
@@ -115,7 +115,30 @@ export function oldTree(world: World): Scene {
       bg.fillRect(Math.round(x), Math.round(y), 1, 2 + Math.floor(rnd() * 3));
     }
   }
-  paintOver(bg, BG_TREE);
+  // The flowers are projected light, not things stuck on the tree. They're drawn together on
+  // their own layer, cut to the tree's shape, darkened where the bark is in shadow, and then
+  // added to the picture as light, so the bark shows through them.
+  const [layerCanvas, layer] = canvasOf(WORLD_W, WORLD_H);
+  const [shapeCanvas, shapeG] = canvasOf(WORLD_W, WORLD_H);
+  const [barkCanvas, barkG] = canvasOf(WORLD_W, WORLD_H);
+  if (painted) {
+    shapeG.fillStyle = '#fff';
+    for (let y = 0; y < WORLD_H; y += 2) {
+      for (let x = 0; x < WORLD_W; x += 2) if (onTree(x, y)) shapeG.fillRect(x, y, 2, 2);
+    }
+  } else {
+    shape(shapeG, '#fff');
+  }
+  paintOver(bg, BG_TREE, () => {
+    // the cracks and hollows of the painted bark take less of the light than its ridges
+    const picture = bg.getImageData(0, 0, WORLD_W, WORLD_H).data;
+    const shadow = barkG.createImageData(WORLD_W, WORLD_H);
+    for (let i = 0; i < picture.length; i += 4) {
+      const lum = ((picture[i] ?? 0) + (picture[i + 1] ?? 0) + (picture[i + 2] ?? 0)) / 3;
+      shadow.data[i + 3] = Math.round(Math.min(0.68, Math.max(0, 1 - (lum - 12) / 34)) * 255);
+    }
+    barkG.putImageData(shadow, 0, 0);
+  });
   const sheet = img(FLOWERS);
 
   let flowers: Flower[] = [];
@@ -188,8 +211,8 @@ export function oldTree(world: World): Scene {
     if (sheet.complete && sheet.naturalWidth > 0) {
       // the flower art: a bud, then half open, then in bloom, growing as it goes
       const row = open < 0.3 ? 0 : open < 0.7 ? 1 : 2;
-      const side = Math.max(3, Math.round(f.size * 1.9 * (0.45 + 0.55 * open)));
-      g.globalAlpha = alive;
+      const side = Math.max(3, Math.round(f.size * 2.3 * (0.45 + 0.55 * open)));
+      g.globalAlpha = alive * 0.9;
       g.drawImage(
         sheet,
         f.colour * FLOWER_CELL,
@@ -271,13 +294,27 @@ export function oldTree(world: World): Scene {
       ctx.drawImage(bgCanvas, 0, 0);
     },
     light: () => {
+      layer.globalCompositeOperation = 'source-over';
+      layer.clearRect(0, 0, WORLD_W, WORLD_H);
+      for (const f of flowers) drawFlower(layer, f, 1, false);
+      layer.globalCompositeOperation = 'destination-in';
+      layer.drawImage(shapeCanvas, 0, 0);
+      layer.globalCompositeOperation = 'source-atop';
+      layer.drawImage(barkCanvas, 0, 0);
+      // the same light, blurred by the half-size glow, spills a little past the bark
       const g = world.glow;
-      for (const f of flowers) drawFlower(g, f, world.glowDiv, true);
+      g.globalAlpha = 0.5;
+      g.drawImage(layerCanvas, 0, 0, WORLD_W / world.glowDiv, WORLD_H / world.glowDiv);
+      g.globalAlpha = 1;
       // a soft violet wash over the whole tree, stronger the more it's in flower
       world.blob(150, 260, 230, [150, 110, 255], 0.06 + Math.min(0.14, flowers.length / 700));
     },
     front: () => {
-      for (const f of flowers) drawFlower(ctx, f, 1, false);
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = 0.92;
+      ctx.drawImage(layerCanvas, 0, 0);
+      ctx.restore();
       for (const p of petals) {
         ctx.fillStyle = rgba(p.colour, 1 - p.age / 3);
         ctx.fillRect(Math.round(p.x), Math.round(p.y), 2, 1);

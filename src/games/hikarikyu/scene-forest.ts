@@ -3,6 +3,7 @@
 // ember red. The leaves are painted once onto their own canvas and only the ones you touch change.
 import { BG_FOREST } from './assets.js';
 import { eggTone } from './music';
+import { TREE_KINDS, treeArt } from './trees';
 import {
   WORLD_H,
   WORLD_W,
@@ -42,6 +43,8 @@ interface Leaf {
   w: number;
   h: number;
   tone: 0 | 1 | 2;
+  /** from the tree art: how much light this bit takes, 0..1 (the drawn trees use `tone`) */
+  shade?: number;
   tree: number;
   lit: boolean;
   rgb: RGB;
@@ -84,8 +87,13 @@ export function forest(world: World): Scene {
   let lastTone = 0;
 
   const paintLeaf = (leaf: Leaf, bright = 0): void => {
-    const dark = DARK[leaf.tone] ?? [0, 0, 0];
-    const t = leaf.lit ? Math.min(1, TONE[leaf.tone] + bright) : 0;
+    const shade = leaf.shade;
+    const dark: Colour =
+      shade === undefined
+        ? (DARK[leaf.tone] ?? [0, 0, 0])
+        : [8 + shade * 30, 12 + shade * 40, 14 + shade * 38];
+    const take = shade === undefined ? TONE[leaf.tone] : 0.12 + shade;
+    const t = leaf.lit ? Math.min(1, take + bright) : 0;
     leafG.fillStyle = rgba([0, 1, 2].map((k) => (dark[k] ?? 0) * (1 - t) + (leaf.rgb[k] ?? 0) * t));
     leafG.fillRect(leaf.x, leaf.y, leaf.w, leaf.h);
   };
@@ -96,6 +104,30 @@ export function forest(world: World): Scene {
     trees = [];
     leafG.clearRect(0, 0, WORLD_W, WORLD_H);
     TREES.forEach(([x, y, size], index) => {
+      if (art.ready()) {
+        // the tree art, taken apart into 2x2 world-pixel bits that can each hold a colour
+        const side = Math.round(size * 2.5);
+        const kind = (index * 5 + 2) % TREE_KINDS;
+        trees.push({ x, y, cx: x, cy: y - side * 0.62, size, sum: [0, 0, 0], lit: 0, count: 0 });
+        for (let wy = 0; wy < side; wy += 2) {
+          for (let wx = 0; wx < side; wx += 2) {
+            const shade = art.lightAt(kind, (wx + 1) / side, (wy + 1) / side);
+            if (shade < 0) continue;
+            leaves.push({
+              x: Math.round(x - side / 2) + wx,
+              y: y + 3 - side + wy,
+              w: 2,
+              h: 2,
+              tone: 1,
+              shade,
+              tree: index,
+              lit: false,
+              rgb: [0, 0, 0],
+            });
+          }
+        }
+        return;
+      }
       const trunkH = size * 1.55;
       const cx = x + (rnd() - 0.5) * size * 0.3;
       const cy = y - trunkH - size * 0.25;
@@ -166,7 +198,7 @@ export function forest(world: World): Scene {
       }
     });
     // far trees first, dark tones under bright ones
-    leaves.sort((a, b) => a.tree - b.tree || a.tone - b.tone);
+    if (!art.ready()) leaves.sort((a, b) => a.tree - b.tree || a.tone - b.tone);
     for (const leaf of leaves) {
       const tree = trees[leaf.tree];
       if (tree) tree.count++;
@@ -174,6 +206,11 @@ export function forest(world: World): Scene {
     }
     litCount = 0;
   };
+
+  // once the tree art has decoded, the trees are rebuilt from it (unless you've started painting)
+  const art = treeArt(() => {
+    if (!drawn) build();
+  });
 
   const brushColour = (): RGB => paletteAt(COLOURS, world.clock * 0.05 + stroke * 0.13);
 

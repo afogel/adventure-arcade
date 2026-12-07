@@ -2,8 +2,10 @@
 
     python3 tools/build_hikarikyu.py
 
-Sheets 80-90. The six painted backgrounds are shrunk to the game's 320x480 world. The big eggs
-are cut out along their dark outline and kept white, because the game tints them. The flowers
+Sheets 80-90. The six painted backgrounds are shrunk to the game's 320x480 world. The six
+uplit trees become maps of how much light each part takes, which the game colours. The big eggs
+are cut out along their dark outline and kept white, because the game tints them; the glass
+eggs the same way, with the glass made see-through. The flowers
 are lifted off their dark sheet in three stages each: bud, half open, in bloom. The old tree's
 shape is traced from its background (it is the pale thing in a dark wood) and packed into a
 bitmask, so the game knows where flowers can grow. Two story panels become the pictures on the
@@ -89,6 +91,34 @@ def egg(sheet: Image.Image, cell: int, height: int = 132) -> Image.Image:
     return cut.resize((round(cut.width * height / cut.height), height), Image.Resampling.BOX)
 
 
+def glass_egg(sheet: Image.Image, column: int, row: int, height: int = 96) -> Image.Image:
+    """One glass egg on its plinth: whatever the dark outline and the black plinth enclose.
+
+    The glass itself is made see-through (less so where the sparks and highlights are), so the
+    forest floor shows through it and the game's colour reads as light inside.
+    """
+    width, tall = sheet.width // 4, sheet.height // 2
+    rgb = np.asarray(sheet.crop((column * width, row * tall, (column + 1) * width, (row + 1) * tall)))
+    ink = rgb.max(axis=-1) < 62
+    keep = filled(biggest(grown(ink)))
+    keep &= ~(grown(~keep) & ~ink)
+    light = rgb.astype(float).mean(axis=-1) / 255
+    alpha = np.where(ink, 255, np.clip(70 + (light - 0.4) * 420, 70, 255))
+    pixels = np.dstack([rgb, np.where(keep, alpha, 0).astype(np.uint8)])
+    pixels[~keep] = 0
+    cut = trimmed(Image.fromarray(pixels, "RGBA"))
+    return cut.resize((round(cut.width * height / cut.height), height), Image.Resampling.BOX)
+
+
+def in_a_row(images: list[Image.Image]) -> tuple[Image.Image, int]:
+    """The images side by side in equal cells, each standing on the bottom middle of its cell."""
+    width, height = max(image.width for image in images), max(image.height for image in images)
+    row = Image.new("RGBA", (width * len(images), height))
+    for index, image in enumerate(images):
+        row.paste(image, (index * width + (width - image.width) // 2, height - image.height))
+    return row, width
+
+
 def flower(sheet: Image.Image, column: int, row: int, size: int) -> Image.Image:
     """One flower, centred in a `size` square. The sheet is near-black, the flowers are not."""
     width, height = sheet.width // 6, sheet.height // 3
@@ -115,9 +145,54 @@ def tree_mask(image: Image.Image) -> np.ndarray:
     """
     soft = image.convert("L").filter(ImageFilter.GaussianBlur(3))
     small = np.asarray(soft.resize((WORLD[0] // 2, WORLD[1] // 2), Image.Resampling.BOX)).astype(int)
-    keep = grown(grown(biggest(small > 26)))
+    pale = biggest(small > 26)
+    core = pale
+    for _ in range(3):  # a pale patch of far wood hangs off the trunk by a thread: cut the thread
+        core = ~grown(~core)
+    core = biggest(core)
+    for _ in range(4):
+        core = grown(core)
+    keep = grown(grown(pale & core))
     rows, columns = np.indices(keep.shape)
     return filled(keep | (rows > 184 + columns * 0.3))
+
+
+def tree(sheet: Image.Image, column: int, row: int, cell: int) -> Image.Image:
+    """One uplit tree as a map of how much light each part of it takes, standing on the bottom
+    middle of a `cell` square.
+
+    The backdrop is flat grey and the spotlight's halo on it is smooth and colourless, so the tree
+    is whatever is darker than the backdrop, tinted, or busy with drawn pixels.
+    """
+    width, height = sheet.width // 3, sheet.height // 2
+    rgb = np.asarray(sheet.crop((column * width + 6, row * height + 6, (column + 1) * width - 6, (row + 1) * height - 6)))
+    value = rgb.astype(int)
+    grey = value.mean(axis=-1)
+    backdrop = np.median(grey)
+    tint = value.max(axis=-1) - value.min(axis=-1)
+    busy = np.zeros(grey.shape, bool)
+    busy[1:-1, 1:-1] = (
+        np.abs(grey[1:-1, 1:-1] - grey[:-2, 1:-1]) + np.abs(grey[1:-1, 1:-1] - grey[1:-1, :-2])
+        + np.abs(grey[1:-1, 1:-1] - grey[2:, 1:-1]) + np.abs(grey[1:-1, 1:-1] - grey[1:-1, 2:])
+    ) > 60
+    solid = (grey < backdrop - 40) | ((tint > 18) & (grey < backdrop + 30)) | busy
+    core = ~grown(~solid)  # rain streaks and specks are thinner than anything on the tree
+    keep = grown(biggest(core)) & (solid | grown(core))
+    # close the small gaps (pale bark, highlights) but not the big ones, where the halo shows through
+    labels, sizes = regions(filled(keep) & ~keep)
+    sizes = np.asarray(sizes)
+    keep |= (labels > 0) & (sizes[labels] < 500)
+    cut = trimmed(with_alpha(rgb, keep))
+    scale = cell / max(cut.width, cut.height)
+    cut = cut.resize((max(1, round(cut.width * scale)), max(1, round(cut.height * scale))), Image.Resampling.BOX)
+    pixels = np.asarray(cut).astype(float)
+    light = pixels[..., :3].mean(axis=-1) / 255
+    light = np.clip((light - 0.06) / 0.7, 0, 1) ** 0.75  # stretch it: bark and leaf undersides go to white
+    shade = (40 + light * 215).astype(np.uint8)
+    out = np.dstack([shade, shade, shade, np.where(pixels[..., 3] > 120, 255, 0).astype(np.uint8)])
+    square = Image.new("RGBA", (cell, cell))
+    square.paste(Image.fromarray(out, "RGBA"), ((cell - cut.width) // 2, cell - cut.height))
+    return square
 
 
 def panel(sheet: Image.Image, index: int) -> Image.Image:
@@ -153,15 +228,21 @@ def main() -> None:
     strip.save(PREVIEW / "hikarikyu-backgrounds.png")
 
     sheet = load("80-hikarikyu-eggs.jpg")
-    eggs = [egg(sheet, cell) for cell in range(4)]
-    width = max(image.width for image in eggs)
-    row = Image.new("RGBA", (width * 4, eggs[0].height))
-    for index, image in enumerate(eggs):
-        row.paste(image, (index * width + (width - image.width) // 2, 0))
-    row = reduced(row, 32)
+    # the fourth is the short round one
+    row, width = in_a_row([egg(sheet, cell, 132 if cell < 3 else 98) for cell in range(4)])
+    row = reduced(row, 40)
     row.save(PREVIEW / "hikarikyu-eggs.png")
     assets["EGGS"] = data_uri(row)
     assets["EGG_CELL"] = [width, row.height]
+
+    sheet = load("81-hikarikyu-glass-eggs.jpg")
+    row, width = in_a_row([glass_egg(sheet, index % 4, index // 4) for index in range(8)])
+    alpha = row.getchannel("A")
+    row = reduced(row, 24)
+    row.putalpha(alpha)
+    row.save(PREVIEW / "hikarikyu-glass-eggs.png")
+    assets["GLASS_EGGS"] = data_uri(row)
+    assets["GLASS_CELL"] = [width, row.height]
 
     sheet = load("89-hikarikyu-flowers.jpg")
     size = 28
@@ -173,6 +254,16 @@ def main() -> None:
     grid.save(PREVIEW / "hikarikyu-flowers.png")
     assets["FLOWERS"] = data_uri(grid)
     assets["FLOWER_CELL"] = size
+
+    sheet = load("88-hikarikyu-trees.jpg")
+    cell = 128
+    row = Image.new("RGBA", (cell * 6, cell))
+    for index in range(6):
+        row.paste(tree(sheet, index % 3, index // 3, cell), (index * cell, 0))
+    row = reduced(row, 16)
+    row.save(PREVIEW / "hikarikyu-trees.png")
+    assets["TREES"] = data_uri(row)
+    assets["TREE_CELL"] = cell
 
     sheet = load("90-hikarikyu-story.jpg")
     arrive, hug, ribbons = panel(sheet, 0), panel(sheet, 1), panel(sheet, 3)
