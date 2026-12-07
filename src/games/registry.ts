@@ -130,7 +130,8 @@ export const GAMES: readonly GameDef[] = [
     slug: 'kappaslashi',
     title: 'Kappaslashi',
     localTitle: 'カッパスラッシ',
-    tagline: 'Kappabashi knife street. Test-cut daikon into exact pieces, then buy the gift.',
+    tagline:
+      "Kappabashi knife street. Cut daikon and packing peanuts exactly to earn the master's knife.",
     country: 'japan',
     stop: 'Kappabashi',
     flag: '🇯🇵',
