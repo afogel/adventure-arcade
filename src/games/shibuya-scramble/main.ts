@@ -11,7 +11,6 @@
 // Sections, in order: config (fixed numbers), state (the one mutable `game` object), sprites
 // (the leads, the crowd, the cars), sound, rendering (reads `game`, never changes the rules), and
 // rules, input and menus (the only code that changes `game`, apart from the photo capture).
-// It stays one module because the lint setup only relaxes type-checked rules for main.js.
 import {
   HER_IMG,
   HIM_IMG,
@@ -31,6 +30,238 @@ import { beep, unlockAudio, muteButton } from '../engine/audio';
 import { clamp, img, lerp, pixelPainter, prefersReducedMotion } from '../engine/draw';
 import { startLoop } from '../engine/loop';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
+import type { Level as ArcadeLevel } from '../engine/arcade';
+
+/* ================= types ================= */
+
+/** A difficulty level (see LEVELS). */
+interface Level extends ArcadeLevel {
+  /** Crowd speed factor. */
+  crowd: number;
+  /** Gaps between walkers factor. */
+  gaps: number;
+  /** Seconds off the walk signal. */
+  lightCut: number;
+  /** Viewfinder speed factor. */
+  aim: number;
+}
+
+type Screen = 'title' | 'play' | 'over';
+/** Within a round: 'cross' -> 'aim' -> 'result', or 'red' when the light runs out. */
+type Phase = 'cross' | 'aim' | 'result' | 'red';
+
+/** A step in progress: from (fromX, fromY) to (toX, toY), `elapsed` of `duration` seconds done. */
+interface Move {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  elapsed: number;
+  duration: number;
+}
+
+/** A walker in a lane: which of the seven kinds, where it is in its stride, and if it's in costume. */
+interface Pedestrian {
+  x: number;
+  kind: number;
+  stride: number;
+  cosplay: boolean;
+}
+
+/** A lane of walkers, all heading the same way (direction 1 is right, -1 left). */
+interface Lane {
+  y: number;
+  direction: number;
+  speed: number;
+  peds: Pedestrian[];
+  /** Distance the lane walks on before the next walker comes in. */
+  gap: number;
+  /** One of the five lanes she crosses (they get busier each round). */
+  near: boolean;
+}
+
+/** A taxi racing through on the red light; `sprite` is its frame in TAXI_IMG. */
+interface Car {
+  x: number;
+  y: number;
+  velocity: number;
+  sprite: number;
+}
+
+interface Popup {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  life: number;
+}
+
+interface Particle {
+  x: number;
+  y: number;
+  velocityX: number;
+  velocityY: number;
+  life: number;
+  color: string;
+  heart?: boolean;
+}
+
+type CrowState = 'wait' | 'perch' | 'fly';
+
+interface Crow {
+  state: CrowState;
+  /** Seconds in the current state. */
+  elapsed: number;
+  /** Seconds it waits before landing on the signal. */
+  waitSeconds: number;
+  direction: number;
+  x: number;
+  y: number;
+  /** The top of its frame while perched, and on its flight line. */
+  perchY: number;
+  flightY: number;
+}
+
+/** A used charm burning up at (x, y), `elapsed` seconds in. */
+interface Burn {
+  x: number;
+  y: number;
+  elapsed: number;
+}
+
+/** A line under the polaroid: [text, colour]. */
+type Note = [string, string];
+
+type Grade = 'PERFECT!' | 'GREAT!' | 'NICE' | 'CROPPED' | 'MISSED!';
+
+/** A photo taken (see snap). */
+interface Shot {
+  x: number;
+  y: number;
+  grade: Grade;
+  points: number;
+  bomb: boolean;
+  clean: boolean;
+  base: number;
+  /** Seconds since the snap. */
+  age: number;
+  /** Filled in by capturePhoto on the next frame. */
+  image: HTMLCanvasElement | null;
+  purikura: boolean;
+  notes: Note[];
+  /** A weak shot can be thrown away (see retake) once a round, with enough light left. */
+  retake: boolean;
+  /** What a retake puts back. */
+  streakBefore: number;
+  charmed: boolean;
+  crow: boolean;
+  shotsBefore: number;
+}
+
+/** A round lost to the red light. */
+interface RedPhoto {
+  image: null;
+  points: 0;
+  grade: 'RED';
+}
+
+type Photo = Shot | RedPhoto;
+
+/** A shot request (see REQUESTS). */
+interface SingleRequest {
+  label: string;
+  short: string;
+  tag: string;
+  /** Read at the snap: does a shot with the viewfinder centred at frameX get it? */
+  met: (frameX: number, clean: boolean) => boolean;
+  /** Timed requests only: does it line up at `time`? */
+  at?: (time: number) => boolean;
+  /** Is it fair to ask for this round? */
+  can?: () => boolean;
+}
+
+/** Two different requests in one shot (see COMBOS). */
+interface ComboRequest {
+  label: string;
+  short: string;
+  parts: [SingleRequest, SingleRequest];
+}
+
+type ShotRequest = SingleRequest | ComboRequest;
+
+interface GameState {
+  screen: Screen;
+  phase: Phase;
+  time: number;
+  score: number;
+  round: number;
+  shots: number;
+  lightTime: number;
+  timeLeft: number;
+  lastSec: number;
+  stepIndex: number;
+  herX: number;
+  herY: number;
+  move: Move | null;
+  queuedTap: boolean;
+  stunned: number;
+  invincible: number;
+  aimTime: number;
+  finderX: number;
+  finderY: number;
+  shot: Shot | null;
+  retaken: boolean;
+  captureShot: boolean;
+  redTime: number;
+  overDelay: number;
+  photos: Photo[];
+  flash: number;
+  shake: number;
+  popups: Popup[];
+  particles: Particle[];
+  cars: Car[];
+  lanes: Lane[];
+  backLanes: Lane[];
+  request: ShotRequest | null;
+  lastRequest: ShotRequest | null;
+  streak: number;
+  crow: Crow | null;
+  charmStep: number;
+  charm: number;
+  charmPose: number;
+  burn: Burn | null;
+  peace: number;
+  hachiko: number;
+  replay: number;
+  replayImage: HTMLCanvasElement | null;
+}
+
+/* ================= helpers ================= */
+
+function need<T>(value: T | null | undefined, what: string): T {
+  if (value === null || value === undefined) throw new Error(`Shibuya Scramble: missing ${what}`);
+  return value;
+}
+
+/** list[index], which the code only ever asks for inside the list. */
+function itemAt<T>(list: readonly T[], index: number): T {
+  return need(list[index], `item ${String(index)}`);
+}
+
+function byId(id: string): HTMLElement {
+  return need(document.getElementById(id), `#${id}`);
+}
+
+function canvasById(id: string): HTMLCanvasElement {
+  const element = byId(id);
+  if (!(element instanceof HTMLCanvasElement))
+    throw new Error(`Shibuya Scramble: #${id} is not a canvas`);
+  return element;
+}
+
+function context2d(target: HTMLCanvasElement): CanvasRenderingContext2D {
+  return need(target.getContext('2d'), '2d context');
+}
 
 /* ================= config ================= */
 
@@ -74,14 +305,14 @@ const CHARM_BANK = 150; // points per charm still carried at the end of the roll
 const RETAKE_MIN = 3; // seconds of light the shot must leave for a retake
 const RETAKE_GRACE = 0.25; // seconds after the snap before the RETAKE button shows
 /** The RETAKE button above the settled polaroid, in world pixels (any other tap keeps the shot). */
-const RETAKE_BTN = { x: 80 - 30, y: 52 - 19, w: 60, h: 15 };
+const RETAKE_BTN = { x: 80 - 30, y: 52 - 19, width: 60, height: 15 };
 
 /**
  * Difficulty levels: harder play, bigger multiplier on the final score.
  * n name, m score multiplier (both read by the engine's level helpers), crowd speed factor,
  * gaps between walkers factor, lightCut seconds off the walk signal, aim viewfinder speed factor.
  */
-const LEVELS = [
+const LEVELS: readonly Level[] = [
   { n: 'STROLL', m: 1, crowd: 1, gaps: 1, lightCut: 0, aim: 1 },
   { n: 'RUSH HOUR', m: 1.5, crowd: 1.22, gaps: 0.84, lightCut: 2, aim: 1.25 },
   { n: 'MATSURI', m: 2, crowd: 1.45, gaps: 0.7, lightCut: 4, aim: 1.55 },
@@ -94,8 +325,8 @@ const BEST_KEY = 'shibuyascramble.best';
 // Everything that changes while the game runs, in one object: the rules update it, the
 // rendering draws it.
 
-const game = {
-  screen: 'title', // 'title' | 'play' | 'over'
+const game: GameState = {
+  screen: 'title',
   phase: 'cross', // within a round: 'cross' -> 'aim' -> 'result', or 'red' when the light runs out
   time: 0, // seconds since load: drives every blink and animation
   score: 0,
@@ -109,7 +340,7 @@ const game = {
   stepIndex: 0,
   herX: START_X,
   herY: START_Y,
-  move: null, // the step in progress: { x0, y0, x1, y1, t, d } (t of d seconds done)
+  move: null, // the step in progress
   queuedTap: false, // a tap made mid-step, taken as soon as she lands
   stunned: 0, // seconds left of being knocked back (taps are refused)
   invincible: 0, // seconds left in which she can't be bumped again
@@ -123,15 +354,15 @@ const game = {
   captureShot: false, // the next draw copies the viewfinder's view into shot.image
   redTime: 0, // seconds left of the red light's traffic
   overDelay: 0, // seconds until the ROLL DONE panel appears
-  photos: [], // the roll so far: shot results, or { image: null, points: 0, grade: 'RED' }
+  photos: [], // the roll so far: shot results, or a RedPhoto
 
   // effects
   flash: 0, // seconds left of the camera flash
   shake: 0, // seconds left of screen shake
-  popups: [], // floating text: { x, y, text, color, life }
-  particles: [], // { x, y, vx, vy, life, color, heart? }
-  cars: [], // { x, y, v, sprite (a taxi in TAXI_IMG) }: only while the light is red
-  lanes: [], // the five lanes she crosses: { y, dir, speed, peds: [{ x, kind, stride, cosplay }], gap, near }
+  popups: [], // floating text
+  particles: [],
+  cars: [], // only while the light is red
+  lanes: [], // the five lanes she crosses
   backLanes: [], // the three behind the photo spot
 
   // strategy
@@ -140,11 +371,11 @@ const game = {
   streak: 0, // shots in a row graded NICE or better without a photobomb
 
   // the crow and the charm (see `luck`)
-  crow: null, // this round's crow: { state: 'wait' | 'perch' | 'fly', t, wait, dir, x, y, y0, y1 }
+  crow: null, // this round's crow
   charmStep: 0, // the lane (1..5) an omamori charm lies in this round, 0 for none
   charm: 0, // charms she carries (up to CHARM_MAX): each saves her from one bump or photobomb
   charmPose: 0, // seconds left of her holding up a charm she's just picked up
-  burn: null, // a used charm burning up: { x, y, t }
+  burn: null, // a used charm burning up
 
   // photo Easter eggs (see `luck`)
   peace: 0, // seconds left of a stranger's peace sign over her shoulder
@@ -154,26 +385,26 @@ const game = {
 };
 
 /** True while she is mid-step. */
-function isMoving() {
-  return game.move && game.move.t < game.move.d;
+function isMoving(): boolean {
+  return game.move !== null && game.move.elapsed < game.move.duration;
 }
 
 /**
  * A second random stream, only for the shot requests, the crow, the charm and the photo Easter
  * eggs. Keeping them off Math.random leaves the crowd's sequence (and the seeded replay's crowd)
- * exactly as it was.
+ * exactly as it was. (A mulberry32 generator.)
  */
-function makeLuck(seed) {
-  let a = seed >>> 0;
-  return function () {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+function makeLuck(seed: number): () => number {
+  let state = seed >>> 0;
+  return function (): number {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let mixed = state;
+    mixed = Math.imul(mixed ^ (mixed >>> 15), mixed | 1);
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
   };
 }
-let luck = makeLuck(Date.now());
+const luck = makeLuck(Date.now());
 
 /* ================= sprites ================= */
 
@@ -181,24 +412,30 @@ let luck = makeLuck(Date.now());
 // the big-screen ads) is drawn here once, at load, into small canvases.
 
 /** A random element of `list`. */
-function pick(list) {
-  return list[Math.floor(Math.random() * list.length)];
+function pick<T>(list: readonly T[]): T {
+  return itemAt(list, Math.floor(Math.random() * list.length));
 }
 
 /** A canvas painted from rows of palette keys, one character per pixel ('.' is transparent). */
-function sprite(rows, palette) {
-  const canvas = document.createElement('canvas');
-  canvas.width = rows[0].length;
-  canvas.height = rows.length;
-  const pen = canvas.getContext('2d');
-  for (let y = 0; y < rows.length; y++)
-    for (let x = 0; x < rows[y].length; x++) {
-      const key = rows[y][x];
-      if (key === '.' || !palette[key]) continue;
-      pen.fillStyle = palette[key];
+function sprite(
+  rows: readonly string[],
+  palette: Readonly<Record<string, string>>,
+): HTMLCanvasElement {
+  const spriteCanvas = document.createElement('canvas');
+  spriteCanvas.width = itemAt(rows, 0).length;
+  spriteCanvas.height = rows.length;
+  const pen = context2d(spriteCanvas);
+  for (let y = 0; y < rows.length; y++) {
+    const row = itemAt(rows, y);
+    for (let x = 0; x < row.length; x++) {
+      const key = row.charAt(x);
+      const colour = palette[key];
+      if (key === '.' || colour === undefined || colour === '') continue;
+      pen.fillStyle = colour;
       pen.fillRect(x, y, 1, 1);
     }
-  return canvas;
+  }
+  return spriteCanvas;
 }
 
 /* ---------- the big screen's ads ---------- */
@@ -251,8 +488,8 @@ const HIM_FRAME = { WATCH: 0, THRILLED: 1 };
 const HIM_CAM = { WATCH: 0, AIM: 1, CHECK: 2, SURPRISED: 3, ANNOYED: 4 };
 
 /** True once a sheet has loaded and can be drawn. */
-function ready(image) {
-  return image.complete && image.naturalWidth;
+function ready(image: HTMLImageElement): boolean {
+  return image.complete && image.naturalWidth !== 0;
 }
 
 /* ---------- the crowd: little walkers, two frames each ---------- */
@@ -268,19 +505,19 @@ const PED_FRAME_H = 23 * SCALE;
 const PED_COSPLAY = [false, false, false, false, true, true, false];
 /** 28 slots, so the crowd mix is weighted: plenty of salarymen, a few of everyone else. */
 const PEDS = [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6];
-let pedImgLeft = null;
+let pedImgLeft: HTMLCanvasElement | null = null;
 
 /** The walker sheet mirrored (frame i ends up at PED_FRAMES - 1 - i), or null until it loads. */
-function pedSheetLeft() {
+function pedSheetLeft(): HTMLCanvasElement | null {
   if (!pedImgLeft && ready(pedImg)) {
-    const c = document.createElement('canvas');
-    c.width = pedImg.naturalWidth;
-    c.height = pedImg.naturalHeight;
-    const pen = c.getContext('2d');
-    pen.translate(c.width, 0);
+    const mirrored = document.createElement('canvas');
+    mirrored.width = pedImg.naturalWidth;
+    mirrored.height = pedImg.naturalHeight;
+    const pen = context2d(mirrored);
+    pen.translate(mirrored.width, 0);
     pen.scale(-1, 1);
     pen.drawImage(pedImg, 0, 0);
-    pedImgLeft = c;
+    pedImgLeft = mirrored;
   }
   return pedImgLeft;
 }
@@ -291,31 +528,32 @@ function pedSheetLeft() {
    cawing (2), taking off (2), wings up (2), wings down (2), gliding (2). */
 const crowImg = img(CROW_IMG);
 const CROW_SIZE = 15;
-let crowRimmed = null;
+let crowRimmed: HTMLCanvasElement | null = null;
 
 /**
  * The crow sheet with a pale rim round each bird, made once it loads: a black crow on a dark
  * night skyline (or a dark crowd) is otherwise very hard to spot. Null until then.
  */
-function crowSheet() {
+function crowSheet(): HTMLCanvasElement | null {
   if (!crowRimmed && ready(crowImg)) {
-    const c = document.createElement('canvas');
-    c.width = crowImg.naturalWidth;
-    c.height = crowImg.naturalHeight;
-    const pen = c.getContext('2d');
-    for (const [dx, dy] of [
+    const rimmed = document.createElement('canvas');
+    rimmed.width = crowImg.naturalWidth;
+    rimmed.height = crowImg.naturalHeight;
+    const pen = context2d(rimmed);
+    // the bird stamped 3px off in each direction, filled pale: the rim
+    for (const [offsetX, offsetY] of [
       [-3, 0],
       [3, 0],
       [0, -3],
       [0, 3],
-    ])
-      pen.drawImage(crowImg, dx, dy);
+    ] as const)
+      pen.drawImage(crowImg, offsetX, offsetY);
     pen.globalCompositeOperation = 'source-in';
     pen.fillStyle = '#a8a8c8';
-    pen.fillRect(0, 0, c.width, c.height);
+    pen.fillRect(0, 0, rimmed.width, rimmed.height);
     pen.globalCompositeOperation = 'source-over';
     pen.drawImage(crowImg, 0, 0);
-    crowRimmed = c;
+    crowRimmed = rimmed;
   }
   return crowRimmed;
 }
@@ -342,7 +580,7 @@ const CAR_W = 44;
 const CAR_H = 18;
 /* TAXI_IMG: a yellow taxi, a green one and a black cab, 44x18, facing right. */
 const taxiImg = img(TAXI_IMG);
-const CARS = [0, 1, 2];
+const CARS = [0, 1, 2] as const;
 
 /* ================= sound ================= */
 
@@ -350,60 +588,60 @@ const CARS = [0, 1, 2];
 
 /** Sound effects, all built from engine beeps. Fanfares wait for the shutter (delay .18 s). */
 const sfx = {
-  step(i) {
-    beep(420 + i * 50, 0.05, 'triangle', 0.06, 120);
+  step(stepNumber: number): void {
+    beep(420 + stepNumber * 50, 0.05, 'triangle', 0.06, 120);
   },
-  bump() {
+  bump(): void {
     beep(160, 0.18, 'sawtooth', 0.08, -80);
     beep(110, 0.2, 'square', 0.05, -40, 0.04);
   },
-  shutter() {
+  shutter(): void {
     beep(2400, 0.02, 'square', 0.06);
     beep(300, 0.05, 'sawtooth', 0.07, -200, 0.03);
     beep(1800, 0.02, 'square', 0.05, 0, 0.11);
   },
-  perfect() {
-    [784, 988, 1175, 1568, 1175, 1568].forEach(function (f, i) {
-      beep(f, 0.08, 'square', 0.06, 0, 0.18 + i * 0.055);
+  perfect(): void {
+    [784, 988, 1175, 1568, 1175, 1568].forEach(function (frequency, index) {
+      beep(frequency, 0.08, 'square', 0.06, 0, 0.18 + index * 0.055);
     });
   },
-  good() {
-    [660, 880, 1100].forEach(function (f, i) {
-      beep(f, 0.09, 'square', 0.06, 0, 0.18 + i * 0.07);
+  good(): void {
+    [660, 880, 1100].forEach(function (frequency, index) {
+      beep(frequency, 0.09, 'square', 0.06, 0, 0.18 + index * 0.07);
     });
   },
-  meh() {
+  meh(): void {
     beep(300, 0.12, 'square', 0.05, -60, 0.18);
     beep(220, 0.16, 'square', 0.05, -60, 0.3);
   },
-  honk() {
+  honk(): void {
     beep(330, 0.28, 'sawtooth', 0.08);
     beep(415, 0.28, 'sawtooth', 0.06);
     beep(330, 0.3, 'sawtooth', 0.08, 0, 0.36);
     beep(415, 0.3, 'sawtooth', 0.06, 0, 0.36);
   },
-  tick() {
+  tick(): void {
     beep(1200, 0.04, 'square', 0.04);
   },
-  chime() {
-    [1568, 2093, 2637].forEach(function (f, i) {
-      beep(f, 0.12, 'triangle', 0.05, 0, i * 0.06);
+  chime(): void {
+    [1568, 2093, 2637].forEach(function (frequency, index) {
+      beep(frequency, 0.12, 'triangle', 0.05, 0, index * 0.06);
     });
   },
-  caw() {
+  caw(): void {
     beep(700, 0.12, 'sawtooth', 0.05, -250, 0.08);
     beep(650, 0.14, 'sawtooth', 0.05, -250, 0.26);
   },
-  nope() {
+  nope(): void {
     beep(110, 0.08, 'square', 0.05);
   },
-  retake() {
+  retake(): void {
     beep(1400, 0.07, 'square', 0.05, -900);
     beep(1100, 0.07, 'square', 0.05, -700, 0.08);
   },
-  over() {
-    [523, 659, 784, 1047].forEach(function (f, i) {
-      beep(f, 0.2, 'square', 0.07, 0, i * 0.16);
+  over(): void {
+    [523, 659, 784, 1047].forEach(function (frequency, index) {
+      beep(frequency, 0.2, 'square', 0.07, 0, index * 0.16);
     });
   },
 };
@@ -419,18 +657,18 @@ let beat = 0,
   untilBeat = 0;
 
 /** Back to the start of the tune. */
-function resetMusic() {
+function resetMusic(): void {
   beat = 0;
   untilBeat = 0;
 }
 
-/** Advances the tune by `dt` seconds; it speeds up a little each round. */
-function music(dt, round) {
-  untilBeat -= dt;
+/** Advances the tune by `deltaSeconds`; it speeds up a little each round. */
+function music(deltaSeconds: number, round: number): void {
+  untilBeat -= deltaSeconds;
   if (untilBeat > 0) return;
   untilBeat += Math.max(0.1, 0.19 - 0.012 * round);
-  const note = TUNE[beat % TUNE.length];
-  if (note >= 0) beep(NOTES[note], 0.13, 'triangle', 0.045);
+  const note = itemAt(TUNE, beat % TUNE.length);
+  if (note >= 0) beep(itemAt(NOTES, note), 0.13, 'triangle', 0.045);
   // bass on every 4th beat (A, then E or G), a hi-hat between
   if (beat % 4 === 0) beep(beat % 16 < 8 ? 110 : beat % 32 < 24 ? 82.4 : 98, 0.16, 'square', 0.035);
   if (beat % 4 === 2) beep(3000, 0.015, 'square', 0.012);
@@ -442,12 +680,13 @@ function music(dt, round) {
 // Reads `game` and paints one frame. Nothing here changes the rules; the only state it touches
 // is the photo capture it was asked for.
 
-const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
+const canvas = canvasById('game');
+const ctx = context2d(canvas);
 // 160x240 pixel world at 4x; she draws at half size and the crowd at 3/4, still on whole device pixels
 ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
 ctx.imageSmoothingEnabled = false;
-const px = pixelPainter(ctx);
+/** paint(colour, x, y, width = 1, height = 1): a filled rectangle in world pixels. */
+const paint = pixelPainter(ctx);
 
 const FONT = '8px "Press Start 2P",monospace';
 const HER_H = 40;
@@ -458,16 +697,21 @@ const PED_H = PED_FRAME_H / SCALE;
 const SHADE = 'rgba(13,10,26,.45)'; // the dim outside the viewfinder
 
 /** Text with a one-pixel drop shadow, on the alphabetic baseline (the HUD's txt is top-anchored). */
-function shadowText(text, x, y, color) {
+function shadowText(text: string, x: number, y: number, color: string): void {
   ctx.fillStyle = '#000';
   ctx.fillText(text, x + 1, y + 1);
   ctx.fillStyle = color;
   ctx.fillText(text, x, y);
 }
 
-/** On/off blinker: true for every other 1/rate of a second. */
-function blink(rate) {
+/** On/off blinker: 1 for every other 1/rate of a second, else 0. */
+function blink(rate: number): number {
   return Math.floor(game.time * rate) % 2;
+}
+
+/** The blinker as a yes/no: true while blink(rate) is on. */
+function blinkOn(rate: number): boolean {
+  return blink(rate) !== 0;
 }
 
 /* ---------- the backdrop ---------- */
@@ -475,7 +719,7 @@ function blink(rate) {
 const ROUND_TOWER = ['#6a6a84', '#9a9ab4', '#d0d0e2', '#f0f0fa', '#d0d0e2', '#9a9ab4', '#6a6a84'];
 const COLOUR_BARS = ['#ffd84a', '#4aa3ff', '#8fd14f', '#ff8fae', '#e23b4e', '#fff6e6'];
 // the neon signs' glow on the asphalt: [x, colour]
-const NEON_GLOW = [
+const NEON_GLOW: readonly (readonly [number, string])[] = [
   [21, 'rgba(255,74,122,.07)'],
   [78, 'rgba(58,255,122,.05)'],
   [104, 'rgba(74,163,255,.07)'],
@@ -486,35 +730,39 @@ const ZEBRA = '#cfcfe0',
   ZEBRA_LIGHT = '#eeeef8';
 
 /** A tower block from y down to the bridge, with a scatter of lit windows. */
-function tower(x, y, w, col) {
-  px(col, x, y, w, 88 - y);
-  for (let wy = y + 4; wy < 82; wy += 6)
-    for (let wx = x + 3; wx < x + w - 3; wx += 5)
-      px(
-        (wx * 7 + wy * 13) % 5 < 2 ? '#ffd84a' : (wx * 3 + wy * 5) % 7 < 2 ? '#8fd8ff' : '#3a3160',
-        wx,
-        wy,
+function tower(x: number, y: number, width: number, colour: string): void {
+  paint(colour, x, y, width, 88 - y);
+  for (let windowY = y + 4; windowY < 82; windowY += 6)
+    for (let windowX = x + 3; windowX < x + width - 3; windowX += 5)
+      paint(
+        (windowX * 7 + windowY * 13) % 5 < 2
+          ? '#ffd84a'
+          : (windowX * 3 + windowY * 5) % 7 < 2
+            ? '#8fd8ff'
+            : '#3a3160',
+        windowX,
+        windowY,
         2,
         3,
       );
 }
 
-/** A vertical neon sign with `n` glyph-ish marks; it flickers white now and then. */
-function neon(x, y, h, c, n) {
-  px(Math.floor(game.time * 3 + x) % 7 ? c : '#fff6e6', x, y, 7, h);
-  for (let i = 0; i < n; i++) {
-    px('#1b1530', x + 2, y + 3 + i * 7, 3, 2);
-    px('#1b1530', x + 2 + (i % 2) * 2, y + 5 + i * 7, 2, 2);
+/** A vertical neon sign with `marks` glyph-ish marks; it flickers white now and then. */
+function neon(x: number, y: number, height: number, colour: string, marks: number): void {
+  paint(Math.floor(game.time * 3 + x) % 7 !== 0 ? colour : '#fff6e6', x, y, 7, height);
+  for (let mark = 0; mark < marks; mark++) {
+    paint('#1b1530', x + 2, y + 3 + mark * 7, 3, 2);
+    paint('#1b1530', x + 2 + (mark % 2) * 2, y + 5 + mark * 7, 2, 2);
   }
 }
 
 /** A pedestrian light; green blinks in the last three seconds of a round. */
-function signal(x, green) {
-  px('#55556a', x + 4, 72, 2, 18);
-  px('#0d0a1a', x, 60, 10, 13);
-  px(green ? '#3a2030' : '#ff4a5e', x + 3, 62, 4, 4);
-  px(
-    green && (game.timeLeft > 3 || game.screen !== 'play' || blink(6)) ? '#3aff7a' : '#1e3a2a',
+function signal(x: number, green: boolean): void {
+  paint('#55556a', x + 4, 72, 2, 18);
+  paint('#0d0a1a', x, 60, 10, 13);
+  paint(green ? '#3a2030' : '#ff4a5e', x + 3, 62, 4, 4);
+  paint(
+    green && (game.timeLeft > 3 || game.screen !== 'play' || blinkOn(6)) ? '#3aff7a' : '#1e3a2a',
     x + 3,
     67,
     4,
@@ -523,15 +771,15 @@ function signal(x, green) {
 }
 
 /** One zebra stripe, with a lit top edge, a shaded bottom edge and a scuff. */
-function zebraBar(bx, by, bw, bh) {
-  px(ZEBRA, bx, by, bw, bh);
-  px(ZEBRA_LIGHT, bx, by, bw, 0.25);
-  px(ZEBRA_DARK, bx, by + bh - 0.5, bw, 0.5);
-  px(
+function zebraBar(x: number, y: number, width: number, height: number): void {
+  paint(ZEBRA, x, y, width, height);
+  paint(ZEBRA_LIGHT, x, y, width, 0.25);
+  paint(ZEBRA_DARK, x, y + height - 0.5, width, 0.5);
+  paint(
     ZEBRA_DARK,
-    bx + ((bx * 3 + by) % Math.max(2, bw - 2)),
-    by + ((bx + by * 2) % Math.max(2, bh - 1)),
-    Math.min(2, bw / 3),
+    x + ((x * 3 + y) % Math.max(2, width - 2)),
+    y + ((x + y * 2) % Math.max(2, height - 1)),
+    Math.min(2, width / 3),
     0.25,
   );
 }
@@ -550,44 +798,45 @@ const AD_CYCLE = [
   AD.BARS,
 ];
 
-/** Which ad (one of AD) the big screen shows at time t. */
-function bigScreenAdAt(t) {
-  return AD_CYCLE[Math.floor(t / 2.5) % AD_CYCLE.length];
+/** Which ad (one of AD) the big screen shows at `time`. */
+function bigScreenAdAt(time: number): number {
+  return itemAt(AD_CYCLE, Math.floor(time / 2.5) % AD_CYCLE.length);
 }
 
 /** Which ad the big screen shows now. */
-function bigScreenAd() {
+function bigScreenAd(): number {
   return bigScreenAdAt(game.time);
 }
 
 /** The skyline: stars, towers, the round tower, the big screen and the ticker. */
-function drawSkyline() {
-  px('#0d0a1a', 0, 0, W, 90);
-  for (let i = 0; i < 9; i++) px('#5a5a8a', (i * 47 + 13) % W, ((i * 29) % 24) + 2);
+function drawSkyline(): void {
+  paint('#0d0a1a', 0, 0, W, 90);
+  for (let star = 0; star < 9; star++)
+    paint('#5a5a8a', (star * 47 + 13) % W, ((star * 29) % 24) + 2);
   tower(0, 36, 30, '#231b3e');
   tower(30, 26, 44, '#2c2350');
   tower(74, 40, 40, '#1f1836');
   tower(114, 28, 46, '#2a2148');
   // the round tower on the corner, with its red "109" band
-  for (let k = 0; k < ROUND_TOWER.length; k++) px(ROUND_TOWER[k], 127 + k * 3, 12, 3, 18);
-  px('#e23b4e', 127, 14, 21, 5);
-  px('#fff6e6', 131, 15, 1, 3);
-  px('#fff6e6', 134, 15, 3, 1);
-  px('#fff6e6', 134, 17, 3, 1);
-  px('#fff6e6', 134, 15, 1, 3);
-  px('#fff6e6', 136, 15, 1, 3);
-  px('#fff6e6', 139, 15, 3, 1);
-  px('#fff6e6', 139, 16, 1, 1);
-  px('#fff6e6', 141, 16, 1, 2);
-  px('#fff6e6', 139, 17, 3, 1);
-  px('#4a4560', 136, 9, 2, 3);
+  for (const [column, colour] of ROUND_TOWER.entries()) paint(colour, 127 + column * 3, 12, 3, 18);
+  paint('#e23b4e', 127, 14, 21, 5);
+  paint('#fff6e6', 131, 15, 1, 3);
+  paint('#fff6e6', 134, 15, 3, 1);
+  paint('#fff6e6', 134, 17, 3, 1);
+  paint('#fff6e6', 134, 15, 1, 3);
+  paint('#fff6e6', 136, 15, 1, 3);
+  paint('#fff6e6', 139, 15, 3, 1);
+  paint('#fff6e6', 139, 16, 1, 1);
+  paint('#fff6e6', 141, 16, 1, 2);
+  paint('#fff6e6', 139, 17, 3, 1);
+  paint('#4a4560', 136, 9, 2, 3);
   // the big screen cycles every 2.5 s through its ads (see AD_CYCLE)
-  px('#0d0a1a', 33, 30, 38, 26);
+  paint('#0d0a1a', 33, 30, 38, 26);
   const ad = bigScreenAd();
   if (game.replay > 0 && game.replayImage) {
     // Easter egg: a great photo goes up on the big screen, live
     ctx.drawImage(game.replayImage, 0, 24, 160, 107, 34, 31, 36, 24);
-    if (blink(2)) px('#e23b4e', 36, 33, 2, 2);
+    if (blinkOn(2)) paint('#e23b4e', 36, 33, 2, 2);
   } else if (ad >= AD.MASCOT) {
     if (ready(adsImg))
       ctx.drawImage(
@@ -602,17 +851,17 @@ function drawSkyline() {
         24,
       );
   } else if (ad === AD.SUSHI) {
-    px('#e23b4e', 34, 31, 36, 24);
+    paint('#e23b4e', 34, 31, 36, 24);
     ctx.drawImage(NIGIRI, 36, 33 + blink(3), 32, 20);
   } else if (ad === AD.HEART) {
-    px('#1b1530', 34, 31, 36, 24);
-    const size = blink(4) ? 2 : 1;
+    paint('#1b1530', 34, 31, 36, 24);
+    const size = blinkOn(4) ? 2 : 1;
     ctx.drawImage(HEART, 52 - 4.5 * size, 43 - 4 * size, 9 * size, 8 * size);
   } else
-    for (let i = 0; i < 6; i++)
-      px(COLOUR_BARS[(i + Math.floor(game.time * 4)) % 6], 34 + i * 6, 31, 6, 24);
+    for (let bar = 0; bar < 6; bar++)
+      paint(itemAt(COLOUR_BARS, (bar + Math.floor(game.time * 4)) % 6), 34 + bar * 6, 31, 6, 24);
   // a ticker on the right-hand tower
-  px('#0d0a1a', 117, 33, 40, 12);
+  paint('#0d0a1a', 117, 33, 40, 12);
   ctx.save();
   ctx.beginPath();
   ctx.rect(118, 34, 38, 10);
@@ -624,31 +873,31 @@ function drawSkyline() {
   ctx.restore();
 }
 
-/** The left end of the train (five 50px cars) at time t: some of it shows between -250 and W. */
-function trainPosAt(t) {
-  return Math.floor((t * 70) % 900) - 260;
+/** The left end of the train (five 50px cars) at `time`: some of it shows between -250 and W. */
+function trainPosAt(time: number): number {
+  return Math.floor((time * 70) % 900) - 260;
 }
 
-function trainPos() {
+function trainPos(): number {
   return trainPosAt(game.time);
 }
 
-/** True while some of the train is on the bridge at time t. */
-function trainInViewAt(t) {
-  const x = trainPosAt(t);
-  return x > -250 && x < W;
+/** True while some of the train is on the bridge at `time`. */
+function trainInViewAt(time: number): boolean {
+  const trainX = trainPosAt(time);
+  return trainX > -250 && trainX < W;
 }
 
 /** True while some of the train is on the bridge. */
-function trainInView() {
+function trainInView(): boolean {
   return trainInViewAt(game.time);
 }
 
 /** The railway bridge, and the green-striped train that rumbles over it every ~13 s. */
-function drawBridge() {
-  px('#3a3550', 0, 66, W, 2);
-  px('#55556a', 0, 74, W, 3);
-  for (let x = 3; x < W; x += 14) px('#3a3550', x, 68, 2, 6);
+function drawBridge(): void {
+  paint('#3a3550', 0, 66, W, 2);
+  paint('#55556a', 0, 74, W, 3);
+  for (let x = 3; x < W; x += 14) paint('#3a3550', x, 68, 2, 6);
   const trainX = trainPos();
   if (trainX < W) {
     ctx.save();
@@ -657,47 +906,47 @@ function drawBridge() {
     ctx.clip();
     for (let car = 0; car < 5; car++) {
       const x = trainX + car * 50;
-      px('#c8ccd8', x, 67, 48, 7);
-      px('#3fa34d', x, 71, 48, 1.5);
-      px('#e8ecf4', x, 67, 48, 0.5);
-      for (let w = 0; w < 5; w++) px('#9fd8ff', x + 3 + w * 9, 68, 6, 2.5);
-      px('#55556a', x + 48, 69, 2, 4);
+      paint('#c8ccd8', x, 67, 48, 7);
+      paint('#3fa34d', x, 71, 48, 1.5);
+      paint('#e8ecf4', x, 67, 48, 0.5);
+      for (let window = 0; window < 5; window++) paint('#9fd8ff', x + 3 + window * 9, 68, 6, 2.5);
+      paint('#55556a', x + 48, 69, 2, 4);
     }
     ctx.restore();
   }
 }
 
 /** Neon signs, the station sign, the kerb and the two pedestrian lights. */
-function drawStreetFront() {
+function drawStreetFront(): void {
   const green = game.screen !== 'play' || game.phase === 'cross' || game.phase === 'aim';
   neon(21, 42, 31, '#ff4a7a', 4);
   neon(78, 46, 24, '#3aff7a', 3);
   neon(104, 44, 31, '#4aa3ff', 4);
   neon(148, 50, 24, '#ffd84a', 3);
-  px('#ffd84a', 84, 32, 24, 8);
-  px('#e23b4e', 86, 34, 20, 4);
-  px('#1e5a30', 51, 77, 58, 11);
-  px('#2f8f4a', 52, 78, 56, 9);
+  paint('#ffd84a', 84, 32, 24, 8);
+  paint('#e23b4e', 86, 34, 20, 4);
+  paint('#1e5a30', 51, 77, 58, 11);
+  paint('#2f8f4a', 52, 78, 56, 9);
   ctx.font = FONT;
   ctx.textAlign = 'center';
   ctx.fillStyle = '#fff6e6';
   ctx.fillText('SHIBUYA', 80, 87);
-  px('#4a4560', 0, 88, W, 4);
-  px('#8a8aa0', 0, 91, W, 1);
+  paint('#4a4560', 0, 88, W, 4);
+  paint('#8a8aa0', 0, 91, W, 1);
   signal(8, green);
   signal(142, green);
 }
 
 /** The scramble itself: asphalt, zebra on all four sides and the famous diagonal. */
-function drawCrossing() {
-  px('#262633', 0, 92, W, 116);
-  for (const glow of NEON_GLOW) px(glow[1], glow[0], 92, 10, 116);
+function drawCrossing(): void {
+  paint('#262633', 0, 92, W, 116);
+  for (const [glowX, glowColour] of NEON_GLOW) paint(glowColour, glowX, 92, 10, 116);
   // worn asphalt: fine speckles at the canvas's real resolution
-  for (let i = 0; i < 170; i++)
-    px(
-      i % 3 ? '#2e2e3d' : '#1e1e29',
-      ((i * 37) % W) + (i % 4) * 0.25,
-      92 + ((i * 53) % 116) + (i % 2) * 0.5,
+  for (let speck = 0; speck < 170; speck++)
+    paint(
+      speck % 3 !== 0 ? '#2e2e3d' : '#1e1e29',
+      ((speck * 37) % W) + (speck % 4) * 0.25,
+      92 + ((speck * 53) % 116) + (speck % 2) * 0.5,
       0.5,
       0.25,
     );
@@ -709,30 +958,31 @@ function drawCrossing() {
     zebraBar(2, y, 15, 4);
     zebraBar(143, y, 15, 4);
   }
-  for (let i = 0; i < 19; i++) zebraBar(Math.round(28 + i * 5.6) - 9, 186 - i * 4, 18, 2.5);
+  for (let stripe = 0; stripe < 19; stripe++)
+    zebraBar(Math.round(28 + stripe * 5.6) - 9, 186 - stripe * 4, 18, 2.5);
   // stop lines where the traffic waits
-  px(ZEBRA, 19, 108, 1.5, 83);
-  px(ZEBRA, 139.5, 108, 1.5, 83);
+  paint(ZEBRA, 19, 108, 1.5, 83);
+  paint(ZEBRA, 139.5, 108, 1.5, 83);
 }
 
 /** The near pavement, with its tactile paving, and the faithful dog by the station. */
-function drawPavement() {
-  px('#4a4560', 0, 208, W, 32);
-  px('#8a8aa0', 0, 208, W, 1);
-  px('#b4b4c8', 0, 208, W, 0.25);
-  px('#2c2940', 0, 209, W, 0.5);
-  px('#c79a20', 0, 212, W, 2);
-  px('#e8c040', 0, 212, W, 0.5);
-  for (let x = 1; x < W; x += 3) px('#a07a10', x, 213, 1, 0.5); // tactile paving studs
-  for (let x = 4; x < W; x += 12) px('#3a3550', x, 216, 1, 24);
-  px('#3a3550', 0, 226, W, 1);
+function drawPavement(): void {
+  paint('#4a4560', 0, 208, W, 32);
+  paint('#8a8aa0', 0, 208, W, 1);
+  paint('#b4b4c8', 0, 208, W, 0.25);
+  paint('#2c2940', 0, 209, W, 0.5);
+  paint('#c79a20', 0, 212, W, 2);
+  paint('#e8c040', 0, 212, W, 0.5);
+  for (let x = 1; x < W; x += 3) paint('#a07a10', x, 213, 1, 0.5); // tactile paving studs
+  for (let x = 4; x < W; x += 12) paint('#3a3550', x, 216, 1, 24);
+  paint('#3a3550', 0, 226, W, 1);
   // the dog's plinth...
-  px('#2c2940', 2, 238, 16, 2);
-  px('#8a8aa0', 4, 229, 12, 10);
-  px('#b4b4c8', 4, 229, 12, 1);
-  px('#6a6a84', 4, 238, 12, 1);
-  px('#55556a', 6, 232, 8, 1);
-  px('#55556a', 6, 234, 6, 1);
+  paint('#2c2940', 2, 238, 16, 2);
+  paint('#8a8aa0', 4, 229, 12, 10);
+  paint('#b4b4c8', 4, 229, 12, 1);
+  paint('#6a6a84', 4, 238, 12, 1);
+  paint('#55556a', 6, 232, 8, 1);
+  paint('#55556a', 6, 234, 6, 1);
   // ...and the dog, waiting as ever: now and then he tilts his head, and a perfect shot gets
   // his tail going
   const dogFrame =
@@ -750,26 +1000,26 @@ function drawPavement() {
 /* ---------- the people ---------- */
 
 /** The blinking corner brackets that mark the photo spot while she crosses. */
-function drawSpotMarker() {
-  const c = blink(4) ? '#ffd84a' : '#c79a20';
-  px(c, SPOT_X - 9, SPOT_Y - 3, 4, 1);
-  px(c, SPOT_X - 9, SPOT_Y - 3, 1, 3);
-  px(c, SPOT_X + 5, SPOT_Y - 3, 4, 1);
-  px(c, SPOT_X + 8, SPOT_Y - 3, 1, 3);
-  px(c, SPOT_X - 9, SPOT_Y + 3, 4, 1);
-  px(c, SPOT_X - 9, SPOT_Y + 1, 1, 3);
-  px(c, SPOT_X + 5, SPOT_Y + 3, 4, 1);
-  px(c, SPOT_X + 8, SPOT_Y + 1, 1, 3);
+function drawSpotMarker(): void {
+  const colour = blinkOn(4) ? '#ffd84a' : '#c79a20';
+  paint(colour, SPOT_X - 9, SPOT_Y - 3, 4, 1);
+  paint(colour, SPOT_X - 9, SPOT_Y - 3, 1, 3);
+  paint(colour, SPOT_X + 5, SPOT_Y - 3, 4, 1);
+  paint(colour, SPOT_X + 8, SPOT_Y - 3, 1, 3);
+  paint(colour, SPOT_X - 9, SPOT_Y + 3, 4, 1);
+  paint(colour, SPOT_X - 9, SPOT_Y + 1, 1, 3);
+  paint(colour, SPOT_X + 5, SPOT_Y + 3, 4, 1);
+  paint(colour, SPOT_X + 8, SPOT_Y + 1, 1, 3);
 }
 
 /** A walker with its feet on line y, facing the way its lane walks, swinging between its two frames. */
-function drawPed(ped, y, dir) {
-  const sheet = dir < 0 ? pedSheetLeft() : ready(pedImg) ? pedImg : null;
+function drawPed(ped: Pedestrian, y: number, direction: number): void {
+  const sheet = direction < 0 ? pedSheetLeft() : ready(pedImg) ? pedImg : null;
   if (!sheet) return;
-  const f = ped.kind * 2 + (Math.floor(game.time * 6 + ped.stride) % 2);
+  const frame = ped.kind * 2 + (Math.floor(game.time * 6 + ped.stride) % 2);
   ctx.drawImage(
     sheet,
-    (dir < 0 ? PED_FRAMES - 1 - f : f) * PED_FRAME_W,
+    (direction < 0 ? PED_FRAMES - 1 - frame : frame) * PED_FRAME_W,
     0,
     PED_FRAME_W,
     PED_FRAME_H,
@@ -781,17 +1031,17 @@ function drawPed(ped, y, dir) {
 }
 
 /** A car; the sprite faces right, so cars driving left are mirrored. */
-function drawCar(car) {
+function drawCar(car: Car): void {
   if (!ready(taxiImg)) return;
-  const sw = CAR_W * SCALE,
-    sh = CAR_H * SCALE;
-  if (car.v > 0)
+  const sourceWidth = CAR_W * SCALE,
+    sourceHeight = CAR_H * SCALE;
+  if (car.velocity > 0)
     ctx.drawImage(
       taxiImg,
-      car.sprite * sw,
+      car.sprite * sourceWidth,
       0,
-      sw,
-      sh,
+      sourceWidth,
+      sourceHeight,
       Math.round(car.x),
       car.y - CAR_H,
       CAR_W,
@@ -801,39 +1051,54 @@ function drawCar(car) {
     ctx.save();
     ctx.translate(Math.round(car.x) + CAR_W, car.y - CAR_H);
     ctx.scale(-1, 1);
-    ctx.drawImage(taxiImg, car.sprite * sw, 0, sw, sh, 0, 0, CAR_W, CAR_H);
+    ctx.drawImage(
+      taxiImg,
+      car.sprite * sourceWidth,
+      0,
+      sourceWidth,
+      sourceHeight,
+      0,
+      0,
+      CAR_W,
+      CAR_H,
+    );
     ctx.restore();
   }
 }
 
-const KIND_PED = 0,
-  KIND_CAR = 2;
-function byDepth(a, b) {
-  return a[0] - b[0];
+/** Something drawn in the crowd pass, at the depth of its feet line. */
+type CrowdEntity =
+  | { depth: number; kind: 'ped'; ped: Pedestrian; direction: number }
+  | { depth: number; kind: 'car'; car: Car };
+
+function byDepth(left: CrowdEntity, right: CrowdEntity): number {
+  return left.depth - right.depth;
 }
 
 /** The crowd and the traffic, back to front. */
-function drawCrowd() {
-  const ents = [];
+function drawCrowd(): void {
+  const entities: CrowdEntity[] = [];
   for (const lane of game.lanes)
-    for (const ped of lane.peds) ents.push([lane.y, KIND_PED, ped, lane.dir]);
+    for (const ped of lane.peds)
+      entities.push({ depth: lane.y, kind: 'ped', ped, direction: lane.direction });
   for (const lane of game.backLanes)
-    for (const ped of lane.peds) ents.push([lane.y, KIND_PED, ped, lane.dir]);
-  for (const car of game.cars) ents.push([car.y, KIND_CAR, car]);
-  ents.sort(byDepth);
-  for (const ent of ents) {
-    if (ent[1] === KIND_PED) drawPed(ent[2], ent[0], ent[3]);
-    else drawCar(ent[2]);
+    for (const ped of lane.peds)
+      entities.push({ depth: lane.y, kind: 'ped', ped, direction: lane.direction });
+  for (const car of game.cars) entities.push({ depth: car.y, kind: 'car', car });
+  entities.sort(byDepth);
+  for (const entity of entities) {
+    if (entity.kind === 'ped') drawPed(entity.ped, entity.depth, entity.direction);
+    else drawCar(entity.car);
   }
 }
 
 /** Easter egg: a stranger pops up behind her shoulder with a peace sign (cycling three frames). */
-function drawPeace() {
+function drawPeace(): void {
   if (game.peace <= 0 || !ready(bomberImg)) return;
-  const f = Math.floor(game.time * 3) % 3;
+  const frame = Math.floor(game.time * 3) % 3;
   ctx.drawImage(
     bomberImg,
-    f * 17 * SCALE,
+    frame * 17 * SCALE,
     0,
     17 * SCALE,
     12 * SCALE,
@@ -845,15 +1110,21 @@ function drawPeace() {
 }
 
 /** One crow frame at (x, y), mirrored when it faces left. */
-function drawCrowFrame(f, x, y, dir) {
-  const sw = CROW_SIZE * SCALE,
-    sheet = crowSheet();
-  if (dir > 0) ctx.drawImage(sheet, f * sw, 0, sw, sw, x, y, CROW_SIZE, CROW_SIZE);
+function drawCrowFrame(
+  sheet: HTMLCanvasElement,
+  frame: number,
+  x: number,
+  y: number,
+  direction: number,
+): void {
+  const sourceSize = CROW_SIZE * SCALE;
+  if (direction > 0)
+    ctx.drawImage(sheet, frame * sourceSize, 0, sourceSize, sourceSize, x, y, CROW_SIZE, CROW_SIZE);
   else {
     ctx.save();
     ctx.translate(x + CROW_SIZE, y);
     ctx.scale(-1, 1);
-    ctx.drawImage(sheet, f * sw, 0, sw, sw, 0, 0, CROW_SIZE, CROW_SIZE);
+    ctx.drawImage(sheet, frame * sourceSize, 0, sourceSize, sourceSize, 0, 0, CROW_SIZE, CROW_SIZE);
     ctx.restore();
   }
 }
@@ -862,41 +1133,45 @@ function drawCrowFrame(f, x, y, dir) {
  * The crow: perched on a signal (shifting about, a caw, then crouching to go), then flapping
  * through the frame (gliding as it swoops down off the signal).
  */
-function drawCrow() {
+function drawCrow(): void {
   const crow = game.crow;
-  if (!crow || crow.state === 'wait' || !crowSheet()) return;
-  let f;
+  if (!crow || crow.state === 'wait') return;
+  const sheet = crowSheet();
+  if (!sheet) return;
+  let frame: number;
   if (crow.state === 'perch')
-    f =
-      crow.t > CROW_PERCH - 0.25
+    frame =
+      crow.elapsed > CROW_PERCH - 0.25
         ? CROW_FRAME.TAKEOFF
-        : crow.t > CROW_PERCH - 0.7
+        : crow.elapsed > CROW_PERCH - 0.7
           ? CROW_FRAME.CAW + blink(6)
           : CROW_FRAME.PERCH + blink(1.5);
-  else if (crow.t < CROW_DIVE) f = crow.t < 0.12 ? CROW_FRAME.TAKEOFF + 1 : CROW_FRAME.GLIDE;
-  else f = CROW_FRAME.FLAP + (Math.floor(game.time * 12) % 4);
-  drawCrowFrame(f, Math.round(crow.x), Math.round(crow.y), crow.dir);
+  else if (crow.elapsed < CROW_DIVE)
+    frame = crow.elapsed < 0.12 ? CROW_FRAME.TAKEOFF + 1 : CROW_FRAME.GLIDE;
+  else frame = CROW_FRAME.FLAP + (Math.floor(game.time * 12) % 4);
+  drawCrowFrame(sheet, frame, Math.round(crow.x), Math.round(crow.y), crow.direction);
 }
 
 /** The omamori charm, glinting where she'd stand in its lane, while she crosses. */
-function drawOmamori() {
-  const i = game.charmStep;
-  if (!i || game.screen !== 'play' || game.phase !== 'cross' || !ready(charmImg)) return;
-  // (where stepPos(i) puts her, without making an array every frame)
-  const x = Math.round((START_X + ((SPOT_X - START_X) * i) / SPOT_STEP) * 4) / 4 - 5,
-    y = LANE_Y[i - 1] - 12 - blink(3) * 0.5;
-  px(SHADE, x + 2, LANE_Y[i - 1] - 1, 6, 1);
+function drawOmamori(): void {
+  const step = game.charmStep;
+  if (step === 0 || game.screen !== 'play' || game.phase !== 'cross' || !ready(charmImg)) return;
+  // (where stepPos(step) puts her, without making an array every frame)
+  const laneY = itemAt(LANE_Y, step - 1),
+    x = Math.round((START_X + ((SPOT_X - START_X) * step) / SPOT_STEP) * 4) / 4 - 5,
+    y = laneY - 12 - blink(3) * 0.5;
+  paint(SHADE, x + 2, laneY - 1, 6, 1);
   ctx.drawImage(charmImg, (Math.floor(game.time * 6) % 6) * 40, 0, 40, 48, x, y, 10, 12);
 }
 
 /** A used charm burning up (and crumbling to ash) where it saved her. */
-function drawBurn() {
+function drawBurn(): void {
   const burn = game.burn;
   if (!burn || !ready(burnImg)) return;
-  const f = Math.min(BURN_FRAMES - 1, Math.floor((burn.t / BURN_TIME) * BURN_FRAMES));
+  const frame = Math.min(BURN_FRAMES - 1, Math.floor((burn.elapsed / BURN_TIME) * BURN_FRAMES));
   ctx.drawImage(
     burnImg,
-    f * 64,
+    frame * 64,
     0,
     64,
     72,
@@ -907,58 +1182,96 @@ function drawBurn() {
   );
 }
 
-/** Her frame for this moment: [sheet, frame, width, mirrored]. Reads `game` only. */
-function herLook() {
+/** Which of her frames to draw: the sheet, the frame on it, its width and if it's mirrored. */
+interface HerLook {
+  sheet: HTMLImageElement;
+  frame: number;
+  width: number;
+  mirrored: boolean;
+}
+
+/** Her frame for this moment. Reads `game` only. */
+function herLook(): HerLook {
   const playing = game.screen === 'play',
     shot = game.shot,
     crow = game.crow;
   if (!playing) {
     // idling on the title: shifting her weight, and blinking now and then
-    if (game.time % 3.2 > 3.05) return [herPoseImg, HER_POSE.BLINK, 32, false];
-    return [herImg, blink(2.5) ? HER_FRAME.STEP : HER_FRAME.FRONT, 26, false];
+    if (game.time % 3.2 > 3.05)
+      return { sheet: herPoseImg, frame: HER_POSE.BLINK, width: 32, mirrored: false };
+    return {
+      sheet: herImg,
+      frame: blinkOn(2.5) ? HER_FRAME.STEP : HER_FRAME.FRONT,
+      width: 26,
+      mirrored: false,
+    };
   }
-  if (game.stunned > 0) return [herPoseImg, HER_POSE.STUMBLE + blink(8), 32, false];
-  if (game.phase === 'red' && isMoving()) return [herPoseImg, HER_POSE.RUN, 32, true]; // back to the kerb
+  if (game.stunned > 0)
+    return { sheet: herPoseImg, frame: HER_POSE.STUMBLE + blink(8), width: 32, mirrored: false };
+  if (game.phase === 'red' && isMoving())
+    return { sheet: herPoseImg, frame: HER_POSE.RUN, width: 32, mirrored: true }; // back to the kerb
   if (game.phase === 'aim') {
     // the crow catches her eye; otherwise she poses for him
-    if (crow && crow.state === 'fly') return [herPoseImg, HER_POSE.LOOK_UP, 32, crow.x < game.herX];
-    return [herPoseImg, HER_POSE.PEACE, 32, false];
+    if (crow?.state === 'fly')
+      return {
+        sheet: herPoseImg,
+        frame: HER_POSE.LOOK_UP,
+        width: 32,
+        mirrored: crow.x < game.herX,
+      };
+    return { sheet: herPoseImg, frame: HER_POSE.PEACE, width: 32, mirrored: false };
   }
   if (game.phase === 'result') {
-    const great = shot && shot.base >= 100 && !shot.bomb;
-    return [herImg, great ? HER_FRAME.CHEER : HER_FRAME.FRONT, 26, false];
+    const great = shot !== null && shot.base >= 100 && !shot.bomb;
+    return {
+      sheet: herImg,
+      frame: great ? HER_FRAME.CHEER : HER_FRAME.FRONT,
+      width: 26,
+      mirrored: false,
+    };
   }
-  if (game.charmPose > 0 && !isMoving()) return [herPoseImg, HER_POSE.CHARM, 32, false];
-  return [herImg, HER_FRAME.AWAY, 26, false];
+  if (game.charmPose > 0 && !isMoving())
+    return { sheet: herPoseImg, frame: HER_POSE.CHARM, width: 32, mirrored: false };
+  return { sheet: herImg, frame: HER_FRAME.AWAY, width: 26, mirrored: false };
 }
 
 /** Her: she walks away from us into the crowd, then turns round for the photo. */
-function drawHer() {
+function drawHer(): void {
   const playing = game.screen === 'play',
     posing = playing && (game.phase === 'aim' || game.phase === 'result'),
     look = herLook(),
-    sheet = look[0],
-    w = look[2],
+    sheet = look.sheet,
+    width = look.width,
     x = Math.round(game.herX * 2) / 2,
     y = Math.round(game.herY * 2) / 2,
     hop = isMoving() ? blink(14) : 0;
   if (!ready(sheet)) return;
   ctx.save();
   ctx.translate(x, y - hop);
-  if (look[3]) ctx.scale(-1, 1);
-  const sw = w * SCALE,
-    sh = HER_H * SCALE;
-  ctx.drawImage(sheet, look[1] * sw, 0, sw, sh, -w / 2, 2 - HER_H, w, HER_H);
+  if (look.mirrored) ctx.scale(-1, 1);
+  const sourceWidth = width * SCALE,
+    sourceHeight = HER_H * SCALE;
+  ctx.drawImage(
+    sheet,
+    look.frame * sourceWidth,
+    0,
+    sourceWidth,
+    sourceHeight,
+    -width / 2,
+    2 - HER_H,
+    width,
+    HER_H,
+  );
   ctx.restore();
   // dark clothes in a dark crowd: a little marker bobs over her head while she crosses
   if (playing && !posing) {
-    const my = y - 44 - hop - blink(4);
-    px('#0d0a1a', x - 3, my - 1, 7, 3);
-    px('#0d0a1a', x - 2, my + 2, 5, 1);
-    px('#0d0a1a', x - 1, my + 3, 3, 1);
-    px('#ffd84a', x - 2, my, 5, 1);
-    px('#ffd84a', x - 1, my + 1, 3, 1);
-    px('#ffd84a', x, my + 2, 1, 1);
+    const markerY = y - 44 - hop - blink(4);
+    paint('#0d0a1a', x - 3, markerY - 1, 7, 3);
+    paint('#0d0a1a', x - 2, markerY + 2, 5, 1);
+    paint('#0d0a1a', x - 1, markerY + 3, 3, 1);
+    paint('#ffd84a', x - 2, markerY, 5, 1);
+    paint('#ffd84a', x - 1, markerY + 1, 3, 1);
+    paint('#ffd84a', x, markerY + 2, 1, 1);
   }
 }
 
@@ -967,59 +1280,68 @@ function drawHer() {
  * shot; thrilled by a good one, annoyed by a miss or a photobomb, startled by a bump, the red
  * light or a crow in the picture.
  */
-function drawHim() {
+function drawHim(): void {
   const playing = game.screen === 'play',
-    shot = game.shot,
-    result = playing && game.phase === 'result' && shot;
+    // the shot, while its result is showing
+    result = playing && game.phase === 'result' ? game.shot : null;
   let sheet = himCamImg,
-    f = HIM_CAM.WATCH;
-  if (playing && game.phase === 'aim') f = HIM_CAM.AIM;
-  else if (result && shot.points >= 200) {
+    frame = HIM_CAM.WATCH;
+  if (playing && game.phase === 'aim') frame = HIM_CAM.AIM;
+  else if (result && result.points >= 200) {
     sheet = himImg;
-    f = HIM_FRAME.THRILLED;
-  } else if (result && (shot.bomb || !shot.base)) f = HIM_CAM.ANNOYED;
-  else if (result && shot.crow) f = HIM_CAM.SURPRISED;
-  else if (result) f = HIM_CAM.CHECK;
-  else if (playing && (game.stunned > 0 || game.phase === 'red')) f = HIM_CAM.SURPRISED;
+    frame = HIM_FRAME.THRILLED;
+  } else if (result && (result.bomb || result.base === 0)) frame = HIM_CAM.ANNOYED;
+  else if (result?.crow === true) frame = HIM_CAM.SURPRISED;
+  else if (result) frame = HIM_CAM.CHECK;
+  else if (playing && (game.stunned > 0 || game.phase === 'red')) frame = HIM_CAM.SURPRISED;
   if (!ready(sheet)) return;
-  const sw = HIM_W * SCALE,
-    sh = HIM_H * SCALE;
-  ctx.drawImage(sheet, f * sw, 0, sw, sh, 125, 205 + blink(2) * 0.5, HIM_W, HIM_H);
+  const sourceWidth = HIM_W * SCALE,
+    sourceHeight = HIM_H * SCALE;
+  ctx.drawImage(
+    sheet,
+    frame * sourceWidth,
+    0,
+    sourceWidth,
+    sourceHeight,
+    125,
+    205 + blink(2) * 0.5,
+    HIM_W,
+    HIM_H,
+  );
   if (sheet === himImg) {
     // the thrilled frame has no camera in his hands: it hangs at his chest
-    px('#0d0a1a', 121, 228, 12, 8);
-    px('#55556a', 122, 229, 10, 6);
-    px('#0d0a1a', 124, 230, 5, 4);
-    px('#9fd8ff', 125, 231, 3, 2);
-    px('#e23b4e', 130, 229, 1, 1);
-    px('#0d0a1a', 123, 227, 3, 1);
+    paint('#0d0a1a', 121, 228, 12, 8);
+    paint('#55556a', 122, 229, 10, 6);
+    paint('#0d0a1a', 124, 230, 5, 4);
+    paint('#9fd8ff', 125, 231, 3, 2);
+    paint('#e23b4e', 130, 229, 1, 1);
+    paint('#0d0a1a', 123, 227, 3, 1);
   }
 }
 
-function drawParticles() {
-  for (const p of game.particles) {
-    const x = Math.round(p.x),
-      y = Math.round(p.y);
-    if (p.heart) {
-      px(p.color, x, y, 2, 1);
-      px(p.color, x + 3, y, 2, 1);
-      px(p.color, x, y + 1, 5, 2);
-      px(p.color, x + 1, y + 3, 3, 1);
-      px(p.color, x + 2, y + 4, 1, 1);
-    } else px(p.color, x, y, 2, 2);
+function drawParticles(): void {
+  for (const particle of game.particles) {
+    const x = Math.round(particle.x),
+      y = Math.round(particle.y);
+    if (particle.heart === true) {
+      paint(particle.color, x, y, 2, 1);
+      paint(particle.color, x + 3, y, 2, 1);
+      paint(particle.color, x, y + 1, 5, 2);
+      paint(particle.color, x + 1, y + 3, 3, 1);
+      paint(particle.color, x + 2, y + 4, 1, 1);
+    } else paint(particle.color, x, y, 2, 2);
   }
 }
 
 /* ---------- the camera ---------- */
 
 /** Develops the requested photo from what is on screen right now, before any overlay. */
-function capturePhoto() {
-  const shot = game.shot;
+function capturePhoto(shot: Shot): void {
   game.captureShot = false;
   const photo = document.createElement('canvas');
   photo.width = FRAME_W * SCALE;
   photo.height = FRAME_H * SCALE;
-  const pen = photo.getContext('2d');
+  const pen = context2d(photo);
   pen.fillStyle = '#000';
   pen.fillRect(0, 0, photo.width, photo.height);
   try {
@@ -1042,33 +1364,39 @@ function capturePhoto() {
 }
 
 /** Easter egg: a perfect clean shot develops as a photo-booth sticker, all frames and sparkles. */
-function decoratePurikura(pen, w, h) {
-  const p = pixelPainter(pen);
-  p('#ff9ab8', 0, 0, w, 8);
-  p('#ff9ab8', 0, h - 8, w, 8);
-  p('#ff9ab8', 0, 0, 8, h);
-  p('#ff9ab8', w - 8, 0, 8, h);
-  p('#fff6e6', 8, 8, w - 16, 2);
-  p('#fff6e6', 8, h - 10, w - 16, 2);
-  for (let i = 0; i < 12; i++)
-    p(i % 2 ? '#ffd84a' : '#fff6e6', 4 + i * 14, i % 2 ? 2 : h - 6, 4, 4);
+function decoratePurikura(pen: CanvasRenderingContext2D, width: number, height: number): void {
+  const paintPhoto = pixelPainter(pen);
+  paintPhoto('#ff9ab8', 0, 0, width, 8);
+  paintPhoto('#ff9ab8', 0, height - 8, width, 8);
+  paintPhoto('#ff9ab8', 0, 0, 8, height);
+  paintPhoto('#ff9ab8', width - 8, 0, 8, height);
+  paintPhoto('#fff6e6', 8, 8, width - 16, 2);
+  paintPhoto('#fff6e6', 8, height - 10, width - 16, 2);
+  for (let dot = 0; dot < 12; dot++)
+    paintPhoto(
+      dot % 2 !== 0 ? '#ffd84a' : '#fff6e6',
+      4 + dot * 14,
+      dot % 2 !== 0 ? 2 : height - 6,
+      4,
+      4,
+    );
   // stickers round the edges, kept clear of her in the middle
   if (!ready(stickerImg)) return;
-  for (const [k, sx, sy] of PURIKURA_STICKERS)
+  for (const [sticker, stickerX, stickerY] of PURIKURA_STICKERS)
     pen.drawImage(
       stickerImg,
-      k * 40,
+      sticker * 40,
       0,
       40,
       40,
-      sx < 0 ? w + sx : sx,
-      sy < 0 ? h + sy : sy,
+      stickerX < 0 ? width + stickerX : stickerX,
+      stickerY < 0 ? height + stickerY : stickerY,
       40,
       40,
     );
 }
 /** [sticker, x, y] on the 160x192 photo; negative x/y count from the right/bottom edge. */
-const PURIKURA_STICKERS = [
+const PURIKURA_STICKERS: readonly (readonly [number, number, number])[] = [
   [0, 10, 12], // pink heart
   [2, -50, 10], // gold star
   [5, -48, 60], // bow
@@ -1078,90 +1406,92 @@ const PURIKURA_STICKERS = [
 ];
 
 /** The viewfinder: the world dimmed outside it, corner brackets, a crosshair and a REC dot. */
-function drawViewfinder() {
-  const vx = Math.round(game.finderX - FRAME_W / 2),
-    vy = Math.round(game.finderY - FRAME_H / 2),
+function drawViewfinder(): void {
+  const left = Math.round(game.finderX - FRAME_W / 2),
+    top = Math.round(game.finderY - FRAME_H / 2),
     onTarget = Math.abs(game.finderX - SPOT_X) <= 7 && Math.abs(game.finderY - AIM_Y) <= 7,
-    vc = onTarget ? '#ffd84a' : '#fff6e6';
-  px(SHADE, 0, 24, W, vy - 24);
-  px(SHADE, 0, vy + FRAME_H, W, H - vy - FRAME_H);
-  px(SHADE, 0, vy, vx, FRAME_H);
-  px(SHADE, vx + FRAME_W, vy, W - vx - FRAME_W, FRAME_H);
-  px(vc, vx, vy, 8, 2);
-  px(vc, vx, vy, 2, 8);
-  px(vc, vx + FRAME_W - 8, vy, 8, 2);
-  px(vc, vx + FRAME_W - 2, vy, 2, 8);
-  px(vc, vx, vy + FRAME_H - 2, 8, 2);
-  px(vc, vx, vy + FRAME_H - 8, 2, 8);
-  px(vc, vx + FRAME_W - 8, vy + FRAME_H - 2, 8, 2);
-  px(vc, vx + FRAME_W - 2, vy + FRAME_H - 8, 2, 8);
-  px(vc, vx + FRAME_W / 2 - 2, vy + FRAME_H / 2, 5, 1);
-  px(vc, vx + FRAME_W / 2, vy + FRAME_H / 2 - 2, 1, 5);
-  if (blink(2)) px('#e23b4e', vx + 4, vy + 4, 2, 2);
+    colour = onTarget ? '#ffd84a' : '#fff6e6';
+  paint(SHADE, 0, 24, W, top - 24);
+  paint(SHADE, 0, top + FRAME_H, W, H - top - FRAME_H);
+  paint(SHADE, 0, top, left, FRAME_H);
+  paint(SHADE, left + FRAME_W, top, W - left - FRAME_W, FRAME_H);
+  paint(colour, left, top, 8, 2);
+  paint(colour, left, top, 2, 8);
+  paint(colour, left + FRAME_W - 8, top, 8, 2);
+  paint(colour, left + FRAME_W - 2, top, 2, 8);
+  paint(colour, left, top + FRAME_H - 2, 8, 2);
+  paint(colour, left, top + FRAME_H - 8, 2, 8);
+  paint(colour, left + FRAME_W - 8, top + FRAME_H - 2, 8, 2);
+  paint(colour, left + FRAME_W - 2, top + FRAME_H - 8, 2, 8);
+  paint(colour, left + FRAME_W / 2 - 2, top + FRAME_H / 2, 5, 1);
+  paint(colour, left + FRAME_W / 2, top + FRAME_H / 2 - 2, 1, 5);
+  if (blinkOn(2)) paint('#e23b4e', left + 4, top + 4, 2, 2);
 }
 
-function drawPopups() {
-  for (const p of game.popups) shadowText(p.text, Math.round(p.x), Math.round(p.y), p.color);
+function drawPopups(): void {
+  for (const popup of game.popups)
+    shadowText(popup.text, Math.round(popup.x), Math.round(popup.y), popup.color);
 }
 
 /** The shot's polaroid slides up, then shows its points and any CLEAN/PHOTOBOMB note. */
-function drawPolaroid() {
-  const shot = game.shot,
-    slide = 1 - Math.min(1, shot.age / 0.25),
-    py = Math.round(52 + slide * slide * 190);
-  px('rgba(13,10,26,.6)', 0, 24, W, H);
-  px('#000', SPOT_X - 32, py + 2, 68, 92);
-  px('#fff6e6', SPOT_X - 34, py, 68, 92);
-  ctx.drawImage(shot.image, SPOT_X - 30, py + 4, 60, 72);
+function drawPolaroid(shot: Shot, image: HTMLCanvasElement): void {
+  const slide = 1 - Math.min(1, shot.age / 0.25),
+    polaroidTop = Math.round(52 + slide * slide * 190);
+  paint('rgba(13,10,26,.6)', 0, 24, W, H);
+  paint('#000', SPOT_X - 32, polaroidTop + 2, 68, 92);
+  paint('#fff6e6', SPOT_X - 34, polaroidTop, 68, 92);
+  ctx.drawImage(image, SPOT_X - 30, polaroidTop + 4, 60, 72);
   ctx.fillStyle = shot.base >= 300 ? '#e23b4e' : '#1b1530';
-  ctx.fillText(shot.grade, SPOT_X + 1, py + 88);
+  ctx.fillText(shot.grade, SPOT_X + 1, polaroidTop + 88);
   // a weak shot offers a retake, above the polaroid (clear of the notes below it)
   if (shot.retake && shot.age > RETAKE_GRACE) {
-    const b = RETAKE_BTN;
-    px('#000', b.x + 1, b.y + 1, b.w, b.h);
-    px(blink(4) ? '#3aff7a' : '#8fd14f', b.x, b.y, b.w, b.h);
+    const button = RETAKE_BTN;
+    paint('#000', button.x + 1, button.y + 1, button.width, button.height);
+    paint(blinkOn(4) ? '#3aff7a' : '#8fd14f', button.x, button.y, button.width, button.height);
     ctx.fillStyle = '#1b1530';
-    ctx.fillText('RETAKE', SPOT_X, b.y + b.h - 4);
+    ctx.fillText('RETAKE', SPOT_X, button.y + button.height - 4);
   }
   if (shot.age > 0.3) {
-    shadowText('+' + shot.points, SPOT_X, py + 106, '#ffd84a');
+    shadowText(`+${String(shot.points)}`, SPOT_X, polaroidTop + 106, '#ffd84a');
     // the notes come in one by one
     const shown = Math.min(shot.notes.length, Math.floor((shot.age - 0.3) / 0.2) + 1);
-    for (let i = 0; i < shown; i++)
-      shadowText(shot.notes[i][0], SPOT_X, py + 118 + i * 11, shot.notes[i][1]);
+    for (let line = 0; line < shown; line++) {
+      const [text, colour] = itemAt(shot.notes, line);
+      shadowText(text, SPOT_X, polaroidTop + 118 + line * 11, colour);
+    }
   }
 }
 
 /* ---------- the HUD ---------- */
 
-/** A photo's colour on the film counter. */
-function counterColour(photo, i) {
-  if (!photo) return i === game.round && blink(3) ? '#8a8aa0' : '#3a3550';
-  if (!photo.image && photo.grade === 'RED') return '#e23b4e';
+/** A photo's colour on the film counter (`photo` is undefined for a shot not yet taken). */
+function counterColour(photo: Photo | undefined, index: number): string {
+  if (!photo) return index === game.round && blinkOn(3) ? '#8a8aa0' : '#3a3550';
+  if (photo.grade === 'RED') return '#e23b4e';
   if (photo.base >= 300) return '#ffd84a';
   if (photo.base >= 100) return '#8fd14f';
-  return photo.base ? '#4aa3ff' : '#55556a';
+  return photo.base !== 0 ? '#4aa3ff' : '#55556a';
 }
 
 /** This round's request under the timer: green while the shot would get it right now. */
-function drawRequest() {
+function drawRequest(): void {
   const request = game.request;
   if (!request || (game.phase !== 'cross' && game.phase !== 'aim')) return;
   const live = game.phase === 'aim' && requestMet(request, game.finderX, liveClean(game.finderX));
   // a combo is pink until both halves line up
-  const idle = request.parts ? '#ff9ab8' : '#ffd84a';
-  shadowText(request.label, W / 2, 31, live ? (blink(6) ? '#3aff7a' : '#8fd14f') : idle);
+  const idle = 'parts' in request ? '#ff9ab8' : '#ffd84a';
+  shadowText(request.label, W / 2, 31, live ? (blinkOn(6) ? '#3aff7a' : '#8fd14f') : idle);
 }
 
 /** The walk-signal timer bar, the film counter and the charms she carries. */
-function drawTimerAndFilm() {
+function drawTimerAndFilm(): void {
   const red = game.phase === 'red' || game.phase === 'result',
     low = game.timeLeft < 3;
-  px('#000', 53, 4, 64, 9);
-  px('#fff6e6', 54, 5, 62, 7);
-  px('#1b1530', 55, 6, 60, 5);
-  px(
-    red ? '#e23b4e' : low && blink(6) ? '#ff4a5e' : low ? '#ff7a45' : '#3aff7a',
+  paint('#000', 53, 4, 64, 9);
+  paint('#fff6e6', 54, 5, 62, 7);
+  paint('#1b1530', 55, 6, 60, 5);
+  paint(
+    red ? '#e23b4e' : low && blinkOn(6) ? '#ff4a5e' : low ? '#ff7a45' : '#3aff7a',
     55,
     6,
     red && game.phase === 'red' ? 60 : Math.round((60 * game.timeLeft) / game.lightTime),
@@ -1169,19 +1499,19 @@ function drawTimerAndFilm() {
   );
   // an extra frame squeezes the counter up so it stays clear of the timer bar
   const pitch = game.shots > SHOTS ? 8 : 9;
-  for (let i = 0; i < game.shots; i++) {
-    px('#000', 3 + i * pitch, 14, pitch - 1, 7);
-    px(counterColour(game.photos[i], i), 4 + i * pitch, 15, pitch - 3, 5);
+  for (let index = 0; index < game.shots; index++) {
+    paint('#000', 3 + index * pitch, 14, pitch - 1, 7);
+    paint(counterColour(game.photos[index], index), 4 + index * pitch, 15, pitch - 3, 5);
   }
   // (banked at the end of the roll, so they leave the HUD then)
   if (game.screen === 'play')
-    for (let i = 0; i < game.charm; i++)
-      ctx.drawImage(charmImg, 0, 0, 40, 48, 4 + game.shots * pitch + i * 7, 14, 6, 7);
+    for (let index = 0; index < game.charm; index++)
+      ctx.drawImage(charmImg, 0, 0, 40, 48, 4 + game.shots * pitch + index * 7, 14, 6, 7);
 }
 
 /* ---------- one frame ---------- */
 
-function draw() {
+function draw(): void {
   const playing = game.screen === 'play';
   ctx.save();
   if (game.shake > 0)
@@ -1203,13 +1533,14 @@ function draw() {
   drawBurn();
   drawParticles();
   drawCrow();
-  if (game.captureShot && game.shot) capturePhoto();
+  if (game.captureShot && game.shot) capturePhoto(game.shot);
   drawHim();
   ctx.font = FONT;
   ctx.textAlign = 'center';
   if (playing && game.phase === 'aim') drawViewfinder();
   drawPopups();
-  if (playing && game.phase === 'result' && game.shot && game.shot.image) drawPolaroid();
+  if (playing && game.phase === 'result' && game.shot?.image)
+    drawPolaroid(game.shot, game.shot.image);
   if (game.flash > 0) {
     ctx.fillStyle = 'rgba(255,255,255,' + Math.min(1, game.flash * 4).toFixed(2) + ')';
     ctx.fillRect(0, 0, W, H);
@@ -1233,31 +1564,31 @@ const ROLL_W = 232, // the roll canvas in its own pixels (it is 2x)
  * The polaroids in two rows (three and three, or four and three with an extra frame, shrunk to
  * fit and centred); a red-light round shows RED LIGHT instead of a photo.
  */
-function drawRoll(rollCanvas, photos) {
-  const pen = rollCanvas.getContext('2d'),
-    n = Math.max(SHOTS, photos.length),
-    perRow = Math.ceil(n / 2),
-    s = Math.min(1, (ROLL_W - 4) / (perRow * ROLL_PITCH_X)),
-    top = (ROLL_H - s * (ROLL_PITCH_Y + POLAROID_H)) / 2;
+function drawRoll(rollCanvas: HTMLCanvasElement, photos: readonly Photo[]): void {
+  const pen = context2d(rollCanvas),
+    count = Math.max(SHOTS, photos.length),
+    perRow = Math.ceil(count / 2),
+    shrink = Math.min(1, (ROLL_W - 4) / (perRow * ROLL_PITCH_X)),
+    top = (ROLL_H - shrink * (ROLL_PITCH_Y + POLAROID_H)) / 2;
   pen.setTransform(1, 0, 0, 1, 0, 0);
   pen.clearRect(0, 0, rollCanvas.width, rollCanvas.height);
   pen.imageSmoothingEnabled = false;
   pen.font = FONT;
   pen.textAlign = 'center';
-  for (let i = 0; i < n; i++) {
-    const photo = photos[i],
-      row = i < perRow ? 0 : 1,
-      col = row ? i - perRow : i,
-      inRow = row ? n - perRow : perRow,
-      left = (ROLL_W - s * ((inRow - 1) * ROLL_PITCH_X + POLAROID_W)) / 2;
+  for (let index = 0; index < count; index++) {
+    const photo = photos[index],
+      row = index < perRow ? 0 : 1,
+      column = row !== 0 ? index - perRow : index,
+      inRow = row !== 0 ? count - perRow : perRow,
+      left = (ROLL_W - shrink * ((inRow - 1) * ROLL_PITCH_X + POLAROID_W)) / 2;
     // each polaroid is drawn at full size in its own scaled frame
     pen.setTransform(
-      2 * s,
+      2 * shrink,
       0,
       0,
-      2 * s,
-      2 * (left + col * ROLL_PITCH_X * s),
-      2 * (top + row * ROLL_PITCH_Y * s),
+      2 * shrink,
+      2 * (left + column * ROLL_PITCH_X * shrink),
+      2 * (top + row * ROLL_PITCH_Y * shrink),
     );
     pen.fillStyle = '#000';
     pen.fillRect(2, 2, POLAROID_W, POLAROID_H);
@@ -1265,39 +1596,39 @@ function drawRoll(rollCanvas, photos) {
     pen.fillRect(0, 0, POLAROID_W, POLAROID_H);
     pen.fillStyle = '#1b1530';
     pen.fillRect(6, 6, 60, 72);
-    if (photo && photo.image) pen.drawImage(photo.image, 6, 6, 60, 72);
+    if (photo?.image) pen.drawImage(photo.image, 6, 6, 60, 72);
     else {
       pen.fillStyle = '#e23b4e';
       pen.fillText('RED', 36, 40);
       pen.fillText('LIGHT', 36, 52);
     }
-    pen.fillStyle = photo && photo.grade === 'PERFECT!' ? '#e23b4e' : '#1b1530';
+    pen.fillStyle = photo?.grade === 'PERFECT!' ? '#e23b4e' : '#1b1530';
     pen.fillText(photo ? String(photo.points) : '-', 37, 89);
   }
 }
 
 /* ================= rules, input and menus ================= */
 
-const stage = document.getElementById('stage');
-const elScore = document.getElementById('score');
-const elTitle = document.getElementById('title');
-const elOver = document.getElementById('over');
+const stage = byId('stage');
+const elScore = byId('score');
+const elTitle = byId('title');
+const elOver = byId('over');
 const reduceMotion = prefersReducedMotion();
 const bestStore = bestScore(BEST_KEY);
 
 let best = bestStore.read();
-let level = LEVELS[0];
+let level: Level = itemAt(LEVELS, 0);
 
 /* ---------- scoring tables ---------- */
 
 // how far (px) the viewfinder's centre is from perfect -> base points and grade
-const GRADES = [
+const GRADES: readonly { within: number; base: number; grade: Grade }[] = [
   { within: 4, base: 300, grade: 'PERFECT!' },
   { within: 8, base: 200, grade: 'GREAT!' },
   { within: 15, base: 100, grade: 'NICE' },
   { within: 24, base: 40, grade: 'CROPPED' },
 ];
-const MISSED = { base: 0, grade: 'MISSED!' };
+const MISSED: { base: number; grade: Grade } = { base: 0, grade: 'MISSED!' };
 const CLEAN_BONUS = 50; // no walker inside the frame
 const SECOND_BONUS = 5; // per whole second left on the walk signal
 const REQUEST_BONUS = 100; // the shot got this round's request (it must be framed, not MISSED)
@@ -1314,69 +1645,70 @@ const COMBO_LEAD = 3; // seconds into the round before a timed combo is checked 
 /**
  * Shot requests: one per round, shown under the timer. Each asks for something that only lines
  * up now and then, so it's a choice: wait for it (and lose seconds, or the light) or just shoot.
- * `met(fx, clean)` is read at the snap; `can()` says if it's fair to ask for this round. `tag`
- * names it in a combo; `at(t)` (timed requests only) says if it lines up at time t.
+ * `met(frameX, clean)` is read at the snap; `can()` says if it's fair to ask for this round. `tag`
+ * names it in a combo; `at(time)` (timed requests only) says if it lines up at that time.
  */
-const REQUESTS = [
+const REQUESTS: readonly SingleRequest[] = [
   { label: 'GET THE TRAIN', short: 'TRAIN', tag: 'TRAIN', met: trainInView, at: trainInViewAt },
   {
     label: 'HEART ON SCREEN',
     short: 'HEART',
     tag: 'HEART',
-    met: function () {
+    met: function (): boolean {
       return bigScreenAd() === AD.HEART && game.replay <= 0;
     },
-    at: function (t) {
-      return bigScreenAdAt(t) === AD.HEART;
+    at: function (time: number): boolean {
+      return bigScreenAdAt(time) === AD.HEART;
     },
   },
   {
     label: 'GET A COSPLAYER',
     short: 'COSPLAYER',
     tag: 'COSPLAY',
-    met: function (fx) {
-      return cosplayerInFrame(fx);
+    met: function (frameX: number): boolean {
+      return cosplayerInFrame(frameX);
     },
   },
   {
     label: 'NOBODY ELSE',
     short: 'SOLO',
     tag: 'SOLO',
-    met: function (fx, clean) {
+    met: function (_frameX: number, clean: boolean): boolean {
       return clean;
     },
   },
   {
-    label: QUICK_SECONDS + ' SECONDS LEFT',
+    label: `${String(QUICK_SECONDS)} SECONDS LEFT`,
     short: 'QUICK',
     tag: 'QUICK',
-    met: function () {
+    met: function (): boolean {
       return game.timeLeft >= QUICK_SECONDS;
     },
-    can: function () {
+    can: function (): boolean {
       return game.lightTime >= QUICK_SECONDS + 4;
     },
   },
 ];
 
-const QUICK = REQUESTS[4];
+const QUICK = itemAt(REQUESTS, 4);
 
 /**
  * Combo requests: every pair of different requests, labelled 'TRAIN + SOLO'. Both halves must line
  * up at the snap. `comboFair` says which of them are fair to ask for in a round.
  */
-const COMBOS = [];
-for (let i = 0; i < REQUESTS.length; i++)
-  for (let j = i + 1; j < REQUESTS.length; j++)
+const COMBOS: ComboRequest[] = [];
+for (const [firstIndex, first] of REQUESTS.entries())
+  for (const second of REQUESTS.slice(firstIndex + 1))
     COMBOS.push({
-      label: REQUESTS[i].tag + ' + ' + REQUESTS[j].tag,
+      label: first.tag + ' + ' + second.tag,
       short: 'COMBO',
-      parts: [REQUESTS[i], REQUESTS[j]],
+      parts: [first, second],
     });
 
-function requestMet(request, fx, clean) {
-  if (request.parts) return request.parts[0].met(fx, clean) && request.parts[1].met(fx, clean);
-  return request.met(fx, clean);
+function requestMet(request: ShotRequest, frameX: number, clean: boolean): boolean {
+  if ('parts' in request)
+    return request.parts[0].met(frameX, clean) && request.parts[1].met(frameX, clean);
+  return request.met(frameX, clean);
 }
 
 /**
@@ -1384,47 +1716,50 @@ function requestMet(request, fx, clean) {
  * request (it may not line up before 5 s are left); two timed requests only if they overlap for
  * half a second while the light is green, after she has had time to cross.
  */
-function comboFair(combo) {
-  const a = combo.parts[0],
-    b = combo.parts[1];
-  if (a === QUICK || b === QUICK) return game.lightTime >= COMBO_QUICK_LIGHT && !a.at && !b.at;
-  if (!a.at && !b.at) return true;
-  // the timed half (or both) must hold for half a second in a row while the light is usable
+function comboFair(combo: ComboRequest): boolean {
+  const [first, second] = combo.parts;
+  if (first === QUICK || second === QUICK)
+    return game.lightTime >= COMBO_QUICK_LIGHT && !first.at && !second.at;
+  if (!first.at && !second.at) return true;
+  // the timed half (or both) must hold for half a second in a row while the light is usable:
+  // sample every 0.1 s and count the samples in a row where both line up
   let run = 0;
-  for (let t = COMBO_LEAD; t < game.lightTime - 0.5; t += 0.1) {
-    const now = game.time + t;
-    run = (!a.at || a.at(now)) && (!b.at || b.at(now)) ? run + 1 : 0;
+  for (let offset = COMBO_LEAD; offset < game.lightTime - 0.5; offset += 0.1) {
+    const sampleTime = game.time + offset;
+    run =
+      (!first.at || first.at(sampleTime)) && (!second.at || second.at(sampleTime)) ? run + 1 : 0;
     if (run >= 5) return true;
   }
   return false;
 }
 
-/** True if a cosplayer is inside a viewfinder centred at fx (the two near lanes or the back lanes). */
-function cosplayerInFrame(fx) {
-  for (const lane of [game.lanes[3], game.lanes[4]].concat(game.backLanes))
-    for (const ped of lane.peds) if (ped.cosplay && Math.abs(ped.x - fx) < FRAME_W / 2) return true;
+/** True if a cosplayer is inside a viewfinder centred at frameX (the two near lanes or the back lanes). */
+function cosplayerInFrame(frameX: number): boolean {
+  for (const lane of [itemAt(game.lanes, 3), itemAt(game.lanes, 4)].concat(game.backLanes))
+    for (const ped of lane.peds)
+      if (ped.cosplay && Math.abs(ped.x - frameX) < FRAME_W / 2) return true;
   return false;
 }
 
-/** True if no walker in the two near lanes is inside a viewfinder centred at fx. */
-function liveClean(fx) {
-  for (const lane of [game.lanes[3], game.lanes[4]])
-    for (const ped of lane.peds) if (Math.abs(ped.x - fx) < FRAME_W / 2 + 4) return false;
+/** True if no walker in the two near lanes is inside a viewfinder centred at frameX. */
+function liveClean(frameX: number): boolean {
+  for (const lane of [itemAt(game.lanes, 3), itemAt(game.lanes, 4)])
+    for (const ped of lane.peds) if (Math.abs(ped.x - frameX) < FRAME_W / 2 + 4) return false;
   return true;
 }
 
 /** A request for the round (from COMBO_FROM, sometimes a combo), never the same one twice running. */
-function pickRequest() {
-  let options = null;
+function pickRequest(): void {
+  let options: readonly ShotRequest[] | null = null;
   if (game.round >= COMBO_FROM && luck() < COMBO_CHANCE)
-    options = COMBOS.filter(function (c) {
-      return c !== game.lastRequest && comboFair(c);
+    options = COMBOS.filter(function (combo) {
+      return combo !== game.lastRequest && comboFair(combo);
     });
-  if (!options || !options.length)
-    options = REQUESTS.filter(function (r) {
-      return r !== game.lastRequest && (!r.can || r.can());
+  if (options === null || options.length === 0)
+    options = REQUESTS.filter(function (request) {
+      return request !== game.lastRequest && (!request.can || request.can());
     });
-  game.request = options[Math.floor(luck() * options.length)];
+  game.request = itemAt(options, Math.floor(luck() * options.length));
   game.lastRequest = game.request;
 }
 
@@ -1437,15 +1772,15 @@ const RANKS = [
 ];
 const TOP_RANK = 'SCRAMBLE LEGEND';
 
-function rankFor(score) {
-  for (const r of RANKS) if (score < r.below) return r.rank;
+function rankFor(score: number): string {
+  for (const entry of RANKS) if (score < entry.below) return entry.rank;
   return TOP_RANK;
 }
 
 /* ---------- effects: floating text and particles ---------- */
 
 /** Floating text, kept inside the screen (8px text is ~4px per character either side). */
-function pop(x, y, text, color, life) {
+function pop(x: number, y: number, text: string, color: string, life?: number): void {
   const half = 4 + text.length * 4;
   game.popups.push({
     // text too wide to fit is centred rather than clamped past the far edge
@@ -1453,33 +1788,33 @@ function pop(x, y, text, color, life) {
     y: y,
     text: text,
     color: color,
-    life: life || 0.9,
+    life: life ?? 0.9,
   });
 }
 
-/** `n` sparks thrown up from (x, y), coloured in turn from `colors`. */
-function burst(x, y, colors, n, up) {
-  for (let i = 0; i < n; i++)
+/** `count` sparks thrown up from (x, y), coloured in turn from `colors`. */
+function burst(x: number, y: number, colors: readonly string[], count: number, up?: number): void {
+  for (let index = 0; index < count; index++)
     game.particles.push({
       x: x,
       y: y,
-      vx: (Math.random() - 0.5) * 70,
-      vy: -Math.random() * (up || 60) - 10,
+      velocityX: (Math.random() - 0.5) * 70,
+      velocityY: -Math.random() * (up ?? 60) - 10,
       life: 0.5 + Math.random() * 0.3,
-      color: colors[i % colors.length],
+      color: itemAt(colors, index % colors.length),
     });
 }
 
-/** `n` little hearts that float up around (x, y). */
-function hearts(x, y, n) {
-  for (let i = 0; i < n; i++)
+/** `count` little hearts that float up around (x, y). */
+function hearts(x: number, y: number, count: number): void {
+  for (let index = 0; index < count; index++)
     game.particles.push({
       x: x + (Math.random() - 0.5) * 36,
       y: y + (Math.random() - 0.5) * 14,
-      vx: (Math.random() - 0.5) * 24,
-      vy: -25 - Math.random() * 35,
+      velocityX: (Math.random() - 0.5) * 24,
+      velocityY: -25 - Math.random() * 35,
       life: 0.9 + Math.random() * 0.5,
-      color: i % 2 ? '#ff4a7a' : '#ff9ab8',
+      color: index % 2 !== 0 ? '#ff4a7a' : '#ff9ab8',
       heart: true,
     });
 }
@@ -1487,39 +1822,40 @@ function hearts(x, y, n) {
 /* ---------- the crowd ---------- */
 
 /** Distance to the next walker in a lane: the lanes she crosses get busier each round. */
-function gapFor(lane) {
+function gapFor(lane: Lane): number {
   return lane.near
     ? (Math.max(34, 54 - 3 * game.round) + Math.random() * 44) * level.gaps
     : 26 + Math.random() * 34;
 }
 
-function newPed(x) {
+function newPed(x: number): Pedestrian {
   const kind = pick(PEDS);
-  return { x: x, kind: kind, stride: Math.random() * 2, cosplay: PED_COSPLAY[kind] };
+  return { x: x, kind: kind, stride: Math.random() * 2, cosplay: itemAt(PED_COSPLAY, kind) };
 }
 
 /** Fresh lanes, already full of walkers. Lanes alternate direction. */
-function fillLanes() {
+function fillLanes(): void {
   const speeds = [22, 17, 26, 15, 20],
     backSpeeds = [12, 16, 11];
   game.lanes = [];
   game.backLanes = [];
-  for (let i = 0; i < LANE_Y.length; i++)
+  for (const [index, laneY] of LANE_Y.entries())
     game.lanes.push({
-      y: LANE_Y[i],
-      dir: i % 2 ? -1 : 1,
-      speed: speeds[i],
+      y: laneY,
+      direction: index % 2 !== 0 ? -1 : 1,
+      speed: itemAt(speeds, index),
       peds: [],
       gap: 0,
-      near: 1,
+      near: true,
     });
-  for (let i = 0; i < BACK_LANE_Y.length; i++)
+  for (const [index, laneY] of BACK_LANE_Y.entries())
     game.backLanes.push({
-      y: BACK_LANE_Y[i],
-      dir: i % 2 ? 1 : -1,
-      speed: backSpeeds[i],
+      y: laneY,
+      direction: index % 2 !== 0 ? 1 : -1,
+      speed: itemAt(backSpeeds, index),
       peds: [],
       gap: 0,
+      near: false,
     });
   for (const lane of game.lanes.concat(game.backLanes)) {
     for (let x = -10 + Math.random() * 30; x < W + 10; x += gapFor(lane)) lane.peds.push(newPed(x));
@@ -1527,17 +1863,17 @@ function fillLanes() {
   }
 }
 
-/** Walks a lane on at `mul` times its speed; drops walkers off screen and, if `spawn`, adds new ones. */
-function updateLane(lane, dt, mul, spawn) {
-  const v = lane.speed * mul * dt;
-  for (const ped of lane.peds) ped.x += lane.dir * v;
+/** Walks a lane on at `speedFactor` times its speed; drops walkers off screen and, if `spawn`, adds new ones. */
+function updateLane(lane: Lane, deltaSeconds: number, speedFactor: number, spawn: boolean): void {
+  const distance = lane.speed * speedFactor * deltaSeconds;
+  for (const ped of lane.peds) ped.x += lane.direction * distance;
   lane.peds = lane.peds.filter(function (ped) {
     return ped.x > -12 && ped.x < W + 12;
   });
   if (spawn) {
-    lane.gap -= v;
+    lane.gap -= distance;
     if (lane.gap <= 0) {
-      lane.peds.push(newPed(lane.dir > 0 ? -10 : W + 10));
+      lane.peds.push(newPed(lane.direction > 0 ? -10 : W + 10));
       lane.gap = gapFor(lane);
     }
   }
@@ -1545,36 +1881,44 @@ function updateLane(lane, dt, mul, spawn) {
 
 /* ---------- her walk ---------- */
 
-/** Where she stands after `i` steps: the kerb, a point in lane i, or the photo spot. */
-function stepPos(i) {
-  return i <= 0
+/** Where she stands after `step` steps: the kerb, a point in lane `step`, or the photo spot. */
+function stepPos(step: number): [number, number] {
+  return step <= 0
     ? [START_X, START_Y]
-    : i >= SPOT_STEP
+    : step >= SPOT_STEP
       ? [SPOT_X, SPOT_Y]
-      : [START_X + ((SPOT_X - START_X) * i) / SPOT_STEP, LANE_Y[i - 1]];
+      : [START_X + ((SPOT_X - START_X) * step) / SPOT_STEP, itemAt(LANE_Y, step - 1)];
 }
 
 /** Starts a straight walk to `to` taking `duration` seconds. */
-function moveTo(to, duration) {
-  game.move = { x0: game.herX, y0: game.herY, x1: to[0], y1: to[1], t: 0, d: duration };
+function moveTo(to: [number, number], duration: number): void {
+  game.move = {
+    fromX: game.herX,
+    fromY: game.herY,
+    toX: to[0],
+    toY: to[1],
+    elapsed: 0,
+    duration: duration,
+  };
 }
 
-function stepOn() {
+function stepOn(): void {
   game.stepIndex++;
   moveTo(stepPos(game.stepIndex), 0.11);
   sfx.step(game.stepIndex);
 }
 
 /** True if a walker in the lane she's standing in is close enough to bump her. */
-function bumped() {
-  const i = game.stepIndex;
-  if (i < 1 || i > LANE_Y.length || game.invincible > 0) return false;
-  for (const ped of game.lanes[i - 1].peds) if (Math.abs(ped.x - game.herX) < 6.5) return true;
+function bumped(): boolean {
+  const step = game.stepIndex;
+  if (step < 1 || step > LANE_Y.length || game.invincible > 0) return false;
+  for (const ped of itemAt(game.lanes, step - 1).peds)
+    if (Math.abs(ped.x - game.herX) < 6.5) return true;
   return false;
 }
 
 /** Knocked back a step: briefly stunned, then briefly safe. */
-function knockBack() {
+function knockBack(): void {
   game.stepIndex--;
   moveTo(stepPos(game.stepIndex), 0.15);
   game.stunned = 0.35;
@@ -1589,20 +1933,20 @@ function knockBack() {
 /* ---------- the omamori charm ---------- */
 
 /** A few gold sparks in a fixed ring (no Math.random: the crowd's sequence stays as it was). */
-function charmSparkle(x, y) {
-  for (let i = 0; i < 6; i++)
+function charmSparkle(x: number, y: number): void {
+  for (let spark = 0; spark < 6; spark++)
     game.particles.push({
       x: x,
       y: y,
-      vx: Math.cos(i * 1.047) * 40,
-      vy: Math.sin(i * 1.047) * 30 - 40,
+      velocityX: Math.cos(spark * 1.047) * 40,
+      velocityY: Math.sin(spark * 1.047) * 30 - 40,
       life: 0.6,
-      color: i % 2 ? '#ffd84a' : '#fff6e6',
+      color: spark % 2 !== 0 ? '#ffd84a' : '#fff6e6',
     });
 }
 
 /** She steps onto the charm and keeps it for a bump or photobomb (or the end of the roll). */
-function collectCharm() {
+function collectCharm(): void {
   game.charm++;
   game.charmStep = 0;
   game.charmPose = 0.6;
@@ -1612,7 +1956,7 @@ function collectCharm() {
 }
 
 /** The charm takes a bump for her: she keeps her step and is briefly safe. */
-function charmSavesBump() {
+function charmSavesBump(): void {
   game.charm--;
   burnCharm();
   game.invincible = CHARM_SAFE;
@@ -1622,24 +1966,24 @@ function charmSavesBump() {
 }
 
 /** The used charm goes up in flames beside her. */
-function burnCharm() {
-  game.burn = { x: game.herX + 10, y: game.herY - 14, t: 0 };
+function burnCharm(): void {
+  game.burn = { x: game.herX + 10, y: game.herY - 14, elapsed: 0 };
 }
 
 /* ---------- the crow ---------- */
 
 /** A crow for this round: it lands on either signal after 1-4 s (sooner on a short light). */
-function newCrow() {
+function newCrow(): Crow {
   const right = luck() < 0.5;
   return {
     state: 'wait',
-    t: 0,
-    wait: 1 + luck() * clamp(game.lightTime - 6, 0, 3),
-    dir: right ? -1 : 1, // it flies away from its signal, across the frame
+    elapsed: 0,
+    waitSeconds: 1 + luck() * clamp(game.lightTime - 6, 0, 3),
+    direction: right ? -1 : 1, // it flies away from its signal, across the frame
     x: right ? 140 : 6, // on top of the signal boxes (see drawStreetFront)
     y: CROW_PERCH_Y,
-    y0: CROW_PERCH_Y,
-    y1: AIM_Y - 26 + luck() * 6, // its frame's top on its flight line, through the viewfinder band
+    perchY: CROW_PERCH_Y,
+    flightY: AIM_Y - 26 + luck() * 6, // its frame's top on its flight line, through the viewfinder band
   };
 }
 
@@ -1647,55 +1991,59 @@ function newCrow() {
  * The crow waits and perches only while the light is green, then hops off with a caw, swoops down
  * to its flight line and flies off the far side of the screen. It doesn't come back that round.
  */
-function updateCrow(dt) {
+function updateCrow(deltaSeconds: number): void {
   const crow = game.crow;
   if (!crow || (crow.state !== 'fly' && game.phase !== 'cross' && game.phase !== 'aim')) return;
-  crow.t += dt;
+  crow.elapsed += deltaSeconds;
   if (crow.state === 'wait') {
-    if (crow.t >= crow.wait) {
+    if (crow.elapsed >= crow.waitSeconds) {
       crow.state = 'perch';
-      crow.t = 0;
+      crow.elapsed = 0;
     }
   } else if (crow.state === 'perch') {
-    if (crow.t >= CROW_PERCH) {
+    if (crow.elapsed >= CROW_PERCH) {
       crow.state = 'fly';
-      crow.t = 0;
+      crow.elapsed = 0;
       sfx.caw();
-      pop(crow.x + CROW_SIZE / 2, crow.y0 + 4, 'KAA!', '#c8ccd8');
+      pop(crow.x + CROW_SIZE / 2, crow.perchY + 4, 'KAA!', '#c8ccd8');
     }
   } else {
     // a little hop up off the signal, then a swoop down to the flight line
-    const u = Math.min(1, crow.t / CROW_DIVE);
-    crow.x += crow.dir * CROW_SPEED * dt;
-    crow.y = crow.y0 + (crow.y1 - crow.y0) * u * u - 8 * u * (1 - u);
+    const progress = Math.min(1, crow.elapsed / CROW_DIVE);
+    crow.x += crow.direction * CROW_SPEED * deltaSeconds;
+    crow.y =
+      crow.perchY +
+      (crow.flightY - crow.perchY) * progress * progress -
+      8 * progress * (1 - progress);
     if (crow.x < -CROW_SIZE - 2 || crow.x > W + 2) game.crow = null;
   }
 }
 
+const CROW_MARGIN = 4;
+
 /**
- * True if the flying crow is well inside a viewfinder centred at (fx, fy): its middle at least
- * CROW_MARGIN px in from every edge, so most of it is in the photo even after the one frame it
- * flies on between the snap and the capture.
+ * True if the flying crow is well inside a viewfinder centred at (frameX, frameY): its middle at
+ * least CROW_MARGIN px in from every edge, so most of it is in the photo even after the one frame
+ * it flies on between the snap and the capture.
  */
-function crowInFrame(fx, fy) {
+function crowInFrame(frameX: number, frameY: number): boolean {
   const crow = game.crow;
   return (
     !!crow &&
     crow.state === 'fly' &&
-    Math.abs(crow.x + CROW_SIZE / 2 - fx) <= FRAME_W / 2 - CROW_MARGIN &&
-    Math.abs(crow.y + CROW_SIZE / 2 - fy) <= FRAME_H / 2 - CROW_MARGIN
+    Math.abs(crow.x + CROW_SIZE / 2 - frameX) <= FRAME_W / 2 - CROW_MARGIN &&
+    Math.abs(crow.y + CROW_SIZE / 2 - frameY) <= FRAME_H / 2 - CROW_MARGIN
   );
 }
-const CROW_MARGIN = 4;
 
 /* ---------- the viewfinder ---------- */
 
 /** The viewfinder's sweep speed in px/s: faster each round and on harder levels. */
-function finderSpeed() {
+function finderSpeed(): number {
   return (48 + 8 * game.round) * level.aim;
 }
 
-function startAiming() {
+function startAiming(): void {
   game.phase = 'aim';
   // start a quarter-period before the sweep's left end, so it first swings in from the left
   game.aimTime = (0.75 * 4 * SWEEP) / finderSpeed();
@@ -1704,26 +2052,30 @@ function startAiming() {
 }
 
 /** Sweeps the viewfinder side to side (a triangle wave); from round 5 it also bobs up and down. */
-function updateAim(dt) {
-  game.aimTime += dt;
-  const q = ((game.aimTime * finderSpeed()) / (4 * SWEEP)) % 1,
-    tri = q < 0.25 ? 4 * q : q < 0.75 ? 2 - 4 * q : 4 * q - 4;
-  game.finderX = SPOT_X + SWEEP * tri;
+function updateAim(deltaSeconds: number): void {
+  game.aimTime += deltaSeconds;
+  // how far through one full swing (0..1), and the triangle wave it makes (-1..1)
+  const cycle = ((game.aimTime * finderSpeed()) / (4 * SWEEP)) % 1,
+    triangle = cycle < 0.25 ? 4 * cycle : cycle < 0.75 ? 2 - 4 * cycle : 4 * cycle - 4;
+  game.finderX = SPOT_X + SWEEP * triangle;
   game.finderY =
     AIM_Y + (game.round >= 4 ? Math.sin(game.aimTime * 1.3) * (1.5 + 1.5 * (game.round - 3)) : 0);
 }
 
 /** Takes the photo: grade it on framing, then the crowd, then the time left. */
-function snap() {
-  const fx = game.finderX,
-    fy = game.finderY,
-    off = Math.sqrt((fx - SPOT_X) * (fx - SPOT_X) + (fy - AIM_Y) * (fy - AIM_Y));
-  const { base, grade } = GRADES.find((g) => off <= g.within) || MISSED;
+function snap(): void {
+  const frameX = game.finderX,
+    frameY = game.finderY,
+    offCentre = Math.sqrt(
+      (frameX - SPOT_X) * (frameX - SPOT_X) + (frameY - AIM_Y) * (frameY - AIM_Y),
+    ),
+    request = game.request;
+  const { base, grade } = GRADES.find((entry) => offCentre <= entry.within) ?? MISSED;
   // the two lanes nearest the spot are in the picture: a walker right in front of her photobombs,
   // and any walker inside the frame spoils a clean shot
   let bomb = false,
     points = base;
-  for (const lane of [game.lanes[3], game.lanes[4]])
+  for (const lane of [itemAt(game.lanes, 3), itemAt(game.lanes, 4)])
     for (const ped of lane.peds) if (Math.abs(ped.x - SPOT_X) < 6) bomb = true;
   // a charm she carries wards off the photobomb (and is used up)
   const charmed = bomb && base > 0 && game.charm > 0; // (refunded if the shot is retaken)
@@ -1732,27 +2084,27 @@ function snap() {
     burnCharm();
     game.charm--;
   }
-  const clean = liveClean(fx),
-    notes = [],
-    gotRequest = base > 0 && game.request && requestMet(game.request, fx, clean && !bomb),
-    gotCrow = base > 0 && crowInFrame(fx, fy);
-  if (base) {
+  const clean = liveClean(frameX),
+    notes: Note[] = [],
+    gotRequest = base > 0 && request !== null && requestMet(request, frameX, clean && !bomb),
+    gotCrow = base > 0 && crowInFrame(frameX, frameY);
+  if (base !== 0) {
     if (bomb) points = Math.round(points / 2);
     else if (clean) points += CLEAN_BONUS;
     points += Math.ceil(game.timeLeft) * SECOND_BONUS;
   }
   if (charmed) notes.push(['CHARM SAVED IT', '#ffd84a']);
-  else if (bomb && base) notes.push(['PHOTOBOMB!', '#ff7a8a']);
-  else if (clean && base) notes.push(['CLEAN SHOT', '#8fd14f']);
+  else if (bomb && base !== 0) notes.push(['PHOTOBOMB!', '#ff7a8a']);
+  else if (clean && base !== 0) notes.push(['CLEAN SHOT', '#8fd14f']);
   if (gotRequest) {
-    const bonus = game.request.parts ? COMBO_BONUS : REQUEST_BONUS;
+    const bonus = 'parts' in request ? COMBO_BONUS : REQUEST_BONUS;
     points += bonus;
-    notes.push([game.request.short + '! +' + bonus, '#4aa3ff']);
+    notes.push([`${request.short}! +${String(bonus)}`, '#4aa3ff']);
   }
   if (gotCrow) {
     points += CROW_BONUS;
-    notes.push(['KAA-MEO! +' + CROW_BONUS, '#c8ccd8']);
-    pop(fx, fy - 26, 'KAA!', '#c8ccd8');
+    notes.push([`KAA-MEO! +${String(CROW_BONUS)}`, '#c8ccd8']);
+    pop(frameX, frameY - 26, 'KAA!', '#c8ccd8');
     sfx.caw();
   }
   // the streak: NICE or better without a photobomb, shot after shot
@@ -1762,7 +2114,10 @@ function snap() {
     game.streak++;
     if (game.streak > 1) {
       points += STREAK_BONUS * (game.streak - 1);
-      notes.push(['STREAK x' + game.streak + ' +' + STREAK_BONUS * (game.streak - 1), '#ff9ab8']);
+      notes.push([
+        `STREAK x${String(game.streak)} +${String(STREAK_BONUS * (game.streak - 1))}`,
+        '#ff9ab8',
+      ]);
     }
     // the first long enough streak on the roll earns one more shot
     if (game.streak >= EXTRA_STREAK && game.shots === SHOTS) {
@@ -1775,9 +2130,9 @@ function snap() {
     game.streak = 0;
   }
   game.score += points;
-  game.shot = {
-    x: fx,
-    y: fy,
+  const shot: Shot = {
+    x: frameX,
+    y: frameY,
     grade: grade,
     points: points,
     bomb: bomb && base > 0,
@@ -1794,8 +2149,9 @@ function snap() {
     crow: gotCrow,
     shotsBefore: shotsBefore,
   };
-  photoEggs(game.shot);
-  game.photos.push(game.shot);
+  game.shot = shot;
+  photoEggs(shot);
+  game.photos.push(shot);
   game.captureShot = true;
   game.phase = 'result';
   if (!reduceMotion) game.flash = 0.3;
@@ -1813,8 +2169,9 @@ function snap() {
  * undone (a charm it used stays used), and he aims again with the light running on from where it
  * stopped. Only once a round.
  */
-function retake() {
+function retake(): void {
   const shot = game.shot;
+  if (!shot) return;
   game.score -= shot.points;
   game.photos.pop();
   game.streak = shot.streakBefore;
@@ -1838,7 +2195,7 @@ function retake() {
  * a photo-booth sticker frame, and the dog statue wagging its tail. They never change the score.
  * (The luck draw always happens, to keep the stream simple.)
  */
-function photoEggs(shot) {
+function photoEggs(shot: Shot): void {
   const peaceRoll = luck(),
     framed = shot.base > 0 && !shot.bomb;
   if (framed && peaceRoll < 0.2) {
@@ -1855,7 +2212,7 @@ function photoEggs(shot) {
 
 /* ---------- rounds ---------- */
 
-function startGame() {
+function startGame(): void {
   unlockAudio();
   game.screen = 'play';
   game.score = 0;
@@ -1889,7 +2246,7 @@ function startGame() {
   updateHud();
 }
 
-function startRound() {
+function startRound(): void {
   game.phase = 'cross';
   game.stepIndex = 0;
   game.queuedTap = false;
@@ -1910,14 +2267,14 @@ function startRound() {
     game.round > 0 && game.charm < CHARM_MAX && luck() < CHARM_CHANCE
       ? 1 + Math.floor(luck() * LANE_Y.length)
       : 0;
-  pop(W / 2, 120, 'SHOT ' + (game.round + 1) + '/' + game.shots, '#fff6e6', 1.2);
+  pop(W / 2, 120, `SHOT ${String(game.round + 1)}/${String(game.shots)}`, '#fff6e6', 1.2);
 }
 
-function nextRound() {
+function nextRound(): void {
   const wasRed = game.phase === 'red',
     shot = game.shot;
   // Easter egg: a GREAT or PERFECT photo goes up on the big screen for a few seconds
-  if (shot && shot.image && shot.base >= 200 && !shot.bomb) {
+  if (shot?.image && shot.base >= 200 && !shot.bomb) {
     game.replay = 3;
     game.replayImage = shot.image;
   }
@@ -1932,7 +2289,7 @@ function nextRound() {
 }
 
 /** The walk signal ran out: she runs back to the kerb, the shot is wasted, taxis race through. */
-function redLight() {
+function redLight(): void {
   game.phase = 'red';
   game.redTime = 2.8;
   game.stepIndex = 0;
@@ -1947,14 +2304,14 @@ function redLight() {
   pop(W / 2, 128, 'RED LIGHT!', '#ff4a5e', 1.6);
   pop(W / 2, 140, 'SHOT WASTED', '#ff7a8a', 1.6);
   game.cars = [
-    { x: -380, y: 136, v: 320, sprite: CARS[0] },
-    { x: -520, y: 150, v: 320, sprite: CARS[2] },
-    { x: W + 420, y: 184, v: -320, sprite: CARS[1] },
-    { x: W + 590, y: 198, v: -320, sprite: CARS[0] },
+    { x: -380, y: 136, velocity: 320, sprite: CARS[0] },
+    { x: -520, y: 150, velocity: 320, sprite: CARS[2] },
+    { x: W + 420, y: 184, velocity: -320, sprite: CARS[1] },
+    { x: W + 590, y: 198, velocity: -320, sprite: CARS[0] },
   ];
 }
 
-function gameOver() {
+function gameOver(): void {
   game.screen = 'over';
   game.overDelay = 0.5;
   sfx.over();
@@ -1964,49 +2321,49 @@ function gameOver() {
   const base = game.score;
   game.score = Math.round(game.score * level.m);
   updateHud();
-  document.getElementById('bank').textContent = bank ? 'OMAMORI x' + game.charm + ' +' + bank : '';
+  byId('bank').textContent = bank !== 0 ? `OMAMORI x${String(game.charm)} +${String(bank)}` : '';
   elOver.classList.toggle('banked', bank > 0);
-  document.getElementById('mode').textContent = levelLabel(level, base);
+  byId('mode').textContent = levelLabel(level, base);
   reportScore(game.score);
   if (game.score > best) {
     best = game.score;
     bestStore.save(best);
   }
-  document.getElementById('final').textContent = String(game.score);
-  document.getElementById('rank').textContent = rankFor(game.score);
-  document.getElementById('best').textContent = String(best);
-  drawRoll(document.getElementById('roll'), game.photos);
+  byId('final').textContent = String(game.score);
+  byId('rank').textContent = rankFor(game.score);
+  byId('best').textContent = String(best);
+  drawRoll(canvasById('roll'), game.photos);
 }
 
 /* ---------- update ---------- */
 
-function updateCrowd(dt) {
+function updateCrowd(deltaSeconds: number): void {
   const playing = game.screen === 'play',
     clearing = playing && game.phase === 'red', // walkers hurry off the road
-    mul = clearing ? 8 : playing ? (1 + 0.06 * game.round) * level.crowd : 1;
-  for (const lane of game.lanes) updateLane(lane, dt, mul, !clearing);
-  for (const lane of game.backLanes) updateLane(lane, dt, clearing ? 8 : 1, !clearing);
+    speedFactor = clearing ? 8 : playing ? (1 + 0.06 * game.round) * level.crowd : 1;
+  for (const lane of game.lanes) updateLane(lane, deltaSeconds, speedFactor, !clearing);
+  for (const lane of game.backLanes) updateLane(lane, deltaSeconds, clearing ? 8 : 1, !clearing);
 }
 
-function updateWalk(dt) {
+function updateWalk(deltaSeconds: number): void {
   const move = game.move;
   if (!move) return;
-  move.t = Math.min(move.d, move.t + dt);
-  const u = move.t / move.d;
-  game.herX = lerp(move.x0, move.x1, u);
-  game.herY = lerp(move.y0, move.y1, u);
-  if (u >= 1) game.move = null;
+  move.elapsed = Math.min(move.duration, move.elapsed + deltaSeconds);
+  const progress = move.elapsed / move.duration;
+  game.herX = lerp(move.fromX, move.toX, progress);
+  game.herY = lerp(move.fromY, move.toY, progress);
+  if (progress >= 1) game.move = null;
 }
 
 /** The round's rules, while playing: the signal, the crossing, the aim, the result. */
-function updateRound(dt) {
-  music(dt, game.round);
+function updateRound(deltaSeconds: number): void {
+  music(deltaSeconds, game.round);
   if (game.phase === 'cross' || game.phase === 'aim') {
-    game.timeLeft -= dt;
-    const sec = Math.ceil(game.timeLeft);
-    if (sec !== game.lastSec) {
-      game.lastSec = sec;
-      if (sec <= 3 && sec > 0) sfx.tick();
+    game.timeLeft -= deltaSeconds;
+    const wholeSeconds = Math.ceil(game.timeLeft);
+    if (wholeSeconds !== game.lastSec) {
+      game.lastSec = wholeSeconds;
+      if (wholeSeconds <= 3 && wholeSeconds > 0) sfx.tick();
     }
     if (game.timeLeft <= 0) {
       game.timeLeft = 0;
@@ -2016,10 +2373,10 @@ function updateRound(dt) {
   // she's only checked between steps
   if (game.phase === 'cross' && !isMoving()) {
     if (bumped()) {
-      if (game.charm) charmSavesBump();
+      if (game.charm !== 0) charmSavesBump();
       else knockBack();
     } else {
-      if (game.charmStep && game.stepIndex === game.charmStep) collectCharm();
+      if (game.charmStep !== 0 && game.stepIndex === game.charmStep) collectCharm();
       if (game.stepIndex >= SPOT_STEP) startAiming();
       else if (game.queuedTap && game.stunned <= 0) {
         game.queuedTap = false;
@@ -2027,85 +2384,85 @@ function updateRound(dt) {
       }
     }
   }
-  if (game.phase === 'aim') updateAim(dt);
-  updateCrow(dt);
+  if (game.phase === 'aim') updateAim(deltaSeconds);
+  updateCrow(deltaSeconds);
   if (game.phase === 'result' && game.shot) {
-    game.shot.age += dt;
+    game.shot.age += deltaSeconds;
     if (game.shot.age > 2.4) nextRound();
   } else if (game.phase === 'red') {
-    game.redTime -= dt;
+    game.redTime -= deltaSeconds;
     if (game.redTime <= 0) nextRound();
   }
 }
 
-function updateEffects(dt) {
-  for (const car of game.cars) car.x += car.v * dt;
-  game.stunned = Math.max(0, game.stunned - dt);
-  game.invincible = Math.max(0, game.invincible - dt);
-  game.flash = Math.max(0, game.flash - dt);
-  game.shake = Math.max(0, game.shake - dt);
-  game.peace = Math.max(0, game.peace - dt);
-  game.charmPose = Math.max(0, game.charmPose - dt);
+function updateEffects(deltaSeconds: number): void {
+  for (const car of game.cars) car.x += car.velocity * deltaSeconds;
+  game.stunned = Math.max(0, game.stunned - deltaSeconds);
+  game.invincible = Math.max(0, game.invincible - deltaSeconds);
+  game.flash = Math.max(0, game.flash - deltaSeconds);
+  game.shake = Math.max(0, game.shake - deltaSeconds);
+  game.peace = Math.max(0, game.peace - deltaSeconds);
+  game.charmPose = Math.max(0, game.charmPose - deltaSeconds);
   if (game.burn) {
-    game.burn.t += dt;
-    if (game.burn.t >= BURN_TIME) game.burn = null;
+    game.burn.elapsed += deltaSeconds;
+    if (game.burn.elapsed >= BURN_TIME) game.burn = null;
   }
-  game.hachiko = Math.max(0, game.hachiko - dt);
-  game.replay = Math.max(0, game.replay - dt);
-  for (const p of game.particles) {
-    p.vy += (p.heart ? 20 : 260) * dt; // hearts float, sparks fall
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-    p.life -= dt;
+  game.hachiko = Math.max(0, game.hachiko - deltaSeconds);
+  game.replay = Math.max(0, game.replay - deltaSeconds);
+  for (const particle of game.particles) {
+    particle.velocityY += (particle.heart === true ? 20 : 260) * deltaSeconds; // hearts float, sparks fall
+    particle.x += particle.velocityX * deltaSeconds;
+    particle.y += particle.velocityY * deltaSeconds;
+    particle.life -= deltaSeconds;
   }
-  game.particles = game.particles.filter(function (p) {
-    return p.life > 0;
+  game.particles = game.particles.filter(function (particle) {
+    return particle.life > 0;
   });
-  for (const p of game.popups) {
-    p.y -= 14 * dt;
-    p.life -= dt;
+  for (const popup of game.popups) {
+    popup.y -= 14 * deltaSeconds;
+    popup.life -= deltaSeconds;
   }
-  game.popups = game.popups.filter(function (p) {
-    return p.life > 0;
+  game.popups = game.popups.filter(function (popup) {
+    return popup.life > 0;
   });
 }
 
-function update(dt) {
-  game.time += dt;
-  updateCrowd(dt);
-  updateWalk(dt);
-  if (game.screen === 'play') updateRound(dt);
+function update(deltaSeconds: number): void {
+  game.time += deltaSeconds;
+  updateCrowd(deltaSeconds);
+  updateWalk(deltaSeconds);
+  if (game.screen === 'play') updateRound(deltaSeconds);
   if (game.screen === 'over' && game.overDelay > 0) {
-    game.overDelay -= dt;
+    game.overDelay -= deltaSeconds;
     if (game.overDelay <= 0) elOver.hidden = false;
   }
-  updateEffects(dt);
+  updateEffects(deltaSeconds);
 }
 
 /* ---------- input and menus ---------- */
 
-function updateHud() {
+function updateHud(): void {
   elScore.textContent = String(game.score).padStart(6, '0');
 }
 
 /** True if the world point (x, y) is on the RETAKE button, while it's showing. */
-function onRetakeButton(x, y) {
+function onRetakeButton(x: number, y: number): boolean {
   const shot = game.shot,
-    b = RETAKE_BTN;
+    button = RETAKE_BTN;
   return (
     game.phase === 'result' &&
     !!shot &&
     shot.retake &&
     shot.age > RETAKE_GRACE &&
-    x >= b.x &&
-    x <= b.x + b.w &&
-    y >= b.y - 2 &&
-    y <= b.y + b.h + 2
+    x >= button.x &&
+    x <= button.x + button.width &&
+    y >= button.y - 2 &&
+    y <= button.y + button.height + 2
   );
 }
 
 /** One tap: step, snap, or move on from the result, depending on the phase. */
-function tap() {
+function tap(): void {
   if (game.screen !== 'play') return;
   if (game.phase === 'cross') {
     if (game.stunned > 0) {
@@ -2123,34 +2480,35 @@ function tap() {
   }
 }
 
-const toggleMute = muteButton(document.getElementById('mute'));
-stage.addEventListener('pointerdown', function (e) {
+const toggleMute = muteButton(byId('mute'));
+stage.addEventListener('pointerdown', function (event) {
   // the RETAKE button takes a deliberate tap on it; a tap anywhere else keeps the shot
   const box = canvas.getBoundingClientRect(),
-    x = ((e.clientX - box.left) / box.width) * W,
-    y = ((e.clientY - box.top) / box.height) * H;
+    x = ((event.clientX - box.left) / box.width) * W,
+    y = ((event.clientY - box.top) / box.height) * H;
   if (onRetakeButton(x, y)) retake();
   else tap();
 });
-window.addEventListener('keydown', function (e) {
-  if (e.key === ' ' || e.key === 'Enter') {
-    e.preventDefault();
-    if (e.repeat) return;
+window.addEventListener('keydown', function (event) {
+  if (event.key === ' ' || event.key === 'Enter') {
+    event.preventDefault();
+    if (event.repeat) return;
     if (game.screen === 'title' || (game.screen === 'over' && game.overDelay <= 0)) startGame();
     else tap();
-  } else if (e.key === 'm' || e.key === 'M') toggleMute();
-  else if ((e.key === 'r' || e.key === 'R') && onRetakeButton(RETAKE_BTN.x, RETAKE_BTN.y)) retake();
+  } else if (event.key === 'm' || event.key === 'M') toggleMute();
+  else if ((event.key === 'r' || event.key === 'R') && onRetakeButton(RETAKE_BTN.x, RETAKE_BTN.y))
+    retake();
 });
 onLevelPick(LEVELS, function (picked) {
   level = picked;
   startGame();
 });
-document.getElementById('levels').addEventListener('click', function () {
+byId('levels').addEventListener('click', function () {
   game.screen = 'title';
   elOver.hidden = true;
   elTitle.hidden = false;
 });
-document.getElementById('again').addEventListener('click', startGame);
+byId('again').addEventListener('click', startGame);
 
 fillLanes();
 updateHud();
