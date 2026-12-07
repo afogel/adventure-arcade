@@ -35,6 +35,7 @@ import {
   KEEPER_ART,
   KNIFE_ART,
   OBJECT_ART,
+  PEANUT_ART,
   SHOP_IMG,
   STORY_ART,
   STREET_IMG,
@@ -61,10 +62,10 @@ const SPREAD = 3;
 const FOAM_SPREAD = 9;
 const FOAM_PUSH = 7;
 const FOAM_NEAR = 16;
-/** A packing peanut, in board pixels. */
-const PEANUT_LEN = 40;
-const PEANUT_W = 20;
-const PEANUT_PINCH = 2.5;
+/** Peanuts land at least this far apart (centre to centre), in board pixels. */
+const PEANUT_SPACING = 56;
+/** How wide a peanut is, roughly: the blade's swish reaches this far past its middle. */
+const PEANUT_REACH = 20;
 /** How far daikon pieces slip after a cut (world px, at most), and how far the whole thing turns. */
 const SLIP = 2.4;
 const SLIP_TURN = 0.035;
@@ -135,12 +136,21 @@ interface Piece {
   /** where the piece has been pushed to (the cut maths uses this) */
   offsetX: number;
   offsetY: number;
-  /** where it's drawn: eases toward ox, oy so pieces glide apart */
+  /** where it's drawn: eases toward offsetX, offsetY so pieces glide apart */
   shownX: number;
   shownY: number;
   /** a little twist and bounce that settle down (drawing only) */
   wobble: number;
   bounce: number;
+  /** a packing peanut's picture (cut pieces keep their parent's) */
+  look?: PeanutLook | undefined;
+}
+
+interface PeanutLook {
+  /** which picture in PEANUT_ART */
+  art: number;
+  /** how far the picture (and its outline) is turned, in radians */
+  turn: number;
 }
 
 interface Drag {
@@ -420,7 +430,7 @@ function maybeBackRoom(shop: Shop): boolean {
 
 /* ---------- pictures ---------- */
 
-/** The daikon shapes, drawn from Ariel's art; peanuts are drawn in code (see drawPeanut). */
+/** The daikon shapes in OBJECT_ART (peanuts have their own pictures: PEANUT_ART). */
 const SHAPES = ['whole', 'log', 'round'] as const;
 type ArtShape = (typeof SHAPES)[number];
 
@@ -430,6 +440,7 @@ const pics = {
   board: img(BOARD_IMG),
   objects: new Map(SHAPES.map((shape) => [shape, img(OBJECT_ART[shape].src)])),
   hands: new Map(KNIVES.map((knife) => [knife.id, img(HAND_ART[knife.id].src)])),
+  peanuts: PEANUT_ART.map((art) => img(art.src)),
   keepers: new Map(SHOPS.map((shop) => [shop.id, KEEPER_ART[shop.id].map((src) => img(src))])),
 };
 
@@ -453,70 +464,39 @@ function outline(shape: ArtShape): Pt[] {
   return OBJECT_ART[shape].poly.map(([x, y]) => ({ x: x ?? 0, y: y ?? 0 }));
 }
 
-/** One styrofoam packing peanut: a fat, slightly bent figure-eight, turned by `rot`. */
-function peanutPoly(rot: number, bend: number): Pt[] {
-  const len = PEANUT_LEN / 2;
-  const radius = PEANUT_W / 2;
-  const steps = 12;
-  // the spine bends a little, and the waist pinches in a little (not so much that it splits cuts)
-  const spine = (along: number): Pt => ({
-    x: (along * 2 - 1) * len,
-    y: bend * Math.sin(Math.PI * along),
-  });
-  const half = (along: number): number =>
-    radius - PEANUT_PINCH * Math.max(0, Math.cos(Math.PI * 2 * (along - 0.5)));
-  const outlinePoints: Pt[] = [];
-  for (let step = 0; step <= steps; step++) {
-    const centre = spine(step / steps);
-    outlinePoints.push({ x: centre.x, y: centre.y + half(step / steps) });
-  }
-  // round end cap at the right
-  const right = spine(1);
-  for (let step = 1; step < 6; step++) {
-    const angle = Math.PI / 2 - (step / 6) * Math.PI;
-    outlinePoints.push({
-      x: right.x + Math.cos(angle) * radius,
-      y: right.y + Math.sin(angle) * radius,
-    });
-  }
-  for (let step = steps; step >= 0; step--) {
-    const centre = spine(step / steps);
-    outlinePoints.push({ x: centre.x, y: centre.y - half(step / steps) });
-  }
-  const left = spine(0);
-  for (let step = 1; step < 6; step++) {
-    const angle = -Math.PI / 2 - (step / 6) * Math.PI;
-    outlinePoints.push({
-      x: left.x + Math.cos(angle) * radius,
-      y: left.y + Math.sin(angle) * radius,
-    });
-  }
-  const cos = Math.cos(rot);
-  const sin = Math.sin(rot);
-  return outlinePoints.map((point) => ({
-    x: point.x * cos - point.y * sin,
-    y: point.x * sin + point.y * cos,
-  }));
-}
-
 /** A handful of peanuts dropped on the board, none touching. */
 function scatterPeanuts(count: number): Piece[] {
   const spots: Pt[] = [];
   for (let tries = 0; spots.length < count && tries < 500; tries++) {
     const spot = { x: (Math.random() * 2 - 1) * 95, y: (Math.random() * 2 - 1) * 50 };
-    if (spots.every((other) => Math.hypot(other.x - spot.x, other.y - spot.y) > PEANUT_LEN + 10))
+    if (spots.every((other) => Math.hypot(other.x - spot.x, other.y - spot.y) > PEANUT_SPACING))
       spots.push(spot);
   }
-  return spots.map((spot, order) => ({
-    poly: peanutPoly(Math.random() * Math.PI, (Math.random() < 0.5 ? -1 : 1) * 2.5),
-    offsetX: spot.x,
-    offsetY: spot.y,
-    shownX: spot.x,
-    // they rain down one after another
-    shownY: reduceMotion ? spot.y : spot.y - 30 - order * 14,
-    wobble: 0,
-    bounce: 0.6,
-  }));
+  return spots.map((spot, order) => {
+    const look = {
+      art: Math.floor(Math.random() * PEANUT_ART.length),
+      turn: Math.random() * Math.PI * 2,
+    };
+    return {
+      poly: peanutOutline(look),
+      look,
+      offsetX: spot.x,
+      offsetY: spot.y,
+      shownX: spot.x,
+      // they rain down one after another
+      shownY: reduceMotion ? spot.y : spot.y - 30 - order * 14,
+      wobble: 0,
+      bounce: 0.6,
+    };
+  });
+}
+
+/** A peanut picture's traced outline, turned the way the picture is turned. */
+function peanutOutline(look: PeanutLook): Pt[] {
+  const art = need(PEANUT_ART[look.art], 'peanut art');
+  const cos = Math.cos(look.turn);
+  const sin = Math.sin(look.turn);
+  return art.poly.map(([x = 0, y = 0]) => ({ x: x * cos - y * sin, y: x * sin + y * cos }));
 }
 
 /* ---------- the day: street and shops ---------- */
@@ -747,6 +727,7 @@ function slice(test: Test, start: Pt, end: Pt): Piece[] {
         shownX: piece.shownX,
         shownY: piece.shownY,
         wobble: reduceMotion ? 0 : side * (0.04 + Math.random() * 0.04),
+        look: piece.look,
         bounce: 0,
       };
       made.push(fresh);
@@ -787,7 +768,7 @@ function blowAside(test: Test, start: Pt, end: Pt, cutNow: readonly Piece[]): vo
     const fromStartY = centre.y + piece.offsetY - localStart.y;
     const along = (fromStartX * dx + fromStartY * dy) / len;
     const off = (fromStartX * -dy + fromStartY * dx) / len;
-    if (along > -FOAM_NEAR && along < len + FOAM_NEAR && Math.abs(off) < FOAM_NEAR + PEANUT_W) {
+    if (along > -FOAM_NEAR && along < len + FOAM_NEAR && Math.abs(off) < FOAM_NEAR + PEANUT_REACH) {
       const side = Math.sign(off) || 1;
       piece.offsetX += (side * -dy * FOAM_PUSH) / len;
       piece.offsetY += (side * dx * FOAM_PUSH) / len;
@@ -1378,7 +1359,22 @@ function tracePoly(poly: readonly Pt[]): void {
   ctx.closePath();
 }
 
-/** Styrofoam, drawn in code (inside the piece's clip): off-white, lit from the top left. */
+/** A peanut piece (inside its clip): Ariel's picture, turned to match its outline. */
+function drawPeanut(piece: Piece): void {
+  const look = piece.look;
+  const art = look ? PEANUT_ART[look.art] : undefined;
+  const picture = look ? pics.peanuts[look.art] : undefined;
+  if (!look || !art || !ready(picture)) {
+    drawFoam(piece);
+    return;
+  }
+  ctx.save();
+  ctx.rotate(look.turn);
+  ctx.drawImage(picture, -art.w / 2, -art.h / 2, art.w, art.h);
+  ctx.restore();
+}
+
+/** Styrofoam drawn in code, while the picture loads: off-white, lit from the top left. */
 function drawFoam(piece: Piece): void {
   ctx.fillStyle = '#d9d2bd';
   ctx.fill();
@@ -1436,7 +1432,7 @@ function drawPieces(test: Test): void {
     ctx.save();
     ctx.clip();
     if (art && picture) blit(picture, -art.w / 2, -art.h / 2, art.w, art.h);
-    else drawFoam(piece);
+    else drawPeanut(piece);
     ctx.restore();
     tracePoly(piece.poly);
     ctx.lineWidth = 1.5;
