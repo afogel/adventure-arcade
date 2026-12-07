@@ -61,17 +61,18 @@ const SPREAD = 3;
 const FOAM_SPREAD = 9;
 const FOAM_PUSH = 7;
 const FOAM_NEAR = 16;
-/** Peanuts land at least this far apart (centre to centre), in board pixels. */
-const PEANUT_SPACING = 56;
+/** The peanut picture is drawn this many times its stored size: one big peanut fills the board. */
+const PEANUT_SCALE = 2.6;
 /** How wide a peanut is, roughly: the blade's swish reaches this far past its middle. */
 const PEANUT_REACH = 20;
 /** How far daikon pieces slip after a cut (world px, at most), and how far the whole thing turns. */
 const SLIP = 2.4;
-const SLIP_TURN = 0.035;
+
 /** A piece smaller than this share of the whole is a crumb (it still counts!). */
 const CRUMB = 0.025;
 /** Seconds the result of a test cut stays up before the next. */
-const DONE_TIME = 1.1;
+/** Seconds the review of a finished test stays up (a tap moves on sooner). */
+const DONE_TIME = 3.2;
 /** Seconds of freeze when the blade bites (hit-stop), and of the last-seconds warning. */
 const HIT_STOP = 0.045;
 const HURRY = 3;
@@ -88,10 +89,7 @@ const PIECE_POINTS = 100;
 const SECOND_POINTS = 15;
 const PAR_POINTS = 150;
 const EVEN_POINTS = 200;
-/** Evenness (smallest piece / biggest) that counts as even, and below which it's lopsided. */
-const EVEN_GOOD = 0.8;
-const EVEN_BAD = 0.5;
-/** Evenness above this earns respect, below it costs respect. */
+/** Evenness (smallest piece / biggest) above this earns respect; below it costs respect. */
 const EVEN_PAR = 0.6;
 /** A swipe whose finger strays more than this (board pixels) off its line is wobbly. */
 const WOBBLE_MAX = 9;
@@ -176,6 +174,14 @@ interface Outcome {
   ok: boolean;
   why: string;
   points: number;
+  /** one thing to do better next time */
+  tip: string;
+}
+
+/** One line of the respect tally: what the keeper reacted to, and by how much. */
+interface Judgement {
+  label: string;
+  delta: number;
 }
 
 interface Test {
@@ -184,7 +190,6 @@ interface Test {
   par: number;
   pieces: Piece[];
   angle: number;
-  spin: number;
   time: number;
   timeMax: number;
   cuts: number;
@@ -195,6 +200,17 @@ interface Test {
   full: number;
   /** the whole second the "hurry" tick last went off at */
   lastTick: number;
+  /** what the keeper thought of each thing you did this test (shown in the review) */
+  judged: Judgement[];
+  /** swipes that cut nothing, and swipes that wandered off their line */
+  misses: number;
+  wobbles: number;
+  /** daikon crumbs that counted as pieces */
+  crumbsCounted: number;
+  /** how many separate things the latest swipe cut (peanuts: one swipe can cut several) */
+  lastSwipeFamilies: number;
+  /** where even cuts would go across the daikon (its own x coordinates; none for peanuts) */
+  evenCuts: number[];
 }
 
 interface Pose {
@@ -283,6 +299,8 @@ interface Game {
   streetSay: string;
   /** you've been out on the street today (the first time, it tells you where you are) */
   walked: boolean;
+  /** you haven't walked anywhere yet today: the first shop is no walk */
+  atCorner: boolean;
   /** the test session: the knife, the cuts done and the current one */
   knife: Knife;
   session: { ok: boolean; points: number; line: string }[];
@@ -351,6 +369,7 @@ const game: Game = {
   stock: [],
   streetSay: '',
   walked: false,
+  atCorner: true,
   knife: knifeOf('gyuto'),
   session: [],
   test: null,
@@ -423,10 +442,15 @@ function buzz(pattern: number | number[]): void {
 /* ---------- respect ---------- */
 
 /** Changes the current shopkeeper's respect by `delta` (losses scaled by how snobby they are). */
-function judge(delta: number): void {
+/**
+ * The keeper's respect changes by `delta` (losses scaled by how snobby they are). `label` names
+ * what they reacted to, for the review at the end of the test.
+ */
+function judge(delta: number, label = ''): void {
   const shop = game.shop;
   if (!shop) return;
   const change = delta < 0 ? Math.round(delta * shop.snob) : delta;
+  if (label !== '' && game.test) game.test.judged.push({ label, delta: change });
   game.respect[shop.id] = clamp(game.respect[shop.id] + change, 0, 100);
   game.remark = {
     text: pick(change < 0 ? shop.bad : shop.good),
@@ -482,32 +506,20 @@ function outline(shape: ArtShape): Pt[] {
   return OBJECT_ART[shape].poly.map(([x, y]) => ({ x: x ?? 0, y: y ?? 0 }));
 }
 
-/** A handful of peanuts dropped on the board, none touching. */
-function scatterPeanuts(count: number): Piece[] {
-  const spots: Pt[] = [];
-  for (let tries = 0; spots.length < count && tries < 500; tries++) {
-    const spot = { x: (Math.random() * 2 - 1) * 95, y: (Math.random() * 2 - 1) * 50 };
-    if (spots.every((other) => Math.hypot(other.x - spot.x, other.y - spot.y) > PEANUT_SPACING))
-      spots.push(spot);
-  }
-  return spots.map((spot, order) => {
-    const look = {
-      art: Math.floor(Math.random() * PEANUT_ART.length),
-      turn: Math.random() * Math.PI * 2,
-    };
-    return {
-      poly: peanutOutline(look),
-      look,
-      family: order,
-      offsetX: spot.x,
-      offsetY: spot.y,
-      shownX: spot.x,
-      // they rain down one after another
-      shownY: reduceMotion ? spot.y : spot.y - 30 - order * 14,
-      wobble: 0,
-      bounce: 0.6,
-    };
-  });
+/** One big packing peanut, dropped in the middle of the board. */
+function onePeanut(): Piece {
+  const look = { art: Math.floor(Math.random() * PEANUT_ART.length), turn: 0 };
+  return {
+    poly: peanutOutline(look),
+    look,
+    family: 0,
+    offsetX: 0,
+    offsetY: 0,
+    shownX: 0,
+    shownY: reduceMotion ? 0 : -30,
+    wobble: 0,
+    bounce: 0.6,
+  };
 }
 
 /** A peanut picture's traced outline, turned the way the picture is turned. */
@@ -515,7 +527,10 @@ function peanutOutline(look: PeanutLook): Pt[] {
   const art = need(PEANUT_ART[look.art], 'peanut art');
   const cos = Math.cos(look.turn);
   const sin = Math.sin(look.turn);
-  return art.poly.map(([x = 0, y = 0]) => ({ x: x * cos - y * sin, y: x * sin + y * cos }));
+  return art.poly.map(([x = 0, y = 0]) => ({
+    x: (x * cos - y * sin) * PEANUT_SCALE,
+    y: (x * sin + y * cos) * PEANUT_SCALE,
+  }));
 }
 
 /* ---------- the day: street and shops ---------- */
@@ -547,6 +562,7 @@ function startDay(level: Level): void {
     chop: null,
     streetSay: '',
     walked: false,
+    atCorner: true,
   } satisfies Partial<Game>);
   // a short cutscene first: why you're here, and what ends the day
   game.mode = 'story';
@@ -613,28 +629,25 @@ function nextScene(): void {
     scene.letters = scene.text.length;
     typeCaption();
   } else if (scene.index + 1 < CUTSCENE.length) showScene(scene.index + 1);
-  else firstTest();
+  else startOnStreet();
 }
 
 /** Off the story card: you start at Tsubaya's counter, and they hand you a knife to try at once. */
-function firstTest(): void {
-  const first = need(SHOPS[0], 'first shop');
-  enterShop(first, true);
-  const knife = need(game.stock[0], 'first knife');
-  startSession(knife.id);
-  const name = knifeOf(knife.id).name.toLowerCase();
-  game.remark = {
-    text: `You want a ${name}? Then show me what you can do.`,
-    good: true,
-    timeLeft: 3.5,
-    life: 3.5,
-    delta: 0,
-  };
+function startOnStreet(): void {
+  const name = knifeOf(game.level.knife).name.toLowerCase();
+  game.streetSay = `10:00 on Kappabashi. Three shops sell a ${name}, each its own. Which first? (You're at the corner: your first shop is no walk.)`;
+  game.atCorner = true;
+  goStreet();
+}
+
+/** The walk to a shop: nothing for your first, from the corner where you start. */
+function walkTime(): number {
+  return game.atCorner ? 0 : game.level.walk;
 }
 
 /** Whether you can get to `shop` from here, and what its button says. */
 function shopStatus(shop: Shop): { go: boolean; label: string } {
-  const arrive = game.minutes + game.level.walk;
+  const arrive = game.minutes + walkTime();
   if (game.banned.includes(shop.id)) return { go: false, label: 'NOT WELCOME' };
   const close = closeOf(shop);
   const guessing = shop.id === 'seisuke' && !game.seisukeKnown;
@@ -658,7 +671,8 @@ function goStreet(): void {
 
 function enterShop(shop: Shop, here = false): void {
   if (!here && !shopStatus(shop).go) return;
-  if (!here) game.minutes += game.level.walk;
+  if (!here) game.minutes += walkTime();
+  game.atCorner = false;
   if (shop.id === 'seisuke') game.seisukeKnown = true;
   if (game.minutes < shop.open) game.minutes = shop.open; // wait outside for the shutter to go up
   if (game.minutes >= closeOf(shop)) {
@@ -734,8 +748,8 @@ function nextTest(): void {
   const time = level.time + game.knife.time + balance + target * 0.6;
   // it drops onto the board: starts a little high, bounces in
   const pieces =
-    obj.shape === 'peanuts'
-      ? scatterPeanuts(obj.count ?? 3)
+    obj.shape === 'peanut'
+      ? [onePeanut()]
       : [
           {
             poly: outline(obj.shape),
@@ -753,8 +767,7 @@ function nextTest(): void {
     target,
     par: Math.max(1, obj.par(target)),
     pieces,
-    angle: (Math.random() - 0.5) * 0.3 * (obj.tier > 0 ? 1 : 0),
-    spin: obj.tier > 0 ? level.spin * (Math.random() < 0.5 ? -1 : 1) : 0,
+    angle: 0,
     time,
     timeMax: time,
     cuts: 0,
@@ -764,6 +777,12 @@ function nextTest(): void {
     // a crumb is judged against one thing on the board (one peanut, or the daikon)
     full: Math.abs(area(need(pieces[0], 'piece').poly)),
     lastTick: Math.ceil(time),
+    judged: [],
+    misses: 0,
+    wobbles: 0,
+    crumbsCounted: 0,
+    lastSwipeFamilies: 0,
+    evenCuts: obj.shape === 'peanut' ? [] : evenCutsAcross(need(pieces[0], 'piece').poly, target),
   };
   game.flash = null;
   game.chop = null;
@@ -858,7 +877,6 @@ function slip(test: Test): void {
     piece.offsetX += Math.cos(ang) * dist * (0.7 + Math.random() * 0.6);
     piece.offsetY += Math.sin(ang) * dist * (0.7 + Math.random() * 0.6);
   }
-  test.angle += (Math.random() - 0.5) * 2 * SLIP_TURN;
 }
 
 /**
@@ -915,6 +933,7 @@ function afterCut(test: Test, made: Piece[], start: Pt, end: Pt, newSwipe = true
     test.pieces = test.pieces.filter((piece) => !crumbs.includes(piece));
   } else if (crumbs.length > 0) {
     // daikon crumbs count as pieces, though: the infuriating part
+    test.crumbsCounted += crumbs.length;
     const crumb = need(crumbs[0], 'crumb');
     const where = toWorldPt(test, centroid(crumb.poly), crumb);
     pop(
@@ -942,6 +961,7 @@ function liveCut(test: Test, drag: Drag, finger: Pt): void {
   if (made.length === 0) return;
   const newSwipe = drag.made.length === 0;
   drag.made.push(...made);
+  test.lastSwipeFamilies = new Set(drag.made.map((piece) => piece.family)).size;
   game.flash = { start: line.start, end: line.end, timeLeft: 0.25, hit: true };
   beep(test.obj.mat === 'daikon' ? 1100 : 700, 0.09, 'sawtooth', 0.05, -500);
   afterCut(test, made, line.start, line.end, newSwipe);
@@ -955,12 +975,14 @@ function endSwipe(test: Test, drag: Drag, finger: Pt): void {
   if (drag.made.length > 0 && wander(drag.path, drag.start, finger) > WOBBLE_MAX) {
     // it cut, but the shopkeeper saw your hand wander
     pop('WOBBLY SWIPE', finger.x, finger.y - 14, '#ff9a4a');
-    judge(RESPECT.wobbly);
+    test.wobbles++;
+    judge(RESPECT.wobbly, 'wobbly');
   }
   if (drag.made.length === 0 && !test.done) {
     game.flash = { start: line.start, end: line.end, timeLeft: 0.25, hit: false };
     beep(330, 0.05, 'triangle', 0.04);
-    judge(RESPECT.miss);
+    test.misses++;
+    judge(RESPECT.miss, 'miss');
   }
 }
 
@@ -1017,6 +1039,74 @@ function wander(path: readonly Pt[], start: Pt, end: Pt): number {
   return furthest;
 }
 
+/**
+ * Where to cut a daikon (lying along x) into `count` pieces of equal area: the x of each cut.
+ * Works column by column: how tall the outline is at each x, added up from the left.
+ */
+function evenCutsAcross(poly: readonly Pt[], count: number): number[] {
+  const xs = poly.map((corner) => corner.x);
+  const left = Math.min(...xs);
+  const right = Math.max(...xs);
+  const step = 0.5;
+  const columns: { x: number; area: number }[] = [];
+  let total = 0;
+  for (let x = left + step / 2; x < right; x += step) {
+    const crossings: number[] = [];
+    poly.forEach((corner, index) => {
+      const following = need(poly[(index + 1) % poly.length], 'corner');
+      if (corner.x <= x === following.x <= x) return;
+      const share = (x - corner.x) / (following.x - corner.x);
+      crossings.push(corner.y + (following.y - corner.y) * share);
+    });
+    crossings.sort((first, second) => first - second);
+    let height = 0;
+    for (let index = 0; index + 1 < crossings.length; index += 2)
+      height += need(crossings[index + 1], 'y') - need(crossings[index], 'y');
+    total += height * step;
+    columns.push({ x, area: total });
+  }
+  const cuts: number[] = [];
+  for (let cutNumber = 1; cutNumber < count; cutNumber++) {
+    const wanted = (total * cutNumber) / count;
+    const column = columns.find((each) => each.area >= wanted);
+    if (column) cuts.push(column.x);
+  }
+  return cuts;
+}
+
+/** Each piece's share of the thing it came from, in percent (for the review labels). */
+function shareOf(test: Test, piece: Piece): number {
+  const family = test.pieces.filter((other) => other.family === piece.family);
+  const whole = family.reduce((sum, other) => sum + Math.abs(area(other.poly)), 0) || 1;
+  return Math.round((Math.abs(area(piece.poly)) / whole) * 100);
+}
+
+/** The one most useful thing to do better, from how the test went. */
+function tipFor(test: Test, ok: boolean, why: string, even: number): string {
+  const needed = test.target - test.pieces.length;
+  if (!ok && why.startsWith('TOO MANY')) {
+    if (test.crumbsCounted > 0) return 'A crumb counted as a piece. Cut well clear of the ends.';
+    if (test.lastSwipeFamilies > 1)
+      return `Your last swipe cut ${String(test.lastSwipeFamilies)} peanuts at once. Angle it to cross only what you need.`;
+    return 'One cut too many. Plan your cuts before you swipe.';
+  }
+  if (!ok) {
+    const missed =
+      test.misses > 0
+        ? ` ${String(test.misses)} swipe${test.misses > 1 ? 's' : ''} missed: start and finish outside the piece.`
+        : '';
+    return `You needed ${String(needed)} more cut${needed > 1 ? 's' : ''}. Start swiping sooner.${missed}`;
+  }
+  if (even < EVEN_PAR)
+    return test.evenCuts.length > 0
+      ? 'Lopsided pieces cost respect. The dashed lines show where even cuts go.'
+      : 'Lopsided pieces cost respect. Cut each peanut through its middle.';
+  if (test.wobbles > 0) return 'Wobbly swipes cost respect: keep your finger in a straight line.';
+  if (test.cuts > test.par)
+    return `Par was ${String(test.par)} cuts, you used ${String(test.cuts)}. One swipe can cut two things in a row.`;
+  return 'Clean! More pieces, cut evenly, win the most respect.';
+}
+
 function finishTest(test: Test, ok: boolean, why: string): void {
   if (test.done) return;
   let points = 0;
@@ -1036,10 +1126,10 @@ function finishTest(test: Test, ok: boolean, why: string): void {
     line = `${name} OK +${String(points)} EVEN ${String(percent)}%${par ? ' PAR' : ''}`;
     // even pieces earn respect, the more pieces (thinner slices) the more; lopsided ones cost it
     const evenRespect = Math.round(RESPECT.evenPerPiece * test.target * (even - EVEN_PAR) * 2.5);
-    judge(RESPECT.exact + (par ? RESPECT.par : 0) + evenRespect);
-    const verdict = even >= EVEN_GOOD ? 'EVEN!' : even < EVEN_BAD ? 'LOPSIDED' : 'EVEN-ISH';
-    const colour = even >= EVEN_GOOD ? '#8fd14f' : even < EVEN_BAD ? '#ff7a6a' : '#ffd257';
-    pop(`${verdict} ${String(percent)}%`, OBJ_X, OBJ_Y + 70, colour);
+    judge(RESPECT.exact, 'exact');
+    if (par) judge(RESPECT.par, 'par');
+    if (evenRespect !== 0) judge(evenRespect, evenRespect > 0 ? 'even' : 'lopsided');
+
     beep(784, 0.08, 'square', 0.06);
     beep(1047, 0.12, 'square', 0.06, 0, 0.08);
     buzz([10, 40, 10]);
@@ -1048,16 +1138,19 @@ function finishTest(test: Test, ok: boolean, why: string): void {
     sparkle();
   } else {
     line = `${name} ${why}`;
-    judge(why.startsWith('TIME') ? RESPECT.timeUp : RESPECT.overcut);
+    judge(
+      why.startsWith('TOO MANY') ? RESPECT.overcut : RESPECT.timeUp,
+      why.startsWith('TOO MANY') ? 'too many' : 'time up',
+    );
     beep(170, 0.35, 'sawtooth', 0.07, -60);
     buzz(40);
     if (!reduceMotion) game.shake = 0.25;
     for (const piece of test.pieces) piece.wobble += (Math.random() - 0.5) * 0.2;
   }
-  test.done = { ok, why, points };
+  test.done = { ok, why, points, tip: tipFor(test, ok, why, evenness(test)) };
   test.doneTime = DONE_TIME;
   test.drag = null;
-  game.session.push({ ok, points, line });
+  game.session.push({ ok, points, line: `${line}. ${test.done.tip}` });
 }
 
 function endSession(): void {
@@ -1230,7 +1323,6 @@ function update(elapsed: number): void {
     game.hitStop -= elapsed;
     return;
   }
-  test.angle += test.spin * elapsed;
   if (test.done) {
     test.doneTime -= elapsed;
     if (test.doneTime <= 0) {
@@ -1288,7 +1380,12 @@ function pointsOf(event: PointerEvent): Pt[] {
 stage.addEventListener('pointerdown', (event) => {
   unlockAudio();
   const test = game.test;
-  if (game.mode !== 'cut' || !test || test.done) return;
+  if (game.mode !== 'cut' || !test) return;
+  if (test.done) {
+    // read it? a tap moves on
+    if (DONE_TIME - test.doneTime > 0.5) test.doneTime = Math.min(test.doneTime, 0.05);
+    return;
+  }
   const point = worldPoint(event);
   test.drag = {
     id: event.pointerId,
@@ -1504,7 +1601,9 @@ function drawPeanut(piece: Piece): void {
   }
   ctx.save();
   ctx.rotate(look.turn);
-  ctx.drawImage(picture, -art.w / 2, -art.h / 2, art.w, art.h);
+  const width = art.w * PEANUT_SCALE;
+  const height = art.h * PEANUT_SCALE;
+  ctx.drawImage(picture, -width / 2, -height / 2, width, height);
   ctx.restore();
 }
 
@@ -1534,8 +1633,8 @@ function drawFoam(piece: Piece): void {
 
 function drawPieces(test: Test): void {
   const shape = test.obj.shape;
-  const art = shape === 'peanuts' ? null : OBJECT_ART[shape];
-  const picture = shape === 'peanuts' ? undefined : pics.objects.get(shape);
+  const art = shape === 'peanut' ? null : OBJECT_ART[shape];
+  const picture = shape === 'peanut' ? undefined : pics.objects.get(shape);
   ctx.save();
   ctx.translate(OBJ_X, OBJ_Y);
   ctx.rotate(test.angle);
@@ -1646,11 +1745,12 @@ function popText(
   colour: string,
   size: number,
   scale: number,
+  align: CanvasTextAlign = 'center',
 ): void {
   ctx.save();
   ctx.translate(x, y + size / 2);
   ctx.scale(scale, scale);
-  txt(text, 0, -size / 2, colour, size, 'center');
+  txt(text, 0, -size / 2, colour, size, align);
   ctx.restore();
 }
 
@@ -1802,7 +1902,7 @@ function drawCut(test: Test): void {
   txt(`CUT INTO ${String(test.target)}`, WORLD_W / 2, 54, '#ffd257', 14, 'center');
   const how = knife.chop ? 'SWIPE ACROSS, OR TAP TO CHOP' : 'SWIPE ACROSS TO CUT';
   txt(
-    `${test.obj.mat === 'daikon' ? 'DAIKON' : 'PACKING PEANUTS'} · ${how}`,
+    `${test.obj.mat === 'daikon' ? 'DAIKON' : 'PACKING PEANUT'} · ${how}`,
     WORLD_W / 2,
     74,
     '#f4f1ea',
@@ -1823,7 +1923,8 @@ function drawCut(test: Test): void {
   ctx.fillStyle = '#0e1116cc';
   ctx.fillRect(0, 450, 200, 30);
   const colour = over ? '#ff7a6a' : count === test.target ? '#8fd14f' : '#f4f1ea';
-  const label = `PIECES ${String(count)}/${String(test.target)}`;
+  const toGo = test.target - count;
+  const label = `PIECES ${String(count)}/${String(test.target)}${toGo > 0 ? `  ${String(toGo)} TO GO` : ''}`;
   const scale = 1 + Math.sin(game.countPop * Math.PI) * 0.25;
   ctx.save();
   ctx.translate(8, 459);
@@ -1831,29 +1932,91 @@ function drawCut(test: Test): void {
   txt(label, 0, -4, colour, 8);
   ctx.restore();
   txt(`CUTS ${String(test.cuts)} PAR ${String(test.par)}`, 8, 468, '#c3ced8', 6);
-  if (test.done) {
-    // the verdict stamps in: big, then settles
-    const age = DONE_TIME - test.doneTime;
-    const stamp = reduceMotion ? 1 : 1 + Math.max(0, 0.6 - age * 4);
-    ctx.fillStyle = test.done.ok ? '#1f5a2acc' : '#6a1f1fcc';
-    ctx.fillRect(20, 200, WORLD_W - 40, 56);
-    popText(
-      test.done.ok ? 'EXACT!' : 'NOPE',
-      WORLD_W / 2,
-      208,
-      test.done.ok ? '#8fd14f' : '#ff7a6a',
-      14,
-      stamp,
-    );
-    txt(
-      test.done.ok ? `+${String(test.done.points)}` : test.done.why,
-      WORLD_W / 2,
-      232,
-      '#f4f1ea',
-      8,
-      'center',
-    );
+  if (test.done) drawReview(test, test.done);
+}
+
+/** Splits `text` into lines of at most `width` letters, at spaces. */
+function wrap(text: string, width: number): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(' ')) {
+    if (line !== '' && line.length + 1 + word.length > width) {
+      lines.push(line);
+      line = word;
+    } else line = line === '' ? word : `${line} ${word}`;
   }
+  if (line !== '') lines.push(line);
+  return lines;
+}
+
+/**
+ * The review after a test: where even cuts would have gone, each piece's share of its whole,
+ * the verdict, what the keeper thought of each thing you did, and one tip to do better.
+ */
+function drawReview(test: Test, outcome: Outcome): void {
+  const age = DONE_TIME - test.doneTime;
+  // where even cuts go (daikon): dashed lines across it
+  if (test.evenCuts.length > 0) {
+    ctx.save();
+    ctx.translate(OBJ_X, OBJ_Y);
+    ctx.rotate(test.angle);
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = '#ffffffcc';
+    ctx.lineWidth = 1;
+    for (const x of test.evenCuts) {
+      ctx.beginPath();
+      ctx.moveTo(x, -62);
+      ctx.lineTo(x, 62);
+      ctx.stroke();
+    }
+    ctx.restore();
+    txt('- - - EVEN CUTS', OBJ_X, OBJ_Y - 76, '#ffffff', 6, 'center');
+  }
+  // each piece's share of its whole: green near an even share, red when far off
+  const ideal = 100 / Math.max(1, test.pieces.length);
+  for (const piece of test.pieces) {
+    const where = toWorldPt(test, centroid(piece.poly), piece);
+    const share = shareOf(test, piece);
+    const close = Math.abs(share - ideal) <= ideal * 0.25;
+    ctx.fillStyle = '#0e1116cc';
+    ctx.fillRect(where.x - 13, where.y - 5, 26, 10);
+    txt(`${String(share)}%`, where.x, where.y - 3, close ? '#8fd14f' : '#ff7a6a', 6, 'center');
+  }
+  // the card: verdict, the respect tally, the tip
+  const tally = new Map<string, number>();
+  for (const judgement of test.judged)
+    tally.set(judgement.label, (tally.get(judgement.label) ?? 0) + judgement.delta);
+  const tallyText = [...tally]
+    .map(([label, delta]) => `${label.toUpperCase()} ${delta > 0 ? '+' : ''}${String(delta)}`)
+    .join('  ');
+  const tipLines = wrap(outcome.tip, 44);
+  const top = 352;
+  const height = 34 + tipLines.length * 9;
+  const slide = reduceMotion ? 0 : Math.max(0, 1 - age * 5) * 20;
+  ctx.save();
+  ctx.translate(0, slide);
+  ctx.fillStyle = outcome.ok ? '#123a1cee' : '#4a1515ee';
+  ctx.fillRect(8, top, WORLD_W - 16, height);
+  ctx.strokeStyle = outcome.ok ? '#8fd14f' : '#ff7a6a';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(8.5, top + 0.5, WORLD_W - 17, height - 1);
+  const stamp = reduceMotion ? 1 : 1 + Math.max(0, 0.5 - age * 3);
+  popText(
+    outcome.ok ? 'EXACT!' : outcome.why,
+    16,
+    top + 5,
+    outcome.ok ? '#8fd14f' : '#ff7a6a',
+    9,
+    stamp,
+    'left',
+  );
+  if (outcome.ok) txt(`+${String(outcome.points)}`, WORLD_W - 16, top + 6, '#ffd257', 8, 'right');
+  txt(`RESPECT  ${tallyText}`, 16, top + 19, '#c3ced8', 6);
+  tipLines.forEach((line, index) => {
+    txt(line, 16, top + 30 + index * 9, '#f4f1ea', 6);
+  });
+  ctx.restore();
+  if (age > 0.6) txt('TAP TO GO ON', WORLD_W / 2, top + height + 4, '#ffffffaa', 6, 'center');
 }
 
 function draw(): void {
@@ -2099,7 +2262,7 @@ byId('storyGo').addEventListener('click', (event) => {
 });
 byId('storySkip').addEventListener('click', (event) => {
   event.stopPropagation();
-  firstTest();
+  startOnStreet();
 });
 // tapping anywhere on the cutscene moves it on too
 byId('cutscene').addEventListener('click', () => {

@@ -3,7 +3,7 @@ import type { Level as ArcadeLevel } from '../engine/arcade';
 
 export type KnifeId = 'nakiri' | 'gyuto' | 'bunka';
 export type ShopId = 'tsubaya' | 'seisuke' | 'kamaasa';
-export type Shape = 'whole' | 'log' | 'round' | 'peanuts';
+export type Shape = 'whole' | 'log' | 'round' | 'peanut';
 export type Material = 'daikon' | 'foam';
 export type Perk = 'quick' | 'maker' | 'balance';
 
@@ -45,8 +45,6 @@ export interface ObjectDef {
   shape: Shape;
   mat: Material;
   targets: readonly number[];
-  /** how many peanuts are scattered on the board (peanuts only) */
-  count?: number;
   par: (pieces: number) => number;
   tier: number;
 }
@@ -56,7 +54,6 @@ export interface Level extends ArcadeLevel {
   knife: KnifeId;
   walk: number;
   time: number;
-  spin: number;
   tierAt: number;
 }
 
@@ -207,21 +204,14 @@ export const SHOPS: readonly Shop[] = [
 
 /*
   The things you cut. `shape` names the outline in main.ts; `mat` is 'daikon' or 'foam'.
-  Foam means a scatter of `count` styrofoam packing peanuts: light, they skitter when cut, and
-  the target counts every piece on the board.
+  Foam means one big styrofoam packing peanut: light, so its pieces skitter apart, and curvy, so
+  one straight cut can make three pieces.
   Each test cut asks for an exact number of pieces (one of `targets`) and gives a par: cut it in
   `par` swipes or fewer for a bonus. `tier` is how hard it is (later tests reach higher tiers).
 */
 export const OBJECTS: readonly ObjectDef[] = [
   { shape: 'log', mat: 'daikon', targets: [3, 4, 5], par: (pieces) => pieces - 1, tier: 0 },
-  {
-    shape: 'peanuts',
-    mat: 'foam',
-    count: 3,
-    targets: [5, 6],
-    par: (pieces) => pieces - 4,
-    tier: 0,
-  },
+  { shape: 'peanut', mat: 'foam', targets: [2, 3, 4], par: (pieces) => pieces - 1, tier: 0 },
   { shape: 'whole', mat: 'daikon', targets: [4, 5, 6], par: (pieces) => pieces - 1, tier: 0 },
   {
     shape: 'round',
@@ -230,22 +220,8 @@ export const OBJECTS: readonly ObjectDef[] = [
     par: (pieces) => Math.ceil(pieces / 2),
     tier: 1,
   },
-  {
-    shape: 'peanuts',
-    mat: 'foam',
-    count: 4,
-    targets: [7, 8, 9],
-    par: (pieces) => pieces - 5,
-    tier: 1,
-  },
-  {
-    shape: 'peanuts',
-    mat: 'foam',
-    count: 5,
-    targets: [9, 10, 11],
-    par: (pieces) => pieces - 7,
-    tier: 2,
-  },
+  { shape: 'peanut', mat: 'foam', targets: [5, 6, 7], par: (pieces) => pieces - 2, tier: 1 },
+  { shape: 'peanut', mat: 'foam', targets: [7, 8, 9], par: (pieces) => pieces - 3, tier: 2 },
   { shape: 'round', mat: 'daikon', targets: [9, 11], par: () => 5, tier: 2 },
   { shape: 'log', mat: 'daikon', targets: [7, 9], par: (pieces) => Math.ceil(pieces / 2), tier: 2 },
 ];
@@ -256,11 +232,10 @@ export const OBJECTS: readonly ObjectDef[] = [
  *   knife   the knife you want (and test)
  *   walk    minutes to walk to another shop
  *   time    seconds per test cut
- *   spin    the object turns this many radians a second, from tier 1 on
  *   tierAt  tests done before the next tier of objects joins in
  */
 export const LEVELS: readonly Level[] = [
-  { n: 'BUNKA', m: 1, knife: 'bunka', walk: 15, time: 11, spin: 0.05, tierAt: 2 },
-  { n: 'NAKIRI', m: 1.5, knife: 'nakiri', walk: 15, time: 10, spin: 0.12, tierAt: 2 },
-  { n: 'GYUTO', m: 2, knife: 'gyuto', walk: 15, time: 9, spin: 0.2, tierAt: 1 },
+  { n: 'BUNKA', m: 1, knife: 'bunka', walk: 15, time: 11, tierAt: 2 },
+  { n: 'NAKIRI', m: 1.5, knife: 'nakiri', walk: 15, time: 10, tierAt: 2 },
+  { n: 'GYUTO', m: 2, knife: 'gyuto', walk: 15, time: 9, tierAt: 1 },
 ];
