@@ -24,7 +24,16 @@ export function initAudio(): void {
 /** `initAudio`, then wakes the context up if the browser suspended it. */
 export function unlockAudio(): void {
   initAudio();
-  if (ac?.state === 'suspended') {
+  try {
+    // iPhones silence Web Audio when the ringer switch is off unless the page says it is playing
+    // media; where the browser has this setting, ask for that.
+    const session = (navigator as { audioSession?: { type: string } }).audioSession;
+    if (session) session.type = 'playback';
+  } catch {
+    /* older browsers: the ringer switch decides */
+  }
+  // 'suspended' before the first gesture; iOS also 'interrupted' after a call or a lock
+  if (ac && ac.state !== 'running') {
     try {
       void ac.resume();
     } catch {

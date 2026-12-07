@@ -61,6 +61,13 @@ export function treeArt(then: () => void): TreeArt {
       blend.addColorStop(0.8, high);
       tint.fillStyle = blend;
       tint.fillRect(0, 0, cell, cell);
+      // lit from the ground: brightest at the foot, falling into shade towards the crown
+      const fall = tint.createLinearGradient(0, cell, 0, 0);
+      fall.addColorStop(0, '#ffffff');
+      fall.addColorStop(0.45, '#d8d4e6');
+      fall.addColorStop(1, '#6a6488');
+      tint.fillStyle = fall;
+      tint.fillRect(0, 0, cell, cell);
       tint.globalCompositeOperation = 'destination-in';
       tint.drawImage(sheet, kind * cell, 0, cell, cell, 0, 0, cell, cell);
       g.drawImage(tintCanvas, Math.round(x - side / 2), Math.round(foot - side), side, side);

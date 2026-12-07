@@ -88,7 +88,7 @@ export function forest(world: World): Scene {
         ? (DARK[leaf.tone] ?? [0, 0, 0])
         : [10 + shade * 34, 12 + shade * 40, 22 + shade * 88];
     const take = shade === undefined ? TONE[leaf.tone] : 0.3 + shade * 0.9;
-    const t = leaf.lit ? Math.min(1, take + bright) : 0;
+    const t = leaf.lit ? Math.min(1, Math.max(0, take + bright)) : 0;
     leafG.fillStyle = rgba([0, 1, 2].map((k) => (dark[k] ?? 0) * (1 - t) + (leaf.rgb[k] ?? 0) * t));
     leafG.fillRect(leaf.x, leaf.y, leaf.w, leaf.h);
   };
@@ -106,8 +106,10 @@ export function forest(world: World): Scene {
         trees.push({ x, y, cx: x, cy: y - side * 0.62, size, sum: [0, 0, 0], lit: 0, count: 0 });
         for (let wy = 0; wy < side; wy += 2) {
           for (let wx = 0; wx < side; wx += 2) {
-            const shade = art.lightAt(kind, (wx + 1) / side, (wy + 1) / side);
-            if (shade < 0) continue;
+            const light = art.lightAt(kind, (wx + 1) / side, (wy + 1) / side);
+            if (light < 0) continue;
+            // lit from the ground: the crown takes less of the light than the foot
+            const shade = light * (0.5 + 0.5 * (wy / side));
             leaves.push({
               x: Math.round(x - side / 2) + wx,
               y: y + 3 - side + wy,
@@ -197,9 +199,19 @@ export function forest(world: World): Scene {
     for (const leaf of leaves) {
       const tree = trees[leaf.tree];
       if (tree) tree.count++;
+      // the wood is already softly lit when you arrive; your finger moves the colours about
+      if (tree && art.ready()) {
+        leaf.lit = true;
+        leaf.phase = patch(leaf.x, leaf.y);
+        leaf.rgb = colourAt(leaf.phase);
+        tree.lit++;
+        tree.sum[0] += leaf.rgb[0];
+        tree.sum[1] += leaf.rgb[1];
+        tree.sum[2] += leaf.rgb[2];
+      }
       paintLeaf(leaf);
     }
-    litCount = 0;
+    litCount = art.ready() ? leaves.length : 0;
   };
 
   // once the tree art has decoded, the trees are rebuilt from it (unless you've started painting)
@@ -218,7 +230,8 @@ export function forest(world: World): Scene {
   let sweep = 0;
 
   const brush = (x: number, y: number): void => {
-    const phase = patch(x, y);
+    // each stroke brings another of the moment's colours to wherever it passes
+    const phase = (patch(x, y) + 0.3 + stroke * 0.23) % 1;
     const colour = colourAt(phase);
     let fresh = 0;
     for (const leaf of leaves) {
@@ -228,6 +241,7 @@ export function forest(world: World): Scene {
       if (d > BRUSH * 0.55 && Math.random() > 0.35) continue;
       const tree = trees[leaf.tree];
       if (!tree) continue;
+      if (leaf.phase !== phase) fresh++;
       if (leaf.lit) {
         tree.sum[0] -= leaf.rgb[0];
         tree.sum[1] -= leaf.rgb[1];
@@ -236,14 +250,13 @@ export function forest(world: World): Scene {
         leaf.lit = true;
         tree.lit++;
         litCount++;
-        fresh++;
       }
       leaf.rgb = [colour[0], colour[1], colour[2]];
       leaf.phase = phase;
       tree.sum[0] += colour[0];
       tree.sum[1] += colour[1];
       tree.sum[2] += colour[2];
-      paintLeaf(leaf);
+      paintLeaf(leaf, 0.25);
     }
     if (fresh > 12 && world.clock - lastTone > 0.45) {
       lastTone = world.clock;
@@ -282,7 +295,8 @@ export function forest(world: World): Scene {
           tree.sum[2] += next[2] - leaf.rgb[2];
         }
         leaf.rgb = next;
-        paintLeaf(leaf);
+        // a slow wave of brightness rolls through the wood as it turns
+        paintLeaf(leaf, 0.16 * Math.sin(world.clock * 0.5 - leaf.x * 0.02 + leaf.y * 0.01));
       }
     },
     back: () => {

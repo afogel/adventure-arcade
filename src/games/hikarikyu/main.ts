@@ -7,8 +7,8 @@
 //   5 the net of light (touch it and it ripples like water)
 //   6 the old tree (covered in flowers; trace it and more bloom, fade and fall)
 //   7 the pillars of wind (hold to breathe in, let go to breathe out)
-// There are no levels and no clock. When a scene has had enough, WALK ON appears; stay as long
-// as you like.
+// There are no levels, no clock and no goals on screen: it is a place to be in. WALK ON appears
+// after a few moments in each scene; stay as long as you like.
 //
 // This module has, in order: the world, the rain, the walk (state and frame), input, drawing and
 // the HTML around the canvas. Each scene is its own scene-*.ts; what they share is world.ts; the
@@ -18,7 +18,7 @@ import { unlockAudio, muteButton } from '../engine/audio';
 import { clamp, prefersReducedMotion, textPainter } from '../engine/draw';
 import { startLoop } from '../engine/loop';
 import { STORY_ARRIVE, STORY_RIBBONS } from './assets.js';
-import { bloomTones, startMusic, tickMusic } from './music';
+import { startMusic, tickMusic } from './music';
 import { eggField } from './scene-eggs';
 import { forest } from './scene-forest';
 import { glassEggs } from './scene-glass';
@@ -26,7 +26,7 @@ import { netOfLight } from './scene-net';
 import { oldTree } from './scene-flowers';
 import { windPillars } from './scene-pillars';
 import { pond } from './scene-pond';
-import { WORLD_H, WORLD_W, canvasOf, need, seeded } from './world';
+import { WORLD_H, WORLD_W, breathe, canvasOf, need, seeded } from './world';
 import type { Scene, World } from './world';
 
 /* ---------- the world ---------- */
@@ -37,7 +37,8 @@ const GLOW_DIV = 2;
 /** Seconds to fade out of one scene and into the next. */
 const FADE = 1.4;
 /** A bonus for walking the whole garden. */
-const WALK_POINTS = 1000;
+/** Seconds in a scene before WALK ON appears. There is nothing to finish first. */
+const LINGER = 4;
 const MAX_SCORE = 200000;
 
 function byId(id: string): HTMLElement {
@@ -219,8 +220,8 @@ function walkOn(): void {
 }
 
 function endWalk(): void {
-  const walked = scenes.every((scene) => scene.progress() >= 1);
-  const score = Math.min(MAX_SCORE, totalPoints() + (walked ? WALK_POINTS : 0));
+  // nothing is scored on screen; the arcade still gets a quiet tally of what you touched
+  const score = Math.min(MAX_SCORE, totalPoints());
   game.mode = 'over';
   if (score > game.best) {
     game.best = score;
@@ -229,11 +230,6 @@ function endWalk(): void {
   reportScore(score);
   byId('story').textContent =
     'The eggs fade to white behind you. You walk out into the rain, past the tall city lights, still glowing a little.';
-  byId('final').textContent = String(score);
-  byId('stats').textContent = scenes
-    .map((scene) => `${scene.short} ${String(scene.points())}`)
-    .join(' · ');
-  byId('mode').textContent = `BEST ${String(game.best)}`;
   showOnly('over');
   syncBar();
 }
@@ -257,9 +253,9 @@ function update(dt: number): void {
     game.dark = Math.max(0, game.dark - dt / FADE);
   }
   game.scene.update(dt, game.mode !== 'walk');
-  if (game.mode === 'walk' && !game.ready && game.scene.progress() >= 1) {
+  // nothing to finish: after a few moments you can walk on whenever you like
+  if (game.mode === 'walk' && !game.ready && game.time >= LINGER) {
     game.ready = true;
-    bloomTones();
     syncBar();
   }
   syncHud();
@@ -281,6 +277,8 @@ function fromButton(event: Event): boolean {
 
 stage.addEventListener('pointerdown', (event) => {
   unlockAudio();
+  // if the first try at the music was refused, any later touch starts it
+  if (game.mode === 'walk') startMusic();
   if (fromButton(event) || game.mode !== 'walk' || game.going === 1 || game.pointer !== null)
     return;
   const p = worldPoint(event);
@@ -335,17 +333,12 @@ function drawWords(): void {
     centered(scene.jp, 43, '#c9b8ff', 8);
     ctx.globalAlpha = 1;
   }
-  // one quiet line at the bottom: what to do, then how it's going
-  const line = game.ready || !scene.idle() ? scene.tally() : scene.hint();
-  ctx.globalAlpha = 0.9;
-  txt(line, 8, 456, game.ready ? '#ffe6a8' : '#e8dcff', 8);
-  ctx.globalAlpha = 1;
-  // a thin thread of light that fills as the scene does
-  const p = clamp(scene.progress(), 0, 1);
-  ctx.fillStyle = 'rgba(255,255,255,0.14)';
-  ctx.fillRect(8, 470, 150, 2);
-  ctx.fillStyle = game.ready ? '#ffe6a8' : '#d9b8ff';
-  ctx.fillRect(8, 470, Math.round(150 * p), 2);
+  // one quiet line at the bottom until you first touch something, and nothing after that
+  if (scene.idle()) {
+    ctx.globalAlpha = 0.8 * clamp((t - 2) / 2, 0, 1);
+    txt(scene.hint(), 8, 462, '#e8dcff', 8);
+    ctx.globalAlpha = 1;
+  }
 }
 
 function draw(): void {
@@ -358,11 +351,14 @@ function draw(): void {
   glow.globalCompositeOperation = 'source-over';
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
+  // all the light in the garden swells and sinks together, very slowly
+  const swell = reduceMotion ? 1 : 0.78 + 0.22 * breathe(world.clock);
+  ctx.globalAlpha = swell;
   ctx.drawImage(glowCanvas, 0, 0, WORLD_W, WORLD_H);
   haze.clearRect(0, 0, hazeCanvas.width, hazeCanvas.height);
   haze.drawImage(glowCanvas, 0, 0, hazeCanvas.width, hazeCanvas.height);
   ctx.imageSmoothingEnabled = true;
-  ctx.globalAlpha = 0.42;
+  ctx.globalAlpha = 0.42 * swell;
   ctx.drawImage(hazeCanvas, 0, 0, WORLD_W, WORLD_H);
   ctx.restore();
   scene.front();
@@ -398,14 +394,8 @@ function syncBar(): void {
   button.textContent = game.index >= scenes.length - 1 ? 'GOODNIGHT ›' : 'WALK ON ›';
 }
 
-let shownScore = -1;
 let shownPlace = '';
 function syncHud(): void {
-  const score = game.mode === 'title' ? 0 : totalPoints();
-  if (score !== shownScore) {
-    shownScore = score;
-    byId('score').textContent = String(score).padStart(6, '0');
-  }
   const place =
     game.mode === 'walk' ? `${String(game.index + 1)}/${String(scenes.length)}` : 'HAMA-RIKYU';
   if (place !== shownPlace) {

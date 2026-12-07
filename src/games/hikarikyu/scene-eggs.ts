@@ -217,7 +217,8 @@ export function eggField(world: World): Scene {
   };
 
   const fill = (egg: Egg): RGB => {
-    const breathe = 0.92 + 0.08 * Math.sin(world.clock * 0.8 + egg.x * 0.05);
+    // every egg swells and dims on its own slow breath, so the field undulates
+    const breathe = 0.8 + 0.2 * Math.sin(world.clock * 0.6 + egg.x * 0.045 + egg.y * 0.02);
     const lift = 0.04 + egg.flash * 0.4;
     return [0, 1, 2].map((k) => {
       const c = (egg.rgb[k] ?? 0) * breathe;
@@ -296,7 +297,20 @@ export function eggField(world: World): Scene {
           tint.drawImage(sheet, sx, 0, cellW, cellH, 0, 0, cellW, cellH);
           // lit from inside: the outline takes the colour too, and the heart burns nearly white
           tint.globalCompositeOperation = 'source-atop';
-          tint.fillStyle = rgba(c, 0.5);
+          tint.fillStyle = rgba(c, 0.28);
+          tint.fillRect(0, 0, cellW, cellH);
+          // rounder: the rim falls away into a deeper shade of the same colour
+          const rim = tint.createRadialGradient(
+            cellW * 0.46,
+            cellH * 0.44,
+            cellH * 0.18,
+            cellW / 2,
+            cellH / 2,
+            cellH * 0.62,
+          );
+          rim.addColorStop(0, 'rgba(20,8,60,0)');
+          rim.addColorStop(1, 'rgba(20,8,60,0.5)');
+          tint.fillStyle = rim;
           tint.fillRect(0, 0, cellW, cellH);
           const heart = tint.createRadialGradient(
             cellW / 2,
@@ -313,7 +327,13 @@ export function eggField(world: World): Scene {
           const w = Math.round((egg.h * cellW) / cellH);
           ctx.save();
           ctx.translate(x, egg.y);
-          ctx.rotate(egg.tilt);
+          // never quite still: a slow lean and a slow swell, each egg out of step
+          const sway = world.reduceMotion ? 0 : Math.sin(world.clock * 0.42 + egg.x * 0.07) * 0.03;
+          const grow = world.reduceMotion
+            ? 1
+            : 1 + 0.025 * Math.sin(world.clock * 0.6 + egg.x * 0.045);
+          ctx.rotate(egg.tilt + sway);
+          ctx.scale(grow, grow);
           ctx.drawImage(tintCanvas, -Math.round(w / 2), -egg.h, w, egg.h);
           ctx.restore();
           continue;

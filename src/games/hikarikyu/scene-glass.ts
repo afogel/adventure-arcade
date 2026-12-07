@@ -7,6 +7,7 @@ import { eggTone } from './music';
 import {
   WORLD_H,
   WORLD_W,
+  breathe,
   canvasOf,
   dist,
   mix,
@@ -198,10 +199,12 @@ export function glassEggs(world: World): Scene {
     light: () => {
       for (const egg of eggs) {
         const c = mix(egg.tint, [255, 255, 255], egg.ring * 0.5);
-        world.blob(egg.x, egg.y - egg.h * 0.6, egg.h * 1.5, c, 0.4 + egg.ring * 0.5);
+        // each egg glows and dims on its own slow breath
+        const live = world.reduceMotion ? 1 : 0.6 + 0.4 * breathe(world.clock, egg.phase);
+        world.blob(egg.x, egg.y - egg.h * 0.6, egg.h * 1.5, c, 0.4 * live + egg.ring * 0.5);
         // the white-hot heart of each egg
         world.blob(egg.x, egg.y - egg.h * 0.6, egg.h * 0.5, [255, 240, 255], 0.2 + egg.ring * 0.5);
-        world.blob(egg.x, egg.y, egg.h * 1.7, c, 0.45 + egg.ring * 0.4, 0.3);
+        world.blob(egg.x, egg.y, egg.h * 1.7, c, 0.45 * live + egg.ring * 0.4, 0.3);
       }
       const g = world.glow;
       const d = world.glowDiv;
