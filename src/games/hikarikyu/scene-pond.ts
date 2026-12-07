@@ -180,9 +180,10 @@ export function pond(world: World): Scene {
         leaves,
         trunk,
         rgb: [PALE[0], PALE[1], PALE[2]],
-        target: PALE,
+        target: schemeShade(0, (index % 3) * 0.2),
         rgb2: [PALE2[0], PALE2[1], PALE2[2]],
-        target2: PALE2,
+        // already softly lit when you arrive: two shades of the first scheme, fading up
+        target2: schemeShade(0, 0.55 + (index % 3) * 0.2),
         flash: 0,
         turned: false,
       };
@@ -231,7 +232,7 @@ export function pond(world: World): Scene {
 
   const drawTree = (tree: Tree, index: number): void => {
     const wave = world.reduceMotion ? 0 : Math.sin(world.clock * 0.45 - tree.x * 0.02);
-    const light = 0.85 + tree.flash * 0.3 + wave * 0.16;
+    const light = 0.82 + tree.flash * 0.3 + wave * 0.22;
     if (art.ready()) {
       const lit = (c: RGB): string => rgba(c.map((v) => Math.min(255, v * (light + 0.4))));
       art.draw(
@@ -275,7 +276,9 @@ export function pond(world: World): Scene {
   const shiftAt = (y: number): number => {
     const t = world.reduceMotion ? 0 : world.clock;
     const depth = (y - WATER) / (SHORE - WATER);
-    let shift = Math.sin(y * 0.22 + t * 1.3) * (0.6 + depth * 1.8) + Math.sin(y * 0.07 - t * 0.6);
+    // a long slow swell under a shorter ripple: the water never quite lies still
+    let shift =
+      Math.sin(y * 0.22 + t * 1.1) * (0.8 + depth * 2.2) + Math.sin(y * 0.06 - t * 0.5) * 2.2;
     for (const r of rings) {
       const age = world.clock - r.born;
       const behind = age * RING_SPEED - Math.abs(y - r.y) * 2.2;
@@ -339,6 +342,11 @@ export function pond(world: World): Scene {
       ctx.fillStyle = water;
       ctx.fillRect(0, WATER, WORLD_W, SHORE - WATER);
       ctx.lineWidth = 1;
+      // rings belong to the water: nothing of them shows on the bank, the trees or the shore
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, WATER, WORLD_W, SHORE - WATER);
+      ctx.clip();
       for (const r of rings) {
         const age = world.clock - r.born;
         const radius = 2 + age * RING_SPEED;
@@ -347,6 +355,7 @@ export function pond(world: World): Scene {
         ctx.ellipse(r.x, r.y, radius, radius * 0.38, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
+      ctx.restore();
       ctx.drawImage(shoreCanvas, 0, 0);
     },
     down: (x, y) => {

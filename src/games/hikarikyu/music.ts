@@ -6,9 +6,9 @@ import { audioContext, isMuted } from '../engine/audio';
 
 /** Seconds each chord lasts, and how long they overlap as one fades into the next. */
 const CHORD_TIME = 12;
-const FADE_IN = 4;
+const FADE_IN = 3;
 const FADE_OUT = 6;
-const MASTER = 0.55;
+const MASTER = 0.9;
 
 function hz(midi: number): number {
   return 440 * 2 ** ((midi - 69) / 12);
@@ -46,18 +46,26 @@ export function startMusic(): void {
   try {
     const master = ctx.createGain();
     master.gain.value = 0;
-    master.connect(ctx.destination);
+    // a gentle limiter, so the music can sit loud enough for a phone speaker without clipping
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -16;
+    limiter.knee.value = 12;
+    limiter.ratio.value = 4;
+    limiter.attack.value = 0.05;
+    limiter.release.value = 0.6;
+    master.connect(limiter);
+    limiter.connect(ctx.destination);
 
     // the pad bus: a warm low-pass that breathes very slowly
     const pad = ctx.createBiquadFilter();
     pad.type = 'lowpass';
-    pad.frequency.value = 900;
+    pad.frequency.value = 1500;
     pad.Q.value = 0.6;
     pad.connect(master);
     const lfo = ctx.createOscillator();
     const lfoDepth = ctx.createGain();
     lfo.frequency.value = 0.045;
-    lfoDepth.gain.value = 380;
+    lfoDepth.gain.value = 600;
     lfo.connect(lfoDepth);
     lfoDepth.connect(pad.frequency);
     lfo.start();
@@ -109,7 +117,7 @@ function rain(ctx: AudioContext, out: AudioNode): void {
   lp.type = 'lowpass';
   lp.frequency.value = 5200;
   const g = ctx.createGain();
-  g.gain.value = 0.09;
+  g.gain.value = 0.12;
   src.connect(hp);
   hp.connect(lp);
   lp.connect(g);
@@ -145,7 +153,7 @@ function voice(
 function chime(r: Rig, midi: number, at: number, loud: number): void {
   const f = hz(midi);
   for (const [type, mult, peak, decay] of [
-    ['triangle', 1, 0.06, 2.6],
+    ['triangle', 1, 0.11, 2.8],
     ['square', 2, 0.008, 0.5],
   ] as const) {
     const o = r.ctx.createOscillator();
@@ -175,11 +183,13 @@ export function tickMusic(): void {
       const chord = CHORDS[r.chord % CHORDS.length] ?? CHORDS[0];
       if (chord) {
         for (const note of chord.pad) {
-          voice(r, hz(note), 'triangle', 0.035, at, CHORD_TIME - FADE_IN, r.pad);
-          voice(r, hz(note), 'square', 0.006, at, CHORD_TIME - FADE_IN, r.pad, 6);
+          voice(r, hz(note), 'triangle', 0.075, at, CHORD_TIME - FADE_IN, r.pad);
+          // the same note an octave up, quietly: small speakers lose the low ones
+          voice(r, hz(note + 12), 'sine', 0.022, at, CHORD_TIME - FADE_IN, r.pad, -4);
+          voice(r, hz(note), 'square', 0.01, at, CHORD_TIME - FADE_IN, r.pad, 6);
         }
         voice(r, hz(chord.bass), 'sine', 0.09, at, CHORD_TIME - FADE_IN, r.master);
-        voice(r, hz(chord.bass + 12), 'triangle', 0.02, at, CHORD_TIME - FADE_IN, r.pad);
+        voice(r, hz(chord.bass + 12), 'triangle', 0.07, at, CHORD_TIME - FADE_IN, r.pad);
       }
       r.chord++;
       r.nextChord = at + CHORD_TIME;

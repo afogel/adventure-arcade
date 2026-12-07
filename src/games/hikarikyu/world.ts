@@ -125,6 +125,14 @@ export function mix(a: readonly number[], b: readonly number[], t: number): RGB 
 
 /** A colour from a palette that loops: `phase` 0..1 goes once round, gliding between neighbours. */
 /**
+ * The garden's slow breath, 0..1: in and out about once every ten seconds. `offset` (0..1) puts
+ * a thing out of step with its neighbours, so a field of them undulates.
+ */
+export function breathe(clock: number, offset = 0): number {
+  return 0.5 - 0.5 * Math.cos((clock / 10 + offset) * Math.PI * 2);
+}
+
+/**
  * The lights only ever blend two or three colours at a time. Each scheme is one such set, as seen
  * on the night; the garden holds a scheme for a while, then cross-fades to the next.
  */

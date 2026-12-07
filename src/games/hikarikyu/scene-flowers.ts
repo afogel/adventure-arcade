@@ -4,7 +4,18 @@
 import { img } from '../engine/draw';
 import { BG_TREE, FLOWERS, FLOWER_CELL, TREE_MASK } from './assets.js';
 import { eggTone } from './music';
-import { WORLD_H, WORLD_W, canvasOf, dist, mix, paintOver, paintWood, rgba, seeded } from './world';
+import {
+  WORLD_H,
+  WORLD_W,
+  breathe,
+  canvasOf,
+  dist,
+  mix,
+  paintOver,
+  paintWood,
+  rgba,
+  seeded,
+} from './world';
 import type { Colour, Scene, World } from './world';
 
 /** Flowers you open that make the scene complete. */
@@ -307,7 +318,7 @@ export function oldTree(world: World): Scene {
     front: () => {
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = world.reduceMotion ? 1 : 0.72 + 0.28 * breathe(world.clock);
       ctx.drawImage(layerCanvas, 0, 0);
       ctx.restore();
     },
