@@ -231,6 +231,41 @@
         font-size: 2.5cqw;
         line-height: 1.6;
       }
+      #shop {
+        align-items: flex-end;
+        padding-top: 72cqw;
+      }
+      .art {
+        display: block;
+        width: 34%;
+        margin: 0 auto 2cqw;
+        border: 0.6cqw solid var(--ink);
+        image-rendering: pixelated;
+      }
+      .art[hidden] {
+        display: none;
+      }
+      .card.master {
+        border-color: var(--gold);
+        box-shadow: inset 0 0 0 0.4cqw #ffd25755;
+      }
+      #shop {
+        align-items: flex-end;
+        padding-top: 72cqw;
+      }
+      .art {
+        display: block;
+        width: 34%;
+        margin: 0 auto 2cqw;
+        border: 0.6cqw solid var(--ink);
+        image-rendering: pixelated;
+      }
+      .art[hidden] {
+        display: none;
+      }
+      .card.master {
+        border-color: var(--gold);
+      }
       .card img {
         width: 100%;
         image-rendering: pixelated;
@@ -307,20 +342,11 @@
       <div class="overlay" id="title">
         <div class="panel">
           <h1>KAPPASLASHI</h1>
-          <p class="say">One day on Kappabashi, Tokyo's<br />kitchen-knife street.</p>
+          <img class="art" id="titleArt" alt="" />
           <p class="goal">
-            <span class="y">GOAL</span> buy the perfect gift knife<br />for a friend who already
-            owns<br />a <span class="r">gyuto</span> and a
-            <span class="r">yanagiba</span>.<br />Budget <span class="y">¥70,000</span>. Shops shut
-            by 18:00.
-          </p>
-          <p class="rules">
-            <span class="y">VISIT</span> a shop, mind its hours<br />
-            <span class="y">TEST</span> a knife on daikon and<br />&nbsp;styrofoam: cut into
-            <span class="g">EXACTLY</span><br />&nbsp;the pieces asked, in time<br />
-            <span class="y">SWIPE</span> straight across to cut<br />&nbsp;(again and again)<br />
-            <span class="r">TOO MANY</span> pieces = fail<br />
-            <span class="y">BUY</span> one to end the day
+            <span class="y">GOAL</span> buy the best gift knife on Kappabashi without embarrassing
+            yourself in front of the <span class="r">snobby</span> shopkeepers. Your friend already
+            owns a gyuto and a yanagiba. <span class="y">¥70,000</span>, shops shut by 18:00.
           </p>
           <p class="pick">PICK A DAY</p>
           <div class="lvls">
@@ -332,11 +358,20 @@
               SUNDAY <span>x2</span><small>one shop shut</small>
             </button>
           </div>
+          <p class="rules" style="margin-top: 3cqw">
+            <span class="y">TEST</span> knives: <span class="y">SWIPE</span> straight across (again
+            and again) to cut into <span class="g">EXACTLY</span> the pieces asked, in time.
+            <span class="r">TOO MANY</span> = fail.<br />
+            <span class="y">RESPECT</span> rises on clean cuts and falls on botches. Too low: shown
+            the door. High: the back room opens.<br />
+            <span class="y">BUY</span> one to end the day.
+          </p>
         </div>
       </div>
       <div class="overlay" id="street" hidden>
         <div class="panel">
           <h2>KAPPABASHI</h2>
+          <img class="art" id="streetArt" alt="" hidden />
           <p class="say" id="streetSay"></p>
           <div class="list" id="shops"></div>
         </div>
@@ -361,6 +396,7 @@
       <div class="overlay" id="over" hidden>
         <div class="panel">
           <h1 id="verdict">WRAPPED!</h1>
+          <img class="art" id="overArt" alt="" />
           <p class="say" id="story"></p>
           <p>SCORE<br /><span class="big" id="final">0</span></p>
           <p class="dim" id="stats"></p>

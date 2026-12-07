@@ -130,11 +130,36 @@ export const KNIVES = [
 ];
 
 /*
+  Respect: each shopkeeper starts at RESPECT.start and judges every test cut. Losses are
+  multiplied by the shop's `snob`. At `door` or below you're shown out for the day; at `backRoom`
+  or above they bring out a master's knife from the back (gift x`masterGift`, price x`masterPrice`).
+  The respect of the shop you buy from counts towards the gift (they wrap it properly).
+*/
+export const RESPECT = {
+  start: 50,
+  door: 15,
+  backRoom: 75,
+  exact: 12,
+  par: 4,
+  overcut: -18,
+  timeUp: -14,
+  miss: -2,
+  wrongTap: -6,
+  tooShort: -4,
+  stuck: -3,
+  masterGift: 1.3,
+  masterPrice: 1.5,
+  giftPoints: 40,
+};
+
+/*
   The shops of Kappabashi, with their hours (minutes after midnight) and the twist each one
   puts on the game:
     stock      ids of the knives it can show (it shows `shows` of them per visit)
     priceMul   multiplies the knife's price
     giftMul    multiplies the gift score of a knife bought here
+    snob       how hard a botched cut hits their respect for you
+    good, bad  what they mutter when you cut well or badly; door: what they say as they show you out
     perk       what the shop does for you (see main.js):
                  'reroll'  over 1,000 knives: ask to see others once per visit
                  'maker'   named smiths: gift x1.3, and closing time is a guess until you're there
@@ -157,6 +182,10 @@ export const SHOPS = [
     blurb: 'Over 1,000 knives. Ask to see others once a visit.',
     keeper: 'Knife nut in round glasses',
     hello: 'Every steel, every grind. What shall we try?',
+    snob: 1.2,
+    good: ['Hm! Not bad.', 'Clean. You have done this before.'],
+    bad: ['Oh dear.', 'That is not how we hold a knife.'],
+    door: 'I think you have seen enough knives today.',
     color: '#c98a2b',
   },
   {
@@ -170,9 +199,13 @@ export const SHOPS = [
     priceMul: 1.4,
     giftMul: 1.3,
     perk: 'maker',
-    blurb: 'Named smiths, gift x1.3, pricey. Hours vary!',
+    blurb: 'Named smiths, gift x1.3, pricey, very snobby. Hours vary!',
     keeper: 'Sharp young assistant',
     hello: 'All signed by the smith. Feel that finish.',
+    snob: 1.5,
+    good: ['Acceptable.', 'The smith would approve.'],
+    bad: ['*sharp intake of breath*', 'Please. That is a Kurosaki-class edge.'],
+    door: 'We are, ah, closing early. For you.',
     color: '#3a3a4a',
   },
   {
@@ -189,6 +222,10 @@ export const SHOPS = [
     blurb: 'Since 1908. Practical, balanced: +3s every cut.',
     keeper: 'Calm lady in indigo',
     hello: 'Nothing flashy. Just knives that work.',
+    snob: 0.8,
+    good: ['Nicely done.', 'Good, steady hands.'],
+    bad: ['Mm. Slowly, slowly.', 'Again, calmer this time.'],
+    door: 'Perhaps come back after some practice?',
     color: '#2f4f8a',
   },
   {
@@ -205,6 +242,10 @@ export const SHOPS = [
     blurb: 'Since 1923. Razor sharp, nothing sticks. Free engraving.',
     keeper: 'Old sharpener',
     hello: 'Sharpened it myself this morning.',
+    snob: 1.3,
+    good: ['Hah! Good wrist.', 'You let the edge do the work.'],
+    bad: ['You are crushing it, not cutting it.', 'My poor edge...'],
+    door: 'Out. Before you blunt anything else.',
     color: '#8a3a2a',
   },
   {
@@ -218,9 +259,13 @@ export const SHOPS = [
     priceMul: 0.85,
     giftMul: 1,
     perk: 'rare',
-    blurb: 'Unusual profiles, fair prices. Closed Sundays.',
+    blurb: 'Unusual profiles, fair prices, forgiving. Closed Sundays.',
     keeper: 'Sleepy man in a cardigan',
     hello: 'Hm? Oh. Have a look. Take your time.',
+    snob: 0.6,
+    good: ['Oh. Very nice.', 'Huh. Good.'],
+    bad: ['...zzz. Hm? Oops.', 'Never mind, never mind.'],
+    door: 'I need my nap. Goodbye.',
     color: '#6a6a6a',
   },
 ];

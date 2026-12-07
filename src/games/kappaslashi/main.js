@@ -8,7 +8,7 @@
 // Built into one inline script by tools/build-games.mjs.
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import { beep, unlockAudio, muteButton } from '../engine/audio';
-import { clamp, lerp, prefersReducedMotion, textPainter } from '../engine/draw';
+import { clamp, img, lerp, prefersReducedMotion, textPainter } from '../engine/draw';
 import { startLoop } from '../engine/loop';
 import {
   BUDGET,
@@ -18,11 +18,21 @@ import {
   LEVELS,
   OBJECTS,
   REACTIONS,
+  RESPECT,
   SHOPS,
   TEST_MINUTES,
   TESTS_PER_SESSION,
 } from './data.js';
-import { area, centroid, cut, ellipse } from './geometry.js';
+import { area, centroid, cut } from './geometry.js';
+import {
+  BOARD_IMG,
+  KEEPER_ART,
+  KNIFE_ART,
+  OBJECT_ART,
+  SHOP_IMG,
+  STORY_ART,
+  STREET_IMG,
+} from './assets.js';
 
 /* ---------- the world ---------- */
 
@@ -91,7 +101,12 @@ const game = {
   knife: null,
   session: [],
   test: null,
-  /** the gift, once bought: { knife, shop, price } */
+  /** each shopkeeper's respect for you (0-100), and the shops that have shown you the door */
+  respect: {},
+  banned: [],
+  /** the keeper's last remark, shown while you cut */
+  remark: null,
+  /** the gift, once bought: { knife, shop, price, master, respect } */
   gift: null,
   best: best.read(),
   /** floating text, crumbs, the last cut's flash, the chop flash, screen shake */
@@ -127,83 +142,59 @@ function yen(n) {
   return `¥${Math.round(n).toLocaleString('en-US')}`;
 }
 
-function priceAt(knife, shop) {
-  return Math.round((knife.price * shop.priceMul) / 1000) * 1000;
+function priceAt(knife, shop, master) {
+  const mul = shop.priceMul * (master ? RESPECT.masterPrice : 1);
+  return Math.round((knife.price * mul) / 1000) * 1000;
+}
+
+/* ---------- respect ---------- */
+
+/** Changes the current shopkeeper's respect by `delta` (losses scaled by how snobby they are). */
+function judge(delta) {
+  const shop = game.shop;
+  if (!shop) return;
+  const d = delta < 0 ? Math.round(delta * shop.snob) : delta;
+  game.respect[shop.id] = clamp(game.respect[shop.id] + d, 0, 100);
+  game.remark = { text: pick(d < 0 ? shop.bad : shop.good), good: d > 0, t: 2.2, d };
+}
+
+/** If they think enough of you now, they bring a master's knife out of the back. */
+function maybeBackRoom() {
+  const shop = game.shop;
+  if (game.respect[shop.id] < RESPECT.backRoom || game.stock.some((s) => s.master)) return false;
+  const shown = game.stock.map((s) => s.id);
+  const hidden = shop.stock.filter((k) => !shown.includes(k));
+  const id = pick(hidden.length ? hidden : shop.stock);
+  game.stock.unshift({ id, master: true });
+  return true;
 }
 
 function closeOf(shop) {
   return shop.id === 'seisuke' ? game.seisukeClose : shop.close;
 }
 
-/* ---------- the things you cut: outlines, in the object's own coordinates ---------- */
+/* ---------- pictures ---------- */
 
-function roundedRect(w, h, r, steps) {
-  const out = [];
-  const corners = [
-    [w / 2 - r, -h / 2 + r, -Math.PI / 2],
-    [w / 2 - r, h / 2 - r, 0],
-    [-w / 2 + r, h / 2 - r, Math.PI / 2],
-    [-w / 2 + r, -h / 2 + r, Math.PI],
-  ];
-  for (const [cx, cy, a0] of corners) {
-    for (let i = 0; i <= steps; i++) {
-      const a = a0 + (i / steps) * (Math.PI / 2);
-      out.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r });
-    }
-  }
-  return out;
+const pics = {
+  street: img(STREET_IMG),
+  shop: img(SHOP_IMG),
+  board: img(BOARD_IMG),
+  objects: Object.fromEntries(Object.entries(OBJECT_ART).map(([k, v]) => [k, img(v.src)])),
+  knives: Object.fromEntries(Object.entries(KNIFE_ART).map(([k, v]) => [k, img(v.src)])),
+  keepers: Object.fromEntries(
+    Object.entries(KEEPER_ART).map(([k, poses]) => [k, poses.map((src) => img(src))]),
+  ),
+};
+
+/** Draws `image` at x, y, w, h once it has loaded. */
+function blit(image, x, y, w, h) {
+  if (image.complete && image.naturalWidth) ctx.drawImage(image, x, y, w, h);
 }
 
-function daikonOutline() {
-  // a whole radish lying sideways: fat rounded shoulder on the left, tapering to a tip
-  const top = [];
-  const bottom = [];
-  const x0 = -118;
-  const x1 = 112;
-  for (let i = 0; i <= 20; i++) {
-    const t = i / 20;
-    const x = lerp(x0, x1, t);
-    const hw = 3 + 29 * (1 - t ** 1.8);
-    top.push({ x, y: -hw });
-    bottom.push({ x, y: hw });
-  }
-  const cap = [];
-  for (let i = 1; i < 8; i++) {
-    const a = Math.PI / 2 + (i / 8) * Math.PI;
-    cap.push({ x: x0 + Math.cos(a) * 12, y: Math.sin(a) * 32 });
-  }
-  return [...top, ...bottom.reverse(), ...cap];
-}
-
+/** The outline of a thing you cut, traced from its picture, in its own coordinates. */
 function outline(shape) {
-  switch (shape) {
-    case 'log':
-      return roundedRect(212, 62, 10, 4);
-    case 'block':
-      return [
-        { x: -76, y: -56 },
-        { x: 76, y: -56 },
-        { x: 76, y: 56 },
-        { x: -76, y: 56 },
-      ];
-    case 'whole':
-      return daikonOutline();
-    case 'round':
-      return ellipse(66, 66, 36);
-    case 'cylinder':
-      return roundedRect(206, 68, 33, 6);
-    case 'ell':
-      return [
-        { x: -82, y: -72 },
-        { x: -14, y: -72 },
-        { x: -14, y: 12 },
-        { x: 82, y: 12 },
-        { x: 82, y: 72 },
-        { x: -82, y: 72 },
-      ];
-    default:
-      return roundedRect(100, 60, 8, 3);
-  }
+  const art = OBJECT_ART[shape] || OBJECT_ART.block;
+  return art.poly.map(([x, y]) => ({ x, y }));
 }
 
 /* ---------- the day: street and shops ---------- */
@@ -217,6 +208,9 @@ function startDay(level) {
     testPoints: 0,
     testsDone: 0,
     mastery: {},
+    respect: Object.fromEntries(SHOPS.map((s) => [s.id, RESPECT.start])),
+    banned: [],
+    remark: null,
     seisukeClose: pick([17 * 60, 17 * 60 + 30, 18 * 60]),
     seisukeKnown: false,
     shop: null,
@@ -233,6 +227,7 @@ function startDay(level) {
 /** Whether you can get to `shop` from here, and what its button says. */
 function shopStatus(shop) {
   const arrive = game.minutes + game.level.walk;
+  if (game.banned.includes(shop.id)) return { go: false, label: 'NOT WELCOME' };
   if (shop.perk === 'rare' && game.level.day === 'SUNDAY')
     return { go: false, label: 'CLOSED SUNDAYS' };
   const close = closeOf(shop);
@@ -269,7 +264,9 @@ function enterShop(shop) {
   }
   game.shop = shop;
   game.rerolled = false;
-  game.stock = shuffle(shop.stock).slice(0, shop.shows);
+  game.stock = shuffle(shop.stock)
+    .slice(0, shop.shows)
+    .map((id) => ({ id, master: false }));
   game.mode = 'shop';
   beep(660, 0.06, 'triangle', 0.06);
   beep(880, 0.08, 'triangle', 0.06, 0, 0.07);
@@ -279,19 +276,26 @@ function enterShop(shop) {
 function reroll() {
   if (!game.shop || game.shop.perk !== 'reroll' || game.rerolled) return;
   game.rerolled = true;
-  const others = game.shop.stock.filter((id) => !game.stock.includes(id));
-  game.stock = shuffle([...others, ...shuffle(game.stock)]).slice(0, game.shop.shows);
+  const shown = game.stock.map((s) => s.id);
+  const others = game.shop.stock.filter((id) => !shown.includes(id));
+  const master = game.stock.filter((s) => s.master);
+  game.stock = [
+    ...master,
+    ...shuffle([...others, ...shuffle(shown)])
+      .slice(0, game.shop.shows)
+      .map((id) => ({ id, master: false })),
+  ];
   showShop('Ah, then let me bring out the back room...');
 }
 
-function buy(id) {
+function buy(id, master) {
   const knife = knifeById[id];
   const shop = game.shop;
   if (!knife || !shop) return;
-  const price = priceAt(knife, shop);
+  const price = priceAt(knife, shop, master);
   if (price > game.yen) return;
   game.yen -= price;
-  game.gift = { knife, shop, price };
+  game.gift = { knife, shop, price, master, respect: game.respect[shop.id] };
   beep(523, 0.1, 'square', 0.07);
   beep(659, 0.1, 'square', 0.07, 0, 0.1);
   beep(784, 0.2, 'square', 0.07, 0, 0.2);
@@ -431,6 +435,7 @@ function afterCut(n, a, b) {
     game.shop && game.shop.perk === 'sharp' ? 0 : game.knife.stick[mat === 'daikon' ? 0 : 1];
   if (stick > 0) {
     t.stuck = stick;
+    judge(RESPECT.stuck);
     pop('STUCK!', (a.x + b.x) / 2, (a.y + b.y) / 2 - 10, '#ff9a4a');
     beep(110, 0.18, 'triangle', 0.08);
   }
@@ -449,15 +454,19 @@ function swipe(a, b) {
   } else if (line.short && wouldCut(line)) {
     pop('BLADE TOO SHORT', line.b.x, line.b.y - 8, '#ff7a6a');
     beep(220, 0.08, 'square', 0.05);
+    judge(RESPECT.tooShort);
   } else {
     beep(330, 0.05, 'triangle', 0.04);
+    judge(RESPECT.miss);
   }
   afterCut(n, line.a, line.b);
 }
 
 function tap(p) {
   if (!game.knife.chop) {
-    pop('SWIPE ACROSS', p.x, p.y - 8, '#9fd8ff');
+    // tapping with a slicer: you can't chop with this one, and they noticed
+    pop(`NO CHOPPING WITH A ${game.knife.name}`, p.x, p.y - 8, '#ff7a6a');
+    judge(RESPECT.wrongTap);
     return;
   }
   const a = { x: p.x, y: OBJ_Y - 150 };
@@ -487,10 +496,12 @@ function finishTest(ok, why) {
     const even = Math.round(EVEN_POINTS * evenness(t));
     points = t.target * PIECE_POINTS + secs * SECOND_POINTS + (par ? PAR_POINTS : 0) + even;
     line = `${name} OK +${String(points)}${par ? ' PAR' : ''}`;
+    judge(RESPECT.exact + (par ? RESPECT.par : 0));
     beep(784, 0.08, 'square', 0.06);
     beep(1047, 0.12, 'square', 0.06, 0, 0.08);
   } else {
     line = `${name} ${why}`;
+    judge(why.startsWith('TIME') ? RESPECT.timeUp : RESPECT.overcut);
     beep(170, 0.35, 'sawtooth', 0.07, -60);
     if (!reduceMotion) game.shake = 0.25;
   }
@@ -511,9 +522,29 @@ function endSession() {
 }
 
 function afterResult() {
-  if (game.shop && game.minutes < closeOf(game.shop) && game.minutes < DAY_END) {
+  const shop = game.shop;
+  if (shop && game.respect[shop.id] <= RESPECT.door) {
+    game.banned.push(shop.id);
+    beep(150, 0.4, 'sawtooth', 0.07, -60);
+    game.streetSay = `"${shop.door}" ${shop.name} has shown you the door.`;
+    goStreet();
+    return;
+  }
+  if (shop && game.minutes < closeOf(shop) && game.minutes < DAY_END) {
     game.mode = 'shop';
-    showShop('Well? How did it feel?');
+    const r = game.respect[shop.id];
+    let say =
+      r >= 60
+        ? 'You clearly know knives.'
+        : r >= 35
+          ? 'Well? How did it feel?'
+          : 'Hm. Maybe something simpler?';
+    if (maybeBackRoom()) {
+      say = 'You have good hands. Let me bring something out from the back...';
+      beep(784, 0.1, 'triangle', 0.06);
+      beep(1175, 0.2, 'triangle', 0.06, 0, 0.1);
+    }
+    showShop(say);
   } else {
     game.streetSay = game.shop
       ? `${game.shop.name} pulls the shutter down behind you.`
@@ -529,7 +560,8 @@ function giftScore() {
   if (!g) return 0;
   const engrave = g.shop.perk === 'sharp' ? ENGRAVE_POINTS : 0;
   return Math.round(
-    g.knife.gift * GIFT_POINTS * g.shop.giftMul +
+    g.knife.gift * GIFT_POINTS * g.shop.giftMul * (g.master ? RESPECT.masterGift : 1) +
+      g.respect * RESPECT.giftPoints +
       engrave +
       0.5 * (game.mastery[g.knife.id] || 0) +
       game.yen / YEN_PER_POINT,
@@ -567,6 +599,10 @@ function update(dt) {
     p.y -= 14 * dt;
   }
   game.pops = game.pops.filter((p) => p.t > 0);
+  if (game.remark) {
+    game.remark.t -= dt;
+    if (game.remark.t <= 0) game.remark = null;
+  }
   for (const c of game.crumbs) {
     c.t -= dt;
     c.x += c.vx * dt;
@@ -667,113 +703,28 @@ function burst(a, b, mat) {
 
 /* ---------- drawing: knives and your hand ---------- */
 
-/*
-  Blade outlines: x along the blade (0 at the heel, 1 at the tip, scaled by the blade length),
-  y in px for a 100-unit tall reference (the edge is y = 0, the spine is negative).
-*/
-const BLADES = {
-  nakiri: [
-    [0, 0],
-    [1, 0],
-    [1, -22],
-    [0, -22],
-  ],
-  gyuto: [
-    [0, 0],
-    [0.7, 0],
-    [0.9, -4],
-    [1, -11],
-    [0.6, -18],
-    [0, -19],
-  ],
-  bunka: [
-    [0, 0],
-    [0.8, 0],
-    [1, -9],
-    [0.86, -20],
-    [0, -20],
-  ],
-  yanagi: [
-    [0, 0],
-    [0.86, 0],
-    [1, -6],
-    [0, -9],
-  ],
-  usuba: [
-    [0, 0],
-    [0.92, 0],
-    [1, -7],
-    [0.97, -18],
-    [0.86, -24],
-    [0, -24],
-  ],
-  deba: [
-    [0, 0],
-    [0.66, 0],
-    [1, -6],
-    [0.22, -28],
-    [0, -28],
-  ],
-  petty: [
-    [0, 0],
-    [0.8, 0],
-    [1, -5],
-    [0.6, -11],
-    [0, -12],
-  ],
-  chuka: [
-    [0, 0],
-    [1, 0],
-    [1, -44],
-    [0, -44],
-  ],
-};
-
-/** A knife with its edge from (0,0) along +x for `len` px, in the current transform. */
+/**
+ * A knife from the knife sheet with its edge from (0,0) along +x for `len` px (the blade is
+ * scaled to that length), in the current transform of `g`. Returns where its handle is.
+ */
 function drawKnifeShape(g, id, len) {
-  const blade = BLADES[id] || BLADES.gyuto;
-  const h = Math.min(...blade.map((p) => p[1]));
-  g.beginPath();
-  blade.forEach(([x, y], i) => {
-    if (i === 0) g.moveTo(x * len, y);
-    else g.lineTo(x * len, y);
-  });
-  g.closePath();
-  const grad = g.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0, '#eef4f8');
-  grad.addColorStop(0.25, '#c3ced8');
-  grad.addColorStop(1, '#7d8b99');
-  g.fillStyle = grad;
-  g.fill();
-  g.lineWidth = 1;
-  g.strokeStyle = '#2a323c';
-  g.stroke();
-  // the bright edge
-  g.strokeStyle = '#ffffff';
-  g.beginPath();
-  g.moveTo(1, -1);
-  g.lineTo(len * 0.86, -1);
-  g.stroke();
-  // handle: a wa-handle with a dark ferrule, centred on the spine half
-  const hy = Math.max(h, -14) / 2 - 1;
-  g.fillStyle = '#1c1c1c';
-  g.fillRect(-9, hy - 5, 9, 10);
-  g.fillStyle = id === 'chuka' ? '#5a3418' : '#8a5a30';
-  g.fillRect(-48, hy - 4.5, 39, 9);
-  g.fillStyle = '#ffffff22';
-  g.fillRect(-48, hy - 4.5, 39, 2);
-  g.strokeStyle = '#2a1a0c';
-  g.strokeRect(-48, hy - 4.5, 48, 9);
-  return hy;
+  const art = KNIFE_ART[id] || KNIFE_ART.gyuto;
+  const s = len / (art.w - art.heel);
+  const image = pics.knives[id];
+  if (image && image.complete && image.naturalWidth)
+    g.drawImage(image, -art.heel * s, -art.edge * s, art.w * s, art.h * s);
+  return { hx: (-art.heel * s) / 2, hy: (art.grip - art.edge) * s };
 }
 
 /** Your forearm, hand and the knife, the handle at (x, y), the blade pointing at `ang`. */
 function drawHand(id, x, y, ang, len) {
   const c = Math.cos(ang);
   const s = Math.sin(ang);
+  const art = KNIFE_ART[id] || KNIFE_ART.gyuto;
+  const grip = (art.heel * len) / (art.w - art.heel) / 2;
   // the grip, in world space
-  const gx = x - c * 26;
-  const gy = y - s * 26;
+  const gx = x - c * grip;
+  const gy = y - s * grip;
   // your arm comes in from the bottom-right corner
   ctx.save();
   ctx.lineCap = 'round';
@@ -793,7 +744,7 @@ function drawHand(id, x, y, ang, len) {
   ctx.rotate(ang);
   // keep the spine away from you: flip so the blade body sits on the far side
   if (c < 0) ctx.scale(1, -1);
-  const hy = drawKnifeShape(ctx, id, len);
+  const { hx, hy } = drawKnifeShape(ctx, id, len);
   ctx.restore();
 
   // the hand: palm over the handle, a pinch at the bolster
@@ -805,173 +756,47 @@ function drawHand(id, x, y, ang, len) {
   ctx.strokeStyle = '#7a4a2a';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.ellipse(-26, hy + 2, 15, 10, 0, 0, Math.PI * 2);
+  ctx.ellipse(hx, hy + 2, 15, 10, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
   ctx.beginPath();
-  ctx.ellipse(-6, hy - 6, 5, 4, 0, 0, Math.PI * 2);
+  ctx.ellipse(hx * 0.2, hy - 6, 5, 4, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
   ctx.restore();
 }
 
-/** The knife's picture for the shop counter, drawn once per knife. */
-const cardArt = {};
+/** The knife's picture for the shop counter. */
 function knifeArt(id) {
-  if (cardArt[id]) return cardArt[id];
-  const knife = knifeById[id];
-  const c = document.createElement('canvas');
-  c.width = 240;
-  c.height = 80;
-  const g = c.getContext('2d');
-  g.scale(1, 1);
-  g.translate(56, 60);
-  drawKnifeShape(g, id, knife.reach * 0.82);
-  let url;
-  try {
-    url = c.toDataURL();
-  } catch {
-    url = '';
-  }
-  cardArt[id] = url;
-  return url;
+  return (KNIFE_ART[id] || KNIFE_ART.gyuto).src;
 }
 
 /* ---------- drawing: places ---------- */
 
 function drawStreet() {
-  // first person, standing in the middle of the street looking down it
-  const vx = 160;
-  const vy = 190;
-  const sky = ctx.createLinearGradient(0, 0, 0, vy);
-  sky.addColorStop(0, '#7fb6e6');
-  sky.addColorStop(1, '#ffe2b0');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, W, vy);
-  ctx.fillStyle = '#5b5f66';
-  ctx.beginPath();
-  ctx.moveTo(vx - 6, vy);
-  ctx.lineTo(vx + 6, vy);
-  ctx.lineTo(W + 80, H);
-  ctx.lineTo(-80, H);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#f4f1ea';
-  ctx.lineWidth = 2;
-  for (let i = 0; i < 6; i++) {
-    const k0 = (i + ((game.clock * 0.15) % 1)) / 6;
-    const k1 = k0 + 0.06;
-    ctx.beginPath();
-    ctx.moveTo(vx, lerp(vy, H, k0 ** 2));
-    ctx.lineTo(vx, lerp(vy, H, k1 ** 2));
-    ctx.stroke();
-  }
-  // shopfronts on both sides, nearest biggest
-  const sides = [
-    [SHOPS[0], SHOPS[2], SHOPS[4]],
-    [SHOPS[1], SHOPS[3]],
-  ];
-  sides.forEach((row, side) => {
-    row.forEach((shop, i) => {
-      const k0 = 0.35 + i * 0.22;
-      const k1 = k0 + 0.2;
-      const xNear = side === 0 ? lerp(vx - 8, -70, k1) : lerp(vx + 8, W + 70, k1);
-      const xFar = side === 0 ? lerp(vx - 8, -70, k0) : lerp(vx + 8, W + 70, k0);
-      const topNear = lerp(vy - 20, -40, k1);
-      const topFar = lerp(vy - 20, -40, k0);
-      const botNear = lerp(vy + 4, H - 40, k1);
-      const botFar = lerp(vy + 4, H - 40, k0);
-      ctx.fillStyle = shop.color;
-      ctx.beginPath();
-      ctx.moveTo(xFar, topFar);
-      ctx.lineTo(xNear, topNear);
-      ctx.lineTo(xNear, botNear);
-      ctx.lineTo(xFar, botFar);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#00000088';
-      ctx.stroke();
-      // noren curtain and a glowing window of knives
-      ctx.fillStyle = '#f4f1ea22';
-      ctx.beginPath();
-      ctx.moveTo(xFar, lerp(topFar, botFar, 0.45));
-      ctx.lineTo(xNear, lerp(topNear, botNear, 0.45));
-      ctx.lineTo(xNear, lerp(topNear, botNear, 0.6));
-      ctx.lineTo(xFar, lerp(topFar, botFar, 0.6));
-      ctx.closePath();
-      ctx.fill();
-    });
-  });
-  // the giant chef's head at the far end
-  ctx.fillStyle = '#f4f1ea';
-  ctx.beginPath();
-  ctx.arc(vx, vy - 34, 14, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillRect(vx - 12, vy - 62, 24, 16);
-  ctx.fillStyle = '#e8c891';
-  ctx.beginPath();
-  ctx.arc(vx, vy - 30, 9, 0, Math.PI * 2);
-  ctx.fill();
+  blit(pics.street, 0, 0, W, H);
 }
 
+/** Where the shopkeeper stands behind the counter (world px), and how big they are. */
+const KEEPER_X = 160;
+const KEEPER_FOOT = 335;
+const KEEPER_W = 150;
+
 function drawShopInside() {
+  blit(pics.shop, 0, 0, W, H);
   const shop = game.shop;
-  ctx.fillStyle = '#3a2618';
-  ctx.fillRect(0, 0, W, H);
-  // racks of knives on the back wall
-  for (let row = 0; row < 6; row++) {
-    const y = 50 + row * 30;
-    ctx.fillStyle = '#5a3a22';
-    ctx.fillRect(10, y + 18, W - 20, 4);
-    for (let i = 0; i < 12; i++) {
-      const x = 22 + i * 24 + (row % 2) * 8;
-      ctx.fillStyle = '#c3ced8';
-      ctx.fillRect(x, y, 3, 16);
-      ctx.fillStyle = '#8a5a30';
-      ctx.fillRect(x, y + 12, 3, 6);
-    }
-  }
-  // the shopkeeper, facing you
-  const c = shop ? shop.color : '#666';
-  ctx.fillStyle = c;
-  ctx.fillRect(110, 270, 100, 120);
-  ctx.fillStyle = '#f0c49c';
-  ctx.beginPath();
-  ctx.arc(160, 248, 28, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#1c1c1c';
-  ctx.fillRect(146, 244, 6, 4);
-  ctx.fillRect(168, 244, 6, 4);
-  // the glass counter, your side
-  ctx.fillStyle = '#9fd8ff55';
-  ctx.fillRect(0, 360, W, 120);
-  ctx.fillStyle = '#e8f6ff';
-  ctx.fillRect(0, 358, W, 3);
+  if (!shop) return;
+  const poses = pics.keepers[shop.id];
+  if (!poses) return;
+  const pleased = game.respect[shop.id] >= RESPECT.backRoom;
+  const image = poses[pleased ? 1 : 0];
+  if (!image.complete || !image.naturalWidth) return;
+  const h = (KEEPER_W * image.naturalHeight) / image.naturalWidth;
+  ctx.drawImage(image, KEEPER_X - KEEPER_W / 2, KEEPER_FOOT - h, KEEPER_W, h);
 }
 
 function drawBoard() {
-  ctx.fillStyle = '#1f252c';
-  ctx.fillRect(0, 0, W, H);
-  // the hinoki board, a little narrower at the far edge
-  ctx.fillStyle = '#e8c891';
-  ctx.beginPath();
-  ctx.moveTo(26, 104);
-  ctx.lineTo(W - 26, 104);
-  ctx.lineTo(W - 6, 440);
-  ctx.lineTo(6, 440);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#d4b07a';
-  ctx.lineWidth = 1;
-  for (let i = 1; i < 14; i++) {
-    const y = 104 + i * 24;
-    ctx.beginPath();
-    ctx.moveTo(lerp(26, 6, (y - 104) / 336) + 4, y + Math.sin(i) * 3);
-    ctx.lineTo(lerp(W - 26, W - 6, (y - 104) / 336) - 4, y - Math.sin(i * 1.7) * 3);
-    ctx.stroke();
-  }
-  ctx.fillStyle = '#b48a52';
-  ctx.fillRect(6, 440, W - 12, 8);
+  blit(pics.board, 0, 0, W, H);
 }
 
 /* ---------- drawing: the pieces ---------- */
@@ -983,63 +808,6 @@ function tracePoly(poly) {
     else ctx.lineTo(p.x, p.y);
   });
   ctx.closePath();
-}
-
-function inside(poly, x, y) {
-  let hit = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i];
-    const b = poly[j];
-    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) hit = !hit;
-  }
-  return hit;
-}
-
-/** The surface of the whole object, in its own coordinates (drawn clipped to each piece). */
-function drawTexture(shape, mat) {
-  if (mat === 'daikon') {
-    ctx.fillStyle = '#f7f4ea';
-    ctx.fillRect(-130, -90, 260, 180);
-    if (shape === 'round') {
-      ctx.strokeStyle = '#e6e1cf';
-      for (let r = 10; r < 66; r += 11) {
-        ctx.beginPath();
-        ctx.arc(0, 0, r, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = '#d8e8c0';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, 63, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.lineWidth = 1;
-    } else {
-      const green = ctx.createLinearGradient(-120, 0, -40, 0);
-      green.addColorStop(0, '#a9d07a');
-      green.addColorStop(1, '#a9d07a00');
-      ctx.fillStyle = green;
-      ctx.fillRect(-130, -90, 100, 180);
-      ctx.strokeStyle = '#e8e2d0';
-      const taper = shape === 'whole' ? 0.2 : 1;
-      for (let y = -24; y <= 24; y += 8) {
-        ctx.beginPath();
-        ctx.moveTo(-110, y);
-        ctx.lineTo(110, y * taper);
-        ctx.stroke();
-      }
-    }
-  } else {
-    ctx.fillStyle = '#fbfbff';
-    ctx.fillRect(-130, -90, 260, 180);
-    ctx.fillStyle = '#dfe3ee';
-    for (let y = -88; y < 90; y += 7) {
-      for (let x = -128; x < 130; x += 7) {
-        const j = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
-        const f = j - Math.floor(j);
-        ctx.fillRect(x + f * 4, y + ((f * 7) % 4), 2, 2);
-      }
-    }
-  }
 }
 
 function drawPieces(t) {
@@ -1058,11 +826,11 @@ function drawPieces(t) {
   for (const p of t.pieces) {
     ctx.save();
     ctx.translate(p.ox, p.oy);
-    if (t.obj.shape === 'whole' && inside(p.poly, -112, 0)) drawLeaves();
     tracePoly(p.poly);
     ctx.save();
     ctx.clip();
-    drawTexture(t.obj.shape, t.obj.mat);
+    const art = OBJECT_ART[t.obj.shape];
+    blit(pics.objects[t.obj.shape], -art.w / 2, -art.h / 2, art.w, art.h);
     ctx.restore();
     tracePoly(p.poly);
     ctx.lineWidth = 1.5;
@@ -1073,18 +841,40 @@ function drawPieces(t) {
   ctx.restore();
 }
 
-function drawLeaves() {
-  ctx.fillStyle = '#4f9a3a';
-  ctx.strokeStyle = '#24461a';
-  for (const [dy, len] of [
-    [-14, 46],
-    [0, 54],
-    [14, 44],
-  ]) {
-    ctx.beginPath();
-    ctx.ellipse(-120 - len / 2, dy * 1.4, len / 2, 7, dy * 0.012, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+/** The shopkeeper watching you: their respect meter and what they just muttered. */
+function drawRespect() {
+  const shop = game.shop;
+  if (!shop) return;
+  const r = game.respect[shop.id];
+  ctx.fillStyle = '#0e1116cc';
+  ctx.fillRect(0, 100, W, 16);
+  // their face, watching
+  const face = pics.keepers[shop.id]?.[r >= RESPECT.backRoom ? 1 : 0];
+  ctx.fillStyle = shop.color;
+  ctx.fillRect(4, 101, 15, 15);
+  if (face && face.complete && face.naturalWidth) {
+    const fw = face.naturalWidth;
+    ctx.drawImage(face, fw * 0.3, 0, fw * 0.4, fw * 0.4, 5, 102, 13, 13);
+  }
+  txt('RESPECT', 22, 105, '#c3ced8', 6);
+  ctx.fillStyle = '#34445a';
+  ctx.fillRect(70, 105, 120, 6);
+  ctx.fillStyle = r >= RESPECT.backRoom ? '#ffd257' : r > 30 ? '#8fd14f' : '#ff7a6a';
+  ctx.fillRect(70, 105, 1.2 * r, 6);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(70 + 1.2 * RESPECT.door, 103, 1, 10);
+  ctx.fillRect(70 + 1.2 * RESPECT.backRoom, 103, 1, 10);
+  if (game.remark) {
+    ctx.globalAlpha = clamp(game.remark.t * 2, 0, 1);
+    const sign = game.remark.d > 0 ? '+' : '';
+    const c = game.remark.good ? '#8fd14f' : '#ff7a6a';
+    txt(`${sign}${String(game.remark.d)}`, W - 8, 105, c, 6, 'right');
+    ctx.fillStyle = '#ffffffee';
+    ctx.fillRect(8, 120, W - 16, 16);
+    txt(`"${game.remark.text}"`, W / 2, 125, '#1a2230', 6, 'center');
+    ctx.globalAlpha = 1;
+  } else {
+    txt(shop.name, W - 8, 105, '#c3ced8', 6, 'right');
   }
 }
 
@@ -1164,6 +954,7 @@ function drawCut() {
   ctx.fillRect(10, 88, W - 20, 6);
   ctx.fillStyle = k > 0.3 ? '#8fd14f' : '#ff7a6a';
   ctx.fillRect(10, 88, (W - 20) * k, 6);
+  drawRespect();
   // the count
   const count = t.pieces.length;
   const over = count > t.target;
@@ -1179,7 +970,7 @@ function drawCut() {
   txt(`CUTS ${String(t.cuts)} PAR ${String(t.par)}`, 8, 468, '#c3ced8', 6);
   if (!game.session.length && !t.cuts && !t.drag && t.time > t.timeMax - 4) {
     const hint = knife.chop ? 'SWIPE ACROSS, OR TAP TO CHOP' : 'SWIPE STRAIGHT ACROSS';
-    txt(hint, W / 2, 112, '#1a2230', 7, 'center');
+    txt(hint, W / 2, 142, '#1a2230', 7, 'center');
   }
   if (t.done) {
     ctx.fillStyle = t.done.ok ? '#1f5a2acc' : '#6a1f1fcc';
@@ -1238,6 +1029,9 @@ function el(tag, cls, text) {
 function showStreet() {
   showOnly('street');
   $('streetSay').textContent = game.streetSay;
+  // late in the day: a glance at your watch
+  $('streetArt').hidden = game.minutes < 16 * 60;
+  $('streetArt').src = STORY_ART.watch;
   const list = $('shops');
   list.textContent = '';
   for (const shop of SHOPS) {
@@ -1248,7 +1042,9 @@ function showStreet() {
     b.disabled = !st.go;
     const head = el('div');
     head.append(el('b', '', shop.name), el('span', `st ${st.go ? 'g' : 'r'}`, st.label));
-    b.append(head, el('div', 'dim', `${shop.jp} · ${shop.blurb}`));
+    const r = game.respect[shop.id];
+    const mood = r <= 30 ? ' They remember you...' : r >= RESPECT.backRoom ? ' They like you.' : '';
+    b.append(head, el('div', 'dim', `${shop.jp} · ${shop.blurb}${mood}`));
     b.addEventListener('click', () => {
       enterShop(shop);
     });
@@ -1277,18 +1073,20 @@ function showShop(say) {
   showOnly('shop');
   $('shopName').textContent = `${shop.name} ${shop.jp}`;
   const close = hhmm(closeOf(shop));
-  $('shopSay').textContent = `"${say}" ${shop.keeper}. Shuts ${close}.`;
+  const r = game.respect[shop.id];
+  $('shopSay').textContent = `"${say}" ${shop.keeper}. Shuts ${close}. RESPECT ${String(r)}/100`;
   const list = $('knives');
   list.textContent = '';
   const canTest = game.minutes + TEST_MINUTES <= closeOf(shop);
-  for (const id of game.stock) {
+  for (const { id, master } of game.stock) {
     const knife = knifeById[id];
-    const price = priceAt(knife, shop);
-    const card = el('div', 'card');
+    const price = priceAt(knife, shop, master);
+    const card = el('div', master ? 'card master' : 'card');
     const pic = el('img');
     pic.alt = '';
     pic.src = knifeArt(id);
     const info = el('div');
+    if (master) info.append(el('span', 'chip y', "MASTER'S KNIFE"), document.createElement('br'));
     info.append(el('b', '', `${knife.name} ${knife.jp}`), document.createElement('br'));
     info.append(el('span', price > game.yen ? 'r' : 'y', yen(price)));
     const traits = el('div');
@@ -1305,7 +1103,7 @@ function showShop(say) {
     buyBtn.type = 'button';
     buyBtn.disabled = price > game.yen;
     buyBtn.addEventListener('click', () => {
-      buy(id);
+      buy(id, master);
     });
     acts.append(test, buyBtn);
     const right = el('div');
@@ -1331,21 +1129,34 @@ function showResult(total) {
 function showOver(score, base, gift) {
   showOnly('over');
   const g = game.gift;
+  $('overArt').src = g ? STORY_ART.gift : STORY_ART.shutter;
   if (g) {
     $('verdict').textContent = 'WRAPPED!';
     const extra = g.shop.perk === 'sharp' ? ' Engraved for free.' : '';
+    const master = g.master ? "A master's knife from the back room! " : '';
+    const wrap =
+      g.respect >= RESPECT.backRoom
+        ? 'They bowed you out of the shop.'
+        : g.respect <= 30
+          ? 'They sold it to you with a long sigh.'
+          : 'They wrapped it politely.';
+    if (g.respect <= 30) $('verdict').textContent = 'BOUGHT. BARELY.';
     $('story').textContent =
-      `${g.knife.name} from ${g.shop.name}, ${yen(g.price)}.${extra} "${REACTIONS[g.knife.id] || ''}"`;
+      `${master}${g.knife.name} from ${g.shop.name}, ${yen(g.price)}.${extra} ${wrap} Your friend: "${REACTIONS[g.knife.id] || ''}"`;
   } else {
     $('verdict').textContent = 'EMPTY-HANDED';
-    $('story').textContent =
-      'The shutters came down all along Kappabashi. Maybe a nice card instead?';
+    const n = game.banned.length;
+    $('story').textContent = n
+      ? `Shown the door by ${String(n)} shop${n > 1 ? 's' : ''}. Word travels fast on Kappabashi. Maybe a nice card instead?`
+      : 'The shutters came down all along Kappabashi. Maybe a nice card instead?';
   }
   $('final').textContent = String(score);
   $('stats').textContent =
     `TESTS ${String(game.testsDone)} · CUTS ${String(game.testPoints)} · GIFT ${String(gift)} · BEST ${String(game.best)}`;
   $('mode').textContent = levelLabel(game.level, base);
 }
+
+$('titleArt').src = STORY_ART.map;
 
 onLevelPick(LEVELS, (level) => {
   startDay(level);
