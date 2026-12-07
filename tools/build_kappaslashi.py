@@ -334,7 +334,7 @@ PANELS = {
 story_assets = {
     name: data_uri(story_sheet.crop(box).resize((360, 294), Image.Resampling.LANCZOS), "JPEG", 78)
     for name, box in PANELS.items()
-    if name in ("map", "watch", "gift", "shutter")
+    if name in ("map", "watch", "admire", "gift", "shutter")
 }
 
 # --- cover ---------------------------------------------------------------------------------
