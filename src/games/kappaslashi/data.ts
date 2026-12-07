@@ -13,11 +13,11 @@ export interface Knife {
   name: string;
   jp: string;
   reach: number;
-  steer: number;
+  carry: number;
   chop: boolean;
-  /** seconds stuck in [daikon, styrofoam peanuts] */
-  stick: readonly [number, number];
   time: number;
+  /** test-cut points are multiplied by this: the harder the knife is to wield, the more */
+  skill: number;
   gift: number;
   blurb: string;
 }
@@ -66,13 +66,15 @@ export const TEST_MINUTES = 30;
 export const QUICK_TEST_MINUTES = 15;
 /** Test cuts per session. */
 export const TESTS_PER_SESSION = 3;
+/** Board pixels a Kamata-sharpened edge adds to every cut's carry. */
+export const SHARP_CARRY = 14;
 
 /*
   The knives. Their traits are what the shopkeeper tells you, and what the cutting does:
-    reach  how long a swipe can be, in board pixels: a swipe longer than the blade stops short
-    steer  degrees a single-bevel blade pulls the cut off your line (clockwise)
+    reach  how long the blade is drawn in your hand, in board pixels
+    carry  how far past your fingertip a cut runs on, in board pixels (a long blade keeps going)
     chop   a tap chops straight down through the whole object (tall, flat blades)
-    stick  seconds the blade sticks in daikon / peanuts after a cut (thick blades wedge)
+    skill  test-cut points multiplier: a knife that takes more expertise to wield scores more
     time   seconds added to (or taken from) every test cut's timer (handling)
     gift   how good a present it is for a friend who already owns a gyuto and a yanagiba (0-100)
 */
@@ -82,10 +84,10 @@ export const KNIVES: readonly Knife[] = [
     name: 'NAKIRI',
     jp: '菜切',
     reach: 128,
-    steer: 0,
+    carry: 8,
     chop: true,
-    stick: [0, 0.2],
     time: 0,
+    skill: 1.25,
     gift: 90,
     blurb: 'Square vegetable blade. Tap to chop straight down.',
   },
@@ -94,24 +96,24 @@ export const KNIVES: readonly Knife[] = [
     name: 'GYUTO',
     jp: '牛刀',
     reach: 175,
-    steer: 0,
+    carry: 30,
     chop: false,
-    stick: [0.3, 0],
     time: 0,
+    skill: 1.5,
     gift: 20,
-    blurb: 'Long all-rounder. They already own one, though.',
+    blurb: 'Long blade: cuts carry on past your finger. They own one already.',
   },
   {
     id: 'bunka',
     name: 'BUNKA',
     jp: '文化',
     reach: 125,
-    steer: 0,
+    carry: 0,
     chop: false,
-    stick: [0, 0],
     time: 2,
+    skill: 1,
     gift: 75,
-    blurb: 'Nimble k-tip. Never sticks, +2s every cut. Short.',
+    blurb: 'Nimble k-tip: cuts stop right at your finger. +2s every cut.',
   },
 ];
 
@@ -130,8 +132,11 @@ export const RESPECT = {
   overcut: -18,
   timeUp: -14,
   miss: -2,
-  tooShort: -4,
-  stuck: -3,
+  /** for each piece asked for: up to this much more for perfectly even pieces, and up to this
+      much less for badly uneven ones (more pieces means thinner slices: more to win or lose) */
+  evenPerPiece: 2,
+  /** a swipe that wanders off its straight line */
+  wobbly: -3,
   masterGift: 1.3,
   giftPoints: 40,
 };
@@ -146,7 +151,7 @@ export const RESPECT = {
                  'quick'   right where you start: test sessions take 15 minutes, not 30
                  'maker'   named smiths: gift x1.3, and closing time is a guess until you're there
                  'balance' practical knives: +3s every test cut
-                 'sharp'   sharpening heritage: nothing sticks; free engraving on a gift
+                 'sharp'   sharpening heritage: cuts carry SHARP_CARRY further; free engraving
                  'calm'    forgiving staff; closed on Sundays
 */
 export const SHOPS: readonly Shop[] = [
@@ -209,7 +214,7 @@ export const SHOPS: readonly Shop[] = [
     close: 18 * 60,
     giftMul: 1,
     perk: 'sharp',
-    blurb: 'Since 1923. Razor sharp, nothing sticks. Free engraving.',
+    blurb: 'Since 1923. Razor sharp: cuts carry further. Free engraving.',
     keeper: 'Old sharpener',
     hello: 'Sharpened it myself this morning.',
     snob: 1.3,
@@ -245,41 +250,41 @@ export const SHOPS: readonly Shop[] = [
   `par` swipes or fewer for a bonus. `tier` is how hard it is (later tests reach higher tiers).
 */
 export const OBJECTS: readonly ObjectDef[] = [
-  { shape: 'log', mat: 'daikon', targets: [2, 3, 4], par: (pieces) => pieces - 1, tier: 0 },
-  {
-    shape: 'peanuts',
-    mat: 'foam',
-    count: 2,
-    targets: [3, 4],
-    par: (pieces) => pieces - 2,
-    tier: 0,
-  },
-  { shape: 'whole', mat: 'daikon', targets: [3, 4, 5], par: (pieces) => pieces - 1, tier: 0 },
-  {
-    shape: 'round',
-    mat: 'daikon',
-    targets: [4, 6, 8],
-    par: (pieces) => Math.ceil(pieces / 2),
-    tier: 1,
-  },
+  { shape: 'log', mat: 'daikon', targets: [3, 4, 5], par: (pieces) => pieces - 1, tier: 0 },
   {
     shape: 'peanuts',
     mat: 'foam',
     count: 3,
     targets: [5, 6],
     par: (pieces) => pieces - 4,
+    tier: 0,
+  },
+  { shape: 'whole', mat: 'daikon', targets: [4, 5, 6], par: (pieces) => pieces - 1, tier: 0 },
+  {
+    shape: 'round',
+    mat: 'daikon',
+    targets: [6, 8, 10],
+    par: (pieces) => Math.ceil(pieces / 2),
     tier: 1,
   },
   {
     shape: 'peanuts',
     mat: 'foam',
     count: 4,
-    targets: [6, 7, 8],
+    targets: [7, 8, 9],
     par: (pieces) => pieces - 5,
+    tier: 1,
+  },
+  {
+    shape: 'peanuts',
+    mat: 'foam',
+    count: 5,
+    targets: [9, 10, 11],
+    par: (pieces) => pieces - 7,
     tier: 2,
   },
-  { shape: 'round', mat: 'daikon', targets: [7, 9], par: () => 4, tier: 2 },
-  { shape: 'log', mat: 'daikon', targets: [6, 8], par: (pieces) => Math.ceil(pieces / 2), tier: 2 },
+  { shape: 'round', mat: 'daikon', targets: [9, 11], par: () => 5, tier: 2 },
+  { shape: 'log', mat: 'daikon', targets: [7, 9], par: (pieces) => Math.ceil(pieces / 2), tier: 2 },
 ];
 
 /**
@@ -291,9 +296,9 @@ export const OBJECTS: readonly ObjectDef[] = [
  *   tierAt  tests done before the next tier of objects joins in
  */
 export const LEVELS: readonly Level[] = [
-  { n: 'WEEKDAY', m: 1, day: 'TUESDAY', walk: 15, time: 16, spin: 0, tierAt: 3 },
-  { n: 'SATURDAY', m: 1.5, day: 'SATURDAY', walk: 25, time: 13, spin: 0.12, tierAt: 2 },
-  { n: 'SUNDAY', m: 2, day: 'SUNDAY', walk: 25, time: 11, spin: 0.25, tierAt: 1 },
+  { n: 'WEEKDAY', m: 1, day: 'TUESDAY', walk: 15, time: 11, spin: 0.05, tierAt: 2 },
+  { n: 'SATURDAY', m: 1.5, day: 'SATURDAY', walk: 25, time: 9, spin: 0.15, tierAt: 1 },
+  { n: 'SUNDAY', m: 2, day: 'SUNDAY', walk: 25, time: 7.5, spin: 0.3, tierAt: 1 },
 ];
 
 /** What the friend says when they open the gift, by knife. */

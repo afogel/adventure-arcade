@@ -312,6 +312,44 @@
       .b {
         color: #9fd8ff;
       }
+      /* the opening cutscene */
+      #story {
+        cursor: pointer;
+      }
+      .scene .sceneArt {
+        display: block;
+        width: 100%;
+        border: 0.8cqw solid var(--ink);
+        image-rendering: pixelated;
+        transform-origin: 50% 60%;
+      }
+      .scene .sceneArt.push {
+        animation: push 7s ease-out forwards;
+      }
+      .scene {
+        overflow: hidden;
+      }
+      .scene .caption {
+        min-height: 8.5em;
+        text-align: left;
+        margin: 3cqw 1cqw 2cqw;
+        font-size: 3.6cqw;
+      }
+      .sceneFoot {
+        display: flex;
+        align-items: center;
+        gap: 2cqw;
+      }
+      .sceneFoot #storyDots {
+        flex: 1;
+        text-align: left;
+        letter-spacing: 0.3em;
+      }
+      @keyframes push {
+        to {
+          transform: scale(1.08);
+        }
+      }
       /* microanimations: panels pop in, cards cascade, buttons squish */
       .overlay:not([hidden]) {
         animation: fade 0.18s ease-out;
@@ -405,8 +443,8 @@
           <h1>KAPPASLASHI</h1>
           <img class="art" id="titleArt" alt="" />
           <p class="goal">
-            <span class="y">GOAL</span> buy your friend the best knife on Kappabashi without
-            embarrassing yourself in front of the <span class="r">snobby</span> shopkeepers.
+            <span class="y">GOAL</span> buy your friend the best birthday knife on Kappabashi
+            without embarrassing yourself in front of the <span class="r">snobby</span> shopkeepers.
           </p>
           <p class="pick">PICK A DAY</p>
           <div class="lvls">
@@ -422,6 +460,17 @@
             <span class="y">SWIPE</span> straight across to cut into <span class="g">EXACTLY</span>
             the pieces asked. Cut clean and they respect you. Botch it and they show you the door.
           </p>
+        </div>
+      </div>
+      <div class="overlay" id="story" hidden>
+        <div class="panel scene">
+          <img class="sceneArt" id="storyArt" alt="" />
+          <p class="say caption" id="storyText"></p>
+          <div class="sceneFoot">
+            <span class="dim" id="storyDots"></span>
+            <button class="btn ghost" id="storySkip" type="button">SKIP</button>
+            <button class="btn" id="storyGo" type="button">NEXT</button>
+          </div>
         </div>
       </div>
       <div class="overlay" id="street" hidden>
