@@ -47,7 +47,7 @@ const CLOUD_BASE = 46;
 /** How fast a ripple of light travels, world px per second. Slow on purpose. */
 const WAVE_SPEED = 110;
 /** How quickly colours ease toward what they should be (per second): slow, so they blend. */
-const BLEND = 2.2;
+const BLEND = 1.5;
 /** Seconds the garden blooms before the walk on. */
 const BLOOM_TIME = 4.2;
 /** A press this close (world px) to an egg's middle picks it. */
@@ -1184,17 +1184,65 @@ function drawPond(): void {
 }
 
 /** An egg's surface colour: the dark fabric, lit by its light, brighter while it flashes. */
+/**
+ * The slow colour tide, like the real field of eggs: soft violet, pink, peach and lavender washing
+ * across the garden, egg after egg. Resting eggs and unlit trees take it on; it never touches a
+ * wish or the rules.
+ */
+const DRIFT: readonly (readonly [number, number, number])[] = [
+  [178, 140, 255],
+  [255, 150, 214],
+  [255, 196, 176],
+  [160, 168, 255],
+];
+
+function drift(x: number, y: number): RGB {
+  const phase = game.clock * 0.07 + x * 0.005 + y * 0.003;
+  const f = ((phase % 1) + 1) % 1;
+  const scaled = f * DRIFT.length;
+  const i = Math.floor(scaled);
+  const t = scaled - i;
+  // smooth step between neighbouring colours, so it lingers on each and glides between
+  const e = t * t * (3 - 2 * t);
+  const a = DRIFT[i % DRIFT.length] ?? [255, 255, 255];
+  const b = DRIFT[(i + 1) % DRIFT.length] ?? [255, 255, 255];
+  return [lerp(a[0], b[0], e), lerp(a[1], b[1], e), lerp(a[2], b[2], e)];
+}
+
+/** Turns a colour around the colour wheel by `deg` degrees, keeping its brightness. */
+function hueTurn(c: readonly number[], deg: number): RGB {
+  const a = (deg * Math.PI) / 180;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  const k = 1 / 3;
+  const s3 = Math.sqrt(k);
+  const m0 = cos + (1 - cos) * k;
+  const m1 = k * (1 - cos) - s3 * sin;
+  const m2 = k * (1 - cos) + s3 * sin;
+  const [r = 0, g = 0, b = 0] = c;
+  return [
+    clamp(r * m0 + g * m1 + b * m2, 0, 255),
+    clamp(r * m2 + g * m0 + b * m1, 0, 255),
+    clamp(r * m1 + g * m2 + b * m0, 0, 255),
+  ];
+}
+
+/** An egg's surface colour: resting fabric tinted by the colour tide, lit by its light, brighter while it flashes. */
 function eggFill(egg: Egg): RGB {
   const breathe = 0.9 + 0.1 * Math.sin(game.clock * 0.9 + egg.x * 0.05);
   const bloom = game.mode === 'bloom' ? bloomFlash(egg) : 0;
   const lift = egg.flash * 0.45 + egg.happy * 0.08 + bloom;
+  const lit = Math.max(...egg.rgb) / 255;
+  // its light sways a little around its hue (more in full bloom), never enough to read as another colour
+  const sway =
+    Math.sin(game.clock * 0.5 + egg.x * 0.04 + egg.y * 0.03) * (game.mode === 'bloom' ? 26 : 9);
+  const light = hueTurn(egg.rgb, sway);
+  const tide = drift(egg.x, egg.y);
   return [0, 1, 2].map((k) => {
-    const base = EGG_DARK[k] ?? 0;
-    const light = (egg.rgb[k] ?? 0) * breathe;
-    const c = Math.max(base, light);
+    const base = lerp(EGG_DARK[k] ?? 0, tide[k] ?? 0, 0.32 * (1 - lit));
+    const c = Math.max(base, (light[k] ?? 0) * breathe);
     // lit fabric glows pastel: a little white mixed into the colour
-    const pastel = (Math.max(...egg.rgb) / 255) * 0.32;
-    return Math.min(255, c + (255 - c) * (lift + pastel));
+    return Math.min(255, c + (255 - c) * (lift + lit * 0.32));
   }) as RGB;
 }
 
@@ -1212,11 +1260,20 @@ function treeLight(tree: Tree): number {
 function treeShade(tree: Tree): [readonly number[], number] {
   const l = treeLight(tree);
   const lit = Math.max(...tree.rgb) / 255;
-  if (lit >= TREE_AMBIENT_LIGHT) return [tree.rgb.map((v) => v / Math.max(lit, 0.01)), l];
-  // fade from the cool uplight into the colour as it arrives
+  const sway = Math.sin(game.clock * 0.4 + tree.cx * 0.03) * 10;
+  if (lit >= TREE_AMBIENT_LIGHT)
+    return [
+      hueTurn(
+        tree.rgb.map((v) => v / Math.max(lit, 0.01)),
+        sway,
+      ),
+      l,
+    ];
+  // fade from the drifting uplight into the colour as it arrives
   const t = lit / TREE_AMBIENT_LIGHT;
+  const ambient = drift(tree.cx, tree.cy).map((v, i) => lerp(TREE_AMBIENT[i] ?? 0, v, 0.6));
   return [
-    TREE_AMBIENT.map((v, i) => lerp(v, (tree.rgb[i] ?? 0) / Math.max(lit, 0.01), t)),
+    ambient.map((v, i) => lerp(v, (tree.rgb[i] ?? 0) / Math.max(lit, 0.01), t)),
     Math.max(l, TREE_AMBIENT_LIGHT),
   ];
 }
@@ -1256,7 +1313,7 @@ function drawGlow(): void {
   }
   for (const egg of game.eggs) {
     // even resting, an egg glows a little
-    const light = Math.max(0.16, Math.max(...egg.rgb) / 255 + egg.flash * 0.6);
+    const light = Math.max(0.22, Math.max(...egg.rgb) / 255 + egg.flash * 0.6);
     const c = eggFill(egg);
     blob(egg.x, egg.y - egg.h * 0.45, egg.w * 2.1, c, 0.6 * Math.min(1.2, light));
     blob(egg.x, egg.y, egg.w * 2, c, 0.75 * Math.min(1.2, light), 0.35);
