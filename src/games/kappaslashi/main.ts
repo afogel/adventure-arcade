@@ -18,6 +18,8 @@ import {
   DAY_START,
   KNIVES,
   LEVELS,
+  MASTER_CLUES,
+  MASTER_QUALITIES,
   OBJECTS,
   RESPECT,
   SHOPS,
@@ -74,7 +76,7 @@ const CRUMB = 0.025;
 /** Seconds the review of a finished test stays up (a tap moves on sooner). */
 const DONE_TIME = 3.2;
 /** Seconds each piece asked for adds to a test's clock. */
-const TIME_PER_PIECE = 1.2;
+const TIME_PER_PIECE = 1.0;
 /** Seconds of freeze when the blade bites (hit-stop), and of the last-seconds warning. */
 const HIT_STOP = 0.045;
 const HURRY = 3;
@@ -92,7 +94,7 @@ const SECOND_POINTS = 15;
 const PAR_POINTS = 150;
 const EVEN_POINTS = 200;
 /** Evenness (smallest piece / biggest) above this earns respect; below it costs respect. */
-const EVEN_PAR = 0.5;
+const EVEN_PAR = 0.8;
 /** A swipe whose finger strays more than this (board pixels) off its line is wobbly. */
 const WOBBLE_MAX = 9;
 /** Score points per point of quality (0-100) of the knife you buy. */
@@ -326,6 +328,8 @@ interface Game {
   tested: ShopId[];
   /** how many clues about their master's knife each keeper has let slip today */
   clues: Record<ShopId, number>;
+  /** how good each shop's master's knife is this game (shuffled each game) */
+  masters: Record<ShopId, number>;
   /** test sessions you've had at each shop today (their patience runs out) */
   sessionsAt: Record<ShopId, number>;
   best: number;
@@ -348,6 +352,24 @@ const freshRespect = (): Record<ShopId, number> => ({
 });
 
 /** Today's quality of each shop's regular knife, somewhere in the shop's range. */
+/** Deals the master's knives out to the shops at random: a different shop has the best each game. */
+function rollMasters(): Record<ShopId, number> {
+  const qualities: number[] = [...MASTER_QUALITIES];
+  for (let at = qualities.length - 1; at > 0; at--) {
+    const other = Math.floor(Math.random() * (at + 1));
+    [qualities[at], qualities[other]] = [
+      need(qualities[other], 'quality'),
+      need(qualities[at], 'quality'),
+    ];
+  }
+  const [tsubaya, seisuke, kamaasa] = qualities;
+  return {
+    tsubaya: need(tsubaya, 'tsubaya'),
+    seisuke: need(seisuke, 'seisuke'),
+    kamaasa: need(kamaasa, 'kamaasa'),
+  };
+}
+
 function rollQuality(): Record<ShopId, number> {
   const roll = (shop: ShopId): number => {
     const [low, high] = need(
@@ -388,6 +410,7 @@ const game: Game = {
   quality: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
   tested: [],
   clues: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
+  masters: rollMasters(),
   sessionsAt: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
   best: best.read(),
   hand: { ...REST },
@@ -454,7 +477,10 @@ function buzz(pattern: number | number[]): void {
 function judge(delta: number, label = ''): void {
   const shop = game.shop;
   if (!shop) return;
-  const change = delta < 0 ? Math.round(delta * shop.snob) : delta;
+  // losses scaled by how snobby they are; gains shrink the more they already think of you
+  const pickiness = 1 - game.respect[shop.id] / RESPECT.pickier;
+  const change =
+    delta < 0 ? Math.round(delta * shop.snob) : Math.max(1, Math.round(delta * pickiness));
   if (label !== '' && game.test) game.test.judged.push({ label, delta: change });
   game.respect[shop.id] = clamp(game.respect[shop.id] + change, 0, 100);
   game.remark = {
@@ -466,17 +492,28 @@ function judge(delta: number, label = ''): void {
   };
 }
 
+/** Both clues a keeper can let slip: their own rumour, then how their knife ranks this game. */
+function cluesOf(shop: Shop): string[] {
+  const quality = game.masters[shop.id];
+  const rank = SHOPS.filter((other) => game.masters[other.id] > quality).length;
+  const best = need(
+    SHOPS.find((other) => game.masters[other.id] === Math.max(...MASTER_QUALITIES)),
+    'best shop',
+  );
+  return [shop.rumour, need(MASTER_CLUES[rank], 'clue').replace('{best}', best.name)];
+}
+
 /** The next clue about their master's knife, if they now like you enough to let it slip. */
 function newClue(shop: Shop): string | null {
   const earned = RESPECT.clues.filter((at) => game.respect[shop.id] >= at).length;
   if (earned <= game.clues[shop.id]) return null;
   game.clues[shop.id] = earned;
-  return need(shop.clues[earned - 1], 'clue');
+  return need(cluesOf(shop)[earned - 1], 'clue');
 }
 
 /** What you've heard about a shop's master's knife so far ('' for nothing yet). */
 function heardAbout(shop: Shop): string {
-  const heard = shop.clues.slice(0, game.clues[shop.id]);
+  const heard = cluesOf(shop).slice(0, game.clues[shop.id]);
   return heard.length === 0 ? '' : ` Heard: "${heard.join(' ')}"`;
 }
 
@@ -575,6 +612,7 @@ function startDay(level: Level): void {
     quality: rollQuality(),
     tested: [],
     clues: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
+    masters: rollMasters(),
     sessionsAt: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
     pops: [],
     crumbs: [],
@@ -714,7 +752,7 @@ function enterShop(shop: Shop, here = false): void {
 
 /** How good this shop's knife is (their master's, or today's regular one). */
 function qualityOf(shop: Shop, master: boolean): number {
-  return master ? shop.masterQuality : game.quality[shop.id];
+  return master ? game.masters[shop.id] : game.quality[shop.id];
 }
 
 function buy(id: KnifeId, master: boolean): void {
@@ -1122,6 +1160,8 @@ function tipFor(test: Test, ok: boolean, why: string, even: number): string {
     return test.evenCuts.length > 0
       ? 'Lopsided pieces cost respect. The dashed lines show where even cuts go.'
       : 'Lopsided pieces cost respect. Cut each peanut through its middle.';
+  if (test.time < test.timeMax * RESPECT.slowShare)
+    return 'Too slow: they want it done with time to spare. Plan your cuts, then go.';
   if (test.wobbles > 0) return 'Wobbly swipes cost respect: keep your finger in a straight line.';
   if (test.cuts > test.par)
     return `Par was ${String(test.par)} cuts, you used ${String(test.cuts)}. One swipe can cut two things in a row.`;
@@ -1146,10 +1186,14 @@ function finishTest(test: Test, ok: boolean, why: string): void {
     );
     line = `${name} OK +${String(points)} EVEN ${String(percent)}%${par ? ' PAR' : ''}`;
     // even pieces earn respect, the more pieces (thinner slices) the more; lopsided ones cost it
-    const evenRespect = Math.round(RESPECT.evenPerPiece * test.target * (even - EVEN_PAR) * 2.5);
+    // (pieces must be within EVEN_PAR of each other to count as even at all)
+    const evenRespect = Math.round(
+      RESPECT.evenPerPiece * test.target * (even - EVEN_PAR) * (even > EVEN_PAR ? 5 : 2.5),
+    );
     judge(RESPECT.exact, 'exact');
     if (par) judge(RESPECT.par, 'par');
     if (evenRespect !== 0) judge(evenRespect, evenRespect > 0 ? 'even' : 'lopsided');
+    if (test.time < test.timeMax * RESPECT.slowShare) judge(RESPECT.slow, 'slow');
 
     beep(784, 0.08, 'square', 0.06);
     beep(1047, 0.12, 'square', 0.06, 0, 0.08);
