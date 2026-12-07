@@ -93,3 +93,8 @@ export function muteButton(el: HTMLElement): () => void {
   });
   return toggle;
 }
+
+/** The shared audio context (null until `initAudio`), for games that make their own music. */
+export function audioContext(): AudioContext | null {
+  return ac;
+}

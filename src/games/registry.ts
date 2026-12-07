@@ -139,6 +139,18 @@ export const GAMES: readonly GameDef[] = [
     color: '#5f7d95',
     maxScore: 200_000,
   },
+  {
+    slug: 'hikarikyu',
+    title: 'Hikarikyu',
+    localTitle: 'ヒカリキュウ',
+    tagline: 'A rainy night at Hama-rikyu. Mix light, ripple it through the eggs and trees.',
+    country: 'japan',
+    stop: 'Hama-rikyu',
+    flag: '🇯🇵',
+    emoji: '🥚',
+    color: '#9a6bff',
+    maxScore: 200_000,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {
