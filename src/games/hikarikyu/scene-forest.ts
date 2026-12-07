@@ -21,13 +21,17 @@ import type { Colour, RGB, Scene, World } from './world';
 const ENOUGH = 0.65;
 /** How far the light reaches from your finger, world px. */
 const BRUSH = 30;
+/** The round of colours the lights go through; neighbouring patches are at different points in it. */
 const COLOURS: readonly Colour[] = [
   [255, 70, 200],
   [130, 90, 255],
   [90, 210, 255],
   [120, 255, 130],
-  [255, 110, 84],
+  [255, 244, 214],
+  [236, 44, 84],
 ];
+/** How fast the lit leaves move round the colours, in rounds per second. */
+const TURN = 0.022;
 /** Leaves and bark before any light: three tones. */
 const DARK: readonly Colour[] = [
   [10, 15, 16],
@@ -48,6 +52,8 @@ interface Leaf {
   tree: number;
   lit: boolean;
   rgb: RGB;
+  /** where its patch of the wood is in the round of colours */
+  phase?: number;
 }
 
 interface Tree {
@@ -91,8 +97,8 @@ export function forest(world: World): Scene {
     const dark: Colour =
       shade === undefined
         ? (DARK[leaf.tone] ?? [0, 0, 0])
-        : [8 + shade * 30, 12 + shade * 40, 14 + shade * 38];
-    const take = shade === undefined ? TONE[leaf.tone] : 0.12 + shade;
+        : [10 + shade * 34, 12 + shade * 40, 22 + shade * 88];
+    const take = shade === undefined ? TONE[leaf.tone] : 0.3 + shade * 0.9;
     const t = leaf.lit ? Math.min(1, take + bright) : 0;
     leafG.fillStyle = rgba([0, 1, 2].map((k) => (dark[k] ?? 0) * (1 - t) + (leaf.rgb[k] ?? 0) * t));
     leafG.fillRect(leaf.x, leaf.y, leaf.w, leaf.h);
@@ -212,10 +218,20 @@ export function forest(world: World): Scene {
     if (!drawn) build();
   });
 
-  const brushColour = (): RGB => paletteAt(COLOURS, world.clock * 0.05 + stroke * 0.13);
+  /**
+   * Where a spot is in the round of colours: the wood is lit in big soft patches, so one clump
+   * can be magenta while the one beside it is green, and they all turn together.
+   */
+  const patch = (x: number, y: number): number =>
+    0.5 + 0.28 * Math.sin(x * 0.021 + 1) + 0.24 * Math.sin(y * 0.017 + x * 0.006) + stroke * 0.07;
+  const colourAt = (phase: number): RGB => paletteAt(COLOURS, phase + world.clock * TURN);
+  const brushColour = (): RGB =>
+    pointer ? colourAt(patch(pointer.x, pointer.y)) : colourAt(0.5 + stroke * 0.07);
+  let sweep = 0;
 
   const brush = (x: number, y: number): void => {
-    const colour = brushColour();
+    const phase = patch(x, y);
+    const colour = colourAt(phase);
     let fresh = 0;
     for (const leaf of leaves) {
       const d = dist(x, y, leaf.x, leaf.y);
@@ -235,6 +251,7 @@ export function forest(world: World): Scene {
         fresh++;
       }
       leaf.rgb = [colour[0], colour[1], colour[2]];
+      leaf.phase = phase;
       tree.sum[0] += colour[0];
       tree.sum[1] += colour[1];
       tree.sum[2] += colour[2];
@@ -263,6 +280,22 @@ export function forest(world: World): Scene {
         const leaf = leaves[Math.floor(Math.random() * leaves.length)];
         if (leaf?.lit === true) paintLeaf(leaf, Math.random() < 0.5 ? 0.3 : 0);
       }
+      // and every lit leaf keeps turning through the colours with its patch, a few hundred a frame
+      const each = Math.min(leaves.length, 700);
+      for (let i = 0; i < each; i++) {
+        sweep = (sweep + 1) % leaves.length;
+        const leaf = leaves[sweep];
+        if (leaf?.lit !== true || leaf.phase === undefined) continue;
+        const tree = trees[leaf.tree];
+        const next = colourAt(leaf.phase);
+        if (tree) {
+          tree.sum[0] += next[0] - leaf.rgb[0];
+          tree.sum[1] += next[1] - leaf.rgb[1];
+          tree.sum[2] += next[2] - leaf.rgb[2];
+        }
+        leaf.rgb = next;
+        paintLeaf(leaf);
+      }
     },
     back: () => {
       ctx.drawImage(bgCanvas, 0, 0);
@@ -272,7 +305,7 @@ export function forest(world: World): Scene {
         if (tree.lit === 0) continue;
         const c = tree.sum.map((v) => v / tree.lit);
         const share = tree.lit / tree.count;
-        world.blob(tree.cx, tree.cy, tree.size * 1.9, c, 0.34 * share);
+        world.blob(tree.cx, tree.cy, tree.size * 2.2, c, 0.5 * share);
         world.blob(tree.x, tree.y, tree.size * 1.2, c, 0.5 * share, 0.3);
       }
       if (pointer) world.blob(pointer.x, pointer.y, BRUSH * 1.6, brushColour(), 0.5);

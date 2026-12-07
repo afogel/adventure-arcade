@@ -27,11 +27,11 @@ const BASE_Y = 428;
 const TUBES = 5;
 const JOINTS = 26;
 const COLOURS: readonly Colour[] = [
-  [255, 170, 210],
-  [190, 130, 255],
-  [120, 140, 255],
-  [255, 190, 170],
+  [255, 130, 220],
+  [180, 120, 255],
+  [236, 236, 255],
   [150, 255, 210],
+  [255, 190, 170],
 ];
 
 export function windPillars(world: World): Scene {
@@ -96,9 +96,10 @@ export function windPillars(world: World): Scene {
         const t = j / (JOINTS - 1);
         const [x, y] = joint(k, j);
         // colour slides slowly up each ribbon
-        const colour = paletteAt(COLOURS, k * 0.21 + t * 0.6 - world.clock * 0.06);
-        g.strokeStyle = rgba(colour, alpha * (1 - t * 0.45));
-        g.lineWidth = Math.max(1, lerp(5, 1.5, t) * fat) / scale;
+        // all the ribbons are one colour at a time, a little ahead towards the tips
+        const colour = paletteAt(COLOURS, k * 0.03 + t * 0.12 - world.clock * 0.05);
+        g.strokeStyle = rgba(colour, alpha * (1 - t * 0.6));
+        g.lineWidth = Math.max(1, lerp(5, 1, t) * fat) / scale;
         g.beginPath();
         g.moveTo(px / scale, py / scale);
         g.lineTo(x / scale, y / scale);
@@ -139,7 +140,7 @@ export function windPillars(world: World): Scene {
       const colour = paletteAt(COLOURS, -world.clock * 0.06);
       world.blob(BASE_X, BASE_Y, 90, colour, 0.5, 0.35);
       world.blob(BASE_X, BASE_Y - 120, 150, colour, 0.12 + breath * 0.1);
-      drawTubes(world.glow, world.glowDiv, 0.5, 2.2);
+      drawTubes(world.glow, world.glowDiv, 0.3, 2);
     },
     front: () => {
       drawTubes(ctx, 1, 0.95, 1);

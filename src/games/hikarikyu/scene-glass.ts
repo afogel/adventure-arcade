@@ -4,7 +4,18 @@
 import { img } from '../engine/draw';
 import { BG_GLASS, GLASS_CELL, GLASS_EGGS } from './assets.js';
 import { eggTone } from './music';
-import { WORLD_H, WORLD_W, canvasOf, dist, mix, paintOver, paintWood, rgba, seeded } from './world';
+import {
+  WORLD_H,
+  WORLD_W,
+  canvasOf,
+  dist,
+  mix,
+  paintOver,
+  paintWood,
+  paletteAt,
+  rgba,
+  seeded,
+} from './world';
 import type { Colour, Scene, World } from './world';
 
 /** Notes that make a melody. */
@@ -29,11 +40,12 @@ const LAYOUT: readonly (readonly [number, number, number])[] = [
   [296, 240, 31],
 ];
 const TINTS: readonly Colour[] = [
-  [120, 190, 255],
-  [200, 120, 255],
-  [255, 170, 110],
-  [110, 255, 220],
-  [255, 120, 200],
+  [150, 110, 255],
+  [255, 110, 230],
+  [120, 235, 255],
+  [110, 150, 255],
+  [200, 255, 220],
+  [220, 120, 255],
 ];
 const SPARKS: readonly Colour[] = [
   [255, 90, 120],
@@ -58,6 +70,8 @@ interface Egg {
   w: number;
   h: number;
   tint: Colour;
+  /** where it is in the slow round of colours every egg drifts through, each out of step */
+  phase: number;
   sparks: Spark[];
   ring: number;
   note: number;
@@ -79,7 +93,16 @@ export function glassEggs(world: World): Scene {
     bg.fillRect(x, 60, 3, FLOOR - 40);
   }
 
-  paintOver(bg, BG_GLASS);
+  paintOver(bg, BG_GLASS, () => {
+    // the whole grove is bathed in the eggs' deep violet, as it was on the night
+    bg.globalCompositeOperation = 'multiply';
+    bg.fillStyle = '#6a55e8';
+    bg.fillRect(0, 0, WORLD_W, WORLD_H);
+    bg.globalCompositeOperation = 'lighter';
+    bg.fillStyle = 'rgba(52,14,120,0.42)';
+    bg.fillRect(0, 0, WORLD_W, WORLD_H);
+    bg.globalCompositeOperation = 'source-over';
+  });
   // the glass egg art: eight eggs in a row, each with its own pattern of light caught inside
   const sheet = img(GLASS_EGGS);
   const cellW = GLASS_CELL[0] ?? 1;
@@ -135,6 +158,7 @@ export function glassEggs(world: World): Scene {
         w: h * 0.74,
         h,
         tint: TINTS[i % TINTS.length] ?? [255, 255, 255],
+        phase: (i * 0.37) % 1,
         sparks: Array.from({ length: 12 + Math.round(h / 2.5) }, () => {
           const a = rnd() * Math.PI * 2;
           const r = Math.sqrt(rnd()) * 0.8;
@@ -154,7 +178,10 @@ export function glassEggs(world: World): Scene {
       rings = [];
     },
     update: (dt) => {
-      for (const egg of eggs) egg.ring = Math.max(0, egg.ring - dt * 0.9);
+      for (const egg of eggs) {
+        egg.ring = Math.max(0, egg.ring - dt * 0.9);
+        egg.tint = paletteAt(TINTS, egg.phase + world.clock * 0.025);
+      }
       rings = rings.filter((r) => world.clock - r.born < 2.4);
       if (singing && world.clock >= singAt) {
         const note = melody[singIndex];
@@ -174,8 +201,10 @@ export function glassEggs(world: World): Scene {
     light: () => {
       for (const egg of eggs) {
         const c = mix(egg.tint, [255, 255, 255], egg.ring * 0.5);
-        world.blob(egg.x, egg.y - egg.h * 0.5, egg.h * 1.3, c, 0.3 + egg.ring * 0.5);
-        world.blob(egg.x, egg.y, egg.h * 1.2, c, 0.35 + egg.ring * 0.4, 0.3);
+        world.blob(egg.x, egg.y - egg.h * 0.6, egg.h * 1.5, c, 0.4 + egg.ring * 0.5);
+        // the white-hot heart of each egg
+        world.blob(egg.x, egg.y - egg.h * 0.6, egg.h * 0.5, [255, 240, 255], 0.2 + egg.ring * 0.5);
+        world.blob(egg.x, egg.y, egg.h * 1.7, c, 0.45 + egg.ring * 0.4, 0.3);
       }
       const g = world.glow;
       const d = world.glowDiv;
@@ -203,7 +232,7 @@ export function glassEggs(world: World): Scene {
           tint.clearRect(0, 0, cellW, cellH);
           tint.drawImage(sheet, kind * cellW, 0, cellW, cellH, 0, 0, cellW, cellH);
           tint.globalCompositeOperation = 'multiply';
-          tint.fillStyle = rgba(mix(egg.tint, [255, 255, 255], 0.2 + egg.ring * 0.6));
+          tint.fillStyle = rgba(mix(egg.tint, [255, 255, 255], 0.08 + egg.ring * 0.7));
           tint.fillRect(0, 0, cellW, cellH);
           tint.globalCompositeOperation = 'destination-in';
           tint.drawImage(sheet, kind * cellW, 0, cellW, cellH, 0, 0, cellW, cellH);

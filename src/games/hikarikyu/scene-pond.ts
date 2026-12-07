@@ -232,7 +232,8 @@ export function pond(world: World): Scene {
   const KINDS = [1, 5, 3, 4, 2] as const;
 
   const drawTree = (tree: Tree, index: number): void => {
-    const light = 0.85 + tree.flash * 0.3;
+    const wave = world.reduceMotion ? 0 : Math.sin(world.clock * 0.45 - tree.x * 0.02);
+    const light = 0.85 + tree.flash * 0.3 + wave * 0.16;
     if (art.ready()) {
       const colour = rgba(tree.rgb.map((v) => Math.min(255, v * (light + 0.1))));
       art.draw(ctx, KINDS[index % KINDS.length] ?? 0, colour, tree.x, BANK + 17, tree.size * 2);

@@ -51,6 +51,9 @@ const stage = byId('stage');
 /** Everything is drawn here first, at world size, then blown up 2x. */
 const [worldCanvas, ctx] = canvasOf(WORLD_W, WORLD_H);
 const [glowCanvas, glow] = canvasOf(WORLD_W / GLOW_DIV, WORLD_H / GLOW_DIV);
+/** The glow again, tiny and drawn back smooth: the wide soft haze light makes in wet air. */
+const [hazeCanvas, haze] = canvasOf(WORLD_W / 16, WORLD_H / 16);
+haze.imageSmoothingEnabled = true;
 const txt = textPainter(ctx);
 const reduceMotion = prefersReducedMotion();
 const best = bestScore('hikarikyu.best');
@@ -356,8 +359,20 @@ function draw(): void {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   ctx.drawImage(glowCanvas, 0, 0, WORLD_W, WORLD_H);
+  haze.clearRect(0, 0, hazeCanvas.width, hazeCanvas.height);
+  haze.drawImage(glowCanvas, 0, 0, hazeCanvas.width, hazeCanvas.height);
+  ctx.imageSmoothingEnabled = true;
+  ctx.globalAlpha = 0.42;
+  ctx.drawImage(hazeCanvas, 0, 0, WORLD_W, WORLD_H);
   ctx.restore();
   scene.front();
+  // and a little of it over everything, so bright things bleed into the air in front of them
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.imageSmoothingEnabled = true;
+  ctx.globalAlpha = 0.2;
+  ctx.drawImage(hazeCanvas, 0, 0, WORLD_W, WORLD_H);
+  ctx.restore();
   drawRain();
   drawWords();
   if (game.dark > 0) {

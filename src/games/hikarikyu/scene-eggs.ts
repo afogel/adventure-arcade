@@ -22,14 +22,41 @@ const HORIZON = 206;
 const WAVE_SPEED = 62;
 /** Waves that make the scene complete. */
 const WAVES = 5;
-/** The colours a push brings, in turn: the ones the real field washed through. */
-const COLOURS: readonly Colour[] = [
-  [255, 196, 160],
-  [150, 255, 214],
-  [255, 236, 214],
-  [255, 150, 222],
-  [130, 150, 255],
-  [178, 120, 255],
+/**
+ * The field is always in one family of colours, as the real one was: every egg its own shade of
+ * it, drifting to another shade now and then. A push brings the next family, egg after egg.
+ */
+const FAMILIES: readonly (readonly Colour[])[] = [
+  // cream, mint, peach and coral
+  [
+    [255, 240, 214],
+    [160, 255, 214],
+    [255, 190, 150],
+    [255, 136, 120],
+    [214, 255, 232],
+  ],
+  // violet, deep blue and magenta
+  [
+    [150, 76, 255],
+    [76, 88, 255],
+    [255, 96, 226],
+    [196, 120, 255],
+    [110, 110, 255],
+  ],
+  // ice blue, white and pale green
+  [
+    [150, 222, 255],
+    [226, 244, 255],
+    [190, 255, 214],
+    [120, 190, 255],
+  ],
+  // pink, magenta and lilac
+  [
+    [255, 96, 226],
+    [255, 150, 204],
+    [200, 130, 255],
+    [255, 190, 220],
+  ],
 ];
 /** x, where it stands, height. Back row to front row. */
 const LAYOUT: readonly (readonly [number, number, number])[] = [
@@ -64,12 +91,14 @@ interface Egg {
   tone: number;
   /** which of the four egg drawings it is */
   kind: number;
+  /** when it next drifts to another shade of the field's family */
+  drift: number;
 }
 
 interface Arrival {
   at: number;
   egg: number;
-  colour: Colour;
+  family: number;
   from: number;
   wave: number;
 }
@@ -115,14 +144,20 @@ export function eggField(world: World): Scene {
   let eggs: Egg[] = [];
   let arrivals: Arrival[] = [];
   let waves = 0;
-  let nextColour = 0;
+  let family = 0;
   let waveId = 0;
   let pushed = false;
   let demoTimer = 2;
 
+  const shadeOf = (index: number): Colour => {
+    const shades = FAMILIES[index % FAMILIES.length] ?? [];
+    return shades[Math.floor(Math.random() * shades.length)] ?? [255, 255, 255];
+  };
+
   const reset = (): void => {
     eggs = LAYOUT.map(([x, y, h], i) => {
-      const start = mix(COLOURS[5] ?? [0, 0, 0], COLOURS[4] ?? [0, 0, 0], (i * 0.37) % 1);
+      const shade = shadeOf(0);
+      const start: RGB = [shade[0], shade[1], shade[2]];
       return {
         x,
         y,
@@ -133,13 +168,14 @@ export function eggField(world: World): Scene {
         tilt: Math.sin(i * 2.4) * 0.05,
         spin: 0,
         flash: 0,
+        drift: 2 + ((i * 1.7) % 6),
         tone: Math.round((x / WORLD_W) * 8) + (y < 260 ? 1 : 0),
         kind: (i * 7 + 1) % 4,
       };
     });
     arrivals = [];
     waves = 0;
-    nextColour = 0;
+    family = 0;
     pushed = false;
     demoTimer = 2;
   };
@@ -147,9 +183,7 @@ export function eggField(world: World): Scene {
   const push = (index: number, fromX: number, loud: number): void => {
     const egg = eggs[index];
     if (!egg) return;
-    const colour = COLOURS[nextColour % COLOURS.length] ?? COLOURS[0];
-    if (!colour) return;
-    nextColour++;
+    family = (family + 1) % FAMILIES.length;
     waveId++;
     egg.spin += (egg.x >= fromX ? 1 : -1) * 1.5;
     eggs.forEach((other, i) => {
@@ -157,7 +191,7 @@ export function eggField(world: World): Scene {
       arrivals.push({
         at: world.clock + d / WAVE_SPEED,
         egg: i,
-        colour,
+        family,
         from: egg.x,
         wave: waveId,
       });
@@ -184,7 +218,7 @@ export function eggField(world: World): Scene {
 
   const fill = (egg: Egg): RGB => {
     const breathe = 0.92 + 0.08 * Math.sin(world.clock * 0.8 + egg.x * 0.05);
-    const lift = 0.2 + egg.flash * 0.4;
+    const lift = 0.04 + egg.flash * 0.4;
     return [0, 1, 2].map((k) => {
       const c = (egg.rgb[k] ?? 0) * breathe;
       return Math.min(255, c + (255 - c) * lift);
@@ -210,7 +244,8 @@ export function eggField(world: World): Scene {
         for (const a of due) {
           const egg = eggs[a.egg];
           if (!egg) continue;
-          egg.target = a.colour;
+          egg.target = shadeOf(a.family);
+          egg.drift = world.clock + 5 + Math.random() * 6;
           egg.flash = 0.6;
           egg.spin += (egg.x >= a.from ? 1 : -1) * 0.35;
           if (!demo) eggTone(egg.tone, 0, 0.3);
@@ -218,7 +253,12 @@ export function eggField(world: World): Scene {
         }
       }
       for (const egg of eggs) {
-        easeColour(egg.rgb, egg.target, 1.1, dt);
+        // between waves, each egg wanders to another shade of the same family, out of step
+        if (world.clock > egg.drift && arrivals.length === 0) {
+          egg.target = shadeOf(family);
+          egg.drift = world.clock + 5 + Math.random() * 7;
+        }
+        easeColour(egg.rgb, egg.target, 0.7, dt);
         egg.flash = Math.max(0, egg.flash - dt * 0.8);
         // a soft spring: it rocks, then rights itself
         egg.spin += (-14 * egg.tilt - 1.6 * egg.spin) * dt;
@@ -231,8 +271,8 @@ export function eggField(world: World): Scene {
     light: () => {
       for (const egg of eggs) {
         const c = fill(egg);
-        world.blob(egg.x, egg.y - egg.h * 0.5, egg.h * 1.15, c, 0.36 + egg.flash * 0.3);
-        world.blob(egg.x, egg.y, egg.h * 1.1, c, 0.4, 0.3);
+        world.blob(egg.x, egg.y - egg.h * 0.5, egg.h * 1.25, c, 0.34 + egg.flash * 0.3);
+        world.blob(egg.x, egg.y, egg.h * 1.3, c, 0.36, 0.3);
       }
     },
     front: () => {
@@ -254,6 +294,22 @@ export function eggField(world: World): Scene {
           tint.fillRect(0, 0, cellW, cellH);
           tint.globalCompositeOperation = 'destination-in';
           tint.drawImage(sheet, sx, 0, cellW, cellH, 0, 0, cellW, cellH);
+          // lit from inside: the outline takes the colour too, and the heart burns nearly white
+          tint.globalCompositeOperation = 'source-atop';
+          tint.fillStyle = rgba(c, 0.5);
+          tint.fillRect(0, 0, cellW, cellH);
+          const heart = tint.createRadialGradient(
+            cellW / 2,
+            cellH * 0.45,
+            0,
+            cellW / 2,
+            cellH * 0.45,
+            cellH * 0.5,
+          );
+          heart.addColorStop(0, `rgba(255,255,255,${String(0.42 + egg.flash * 0.3)})`);
+          heart.addColorStop(1, 'rgba(255,255,255,0)');
+          tint.fillStyle = heart;
+          tint.fillRect(0, 0, cellW, cellH);
           const w = Math.round((egg.h * cellW) / cellH);
           ctx.save();
           ctx.translate(x, egg.y);

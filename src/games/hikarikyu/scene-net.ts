@@ -143,6 +143,11 @@ export function netOfLight(world: World): Scene {
     },
     light: () => {
       world.blob(160, 280, 190, GREEN, 0.1, 0.6);
+      // the trees behind breathe: deep blue, down to dark, back as ember red, and round again
+      const beat = world.reduceMotion ? 0.125 : (world.clock * 0.07) % 1;
+      const glowing = Math.max(0, Math.sin(beat * Math.PI * 4)) ** 0.7;
+      const wash: Colour = beat < 0.25 || beat > 0.5 ? [70, 60, 255] : [255, 70, 40];
+      world.blob(160, 130, 260, wash, 0.3 * glowing, 0.7);
       drawNet(world.glow, world.glowDiv, 0.55, 2);
     },
     front: () => {

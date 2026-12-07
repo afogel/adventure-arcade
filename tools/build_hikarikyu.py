@@ -154,7 +154,10 @@ def tree_mask(image: Image.Image) -> np.ndarray:
         core = grown(core)
     keep = grown(grown(pale & core))
     rows, columns = np.indices(keep.shape)
-    return filled(keep | (rows > 184 + columns * 0.3))
+    # the ground the light spills onto: under a wavering line, with a ragged edge
+    edge = 172 + columns * 0.3 + 5 * np.sin(columns * 0.21) + 3 * np.sin(columns * 0.57 + 1)
+    ragged = (rows * 7 + columns * 13) % 5 < 2
+    return filled(keep) | (rows > edge + 4) | ((rows > edge) & ragged)
 
 
 def tree(sheet: Image.Image, column: int, row: int, cell: int) -> Image.Image:

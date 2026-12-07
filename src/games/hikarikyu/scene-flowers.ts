@@ -16,6 +16,8 @@ const OPEN = 1.6;
 const HOLD = 9;
 const FADE = 2.5;
 const MOST = 680;
+/** Where the mound starts, at the left edge; it slopes down to the right. */
+const MOUND = 344;
 /** How many flowers the tree carries by itself, and the seconds between new ones. */
 const COVER = 470;
 const WILD = 0.026;
@@ -130,12 +132,19 @@ export function oldTree(world: World): Scene {
     shape(shapeG, '#fff');
   }
   paintOver(bg, BG_TREE, () => {
+    // everything but the light goes darker, so the projection is the only bright thing
+    bg.fillStyle = 'rgba(4,2,10,0.42)';
+    bg.fillRect(0, 0, WORLD_W, WORLD_H);
     // the cracks and hollows of the painted bark take less of the light than its ridges
     const picture = bg.getImageData(0, 0, WORLD_W, WORLD_H).data;
     const shadow = barkG.createImageData(WORLD_W, WORLD_H);
     for (let i = 0; i < picture.length; i += 4) {
       const lum = ((picture[i] ?? 0) + (picture[i + 1] ?? 0) + (picture[i + 2] ?? 0)) / 3;
-      shadow.data[i + 3] = Math.round(Math.min(0.68, Math.max(0, 1 - (lum - 12) / 34)) * 255);
+      const x = (i / 4) % WORLD_W;
+      const y = Math.floor(i / 4 / WORLD_W);
+      // on the ground the light lies almost unbroken; on the trunk the bark breaks it up
+      const most = y > MOUND + x * 0.3 ? 0.22 : 0.6;
+      shadow.data[i + 3] = Math.round(Math.min(most, Math.max(0, 1 - (lum - 12) / 34)) * 255);
     }
     barkG.putImageData(shadow, 0, 0);
   });
@@ -154,8 +163,10 @@ export function oldTree(world: World): Scene {
       x,
       y,
       age,
-      // yours are bigger, so they stand out on a tree already in flower
-      size: byPlayer ? 8 + Math.random() * 5 : 3 + Math.random() * 5,
+      // yours are bigger, and so are the ones that pool on the ground
+      size:
+        (byPlayer ? 8 + Math.random() * 5 : 3 + Math.random() * 5) *
+        (y > MOUND + x * 0.3 ? 1.7 : 1),
       colour: Math.floor(Math.random() * PETALS.length),
       petals: 6 + Math.floor(Math.random() * 4),
       turn: Math.random() * Math.PI,
@@ -209,6 +220,14 @@ export function oldTree(world: World): Scene {
       return;
     }
     if (sheet.complete && sheet.naturalWidth > 0) {
+      // a pool of its colour first: projected flowers smear into each other
+      g.fillStyle = rgba(
+        colour.map((v) => v * 0.8),
+        0.3 * alive * open,
+      );
+      g.beginPath();
+      g.arc(Math.round(f.x), Math.round(f.y), f.size * 1.3 * open, 0, Math.PI * 2);
+      g.fill();
       // the flower art: a bud, then half open, then in bloom, growing as it goes
       const row = open < 0.3 ? 0 : open < 0.7 ? 1 : 2;
       const side = Math.max(3, Math.round(f.size * 2.3 * (0.45 + 0.55 * open)));
@@ -303,7 +322,7 @@ export function oldTree(world: World): Scene {
       layer.drawImage(barkCanvas, 0, 0);
       // the same light, blurred by the half-size glow, spills a little past the bark
       const g = world.glow;
-      g.globalAlpha = 0.5;
+      g.globalAlpha = 0.22;
       g.drawImage(layerCanvas, 0, 0, WORLD_W / world.glowDiv, WORLD_H / world.glowDiv);
       g.globalAlpha = 1;
       // a soft violet wash over the whole tree, stronger the more it's in flower
