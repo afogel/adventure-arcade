@@ -11,7 +11,7 @@ import {
   dist,
   paintOver,
   paintWood,
-  paletteAt,
+  schemeColour,
   rgba,
   seeded,
 } from './world';
@@ -21,17 +21,6 @@ import type { Colour, RGB, Scene, World } from './world';
 const ENOUGH = 0.65;
 /** How far the light reaches from your finger, world px. */
 const BRUSH = 30;
-/** The round of colours the lights go through; neighbouring patches are at different points in it. */
-const COLOURS: readonly Colour[] = [
-  [255, 70, 200],
-  [130, 90, 255],
-  [90, 210, 255],
-  [120, 255, 130],
-  [255, 244, 214],
-  [236, 44, 84],
-];
-/** How fast the lit leaves move round the colours, in rounds per second. */
-const TURN = 0.022;
 /** Leaves and bark before any light: three tones. */
 const DARK: readonly Colour[] = [
   [10, 15, 16],
@@ -52,7 +41,7 @@ interface Leaf {
   tree: number;
   lit: boolean;
   rgb: RGB;
-  /** where its patch of the wood is in the round of colours */
+  /** where its patch of the wood is across the colours of the moment, 0..1 */
   phase?: number;
 }
 
@@ -219,14 +208,13 @@ export function forest(world: World): Scene {
   });
 
   /**
-   * Where a spot is in the round of colours: the wood is lit in big soft patches, so one clump
-   * can be magenta while the one beside it is green, and they all turn together.
+   * Where a spot is across the garden's two or three colours of the moment: the wood is lit in
+   * big soft patches, so one clump can be magenta while the one beside it is blue.
    */
   const patch = (x: number, y: number): number =>
-    0.5 + 0.28 * Math.sin(x * 0.021 + 1) + 0.24 * Math.sin(y * 0.017 + x * 0.006) + stroke * 0.07;
-  const colourAt = (phase: number): RGB => paletteAt(COLOURS, phase + world.clock * TURN);
-  const brushColour = (): RGB =>
-    pointer ? colourAt(patch(pointer.x, pointer.y)) : colourAt(0.5 + stroke * 0.07);
+    0.5 + 0.3 * Math.sin(x * 0.021 + 1 + stroke * 0.9) + 0.2 * Math.sin(y * 0.017 + x * 0.006);
+  const colourAt = (u: number): RGB => schemeColour(u, world.clock);
+  const brushColour = (): RGB => colourAt(pointer ? patch(pointer.x, pointer.y) : 0.5);
   let sweep = 0;
 
   const brush = (x: number, y: number): void => {

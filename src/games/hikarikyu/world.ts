@@ -124,6 +124,65 @@ export function mix(a: readonly number[], b: readonly number[], t: number): RGB 
 }
 
 /** A colour from a palette that loops: `phase` 0..1 goes once round, gliding between neighbours. */
+/**
+ * The lights only ever blend two or three colours at a time. Each scheme is one such set, as seen
+ * on the night; the garden holds a scheme for a while, then cross-fades to the next.
+ */
+export const SCHEMES: readonly (readonly [Colour, Colour, Colour])[] = [
+  // magenta into blue, with a little cyan
+  [
+    [255, 70, 200],
+    [110, 100, 255],
+    [90, 200, 255],
+  ],
+  // leaf green and pale cyan
+  [
+    [120, 255, 130],
+    [180, 240, 255],
+    [150, 255, 90],
+  ],
+  // crimson and cream
+  [
+    [236, 44, 84],
+    [255, 130, 150],
+    [255, 244, 214],
+  ],
+  // deep blue and violet, a touch of lime
+  [
+    [70, 80, 255],
+    [150, 90, 255],
+    [150, 255, 90],
+  ],
+  // magenta and green
+  [
+    [255, 70, 200],
+    [255, 200, 230],
+    [120, 255, 130],
+  ],
+];
+const SCHEME_HOLD = 16;
+const SCHEME_FADE = 8;
+
+/** The colour at `u` (0..1) across scheme number `index`: its first colour, through to its last. */
+export function schemeShade(index: number, u: number): RGB {
+  const scheme = SCHEMES[((index % SCHEMES.length) + SCHEMES.length) % SCHEMES.length];
+  if (!scheme) return [255, 255, 255];
+  const v = Math.min(1, Math.max(0, u)) * 2;
+  const i = v < 1 ? 0 : 1;
+  const t = v - i;
+  return mix(scheme[i], scheme[i + 1] ?? scheme[2], t * t * (3 - 2 * t));
+}
+
+/** The colour at `u` (0..1) across whichever scheme the garden is in at `clock` seconds. */
+export function schemeColour(u: number, clock: number): RGB {
+  const span = SCHEME_HOLD + SCHEME_FADE;
+  const index = Math.floor(clock / span);
+  const into = clock - index * span;
+  if (into < SCHEME_HOLD) return schemeShade(index, u);
+  const t = (into - SCHEME_HOLD) / SCHEME_FADE;
+  return mix(schemeShade(index, u), schemeShade(index + 1, u), t * t * (3 - 2 * t));
+}
+
 export function paletteAt(colours: readonly Colour[], phase: number): RGB {
   const f = ((phase % 1) + 1) % 1;
   const scaled = f * colours.length;

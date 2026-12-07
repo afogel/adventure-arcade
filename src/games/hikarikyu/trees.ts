@@ -14,11 +14,15 @@ export interface TreeArt {
    * -1 where there is no tree.
    */
   lightAt: (kind: number, u: number, v: number) => number;
-  /** Draws tree `kind` in one colour, its foot at the bottom middle of a `side` square. */
+  /**
+   * Draws tree `kind` lit in two colours that blend across it (no tree on the night was one
+   * colour), its foot at the bottom middle of a `side` square.
+   */
   draw: (
     g: CanvasRenderingContext2D,
     kind: number,
-    colour: string,
+    low: string,
+    high: string,
     x: number,
     foot: number,
     side: number,
@@ -46,13 +50,16 @@ export function treeArt(then: () => void): TreeArt {
       if ((data[at + 3] ?? 0) < 128) return -1;
       return (data[at] ?? 0) / 255;
     },
-    draw: (g, kind, colour, x, foot, side) => {
-      // the grey art, multiplied by the colour and cut back to its own shape
+    draw: (g, kind, low, high, x, foot, side) => {
+      // the grey art, multiplied by the two colours and cut back to its own shape
       tint.globalCompositeOperation = 'source-over';
       tint.clearRect(0, 0, cell, cell);
       tint.drawImage(sheet, kind * cell, 0, cell, cell, 0, 0, cell, cell);
       tint.globalCompositeOperation = 'multiply';
-      tint.fillStyle = colour;
+      const blend = tint.createLinearGradient(cell * 0.2, cell * 0.95, cell * 0.8, cell * 0.15);
+      blend.addColorStop(0.2, low);
+      blend.addColorStop(0.8, high);
+      tint.fillStyle = blend;
       tint.fillRect(0, 0, cell, cell);
       tint.globalCompositeOperation = 'destination-in';
       tint.drawImage(sheet, kind * cell, 0, cell, cell, 0, 0, cell, cell);

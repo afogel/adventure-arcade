@@ -141,7 +141,7 @@ def tree_mask(image: Image.Image) -> np.ndarray:
     """Where the old tree and its mound are, at half the world's size.
 
     The tree is only a little paler than the wood behind it, so the picture is blurred first and
-    the biggest pale patch taken. The mound is everything under the line the roots run along.
+    the biggest pale patch taken: trunk, main branches and roots, and nothing beyond them.
     """
     soft = image.convert("L").filter(ImageFilter.GaussianBlur(3))
     small = np.asarray(soft.resize((WORLD[0] // 2, WORLD[1] // 2), Image.Resampling.BOX)).astype(int)
@@ -152,12 +152,8 @@ def tree_mask(image: Image.Image) -> np.ndarray:
     core = biggest(core)
     for _ in range(4):
         core = grown(core)
-    keep = grown(grown(pale & core))
-    rows, columns = np.indices(keep.shape)
-    # the ground the light spills onto: under a wavering line, with a ragged edge
-    edge = 172 + columns * 0.3 + 5 * np.sin(columns * 0.21) + 3 * np.sin(columns * 0.57 + 1)
-    ragged = (rows * 7 + columns * 13) % 5 < 2
-    return filled(keep) | (rows > edge + 4) | ((rows > edge) & ragged)
+    keep = pale & core  # no wider than the bark itself: the light must not spill past it
+    return filled(keep)
 
 
 def tree(sheet: Image.Image, column: int, row: int, cell: int) -> Image.Image:

@@ -1,5 +1,5 @@
-// Scene 6, the old tree: a huge leaning trunk, covered from the mound to the last branch in
-// flowers of light that are always opening, holding, and letting their petals fall. Trace your
+// Scene 6, the old tree: a huge leaning trunk, covered from its roots to its main branches in
+// flowers of light that are always opening, holding and fading, never spilling past the bark. Trace your
 // finger along it and bigger, brighter ones open where you touch.
 import { img } from '../engine/draw';
 import { BG_TREE, FLOWERS, FLOWER_CELL, TREE_MASK } from './assets.js';
@@ -8,7 +8,7 @@ import { WORLD_H, WORLD_W, canvasOf, dist, mix, paintOver, paintWood, rgba, seed
 import type { Colour, Scene, World } from './world';
 
 /** Flowers you open that make the scene complete. */
-const BLOOMS = 40;
+const BLOOMS = 30;
 /** World px of tracing between one flower and the next. */
 const SPACING = 11;
 /** A flower's life in seconds: opening, in bloom, fading. */
@@ -16,8 +16,6 @@ const OPEN = 1.6;
 const HOLD = 9;
 const FADE = 2.5;
 const MOST = 680;
-/** Where the mound starts, at the left edge; it slopes down to the right. */
-const MOUND = 344;
 /** How many flowers the tree carries by itself, and the seconds between new ones. */
 const COVER = 470;
 const WILD = 0.026;
@@ -28,6 +26,13 @@ const PETALS: readonly Colour[] = [
   [170, 120, 255],
   [120, 150, 255],
   [255, 244, 230],
+];
+/** Which three of the petal colours are opening together: warm ones mostly, as on the night. */
+const TRIOS: readonly (readonly number[])[] = [
+  [1, 2, 3],
+  [0, 1, 2],
+  [2, 3, 4],
+  [0, 2, 5],
 ];
 /** The tree: limbs as [x1, y1, x2, y2, width at the start, width at the end]. */
 const LIMBS: readonly (readonly [number, number, number, number, number, number])[] = [
@@ -50,14 +55,6 @@ interface Flower {
   petals: number;
   turn: number;
   mine: boolean;
-}
-
-interface Petal {
-  x: number;
-  y: number;
-  vx: number;
-  age: number;
-  colour: Colour;
 }
 
 export function oldTree(world: World): Scene {
@@ -140,18 +137,13 @@ export function oldTree(world: World): Scene {
     const shadow = barkG.createImageData(WORLD_W, WORLD_H);
     for (let i = 0; i < picture.length; i += 4) {
       const lum = ((picture[i] ?? 0) + (picture[i + 1] ?? 0) + (picture[i + 2] ?? 0)) / 3;
-      const x = (i / 4) % WORLD_W;
-      const y = Math.floor(i / 4 / WORLD_W);
-      // on the ground the light lies almost unbroken; on the trunk the bark breaks it up
-      const most = y > MOUND + x * 0.3 ? 0.22 : 0.6;
-      shadow.data[i + 3] = Math.round(Math.min(most, Math.max(0, 1 - (lum - 12) / 34)) * 255);
+      shadow.data[i + 3] = Math.round(Math.min(0.45, Math.max(0, 1 - (lum - 12) / 34)) * 255);
     }
     barkG.putImageData(shadow, 0, 0);
   });
   const sheet = img(FLOWERS);
 
   let flowers: Flower[] = [];
-  let petals: Petal[] = [];
   let mine = 0;
   let traced = false;
   let last: { x: number; y: number } | null = null;
@@ -159,15 +151,15 @@ export function oldTree(world: World): Scene {
   let lastTone = 0;
 
   const bloom = (x: number, y: number, byPlayer: boolean, age = 0): void => {
+    // only three colours open at a time; which three moves on every so often
+    const trio = TRIOS[Math.floor(world.clock / 20) % TRIOS.length] ?? [1, 2, 3];
     flowers.push({
       x,
       y,
       age,
-      // yours are bigger, and so are the ones that pool on the ground
-      size:
-        (byPlayer ? 8 + Math.random() * 5 : 3 + Math.random() * 5) *
-        (y > MOUND + x * 0.3 ? 1.7 : 1),
-      colour: Math.floor(Math.random() * PETALS.length),
+      // yours are bigger, so they stand out on a tree already in flower
+      size: byPlayer ? 8 + Math.random() * 5 : 3 + Math.random() * 5,
+      colour: trio[Math.floor(Math.random() * trio.length)] ?? 2,
       petals: 6 + Math.floor(Math.random() * 4),
       turn: Math.random() * Math.PI,
       mine: byPlayer,
@@ -182,7 +174,20 @@ export function oldTree(world: World): Scene {
     }
   };
 
-  /** One flower somewhere on the tree or its mound, opened by nobody. */
+  /** The spot on the tree at or near a touch: a finger is wider than a branch. */
+  const nearTree = (x: number, y: number): [number, number] | null => {
+    if (onTree(x, y)) return [x, y];
+    for (const reach of [7, 14, 22]) {
+      for (let turn = 0; turn < 8; turn++) {
+        const px = x + Math.cos((turn * Math.PI) / 4) * reach;
+        const py = y + Math.sin((turn * Math.PI) / 4) * reach;
+        if (onTree(px, py)) return [px, py];
+      }
+    }
+    return null;
+  };
+
+  /** One flower somewhere on the tree, opened by nobody. */
   const wildBloom = (age: number): void => {
     for (let tries = 0; tries < 12; tries++) {
       const x = Math.random() * WORLD_W;
@@ -270,7 +275,6 @@ export function oldTree(world: World): Scene {
     short: 'FLOWERS',
     enter: () => {
       flowers = [];
-      petals = [];
       mine = 0;
       traced = false;
       last = null;
@@ -285,29 +289,8 @@ export function oldTree(world: World): Scene {
         wild = WILD;
         wildBloom(0);
       }
-      for (const f of flowers) {
-        const before = f.age;
-        f.age += dt;
-        // as it starts to fade, it lets go of a few petals
-        if (before < OPEN + HOLD && f.age >= OPEN + HOLD && !world.reduceMotion) {
-          for (let i = 0; i < 3; i++) {
-            petals.push({
-              x: f.x + (Math.random() - 0.5) * f.size,
-              y: f.y,
-              vx: (Math.random() - 0.5) * 14,
-              age: 0,
-              colour: PETALS[f.colour] ?? [255, 255, 255],
-            });
-          }
-        }
-      }
+      for (const f of flowers) f.age += dt;
       flowers = flowers.filter((f) => f.age < OPEN + HOLD + FADE);
-      for (const p of petals) {
-        p.age += dt;
-        p.y += 16 * dt;
-        p.x += (p.vx + Math.sin(p.age * 3 + p.x) * 8) * dt;
-      }
-      petals = petals.filter((p) => p.age < 3);
     },
     back: () => {
       ctx.drawImage(bgCanvas, 0, 0);
@@ -320,38 +303,29 @@ export function oldTree(world: World): Scene {
       layer.drawImage(shapeCanvas, 0, 0);
       layer.globalCompositeOperation = 'source-atop';
       layer.drawImage(barkCanvas, 0, 0);
-      // the same light, blurred by the half-size glow, spills a little past the bark
-      const g = world.glow;
-      g.globalAlpha = 0.22;
-      g.drawImage(layerCanvas, 0, 0, WORLD_W / world.glowDiv, WORLD_H / world.glowDiv);
-      g.globalAlpha = 1;
-      // a soft violet wash over the whole tree, stronger the more it's in flower
-      world.blob(150, 260, 230, [150, 110, 255], 0.06 + Math.min(0.14, flowers.length / 700));
     },
     front: () => {
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
-      ctx.globalAlpha = 0.92;
+      ctx.globalAlpha = 1;
       ctx.drawImage(layerCanvas, 0, 0);
       ctx.restore();
-      for (const p of petals) {
-        ctx.fillStyle = rgba(p.colour, 1 - p.age / 3);
-        ctx.fillRect(Math.round(p.x), Math.round(p.y), 2, 1);
-      }
     },
     down: (x, y) => {
       last = { x, y };
-      if (!onTree(x, y)) return;
+      const spot = nearTree(x, y);
+      if (!spot) return;
       traced = true;
-      bloom(x, y, true);
+      bloom(spot[0], spot[1], true);
     },
     move: (x, y) => {
       if (!last || dist(last.x, last.y, x, y) < SPACING) return;
       last = { x, y };
-      if (!onTree(x, y)) return;
+      const spot = nearTree(x, y);
+      if (!spot) return;
       traced = true;
       // a little off the line, so a trail looks grown, not ruled
-      bloom(x + (Math.random() - 0.5) * 10, y + (Math.random() - 0.5) * 10, true);
+      bloom(spot[0] + (Math.random() - 0.5) * 8, spot[1] + (Math.random() - 0.5) * 8, true);
     },
     up: () => {
       last = null;

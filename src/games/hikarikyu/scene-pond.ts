@@ -13,6 +13,7 @@ import {
   paintGround,
   paintSky,
   rgba,
+  schemeShade,
   seeded,
 } from './world';
 import type { Colour, RGB, Scene, World } from './world';
@@ -27,16 +28,9 @@ const SHORE = 436;
 /** How fast a ring spreads (world px per second) and how long it lasts (seconds). */
 const RING_SPEED = 38;
 const RING_LIFE = 6;
-const COLOURS: readonly Colour[] = [
-  [255, 80, 200],
-  [90, 130, 255],
-  [110, 255, 130],
-  [90, 220, 255],
-  [255, 120, 90],
-  [190, 110, 255],
-];
 /** A tree before you touch it: plain pale uplight. */
 const PALE: Colour = [170, 176, 200];
+const PALE2: Colour = [150, 176, 226];
 const DARK: readonly Colour[] = [
   [8, 12, 13],
   [14, 22, 20],
@@ -66,10 +60,12 @@ interface Tree {
   size: number;
   leaves: Leaf[];
   trunk: [number, number][];
+  /** the two colours that blend across it: low on the trunk side, high in the crown */
   rgb: RGB;
   target: Colour;
+  rgb2: RGB;
+  target2: Colour;
   flash: number;
-  colour: number;
   turned: boolean;
 }
 
@@ -185,18 +181,20 @@ export function pond(world: World): Scene {
         trunk,
         rgb: [PALE[0], PALE[1], PALE[2]],
         target: PALE,
+        rgb2: [PALE2[0], PALE2[1], PALE2[2]],
+        target2: PALE2,
         flash: 0,
-        colour: -1,
         turned: false,
       };
     });
   };
 
   const turn = (tree: Tree, loud: number): void => {
-    // the next colour along, never the one a neighbour just took
-    nextColour = (nextColour + 1 + Math.floor(Math.random() * 2)) % COLOURS.length;
-    tree.colour = nextColour;
-    tree.target = COLOURS[nextColour] ?? PALE;
+    // two colours from the next scheme along, blended across the tree
+    nextColour++;
+    const from = Math.random() * 0.35;
+    tree.target = schemeShade(nextColour, from);
+    tree.target2 = schemeShade(nextColour, from + 0.5 + Math.random() * 0.15);
     tree.flash = 1;
     if (loud > 0) {
       eggTone(Math.round((tree.x / WORLD_W) * 9), 0, loud);
@@ -235,8 +233,16 @@ export function pond(world: World): Scene {
     const wave = world.reduceMotion ? 0 : Math.sin(world.clock * 0.45 - tree.x * 0.02);
     const light = 0.85 + tree.flash * 0.3 + wave * 0.16;
     if (art.ready()) {
-      const colour = rgba(tree.rgb.map((v) => Math.min(255, v * (light + 0.1))));
-      art.draw(ctx, KINDS[index % KINDS.length] ?? 0, colour, tree.x, BANK + 17, tree.size * 2);
+      const lit = (c: RGB): string => rgba(c.map((v) => Math.min(255, v * (light + 0.4))));
+      art.draw(
+        ctx,
+        KINDS[index % KINDS.length] ?? 0,
+        lit(tree.rgb),
+        lit(tree.rgb2),
+        tree.x,
+        BANK + 17,
+        tree.size * 2,
+      );
       return;
     }
     const shade = (k: 0 | 1 | 2): string => {
@@ -293,6 +299,7 @@ export function pond(world: World): Scene {
     update: (dt, demo) => {
       for (const tree of trees) {
         easeColour(tree.rgb, tree.target, 0.9, dt);
+        easeColour(tree.rgb2, tree.target2, 0.9, dt);
         tree.flash = Math.max(0, tree.flash - dt * 0.7);
       }
       rings = rings.filter((r) => world.clock - r.born < RING_LIFE);
@@ -310,7 +317,7 @@ export function pond(world: World): Scene {
     },
     light: () => {
       for (const tree of trees) {
-        world.blob(tree.cx, tree.cy, tree.size * 1.7, tree.rgb, 0.3 + tree.flash * 0.25);
+        world.blob(tree.cx, tree.cy, tree.size * 1.7, tree.rgb2, 0.3 + tree.flash * 0.25);
         world.blob(tree.x, BANK + 14, tree.size, tree.rgb, 0.4, 0.3);
         // the long smear of its colour on the water
         world.blob(tree.cx, WATER + tree.size * 1.4, tree.size * 1.8, tree.rgb, 0.2, 1.6);

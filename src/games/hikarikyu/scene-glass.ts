@@ -42,10 +42,7 @@ const LAYOUT: readonly (readonly [number, number, number])[] = [
 const TINTS: readonly Colour[] = [
   [150, 110, 255],
   [255, 110, 230],
-  [120, 235, 255],
   [110, 150, 255],
-  [200, 255, 220],
-  [220, 120, 255],
 ];
 const SPARKS: readonly Colour[] = [
   [255, 90, 120],
