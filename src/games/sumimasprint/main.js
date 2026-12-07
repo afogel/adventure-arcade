@@ -36,6 +36,7 @@ import {
   SCENE_HIM2_IMG,
   SCENE_HIM3_IMG,
   SCENE_HIM4_IMG,
+  SCENE_TOGETHER_IMG,
 } from './assets.js';
 import { TAXI_IMG } from '../shibuya-scramble/assets.js';
 import { beep, unlockAudio, muteButton } from '../engine/audio';
@@ -305,6 +306,7 @@ const sceneImgs = {
   her: [img(SCENE_HER1_IMG), img(SCENE_HER2_IMG), img(SCENE_HER3_IMG), img(SCENE_HER4_IMG)],
   him: [img(SCENE_HIM1_IMG), img(SCENE_HIM2_IMG), img(SCENE_HIM3_IMG), img(SCENE_HIM4_IMG)],
 };
+const togetherImg = img(SCENE_TOGETHER_IMG);
 /* HER_IMG: her from behind, 20x28 frames: running x4, standing, tapping her foot x2, stumbling,
    dashing, bowing. */
 const herImg = img(HER_IMG);
@@ -569,6 +571,11 @@ function drawRabbi(chabad, y) {
   if (!chabad.met && blink(2)) txt('?', chabad.rabbi.x + 7, y - 27, '#ffd84a', 6, 'center');
 }
 
+/** Up half a pixel at the middle of each step, `steps` counting steps: the bounce of a walk. */
+function stepBob(steps) {
+  return Math.sin((steps % 1) * Math.PI) * 0.5;
+}
+
 function drawPed(p, y) {
   const moving = p.v !== 0 && !p.held;
   const pace = Math.abs(p.v) < 10 ? 3 : Math.abs(p.v) > 30 ? 8 : 5;
@@ -576,7 +583,9 @@ function drawPed(p, y) {
   let f = p.v < 0 ? 2 + step : step;
   if (!moving) f = 4; // standing: waiting at a light, or lost
   if (p.bumped > 0) f = 5;
-  drawFrame(crowdImg, p.kind * PED_FRAMES + f, PED_W, PED_H, p.x, y + 1, false);
+  // a two-frame walk reads as a walk with a little bounce on each step
+  const bob = moving && p.bumped <= 0 ? stepBob(game.time * pace + p.phase) : 0;
+  drawFrame(crowdImg, p.kind * PED_FRAMES + f, PED_W, PED_H, p.x, y + 1 - bob, false);
   if (p.lost) {
     // a lost tourist's question, in a little bubble
     px('#fff6e6', p.x + 3, y - PED_H - 6, 7, 7);
@@ -593,7 +602,10 @@ function drawHer(y) {
   else if (game.screen === 'over') f = HER_F.stand;
   else if (game.waiting) f = HER_F.tap + (Math.floor(game.time * 3) % 2);
   else if (game.dashing) f = Math.floor(game.time * 10) % 2 ? HER_F.dash : HER_F.run + 1;
-  else if (game.screen === 'play') f = HER_F.run + (Math.floor(game.time * 7) % 4);
+  // (the sheet's third and fourth running frames turn her side on, so the run is the first two)
+  else if (game.screen === 'play') f = HER_F.run + (Math.floor(game.time * 8) % 2);
+  let bob = 0;
+  if (f === HER_F.run || f === HER_F.run + 1) bob = stepBob(game.time * 8);
   if (game.glow > 0) {
     // a warm glow round her while lit candles double her points
     ctx.fillStyle = 'rgba(255,200,80,' + (0.18 + 0.08 * Math.sin(game.time * 6)) + ')';
@@ -601,7 +613,7 @@ function drawHer(y) {
     ctx.ellipse(x, y - 12, 13, 17, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  drawFrame(runnerImg(), f, HER_W, HER_H, x, y + 1, false);
+  drawFrame(runnerImg(), f, HER_W, HER_H, x, y + 1 - bob, false);
   if (game.drafting) txt('DRAFT', x, y - HER_H - 2, '#4aa3ff', 5, 'center');
   if (game.card) drawSprite('card', x + 9, y - HER_H + 6, false);
   if (game.bowWindow > 0 && blink(6)) txt('BOW!', x, y - HER_H - 9, '#ffd84a', 6, 'center');
@@ -704,7 +716,18 @@ function drawRain() {
  * menorah drawn in code lighting candle by candle) and CHEER (the two of them behind the lit
  * menorah). SAD if the runner keeps going.
  */
-const SCENE = { arrive: 2.4, light: 6.2, cheer: 2.8, sad: 1.5 };
+const SCENE = {
+  arrive: 2.4,
+  light: 6.2,
+  cheer: 2.8,
+  together: 3,
+  shabbos: 3.2,
+  card: 3.4,
+  bless: 2.6,
+  sad: 1.5,
+};
+// after the candles, each beat follows the one before (a tap or a key skips ahead)
+const AFTER = { cheer: 'together', together: 'shabbos', shabbos: 'card', card: 'bless' };
 const BAR = 26; // letterbox bar height
 const PASS_SHOT = 1.7; // LIGHT: seconds on the candle being passed...
 const WICK_SHOT = 3.1; // ...until this many on the wick catching, then the menorah
@@ -841,6 +864,36 @@ function drawRunnerBig(x, y, size, frame) {
   drawFrame(runnerImg(), frame, HER_W, HER_H, x, y, false, HER_W * size, HER_H * size);
 }
 
+/**
+ * The rabbi's family's business card, centred on (cx, cy): a menorah for a logo, the family, the
+ * Shabbos table, and a number to call.
+ */
+function drawBusinessCard(cx, cy, t) {
+  const w = 120,
+    h = 68,
+    x = Math.round(cx - w / 2),
+    y = Math.round(cy - h / 2);
+  px('rgba(0,0,0,.45)', x + 3, y + 3, w, h);
+  px('#fff6e6', x, y, w, h);
+  px('#1b3a8a', x, y, w, 4);
+  px('#1b3a8a', x, y + h - 3, w, 3);
+  drawMenorah(x + 16, y + 30, 0.55, CANDLE_X.length);
+  candleGlow(x + 16, y + 10, 10);
+  txt('THE RABBI', x + 30, y + 8, '#1b1530', 6);
+  txt('& FAMILY', x + 30, y + 16, '#1b1530', 6);
+  px('#b8862a', x + 30, y + 25, 80, 1);
+  txt('SHABBOS MEALS', x + 30, y + 29, '#1b3a8a', 5);
+  txt('EVERYONE WELCOME', x + 30, y + 37, '#1b3a8a', 5);
+  txt(
+    'CALL US ANYTIME!',
+    x + w / 2,
+    y + 50,
+    blink(2) || t < 1 ? '#c0392b' : '#1b1530',
+    5,
+    'center',
+  );
+}
+
 function drawScene() {
   const scene = game.scene;
   const t = scene.t;
@@ -915,6 +968,43 @@ function drawScene() {
     const [mx, my] = at(0.6, 0.62);
     candleGlow(mx, my, 40);
     sparkles(80, 100, 60, 24);
+  } else if (scene.phase === 'together') {
+    // the two runners behind the lit menorah, panning from him across the candles to her
+    const at = drawPanel(togetherImg, 0.38 + 0.5 * ease(t / SCENE.together), 1);
+    const [mx, my] = at(0.58, 0.55);
+    candleGlow(mx, my, 34);
+    sparkles(mx, my - 6, 22, 14);
+  } else if (scene.phase === 'shabbos' || scene.phase === 'bless') {
+    // back on the street: the rabbi's close-up, and the runner's
+    const bless = scene.phase === 'bless';
+    drawPanel(shots[3], 0.5, 1);
+    ctx.fillStyle = 'rgba(13,10,26,.6)';
+    ctx.fillRect(0, 0, W, H);
+    if (bless) warmGlow(40, 140, 0.5);
+    drawSprite(
+      bless ? 'rabbi_cheer' : 'rabbi_face',
+      40,
+      bless ? 196 : 168,
+      false,
+      1,
+      bless ? 3 : 2,
+    );
+    if (runner === 'him') drawSprite('his_face', 122, 168, true, 1, 2);
+    else drawRunnerBig(124, 176, 3, HER_F.stand);
+    if (bless) sparkles(40, 120, 30, 16);
+    px('#fff6e6', 8, 34, 144, 34);
+    px('#fff6e6', 30, 68, 6, 5);
+    const lines = bless
+      ? ['TIZKE LEMITZVOS,', 'TZADDIK!']
+      : ['DO YOU HAVE WHERE', 'TO DO SHABBOS?'];
+    txt(typed(lines[0], t), 80, 40, '#1b1530', 6, 'center');
+    txt(typed(lines[1], t - 0.7), 80, 52, bless ? '#b8862a' : '#1b1530', 6, 'center');
+  } else if (scene.phase === 'card') {
+    // his family's business card, handed across
+    drawPanel(shots[3], 0.5, 1);
+    ctx.fillStyle = 'rgba(13,10,26,.75)';
+    ctx.fillRect(0, 0, W, H);
+    drawBusinessCard(80 - 150 * (1 - ease(t / 0.6)), 118, t);
   } else {
     drawPanel(shots[0], 0.85, 1);
     ctx.fillStyle = 'rgba(13,10,26,.7)';
@@ -926,6 +1016,8 @@ function drawScene() {
   px('#000', 0, 0, W, bars);
   px('#000', 0, H - bars, W, bars);
   const cut = scene.phase === 'light' ? [0, PASS_SHOT, WICK_SHOT] : [0];
+  if (AFTER[scene.phase] || scene.phase === 'bless')
+    txt('TAP', W - 4, H - 9, 'rgba(255,246,230,.5)', 4, 'right');
   for (const start of cut) {
     const since = t - start;
     if (since >= 0 && since < 0.25) {
@@ -938,6 +1030,10 @@ function drawScene() {
     arrive: 'A MITZVAH VAN!',
     ask: '',
     cheer: 'MAZAL TOV! +' + scene.points,
+    together: 'HAPPY CHANUKAH!',
+    shabbos: '',
+    card: 'GIVE THEM A CALL!',
+    bless: '',
     sad: 'NEXT TIME!',
   }[scene.phase];
   let from = 0;
@@ -956,7 +1052,7 @@ function drawScene() {
       typed(caption, t - from, 30),
       80,
       H - 17,
-      scene.phase === 'cheer' ? '#ffd84a' : '#fff6e6',
+      scene.phase === 'cheer' || scene.phase === 'together' ? '#ffd84a' : '#fff6e6',
       6,
       'center',
     );
@@ -1466,11 +1562,30 @@ function updateScene(dt) {
     game.glow = GLOW;
     game.chabad.met = 'lit';
     sfx.wave();
+  } else if (AFTER[scene.phase] && scene.t > SCENE[scene.phase]) {
+    scene.phase = AFTER[scene.phase];
+    scene.t = 0;
+    if (scene.phase === 'card') beep(880, 0.08, 'square', 0.04);
   } else if (
-    (scene.phase === 'cheer' && scene.t > SCENE.cheer) ||
+    (scene.phase === 'bless' && scene.t > SCENE.bless) ||
     (scene.phase === 'sad' && scene.t > SCENE.sad)
   )
     game.scene = null;
+}
+
+/** A tap or a key in the beats after the candles skips to the next one. */
+function skipBeat() {
+  const scene = game.scene;
+  if (!scene || scene.t < 0.6) return false;
+  if (AFTER[scene.phase]) {
+    scene.t = SCENE[scene.phase] + 1;
+    return true;
+  }
+  if (scene.phase === 'bless') {
+    scene.t = SCENE.bless + 1;
+    return true;
+  }
+  return false;
 }
 
 /* ---------- the street's props ---------- */
@@ -1750,6 +1865,7 @@ stage.addEventListener('pointerdown', function (e) {
   if (game.screen !== 'play') return;
   const p = worldPoint(e);
   if (game.scene) {
+    if (skipBeat()) return;
     for (const choice of CHOICES)
       if (
         p.x >= choice.x &&
@@ -1790,6 +1906,7 @@ const KEYS = {
 };
 window.addEventListener('keydown', function (e) {
   if (game.scene) {
+    skipBeat();
     // at the Chabad mobile: L or left lights, K or right keeps going
     if (e.key === 'l' || e.key === 'L' || e.key === 'ArrowLeft') answer('light');
     else if (e.key === 'k' || e.key === 'K' || e.key === 'ArrowRight') answer('pass');

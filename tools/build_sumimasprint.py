@@ -12,9 +12,10 @@ sprites; the icons, street props and Chabad mobile go into one atlas. Taxis stil
 """
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
-from sprites import data_uri, frame, sheet_backdrop, sheet_of, write_assets
+from sprites import data_uri, frame, opened, sheet_backdrop, sheet_of, write_assets
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "src/games/sumimasprint/assets.js"
@@ -104,6 +105,69 @@ def strips(name: str, boxes: list) -> Image.Image:
     return tall
 
 
+def shinjuku(tall: Image.Image) -> Image.Image:
+    """Shinjuku's strips made to join up.
+
+    Drawn one at a time, each strip had its own buildings down the sides, its own patches of neon
+    glow cut off at its edges, and buildings either side of the crossing. Here every pavement strip
+    gets the same run of buildings (the plain strip's, rolled half a strip so it tiles), the glow
+    fades out before the strip's edges, the edges of every strip blend into the same rows of
+    pavement or road, and the crossing runs across the whole street like a road should.
+    """
+    w, h = STRIP
+    rows = np.asarray(tall, dtype=float).reshape(-1, h, w, 3).copy()
+    plain = rows[0]
+    rolled = np.roll(plain, h // 2, axis=0)  # its edges are the plain strip's middle: it tiles
+    middle = np.clip(1 - np.abs(np.arange(h) - h / 2) / (h * 0.32), 0, 1)[:, None, None] ** 0.7
+    pave = rolled * (1 - middle) + plain * middle  # ...and its own seam, mid-strip, blended away
+    # the road: the kerb strip's lower rows and their mirror image, so it tiles and joins that strip
+    kerb = rows[3]
+    road = np.concatenate([kerb[h // 2 :][::-1], kerb[h // 2 :]])
+    left, right = 112, 524  # the buildings' edges
+    zebra = (165, 476)
+    edge = 24  # rows blended at each end
+
+    def blend(strip, target, top, bottom, x0=0, x1=w):
+        y = np.arange(h)
+        k = np.zeros(h)
+        if top:
+            k = np.maximum(k, 1 - y / edge)
+        if bottom:
+            k = np.maximum(k, 1 - (h - 1 - y) / edge)
+        k = np.clip(k, 0, 1)[:, None, None]
+        strip[:, x0:x1] = strip[:, x0:x1] * (1 - k) + target[:, x0:x1] * k
+
+    sides = (slice(0, left), slice(right, w))
+    rows[0] = pave
+    rows[0][:, : left] = rolled[:, : left]
+    rows[0][:, right:] = rolled[:, right:]
+    for kind in (1, 2, 6):  # tactile, puddle, side alley (its alley stays on the right)
+        blend(rows[kind], pave, True, True, left, right)
+        for side in sides[:1] if kind == 6 else sides:
+            rows[kind][:, side] = rolled[:, side]
+    # curb down: pavement in the top rows, then the kerb, then road the whole way across
+    blend(rows[3], pave, True, False, left, right)
+    for side in sides:
+        rows[3][:36, side] = rolled[:36, side]
+    # the crossing: road either side of the zebra, blended into the road above and below
+    for side in (slice(0, zebra[0]), slice(zebra[1], w)):
+        rows[4][:, side] = road[:, side]
+    blend(rows[4], road, True, True)
+    # curb up: road, the kerb (carried out to the edges), then pavement and buildings
+    up = rows[5]
+    blend(up, road, True, False)
+    for side in sides:
+        up[:60, side] = road[:60, side]
+        up[78:, side] = rolled[78:, side]
+    span = up[60:78, 200:312]
+    up[60:78, :left] = np.tile(span, (1, 2, 1))[:, :left]
+    up[60:78, right:] = np.tile(span, (1, 2, 1))[:, : w - right]
+    blend(up, pave, False, True, left, right)
+    blend(rows[7], pave, False, True, left, right)  # the gate's bottom edge
+    out = np.clip(rows, 0, 255).astype(np.uint8).reshape(-1, w, 3)
+    return Image.fromarray(out, "RGB")
+
+
 # The candle-lighting cutscene: four panels per runner (wide shot, passing the candle, the wick
 # catching, together behind the lit menorah), each about 665x367 in a 2x2 grid.
 PANEL_SIZE = (640, 352)
@@ -111,6 +175,11 @@ CUTSCENES = {
     "her": ("30-sumimasprint-cutscene-her.png", [(12, 9, 677, 375), (700, 9, 1364, 375), (12, 393, 677, 765), (700, 393, 1364, 765)]),
     "him": ("31-sumimasprint-cutscene-him.png", [(11, 8, 677, 376), (699, 8, 1365, 376), (11, 392, 677, 766), (699, 392, 1365, 766)]),
 }
+
+
+# The two runners together behind the lit menorah: the last panel of Ariel's sheet where he stands
+# in for the rabbi, used as the "together" beat after MAZAL TOV whoever is running.
+TOGETHER = ("34-sumimasprint-cutscene-together.png", (697, 390, 1379, 771))
 
 
 def panels(name: str, boxes: list) -> list:
@@ -136,13 +205,18 @@ def cover(tiles: Image.Image, her: Image.Image) -> Image.Image:
 SCALE = 4
 
 
+# The grid lines on the sheets are about this many pixels wide: thicker runs of their grey are
+# clothes (a blouse, a grandma's hair, a stroller's hood), not backdrop.
+LINES = 3
+
+
 def cutter(name: str):
     """Cuts frames from art/sheets/<name> against its own backdrop (see sheet_backdrop)."""
     sheet = Image.open(ROOT / "art/sheets" / name).convert("RGB")
     colours = sheet_backdrop(sheet)
 
     def cut(centre, box, world, solo=0.1):
-        return frame(sheet, centre, box, (world[0] * SCALE, world[1] * SCALE), solo, 15, colours)
+        return frame(sheet, centre, box, (world[0] * SCALE, world[1] * SCALE), solo, 15, colours, LINES)
 
     return cut
 
@@ -161,13 +235,29 @@ def him_sheet() -> Image.Image:
     cut = cutter("26-sumimasprint-him.png")
     frames = [cut((x, y), (230, 326), HER_SIZE, 0.05) for y in (200, 578) for x in HER_X]
     # his second row has no squeeze: tap x2, stumble, dash, bow
-    return sheet_of([frames[i] for i in [0, 1, 2, 3, 4, 6, 7, 8, 9, 10]])
+    return sheet_of([anchored(frames[i]) for i in [0, 1, 2, 3, 4, 6, 7, 8, 9, 10]])
+
+
+def anchored(image: Image.Image) -> Image.Image:
+    """The frame shifted so the feet sit on its bottom row and the body (the band from shoulders
+    to hips) is centred, so the frames of a walk don't hop about as they alternate."""
+    alpha = np.asarray(image)[..., 3] > 0
+    ys, xs = np.nonzero(alpha)
+    if not len(ys):
+        return image
+    top, bottom = ys.min(), ys.max()
+    band = (ys >= top + (bottom - top) * 0.2) & (ys <= top + (bottom - top) * 0.55)
+    dx = round(image.width / 2 - xs[band].mean())
+    dy = image.height - 1 - bottom
+    out = Image.new("RGBA", image.size)
+    out.paste(image, (dx, dy))
+    return out
 
 
 def her_sheet() -> Image.Image:
     cut = cutter("20-sumimasprint-her.png")
     frames = [cut((x, y), (218, 306), HER_SIZE, 0.05) for y in (218, 582) for x in HER_X]
-    return sheet_of([frames[i] for i in HER_KEEP])
+    return sheet_of([anchored(frames[i]) for i in HER_KEEP])
 
 
 # The crowd (24x24 cells, feet on the bottom row): sheets 27-29, four people each, one per row.
@@ -202,6 +292,13 @@ KIND_COLUMNS = [
 ]
 
 
+def unlined(image: Image.Image) -> Image.Image:
+    """Drops hairlines a drawn pixel can't make, such as a sliver of grid line left on an edge."""
+    pixels = np.asarray(image).copy()
+    pixels[~opened(pixels[..., 3] > 0, 1)] = 0
+    return Image.fromarray(pixels, "RGBA")
+
+
 def crowd_sheet() -> Image.Image:
     rows = []
     for name, ys in CROWD_SHEETS:
@@ -212,7 +309,7 @@ def crowd_sheet() -> Image.Image:
     for row, columns in zip(rows, KIND_COLUMNS):
         for c in columns:
             frames.append(row[c] if c >= 0 else row[-c].transpose(Image.Transpose.FLIP_LEFT_RIGHT))
-    return sheet_of(frames, 96)
+    return sheet_of([anchored(unlined(f)) for f in frames], 96)
 
 
 # Everything else, packed into one atlas: name -> (sheet, box on the sheet, world size, options).
@@ -283,6 +380,7 @@ def atlas() -> tuple[Image.Image, dict]:
 
 def main() -> None:
     levels = [strips(name, boxes) for name, boxes in LEVEL_SHEETS]
+    levels[2] = shinjuku(levels[2])
     assets = {f"TILES{index + 1}_IMG": data_uri(image, "JPEG", 82) for index, image in enumerate(levels)}
     her, crowd = her_sheet(), crowd_sheet()
     assets["HER_IMG"] = data_uri(her)
@@ -295,6 +393,7 @@ def main() -> None:
     for who, (name, boxes) in CUTSCENES.items():
         for index, panel in enumerate(panels(name, boxes)):
             assets[f"SCENE_{who.upper()}{index + 1}_IMG"] = data_uri(panel, "JPEG", 80)
+    assets["SCENE_TOGETHER_IMG"] = data_uri(panels(TOGETHER[0], [TOGETHER[1]])[0], "JPEG", 80)
     size = write_assets(ASSETS, assets, "tools/build_sumimasprint.py")
     PREVIEW.mkdir(exist_ok=True)
     for index, tiles in enumerate(levels):
