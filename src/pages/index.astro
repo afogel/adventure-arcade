@@ -81,6 +81,39 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
       <p class="hint">
         Pick a cartridge <span aria-hidden="true">▼</span>
       </p>
+      {/* Filled in and shown by the script: without it, every shelf is simply on show. */}
+      <div class="finder" id="finder" role="search" hidden>
+        <label class="visually-hidden" for="find">
+          Find a game
+        </label>
+        <input
+          id="find"
+          type="search"
+          placeholder="Find a game…"
+          autocomplete="off"
+          enterkeyhint="search"
+        />
+        <div class="chips" role="group" aria-label="Show">
+          <button type="button" data-show="all" aria-pressed="true">
+            ALL
+          </button>
+          <button type="button" data-show="live" aria-pressed="false">
+            PLAY NOW
+          </button>
+          <button type="button" data-show="soon" aria-pressed="false">
+            COMING SOON
+          </button>
+          <button type="button" data-show="new" aria-pressed="false">
+            NEW!
+          </button>
+        </div>
+      </div>
+      <p class="none" id="none" role="status" hidden>
+        No cartridges match.{' '}
+        <button type="button" class="btn ghost" id="show-all">
+          SHOW ALL
+        </button>
+      </p>
       {shelves.map((shelf) => (
         <section class="row" aria-labelledby={`shelf-${shelf.country}`}>
           <h3 id={`shelf-${shelf.country}`}>
@@ -88,7 +121,7 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
             <span class="local" lang={shelf.lang}>
               {shelf.local}
             </span>
-            <span class="count">
+            <span class="count" data-total={shelf.games.length}>
               {shelf.games.length} {shelf.games.length === 1 ? 'GAME' : 'GAMES'}
             </span>
           </h3>
@@ -263,16 +296,102 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
     });
   }
 
-  // Browse the shelf like a game menu.
+  // Browse the shelf like a game menu (only the cartridges the finder is showing).
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-    if (document.querySelector('dialog[open]') !== null || carts.length === 0) return;
-    const current = carts.findIndex((cart) => cart === document.activeElement);
+    if (event.target instanceof HTMLInputElement) return;
+    const shown = carts.filter((cart) => cart.closest<HTMLElement>('.slot')?.hidden !== true);
+    if (document.querySelector('dialog[open]') !== null || shown.length === 0) return;
+    const current = shown.findIndex((cart) => cart === document.activeElement);
     const step = event.key === 'ArrowRight' ? 1 : -1;
-    const next = current === -1 ? 0 : (current + step + carts.length) % carts.length;
-    carts[next]?.focus();
+    const next = current === -1 ? 0 : (current + step + shown.length) % shown.length;
+    shown[next]?.focus();
     event.preventDefault();
   });
+
+  // The finder: type to search, or tap a chip to see only what's playable, coming or new.
+  // It remembers your pick for this visit, so the back button from a game lands you there again.
+  type Show = 'all' | 'live' | 'soon' | 'new';
+  const FIND_KEY = 'arcade.find';
+  const finder = document.querySelector<HTMLElement>('#finder');
+  const findBox = document.querySelector<HTMLInputElement>('#find');
+  const none = document.querySelector<HTMLElement>('#none');
+  const slots = [...document.querySelectorAll<HTMLElement>('.library .slot')];
+  const chips = [...document.querySelectorAll<HTMLButtonElement>('#finder [data-show]')];
+  const rows = [...document.querySelectorAll<HTMLElement>('.library .row')];
+
+  function fits(slot: HTMLElement, show: Show): boolean {
+    if (show === 'new') return slot.dataset['new'] !== undefined;
+    if (show === 'live' || show === 'soon') return slot.dataset['phase'] === show;
+    return true;
+  }
+
+  // A chip only earns its place when it would narrow things down.
+  for (const chip of chips) {
+    const show = chip.dataset['show'] as Show;
+    const count = slots.filter((slot) => fits(slot, show)).length;
+    chip.hidden = show !== 'all' && (count === 0 || count === slots.length);
+    chip.append(` ${String(count)}`);
+  }
+  const chipGroup = document.querySelector<HTMLElement>('#finder .chips');
+  if (chipGroup !== null)
+    chipGroup.hidden = chips.every((chip) => chip.hidden || chip.dataset['show'] === 'all');
+
+  let show: Show = 'all';
+  function apply(): void {
+    const words = (findBox?.value ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+    let total = 0;
+    for (const slot of slots) {
+      const find = slot.dataset['find'] ?? '';
+      slot.hidden = !(fits(slot, show) && words.every((word) => find.includes(word)));
+    }
+    for (const row of rows) {
+      const inRow = [...row.querySelectorAll<HTMLElement>('.slot')];
+      const shown = inRow.filter((slot) => !slot.hidden).length;
+      total += shown;
+      row.hidden = shown === 0;
+      const count = row.querySelector<HTMLElement>('.count');
+      if (count !== null) {
+        const all = Number(count.dataset['total']);
+        const noun = all === 1 ? 'GAME' : 'GAMES';
+        count.textContent =
+          shown === all ? `${String(all)} ${noun}` : `${String(shown)} OF ${String(all)} ${noun}`;
+      }
+      // Back to the start of the row, so the first match isn't scrolled out of sight.
+      row.querySelector('.shelf')?.scrollTo({ left: 0 });
+    }
+    if (none !== null) none.hidden = total > 0;
+    for (const chip of chips)
+      chip.setAttribute('aria-pressed', String(chip.dataset['show'] === show));
+    sessionStorage.setItem(FIND_KEY, JSON.stringify({ show, text: findBox?.value ?? '' }));
+  }
+
+  if (finder !== null && findBox !== null && slots.length > 3) {
+    finder.hidden = false;
+    try {
+      const saved: unknown = JSON.parse(sessionStorage.getItem(FIND_KEY) ?? 'null');
+      if (typeof saved === 'object' && saved !== null && 'show' in saved && 'text' in saved) {
+        const chip = chips.find((candidate) => candidate.dataset['show'] === saved.show);
+        if (chip !== undefined && !chip.hidden) show = saved.show as Show;
+        if (typeof saved.text === 'string') findBox.value = saved.text;
+      }
+    } catch {
+      // A garbled memory just means starting fresh.
+    }
+    apply();
+    findBox.addEventListener('input', apply);
+    for (const chip of chips) {
+      chip.addEventListener('click', () => {
+        show = chip.dataset['show'] as Show;
+        apply();
+      });
+    }
+    document.querySelector('#show-all')?.addEventListener('click', () => {
+      show = 'all';
+      findBox.value = '';
+      apply();
+    });
+  }
 
   // Coming back with the back button: put the cartridge back on the shelf.
   addEventListener('pageshow', () => {
@@ -422,6 +541,74 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
   .hint span {
     display: inline-block;
     animation: bob 0.8s steps(2) infinite;
+  }
+
+  .finder {
+    display: grid;
+    gap: 0.6rem;
+    max-width: 40rem;
+    margin: 0.9rem auto 0;
+  }
+
+  .finder input {
+    width: 100%;
+    /* 1rem or more so iPhones don't zoom in when you tap it. */
+    font-size: 1.05rem;
+    background: var(--bg);
+    border: 3px solid var(--ink);
+    padding: 0.45em 0.6em;
+  }
+
+  .finder input::placeholder {
+    color: var(--dim);
+  }
+
+  /* Phones: one row of chips you can swipe, instead of a stack. */
+  .chips {
+    display: flex;
+    gap: 0.45rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 0 0 6px;
+  }
+
+  .chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .chips button {
+    flex: none;
+    font-family: var(--pixel);
+    font-size: 0.52rem;
+    line-height: 1.2;
+    min-height: 2.6rem;
+    padding: 0.5em 0.75em;
+    color: var(--ink);
+    background: var(--panel-2);
+    border: 3px solid var(--ink);
+    box-shadow: 3px 3px 0 #000;
+    cursor: pointer;
+  }
+
+  .chips button[aria-pressed='true'] {
+    color: #1b1530;
+    background: var(--yellow);
+  }
+
+  @media (min-width: 48rem) {
+    .chips {
+      justify-content: center;
+    }
+  }
+
+  .none {
+    text-align: center;
+    color: var(--dim);
+    margin: 1.5rem 0 0;
+  }
+
+  .none .btn {
+    margin-left: 0.5rem;
   }
 
   .row {
