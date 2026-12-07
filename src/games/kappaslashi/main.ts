@@ -95,6 +95,10 @@ const PAR_POINTS = 150;
 const EVEN_POINTS = 200;
 /** Evenness (smallest piece / biggest) above this earns respect; below it costs respect. */
 const EVEN_PAR = 0.85;
+/** Only below this is it lopsided enough to cost respect (in between: no gain, no loss). */
+const LOPSIDED = 0.7;
+/** The most a lopsided test can cost, before the shop's snobbery. */
+const LOPSIDED_MAX = 4;
 /** A swipe whose finger strays more than this (board pixels) off its line is wobbly. */
 const WOBBLE_MAX = 6;
 /** Score points per point of quality (0-100) of the knife you buy. */
@@ -1188,7 +1192,7 @@ function tipFor(test: Test, ok: boolean, why: string, even: number): string {
         : '';
     return `You needed ${String(needed)} more cut${needed > 1 ? 's' : ''}. Start swiping sooner.${missed}`;
   }
-  if (even < EVEN_PAR)
+  if (even < LOPSIDED)
     return test.evenCuts.length > 0
       ? 'Lopsided pieces cost respect. The dashed lines show where even cuts go.'
       : 'Lopsided pieces cost respect. Cut each peanut through its middle.';
@@ -1218,10 +1222,17 @@ function finishTest(test: Test, ok: boolean, why: string): void {
     );
     line = `${name} OK +${String(points)} EVEN ${String(percent)}%${par ? ' PAR' : ''}`;
     // even pieces earn respect, the more pieces (thinner slices) the more; lopsided ones cost it
-    // (pieces must be within EVEN_PAR of each other to count as even at all)
-    const evenRespect = Math.round(
-      RESPECT.evenPerPiece * test.target * (even - EVEN_PAR) * (even > EVEN_PAR ? 5 : 2.5),
-    );
+    // pieces must be within EVEN_PAR of each other to earn anything; only properly lopsided
+    // ones (under LOPSIDED) cost, gently and capped
+    const evenRespect =
+      even > EVEN_PAR
+        ? Math.round(RESPECT.evenPerPiece * test.target * (even - EVEN_PAR) * 5)
+        : even < LOPSIDED
+          ? -Math.min(
+              LOPSIDED_MAX,
+              Math.round(RESPECT.evenPerPiece * test.target * (LOPSIDED - even)),
+            )
+          : 0;
     judge(RESPECT.exact, 'exact');
     if (par) judge(RESPECT.par, 'par');
     if (evenRespect !== 0) judge(evenRespect, evenRespect > 0 ? 'even' : 'lopsided');
