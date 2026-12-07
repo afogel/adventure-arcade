@@ -17,9 +17,16 @@ const isNew =
   releasedAt !== null &&
   Date.now() - new Date(releasedAt).getTime() < NEW_FOR_DAYS * 86_400_000;
 const Tag = live ? 'a' : 'div';
+// What the library search matches. A locked cartridge keeps its tagline a secret.
+const find = [def.title, def.localTitle, def.stop, live ? def.tagline : ''].join(' ').toLowerCase();
 ---
 
-<li class:list={['slot', { locked: !live }]}>
+<li
+  class:list={['slot', { locked: !live }]}
+  data-phase={game.phase}
+  data-new={isNew ? '' : undefined}
+  data-find={find}
+>
   <div class="stand">
     <Tag
       class="cart"
