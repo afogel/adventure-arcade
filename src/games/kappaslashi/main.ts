@@ -324,6 +324,8 @@ interface Game {
   quality: Record<ShopId, number>;
   /** the shops whose regular knife you've tested today (so you know its quality) */
   tested: ShopId[];
+  /** how many clues about their master's knife each keeper has let slip today */
+  clues: Record<ShopId, number>;
   /** test sessions you've had at each shop today (their patience runs out) */
   sessionsAt: Record<ShopId, number>;
   best: number;
@@ -385,6 +387,7 @@ const game: Game = {
   purchase: null,
   quality: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
   tested: [],
+  clues: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
   sessionsAt: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
   best: best.read(),
   hand: { ...REST },
@@ -461,6 +464,20 @@ function judge(delta: number, label = ''): void {
     life: 2.2,
     delta: change,
   };
+}
+
+/** The next clue about their master's knife, if they now like you enough to let it slip. */
+function newClue(shop: Shop): string | null {
+  const earned = RESPECT.clues.filter((at) => game.respect[shop.id] >= at).length;
+  if (earned <= game.clues[shop.id]) return null;
+  game.clues[shop.id] = earned;
+  return need(shop.clues[earned - 1], 'clue');
+}
+
+/** What you've heard about a shop's master's knife so far ('' for nothing yet). */
+function heardAbout(shop: Shop): string {
+  const heard = shop.clues.slice(0, game.clues[shop.id]);
+  return heard.length === 0 ? '' : ` Heard: "${heard.join(' ')}"`;
 }
 
 /** If they think enough of you now, they bring a master's knife out of the back. */
@@ -557,6 +574,7 @@ function startDay(level: Level): void {
     purchase: null,
     quality: rollQuality(),
     tested: [],
+    clues: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
     sessionsAt: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
     pops: [],
     crumbs: [],
@@ -582,7 +600,7 @@ const CUTSCENE = [
   },
   {
     art: STORY_ART.admire,
-    text: "The finest is always the master's knife, kept in the back room for customers who prove they deserve it.",
+    text: "Each shop keeps one master's knife in the back room, and they are not equal. Win a keeper's respect and they'll start hinting about theirs.",
   },
   {
     art: STORY_ART.watch,
@@ -1190,6 +1208,8 @@ function afterResult(): void {
           : 'Hm. Maybe something simpler?';
     if (testsLeft(shop) === 0 && !game.stock.some((item) => item.master))
       say = "That's enough testing for today. Buy it, or try another shop.";
+    const clue = newClue(shop);
+    if (clue !== null) say = `Between us... ${clue}`;
     if (maybeBackRoom(shop)) {
       say = 'You have good hands. Let me bring something out from the back...';
       beep(784, 0.1, 'triangle', 0.06);
@@ -2119,6 +2139,8 @@ function showStreet(): void {
           ? ' They like you.'
           : '';
     add(shopButton, head, el('div', 'dim', `${shop.jp} · ${shop.blurb}${mood}`));
+    const heard = heardAbout(shop);
+    if (heard !== '') add(shopButton, el('div', 'y', heard.trim()));
     add(list, shopButton);
   }
   add(

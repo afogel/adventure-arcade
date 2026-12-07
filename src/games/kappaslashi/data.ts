@@ -38,6 +38,8 @@ export interface Shop {
   good: readonly string[];
   bad: readonly string[];
   door: string;
+  /** what they let slip about their master's knife as they warm to you (at RESPECT.clues) */
+  clues: readonly [string, string];
   color: string;
 }
 
@@ -116,6 +118,8 @@ export const RESPECT = {
   start: 50,
   door: 15,
   backRoom: 75,
+  /** respect at which a keeper lets slip their first and second clue about the master's knife */
+  clues: [58, 68] as const,
   exact: 6,
   par: 4,
   overcut: -18,
@@ -160,6 +164,10 @@ export const SHOPS: readonly Shop[] = [
     good: ['Hm! Not bad.', 'Clean. You have done this before.'],
     bad: ['Oh dear.', 'That is not how we hold a knife.'],
     door: 'I think you have seen enough knives today.',
+    clues: [
+      "Our master's knife? The owner traded three good ones for it.",
+      'Folded blue steel from Sakai. Very fine. Not the finest on this street, mind you.',
+    ],
     color: '#c98a2b',
   },
   {
@@ -172,13 +180,17 @@ export const SHOPS: readonly Shop[] = [
     masterQuality: 99,
     patience: 2,
     perk: 'maker',
-    blurb: 'Named smiths: the finest masters. Very snobby, little patience. Hours vary!',
+    blurb: 'Named smiths. Very snobby, little patience. Hours vary!',
     keeper: 'Sharp young assistant',
     hello: 'All signed by the smith. Feel that finish.',
     snob: 1.5,
     good: ['Acceptable.', 'The smith would approve.'],
     bad: ['*sharp intake of breath*', 'Please. That is a Kurosaki-class edge.'],
     door: 'We are, ah, closing early. For you.',
+    clues: [
+      'The smith lets one knife a year go to the back room. One.',
+      'Ours was forged by Kurosaki himself. There is no better knife on this street.',
+    ],
     color: '#3a3a4a',
   },
   {
@@ -198,6 +210,10 @@ export const SHOPS: readonly Shop[] = [
     good: ['Nicely done.', 'Good, steady hands.'],
     bad: ['Mm. Slowly, slowly.', 'Again, calmer this time.'],
     door: 'Perhaps come back after some practice?',
+    clues: [
+      'Ours is old, honest steel. My grandmother cooked with it.',
+      "A working knife, not a show piece. Seisuke's is finer, if you can bear them.",
+    ],
     color: '#2f4f8a',
   },
 ];
