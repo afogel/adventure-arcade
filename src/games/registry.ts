@@ -126,6 +126,18 @@ export const GAMES: readonly GameDef[] = [
     color: '#ff9a4a',
     maxScore: 200_000,
   },
+  {
+    slug: 'kappaslashi',
+    title: 'Kappaslashi',
+    localTitle: 'カッパスラッシ',
+    tagline: 'Kappabashi knife street. Test-cut daikon into exact pieces, then buy the gift.',
+    country: 'japan',
+    stop: 'Kappabashi',
+    flag: '🇯🇵',
+    emoji: '🔪',
+    color: '#5f7d95',
+    maxScore: 200_000,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {
