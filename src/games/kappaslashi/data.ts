@@ -26,8 +26,6 @@ export interface Shop {
   close: number;
   /** the quality (0-100) their regular knives can be: each day it's somewhere in this range */
   quality: readonly [number, number];
-  /** the quality of their master's knife, from the back room */
-  masterQuality: number;
   /** how many test sessions they'll put up with before they stop letting you test */
   patience: number;
   perk: Perk;
@@ -38,8 +36,9 @@ export interface Shop {
   good: readonly string[];
   bad: readonly string[];
   door: string;
-  /** what they let slip about their master's knife as they warm to you (at RESPECT.clues) */
-  clues: readonly [string, string];
+  /** the first thing they let slip about their master's knife as they warm to you (the second
+      clue depends on whose knife is best this game: see MASTER_CLUES) */
+  rumour: string;
   color: string;
 }
 
@@ -117,19 +116,24 @@ export const KNIVES: readonly Knife[] = [
 export const RESPECT = {
   start: 50,
   door: 15,
-  backRoom: 75,
+  backRoom: 80,
   /** respect at which a keeper lets slip their first and second clue about the master's knife */
-  clues: [58, 68] as const,
-  exact: 6,
-  par: 4,
-  overcut: -18,
-  timeUp: -14,
-  miss: -2,
+  clues: [62, 72] as const,
+  exact: 4,
+  par: 2,
+  overcut: -20,
+  timeUp: -16,
+  miss: -3,
+  /** finished, but with the clock nearly out (under `slowShare` of the time left) */
+  slow: -3,
+  slowShare: 0.25,
+  /** gains shrink as respect grows: a gain is scaled by (1 - respect / pickier) */
+  pickier: 125,
   /** for each piece asked for: up to this much more for perfectly even pieces, and up to this
       much less for badly uneven ones (more pieces means thinner slices: more to win or lose) */
   evenPerPiece: 2,
   /** a swipe that wanders off its straight line */
-  wobbly: -3,
+  wobbly: -4,
   /** score points per respect point of the shop you buy from */
   points: 40,
 };
@@ -137,7 +141,7 @@ export const RESPECT = {
 /*
   The shops of Kappabashi, with their hours (minutes after midnight) and the twist each one
   puts on the game:
-    quality       the range today's regular knife can fall in; masterQuality: the back room's
+    quality       the range today's regular knife can fall in
     patience      test sessions they allow
     snob       how hard a botched cut hits their respect for you
     good, bad  what they mutter when you cut well or badly; door: what they say as they show you out
@@ -154,7 +158,6 @@ export const SHOPS: readonly Shop[] = [
     open: 10 * 60,
     close: 17 * 60,
     quality: [55, 80],
-    masterQuality: 92,
     patience: 3,
     perk: 'quick',
     blurb: 'Where you start. Over 1,000 knives, quick 15-min tests.',
@@ -164,10 +167,7 @@ export const SHOPS: readonly Shop[] = [
     good: ['Hm! Not bad.', 'Clean. You have done this before.'],
     bad: ['Oh dear.', 'That is not how we hold a knife.'],
     door: 'I think you have seen enough knives today.',
-    clues: [
-      "Our master's knife? The owner traded three good ones for it.",
-      'Folded blue steel from Sakai. Very fine. Not the finest on this street, mind you.',
-    ],
+    rumour: "Our master's knife? The owner traded three good ones for it.",
     color: '#c98a2b',
   },
   {
@@ -177,7 +177,6 @@ export const SHOPS: readonly Shop[] = [
     open: 10 * 60,
     close: 18 * 60,
     quality: [70, 85],
-    masterQuality: 99,
     patience: 2,
     perk: 'maker',
     blurb: 'Named smiths. Very snobby, little patience. Hours vary!',
@@ -187,10 +186,7 @@ export const SHOPS: readonly Shop[] = [
     good: ['Acceptable.', 'The smith would approve.'],
     bad: ['*sharp intake of breath*', 'Please. That is a Kurosaki-class edge.'],
     door: 'We are, ah, closing early. For you.',
-    clues: [
-      'The smith lets one knife a year go to the back room. One.',
-      'Ours was forged by Kurosaki himself. There is no better knife on this street.',
-    ],
+    rumour: 'The smith signs every knife in our back room. Every one.',
     color: '#3a3a4a',
   },
   {
@@ -200,7 +196,6 @@ export const SHOPS: readonly Shop[] = [
     open: 11 * 60,
     close: 17 * 60 + 30,
     quality: [50, 75],
-    masterQuality: 88,
     patience: 4,
     perk: 'balance',
     blurb: 'Since 1908. Patient and forgiving: +3s every cut.',
@@ -210,10 +205,7 @@ export const SHOPS: readonly Shop[] = [
     good: ['Nicely done.', 'Good, steady hands.'],
     bad: ['Mm. Slowly, slowly.', 'Again, calmer this time.'],
     door: 'Perhaps come back after some practice?',
-    clues: [
-      'Ours is old, honest steel. My grandmother cooked with it.',
-      "A working knife, not a show piece. Seisuke's is finer, if you can bear them.",
-    ],
+    rumour: 'Ours is old, honest steel. My grandmother cooked with it.',
     color: '#2f4f8a',
   },
 ];
@@ -247,3 +239,16 @@ export const LEVELS: readonly Level[] = [
   { n: 'NAKIRI', m: 1.5, knife: 'nakiri', walk: 15, time: 10, tierAt: 2 },
   { n: 'GYUTO', m: 2, knife: 'gyuto', walk: 15, time: 9, tierAt: 1 },
 ];
+
+/** How good the three master's knives are. Which shop holds which is shuffled every game. */
+export const MASTER_QUALITIES = [99, 92, 88] as const;
+
+/**
+ * The second clue a keeper lets slip, by how their master's knife ranks this game (0 is the best).
+ * `{best}` is the shop with the best one.
+ */
+export const MASTER_CLUES = [
+  'Between you and me, there is no finer knife on this street. Not anywhere.',
+  'Very fine. But they say {best} keeps something finer in the back.',
+  'An honest knife, not a show piece. Both the others keep finer ones.',
+] as const;
