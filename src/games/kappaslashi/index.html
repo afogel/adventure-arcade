@@ -313,7 +313,7 @@
         color: #9fd8ff;
       }
       /* the opening cutscene */
-      #story {
+      #cutscene {
         cursor: pointer;
       }
       .scene .sceneArt {
@@ -443,17 +443,17 @@
           <h1>KAPPASLASHI</h1>
           <img class="art" id="titleArt" alt="" />
           <p class="goal">
-            <span class="y">GOAL</span> buy your friend the best birthday knife on Kappabashi
-            without embarrassing yourself in front of the <span class="r">snobby</span> shopkeepers.
+            <span class="y">GOAL</span> talk a <span class="r">snobby</span> Kappabashi shopkeeper
+            into selling you their master's knife, by cutting like you deserve it.
           </p>
-          <p class="pick">PICK A DAY</p>
+          <p class="pick">PICK YOUR KNIFE</p>
           <div class="lvls">
             <button class="btn lvl l0" data-level="0" type="button">
-              WEEKDAY <span>x1</span><small>quiet, slow</small></button
+              BUNKA <span>x1</span><small>easy</small></button
             ><button class="btn lvl l1" data-level="1" type="button">
-              SATURDAY <span>x1.5</span><small>crowds</small></button
+              NAKIRI <span>x1.5</span><small>slice or chop</small></button
             ><button class="btn lvl l2" data-level="2" type="button">
-              SUNDAY <span>x2</span><small>one shop shut</small>
+              GYUTO <span>x2</span><small>long, hard</small>
             </button>
           </div>
           <p class="rules" style="margin-top: 3cqw">
@@ -462,7 +462,7 @@
           </p>
         </div>
       </div>
-      <div class="overlay" id="story" hidden>
+      <div class="overlay" id="cutscene" hidden>
         <div class="panel scene">
           <img class="sceneArt" id="storyArt" alt="" />
           <p class="say caption" id="storyText"></p>

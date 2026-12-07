@@ -289,6 +289,7 @@ board = portrait(load("66-kappaslashi-board.jpg"), 688)
 # --- shopkeepers: neutral, presenting a knife, unimpressed, showing you out ------------------
 keeper_sheet = load("65-kappaslashi-keepers.jpg")
 cross_sheet = load("70-kappaslashi-keepers-cross.jpg")  # unimpressed (top) and showing you out
+SHOPS_IN_GAME = {"tsubaya", "seisuke", "kamaasa"}  # the sheets have all five
 KEEPER_ORDER = ["tsubaya", "seisuke", "kamaasa", "kamata", "union"]
 COLUMNS = [(25, 300), (300, 560), (560, 815), (815, 1105), (1105, 1365)]
 ROWS = [(30, 386), (400, 768)]
@@ -349,7 +350,7 @@ size = write_assets(
         "OBJECT_ART": object_assets,
         "PEANUT_ART": peanut_assets,
         "KNIFE_ART": {name: info for name, info in knife_assets.items() if name in PLAYED},
-        "KEEPER_ART": keeper_assets,
+        "KEEPER_ART": {name: poses for name, poses in keeper_assets.items() if name in SHOPS_IN_GAME},
         "HAND_ART": {name: info for name, info in hand_assets.items() if name in PLAYED},
         "STORY_ART": story_assets,
         "STREET_IMG": data_uri(street, "JPEG", 78),
