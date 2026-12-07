@@ -1,5 +1,38 @@
 // Omakasher's menu: every dish, the eight courses, the drinks, the three levels and the length of
 // the meal. Pure data: no state, no drawing.
+import type { Level as ArcadeLevel } from '../engine/arcade';
+
+/** What a dish is: kosher food, treif food, or one of the two drinks (both kosher power-ups). */
+export type DishKind = 'kosher' | 'treif' | 'tea' | 'sake';
+
+export interface Dish {
+  name: string;
+  kind: DishKind;
+  /** how much it fills you (before the level's fillRate) */
+  fills: number;
+  /** shown when you eat it by mistake (or waste it) */
+  why: string;
+  /** tea or sake */
+  drink: boolean;
+}
+
+export interface Course {
+  name: string;
+  sub: string;
+  /** ids of the course's kosher and treif dishes */
+  kosher: readonly number[];
+  treif: readonly number[];
+  /** tilts the odds towards treif (see chooseDish in main.ts) */
+  lean?: number;
+}
+
+export interface Level extends ArcadeLevel {
+  speed: number;
+  kosherOdds: number;
+  lidOdds: number;
+  namesFrom: number;
+  fillRate: number;
+}
 
 /** The belly is full at this many %. */
 export const GOAL = 100;
@@ -19,7 +52,7 @@ export const COURSE_LEN = 15;
     why   shown when you eat it by mistake (or waste it)
   The order is the order of the cells in the dish atlas (tools/build_omakasher.py): don't reorder.
 */
-const ROWS = [
+const ROWS: readonly (readonly [name: string, kind: DishKind, fills: number, why: string])[] = [
   ['CHASHU RAMEN', 'treif', 0, 'chashu is pork'],
   ['GYUDON', 'kosher', 6, 'beef bowl'],
   ['MISO SOUP', 'kosher', 3, 'tofu, seaweed, fish dashi'],
@@ -84,7 +117,7 @@ const ROWS = [
 ];
 
 /** Every dish, indexed by its id (its cell in the dish atlas). */
-export const DISHES = ROWS.map(([name, kind, fills, why]) => ({
+export const DISHES: readonly Dish[] = ROWS.map(([name, kind, fills, why]) => ({
   name,
   kind,
   fills,
@@ -96,7 +129,7 @@ export const DISHES = ROWS.map(([name, kind, fills, why]) => ({
  * The eight courses of a kaiseki, in order: the ids of their kosher and treif dishes. `lean`
  * tilts the odds towards treif (and is softened by a flat +.12): agemono is a minefield.
  */
-export const COURSES = [
+export const COURSES: readonly Course[] = [
   { name: 'SAKIZUKE', sub: 'appetizers', kosher: [14, 19, 15, 49, 51], treif: [8, 20, 28] },
   { name: 'SUIMONO', sub: 'soup', kosher: [2, 22, 32], treif: [39, 47] },
   { name: 'OTSUKURI', sub: 'sashimi', kosher: [5, 6, 21], treif: [46, 28, 48] },
@@ -119,8 +152,8 @@ export const COURSES = [
 ];
 
 /** Ids of the drinks served between dishes, in any course. */
-export const TEAS = [17, 35, 36];
-export const SAKES = [18, 37];
+export const TEAS: readonly number[] = [17, 35, 36];
+export const SAKES: readonly number[] = [18, 37];
 
 /**
  * The levels. `n` (name) and `m` (score multiplier) are the arcade's shared level fields.
@@ -130,7 +163,7 @@ export const SAKES = [18, 37];
  *   namesFrom  when dish names show: 0 always, .5 from halfway down the table, 2 never
  *   fillRate   how much each dish fills you (the meal is long enough only with few mistakes)
  */
-export const LEVELS = [
+export const LEVELS: readonly Level[] = [
   { n: 'SHOJIN', m: 1, speed: 1, kosherOdds: 0.56, lidOdds: 0.12, namesFrom: 0, fillRate: 0.72 },
   {
     n: 'KAISEKI',

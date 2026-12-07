@@ -62,7 +62,7 @@ def chef(sheet: Image.Image) -> Image.Image:
 
 chef_sheet = sheet_of([chef(calm), chef(happy)])
 
-# The names main.js imports.
+# The names main.ts imports.
 size = write_assets(
     ASSETS,
     {"HER_IMG": data_uri(her_sheet), "HIM_IMG": data_uri(chef_sheet)},

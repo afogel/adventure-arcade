@@ -142,7 +142,7 @@ def main() -> None:
     assets = {"MAN_IMG": data_uri(him), "HER_IMG": data_uri(her), "CROWD_IMG": data_uri(crowd)}
     for index, image in enumerate(backgrounds):
         assets[f"BG{index}_IMG"] = data_uri(image, "JPEG")
-    # The walkable grids, warps, posts and shelves of each map (see the legend in main.js).
+    # The walkable grids, warps, posts and shelves of each map (see the legend in main.ts).
     assets["MAPS"] = json.loads(MAPS.read_text())
     size = write_assets(ASSETS, assets, "tools/build_uniqlost.py")
     print("assets", size // 1024, "KB")

@@ -6,7 +6,7 @@ Dishes are cut from the four food sheets at one shared scale, so a cup stays sma
 board, and packed into one atlas. The room comes from the kaiseki sheets: the empty room is the
 background and the diner's own hands (with chopsticks) are what the seated view adds to it.
 Writes previews to art/preview/omakasher-*.png, the cover to public/covers/omakasher.png and the
-images, as data URIs, to src/games/omakasher/assets.js (imported by the game's main.js).
+images, as data URIs, to src/games/omakasher/assets.js (imported by the game's main.ts).
 """
 from pathlib import Path
 
@@ -393,7 +393,7 @@ def main() -> None:
         print(f"{name:12} {images[name].size[0]:4}x{images[name].size[1]:<4} {len(uri) // 1024:4} KB data URI")
     print(f"{'total':12} {sum(len(u) for u in uris.values()) // 1024:14} KB")
     print(f"dish atlas: {COLUMNS} columns x {-(-len(frames) // COLUMNS)} rows of {CELL[0]}x{CELL[1]}")
-    print(f"hands top row = {hands_top} (in {ROOM_OUT[0]}x{ROOM_OUT[1]}): HANDS_Y in main.js")
+    print(f"hands top row = {hands_top} (in {ROOM_OUT[0]}x{ROOM_OUT[1]}): HANDS_Y in main.ts")
 
     size = write_assets(ASSETS, uris, "tools/build_omakasher.py")
     print(f"{ASSETS.relative_to(ROOT)} {size // 1024} KB")

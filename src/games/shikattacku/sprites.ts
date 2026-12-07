@@ -88,38 +88,38 @@ export const PERSON_FRAMES = {
 /** Drawing functions bound to `ctx` (in world pixels): figures stand with their feet at (x, y). */
 export function spriteArtist(ctx: CanvasRenderingContext2D): {
   drawDeer: (frame: number, x: number, y: number, flip: boolean) => void;
-  drawPerson: (frame: number, x: number, y: number, rot: number) => void;
-  drawShadow: (x: number, y: number, w: number) => void;
+  drawPerson: (frame: number, x: number, y: number, rotation: number) => void;
+  drawShadow: (x: number, y: number, halfWidth: number) => void;
 } {
   /** A deer frame, 60x50 world px; `flip` turns it to face left. */
   function drawDeer(frame: number, x: number, y: number, flip: boolean): void {
     if (!loaded(deerAtlas)) return;
-    const sx = (frame % ATLAS_COLUMNS) * DEER_CELL_W,
-      sy = Math.floor(frame / ATLAS_COLUMNS) * DEER_CELL_H;
+    const sourceX = (frame % ATLAS_COLUMNS) * DEER_CELL_W,
+      sourceY = Math.floor(frame / ATLAS_COLUMNS) * DEER_CELL_H;
     ctx.save();
     ctx.translate(Math.round(x), Math.round(y));
     if (flip) ctx.scale(-1, 1);
-    ctx.drawImage(deerAtlas, sx, sy, DEER_CELL_W, DEER_CELL_H, -30, -49, 60, 50);
+    ctx.drawImage(deerAtlas, sourceX, sourceY, DEER_CELL_W, DEER_CELL_H, -30, -49, 60, 50);
     ctx.restore();
   }
 
-  /** A person frame, 70x55 world px, tipped forward by `rot` radians (a bow). */
-  function drawPerson(frame: number, x: number, y: number, rot: number): void {
+  /** A person frame, 70x55 world px, tipped forward by `rotation` radians (a bow). */
+  function drawPerson(frame: number, x: number, y: number, rotation: number): void {
     if (!loaded(peopleAtlas)) return;
-    const sx = (frame % ATLAS_COLUMNS) * PERSON_CELL_W,
-      sy = Math.floor(frame / ATLAS_COLUMNS) * PERSON_CELL_H;
+    const sourceX = (frame % ATLAS_COLUMNS) * PERSON_CELL_W,
+      sourceY = Math.floor(frame / ATLAS_COLUMNS) * PERSON_CELL_H;
     ctx.save();
     ctx.translate(Math.round(x), Math.round(y));
-    if (rot !== 0) ctx.rotate(rot);
-    ctx.drawImage(peopleAtlas, sx, sy, PERSON_CELL_W, PERSON_CELL_H, -35, -54, 70, 55);
+    if (rotation !== 0) ctx.rotate(rotation);
+    ctx.drawImage(peopleAtlas, sourceX, sourceY, PERSON_CELL_W, PERSON_CELL_H, -35, -54, 70, 55);
     ctx.restore();
   }
 
-  /** The soft ellipse under a figure, `w` px wide on each side. */
-  function drawShadow(x: number, y: number, w: number): void {
+  /** The soft ellipse under a figure, `halfWidth` px wide on each side. */
+  function drawShadow(x: number, y: number, halfWidth: number): void {
     ctx.fillStyle = 'rgba(10,16,6,.38)';
     ctx.beginPath();
-    ctx.ellipse(Math.round(x), y + 0.5, w, w * 0.28, 0, 0, Math.PI * 2);
+    ctx.ellipse(Math.round(x), y + 0.5, halfWidth, halfWidth * 0.28, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 

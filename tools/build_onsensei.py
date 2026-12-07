@@ -4,7 +4,7 @@
 
 Sprites are stored at 4x the game's 160x240 world, which is the canvas's real resolution.
 Writes previews to art/preview/onsensei-*.png, the cover to public/covers/onsensei.png and the
-game's images, as data URIs, to src/games/onsensei/assets.js (imported by main.js).
+game's images, as data URIs, to src/games/onsensei/assets.js (imported by main.ts).
 """
 from pathlib import Path
 
