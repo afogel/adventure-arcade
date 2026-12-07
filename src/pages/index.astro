@@ -8,9 +8,9 @@ import { listGames, type GameState } from '../lib/games';
 import { getBoards, getFeed, standings, type ScoreKind } from '../lib/scores';
 import type { Country } from '../games/registry';
 
-/** Newest releases first, then what's coming, soonest first. */
+/** What's coming first, soonest first, then releases, newest first. */
 function shelfOrder(a: GameState, b: GameState): number {
-  if (a.phase !== b.phase) return a.phase === 'live' ? -1 : 1;
+  if (a.phase !== b.phase) return a.phase === 'soon' ? -1 : 1;
   const [x, y] = [a.releasedAt ?? '9999', b.releasedAt ?? '9999'];
   return a.phase === 'live' ? y.localeCompare(x) : x.localeCompare(y);
 }
