@@ -94,10 +94,11 @@ python3 tools/build_shikattacku.py
 python3 tools/build_golden_gaiden.py  # sheets 50-55
 python3 tools/build_sumimasprint.py   # sheets 19-34: streets, her, him, crowd, icons, props, Chabad mobile, cutscene
 python3 tools/build_kappaslashi.py    # sheets 60-71: objects (outlines traced), knives, hands, street, shop, keepers, board, story
+python3 tools/build_hikarikyu.py      # sheets 80-90: eggs, six backgrounds, the old tree's shape, flowers, story, cover
 ```
 
-Hikarikyu draws all of its art in code for now (eggs, trees, the net, flowers, wind pillars,
-rain, haze); its sheets are on the way.
+Hikarikyu's backgrounds, big eggs, flowers and story pictures come from the sheets; the trees, glass
+eggs, net, pond, wind pillars, rain and haze are still drawn in code.
 
 `art/preview/` holds the generated strips so you can see what each game got.
 

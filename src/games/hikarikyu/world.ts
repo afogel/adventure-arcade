@@ -70,6 +70,18 @@ export function canvasOf(w: number, h: number): [HTMLCanvasElement, CanvasRender
   return [c, g];
 }
 
+/**
+ * Paints one of the art backgrounds (a data URI from assets.js) over a scene's own drawn one, as
+ * soon as it has decoded. Until then, and if it never does, the drawn one stands in.
+ */
+export function paintOver(g: CanvasRenderingContext2D, src: string): void {
+  const image = new Image();
+  image.addEventListener('load', () => {
+    g.drawImage(image, 0, 0, WORLD_W, WORLD_H);
+  });
+  image.src = src;
+}
+
 /** A small seeded random, for scenery that should look the same every time. */
 export function seeded(seed: number): () => number {
   let a = seed >>> 0;

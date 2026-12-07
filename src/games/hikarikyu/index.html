@@ -181,6 +181,17 @@
         opacity: 0.8;
         font-size: 2.6cqw;
       }
+      .panel .art {
+        display: block;
+        width: 100%;
+        margin: 0 0 3cqw;
+        border: 0.6cqw solid var(--line);
+        image-rendering: pixelated;
+      }
+      .panel #endArt {
+        width: 64%;
+        margin: 0 auto 2cqw;
+      }
       .panel .say {
         font-size: 2.8cqw;
         line-height: 1.8;
@@ -306,6 +317,7 @@
         <div class="panel">
           <h1>HIKARIKYU</h1>
           <p class="jp">ヒカリキュウ · 浜離宮の夜</p>
+          <img class="art" id="titleArt" alt="Two people arriving at the garden gate in the rain" />
           <p class="goal">
             A rainy night walk through the lights of Hama-rikyu. Nothing to win, nothing to lose.
             Touch the light, and walk on when you're ready.
@@ -317,6 +329,7 @@
       <div class="overlay" id="over" hidden>
         <div class="panel">
           <h1 id="verdict">GOODNIGHT</h1>
+          <img class="art" id="endArt" alt="The two of them watching ribbons of light in the sky" />
           <p class="say" id="story"></p>
           <p>SCORE<br /><span class="big" id="final">0</span></p>
           <p class="dim" id="stats"></p>

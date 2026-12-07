@@ -1,6 +1,7 @@
 // Scene 1, the egg field: tall eggs of light crowding a lawn. Push one and it rocks, takes a new
 // colour and sings, and the colour washes out across the whole field, egg after egg.
-import { clamp } from '../engine/draw';
+import { clamp, img } from '../engine/draw';
+import { BG_EGGS, EGGS, EGG_CELL } from './assets.js';
 import { eggTone } from './music';
 import {
   WORLD_H,
@@ -10,12 +11,13 @@ import {
   easeColour,
   mix,
   paintGround,
+  paintOver,
   paintSky,
   rgba,
 } from './world';
 import type { Colour, RGB, Scene, World } from './world';
 
-const HORIZON = 168;
+const HORIZON = 206;
 /** How fast a colour travels across the field, world px per second. Slow on purpose. */
 const WAVE_SPEED = 62;
 /** Waves that make the scene complete. */
@@ -60,6 +62,8 @@ interface Egg {
   spin: number;
   flash: number;
   tone: number;
+  /** which of the four egg drawings it is */
+  kind: number;
 }
 
 interface Arrival {
@@ -101,6 +105,12 @@ export function eggField(world: World): Scene {
   const [bgCanvas, bg] = canvasOf(WORLD_W, WORLD_H);
   paintSky(bg, HORIZON, 11);
   paintGround(bg, HORIZON, 12);
+  paintOver(bg, BG_EGGS);
+  // the egg art: four white eggs in a row, tinted here to whatever colour each egg is
+  const sheet = img(EGGS);
+  const cellW = EGG_CELL[0] ?? 1;
+  const cellH = EGG_CELL[1] ?? 1;
+  const [tintCanvas, tint] = canvasOf(cellW, cellH);
 
   let eggs: Egg[] = [];
   let arrivals: Arrival[] = [];
@@ -124,6 +134,7 @@ export function eggField(world: World): Scene {
         spin: 0,
         flash: 0,
         tone: Math.round((x / WORLD_W) * 8) + (y < 260 ? 1 : 0),
+        kind: (i * 7 + 1) % 4,
       };
     });
     arrivals = [];
@@ -232,7 +243,26 @@ export function eggField(world: World): Scene {
         ctx.beginPath();
         ctx.ellipse(x + 2, egg.y, egg.w * 0.5, Math.max(3, egg.h * 0.05), 0, 0, Math.PI * 2);
         ctx.fill();
-        // three bands of 16-bit shading: rim, body, bright heart
+        if (sheet.complete && sheet.naturalWidth > 0) {
+          // the white art, multiplied by the egg's colour and cut back to its own shape
+          const sx = (egg.kind % 4) * cellW;
+          tint.globalCompositeOperation = 'source-over';
+          tint.clearRect(0, 0, cellW, cellH);
+          tint.drawImage(sheet, sx, 0, cellW, cellH, 0, 0, cellW, cellH);
+          tint.globalCompositeOperation = 'multiply';
+          tint.fillStyle = rgba(c);
+          tint.fillRect(0, 0, cellW, cellH);
+          tint.globalCompositeOperation = 'destination-in';
+          tint.drawImage(sheet, sx, 0, cellW, cellH, 0, 0, cellW, cellH);
+          const w = Math.round((egg.h * cellW) / cellH);
+          ctx.save();
+          ctx.translate(x, egg.y);
+          ctx.rotate(egg.tilt);
+          ctx.drawImage(tintCanvas, -Math.round(w / 2), -egg.h, w, egg.h);
+          ctx.restore();
+          continue;
+        }
+        // until the art has loaded: three bands of 16-bit shading: rim, body, bright heart
         eggPath(ctx, x, egg.y, egg.w, egg.h, egg.tilt);
         ctx.fillStyle = rgba(c.map((v) => v * 0.8));
         ctx.fill();

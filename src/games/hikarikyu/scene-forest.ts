@@ -1,8 +1,19 @@
 // Scene 2, the forest: dark trees waiting for light. Draw your finger across the leaves and
 // they take the colour of the moment, which drifts as you go: magenta, violet, sea blue, green,
 // ember red. The leaves are painted once onto their own canvas and only the ones you touch change.
+import { BG_FOREST } from './assets.js';
 import { eggTone } from './music';
-import { WORLD_H, WORLD_W, canvasOf, dist, paintWood, paletteAt, rgba, seeded } from './world';
+import {
+  WORLD_H,
+  WORLD_W,
+  canvasOf,
+  dist,
+  paintOver,
+  paintWood,
+  paletteAt,
+  rgba,
+  seeded,
+} from './world';
 import type { Colour, RGB, Scene, World } from './world';
 
 /** Lit leaves (share of all of them) that make the scene complete. */
@@ -61,6 +72,7 @@ export function forest(world: World): Scene {
   const { ctx } = world;
   const [bgCanvas, bg] = canvasOf(WORLD_W, WORLD_H);
   paintWood(bg, 21, 300);
+  paintOver(bg, BG_FOREST);
   const [leafCanvas, leafG] = canvasOf(WORLD_W, WORLD_H);
 
   let leaves: Leaf[] = [];

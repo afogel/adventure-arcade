@@ -1,8 +1,9 @@
 // Scene 4, the glass eggs: small eggs of solid light on the forest floor, each full of drifting
 // sparks. Every egg rings its own note. Play eight notes and the forest sings them back, over
 // and over, while you play along.
+import { BG_GLASS } from './assets.js';
 import { eggTone } from './music';
-import { WORLD_H, WORLD_W, canvasOf, dist, mix, paintWood, rgba, seeded } from './world';
+import { WORLD_H, WORLD_W, canvasOf, dist, mix, paintOver, paintWood, rgba, seeded } from './world';
 import type { Colour, Scene, World } from './world';
 
 /** Notes that make a melody. */
@@ -76,6 +77,8 @@ export function glassEggs(world: World): Scene {
     bg.fillStyle = 'rgba(70,50,110,0.35)';
     bg.fillRect(x, 60, 3, FLOOR - 40);
   }
+
+  paintOver(bg, BG_GLASS);
 
   let eggs: Egg[] = [];
   /** the melody: which egg, and how long after the note before it */

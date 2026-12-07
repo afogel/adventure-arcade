@@ -1,8 +1,9 @@
 // Scene 5, the net of light: a green lattice thrown over a dark clearing, moving like the
 // surface of water. Touch it and a ripple rolls out through the net, bending every line it meets.
 import { beep } from '../engine/audio';
+import { BG_NET } from './assets.js';
 import { eggTone } from './music';
-import { WORLD_H, WORLD_W, canvasOf, mix, paintWood, rgba } from './world';
+import { WORLD_H, WORLD_W, canvasOf, mix, paintOver, paintWood, rgba } from './world';
 import type { Colour, Scene, World } from './world';
 
 /** Ripples that make the scene complete. */
@@ -33,6 +34,8 @@ export function netOfLight(world: World): Scene {
     const h = 26 + Math.sin(x * 0.11) * 12 + Math.sin(x * 0.37) * 6;
     bg.fillRect(x, 330 - h, 12, h);
   }
+
+  paintOver(bg, BG_NET);
 
   let ripples: Ripple[] = [];
   let count = 0;

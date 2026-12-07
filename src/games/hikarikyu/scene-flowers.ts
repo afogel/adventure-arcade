@@ -1,8 +1,10 @@
 // Scene 6, the old tree: a huge leaning trunk, covered from the mound to the last branch in
 // flowers of light that are always opening, holding, and letting their petals fall. Trace your
 // finger along it and bigger, brighter ones open where you touch.
+import { img } from '../engine/draw';
+import { BG_TREE, FLOWERS, FLOWER_CELL, TREE_MASK } from './assets.js';
 import { eggTone } from './music';
-import { WORLD_H, WORLD_W, canvasOf, dist, mix, paintWood, rgba, seeded } from './world';
+import { WORLD_H, WORLD_W, canvasOf, dist, mix, paintOver, paintWood, rgba, seeded } from './world';
 import type { Colour, Scene, World } from './world';
 
 /** Flowers you open that make the scene complete. */
@@ -13,10 +15,10 @@ const SPACING = 11;
 const OPEN = 1.6;
 const HOLD = 9;
 const FADE = 2.5;
-const MOST = 420;
+const MOST = 520;
 /** How many flowers the tree carries by itself, and the seconds between new ones. */
-const COVER = 250;
-const WILD = 0.05;
+const COVER = 340;
+const WILD = 0.036;
 const PETALS: readonly Colour[] = [
   [255, 214, 90],
   [255, 150, 60],
@@ -89,10 +91,18 @@ export function oldTree(world: World): Scene {
   shape(bg, '#241d2e');
   // bark: darker cracks and paler ridges
   const data = mask.getImageData(0, 0, WORLD_W, WORLD_H).data;
+  // the painted tree's own shape: one bit per 2x2 world pixels, traced from the art by the tool
+  const bits = atob(TREE_MASK);
+  const maskW = WORLD_W / 2;
+  const painted = bits.length * 8 >= maskW * (WORLD_H / 2);
   const onTree = (x: number, y: number): boolean => {
     const px = Math.round(x);
     const py = Math.round(y);
     if (px < 0 || py < 0 || px >= WORLD_W || py >= WORLD_H) return false;
+    if (painted) {
+      const bit = (py >> 1) * maskW + (px >> 1);
+      return ((bits.charCodeAt(bit >> 3) >> (7 - (bit & 7))) & 1) === 1;
+    }
     return (data[(py * WORLD_W + px) * 4 + 3] ?? 0) > 128;
   };
   {
@@ -105,6 +115,8 @@ export function oldTree(world: World): Scene {
       bg.fillRect(Math.round(x), Math.round(y), 1, 2 + Math.floor(rnd() * 3));
     }
   }
+  paintOver(bg, BG_TREE);
+  const sheet = img(FLOWERS);
 
   let flowers: Flower[] = [];
   let petals: Petal[] = [];
@@ -169,8 +181,27 @@ export function oldTree(world: World): Scene {
     const colour = PETALS[f.colour] ?? [255, 255, 255];
     const r = f.size * open;
     if (glow) {
-      g.fillStyle = rgba(colour, 0.35 * alive);
+      g.fillStyle = rgba(colour, 0.26 * alive);
       g.fillRect((f.x - r) / scale, (f.y - r) / scale, (r * 2) / scale, (r * 2) / scale);
+      return;
+    }
+    if (sheet.complete && sheet.naturalWidth > 0) {
+      // the flower art: a bud, then half open, then in bloom, growing as it goes
+      const row = open < 0.3 ? 0 : open < 0.7 ? 1 : 2;
+      const side = Math.max(3, Math.round(f.size * 1.9 * (0.45 + 0.55 * open)));
+      g.globalAlpha = alive;
+      g.drawImage(
+        sheet,
+        f.colour * FLOWER_CELL,
+        row * FLOWER_CELL,
+        FLOWER_CELL,
+        FLOWER_CELL,
+        Math.round(f.x - side / 2),
+        Math.round(f.y - side / 2),
+        side,
+        side,
+      );
+      g.globalAlpha = 1;
       return;
     }
     const turn = f.turn + world.clock * 0.08;

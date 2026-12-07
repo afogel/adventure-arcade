@@ -3,7 +3,17 @@
 // swirl. A ring keeps a slow pace: four seconds in, six out. Five breaths and the walk is done.
 import { beep } from '../engine/audio';
 import { clamp, lerp } from '../engine/draw';
-import { WORLD_H, WORLD_W, canvasOf, paintGround, paintSky, paletteAt, rgba } from './world';
+import { BG_WIND } from './assets.js';
+import {
+  WORLD_H,
+  WORLD_W,
+  canvasOf,
+  paintGround,
+  paintOver,
+  paintSky,
+  paletteAt,
+  rgba,
+} from './world';
 import type { Colour, Scene, World } from './world';
 
 /** Breaths that make the scene complete. */
@@ -11,9 +21,9 @@ const BREATHS = 5;
 /** Seconds for a full breath in, and a full breath out. */
 const IN = 4;
 const OUT = 6;
-const HORIZON = 388;
+const HORIZON = 424;
 const BASE_X = 160;
-const BASE_Y = 392;
+const BASE_Y = 428;
 const TUBES = 5;
 const JOINTS = 26;
 const COLOURS: readonly Colour[] = [
@@ -44,6 +54,7 @@ export function windPillars(world: World): Scene {
   }
   bg.fillStyle = '#060609';
   bg.fillRect(BASE_X - 44, BASE_Y - 6, 88, 12);
+  paintOver(bg, BG_WIND);
 
   /** 0 = all the way out (low, loose), 1 = all the way in (tall, straight) */
   let breath = 0;
