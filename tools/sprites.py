@@ -30,11 +30,15 @@ def cutout(
     box: tuple[int, int, int, int],
     tolerance: int = 15,
     colours: np.ndarray | None = None,
+    lines: int = 0,
 ) -> Image.Image:
     """The region `box` of the sheet with its backdrop made transparent.
 
     `colours` overrides the backdrop colours found by backdrop_colours(), for sheets where a
     colour of the artwork itself (pool water) covers enough of the sheet to be mistaken for it.
+    `lines` (the grid's line width, roughly) keeps clothes drawn in the grid lines' grey: only
+    thin runs of the darker backdrop colours count as backdrop, so a grey blouse or a grey coat
+    stays solid instead of turning see-through.
     """
     full = np.asarray(sheet.convert("RGB"))
     left, top, right, bottom = box
@@ -42,6 +46,11 @@ def cutout(
     colours = backdrop_colours(full) if colours is None else np.asarray(colours, int)
     distance = np.abs(rgb[:, :, None, :].astype(int) - colours[None, None]).max(axis=-1)
     candidate = distance.min(axis=-1) < tolerance
+    if lines:
+        light = colours.mean(axis=-1) > colours.mean()
+        near_light = distance[..., light].min(axis=-1) < tolerance
+        thick = opened(candidate & ~near_light, lines)
+        candidate &= ~thick
     height, width = candidate.shape
     outside = np.zeros_like(candidate)
     queue: deque[tuple[int, int]] = deque()
@@ -150,15 +159,16 @@ def frame(
     solo: float = 0,
     tolerance: int = 15,
     colours: np.ndarray | None = None,
+    lines: int = 0,
 ) -> Image.Image:
     """Cut a `size` box centred on `centre`, clean its edges and scale it to `out` pixels.
 
     `solo` drops detached marks (sparkles, "!") smaller than that share of the figure itself.
-    `colours` is passed on to cutout() (see sheet_backdrop()).
+    `colours` and `lines` are passed on to cutout() (see sheet_backdrop()).
     """
     (cx, cy), (w, h) = centre, size
     box = (cx - w // 2, cy - h // 2, cx + w // 2, cy + h // 2)
-    cut = despeckled(cutout(sheet, box, tolerance, colours))
+    cut = despeckled(cutout(sheet, box, tolerance, colours, lines))
     if solo:
         cut = largest(cut, solo)
     cut = cut.resize(out, Image.Resampling.LANCZOS)
