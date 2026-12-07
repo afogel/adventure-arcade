@@ -6,7 +6,7 @@ Dishes are cut from the four food sheets at one shared scale, so a cup stays sma
 board, and packed into one atlas. The room comes from the kaiseki sheets: the empty room is the
 background and the diner's own hands (with chopsticks) are what the seated view adds to it.
 Writes previews to art/preview/omakasher-*.png, the cover to public/covers/omakasher.png and the
-images, as data URIs, to src/games/omakasher/assets.js (imported by the game's main.js).
+images, as data URIs, to src/games/omakasher/assets.js (imported by the game's main.ts).
 """
 from pathlib import Path
 
