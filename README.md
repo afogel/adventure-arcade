@@ -24,7 +24,7 @@ Open http://localhost:4321. The backoffice is at `/backoffice`.
 | Path                          | What it is                                                    |
 | ----------------------------- | ------------------------------------------------------------- |
 | `src/games/registry.ts`       | The list of games (title, stop on the trip, cartridge colour) |
-| `src/games/<slug>/`           | Each game: `index.html`, `main.js`, generated `assets.js`     |
+| `src/games/<slug>/`           | Each game: `index.html`, `main.ts`, generated `assets.js`     |
 | `src/games/engine/`           | Shared engine: sound, drawing, frame loop, scores, font       |
 | `src/pages/index.astro`       | The library: shelf, hall of fame, latest news                 |
 | `src/pages/play/[slug].astro` | The cabinet: game in an iframe plus its high scores           |
@@ -68,8 +68,8 @@ saved.
 ## Add a game
 
 1. Put the game in `src/games/<slug>/`: `index.html` (markup and styles, with
-   `<link rel="stylesheet" href="../engine/font.css">` and `<script type="module" src="./main.js"></script>`),
-   `main.js` (the code) and `assets.js` (images as data URIs, written by its tool in `tools/`).
+   `<link rel="stylesheet" href="../engine/font.css">` and `<script type="module" src="./main.ts"></script>`),
+   `main.ts` (the code, in strict TypeScript) and `assets.js` (images as data URIs, written by its tool in `tools/`).
    `tools/build-games.mjs` bundles them into one self-contained file; games make no network requests.
 2. Use the shared engine in `src/games/engine/` for sound, drawing helpers, the frame loop, the
    level buttons and the best score, and report the final score with `reportScore(score)` from

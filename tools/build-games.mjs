@@ -3,7 +3,7 @@
  *
  * A game's source is src/games/<slug>/index.html (markup and styles) plus whatever it pulls in:
  *   <link rel="stylesheet" href="../engine/font.css">   is inlined as a <style>
- *   <script type="module" src="./main.js"></script>      is bundled (with its imports: the shared
+ *   <script type="module" src="./main.ts"></script>      is bundled (with its imports: the shared
  *                                                       engine, the game's generated assets.js)
  *                                                       into one minified inline <script>
  * so the served game still makes no network requests.

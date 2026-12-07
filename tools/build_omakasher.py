@@ -393,7 +393,7 @@ def main() -> None:
         print(f"{name:12} {images[name].size[0]:4}x{images[name].size[1]:<4} {len(uri) // 1024:4} KB data URI")
     print(f"{'total':12} {sum(len(u) for u in uris.values()) // 1024:14} KB")
     print(f"dish atlas: {COLUMNS} columns x {-(-len(frames) // COLUMNS)} rows of {CELL[0]}x{CELL[1]}")
-    print(f"hands top row = {hands_top} (in {ROOM_OUT[0]}x{ROOM_OUT[1]}): HANDS_Y in main.js")
+    print(f"hands top row = {hands_top} (in {ROOM_OUT[0]}x{ROOM_OUT[1]}): HANDS_Y in main.ts")
 
     size = write_assets(ASSETS, uris, "tools/build_omakasher.py")
     print(f"{ASSETS.relative_to(ROOT)} {size // 1024} KB")

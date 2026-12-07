@@ -67,8 +67,8 @@ export default defineConfig(
       '@typescript-eslint/explicit-function-return-type': 'off',
     },
   },
-  // Game code: plain JavaScript modules (main.js and any it splits out), bundled into each game's page by tools/build-games.mjs.
-  // The shared engine (src/games/engine/*.ts) gets the full TypeScript rules above.
+  // Game code is TypeScript and gets the full rules above. This relaxed block only covers any
+  // game still written in plain JavaScript (bundled into its page by tools/build-games.mjs).
   {
     files: ['src/games/*/*.js'],
     ...tseslint.configs.disableTypeChecked,
