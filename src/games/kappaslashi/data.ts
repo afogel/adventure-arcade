@@ -1,5 +1,65 @@
 // Kappaslashi's data: the eight knives, the five shops, the things you cut, the three days and
 // the gift. Pure data: no state, no drawing.
+import type { Level as ArcadeLevel } from '../engine/arcade';
+
+export type KnifeId =
+  'nakiri' | 'gyuto' | 'bunka' | 'yanagi' | 'usuba' | 'deba' | 'petty' | 'chuka';
+export type ShopId = 'tsubaya' | 'seisuke' | 'kamaasa' | 'kamata' | 'union';
+export type Shape = 'whole' | 'log' | 'round' | 'block' | 'cylinder' | 'ell';
+export type Material = 'daikon' | 'foam';
+export type Perk = 'reroll' | 'maker' | 'balance' | 'sharp' | 'rare';
+
+export interface Knife {
+  id: KnifeId;
+  name: string;
+  jp: string;
+  reach: number;
+  steer: number;
+  chop: boolean;
+  /** seconds stuck in [daikon, styrofoam] */
+  stick: readonly [number, number];
+  time: number;
+  gift: number;
+  price: number;
+  blurb: string;
+}
+
+export interface Shop {
+  id: ShopId;
+  name: string;
+  jp: string;
+  open: number;
+  close: number;
+  stock: readonly KnifeId[];
+  shows: number;
+  priceMul: number;
+  giftMul: number;
+  perk: Perk;
+  blurb: string;
+  keeper: string;
+  hello: string;
+  snob: number;
+  good: readonly string[];
+  bad: readonly string[];
+  door: string;
+  color: string;
+}
+
+export interface ObjectDef {
+  shape: Shape;
+  mat: Material;
+  targets: readonly number[];
+  par: (n: number) => number;
+  tier: number;
+}
+
+export interface Level extends ArcadeLevel {
+  day: 'TUESDAY' | 'SATURDAY' | 'SUNDAY';
+  walk: number;
+  time: number;
+  spin: number;
+  tierAt: number;
+}
 
 /** The gift budget, in yen. */
 export const BUDGET = 70000;
@@ -22,7 +82,7 @@ export const TESTS_PER_SESSION = 3;
     price  in yen, before the shop's prices
   Order matters: it's the order of the knife art sheet.
 */
-export const KNIVES = [
+export const KNIVES: readonly Knife[] = [
   {
     id: 'nakiri',
     name: 'NAKIRI',
@@ -167,7 +227,7 @@ export const RESPECT = {
                  'sharp'   sharpening heritage: nothing sticks; free engraving on a gift
                  'rare'    unusual profiles, fair prices; closed on Sundays
 */
-export const SHOPS = [
+export const SHOPS: readonly Shop[] = [
   {
     id: 'tsubaya',
     name: 'TSUBAYA',
@@ -275,7 +335,7 @@ export const SHOPS = [
   Each test cut asks for an exact number of pieces (one of `targets`) and gives a par: cut it in
   `par` swipes or fewer for a bonus. `tier` is how hard it is (later tests reach higher tiers).
 */
-export const OBJECTS = [
+export const OBJECTS: readonly ObjectDef[] = [
   { shape: 'log', mat: 'daikon', targets: [2, 3, 4], par: (n) => n - 1, tier: 0 },
   { shape: 'block', mat: 'foam', targets: [2, 4], par: (n) => (n === 4 ? 2 : 1), tier: 0 },
   { shape: 'whole', mat: 'daikon', targets: [3, 4, 5], par: (n) => n - 1, tier: 0 },
@@ -295,14 +355,14 @@ export const OBJECTS = [
  *   spin    the object turns this many radians a second, from tier 1 on
  *   tierAt  tests done before the next tier of objects joins in
  */
-export const LEVELS = [
+export const LEVELS: readonly Level[] = [
   { n: 'WEEKDAY', m: 1, day: 'TUESDAY', walk: 15, time: 16, spin: 0, tierAt: 3 },
   { n: 'SATURDAY', m: 1.5, day: 'SATURDAY', walk: 25, time: 13, spin: 0.12, tierAt: 2 },
   { n: 'SUNDAY', m: 2, day: 'SUNDAY', walk: 25, time: 11, spin: 0.25, tierAt: 1 },
 ];
 
 /** What the friend says when they open the gift, by knife. */
-export const REACTIONS = {
+export const REACTIONS: Record<KnifeId, string> = {
   nakiri: 'A nakiri! Vegetables will never be the same.',
   gyuto: 'Oh... another gyuto. Lovely. Now I have two.',
   bunka: 'A bunka! That k-tip is gorgeous.',

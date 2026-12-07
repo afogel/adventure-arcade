@@ -250,24 +250,6 @@
         border-color: var(--gold);
         box-shadow: inset 0 0 0 0.4cqw #ffd25755;
       }
-      #shop,
-      #door {
-        align-items: flex-end;
-        padding-top: 72cqw;
-      }
-      .art {
-        display: block;
-        width: 34%;
-        margin: 0 auto 2cqw;
-        border: 0.6cqw solid var(--ink);
-        image-rendering: pixelated;
-      }
-      .art[hidden] {
-        display: none;
-      }
-      .card.master {
-        border-color: var(--gold);
-      }
       .card img {
         width: 100%;
         image-rendering: pixelated;
@@ -329,6 +311,83 @@
       }
       .b {
         color: #9fd8ff;
+      }
+      /* microanimations: panels pop in, cards cascade, buttons squish */
+      .overlay:not([hidden]) {
+        animation: fade 0.18s ease-out;
+      }
+      .overlay:not([hidden]) .panel {
+        animation: pop 0.28s cubic-bezier(0.2, 1.6, 0.4, 1);
+      }
+      .overlay:not([hidden]) .card,
+      .overlay:not([hidden]) .shopbtn {
+        animation: rise 0.3s ease-out backwards;
+      }
+      .card:nth-child(2),
+      .shopbtn:nth-child(2) {
+        animation-delay: 0.05s !important;
+      }
+      .card:nth-child(3),
+      .shopbtn:nth-child(3) {
+        animation-delay: 0.1s !important;
+      }
+      .card:nth-child(4),
+      .shopbtn:nth-child(4) {
+        animation-delay: 0.15s !important;
+      }
+      .shopbtn:nth-child(5) {
+        animation-delay: 0.2s !important;
+      }
+      .btn {
+        transition:
+          transform 0.08s ease-out,
+          box-shadow 0.08s ease-out,
+          filter 0.12s;
+      }
+      @media (hover: hover) {
+        .btn:hover:not(:disabled) {
+          filter: brightness(1.12);
+          transform: translate(-0.3cqw, -0.3cqw);
+          box-shadow: 1.3cqw 1.3cqw 0 #000;
+        }
+      }
+      .btn:disabled:active {
+        animation: nope 0.25s;
+      }
+      #resultPts {
+        display: inline-block;
+        animation: stamp 0.4s 0.15s cubic-bezier(0.2, 1.8, 0.4, 1) backwards;
+      }
+      @keyframes fade {
+        from {
+          opacity: 0;
+        }
+      }
+      @keyframes pop {
+        from {
+          transform: scale(0.88) translateY(3cqw);
+          opacity: 0;
+        }
+      }
+      @keyframes rise {
+        from {
+          transform: translateY(2.5cqw);
+          opacity: 0;
+        }
+      }
+      @keyframes stamp {
+        from {
+          transform: scale(2.2) rotate(-8deg);
+          opacity: 0;
+        }
+      }
+      @keyframes nope {
+        25% {
+          transform: translateX(-1cqw);
+        }
+        75% {
+          transform: translateX(1cqw);
+        }
       }
     </style>
   </head>
@@ -415,6 +474,6 @@
         </div>
       </div>
     </div>
-    <script type="module" src="./main.js"></script>
+    <script type="module" src="./main.ts"></script>
   </body>
 </html>
