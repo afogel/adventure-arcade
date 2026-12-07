@@ -87,6 +87,9 @@ interface Egg {
   /** how far it leans (radians) and how fast that's changing: a slow spring back upright */
   tilt: number;
   spin: number;
+  /** its shape on a spring: below 0 squashed, above stretched; `give` is how fast it is changing */
+  squash: number;
+  give: number;
   flash: number;
   tone: number;
   /** which of the four egg drawings it is */
@@ -167,6 +170,8 @@ export function eggField(world: World): Scene {
         target: start,
         tilt: Math.sin(i * 2.4) * 0.05,
         spin: 0,
+        squash: 0,
+        give: 0,
         flash: 0,
         drift: 2 + ((i * 1.7) % 6),
         tone: Math.round((x / WORLD_W) * 8) + (y < 260 ? 1 : 0),
@@ -186,6 +191,8 @@ export function eggField(world: World): Scene {
     family = (family + 1) % FAMILIES.length;
     waveId++;
     egg.spin += (egg.x >= fromX ? 1 : -1) * 1.5;
+    // it gives under your hand, then springs back
+    egg.give -= 1.6;
     eggs.forEach((other, i) => {
       const d = dist(egg.x, egg.y, other.x, other.y);
       arrivals.push({
@@ -249,6 +256,7 @@ export function eggField(world: World): Scene {
           egg.drift = world.clock + 5 + Math.random() * 6;
           egg.flash = 0.6;
           egg.spin += (egg.x >= a.from ? 1 : -1) * 0.35;
+          egg.give += 0.5;
           if (!demo) eggTone(egg.tone, 0, 0.3);
           if (!arrivals.some((other) => other.wave === a.wave) && !demo) waves++;
         }
@@ -264,6 +272,9 @@ export function eggField(world: World): Scene {
         // a soft spring: it rocks, then rights itself
         egg.spin += (-14 * egg.tilt - 1.6 * egg.spin) * dt;
         egg.tilt = clamp(egg.tilt + egg.spin * dt, -0.5, 0.5);
+        // and a softer spring for its shape: squashed is below 0, stretched above
+        egg.give += (-60 * egg.squash - 7 * egg.give) * dt;
+        egg.squash = clamp(egg.squash + egg.give * dt, -0.2, 0.2);
       }
     },
     back: () => {
@@ -282,7 +293,15 @@ export function eggField(world: World): Scene {
         const x = Math.round(egg.x);
         ctx.fillStyle = 'rgba(0,0,0,0.4)';
         ctx.beginPath();
-        ctx.ellipse(x + 2, egg.y, egg.w * 0.5, Math.max(3, egg.h * 0.05), 0, 0, Math.PI * 2);
+        ctx.ellipse(
+          x + 2,
+          egg.y,
+          egg.w * 0.5 * (1 - egg.squash * 0.8),
+          Math.max(3, egg.h * 0.05),
+          0,
+          0,
+          Math.PI * 2,
+        );
         ctx.fill();
         if (sheet.complete && sheet.naturalWidth > 0) {
           // the white art, multiplied by the egg's colour and cut back to its own shape
@@ -333,7 +352,7 @@ export function eggField(world: World): Scene {
             ? 1
             : 1 + 0.025 * Math.sin(world.clock * 0.6 + egg.x * 0.045);
           ctx.rotate(egg.tilt + sway);
-          ctx.scale(grow, grow);
+          ctx.scale(grow * (1 - egg.squash * 0.6), grow * (1 + egg.squash));
           ctx.drawImage(tintCanvas, -Math.round(w / 2), -egg.h, w, egg.h);
           ctx.restore();
           continue;
