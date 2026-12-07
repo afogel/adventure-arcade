@@ -162,9 +162,6 @@ OBJECTS = [
     ("whole", (30, 95, 545, 290), 236),
     ("log", (640, 120, 965, 265), 212),
     ("round", (1095, 100, 1300, 295), 132),
-    ("block", (95, 460, 425, 685), 152),
-    ("cylinder", (610, 490, 970, 660), 206),
-    ("ell", (1070, 445, 1320, 705), 164),
 ]
 object_assets = {}
 previews = []
@@ -192,6 +189,7 @@ KNIVES = [
     ("petty", (55, 630, 510, 705)),
     ("chuka", (685, 575, 1245, 745)),
 ]
+PLAYED = {"nakiri", "gyuto", "bunka"}  # the knives in the game (the sheets have all eight)
 KNIFE_SCALE = 0.62  # source px -> stored px (the game scales the blade to the knife's reach)
 knife_assets = {}
 for name, box in KNIVES:
@@ -291,6 +289,7 @@ board = portrait(load("66-kappaslashi-board.jpg"), 688)
 # --- shopkeepers: neutral, presenting a knife, unimpressed, showing you out ------------------
 keeper_sheet = load("65-kappaslashi-keepers.jpg")
 cross_sheet = load("70-kappaslashi-keepers-cross.jpg")  # unimpressed (top) and showing you out
+SHOPS_IN_GAME = {"tsubaya", "seisuke", "kamaasa"}  # the sheets have all five
 KEEPER_ORDER = ["tsubaya", "seisuke", "kamaasa", "kamata", "union"]
 COLUMNS = [(25, 300), (300, 560), (560, 815), (815, 1105), (1105, 1365)]
 ROWS = [(30, 386), (400, 768)]
@@ -305,6 +304,24 @@ for name, (x0, x1) in zip(KEEPER_ORDER, COLUMNS):
     keeper_assets[name] = [data_uri(palette(p, 48)) for p in poses]
     previews.extend(poses)
 
+# --- styrofoam packing peanuts ------------------------------------------------------------
+peanut_sheet = Image.open(ROOT / "art/sheets/72-kappaslashi-peanuts.png").convert("RGB")
+PEANUT_CELLS = [0, 1, 2, 4, 5, 6, 7]  # cell 3 (the lumpy cluster) would fall into crumbs
+PEANUT_SIZE = 46  # world px along the longest side
+PEANUT_EPSILON = 1.4  # outline smoothing in world px: no pixel stairs to snag a cut
+peanut_assets = []
+for cell in PEANUT_CELLS:
+    (x0, x1), (y0, y1) = CELL_X[cell % 4], CELL_Y[cell // 4]
+    sprite = inside_outline(peanut_sheet, (x0 + 6, y0 + 6, x1 - 6, y1 - 6))
+    scale = PEANUT_SIZE / max(sprite.width, sprite.height)
+    world_w, world_h = round(sprite.width * scale), round(sprite.height * scale)
+    big = hard(sprite.resize((world_w * 2, world_h * 2), Image.Resampling.LANCZOS))
+    small = np.asarray(big.getchannel("A").resize((world_w, world_h), Image.Resampling.BOX)) > 127
+    poly = simplified(outline(small), PEANUT_EPSILON)
+    poly = [[round(x - world_w / 2, 1), round(y - world_h / 2, 1)] for x, y in poly]
+    peanut_assets.append({"src": data_uri(palette(big, 32)), "w": world_w, "h": world_h, "poly": poly})
+    previews.append(big)
+
 # --- story panels --------------------------------------------------------------------------
 story_sheet = load("67-kappaslashi-story.jpg")
 PANELS = {
@@ -318,7 +335,7 @@ PANELS = {
 story_assets = {
     name: data_uri(story_sheet.crop(box).resize((360, 294), Image.Resampling.LANCZOS), "JPEG", 78)
     for name, box in PANELS.items()
-    if name in ("map", "watch", "gift", "shutter")
+    if name in ("map", "watch", "admire", "gift", "shutter")
 }
 
 # --- cover ---------------------------------------------------------------------------------
@@ -331,9 +348,10 @@ size = write_assets(
     ASSETS,
     {
         "OBJECT_ART": object_assets,
-        "KNIFE_ART": knife_assets,
-        "KEEPER_ART": keeper_assets,
-        "HAND_ART": hand_assets,
+        "PEANUT_ART": peanut_assets,
+        "KNIFE_ART": {name: info for name, info in knife_assets.items() if name in PLAYED},
+        "KEEPER_ART": {name: poses for name, poses in keeper_assets.items() if name in SHOPS_IN_GAME},
+        "HAND_ART": {name: info for name, info in hand_assets.items() if name in PLAYED},
         "STORY_ART": story_assets,
         "STREET_IMG": data_uri(street, "JPEG", 78),
         "SHOP_IMG": data_uri(shop, "JPEG", 78),
@@ -359,6 +377,8 @@ for name, info in knife_assets.items():
     print(f"{name:7} {info['w']}x{info['h']} heel {info['heel']} edge {info['edge']} grip {info['grip']}")
 for name, info in hand_assets.items():
     print(f"hand {name:7} {info['w']}x{info['h']} heel {info['heel']} tip {info['tip']} edge {info['edge']} cuff {info['cuff']}")
+for index, info in enumerate(peanut_assets):
+    print(f"peanut {index} {info['w']}x{info['h']} {len(info['poly'])} points")
 for name, info in object_assets.items():
     print(f"{name:8} {info['w']}x{info['h']} {len(info['poly'])} points")
 print(f"wrote {ASSETS.relative_to(ROOT)} ({size // 1024} KB)")

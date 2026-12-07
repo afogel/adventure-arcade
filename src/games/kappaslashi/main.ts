@@ -1,7 +1,7 @@
-// Kappaslashi: one day on Kappabashi, the kitchen-knife street, hunting for a gift knife. Walk
-// between real shops (each with its hours and its twist), test their knives on daikon and
-// styrofoam packing peanuts by cutting into EXACTLY the number of pieces asked, in time,
-// then buy the one you'll give, without embarrassing yourself in front of the shopkeepers.
+// Kappaslashi: one day on Kappabashi, the kitchen-knife street, hunting for one knife (the
+// level you pick). Three shops each sell their own version; test it on daikon and styrofoam
+// packing peanuts by cutting into EXACTLY the pieces asked, in time, evenly and straight. Win a
+// snobby shopkeeper's respect and they bring out their master's knife; buying ends the day.
 // Seen through your own eyes: your hand holds the knife.
 //
 // The knives, shops, objects and days are data in data.ts; the cutting maths is geometry.ts.
@@ -19,7 +19,6 @@ import {
   KNIVES,
   LEVELS,
   OBJECTS,
-  REACTIONS,
   RESPECT,
   SHOPS,
   QUICK_TEST_MINUTES,
@@ -35,6 +34,7 @@ import {
   KEEPER_ART,
   KNIFE_ART,
   OBJECT_ART,
+  PEANUT_ART,
   SHOP_IMG,
   STORY_ART,
   STREET_IMG,
@@ -61,10 +61,10 @@ const SPREAD = 3;
 const FOAM_SPREAD = 9;
 const FOAM_PUSH = 7;
 const FOAM_NEAR = 16;
-/** A packing peanut, in board pixels. */
-const PEANUT_LEN = 40;
-const PEANUT_W = 20;
-const PEANUT_PINCH = 2.5;
+/** Peanuts land at least this far apart (centre to centre), in board pixels. */
+const PEANUT_SPACING = 56;
+/** How wide a peanut is, roughly: the blade's swish reaches this far past its middle. */
+const PEANUT_REACH = 20;
 /** How far daikon pieces slip after a cut (world px, at most), and how far the whole thing turns. */
 const SLIP = 2.4;
 const SLIP_TURN = 0.035;
@@ -88,9 +88,15 @@ const PIECE_POINTS = 100;
 const SECOND_POINTS = 15;
 const PAR_POINTS = 150;
 const EVEN_POINTS = 200;
-/** Gift points: per point of the knife's gift rating, for engraving, per ¥ left over. */
-const GIFT_POINTS = 60;
-const ENGRAVE_POINTS = 1500;
+/** Evenness (smallest piece / biggest) that counts as even, and below which it's lopsided. */
+const EVEN_GOOD = 0.8;
+const EVEN_BAD = 0.5;
+/** Evenness above this earns respect, below it costs respect. */
+const EVEN_PAR = 0.6;
+/** A swipe whose finger strays more than this (board pixels) off its line is wobbly. */
+const WOBBLE_MAX = 9;
+/** Score points per point of quality (0-100) of the knife you buy. */
+const QUALITY_POINTS = 120;
 /** Where your hand rests between cuts. */
 const REST: Pose = { x: 252, y: 436, ang: -2.4, len: 0.6 };
 
@@ -127,7 +133,7 @@ function knifeOf(id: KnifeId): Knife {
 
 /* ---------- state ---------- */
 
-type Mode = 'title' | 'street' | 'shop' | 'cut' | 'result' | 'door' | 'over';
+type Mode = 'title' | 'story' | 'street' | 'shop' | 'cut' | 'result' | 'door' | 'over';
 
 interface Piece {
   /** outline, in the object's own coordinates */
@@ -135,12 +141,23 @@ interface Piece {
   /** where the piece has been pushed to (the cut maths uses this) */
   offsetX: number;
   offsetY: number;
-  /** where it's drawn: eases toward ox, oy so pieces glide apart */
+  /** where it's drawn: eases toward offsetX, offsetY so pieces glide apart */
   shownX: number;
   shownY: number;
   /** a little twist and bounce that settle down (drawing only) */
   wobble: number;
   bounce: number;
+  /** which thing on the board it came from (every peanut is its own family; daikon is one) */
+  family: number;
+  /** a packing peanut's picture (cut pieces keep their parent's) */
+  look?: PeanutLook | undefined;
+}
+
+interface PeanutLook {
+  /** which picture in PEANUT_ART */
+  art: number;
+  /** how far the picture (and its outline) is turned, in radians */
+  turn: number;
 }
 
 interface Drag {
@@ -149,6 +166,10 @@ interface Drag {
   end: Pt;
   /** recent finger positions, for the trail: x, y and the clock when it was there */
   trail: { x: number; y: number; time: number }[];
+  /** pieces this swipe has already made: one straight swipe can't cut its own pieces again */
+  made: Piece[];
+  /** every point the finger passed through, to judge how straight the swipe was */
+  path: Pt[];
 }
 
 interface Outcome {
@@ -167,7 +188,6 @@ interface Test {
   time: number;
   timeMax: number;
   cuts: number;
-  stuck: number;
   done: Outcome | null;
   doneTime: number;
   drag: Drag | null;
@@ -190,10 +210,12 @@ interface StockItem {
   master: boolean;
 }
 
-interface Gift {
+/** The knife you went home with. */
+interface Purchase {
   knife: Knife;
   shop: Shop;
   master: boolean;
+  quality: number;
   respect: number;
 }
 
@@ -249,7 +271,7 @@ interface Game {
   /** points from test cuts so far */
   testPoints: number;
   testsDone: number;
-  /** best test-session points per knife: knowing the knife makes it a better gift */
+  /** best test-session points per knife: knowing your knife adds to its score */
   mastery: Partial<Record<KnifeId, number>>;
   /** Seisuke's real closing time today (it only shows once you get there) */
   seisukeClose: number;
@@ -259,6 +281,8 @@ interface Game {
   stock: StockItem[];
   /** the line under the street heading */
   streetSay: string;
+  /** you've been out on the street today (the first time, it tells you where you are) */
+  walked: boolean;
   /** the test session: the knife, the cuts done and the current one */
   knife: Knife;
   session: { ok: boolean; points: number; line: string }[];
@@ -275,7 +299,13 @@ interface Game {
   touch: { x: number; y: number; timeLeft: number } | null;
   /** the first test of the day has shown its how-to already */
   hinted: boolean;
-  gift: Gift | null;
+  purchase: Purchase | null;
+  /** today's quality (0-100) of each shop's regular knife: hidden until you've tested it there */
+  quality: Record<ShopId, number>;
+  /** the shops whose regular knife you've tested today (so you know its quality) */
+  tested: ShopId[];
+  /** test sessions you've had at each shop today (their patience runs out) */
+  sessionsAt: Record<ShopId, number>;
   best: number;
   /** your hand as drawn: it eases toward where it should be */
   hand: Pose;
@@ -293,9 +323,19 @@ const freshRespect = (): Record<ShopId, number> => ({
   tsubaya: RESPECT.start,
   seisuke: RESPECT.start,
   kamaasa: RESPECT.start,
-  kamata: RESPECT.start,
-  union: RESPECT.start,
 });
+
+/** Today's quality of each shop's regular knife, somewhere in the shop's range. */
+function rollQuality(): Record<ShopId, number> {
+  const roll = (shop: ShopId): number => {
+    const [low, high] = need(
+      SHOPS.find((each) => each.id === shop),
+      'shop',
+    ).quality;
+    return Math.round(low + Math.random() * (high - low));
+  };
+  return { tsubaya: roll('tsubaya'), seisuke: roll('seisuke'), kamaasa: roll('kamaasa') };
+}
 
 const game: Game = {
   mode: 'title',
@@ -310,6 +350,7 @@ const game: Game = {
   shop: null,
   stock: [],
   streetSay: '',
+  walked: false,
   knife: knifeOf('gyuto'),
   session: [],
   test: null,
@@ -320,7 +361,10 @@ const game: Game = {
   hint: null,
   touch: null,
   hinted: false,
-  gift: null,
+  purchase: null,
+  quality: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
+  tested: [],
+  sessionsAt: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
   best: best.read(),
   hand: { ...REST },
   pops: [],
@@ -336,17 +380,6 @@ const game: Game = {
 
 function pick<T>(list: readonly T[]): T {
   return need(list[Math.floor(Math.random() * list.length)], 'an item to pick');
-}
-
-function shuffle<T>(list: readonly T[]): T[] {
-  const out = [...list];
-  for (let index = out.length - 1; index > 0; index--) {
-    const swapWith = Math.floor(Math.random() * (index + 1));
-    const item = need(out[index], 'item');
-    out[index] = need(out[swapWith], 'item');
-    out[swapWith] = item;
-  }
-  return out;
 }
 
 /** 1 - e^(-rate dt): how far to ease toward a target this frame, whatever the frame rate. */
@@ -408,19 +441,14 @@ function judge(delta: number): void {
 function maybeBackRoom(shop: Shop): boolean {
   if (game.respect[shop.id] < RESPECT.backRoom || game.stock.some((item) => item.master))
     return false;
-  // the knife you'd most like to give comes back out, signed by the master
-  const best = [...game.stock].sort(
-    (first, second) => knifeOf(second.id).gift - knifeOf(first.id).gift,
-  )[0];
-  if (!best) return false;
-  best.master = true;
-  game.stock = [best, ...game.stock.filter((item) => item !== best)];
+  // the knife you came for: their master's version, out from the back room
+  game.stock = [{ id: game.level.knife, master: true }, ...game.stock];
   return true;
 }
 
 /* ---------- pictures ---------- */
 
-/** The daikon shapes, drawn from Ariel's art; peanuts are drawn in code (see drawPeanut). */
+/** The daikon shapes in OBJECT_ART (peanuts have their own pictures: PEANUT_ART). */
 const SHAPES = ['whole', 'log', 'round'] as const;
 type ArtShape = (typeof SHAPES)[number];
 
@@ -430,6 +458,7 @@ const pics = {
   board: img(BOARD_IMG),
   objects: new Map(SHAPES.map((shape) => [shape, img(OBJECT_ART[shape].src)])),
   hands: new Map(KNIVES.map((knife) => [knife.id, img(HAND_ART[knife.id].src)])),
+  peanuts: PEANUT_ART.map((art) => img(art.src)),
   keepers: new Map(SHOPS.map((shop) => [shop.id, KEEPER_ART[shop.id].map((src) => img(src))])),
 };
 
@@ -453,70 +482,40 @@ function outline(shape: ArtShape): Pt[] {
   return OBJECT_ART[shape].poly.map(([x, y]) => ({ x: x ?? 0, y: y ?? 0 }));
 }
 
-/** One styrofoam packing peanut: a fat, slightly bent figure-eight, turned by `rot`. */
-function peanutPoly(rot: number, bend: number): Pt[] {
-  const len = PEANUT_LEN / 2;
-  const radius = PEANUT_W / 2;
-  const steps = 12;
-  // the spine bends a little, and the waist pinches in a little (not so much that it splits cuts)
-  const spine = (along: number): Pt => ({
-    x: (along * 2 - 1) * len,
-    y: bend * Math.sin(Math.PI * along),
-  });
-  const half = (along: number): number =>
-    radius - PEANUT_PINCH * Math.max(0, Math.cos(Math.PI * 2 * (along - 0.5)));
-  const outlinePoints: Pt[] = [];
-  for (let step = 0; step <= steps; step++) {
-    const centre = spine(step / steps);
-    outlinePoints.push({ x: centre.x, y: centre.y + half(step / steps) });
-  }
-  // round end cap at the right
-  const right = spine(1);
-  for (let step = 1; step < 6; step++) {
-    const angle = Math.PI / 2 - (step / 6) * Math.PI;
-    outlinePoints.push({
-      x: right.x + Math.cos(angle) * radius,
-      y: right.y + Math.sin(angle) * radius,
-    });
-  }
-  for (let step = steps; step >= 0; step--) {
-    const centre = spine(step / steps);
-    outlinePoints.push({ x: centre.x, y: centre.y - half(step / steps) });
-  }
-  const left = spine(0);
-  for (let step = 1; step < 6; step++) {
-    const angle = -Math.PI / 2 - (step / 6) * Math.PI;
-    outlinePoints.push({
-      x: left.x + Math.cos(angle) * radius,
-      y: left.y + Math.sin(angle) * radius,
-    });
-  }
-  const cos = Math.cos(rot);
-  const sin = Math.sin(rot);
-  return outlinePoints.map((point) => ({
-    x: point.x * cos - point.y * sin,
-    y: point.x * sin + point.y * cos,
-  }));
-}
-
 /** A handful of peanuts dropped on the board, none touching. */
 function scatterPeanuts(count: number): Piece[] {
   const spots: Pt[] = [];
   for (let tries = 0; spots.length < count && tries < 500; tries++) {
     const spot = { x: (Math.random() * 2 - 1) * 95, y: (Math.random() * 2 - 1) * 50 };
-    if (spots.every((other) => Math.hypot(other.x - spot.x, other.y - spot.y) > PEANUT_LEN + 10))
+    if (spots.every((other) => Math.hypot(other.x - spot.x, other.y - spot.y) > PEANUT_SPACING))
       spots.push(spot);
   }
-  return spots.map((spot, order) => ({
-    poly: peanutPoly(Math.random() * Math.PI, (Math.random() < 0.5 ? -1 : 1) * 2.5),
-    offsetX: spot.x,
-    offsetY: spot.y,
-    shownX: spot.x,
-    // they rain down one after another
-    shownY: reduceMotion ? spot.y : spot.y - 30 - order * 14,
-    wobble: 0,
-    bounce: 0.6,
-  }));
+  return spots.map((spot, order) => {
+    const look = {
+      art: Math.floor(Math.random() * PEANUT_ART.length),
+      turn: Math.random() * Math.PI * 2,
+    };
+    return {
+      poly: peanutOutline(look),
+      look,
+      family: order,
+      offsetX: spot.x,
+      offsetY: spot.y,
+      shownX: spot.x,
+      // they rain down one after another
+      shownY: reduceMotion ? spot.y : spot.y - 30 - order * 14,
+      wobble: 0,
+      bounce: 0.6,
+    };
+  });
+}
+
+/** A peanut picture's traced outline, turned the way the picture is turned. */
+function peanutOutline(look: PeanutLook): Pt[] {
+  const art = need(PEANUT_ART[look.art], 'peanut art');
+  const cos = Math.cos(look.turn);
+  const sin = Math.sin(look.turn);
+  return art.poly.map(([x = 0, y = 0]) => ({ x: x * cos - y * sin, y: x * sin + y * cos }));
 }
 
 /* ---------- the day: street and shops ---------- */
@@ -538,21 +537,94 @@ function startDay(level: Level): void {
     seisukeClose: pick([17 * 60, 17 * 60 + 30, 18 * 60]),
     seisukeKnown: false,
     shop: null,
-    gift: null,
+    purchase: null,
+    quality: rollQuality(),
+    tested: [],
+    sessionsAt: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
     pops: [],
     crumbs: [],
     flash: null,
     chop: null,
-    streetSay: `${level.day}. Five knife shops, one gift.`,
+    streetSay: '',
+    walked: false,
   } satisfies Partial<Game>);
-  // no browsing first: you start at Tsubaya's counter, and they hand you a knife to try at once
+  // a short cutscene first: why you're here, and what ends the day
+  game.mode = 'story';
+  showOnly('cutscene');
+  showScene(0);
+}
+
+/* ---------- the opening cutscene ---------- */
+
+/** The opening panels. `{knife}` becomes the knife you picked. */
+const CUTSCENE = [
+  {
+    art: STORY_ART.map,
+    text: "You've saved for months for one thing: a hand-forged {knife} from Kappabashi, Tokyo's kitchen-knife street.",
+  },
+  {
+    art: STORY_ART.admire,
+    text: "The finest is always the master's knife, kept in the back room for customers who prove they deserve it.",
+  },
+  {
+    art: STORY_ART.watch,
+    text: 'Three shops. Test their {knife} with exact, even, thin, straight cuts to win respect. Botch it and you are shown the door, and their patience runs out.',
+  },
+  {
+    art: STORY_ART.gift,
+    text: "Buy one and you go home. Master's knife or the best you could find: the better it is, the bigger your score. Shops shut at 18:00.",
+  },
+] as const;
+/** Caption letters typed per second. */
+const TYPE_SPEED = 60;
+
+const scene = { index: 0, letters: 0, shown: -1, text: '' };
+
+function showScene(index: number): void {
+  const panel = need(CUTSCENE[index], 'scene');
+  scene.index = index;
+  scene.text = panel.text.replaceAll('{knife}', knifeOf(game.level.knife).name.toLowerCase());
+  scene.letters = reduceMotion ? scene.text.length : 0;
+  scene.shown = -1;
+  const art = imgEl('storyArt');
+  art.src = panel.art;
+  // restart the slow push-in on the new picture
+  art.classList.remove('push');
+  art.getBoundingClientRect(); // makes the browser notice the class came off
+  art.classList.add('push');
+  byId('storyDots').textContent = CUTSCENE.map((_panel, at) => (at === index ? '●' : '○')).join(
+    ' ',
+  );
+  byId('storyGo').textContent = index === CUTSCENE.length - 1 ? 'START AT TSUBAYA' : 'NEXT';
+  typeCaption();
+}
+
+/** Types the caption out a few letters a frame (only touching the page when it changes). */
+function typeCaption(): void {
+  const count = Math.min(scene.text.length, Math.floor(scene.letters));
+  if (count === scene.shown) return;
+  scene.shown = count;
+  byId('storyText').textContent = scene.text.slice(0, count);
+}
+
+/** A tap: finish typing the caption first, then move on (off the last one: the first test). */
+function nextScene(): void {
+  if (scene.letters < scene.text.length) {
+    scene.letters = scene.text.length;
+    typeCaption();
+  } else if (scene.index + 1 < CUTSCENE.length) showScene(scene.index + 1);
+  else firstTest();
+}
+
+/** Off the story card: you start at Tsubaya's counter, and they hand you a knife to try at once. */
+function firstTest(): void {
   const first = need(SHOPS[0], 'first shop');
   enterShop(first, true);
   const knife = need(game.stock[0], 'first knife');
   startSession(knife.id);
   const name = knifeOf(knife.id).name.toLowerCase();
   game.remark = {
-    text: `Here, try our ${name}. Show me.`,
+    text: `You want a ${name}? Then show me what you can do.`,
     good: true,
     timeLeft: 3.5,
     life: 3.5,
@@ -564,8 +636,6 @@ function startDay(level: Level): void {
 function shopStatus(shop: Shop): { go: boolean; label: string } {
   const arrive = game.minutes + game.level.walk;
   if (game.banned.includes(shop.id)) return { go: false, label: 'NOT WELCOME' };
-  if (shop.perk === 'calm' && game.level.day === 'SUNDAY')
-    return { go: false, label: 'CLOSED SUNDAYS' };
   const close = closeOf(shop);
   const guessing = shop.id === 'seisuke' && !game.seisukeKnown;
   const shownClose = guessing ? `~${hhmm(18 * 60)}?` : hhmm(close);
@@ -598,19 +668,32 @@ function enterShop(shop: Shop, here = false): void {
     return;
   }
   game.shop = shop;
-  game.stock = shuffle(KNIVES.map((knife) => ({ id: knife.id, master: false })));
+  game.stock = [{ id: game.level.knife, master: false }];
   game.shownRespect = game.respect[shop.id];
+  // they remember you from earlier: if you'd already impressed them, the master's knife is out
+  maybeBackRoom(shop);
   game.mode = 'shop';
   beep(660, 0.06, 'triangle', 0.06);
   beep(880, 0.08, 'triangle', 0.06, 0, 0.07);
   showShop(shop, shop.hello);
 }
 
+/** How good this shop's knife is (their master's, or today's regular one). */
+function qualityOf(shop: Shop, master: boolean): number {
+  return master ? shop.masterQuality : game.quality[shop.id];
+}
+
 function buy(id: KnifeId, master: boolean): void {
   const knife = knifeOf(id);
   const shop = game.shop;
   if (!shop) return;
-  game.gift = { knife, shop, master, respect: game.respect[shop.id] };
+  game.purchase = {
+    knife,
+    shop,
+    master,
+    quality: qualityOf(shop, master),
+    respect: game.respect[shop.id],
+  };
   beep(523, 0.1, 'square', 0.07);
   beep(659, 0.1, 'square', 0.07, 0, 0.1);
   beep(784, 0.2, 'square', 0.07, 0, 0.2);
@@ -620,10 +703,17 @@ function buy(id: KnifeId, master: boolean): void {
 
 /* ---------- test cuts ---------- */
 
-function startSession(id: KnifeId): void {
+/** Test sessions this shop will still put up with today. */
+function testsLeft(shop: Shop): number {
+  return Math.max(0, shop.patience - game.sessionsAt[shop.id]);
+}
+
+function startSession(id: KnifeId, master = false): void {
   const knife = knifeOf(id);
   const shop = game.shop;
-  if (!shop || game.minutes + testMinutes(shop) > closeOf(shop)) return;
+  if (!shop || game.minutes + testMinutes(shop) > closeOf(shop) || testsLeft(shop) === 0) return;
+  game.sessionsAt[shop.id]++;
+  if (!master && !game.tested.includes(shop.id)) game.tested.push(shop.id);
   game.minutes += testMinutes(shop);
   game.knife = knife;
   game.session = [];
@@ -649,6 +739,7 @@ function nextTest(): void {
       : [
           {
             poly: outline(obj.shape),
+            family: 0,
             offsetX: 0,
             offsetY: 0,
             shownX: 0,
@@ -667,7 +758,6 @@ function nextTest(): void {
     time,
     timeMax: time,
     cuts: 0,
-    stuck: 0,
     done: null,
     doneTime: 0,
     drag: null,
@@ -693,32 +783,32 @@ interface Blade {
   start: Pt;
   end: Pt;
   ang: number;
-  /** where the tip would be at full reach */
-  full: Pt;
-  /** the swipe was longer than the blade */
-  short: boolean;
 }
 
-/** The blade that a swipe from `a` toward `b` really makes with this knife: reach and pull. */
+/** How far past your fingertip this knife's cuts run on (a long blade keeps going). */
+function carryOf(): number {
+  return game.knife.carry;
+}
+
+/** The cut a swipe from `start` to your finger at `end` makes: straight, running on by the carry. */
 function bladeLine(start: Pt, end: Pt): Blade {
-  const knife = game.knife;
   const dx = end.x - start.x;
   const dy = end.y - start.y;
   const len = Math.hypot(dx, dy) || 1;
-  const steer = (knife.steer * Math.PI) / 180;
-  const ang = Math.atan2(dy, dx) + steer;
-  const reach = Math.min(len, knife.reach);
+  const ang = Math.atan2(dy, dx);
+  const carry = carryOf();
   return {
-    start: start,
-    end: { x: start.x + Math.cos(ang) * reach, y: start.y + Math.sin(ang) * reach },
+    start,
+    end: { x: end.x + (dx / len) * carry, y: end.y + (dy / len) * carry },
     ang,
-    full: { x: start.x + Math.cos(ang) * knife.reach, y: start.y + Math.sin(ang) * knife.reach },
-    short: len > knife.reach,
   };
 }
 
-/** Cuts every piece the world segment a-b passes right through. Returns the new pieces. */
-function slice(test: Test, start: Pt, end: Pt): Piece[] {
+/**
+ * Cuts every piece the world segment start-end passes right through (except the pieces in
+ * `skip`). Returns the new pieces.
+ */
+function slice(test: Test, start: Pt, end: Pt, skip: readonly Piece[] = []): Piece[] {
   const localStart = toLocal(start, test);
   const localEnd = toLocal(end, test);
   const normalX = -(localEnd.y - localStart.y);
@@ -730,7 +820,7 @@ function slice(test: Test, start: Pt, end: Pt): Piece[] {
   for (const piece of test.pieces) {
     const pieceStart = { x: localStart.x - piece.offsetX, y: localStart.y - piece.offsetY };
     const pieceEnd = { x: localEnd.x - piece.offsetX, y: localEnd.y - piece.offsetY };
-    const parts = cut(piece.poly, pieceStart, pieceEnd);
+    const parts = skip.includes(piece) ? null : cut(piece.poly, pieceStart, pieceEnd);
     if (!parts) {
       next.push(piece);
       continue;
@@ -747,6 +837,8 @@ function slice(test: Test, start: Pt, end: Pt): Piece[] {
         shownX: piece.shownX,
         shownY: piece.shownY,
         wobble: reduceMotion ? 0 : side * (0.04 + Math.random() * 0.04),
+        look: piece.look,
+        family: piece.family,
         bounce: 0,
       };
       made.push(fresh);
@@ -787,7 +879,7 @@ function blowAside(test: Test, start: Pt, end: Pt, cutNow: readonly Piece[]): vo
     const fromStartY = centre.y + piece.offsetY - localStart.y;
     const along = (fromStartX * dx + fromStartY * dy) / len;
     const off = (fromStartX * -dy + fromStartY * dx) / len;
-    if (along > -FOAM_NEAR && along < len + FOAM_NEAR && Math.abs(off) < FOAM_NEAR + PEANUT_W) {
+    if (along > -FOAM_NEAR && along < len + FOAM_NEAR && Math.abs(off) < FOAM_NEAR + PEANUT_REACH) {
       const side = Math.sign(off) || 1;
       piece.offsetX += (side * -dy * FOAM_PUSH) / len;
       piece.offsetY += (side * dx * FOAM_PUSH) / len;
@@ -805,32 +897,11 @@ function blowAside(test: Test, start: Pt, end: Pt, cutNow: readonly Piece[]): vo
   }
 }
 
-/** Would a longer blade along this line have cut something? (for "blade too short") */
-function wouldCut(test: Test, line: Blade): boolean {
-  const far = {
-    x: line.start.x + (line.full.x - line.start.x) * 3,
-    y: line.start.y + (line.full.y - line.start.y) * 3,
-  };
-  const back = {
-    x: line.start.x - (line.full.x - line.start.x) * 2,
-    y: line.start.y - (line.full.y - line.start.y) * 2,
-  };
-  const localBack = toLocal(back, test);
-  const localFar = toLocal(far, test);
-  return test.pieces.some(
-    (piece) =>
-      cut(
-        piece.poly,
-        { x: localBack.x - piece.offsetX, y: localBack.y - piece.offsetY },
-        { x: localFar.x - piece.offsetX, y: localFar.y - piece.offsetY },
-      ) !== null,
-  );
-}
-
-function afterCut(test: Test, made: Piece[], start: Pt, end: Pt): void {
+/** What happens after a cut lands. `newSwipe` is false for the second cut of the same swipe. */
+function afterCut(test: Test, made: Piece[], start: Pt, end: Pt, newSwipe = true): void {
   if (made.length === 0) return;
   const mat = test.obj.mat;
-  test.cuts++;
+  if (newSwipe) test.cuts++;
   burst(start, end, mat);
   if (!reduceMotion) game.hitStop = HIT_STOP;
   game.countPop = 1;
@@ -853,13 +924,6 @@ function afterCut(test: Test, made: Piece[], start: Pt, end: Pt): void {
       '#ff9a4a',
     );
   }
-  const stick = game.shop?.perk === 'sharp' ? 0 : game.knife.stick[mat === 'daikon' ? 0 : 1];
-  if (stick > 0) {
-    test.stuck = stick;
-    judge(RESPECT.stuck);
-    pop('STUCK!', (start.x + end.x) / 2, (start.y + end.y) / 2 - 10, '#ff9a4a');
-    beep(110, 0.18, 'triangle', 0.08);
-  }
   slip(test);
   const count = test.pieces.length;
   if (count === test.target) finishTest(test, true, 'EXACT!');
@@ -867,22 +931,37 @@ function afterCut(test: Test, made: Piece[], start: Pt, end: Pt): void {
     finishTest(test, false, `TOO MANY: ${String(count)}/${String(test.target)}`);
 }
 
-function swipe(test: Test, start: Pt, end: Pt): void {
-  const line = bladeLine(start, end);
-  const made = slice(test, line.start, line.end);
-  blowAside(test, line.start, line.end, made);
-  game.flash = { start: line.start, end: line.end, timeLeft: 0.25, hit: made.length > 0 };
-  if (made.length > 0) {
-    beep(test.obj.mat === 'daikon' ? 1100 : 700, 0.09, 'sawtooth', 0.05, -500);
-  } else if (line.short && wouldCut(test, line)) {
-    pop('BLADE TOO SHORT', line.end.x, line.end.y - 8, '#ff7a6a');
-    beep(220, 0.08, 'square', 0.05);
-    judge(RESPECT.tooShort);
-  } else {
+/**
+ * Cuts as the finger moves: the moment the blade has passed right through a piece, it falls
+ * apart (no waiting for you to lift your finger). Pieces this swipe made aren't cut again.
+ */
+function liveCut(test: Test, drag: Drag, finger: Pt): void {
+  if (test.done || Math.hypot(finger.x - drag.start.x, finger.y - drag.start.y) < TAP_MAX) return;
+  const line = bladeLine(drag.start, finger);
+  const made = slice(test, line.start, line.end, drag.made);
+  if (made.length === 0) return;
+  const newSwipe = drag.made.length === 0;
+  drag.made.push(...made);
+  game.flash = { start: line.start, end: line.end, timeLeft: 0.25, hit: true };
+  beep(test.obj.mat === 'daikon' ? 1100 : 700, 0.09, 'sawtooth', 0.05, -500);
+  afterCut(test, made, line.start, line.end, newSwipe);
+}
+
+/** The finger lifts after a swipe: the swish blows peanuts aside, and a clean miss is noticed. */
+function endSwipe(test: Test, drag: Drag, finger: Pt): void {
+  liveCut(test, drag, finger);
+  const line = bladeLine(drag.start, finger);
+  blowAside(test, line.start, line.end, drag.made);
+  if (drag.made.length > 0 && wander(drag.path, drag.start, finger) > WOBBLE_MAX) {
+    // it cut, but the shopkeeper saw your hand wander
+    pop('WOBBLY SWIPE', finger.x, finger.y - 14, '#ff9a4a');
+    judge(RESPECT.wobbly);
+  }
+  if (drag.made.length === 0 && !test.done) {
+    game.flash = { start: line.start, end: line.end, timeLeft: 0.25, hit: false };
     beep(330, 0.05, 'triangle', 0.04);
     judge(RESPECT.miss);
   }
-  afterCut(test, made, line.start, line.end);
 }
 
 function tap(test: Test, point: Pt): void {
@@ -909,9 +988,33 @@ function tap(test: Test, point: Pt): void {
   afterCut(test, made, { x: point.x, y: OBJ_Y - 60 }, { x: point.x, y: OBJ_Y + 60 });
 }
 
+/**
+ * How even the pieces are: the smallest piece over the biggest, 1 when they're all the same.
+ * Pieces are only compared with pieces of the same thing (one peanut's halves with each other).
+ */
 function evenness(test: Test): number {
-  const areas = test.pieces.map((piece) => Math.abs(area(piece.poly)));
-  return Math.min(...areas) / Math.max(...areas);
+  let worst = 1;
+  const families = new Set(test.pieces.map((piece) => piece.family));
+  for (const family of families) {
+    const areas = test.pieces
+      .filter((piece) => piece.family === family)
+      .map((piece) => Math.abs(area(piece.poly)));
+    if (areas.length >= 2) worst = Math.min(worst, Math.min(...areas) / Math.max(...areas));
+  }
+  return worst;
+}
+
+/** How far (board pixels) the finger strayed from the straight line of its swipe. */
+function wander(path: readonly Pt[], start: Pt, end: Pt): number {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const len = Math.hypot(dx, dy) || 1;
+  let furthest = 0;
+  for (const point of path) {
+    const off = Math.abs((point.x - start.x) * dy - (point.y - start.y) * dx) / len;
+    furthest = Math.max(furthest, off);
+  }
+  return furthest;
 }
 
 function finishTest(test: Test, ok: boolean, why: string): void {
@@ -922,10 +1025,21 @@ function finishTest(test: Test, ok: boolean, why: string): void {
   if (ok) {
     const secs = Math.ceil(test.time);
     const par = test.cuts <= test.par;
-    const even = Math.round(EVEN_POINTS * evenness(test));
-    points = test.target * PIECE_POINTS + secs * SECOND_POINTS + (par ? PAR_POINTS : 0) + even;
-    line = `${name} OK +${String(points)}${par ? ' PAR' : ''}`;
-    judge(RESPECT.exact + (par ? RESPECT.par : 0));
+    const even = evenness(test);
+    const percent = Math.round(even * 100);
+    points = Math.round(
+      test.target * PIECE_POINTS +
+        secs * SECOND_POINTS +
+        (par ? PAR_POINTS : 0) +
+        EVEN_POINTS * even,
+    );
+    line = `${name} OK +${String(points)} EVEN ${String(percent)}%${par ? ' PAR' : ''}`;
+    // even pieces earn respect, the more pieces (thinner slices) the more; lopsided ones cost it
+    const evenRespect = Math.round(RESPECT.evenPerPiece * test.target * (even - EVEN_PAR) * 2.5);
+    judge(RESPECT.exact + (par ? RESPECT.par : 0) + evenRespect);
+    const verdict = even >= EVEN_GOOD ? 'EVEN!' : even < EVEN_BAD ? 'LOPSIDED' : 'EVEN-ISH';
+    const colour = even >= EVEN_GOOD ? '#8fd14f' : even < EVEN_BAD ? '#ff7a6a' : '#ffd257';
+    pop(`${verdict} ${String(percent)}%`, OBJ_X, OBJ_Y + 70, colour);
     beep(784, 0.08, 'square', 0.06);
     beep(1047, 0.12, 'square', 0.06, 0, 0.08);
     buzz([10, 40, 10]);
@@ -978,6 +1092,8 @@ function afterResult(): void {
         : respect >= 35
           ? 'Well? How did it feel?'
           : 'Hm. Maybe something simpler?';
+    if (testsLeft(shop) === 0 && !game.stock.some((item) => item.master))
+      say = "That's enough testing for today. Buy it, or try another shop.";
     if (maybeBackRoom(shop)) {
       say = 'You have good hands. Let me bring something out from the back...';
       beep(784, 0.1, 'triangle', 0.06);
@@ -994,24 +1110,20 @@ function afterResult(): void {
 
 /* ---------- the end of the day ---------- */
 
-function giftScore(): number {
-  const bought = game.gift;
+/** Points for the knife you bought: its quality, and how proudly the shop sold it to you. */
+function purchaseScore(): number {
+  const bought = game.purchase;
   if (!bought) return 0;
-  const engrave = bought.shop.perk === 'sharp' ? ENGRAVE_POINTS : 0;
   return Math.round(
-    bought.knife.gift *
-      GIFT_POINTS *
-      bought.shop.giftMul *
-      (bought.master ? RESPECT.masterGift : 1) +
-      bought.respect * RESPECT.giftPoints +
-      engrave +
+    bought.quality * QUALITY_POINTS +
+      bought.respect * RESPECT.points +
       0.5 * (game.mastery[bought.knife.id] ?? 0),
   );
 }
 
 function endDay(): void {
-  const gift = giftScore();
-  const base = game.testPoints + gift;
+  const knifePoints = purchaseScore();
+  const base = game.testPoints + knifePoints;
   const score = Math.min(MAX_SCORE, Math.round(base * game.level.m));
   game.mode = 'over';
   if (score > game.best) {
@@ -1019,12 +1131,12 @@ function endDay(): void {
     best.save(score);
   }
   reportScore(score);
-  showOver(score, base, gift);
+  showOver(score, base, knifePoints);
 }
 
 /* ---------- the frame ---------- */
 
-/** Where your hand should be right now: on the swipe, mid-chop, stuck in the cut, or at rest. */
+/** Where your hand should be right now: on the swipe, mid-chop, or at rest. */
 function handTarget(test: Test): Pose {
   const knife = game.knife;
   if (test.drag && !test.done) {
@@ -1041,13 +1153,6 @@ function handTarget(test: Test): Pose {
     }
   }
   if (game.chop) return { x: game.chop.x, y: OBJ_Y + 120, ang: -Math.PI / 2, len: 170 };
-  if (test.stuck > 0 && game.flash) {
-    const flash = game.flash;
-    const ang = Math.atan2(flash.end.y - flash.start.y, flash.end.x - flash.start.x);
-    if (flash.end.y > flash.start.y)
-      return { x: flash.end.x, y: flash.end.y, ang: ang + Math.PI, len: knife.reach };
-    return { x: flash.start.x, y: flash.start.y, ang, len: knife.reach };
-  }
   // at rest, breathing a little
   const bob = reduceMotion ? 0 : Math.sin(game.clock * 2.2) * 1.5;
   return { x: REST.x, y: REST.y + bob, ang: REST.ang, len: knife.reach * REST.len };
@@ -1055,6 +1160,10 @@ function handTarget(test: Test): Pose {
 
 function update(elapsed: number): void {
   game.clock += elapsed;
+  if (game.mode === 'story') {
+    scene.letters += elapsed * TYPE_SPEED;
+    typeCaption();
+  }
   game.shake = Math.max(0, game.shake - elapsed);
   game.countPop = Math.max(0, game.countPop - elapsed * 4);
   if (game.shop)
@@ -1100,8 +1209,7 @@ function update(elapsed: number): void {
   const target = handTarget(test);
   const blend = ease(HAND_EASE, elapsed);
   const hand = game.hand;
-  const stuckShudder = test.stuck > 0 && !reduceMotion ? (Math.random() - 0.5) * 1.6 : 0;
-  hand.x += (target.x + stuckShudder - hand.x) * blend;
+  hand.x += (target.x - hand.x) * blend;
   hand.y += (target.y - hand.y) * blend;
   hand.ang += (near(hand.ang, target.ang) - hand.ang) * blend;
   hand.len += (target.len - hand.len) * blend;
@@ -1131,7 +1239,6 @@ function update(elapsed: number): void {
     }
     return;
   }
-  test.stuck = Math.max(0, test.stuck - elapsed);
   test.time -= elapsed;
   // first test of the day and nothing cut yet: show them how, once
   if (!game.hinted && test.cuts === 0 && test.timeMax - test.time > IDLE_HINT && !test.drag) {
@@ -1181,13 +1288,15 @@ function pointsOf(event: PointerEvent): Pt[] {
 stage.addEventListener('pointerdown', (event) => {
   unlockAudio();
   const test = game.test;
-  if (game.mode !== 'cut' || !test || test.done || test.stuck > 0) return;
+  if (game.mode !== 'cut' || !test || test.done) return;
   const point = worldPoint(event);
   test.drag = {
     id: event.pointerId,
     start: point,
     end: point,
     trail: [{ ...point, time: game.clock }],
+    made: [],
+    path: [point],
   };
   game.touch = { x: point.x, y: point.y, timeLeft: 0.3 };
   // they've started: no need for the how-to
@@ -1202,19 +1311,25 @@ stage.addEventListener('pointerdown', (event) => {
 stage.addEventListener('pointermove', (event) => {
   const test = game.test;
   if (game.mode !== 'cut' || test?.drag?.id !== event.pointerId) return;
-  for (const point of pointsOf(event)) test.drag.trail.push({ ...point, time: game.clock });
-  test.drag.end = worldPoint(event);
+  const drag = test.drag;
+  for (const point of pointsOf(event)) {
+    drag.trail.push({ ...point, time: game.clock });
+    drag.path.push(point);
+    // cut at every point the browser saw, so a fast flick still cuts where it crossed
+    liveCut(test, drag, point);
+  }
+  drag.end = worldPoint(event);
 });
 
 stage.addEventListener('pointerup', (event) => {
   const test = game.test;
   if (game.mode !== 'cut' || test?.drag?.id !== event.pointerId) return;
-  const { start: start } = test.drag;
+  const drag = test.drag;
   const end = worldPoint(event);
   test.drag = null;
-  if (test.done || test.stuck > 0) return;
-  if (Math.hypot(end.x - start.x, end.y - start.y) < TAP_MAX) tap(test, start);
-  else swipe(test, start, end);
+  if (test.done) return;
+  if (Math.hypot(end.x - drag.start.x, end.y - drag.start.y) < TAP_MAX) tap(test, drag.start);
+  else endSwipe(test, drag, end);
 });
 
 stage.addEventListener('pointercancel', (event) => {
@@ -1378,7 +1493,22 @@ function tracePoly(poly: readonly Pt[]): void {
   ctx.closePath();
 }
 
-/** Styrofoam, drawn in code (inside the piece's clip): off-white, lit from the top left. */
+/** A peanut piece (inside its clip): Ariel's picture, turned to match its outline. */
+function drawPeanut(piece: Piece): void {
+  const look = piece.look;
+  const art = look ? PEANUT_ART[look.art] : undefined;
+  const picture = look ? pics.peanuts[look.art] : undefined;
+  if (!look || !art || !ready(picture)) {
+    drawFoam(piece);
+    return;
+  }
+  ctx.save();
+  ctx.rotate(look.turn);
+  ctx.drawImage(picture, -art.w / 2, -art.h / 2, art.w, art.h);
+  ctx.restore();
+}
+
+/** Styrofoam drawn in code, while the picture loads: off-white, lit from the top left. */
 function drawFoam(piece: Piece): void {
   ctx.fillStyle = '#d9d2bd';
   ctx.fill();
@@ -1436,7 +1566,7 @@ function drawPieces(test: Test): void {
     ctx.save();
     ctx.clip();
     if (art && picture) blit(picture, -art.w / 2, -art.h / 2, art.w, art.h);
-    else drawFoam(piece);
+    else drawPeanut(piece);
     ctx.restore();
     tracePoly(piece.poly);
     ctx.lineWidth = 1.5;
@@ -1637,7 +1767,7 @@ function drawCut(test: Test): void {
     ctx.stroke();
     ctx.restore();
   }
-  // where the blade will go: the dashed line (and, for a pulling knife, your real line, faint)
+  // where the blade will go: the dashed line, running on past your finger by the carry
   const knife = game.knife;
   if (test.drag && !test.done) {
     const dragLen = Math.hypot(
@@ -1649,22 +1779,13 @@ function drawCut(test: Test): void {
       ctx.save();
       ctx.setLineDash([4, 3]);
       ctx.lineDashOffset = -game.clock * 30;
-      ctx.strokeStyle = line.short ? '#ff7a6a' : '#ffd257';
+      ctx.strokeStyle = '#ffd257';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(line.start.x, line.start.y);
       ctx.lineTo(line.end.x, line.end.y);
       ctx.stroke();
       ctx.restore();
-      if (knife.steer > 0) {
-        ctx.save();
-        ctx.strokeStyle = '#ffffff44';
-        ctx.beginPath();
-        ctx.moveTo(test.drag.start.x, test.drag.start.y);
-        ctx.lineTo(test.drag.end.x, test.drag.end.y);
-        ctx.stroke();
-        ctx.restore();
-      }
     }
   }
   drawTrail(test);
@@ -1675,7 +1796,8 @@ function drawCut(test: Test): void {
   // the brief: how many pieces, what of, and the clock
   ctx.fillStyle = '#0e1116cc';
   ctx.fillRect(0, 34, WORLD_W, 66);
-  txt(`TEST ${String(game.session.length + 1)}/${String(TESTS_PER_SESSION)}`, 8, 40, '#9fd8ff', 7);
+  const testNumber = Math.min(game.session.length + 1, TESTS_PER_SESSION);
+  txt(`TEST ${String(testNumber)}/${String(TESTS_PER_SESSION)}`, 8, 40, '#9fd8ff', 7);
   txt(knife.name, WORLD_W - 8, 40, '#9fd8ff', 7, 'right');
   txt(`CUT INTO ${String(test.target)}`, WORLD_W / 2, 54, '#ffd257', 14, 'center');
   const how = knife.chop ? 'SWIPE ACROSS, OR TAP TO CHOP' : 'SWIPE ACROSS TO CUT';
@@ -1771,7 +1893,7 @@ function drawHud(): void {
 
 /* ---------- overlays ---------- */
 
-const OVERLAYS = ['title', 'street', 'shop', 'result', 'door', 'over'] as const;
+const OVERLAYS = ['title', 'cutscene', 'street', 'shop', 'result', 'door', 'over'] as const;
 type Overlay = (typeof OVERLAYS)[number];
 
 function hideOverlays(): void {
@@ -1843,10 +1965,10 @@ function showStreet(): void {
 }
 
 function chips(knife: Knife): string[] {
-  const out = [`REACH ${String(knife.reach)}`];
+  const out: string[] = [];
+  if (knife.carry >= 20) out.push('LONG: CUTS RUN ON');
+  else if (knife.carry === 0) out.push('STOPS AT YOUR FINGER');
   if (knife.chop) out.push('TAP CHOP');
-  if (knife.steer > 0) out.push(`PULLS ${String(knife.steer)}°`);
-  if (knife.stick[0] > 0 || knife.stick[1] > 0) out.push('STICKS');
   if (knife.time !== 0) out.push(`${knife.time > 0 ? '+' : ''}${String(knife.time)}s`);
   return out;
 }
@@ -1856,12 +1978,17 @@ function showShop(shop: Shop, say: string): void {
   byId('shopName').textContent = `${shop.name} ${shop.jp}`;
   const close = hhmm(closeOf(shop));
   const respect = game.respect[shop.id];
+  const left = testsLeft(shop);
+  const hasMaster = game.stock.some((item) => item.master);
+  const goal = hasMaster
+    ? "The master's knife is out!"
+    : `Master's knife at RESPECT ${String(RESPECT.backRoom)}.`;
   byId('shopSay').textContent =
-    `"${say}" ${shop.keeper}. Shuts ${close}. RESPECT ${String(respect)}/100`;
+    `"${say}" ${shop.keeper}. Shuts ${close}. RESPECT ${String(respect)}/100. ${goal} Tests left: ${String(left)}.`;
   const list = byId('knives');
   list.textContent = '';
   const mins = testMinutes(shop);
-  const canTest = game.minutes + mins <= closeOf(shop);
+  const canTest = game.minutes + mins <= closeOf(shop) && left > 0;
   for (const { id, master } of game.stock) {
     const knife = knifeOf(id);
     const card = el('div', master ? 'card master' : 'card');
@@ -1871,14 +1998,25 @@ function showShop(shop: Shop, say: string): void {
     const info = el('div');
     if (master) add(info, el('span', 'chip y', "MASTER'S KNIFE"), el('br'));
     add(info, el('b', '', `${knife.name} ${knife.jp}`), el('br'));
+    const known = master || game.tested.includes(shop.id);
+    const quality = qualityOf(shop, master);
+    add(
+      info,
+      el(
+        'span',
+        known ? (quality >= 85 ? 'g' : 'y') : 'dim',
+        known ? `QUALITY ${String(quality)}` : 'QUALITY ? (test it)',
+      ),
+    );
     const traits = el('div');
     for (const chip of chips(knife)) add(traits, el('span', 'chip', chip));
     const acts = el('div', 'acts');
-    const test = button('btn ghost', canTest ? `TEST ${String(mins)}m` : 'NO TIME', () => {
-      startSession(id);
+    const testLabel = canTest ? `TEST ${String(mins)}m` : left === 0 ? 'NO MORE TESTS' : 'NO TIME';
+    const test = button('btn ghost', testLabel, () => {
+      startSession(id, master);
     });
     test.disabled = !canTest;
-    const buyBtn = button('btn', 'BUY GIFT', () => {
+    const buyBtn = button('btn', 'BUY & GO HOME', () => {
       buy(id, master);
     });
     add(acts, test, buyBtn);
@@ -1901,34 +2039,37 @@ function showResult(total: number): void {
   byId('resultPts').textContent = `+${String(total)}`;
 }
 
-function showOver(score: number, base: number, gift: number): void {
+function showOver(score: number, base: number, knifePoints: number): void {
   showOnly('over');
-  const bought = game.gift;
+  const bought = game.purchase;
   imgEl('overArt').src = bought ? STORY_ART.gift : STORY_ART.shutter;
   const verdict = byId('verdict');
   const story = byId('story');
   if (bought) {
-    verdict.textContent = bought.respect <= 30 ? 'BOUGHT. BARELY.' : 'WRAPPED!';
-    const extra = bought.shop.perk === 'sharp' ? ' Engraved for free.' : '';
-    const master = bought.master ? "A master's knife from the back room! " : '';
+    verdict.textContent = bought.master
+      ? "THE MASTER'S KNIFE!"
+      : bought.respect <= 30
+        ? 'BOUGHT. BARELY.'
+        : 'BOUGHT!';
+    const master = bought.master ? "The master's knife, from the back room! " : '';
     const wrap =
       bought.respect >= RESPECT.backRoom
         ? 'They bowed you out of the shop.'
         : bought.respect <= 30
           ? 'They sold it to you with a long sigh.'
           : 'They wrapped it politely.';
-    story.textContent = `${master}${bought.knife.name} from ${bought.shop.name}.${extra} ${wrap} Your friend: "${REACTIONS[bought.knife.id]}"`;
+    story.textContent = `${master}A ${bought.knife.name} from ${bought.shop.name}, quality ${String(bought.quality)}. ${wrap}`;
   } else {
     verdict.textContent = 'EMPTY-HANDED';
     const bannedCount = game.banned.length;
     story.textContent =
       bannedCount > 0
-        ? `Shown the door by ${String(bannedCount)} shop${bannedCount > 1 ? 's' : ''}. Word travels fast on Kappabashi. Maybe a nice card instead?`
-        : 'The shutters came down all along Kappabashi. Maybe a nice card instead?';
+        ? `Shown the door by ${String(bannedCount)} shop${bannedCount > 1 ? 's' : ''}. Word travels fast on Kappabashi. Home with no knife.`
+        : 'The shutters came down all along Kappabashi. Home with no knife.';
   }
   byId('final').textContent = String(score);
   byId('stats').textContent =
-    `TESTS ${String(game.testsDone)} · CUTS ${String(game.testPoints)} · GIFT ${String(gift)} · BEST ${String(game.best)}`;
+    `TESTS ${String(game.testsDone)} · CUTS ${String(game.testPoints)} · KNIFE ${String(knifePoints)} · BEST ${String(game.best)}`;
   byId('mode').textContent = levelLabel(game.level, base);
 }
 
@@ -1946,8 +2087,23 @@ byId('levels').addEventListener('click', () => {
   showOnly('title');
 });
 byId('leave').addEventListener('click', () => {
-  game.streetSay = `${hhmm(game.minutes)}. Back out on Kappabashi.`;
+  game.streetSay = game.walked
+    ? `${hhmm(game.minutes)}. Back out on Kappabashi.`
+    : `${hhmm(game.minutes)}. Back out on Kappabashi. Tsubaya was only the first: two more shops, each with its own hours, its own snob and its own ${game.knife.name.toLowerCase()}. Which is best?`;
+  game.walked = true;
   goStreet();
+});
+byId('storyGo').addEventListener('click', (event) => {
+  event.stopPropagation();
+  nextScene();
+});
+byId('storySkip').addEventListener('click', (event) => {
+  event.stopPropagation();
+  firstTest();
+});
+// tapping anywhere on the cutscene moves it on too
+byId('cutscene').addEventListener('click', () => {
+  nextScene();
 });
 byId('doorOk').addEventListener('click', () => {
   goStreet();
