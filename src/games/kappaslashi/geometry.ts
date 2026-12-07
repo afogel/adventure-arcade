@@ -8,126 +8,142 @@ export interface Pt {
 
 export type Poly = readonly Pt[];
 
-/** The point after index `i`, going round the polygon. */
-function next(poly: Poly, i: number): Pt {
-  const p = poly[(i + 1) % poly.length];
-  if (!p) throw new RangeError('empty polygon');
-  return p;
+/** The corner after `index`, going round the polygon (the last corner wraps to the first). */
+function nextCorner(poly: Poly, index: number): Pt {
+  const corner = poly[(index + 1) % poly.length];
+  if (!corner) throw new RangeError('empty polygon');
+  return corner;
 }
 
-/** Signed area (positive when the points run clockwise on screen). */
+/** Signed area (positive when the corners run clockwise on screen). */
 export function area(poly: Poly): number {
-  let a = 0;
-  poly.forEach((p, i) => {
-    const q = next(poly, i);
-    a += p.x * q.y - q.x * p.y;
+  let doubled = 0;
+  poly.forEach((corner, index) => {
+    const following = nextCorner(poly, index);
+    doubled += corner.x * following.y - following.x * corner.y;
   });
-  return a / 2;
+  return doubled / 2;
 }
 
+/** The balance point of the polygon's area. */
 export function centroid(poly: Poly): Pt {
-  let x = 0;
-  let y = 0;
-  let a = 0;
-  poly.forEach((p, i) => {
-    const q = next(poly, i);
-    const c = p.x * q.y - q.x * p.y;
-    a += c;
-    x += (p.x + q.x) * c;
-    y += (p.y + q.y) * c;
+  let sumX = 0;
+  let sumY = 0;
+  let doubledArea = 0;
+  poly.forEach((corner, index) => {
+    const following = nextCorner(poly, index);
+    const cross = corner.x * following.y - following.x * corner.y;
+    doubledArea += cross;
+    sumX += (corner.x + following.x) * cross;
+    sumY += (corner.y + following.y) * cross;
   });
   const first = poly[0] ?? { x: 0, y: 0 };
-  if (Math.abs(a) < 1e-9) return { x: first.x, y: first.y };
-  return { x: x / (3 * a), y: y / (3 * a) };
+  if (Math.abs(doubledArea) < 1e-9) return { x: first.x, y: first.y };
+  return { x: sumX / (3 * doubledArea), y: sumY / (3 * doubledArea) };
 }
 
+/** A place where the blade's line crosses the outline. */
 interface Crossing {
+  /** the index of the outline edge it crosses */
   edge: number;
-  p: Pt;
-  /** where along the blade: 0 at its start, 1 at its end */
-  t: number;
+  point: Pt;
+  /** how far along the blade: 0 at its start, 1 at its end */
+  along: number;
 }
 
+/** A point on the outline, which may be one end of a cut. */
 interface RingNode {
-  p: Pt;
-  cross: Crossing | null;
+  point: Pt;
+  crossing: Crossing | null;
 }
 
 /**
- * Cuts `poly` with the blade from `a` to `b`. The blade only cuts where it passes right through
- * the polygon: a stretch of the line that starts or ends inside it (a blade that stops short) is
- * left uncut. A non-convex polygon can fall into more than two pieces.
+ * Cuts `poly` with the blade from `start` to `end`. The blade only cuts where it passes right
+ * through the polygon: a stretch of the line that starts or ends inside it (a blade that stops
+ * short) is left uncut. A non-convex polygon can fall into more than two pieces.
  * Returns the pieces, or null when the blade cut nothing.
  */
-export function cut(poly: Poly, a: Pt, b: Pt): Pt[][] | null {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const len2 = dx * dx + dy * dy;
-  if (len2 < 1) return null;
-  const n = poly.length;
-  // which side of the line each point is on (never exactly on it)
-  const side = poly.map((p) => {
-    const s = (p.x - a.x) * dy - (p.y - a.y) * dx;
-    return Math.abs(s) < 1e-7 ? 1e-7 : s;
+export function cut(poly: Poly, start: Pt, end: Pt): Pt[][] | null {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const lengthSquared = dx * dx + dy * dy;
+  if (lengthSquared < 1) return null;
+  const cornerCount = poly.length;
+
+  // which side of the blade's line each corner is on (never exactly on it)
+  const sides = poly.map((corner) => {
+    const side = (corner.x - start.x) * dy - (corner.y - start.y) * dx;
+    return Math.abs(side) < 1e-7 ? 1e-7 : side;
   });
-  const sideAt = (i: number): number => side[i % n] ?? 1;
+  const sideOf = (index: number): number => sides[index % cornerCount] ?? 1;
+
+  // every edge whose two ends are on opposite sides is crossed by the line
   const crossings: Crossing[] = [];
-  poly.forEach((p, i) => {
-    const q = next(poly, i);
-    const si = sideAt(i);
-    const sj = sideAt(i + 1);
-    if (si > 0 === sj > 0) return;
-    const k = si / (si - sj);
-    const c = { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k };
-    crossings.push({ edge: i, p: c, t: ((c.x - a.x) * dx + (c.y - a.y) * dy) / len2 });
+  poly.forEach((corner, index) => {
+    const following = nextCorner(poly, index);
+    const sideHere = sideOf(index);
+    const sideNext = sideOf(index + 1);
+    if (sideHere > 0 === sideNext > 0) return;
+    const share = sideHere / (sideHere - sideNext);
+    const point = {
+      x: corner.x + (following.x - corner.x) * share,
+      y: corner.y + (following.y - corner.y) * share,
+    };
+    const along = ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared;
+    crossings.push({ edge: index, point, along });
   });
   if (crossings.length < 2) return null;
-  crossings.sort((u, v) => u.t - v.t);
-  // along the line, inside and outside alternate: crossings 0-1, 2-3, ... are chords
+  crossings.sort((first, second) => first.along - second.along);
+
+  // along the line, inside and outside alternate: crossings 0-1, 2-3, ... are the cuts
   const partner = new Map<Crossing, Crossing>();
-  for (let i = 0; i + 1 < crossings.length; i += 2) {
-    const u = crossings[i];
-    const v = crossings[i + 1];
-    if (!u || !v || u.t < 0 || v.t > 1) continue; // the blade doesn't reach all the way through
-    partner.set(u, v);
-    partner.set(v, u);
+  for (let index = 0; index + 1 < crossings.length; index += 2) {
+    const entry = crossings[index];
+    const exit = crossings[index + 1];
+    // the blade has to reach all the way through, from outside to outside
+    if (!entry || !exit || entry.along < 0 || exit.along > 1) continue;
+    partner.set(entry, exit);
+    partner.set(exit, entry);
   }
   if (partner.size === 0) return null;
-  // the outline with the chord ends inserted
+
+  // the outline, with the ends of each cut inserted where they fall
   const ring: RingNode[] = [];
-  const at = new Map<Crossing, number>();
-  poly.forEach((p, i) => {
-    ring.push({ p, cross: null });
-    for (const c of crossings) {
-      if (c.edge === i && partner.has(c)) {
-        at.set(c, ring.length);
-        ring.push({ p: c.p, cross: c });
+  const ringIndexOf = new Map<Crossing, number>();
+  poly.forEach((corner, index) => {
+    ring.push({ point: corner, crossing: null });
+    for (const crossing of crossings) {
+      if (crossing.edge === index && partner.has(crossing)) {
+        ringIndexOf.set(crossing, ring.length);
+        ring.push({ point: crossing.point, crossing });
       }
     }
   });
-  const seen: boolean[] = ring.map(() => false);
+
+  // walk round the outline; at each cut end, jump across the cut to its other end
+  const visited: boolean[] = ring.map(() => false);
   const pieces: Pt[][] = [];
-  ring.forEach((startNode, start) => {
-    if (seen[start] === true || startNode.cross) return;
+  ring.forEach((startNode, startIndex) => {
+    if (visited[startIndex] === true || startNode.crossing) return;
     const piece: Pt[] = [];
-    let i = start;
-    let guard = 0;
+    let current = startIndex;
+    let steps = 0;
     do {
-      const node = ring[i];
+      const node = ring[current];
       if (!node) break;
-      const other = node.cross ? partner.get(node.cross) : undefined;
-      const j = other ? at.get(other) : undefined;
-      const jump = j === undefined ? undefined : ring[j];
-      if (j !== undefined && jump) {
-        piece.push(node.p, jump.p);
-        i = (j + 1) % ring.length;
+      const other = node.crossing ? partner.get(node.crossing) : undefined;
+      const jumpIndex = other ? ringIndexOf.get(other) : undefined;
+      const jumpNode = jumpIndex === undefined ? undefined : ring[jumpIndex];
+      if (jumpIndex !== undefined && jumpNode) {
+        piece.push(node.point, jumpNode.point);
+        current = (jumpIndex + 1) % ring.length;
       } else {
-        seen[i] = true;
-        piece.push(node.p);
-        i = (i + 1) % ring.length;
+        visited[current] = true;
+        piece.push(node.point);
+        current = (current + 1) % ring.length;
       }
-      guard++;
-    } while (i !== start && guard < ring.length * 2);
+      steps++;
+    } while (current !== startIndex && steps < ring.length * 2);
     if (piece.length >= 3 && Math.abs(area(piece)) > 0.5) pieces.push(piece);
   });
   return pieces.length > 1 ? pieces : null;

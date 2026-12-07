@@ -1,13 +1,12 @@
-// Kappaslashi's data: the eight knives, the five shops, the things you cut, the three days and
+// Kappaslashi's data: the three knives, the five shops, the things you cut, the three days and
 // the gift. Pure data: no state, no drawing.
 import type { Level as ArcadeLevel } from '../engine/arcade';
 
-export type KnifeId =
-  'nakiri' | 'gyuto' | 'bunka' | 'yanagi' | 'usuba' | 'deba' | 'petty' | 'chuka';
+export type KnifeId = 'nakiri' | 'gyuto' | 'bunka';
 export type ShopId = 'tsubaya' | 'seisuke' | 'kamaasa' | 'kamata' | 'union';
-export type Shape = 'whole' | 'log' | 'round' | 'block' | 'cylinder' | 'ell';
+export type Shape = 'whole' | 'log' | 'round' | 'peanuts';
 export type Material = 'daikon' | 'foam';
-export type Perk = 'reroll' | 'maker' | 'balance' | 'sharp' | 'rare';
+export type Perk = 'quick' | 'maker' | 'balance' | 'sharp' | 'calm';
 
 export interface Knife {
   id: KnifeId;
@@ -16,11 +15,10 @@ export interface Knife {
   reach: number;
   steer: number;
   chop: boolean;
-  /** seconds stuck in [daikon, styrofoam] */
+  /** seconds stuck in [daikon, styrofoam peanuts] */
   stick: readonly [number, number];
   time: number;
   gift: number;
-  price: number;
   blurb: string;
 }
 
@@ -30,9 +28,6 @@ export interface Shop {
   jp: string;
   open: number;
   close: number;
-  stock: readonly KnifeId[];
-  shows: number;
-  priceMul: number;
   giftMul: number;
   perk: Perk;
   blurb: string;
@@ -49,7 +44,9 @@ export interface ObjectDef {
   shape: Shape;
   mat: Material;
   targets: readonly number[];
-  par: (n: number) => number;
+  /** how many peanuts are scattered on the board (peanuts only) */
+  count?: number;
+  par: (pieces: number) => number;
   tier: number;
 }
 
@@ -61,13 +58,12 @@ export interface Level extends ArcadeLevel {
   tierAt: number;
 }
 
-/** The gift budget, in yen. */
-export const BUDGET = 70000;
 /** The day runs from 10:00 to 18:00, in minutes after midnight. */
 export const DAY_START = 10 * 60;
 export const DAY_END = 18 * 60;
-/** Minutes a test session (three test cuts) takes. */
+/** Minutes a test session (three test cuts) takes (Tsubaya is quicker). */
 export const TEST_MINUTES = 30;
+export const QUICK_TEST_MINUTES = 15;
 /** Test cuts per session. */
 export const TESTS_PER_SESSION = 3;
 
@@ -76,11 +72,9 @@ export const TESTS_PER_SESSION = 3;
     reach  how long a swipe can be, in board pixels: a swipe longer than the blade stops short
     steer  degrees a single-bevel blade pulls the cut off your line (clockwise)
     chop   a tap chops straight down through the whole object (tall, flat blades)
-    stick  seconds the blade sticks in daikon / styrofoam after a cut (thick blades wedge)
+    stick  seconds the blade sticks in daikon / peanuts after a cut (thick blades wedge)
     time   seconds added to (or taken from) every test cut's timer (handling)
     gift   how good a present it is for a friend who already owns a gyuto and a yanagiba (0-100)
-    price  in yen, before the shop's prices
-  Order matters: it's the order of the knife art sheet.
 */
 export const KNIVES: readonly Knife[] = [
   {
@@ -93,7 +87,6 @@ export const KNIVES: readonly Knife[] = [
     stick: [0, 0.2],
     time: 0,
     gift: 90,
-    price: 38000,
     blurb: 'Square vegetable blade. Tap to chop straight down.',
   },
   {
@@ -106,7 +99,6 @@ export const KNIVES: readonly Knife[] = [
     stick: [0.3, 0],
     time: 0,
     gift: 20,
-    price: 45000,
     blurb: 'Long all-rounder. They already own one, though.',
   },
   {
@@ -118,81 +110,15 @@ export const KNIVES: readonly Knife[] = [
     chop: false,
     stick: [0, 0],
     time: 2,
-    gift: 65,
-    price: 30000,
-    blurb: 'Nimble k-tip. Never sticks, +2s every cut.',
-  },
-  {
-    id: 'yanagi',
-    name: 'YANAGIBA',
-    jp: '柳刃',
-    reach: 215,
-    steer: 3,
-    chop: false,
-    stick: [0.5, 0],
-    time: 0,
-    gift: 15,
-    price: 55000,
-    blurb: 'Huge reach, single bevel: pulls off line. They own one.',
-  },
-  {
-    id: 'usuba',
-    name: 'USUBA',
-    jp: '薄刃',
-    reach: 135,
-    steer: 2,
-    chop: true,
-    stick: [0, 0.3],
-    time: 0,
-    gift: 100,
-    price: 60000,
-    blurb: 'Connoisseur pick. Tap to chop, pulls a little off line.',
-  },
-  {
-    id: 'deba',
-    name: 'DEBA',
-    jp: '出刃',
-    reach: 98,
-    steer: 2,
-    chop: false,
-    stick: [1, 0.6],
-    time: 0,
-    gift: 85,
-    price: 40000,
-    blurb: 'Heavy fish knife. Sticks in veg, but pairs with a yanagi.',
-  },
-  {
-    id: 'petty',
-    name: 'PETTY',
-    jp: 'ペティ',
-    reach: 88,
-    steer: 0,
-    chop: false,
-    stick: [0, 0],
-    time: 4,
-    gift: 70,
-    price: 22000,
-    blurb: 'Short and quick. +4s every cut, tiny reach.',
-  },
-  {
-    id: 'chuka',
-    name: 'CHUKA BOCHO',
-    jp: '中華包丁',
-    reach: 150,
-    steer: 0,
-    chop: true,
-    stick: [0.3, 0.4],
-    time: -1,
-    gift: 80,
-    price: 42000,
-    blurb: 'Chinese cleaver. Tap to chop, heavy: -1s every cut.',
+    gift: 75,
+    blurb: 'Nimble k-tip. Never sticks, +2s every cut. Short.',
   },
 ];
 
 /*
   Respect: each shopkeeper starts at RESPECT.start and judges every test cut. Losses are
   multiplied by the shop's `snob`. At `door` or below you're shown out for the day; at `backRoom`
-  or above they bring out a master's knife from the back (gift x`masterGift`, price x`masterPrice`).
+  or above they bring out a master's knife from the back (gift x`masterGift`).
   The respect of the shop you buy from counts towards the gift (they wrap it properly).
 */
 export const RESPECT = {
@@ -204,28 +130,24 @@ export const RESPECT = {
   overcut: -18,
   timeUp: -14,
   miss: -2,
-  wrongTap: -6,
   tooShort: -4,
   stuck: -3,
   masterGift: 1.3,
-  masterPrice: 1.5,
   giftPoints: 40,
 };
 
 /*
   The shops of Kappabashi, with their hours (minutes after midnight) and the twist each one
   puts on the game:
-    stock      ids of the knives it can show (it shows `shows` of them per visit)
-    priceMul   multiplies the knife's price
     giftMul    multiplies the gift score of a knife bought here
     snob       how hard a botched cut hits their respect for you
     good, bad  what they mutter when you cut well or badly; door: what they say as they show you out
     perk       what the shop does for you (see main.js):
-                 'reroll'  over 1,000 knives: ask to see others once per visit
+                 'quick'   right where you start: test sessions take 15 minutes, not 30
                  'maker'   named smiths: gift x1.3, and closing time is a guess until you're there
                  'balance' practical knives: +3s every test cut
                  'sharp'   sharpening heritage: nothing sticks; free engraving on a gift
-                 'rare'    unusual profiles, fair prices; closed on Sundays
+                 'calm'    forgiving staff; closed on Sundays
 */
 export const SHOPS: readonly Shop[] = [
   {
@@ -234,12 +156,9 @@ export const SHOPS: readonly Shop[] = [
     jp: 'つば屋',
     open: 10 * 60,
     close: 17 * 60,
-    stock: ['nakiri', 'gyuto', 'bunka', 'yanagi', 'usuba', 'deba', 'petty', 'chuka'],
-    shows: 4,
-    priceMul: 1,
     giftMul: 1,
-    perk: 'reroll',
-    blurb: 'Over 1,000 knives. Ask to see others once a visit.',
+    perk: 'quick',
+    blurb: 'Where you start. Over 1,000 knives, quick 15-min tests.',
     keeper: 'Knife nut in round glasses',
     hello: 'Every steel, every grind. What shall we try?',
     snob: 1.2,
@@ -254,12 +173,9 @@ export const SHOPS: readonly Shop[] = [
     jp: '清助刃物',
     open: 10 * 60,
     close: 18 * 60,
-    stock: ['nakiri', 'gyuto', 'bunka', 'usuba', 'petty'],
-    shows: 3,
-    priceMul: 1.4,
     giftMul: 1.3,
     perk: 'maker',
-    blurb: 'Named smiths, gift x1.3, pricey, very snobby. Hours vary!',
+    blurb: 'Named smiths, gift x1.3, very snobby. Hours vary!',
     keeper: 'Sharp young assistant',
     hello: 'All signed by the smith. Feel that finish.',
     snob: 1.5,
@@ -274,9 +190,6 @@ export const SHOPS: readonly Shop[] = [
     jp: '釜浅商店',
     open: 11 * 60,
     close: 17 * 60 + 30,
-    stock: ['nakiri', 'gyuto', 'bunka', 'deba', 'petty'],
-    shows: 3,
-    priceMul: 0.95,
     giftMul: 1,
     perk: 'balance',
     blurb: 'Since 1908. Practical, balanced: +3s every cut.',
@@ -294,9 +207,6 @@ export const SHOPS: readonly Shop[] = [
     jp: 'かまた刃研社',
     open: 10 * 60,
     close: 18 * 60,
-    stock: ['usuba', 'deba', 'yanagi', 'nakiri', 'gyuto'],
-    shows: 3,
-    priceMul: 1.05,
     giftMul: 1,
     perk: 'sharp',
     blurb: 'Since 1923. Razor sharp, nothing sticks. Free engraving.',
@@ -314,12 +224,9 @@ export const SHOPS: readonly Shop[] = [
     jp: 'ユニオン・コマース',
     open: 10 * 60,
     close: 17 * 60 + 30,
-    stock: ['chuka', 'usuba', 'deba', 'bunka', 'petty'],
-    shows: 3,
-    priceMul: 0.85,
     giftMul: 1,
-    perk: 'rare',
-    blurb: 'Unusual profiles, fair prices, forgiving. Closed Sundays.',
+    perk: 'calm',
+    blurb: 'Relaxed and forgiving. Closed Sundays.',
     keeper: 'Sleepy man in a cardigan',
     hello: 'Hm? Oh. Have a look. Take your time.',
     snob: 0.6,
@@ -331,20 +238,48 @@ export const SHOPS: readonly Shop[] = [
 ];
 
 /*
-  The things you cut. `shape` names the outline in main.js; `mat` is 'daikon' or 'foam'.
+  The things you cut. `shape` names the outline in main.ts; `mat` is 'daikon' or 'foam'.
+  Foam means a scatter of `count` styrofoam packing peanuts: light, they skitter when cut, and
+  the target counts every piece on the board.
   Each test cut asks for an exact number of pieces (one of `targets`) and gives a par: cut it in
   `par` swipes or fewer for a bonus. `tier` is how hard it is (later tests reach higher tiers).
 */
 export const OBJECTS: readonly ObjectDef[] = [
-  { shape: 'log', mat: 'daikon', targets: [2, 3, 4], par: (n) => n - 1, tier: 0 },
-  { shape: 'block', mat: 'foam', targets: [2, 4], par: (n) => (n === 4 ? 2 : 1), tier: 0 },
-  { shape: 'whole', mat: 'daikon', targets: [3, 4, 5], par: (n) => n - 1, tier: 0 },
-  { shape: 'round', mat: 'daikon', targets: [4, 6, 8], par: (n) => Math.ceil(n / 2), tier: 1 },
-  { shape: 'cylinder', mat: 'foam', targets: [3, 5, 6], par: (n) => n - 1, tier: 1 },
-  { shape: 'block', mat: 'foam', targets: [6, 7], par: () => 3, tier: 1 },
-  { shape: 'ell', mat: 'foam', targets: [3, 4, 5], par: (n) => n - 2, tier: 2 },
+  { shape: 'log', mat: 'daikon', targets: [2, 3, 4], par: (pieces) => pieces - 1, tier: 0 },
+  {
+    shape: 'peanuts',
+    mat: 'foam',
+    count: 2,
+    targets: [3, 4],
+    par: (pieces) => pieces - 2,
+    tier: 0,
+  },
+  { shape: 'whole', mat: 'daikon', targets: [3, 4, 5], par: (pieces) => pieces - 1, tier: 0 },
+  {
+    shape: 'round',
+    mat: 'daikon',
+    targets: [4, 6, 8],
+    par: (pieces) => Math.ceil(pieces / 2),
+    tier: 1,
+  },
+  {
+    shape: 'peanuts',
+    mat: 'foam',
+    count: 3,
+    targets: [5, 6],
+    par: (pieces) => pieces - 4,
+    tier: 1,
+  },
+  {
+    shape: 'peanuts',
+    mat: 'foam',
+    count: 4,
+    targets: [6, 7, 8],
+    par: (pieces) => pieces - 5,
+    tier: 2,
+  },
   { shape: 'round', mat: 'daikon', targets: [7, 9], par: () => 4, tier: 2 },
-  { shape: 'log', mat: 'daikon', targets: [6, 8], par: (n) => Math.ceil(n / 2), tier: 2 },
+  { shape: 'log', mat: 'daikon', targets: [6, 8], par: (pieces) => Math.ceil(pieces / 2), tier: 2 },
 ];
 
 /**
@@ -366,9 +301,4 @@ export const REACTIONS: Record<KnifeId, string> = {
   nakiri: 'A nakiri! Vegetables will never be the same.',
   gyuto: 'Oh... another gyuto. Lovely. Now I have two.',
   bunka: 'A bunka! That k-tip is gorgeous.',
-  yanagi: 'A second yanagiba? Um. For the other hand?',
-  usuba: 'A kamagata usuba?! You really get it.',
-  deba: 'A deba, to go with my yanagi! Fish night!',
-  petty: 'A petty! I will use this every single day.',
-  chuka: 'A chuka bocho! I feel like a dim sum master.',
 };
