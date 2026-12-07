@@ -37,9 +37,9 @@ export interface Shop {
   bad: readonly string[];
   /** what they say as they show you out (one at random) */
   doors: readonly string[];
-  /** the first thing they let slip about their master's knife as they warm to you (the second
-      clue depends on whose knife is best this game: see MASTER_CLUES) */
-  rumour: string;
+  /** the first thing they let slip about their master's knife as they warm to you (one, picked
+      each game; the second clue depends on whose knife is best this game: see MASTER_CLUES) */
+  rumours: readonly string[];
   color: string;
 }
 
@@ -115,8 +115,8 @@ export const KNIVES: readonly Knife[] = [
   The respect of the shop you buy from counts towards your score (they sell it to you proudly).
 */
 export const RESPECT = {
-  start: 50,
-  door: 15,
+  start: 45,
+  door: 20,
   backRoom: 80,
   /** respect at which a keeper lets slip their first and second clue about the master's knife */
   clues: [62, 72] as const,
@@ -129,7 +129,7 @@ export const RESPECT = {
   slow: -3,
   slowShare: 0.25,
   /** gains shrink as respect grows: a gain is scaled by (1 - respect / pickier) */
-  pickier: 125,
+  pickier: 115,
   /** for each piece asked for: up to this much more for perfectly even pieces, and up to this
       much less for badly uneven ones (more pieces means thinner slices: more to win or lose) */
   evenPerPiece: 2,
@@ -165,8 +165,24 @@ export const SHOPS: readonly Shop[] = [
     keeper: 'Knife nut in round glasses',
     hello: 'Every steel, every grind. What shall we try?',
     snob: 1.2,
-    good: ['Hm! Not bad.', 'Clean. You have done this before.'],
-    bad: ['Oh dear.', 'That is not how we hold a knife.'],
+    good: [
+      'Hm! Not bad.',
+      'Clean. You have done this before.',
+      'Oh! The knife liked that.',
+      'Nice. I may write that down.',
+      'Ooh, you did not even squint.',
+      'That cut has a future.',
+      'Good. My glasses did not fog up once.',
+    ],
+    bad: [
+      'Oh dear.',
+      'That is not how we hold a knife.',
+      'You are sawing. Why are you sawing?',
+      'Please do not wave it, it is not a fan.',
+      'My glasses just fogged up in shame.',
+      'Gently. It is a knife, not a hammer.',
+      'Was that on purpose? Tell me it was not.',
+    ],
     doors: [
       'Oh, I can tell you put your knives in the dishwasher. These are not for you.',
       'I have 1,000 knives and not one of them deserves what you just did.',
@@ -176,7 +192,13 @@ export const SHOPS: readonly Shop[] = [
       'I am going to need to lie down. Please see yourself out.',
       'Every knife in here just went a little bit blunt out of sadness.',
     ],
-    rumour: "Our master's knife? The owner traded three good ones for it.",
+    rumours: [
+      "Our master's knife? The owner traded three good ones for it.",
+      'The owner keeps the back-room knife in a box lined with silk. He talks to it.',
+      "A chef from Osaka once cried when we showed him our master's knife. Happy crying.",
+      "Only twelve customers have held our master's knife. You could be thirteen.",
+      'Our back-room knife has its own little cushion. It is a very good cushion.',
+    ],
     color: '#c98a2b',
   },
   {
@@ -192,8 +214,24 @@ export const SHOPS: readonly Shop[] = [
     keeper: 'Sharp young assistant',
     hello: 'All signed by the smith. Feel that finish.',
     snob: 1.5,
-    good: ['Acceptable.', 'The smith would approve.'],
-    bad: ['*sharp intake of breath*', 'Please. That is a Kurosaki-class edge.'],
+    good: [
+      'Acceptable.',
+      'The smith would approve.',
+      'Hm. Not entirely shameful.',
+      'Fine. I will stop frowning. For now.',
+      'The steel is pleased. Do not let it go to your head.',
+      'Adequate. I mean that as a compliment.',
+      'The smith nodded. Once.',
+    ],
+    bad: [
+      '*sharp intake of breath*',
+      'Please. That is a Kurosaki-class edge.',
+      'The smith felt that. From across town.',
+      'You have the hands of a man opening a parcel.',
+      'Are you cutting, or negotiating with it?',
+      'I will pretend I did not see that.',
+      'That knife cost more than your shoes.',
+    ],
     doors: [
       'We are, ah, closing early. For you.',
       'You have disgraced my master, his master, and the anvil they share.',
@@ -202,7 +240,13 @@ export const SHOPS: readonly Shop[] = [
       'Do you also open wine bottles with a katana? Please go.',
       'I will need to purify this cutting board. With fire. Goodbye.',
     ],
-    rumour: 'The smith signs every knife in our back room. Every one.',
+    rumours: [
+      'The smith signs every knife in our back room. Every one.',
+      'Our back-room knife took the smith eleven months. He only spoke to it.',
+      "They say the smith quenched our master's knife in snow from Mount Fuji. They say.",
+      'The back room is locked twice. The second lock is for people like you.',
+      'The smith refuses to sell the back-room knife to anyone who says "awesome".',
+    ],
     color: '#3a3a4a',
   },
   {
@@ -218,8 +262,24 @@ export const SHOPS: readonly Shop[] = [
     keeper: 'Calm lady in indigo',
     hello: 'Nothing flashy. Just knives that work.',
     snob: 0.8,
-    good: ['Nicely done.', 'Good, steady hands.'],
-    bad: ['Mm. Slowly, slowly.', 'Again, calmer this time.'],
+    good: [
+      'Nicely done.',
+      'Good, steady hands.',
+      'Lovely. Like slicing silk.',
+      'My grandmother would have smiled at that.',
+      'Calm and clean. That is the way.',
+      'There you go, dear.',
+      'Mm. Very tidy.',
+    ],
+    bad: [
+      'Mm. Slowly, slowly.',
+      'Again, calmer this time.',
+      'Breathe, dear. The daikon is not going anywhere.',
+      'Oh my. Shall I fetch you a spoon?',
+      'Softer. You are not angry at it.',
+      'Try again. Pretend it is tofu.',
+      'Goodness, the whole counter shook.',
+    ],
     doors: [
       'Perhaps come back after some practice? Some years of practice.',
       'My grandmother cut better with her eyes closed. In 1952. Goodnight, dear.',
@@ -228,7 +288,13 @@ export const SHOPS: readonly Shop[] = [
       'Our founder is turning in his grave, and he was a calm man.',
       'Go home, drink some tea, and stay away from sharp things for a while.',
     ],
-    rumour: 'Ours is old, honest steel. My grandmother cooked with it.',
+    rumours: [
+      'Ours is old, honest steel. My grandmother cooked with it.',
+      "Our master's knife has fed four generations. And one very lucky cat.",
+      'The back-room knife was a wedding present. The marriage did not last. The knife did.',
+      "We keep the master's knife wrapped in my grandfather's old apron.",
+      'Our back-room knife has never once been in a dishwasher. We checked.',
+    ],
     color: '#2f4f8a',
   },
 ];
@@ -258,20 +324,35 @@ export const OBJECTS: readonly ObjectDef[] = [
  *   tierAt  tests done before the next tier of objects joins in
  */
 export const LEVELS: readonly Level[] = [
-  { n: 'BUNKA', m: 1, knife: 'bunka', walk: 15, time: 11, tierAt: 2 },
-  { n: 'NAKIRI', m: 1.5, knife: 'nakiri', walk: 15, time: 10, tierAt: 2 },
-  { n: 'GYUTO', m: 2, knife: 'gyuto', walk: 15, time: 9, tierAt: 1 },
+  { n: 'BUNKA', m: 1, knife: 'bunka', walk: 15, time: 10, tierAt: 2 },
+  { n: 'NAKIRI', m: 1.5, knife: 'nakiri', walk: 15, time: 9, tierAt: 2 },
+  { n: 'GYUTO', m: 2, knife: 'gyuto', walk: 15, time: 8, tierAt: 1 },
 ];
 
 /** How good the three master's knives are. Which shop holds which is shuffled every game. */
 export const MASTER_QUALITIES = [99, 92, 88] as const;
 
 /**
- * The second clue a keeper lets slip, by how their master's knife ranks this game (0 is the best).
- * `{best}` is the shop with the best one.
+ * The second clue a keeper lets slip, by how their master's knife ranks this game (0 is the best;
+ * one line of the row is picked each game). `{best}` is the shop with the best one.
  */
 export const MASTER_CLUES = [
-  'Between you and me, there is no finer knife on this street. Not anywhere.',
-  'Very fine. But they say {best} keeps something finer in the back.',
-  'An honest knife, not a show piece. Both the others keep finer ones.',
+  [
+    'Between you and me, there is no finer knife on this street. Not anywhere.',
+    'The other shops? They come here to look at ours. Quietly.',
+    'If you find a better knife than ours on this street, I will eat my apron.',
+    'Ours is the one the other keepers whisper about.',
+  ],
+  [
+    'Very fine. But they say {best} keeps something finer in the back.',
+    'Ours is excellent. {best} has better. Do not tell them I said that.',
+    'Second best on the street. {best} beat us. We do not talk about {best}.',
+    'Lovely knife. Still, I would go and charm {best} if I were you.',
+  ],
+  [
+    'An honest knife, not a show piece. Both the others keep finer ones.',
+    'Ours is the humble one. If you want the best, try {best}.',
+    'Honestly? {best} has the knife you want. Ours is for cooking, not showing off.',
+    'We are not the shop for treasures. {best} is. Ours is for Tuesday dinners.',
+  ],
 ] as const;
