@@ -3,7 +3,7 @@ import type { Level as ArcadeLevel } from '../engine/arcade';
 
 export type KnifeId = 'nakiri' | 'gyuto' | 'bunka';
 export type ShopId = 'tsubaya' | 'seisuke' | 'kamaasa';
-export type Shape = 'whole' | 'log' | 'round' | 'peanut';
+export type Shape = 'log' | 'peanut';
 export type Material = 'daikon' | 'foam';
 export type Perk = 'quick' | 'maker' | 'balance';
 
@@ -123,7 +123,7 @@ export const RESPECT = {
   miss: -2,
   /** for each piece asked for: up to this much more for perfectly even pieces, and up to this
       much less for badly uneven ones (more pieces means thinner slices: more to win or lose) */
-  evenPerPiece: 3,
+  evenPerPiece: 2,
   /** a swipe that wanders off its straight line */
   wobbly: -3,
   /** score points per respect point of the shop you buy from */
@@ -204,26 +204,18 @@ export const SHOPS: readonly Shop[] = [
 
 /*
   The things you cut. `shape` names the outline in main.ts; `mat` is 'daikon' or 'foam'.
-  Foam means one big styrofoam packing peanut: light, so its pieces skitter apart, and curvy, so
-  one straight cut can make three pieces.
+  Only straight things: a daikon log and one big straight packing peanut (light, so its pieces
+  skitter apart). What makes a test harder is how many pieces it asks for.
   Each test cut asks for an exact number of pieces (one of `targets`) and gives a par: cut it in
   `par` swipes or fewer for a bonus. `tier` is how hard it is (later tests reach higher tiers).
 */
 export const OBJECTS: readonly ObjectDef[] = [
-  { shape: 'log', mat: 'daikon', targets: [3, 4, 5], par: (pieces) => pieces - 1, tier: 0 },
-  { shape: 'peanut', mat: 'foam', targets: [2, 3, 4], par: (pieces) => pieces - 1, tier: 0 },
-  { shape: 'whole', mat: 'daikon', targets: [4, 5, 6], par: (pieces) => pieces - 1, tier: 0 },
-  {
-    shape: 'round',
-    mat: 'daikon',
-    targets: [6, 8, 10],
-    par: (pieces) => Math.ceil(pieces / 2),
-    tier: 1,
-  },
-  { shape: 'peanut', mat: 'foam', targets: [5, 6, 7], par: (pieces) => pieces - 2, tier: 1 },
-  { shape: 'peanut', mat: 'foam', targets: [7, 8, 9], par: (pieces) => pieces - 3, tier: 2 },
-  { shape: 'round', mat: 'daikon', targets: [9, 11], par: () => 5, tier: 2 },
-  { shape: 'log', mat: 'daikon', targets: [7, 9], par: (pieces) => Math.ceil(pieces / 2), tier: 2 },
+  { shape: 'log', mat: 'daikon', targets: [2, 3], par: (pieces) => pieces - 1, tier: 0 },
+  { shape: 'peanut', mat: 'foam', targets: [2, 3], par: (pieces) => pieces - 1, tier: 0 },
+  { shape: 'log', mat: 'daikon', targets: [4, 5], par: (pieces) => pieces - 1, tier: 1 },
+  { shape: 'peanut', mat: 'foam', targets: [3, 4], par: (pieces) => pieces - 1, tier: 1 },
+  { shape: 'log', mat: 'daikon', targets: [6, 7], par: (pieces) => pieces - 1, tier: 2 },
+  { shape: 'peanut', mat: 'foam', targets: [5, 6], par: (pieces) => pieces - 1, tier: 2 },
 ];
 
 /**

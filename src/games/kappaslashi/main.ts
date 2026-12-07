@@ -73,6 +73,8 @@ const CRUMB = 0.025;
 /** Seconds the result of a test cut stays up before the next. */
 /** Seconds the review of a finished test stays up (a tap moves on sooner). */
 const DONE_TIME = 3.2;
+/** Seconds each piece asked for adds to a test's clock. */
+const TIME_PER_PIECE = 1.2;
 /** Seconds of freeze when the blade bites (hit-stop), and of the last-seconds warning. */
 const HIT_STOP = 0.045;
 const HURRY = 3;
@@ -90,7 +92,7 @@ const SECOND_POINTS = 15;
 const PAR_POINTS = 150;
 const EVEN_POINTS = 200;
 /** Evenness (smallest piece / biggest) above this earns respect; below it costs respect. */
-const EVEN_PAR = 0.6;
+const EVEN_PAR = 0.5;
 /** A swipe whose finger strays more than this (board pixels) off its line is wobbly. */
 const WOBBLE_MAX = 9;
 /** Score points per point of quality (0-100) of the knife you buy. */
@@ -473,7 +475,7 @@ function maybeBackRoom(shop: Shop): boolean {
 /* ---------- pictures ---------- */
 
 /** The daikon shapes in OBJECT_ART (peanuts have their own pictures: PEANUT_ART). */
-const SHAPES = ['whole', 'log', 'round'] as const;
+const SHAPES = ['log'] as const;
 type ArtShape = (typeof SHAPES)[number];
 
 const pics = {
@@ -745,7 +747,8 @@ function nextTest(): void {
   const obj = Math.random() < 0.5 ? pick(hard) : pick(pool);
   const target = pick(obj.targets);
   const balance = game.shop?.perk === 'balance' ? 3 : 0;
-  const time = level.time + game.knife.time + balance + target * 0.6;
+  // more pieces asked, more time: about a second and a bit per piece
+  const time = level.time + game.knife.time + balance + target * TIME_PER_PIECE;
   // it drops onto the board: starts a little high, bounces in
   const pieces =
     obj.shape === 'peanut'
