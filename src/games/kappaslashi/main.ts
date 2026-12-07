@@ -61,22 +61,22 @@ const IDLE_HINT = 2.5;
 const SPREAD = 3;
 /** Styrofoam is light: cut peanut halves fly further apart, and near-misses get blown aside. */
 const FOAM_SPREAD = 9;
-const FOAM_PUSH = 7;
-const FOAM_NEAR = 16;
+const FOAM_PUSH = 9;
+const FOAM_NEAR = 20;
 /** The peanut picture is drawn this many times its stored size: one big peanut fills the board. */
 const PEANUT_SCALE = 2.6;
 /** How wide a peanut is, roughly: the blade's swish reaches this far past its middle. */
 const PEANUT_REACH = 20;
 /** How far daikon pieces slip after a cut (world px, at most), and how far the whole thing turns. */
-const SLIP = 2.4;
+const SLIP = 4;
 
 /** A piece smaller than this share of the whole is a crumb (it still counts!). */
-const CRUMB = 0.025;
+const CRUMB = 0.04;
 /** Seconds the result of a test cut stays up before the next. */
 /** Seconds the review of a finished test stays up (a tap moves on sooner). */
 const DONE_TIME = 3.2;
 /** Seconds each piece asked for adds to a test's clock. */
-const TIME_PER_PIECE = 1.0;
+const TIME_PER_PIECE = 0.85;
 /** Seconds of freeze when the blade bites (hit-stop), and of the last-seconds warning. */
 const HIT_STOP = 0.045;
 const HURRY = 3;
@@ -96,7 +96,7 @@ const EVEN_POINTS = 200;
 /** Evenness (smallest piece / biggest) above this earns respect; below it costs respect. */
 const EVEN_PAR = 0.8;
 /** A swipe whose finger strays more than this (board pixels) off its line is wobbly. */
-const WOBBLE_MAX = 9;
+const WOBBLE_MAX = 6;
 /** Score points per point of quality (0-100) of the knife you buy. */
 const QUALITY_POINTS = 120;
 /** Where your hand rests between cuts. */
@@ -1237,7 +1237,7 @@ function afterResult(): void {
     beep(150, 0.4, 'sawtooth', 0.07, -60);
     buzz([30, 60, 30]);
     showOnly('door');
-    byId('doorSay').textContent = `"${shop.door}"`;
+    byId('doorSay').textContent = `"${pick(shop.doors)}"`;
     game.streetSay = `${shop.name} won't have you back today.`;
     return;
   }

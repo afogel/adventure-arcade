@@ -35,7 +35,8 @@ export interface Shop {
   snob: number;
   good: readonly string[];
   bad: readonly string[];
-  door: string;
+  /** what they say as they show you out (one at random) */
+  doors: readonly string[];
   /** the first thing they let slip about their master's knife as they warm to you (the second
       clue depends on whose knife is best this game: see MASTER_CLUES) */
   rumour: string;
@@ -144,7 +145,7 @@ export const RESPECT = {
     quality       the range today's regular knife can fall in
     patience      test sessions they allow
     snob       how hard a botched cut hits their respect for you
-    good, bad  what they mutter when you cut well or badly; door: what they say as they show you out
+    good, bad  what they mutter when you cut well or badly; doors: what they say as they show you out
     perk       what the shop does for you (see main.js):
                  'quick'   right where you start: test sessions take 15 minutes, not 30
                  'maker'   named smiths: the best knives, and closing time is a guess until you're there
@@ -166,7 +167,15 @@ export const SHOPS: readonly Shop[] = [
     snob: 1.2,
     good: ['Hm! Not bad.', 'Clean. You have done this before.'],
     bad: ['Oh dear.', 'That is not how we hold a knife.'],
-    door: 'I think you have seen enough knives today.',
+    doors: [
+      'Oh, I can tell you put your knives in the dishwasher. These are not for you.',
+      'I have 1,000 knives and not one of them deserves what you just did.',
+      'You hold that like a TV remote. Out you go, please.',
+      'There is a 100-yen shop round the corner. Their peelers are very forgiving.',
+      'Maybe you should try buying your knives at Don Quijote.',
+      'I am going to need to lie down. Please see yourself out.',
+      'Every knife in here just went a little bit blunt out of sadness.',
+    ],
     rumour: "Our master's knife? The owner traded three good ones for it.",
     color: '#c98a2b',
   },
@@ -185,7 +194,14 @@ export const SHOPS: readonly Shop[] = [
     snob: 1.5,
     good: ['Acceptable.', 'The smith would approve.'],
     bad: ['*sharp intake of breath*', 'Please. That is a Kurosaki-class edge.'],
-    door: 'We are, ah, closing early. For you.',
+    doors: [
+      'We are, ah, closing early. For you.',
+      'You have disgraced my master, his master, and the anvil they share.',
+      'The smith will hear of this. He will weep into his whetstone.',
+      'Kindly leave before the knives notice who touched them.',
+      'Do you also open wine bottles with a katana? Please go.',
+      'I will need to purify this cutting board. With fire. Goodbye.',
+    ],
     rumour: 'The smith signs every knife in our back room. Every one.',
     color: '#3a3a4a',
   },
@@ -204,7 +220,14 @@ export const SHOPS: readonly Shop[] = [
     snob: 0.8,
     good: ['Nicely done.', 'Good, steady hands.'],
     bad: ['Mm. Slowly, slowly.', 'Again, calmer this time.'],
-    door: 'Perhaps come back after some practice?',
+    doors: [
+      'Perhaps come back after some practice? Some years of practice.',
+      'My grandmother cut better with her eyes closed. In 1952. Goodnight, dear.',
+      'Oh dear. You saw the daikon like it owes you money.',
+      'I think you would be happier with scissors. Lovely scissors.',
+      'Our founder is turning in his grave, and he was a calm man.',
+      'Go home, drink some tea, and stay away from sharp things for a while.',
+    ],
     rumour: 'Ours is old, honest steel. My grandmother cooked with it.',
     color: '#2f4f8a',
   },
