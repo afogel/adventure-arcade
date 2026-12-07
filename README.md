@@ -96,8 +96,8 @@ python3 tools/build_sumimasprint.py   # sheets 19-34: streets, her, him, crowd, 
 python3 tools/build_kappaslashi.py    # sheets 60-71: objects (outlines traced), knives, hands, street, shop, keepers, board, story
 ```
 
-Hikarikyu draws all of its art in code for now (eggs, uplit trees, rain, haze); its sheets 80-88
-are on the way.
+Hikarikyu draws all of its art in code for now (eggs, trees, the net, flowers, wind pillars,
+rain, haze); its sheets are on the way.
 
 `art/preview/` holds the generated strips so you can see what each game got.
 

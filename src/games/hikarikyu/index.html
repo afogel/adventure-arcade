@@ -95,74 +95,33 @@
         padding: 0.5em 0.6em;
         cursor: pointer;
       }
-      /* the bottom bar: your three lanterns, undo and the tide */
+      /* the bottom bar: walk on, when you're ready */
       #bar {
         position: absolute;
         inset: auto 0 0 0;
         height: 13.5cqw;
         display: flex;
         align-items: center;
-        gap: 2cqw;
+        justify-content: flex-end;
         padding: 0 2.5cqw;
-        background: linear-gradient(#0000, #07060fdd 35%);
+        pointer-events: none;
       }
-      #bar[hidden] {
-        display: none;
-      }
-      .lan {
-        position: relative;
-        width: 11cqw;
-        height: 11cqw;
-        border-radius: 50% 50% 46% 46% / 58% 58% 42% 42%;
-        border: 0.8cqw solid #ffffff55;
-        background: radial-gradient(circle at 50% 62%, #fff 0 12%, var(--c) 45%, #0000 100%);
-        opacity: 0.5;
-        cursor: pointer;
-        transition:
-          transform 0.15s,
-          opacity 0.15s;
-      }
-      .lan[aria-pressed='true'] {
-        opacity: 1;
-        border-color: #fff;
-        transform: translateY(-1.2cqw) scale(1.08);
-        box-shadow: 0 0 4cqw var(--c);
-      }
-      .lan.r {
-        --c: var(--red);
-      }
-      .lan.g {
-        --c: var(--green);
-      }
-      .lan.b {
-        --c: var(--blue);
-      }
-      .lan[hidden] {
-        display: none;
-      }
-      .spacer {
-        flex: 1;
-      }
-      .tool {
+      #walkOn {
+        pointer-events: auto;
         font: inherit;
-        font-size: 2.6cqw;
-        line-height: 1.3;
-        color: var(--ink);
-        background: #241d44;
-        border: 0.6cqw solid var(--line);
-        box-shadow: 0.6cqw 0.6cqw 0 #000;
-        padding: 0.7em 0.7em;
+        font-size: 3.2cqw;
+        color: #1a1433;
+        background: var(--glow);
+        border: 0.7cqw solid var(--ink);
+        box-shadow:
+          0.7cqw 0.7cqw 0 #000,
+          0 0 5cqw #ff9ae2aa;
+        padding: 0.8em 0.9em;
         cursor: pointer;
+        animation: fade 1.2s ease-out;
       }
-      .tool:disabled {
-        opacity: 0.35;
-      }
-      .tool[hidden] {
+      #walkOn[hidden] {
         display: none;
-      }
-      .tool:active:not(:disabled) {
-        transform: translate(0.4cqw, 0.4cqw);
-        box-shadow: 0.2cqw 0.2cqw 0 #000;
       }
       .overlay {
         position: absolute;
@@ -333,75 +292,26 @@
   </head>
   <body>
     <div id="stage">
-      <canvas
-        id="game"
-        width="640"
-        height="960"
-        aria-label="A night garden of glowing eggs"
-      ></canvas>
+      <canvas id="game" width="640" height="960" aria-label="A night garden of light"></canvas>
       <div id="hud">
         <div class="row">
           <span id="score">000000</span><span class="mid" id="clock"></span
           ><button id="mute" type="button" aria-label="Toggle sound">SND</button>
         </div>
       </div>
-      <div id="bar" hidden>
-        <button
-          class="lan r"
-          data-ch="1"
-          type="button"
-          aria-label="Red light"
-          aria-pressed="false"
-        ></button
-        ><button
-          class="lan g"
-          data-ch="2"
-          type="button"
-          aria-label="Green light"
-          aria-pressed="false"
-        ></button
-        ><button
-          class="lan b"
-          data-ch="4"
-          type="button"
-          aria-label="Blue light"
-          aria-pressed="true"
-        ></button>
-        <span class="spacer"></span>
-        <button class="tool" id="tide" type="button" hidden>TIDE</button>
-        <button class="tool" id="undo" type="button" disabled>UNDO</button>
+      <div id="bar">
+        <button id="walkOn" type="button" hidden>WALK ON ›</button>
       </div>
       <div class="overlay" id="title">
         <div class="panel">
           <h1>HIKARIKYU</h1>
           <p class="jp">ヒカリキュウ · 浜離宮の夜</p>
           <p class="goal">
-            <span class="y">GOAL</span> one rainy evening in Hama-rikyu. Light every egg the colour
-            it wishes for, before the gates close at <span class="y">21:15</span>.
+            A rainy night walk through the lights of Hama-rikyu. Nothing to win, nothing to lose.
+            Touch the light, and walk on when you're ready.
           </p>
-          <p class="pick">HOW LATE?</p>
-          <div class="lvls">
-            <button class="btn lvl l0" data-level="0" type="button">
-              DUSK <span>x1</span><small>gentle</small></button
-            ><button class="btn lvl l1" data-level="1" type="button">
-              NIGHT <span>x1.5</span><small>all colours</small></button
-            ><button class="btn lvl l2" data-level="2" type="button">
-              MIDNIGHT <span>x2</span><small>few touches</small>
-            </button>
-          </div>
-          <p class="dim" style="margin-top: 3cqw">
-            Touch an egg: its light ripples to its neighbours and the trees nearby.
-            <span class="r">Red</span> + <span class="b">blue</span> = peony. Light only adds.
-          </p>
-        </div>
-      </div>
-      <div class="overlay" id="walk" hidden>
-        <div class="panel">
-          <h2 id="walkTitle"></h2>
-          <p class="lotus" id="walkLotus"></p>
-          <p class="say" id="walkLines"></p>
-          <p class="big" id="walkPts"></p>
-          <button class="btn" id="walkOn" type="button">WALK ON</button>
+          <button class="btn lvl" data-level="0" id="enter" type="button">ENTER THE GARDEN</button>
+          <p class="dim" style="margin-top: 3cqw">Best with sound on.</p>
         </div>
       </div>
       <div class="overlay" id="over" hidden>
@@ -412,7 +322,6 @@
           <p class="dim" id="stats"></p>
           <p class="dim" id="mode"></p>
           <button class="btn" id="again" type="button">AGAIN</button>
-          <button class="btn ghost" id="levels" type="button">LEVELS</button>
         </div>
       </div>
     </div>

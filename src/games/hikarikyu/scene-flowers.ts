@@ -1,0 +1,267 @@
+// Scene 5, the old tree: a huge leaning trunk in the dark. Trace your finger along it and
+// flowers of light open where you touch, hold for a while, then let their petals fall and fade.
+// Left alone, a few still bloom and die on their own.
+import { eggTone } from './music';
+import { WORLD_H, WORLD_W, canvasOf, dist, mix, paintWood, rgba, seeded } from './world';
+import type { Colour, Scene, World } from './world';
+
+/** Flowers you open that make the scene complete. */
+const BLOOMS = 40;
+/** World px of tracing between one flower and the next. */
+const SPACING = 11;
+/** A flower's life in seconds: opening, in bloom, fading. */
+const OPEN = 1.6;
+const HOLD = 9;
+const FADE = 2.5;
+const MOST = 150;
+const PETALS: readonly Colour[] = [
+  [255, 214, 90],
+  [255, 150, 60],
+  [255, 130, 190],
+  [170, 120, 255],
+  [120, 150, 255],
+  [255, 244, 230],
+];
+/** The tree: limbs as [x1, y1, x2, y2, width at the start, width at the end]. */
+const LIMBS: readonly (readonly [number, number, number, number, number, number])[] = [
+  [70, 410, 128, 300, 54, 36],
+  [128, 300, 176, 205, 36, 26],
+  [176, 205, 158, 112, 26, 16],
+  [176, 205, 284, 132, 18, 9],
+  [158, 112, 66, 44, 13, 6],
+  [158, 112, 240, 30, 13, 6],
+  [128, 300, 28, 214, 16, 7],
+  [284, 132, 316, 60, 9, 5],
+];
+
+interface Flower {
+  x: number;
+  y: number;
+  age: number;
+  size: number;
+  colour: number;
+  petals: number;
+  turn: number;
+  mine: boolean;
+}
+
+interface Petal {
+  x: number;
+  y: number;
+  vx: number;
+  age: number;
+  colour: Colour;
+}
+
+export function oldTree(world: World): Scene {
+  const { ctx } = world;
+  const [bgCanvas, bg] = canvasOf(WORLD_W, WORLD_H);
+  const [, mask] = canvasOf(WORLD_W, WORLD_H);
+  paintWood(bg, 51, 380);
+
+  const shape = (g: CanvasRenderingContext2D, colour: string): void => {
+    g.fillStyle = colour;
+    // the mound it stands on
+    g.beginPath();
+    g.ellipse(150, 440, 210, 62, 0, 0, Math.PI * 2);
+    g.fill();
+    for (const [x1, y1, x2, y2, w1, w2] of LIMBS) {
+      const steps = Math.ceil(dist(x1, y1, x2, y2) / 2);
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const w = w1 + (w2 - w1) * t;
+        g.beginPath();
+        g.arc(
+          x1 + (x2 - x1) * t + Math.sin(t * 5 + x1) * 3,
+          y1 + (y2 - y1) * t,
+          w / 2,
+          0,
+          Math.PI * 2,
+        );
+        g.fill();
+      }
+    }
+  };
+  shape(mask, '#fff');
+  shape(bg, '#241d2e');
+  // bark: darker cracks and paler ridges
+  const data = mask.getImageData(0, 0, WORLD_W, WORLD_H).data;
+  const onTree = (x: number, y: number): boolean => {
+    const px = Math.round(x);
+    const py = Math.round(y);
+    if (px < 0 || py < 0 || px >= WORLD_W || py >= WORLD_H) return false;
+    return (data[(py * WORLD_W + px) * 4 + 3] ?? 0) > 128;
+  };
+  {
+    const rnd = seeded(505);
+    for (let i = 0; i < 2600; i++) {
+      const x = rnd() * WORLD_W;
+      const y = rnd() * WORLD_H;
+      if (!onTree(x, y)) continue;
+      bg.fillStyle = rnd() < 0.5 ? 'rgba(62,50,76,0.9)' : 'rgba(12,9,16,0.9)';
+      bg.fillRect(Math.round(x), Math.round(y), 1, 2 + Math.floor(rnd() * 3));
+    }
+  }
+
+  let flowers: Flower[] = [];
+  let petals: Petal[] = [];
+  let mine = 0;
+  let traced = false;
+  let last: { x: number; y: number } | null = null;
+  let wild = 0;
+  let lastTone = 0;
+
+  const bloom = (x: number, y: number, byPlayer: boolean): void => {
+    flowers.push({
+      x,
+      y,
+      age: 0,
+      size: 4 + Math.random() * 6,
+      colour: Math.floor(Math.random() * PETALS.length),
+      petals: 6 + Math.floor(Math.random() * 4),
+      turn: Math.random() * Math.PI,
+      mine: byPlayer,
+    });
+    if (flowers.length > MOST) flowers.shift();
+    if (byPlayer) {
+      mine++;
+      if (world.clock - lastTone > 0.3) {
+        lastTone = world.clock;
+        eggTone(Math.round((1 - y / WORLD_H) * 9), 0, 0.5);
+      }
+    }
+  };
+
+  /** A flower's openness (0..1) and brightness (0..1) at its age. */
+  const stage = (age: number): [number, number] => {
+    if (age < OPEN) {
+      const t = age / OPEN;
+      return [t * t * (3 - 2 * t), 1];
+    }
+    if (age < OPEN + HOLD) return [1, 1];
+    return [1, Math.max(0, 1 - (age - OPEN - HOLD) / FADE)];
+  };
+
+  const drawFlower = (
+    g: CanvasRenderingContext2D,
+    f: Flower,
+    scale: number,
+    glow: boolean,
+  ): void => {
+    const [open, alive] = stage(f.age);
+    if (alive <= 0) return;
+    const colour = PETALS[f.colour] ?? [255, 255, 255];
+    const r = f.size * open;
+    if (glow) {
+      g.fillStyle = rgba(colour, 0.35 * alive);
+      g.fillRect((f.x - r) / scale, (f.y - r) / scale, (r * 2) / scale, (r * 2) / scale);
+      return;
+    }
+    const turn = f.turn + world.clock * 0.08;
+    // two rings of petals, the outer one a shade deeper
+    for (const [ring, shade, dot] of [
+      [1, 0.75, 2],
+      [0.55, 1, 2],
+    ] as const) {
+      g.fillStyle = rgba(mix([40, 20, 60], colour, shade), alive);
+      for (let p = 0; p < f.petals; p++) {
+        const a = turn + (p / f.petals) * Math.PI * 2 + ring;
+        const px = Math.round(f.x + Math.cos(a) * r * ring);
+        const py = Math.round(f.y + Math.sin(a) * r * ring * 0.8);
+        g.fillRect(px - 1, py - 1, r > 6 ? dot + 1 : dot, dot);
+      }
+    }
+    g.fillStyle = rgba(mix(colour, [255, 255, 255], 0.6), alive);
+    g.fillRect(Math.round(f.x) - 1, Math.round(f.y) - 1, 2, 2);
+  };
+
+  return {
+    name: 'The Old Tree',
+    jp: '花と古木',
+    short: 'FLOWERS',
+    enter: () => {
+      flowers = [];
+      petals = [];
+      mine = 0;
+      traced = false;
+      last = null;
+      wild = 0.5;
+    },
+    update: (dt) => {
+      // a few bloom on their own, so the tree is never bare
+      wild -= dt;
+      if (wild <= 0) {
+        wild = 0.9;
+        for (let tries = 0; tries < 8; tries++) {
+          const x = Math.random() * WORLD_W;
+          const y = 30 + Math.random() * (WORLD_H - 60);
+          if (onTree(x, y)) {
+            bloom(x, y, false);
+            break;
+          }
+        }
+      }
+      for (const f of flowers) {
+        const before = f.age;
+        f.age += dt;
+        // as it starts to fade, it lets go of a few petals
+        if (before < OPEN + HOLD && f.age >= OPEN + HOLD && !world.reduceMotion) {
+          for (let i = 0; i < 3; i++) {
+            petals.push({
+              x: f.x + (Math.random() - 0.5) * f.size,
+              y: f.y,
+              vx: (Math.random() - 0.5) * 14,
+              age: 0,
+              colour: PETALS[f.colour] ?? [255, 255, 255],
+            });
+          }
+        }
+      }
+      flowers = flowers.filter((f) => f.age < OPEN + HOLD + FADE);
+      for (const p of petals) {
+        p.age += dt;
+        p.y += 16 * dt;
+        p.x += (p.vx + Math.sin(p.age * 3 + p.x) * 8) * dt;
+      }
+      petals = petals.filter((p) => p.age < 3);
+    },
+    back: () => {
+      ctx.drawImage(bgCanvas, 0, 0);
+    },
+    light: () => {
+      const g = world.glow;
+      for (const f of flowers) drawFlower(g, f, world.glowDiv, true);
+      // a soft violet wash over the whole tree, stronger the more it's in flower
+      world.blob(150, 260, 230, [150, 110, 255], 0.06 + Math.min(0.14, flowers.length / 700));
+    },
+    front: () => {
+      for (const f of flowers) drawFlower(ctx, f, 1, false);
+      for (const p of petals) {
+        ctx.fillStyle = rgba(p.colour, 1 - p.age / 3);
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), 2, 1);
+      }
+    },
+    down: (x, y) => {
+      last = { x, y };
+      if (!onTree(x, y)) return;
+      traced = true;
+      bloom(x, y, true);
+    },
+    move: (x, y) => {
+      if (!last || dist(last.x, last.y, x, y) < SPACING) return;
+      last = { x, y };
+      if (!onTree(x, y)) return;
+      traced = true;
+      // a little off the line, so a trail looks grown, not ruled
+      bloom(x + (Math.random() - 0.5) * 10, y + (Math.random() - 0.5) * 10, true);
+    },
+    up: () => {
+      last = null;
+    },
+    progress: () => mine / BLOOMS,
+    points: () => Math.min(mine, BLOOMS) * 25,
+    hint: () => 'TRACE THE OLD TREE',
+    tally: () => `FLOWERS ${String(Math.min(mine, 999))}/${String(BLOOMS)}`,
+    idle: () => !traced,
+  };
+}

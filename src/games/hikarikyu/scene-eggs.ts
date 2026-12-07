@@ -1,0 +1,265 @@
+// Scene 1, the egg field: tall eggs of light crowding a lawn. Push one and it rocks, takes a new
+// colour and sings, and the colour washes out across the whole field, egg after egg.
+import { clamp } from '../engine/draw';
+import { eggTone } from './music';
+import {
+  WORLD_H,
+  WORLD_W,
+  canvasOf,
+  dist,
+  easeColour,
+  mix,
+  paintGround,
+  paintSky,
+  rgba,
+} from './world';
+import type { Colour, RGB, Scene, World } from './world';
+
+const HORIZON = 168;
+/** How fast a colour travels across the field, world px per second. Slow on purpose. */
+const WAVE_SPEED = 62;
+/** Waves that make the scene complete. */
+const WAVES = 5;
+/** The colours a push brings, in turn: the ones the real field washed through. */
+const COLOURS: readonly Colour[] = [
+  [255, 196, 160],
+  [150, 255, 214],
+  [255, 236, 214],
+  [255, 150, 222],
+  [130, 150, 255],
+  [178, 120, 255],
+];
+/** x, where it stands, height. Back row to front row. */
+const LAYOUT: readonly (readonly [number, number, number])[] = [
+  [18, 232, 58],
+  [66, 226, 70],
+  [118, 236, 62],
+  [170, 228, 74],
+  [224, 234, 60],
+  [270, 226, 72],
+  [312, 238, 56],
+  [40, 304, 96],
+  [112, 296, 108],
+  [190, 306, 92],
+  [262, 298, 110],
+  [4, 404, 138],
+  [96, 420, 150],
+  [200, 408, 134],
+  [300, 424, 156],
+];
+
+interface Egg {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rgb: RGB;
+  target: Colour;
+  /** how far it leans (radians) and how fast that's changing: a slow spring back upright */
+  tilt: number;
+  spin: number;
+  flash: number;
+  tone: number;
+}
+
+interface Arrival {
+  at: number;
+  egg: number;
+  colour: Colour;
+  from: number;
+  wave: number;
+}
+
+/** The egg's outline, leaning by `tilt` about the point it stands on. */
+function eggPath(
+  g: CanvasRenderingContext2D,
+  x: number,
+  yb: number,
+  w: number,
+  h: number,
+  tilt: number,
+  lift = 0,
+): void {
+  const cos = Math.cos(tilt);
+  const sin = Math.sin(tilt);
+  g.beginPath();
+  for (let i = 0; i < 30; i++) {
+    const a = (i / 30) * Math.PI * 2;
+    const up = -Math.cos(a);
+    const px = (w / 2) * Math.sin(a) * (up > 0 ? 1 - 0.2 * up : 1 + 0.04 * up);
+    const py = -(h / 2) * (1 + up) - lift;
+    const rx = x + px * cos - py * sin;
+    const ry = yb + px * sin + py * cos;
+    if (i === 0) g.moveTo(rx, ry);
+    else g.lineTo(rx, ry);
+  }
+  g.closePath();
+}
+
+export function eggField(world: World): Scene {
+  const { ctx } = world;
+  const [bgCanvas, bg] = canvasOf(WORLD_W, WORLD_H);
+  paintSky(bg, HORIZON, 11);
+  paintGround(bg, HORIZON, 12);
+
+  let eggs: Egg[] = [];
+  let arrivals: Arrival[] = [];
+  let waves = 0;
+  let nextColour = 0;
+  let waveId = 0;
+  let pushed = false;
+  let demoTimer = 2;
+
+  const reset = (): void => {
+    eggs = LAYOUT.map(([x, y, h], i) => {
+      const start = mix(COLOURS[5] ?? [0, 0, 0], COLOURS[4] ?? [0, 0, 0], (i * 0.37) % 1);
+      return {
+        x,
+        y,
+        w: h * 0.76,
+        h,
+        rgb: start,
+        target: start,
+        tilt: Math.sin(i * 2.4) * 0.05,
+        spin: 0,
+        flash: 0,
+        tone: Math.round((x / WORLD_W) * 8) + (y < 260 ? 1 : 0),
+      };
+    });
+    arrivals = [];
+    waves = 0;
+    nextColour = 0;
+    pushed = false;
+    demoTimer = 2;
+  };
+
+  const push = (index: number, fromX: number, loud: number): void => {
+    const egg = eggs[index];
+    if (!egg) return;
+    const colour = COLOURS[nextColour % COLOURS.length] ?? COLOURS[0];
+    if (!colour) return;
+    nextColour++;
+    waveId++;
+    egg.spin += (egg.x >= fromX ? 1 : -1) * 1.5;
+    eggs.forEach((other, i) => {
+      const d = dist(egg.x, egg.y, other.x, other.y);
+      arrivals.push({
+        at: world.clock + d / WAVE_SPEED,
+        egg: i,
+        colour,
+        from: egg.x,
+        wave: waveId,
+      });
+    });
+    eggTone(egg.tone, 0, loud);
+    try {
+      navigator.vibrate(8);
+    } catch {
+      /* no buzz */
+    }
+  };
+
+  /** The frontmost egg under a point. */
+  const eggAt = (x: number, y: number): number | null => {
+    for (let i = eggs.length - 1; i >= 0; i--) {
+      const egg = eggs[i];
+      if (!egg) continue;
+      const nx = (x - egg.x) / (egg.w / 2 + 3);
+      const ny = (y - (egg.y - egg.h / 2)) / (egg.h / 2 + 3);
+      if (nx * nx + ny * ny <= 1) return i;
+    }
+    return null;
+  };
+
+  const fill = (egg: Egg): RGB => {
+    const breathe = 0.92 + 0.08 * Math.sin(world.clock * 0.8 + egg.x * 0.05);
+    const lift = 0.2 + egg.flash * 0.4;
+    return [0, 1, 2].map((k) => {
+      const c = (egg.rgb[k] ?? 0) * breathe;
+      return Math.min(255, c + (255 - c) * lift);
+    }) as RGB;
+  };
+
+  return {
+    name: 'The Egg Field',
+    jp: '呼応する卵',
+    short: 'EGGS',
+    enter: reset,
+    update: (dt, demo) => {
+      if (demo) {
+        demoTimer -= dt;
+        if (demoTimer <= 0) {
+          demoTimer = 7;
+          push(Math.floor(Math.random() * eggs.length), 160, 0);
+        }
+      }
+      const due = arrivals.filter((a) => a.at <= world.clock);
+      if (due.length > 0) {
+        arrivals = arrivals.filter((a) => a.at > world.clock);
+        for (const a of due) {
+          const egg = eggs[a.egg];
+          if (!egg) continue;
+          egg.target = a.colour;
+          egg.flash = 0.6;
+          egg.spin += (egg.x >= a.from ? 1 : -1) * 0.35;
+          if (!demo) eggTone(egg.tone, 0, 0.3);
+          if (!arrivals.some((other) => other.wave === a.wave) && !demo) waves++;
+        }
+      }
+      for (const egg of eggs) {
+        easeColour(egg.rgb, egg.target, 1.1, dt);
+        egg.flash = Math.max(0, egg.flash - dt * 0.8);
+        // a soft spring: it rocks, then rights itself
+        egg.spin += (-14 * egg.tilt - 1.6 * egg.spin) * dt;
+        egg.tilt = clamp(egg.tilt + egg.spin * dt, -0.5, 0.5);
+      }
+    },
+    back: () => {
+      ctx.drawImage(bgCanvas, 0, 0);
+    },
+    light: () => {
+      for (const egg of eggs) {
+        const c = fill(egg);
+        world.blob(egg.x, egg.y - egg.h * 0.5, egg.h * 1.15, c, 0.36 + egg.flash * 0.3);
+        world.blob(egg.x, egg.y, egg.h * 1.1, c, 0.4, 0.3);
+      }
+    },
+    front: () => {
+      for (const egg of eggs) {
+        const c = fill(egg);
+        const x = Math.round(egg.x);
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.beginPath();
+        ctx.ellipse(x + 2, egg.y, egg.w * 0.5, Math.max(3, egg.h * 0.05), 0, 0, Math.PI * 2);
+        ctx.fill();
+        // three bands of 16-bit shading: rim, body, bright heart
+        eggPath(ctx, x, egg.y, egg.w, egg.h, egg.tilt);
+        ctx.fillStyle = rgba(c.map((v) => v * 0.8));
+        ctx.fill();
+        eggPath(ctx, x, egg.y, egg.w * 0.88, egg.h * 0.9, egg.tilt, egg.h * 0.04);
+        ctx.fillStyle = rgba(c);
+        ctx.fill();
+        eggPath(ctx, x, egg.y, egg.w * 0.5, egg.h * 0.5, egg.tilt, egg.h * 0.2);
+        ctx.fillStyle = rgba(c.map((v) => v + (255 - v) * 0.5));
+        ctx.fill();
+        // the warm blush where it meets the ground, like the real ones
+        eggPath(ctx, x, egg.y, egg.w * 0.7, egg.h * 0.2, egg.tilt, egg.h * 0.02);
+        ctx.fillStyle = rgba(mix(c, [255, 150, 200], 0.35), 0.5);
+        ctx.fill();
+      }
+    },
+    down: (x, y) => {
+      const index = eggAt(x, y);
+      if (index === null) return;
+      pushed = true;
+      push(index, x, 1);
+    },
+    move: () => undefined,
+    up: () => undefined,
+    progress: () => waves / WAVES,
+    points: () => Math.min(waves, WAVES) * 200 + clamp(waves - WAVES, 0, 10) * 20,
+    hint: () => 'PUSH AN EGG',
+    tally: () => `WAVES ${String(waves)}/${String(WAVES)}`,
+    idle: () => !pushed,
+  };
+}

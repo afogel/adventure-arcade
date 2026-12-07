@@ -143,7 +143,7 @@ export const GAMES: readonly GameDef[] = [
     slug: 'hikarikyu',
     title: 'Hikarikyu',
     localTitle: 'ヒカリキュウ',
-    tagline: 'A rainy night at Hama-rikyu. Mix light, ripple it through the eggs and trees.',
+    tagline: 'A slow, rainy night walk through the lights of Hama-rikyu. Nothing to lose.',
     country: 'japan',
     stop: 'Hama-rikyu',
     flag: '🇯🇵',
