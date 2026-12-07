@@ -221,12 +221,13 @@ const MAIN: Record<IconName, string> = {
 
 const INK = '#1a1020';
 
-function shade(hex: string, f: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  const r = n >> 16;
-  const g = (n >> 8) & 255;
-  const b = n & 255;
-  return `rgb(${String(Math.round(r * f))},${String(Math.round(g * f))},${String(Math.round(b * f))})`;
+/** `hex` (#rrggbb) with each channel scaled by `factor` (below 1 darkens it), as an rgb() colour. */
+function shade(hex: string, factor: number): string {
+  const value = parseInt(hex.slice(1), 16);
+  const red = value >> 16;
+  const green = (value >> 8) & 255;
+  const blue = value & 255;
+  return `rgb(${String(Math.round(red * factor))},${String(Math.round(green * factor))},${String(Math.round(blue * factor))})`;
 }
 
 const cache = new Map<IconName, HTMLCanvasElement>();
@@ -235,10 +236,10 @@ const cache = new Map<IconName, HTMLCanvasElement>();
 function icon(name: IconName): HTMLCanvasElement {
   const cached = cache.get(name);
   if (cached) return cached;
-  const c = document.createElement('canvas');
-  c.width = 10;
-  c.height = 10;
-  const x = c.getContext('2d');
+  const canvas = document.createElement('canvas');
+  canvas.width = 10;
+  canvas.height = 10;
+  const context = canvas.getContext('2d');
   const main = MAIN[name];
   const palette: Record<string, string> = {
     k: INK,
@@ -249,29 +250,29 @@ function icon(name: IconName): HTMLCanvasElement {
     g: '#7f8a96',
     y: '#ffd84a',
   };
-  if (x) {
-    ART[name].forEach((row, j) => {
-      for (let i = 0; i < 10; i++) {
-        const colour = palette[row.charAt(i)];
+  if (context) {
+    ART[name].forEach((row, rowIndex) => {
+      for (let column = 0; column < 10; column++) {
+        const colour = palette[row.charAt(column)];
         if (colour !== undefined) {
-          x.fillStyle = colour;
-          x.fillRect(i, j, 1, 1);
+          context.fillStyle = colour;
+          context.fillRect(column, rowIndex, 1, 1);
         }
       }
     });
   }
-  cache.set(name, c);
-  return c;
+  cache.set(name, canvas);
+  return canvas;
 }
 
 /** Draws icon `name` as an `size`-pixel square at (x, y), crisp. */
 export function drawIcon(
-  g: CanvasRenderingContext2D,
+  context: CanvasRenderingContext2D,
   name: IconName,
   x: number,
   y: number,
   size: number,
 ): void {
-  g.imageSmoothingEnabled = false;
-  g.drawImage(icon(name), x, y, size, size);
+  context.imageSmoothingEnabled = false;
+  context.drawImage(icon(name), x, y, size, size);
 }
