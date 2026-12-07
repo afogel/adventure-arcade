@@ -231,7 +231,8 @@
         font-size: 2.5cqw;
         line-height: 1.6;
       }
-      #shop {
+      #shop,
+      #door {
         align-items: flex-end;
         padding-top: 72cqw;
       }
@@ -249,7 +250,8 @@
         border-color: var(--gold);
         box-shadow: inset 0 0 0 0.4cqw #ffd25755;
       }
-      #shop {
+      #shop,
+      #door {
         align-items: flex-end;
         padding-top: 72cqw;
       }
@@ -391,6 +393,13 @@
           <p class="say" id="resultLines"></p>
           <p class="big" id="resultPts"></p>
           <button class="btn" id="resultOk" type="button">OK</button>
+        </div>
+      </div>
+      <div class="overlay" id="door" hidden>
+        <div class="panel">
+          <h2>SHOWN THE DOOR</h2>
+          <p class="say" id="doorSay"></p>
+          <button class="btn" id="doorOk" type="button">LEAVE QUIETLY</button>
         </div>
       </div>
       <div class="overlay" id="over" hidden>

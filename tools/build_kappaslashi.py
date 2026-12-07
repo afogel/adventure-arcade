@@ -2,7 +2,7 @@
 
     python3 tools/build_kappaslashi.py
 
-Sheets 60-69. The things you cut are cut out of the objects sheet, and each one's outline is
+Sheets 60-71. The things you cut are cut out of the objects sheet, and each one's outline is
 traced from its silhouette, so the game cuts the picture exactly where its edge is. The knives
 come off the knife sheet with where the blade starts (the heel) and where the edge runs, so the
 game can lay the edge along your swipe. The street, the shop and the cutting board are cropped
@@ -82,6 +82,15 @@ def edge_seed(light: np.ndarray) -> np.ndarray:
     seed = np.zeros_like(light)
     seed[0], seed[-1], seed[:, 0], seed[:, -1] = light[0], light[-1], light[:, 0], light[:, -1]
     return seed
+
+
+def palette(image: Image.Image, colours: int = 64) -> Image.Image:
+    """The sprite reduced to a small palette (hard alpha kept), so its PNG stays small."""
+    alpha = image.getchannel("A")
+    reduced = image.convert("RGB").quantize(colours, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    result = reduced.convert("RGBA")
+    result.putalpha(alpha)
+    return result
 
 
 def portrait(image: Image.Image, centre_x: int, out=(640, 960)) -> Image.Image:
@@ -168,7 +177,7 @@ for shape, box, world_w in OBJECTS:
     small = np.asarray(big.getchannel("A").resize((world_w, world_h), Image.Resampling.BOX)) > 127
     poly = simplified(outline(small), 0.9)
     poly = [[round(x - world_w / 2, 1), round(y - world_h / 2, 1)] for x, y in poly]
-    object_assets[shape] = {"src": data_uri(big), "w": world_w, "h": world_h, "poly": poly}
+    object_assets[shape] = {"src": data_uri(palette(big)), "w": world_w, "h": world_h, "poly": poly}
     previews.append(big)
 
 # --- knives --------------------------------------------------------------------------------
@@ -213,25 +222,87 @@ for name, box in KNIVES:
     }
     previews.append(sprite)
 
+# --- your hand holding each knife ---------------------------------------------------------
+hand_sheet = load("71-kappaslashi-hands.jpg")
+CELL_X = [(0, 342), (342, 687), (687, 1032), (1032, 1376)]
+CELL_Y = [(0, 383), (383, 768)]
+HAND_SCALE = 0.75
+hand_assets = {}
+for index, name in enumerate(n for n, _ in KNIVES):
+    (x0, x1), (y0, y1) = CELL_X[index % 4], CELL_Y[index // 4]
+    box = (x0 + 6, y0 + 6, x1 - 6, y1 - 6)
+    rgb = np.asarray(hand_sheet.crop(box))
+    walls = rgb.max(axis=-1) <= 140
+    ink = walls.copy()
+    for _ in range(2):
+        g = walls.copy()
+        g[1:] |= walls[:-1]
+        g[:-1] |= walls[1:]
+        g[:, 1:] |= walls[:, :-1]
+        g[:, :-1] |= walls[:, 1:]
+        walls = g
+    light = ~walls
+    outside = reached(edge_seed(light), light)
+    keep = ~outside
+    labels, sizes = regions(keep)
+    sizes[0] = 0
+    keep = labels == int(np.argmax(sizes))
+    keep |= ~reached(edge_seed(~keep), ~keep)
+    for _ in range(2):
+        gone = ~keep
+        rim = np.zeros_like(keep)
+        rim[1:] |= gone[:-1]
+        rim[:-1] |= gone[1:]
+        rim[:, 1:] |= gone[:, :-1]
+        rim[:, :-1] |= gone[:, 1:]
+        keep &= ~(rim & ~ink)
+    pix = rgb.astype(int)
+    sat = pix.max(axis=-1) - pix.min(axis=-1)
+    # steel: pale, unsaturated, right of the hand
+    steel = keep & (sat < 28) & (pix.mean(axis=-1) > 110)
+    labels, sizes = regions(steel)
+    sizes[0] = 0
+    blade = labels == int(np.argmax(sizes))
+    ys, xs = np.nonzero(blade)
+    heel, tip, edge = int(xs.min()), int(xs.max()) + 1, int(ys.max()) + 1
+    # where the sleeve leaves the picture: the solid pixels on the bottom row
+    bottom = np.nonzero(keep[-1])[0]
+    cuff_x = float(bottom.mean()) if len(bottom) else 0.0
+    sprite = Image.fromarray(np.dstack([rgb, np.where(keep, 255, 0).astype(np.uint8)]), "RGBA")
+    w, h = round(sprite.width * HAND_SCALE), round(sprite.height * HAND_SCALE)
+    sprite = hard(sprite.resize((w, h), Image.Resampling.LANCZOS))
+    k = HAND_SCALE
+    hand_assets[name] = {
+        "src": data_uri(palette(sprite)),
+        "w": w,
+        "h": h,
+        "heel": round(heel * k, 1),
+        "tip": round(tip * k, 1),
+        "edge": round(edge * k, 1),
+        "cuff": [round(cuff_x * k, 1), h],
+    }
+    previews.append(sprite)
+
 # --- places --------------------------------------------------------------------------------
 street = portrait(load("62-kappaslashi-street.jpg"), 690)
 shop = portrait(load("64-kappaslashi-shop.jpg"), 690)
 board = portrait(load("66-kappaslashi-board.jpg"), 688)
 
-# --- shopkeepers: neutral (top row) and presenting a knife (bottom row) ------------------------
+# --- shopkeepers: neutral, presenting a knife, unimpressed, showing you out ------------------
 keeper_sheet = load("65-kappaslashi-keepers.jpg")
+cross_sheet = load("70-kappaslashi-keepers-cross.jpg")  # unimpressed (top) and showing you out
 KEEPER_ORDER = ["tsubaya", "seisuke", "kamaasa", "kamata", "union"]
 COLUMNS = [(25, 300), (300, 560), (560, 815), (815, 1105), (1105, 1365)]
 ROWS = [(30, 386), (400, 768)]
-KEEPER_W = 250  # canvas px: the width of the shop's keeper in the 640-wide shop view
+KEEPER_W = 170  # stored px across (drawn 150 world px wide behind the counter)
 keeper_assets = {}
 for name, (x0, x1) in zip(KEEPER_ORDER, COLUMNS):
     poses = []
-    for y0, y1 in ROWS:
-        sprite = cut(keeper_sheet, (x0, y0, x1, y1), 0.3)
+    for sheet, (y0, y1) in [(keeper_sheet, ROWS[0]), (keeper_sheet, ROWS[1]), (cross_sheet, ROWS[0]), (cross_sheet, ROWS[1])]:
+        sprite = cut(sheet, (x0, y0, x1, y1), 0.3)
         h = round(KEEPER_W * sprite.height / sprite.width)
         poses.append(hard(sprite.resize((KEEPER_W, h), Image.Resampling.LANCZOS)))
-    keeper_assets[name] = [data_uri(p) for p in poses]
+    keeper_assets[name] = [data_uri(palette(p, 48)) for p in poses]
     previews.extend(poses)
 
 # --- story panels --------------------------------------------------------------------------
@@ -262,6 +333,7 @@ size = write_assets(
         "OBJECT_ART": object_assets,
         "KNIFE_ART": knife_assets,
         "KEEPER_ART": keeper_assets,
+        "HAND_ART": hand_assets,
         "STORY_ART": story_assets,
         "STREET_IMG": data_uri(street, "JPEG", 78),
         "SHOP_IMG": data_uri(shop, "JPEG", 78),
@@ -285,6 +357,8 @@ for p in previews:
 strip.save(PREVIEW / "kappaslashi-sprites.png")
 for name, info in knife_assets.items():
     print(f"{name:7} {info['w']}x{info['h']} heel {info['heel']} edge {info['edge']} grip {info['grip']}")
+for name, info in hand_assets.items():
+    print(f"hand {name:7} {info['w']}x{info['h']} heel {info['heel']} tip {info['tip']} edge {info['edge']} cuff {info['cuff']}")
 for name, info in object_assets.items():
     print(f"{name:8} {info['w']}x{info['h']} {len(info['poly'])} points")
 print(f"wrote {ASSETS.relative_to(ROOT)} ({size // 1024} KB)")

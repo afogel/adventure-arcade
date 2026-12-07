@@ -26,6 +26,7 @@ import {
 import { area, centroid, cut } from './geometry.js';
 import {
   BOARD_IMG,
+  HAND_ART,
   KEEPER_ART,
   KNIFE_ART,
   OBJECT_ART,
@@ -180,7 +181,7 @@ const pics = {
   shop: img(SHOP_IMG),
   board: img(BOARD_IMG),
   objects: Object.fromEntries(Object.entries(OBJECT_ART).map(([k, v]) => [k, img(v.src)])),
-  knives: Object.fromEntries(Object.entries(KNIFE_ART).map(([k, v]) => [k, img(v.src)])),
+  hands: Object.fromEntries(Object.entries(HAND_ART).map(([k, v]) => [k, img(v.src)])),
   keepers: Object.fromEntries(
     Object.entries(KEEPER_ART).map(([k, poses]) => [k, poses.map((src) => img(src))]),
   ),
@@ -524,10 +525,13 @@ function endSession() {
 function afterResult() {
   const shop = game.shop;
   if (shop && game.respect[shop.id] <= RESPECT.door) {
+    // shown the door: they point you out, and that shop is closed to you for the day
     game.banned.push(shop.id);
+    game.mode = 'door';
     beep(150, 0.4, 'sawtooth', 0.07, -60);
-    game.streetSay = `"${shop.door}" ${shop.name} has shown you the door.`;
-    goStreet();
+    showOnly('door');
+    $('doorSay').textContent = `"${shop.door}"`;
+    game.streetSay = `${shop.name} won't have you back today.`;
     return;
   }
   if (shop && game.minutes < closeOf(shop) && game.minutes < DAY_END) {
@@ -703,66 +707,48 @@ function burst(a, b, mat) {
 
 /* ---------- drawing: knives and your hand ---------- */
 
+/** Your sleeve's colour, to carry the forearm on from the hand picture to the edge of the screen. */
+const SLEEVE = '#1d2440';
+
 /**
- * A knife from the knife sheet with its edge from (0,0) along +x for `len` px (the blade is
- * scaled to that length), in the current transform of `g`. Returns where its handle is.
+ * Your own hand holding the knife (from the hand sheet), the heel of the blade at (x, y), the
+ * edge running along `ang` and scaled so the blade is `len` px long. The sleeve is carried on off
+ * the screen from where the picture's cuff ends.
  */
-function drawKnifeShape(g, id, len) {
-  const art = KNIFE_ART[id] || KNIFE_ART.gyuto;
-  const s = len / (art.w - art.heel);
-  const image = pics.knives[id];
-  if (image && image.complete && image.naturalWidth)
-    g.drawImage(image, -art.heel * s, -art.edge * s, art.w * s, art.h * s);
-  return { hx: (-art.heel * s) / 2, hy: (art.grip - art.edge) * s };
-}
-
-/** Your forearm, hand and the knife, the handle at (x, y), the blade pointing at `ang`. */
 function drawHand(id, x, y, ang, len) {
+  const art = HAND_ART[id] || HAND_ART.gyuto;
+  const image = pics.hands[id];
+  const s = len / (art.tip - art.heel);
   const c = Math.cos(ang);
-  const s = Math.sin(ang);
-  const art = KNIFE_ART[id] || KNIFE_ART.gyuto;
-  const grip = (art.heel * len) / (art.w - art.heel) / 2;
-  // the grip, in world space
-  const gx = x - c * grip;
-  const gy = y - s * grip;
-  // your arm comes in from the bottom-right corner
+  const sn = Math.sin(ang);
+  // keep your arm on your side of the blade: mirror when the blade points back at you
+  const f = c < 0 ? -1 : 1;
+  const toWorld = (lx, ly) => {
+    const px = (lx - art.heel) * s;
+    const py = (ly - art.edge) * s * f;
+    return { x: x + px * c - py * sn, y: y + px * sn + py * c };
+  };
+  // the sleeve: from just inside the cuff, on away from the hand
+  const cuff = toWorld(art.cuff[0] + 14, art.cuff[1] - 10);
+  const knuckle = toWorld(art.heel * 0.55, art.edge - 25);
+  const dx = cuff.x - knuckle.x;
+  const dy = cuff.y - knuckle.y;
+  const dl = Math.hypot(dx, dy) || 1;
   ctx.save();
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = '#121a33';
-  ctx.lineWidth = 34;
+  ctx.lineCap = 'butt';
+  ctx.strokeStyle = SLEEVE;
+  ctx.lineWidth = 62 * s;
   ctx.beginPath();
-  ctx.moveTo(W + 40, H + 70);
-  ctx.lineTo(gx + 10, gy + 14);
-  ctx.stroke();
-  ctx.strokeStyle = '#25356a';
-  ctx.lineWidth = 30;
+  ctx.moveTo(cuff.x, cuff.y);
+  ctx.lineTo(cuff.x + (dx / dl) * 600, cuff.y + (dy / dl) * 600);
   ctx.stroke();
   ctx.restore();
-
+  if (!image || !image.complete || !image.naturalWidth) return;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(ang);
-  // keep the spine away from you: flip so the blade body sits on the far side
-  if (c < 0) ctx.scale(1, -1);
-  const { hx, hy } = drawKnifeShape(ctx, id, len);
-  ctx.restore();
-
-  // the hand: palm over the handle, a pinch at the bolster
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(ang);
-  if (c < 0) ctx.scale(1, -1);
-  ctx.fillStyle = '#f0c49c';
-  ctx.strokeStyle = '#7a4a2a';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.ellipse(hx, hy + 2, 15, 10, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.ellipse(hx * 0.2, hy - 6, 5, 4, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+  ctx.scale(1, f);
+  ctx.drawImage(image, -art.heel * s, -art.edge * s, art.w * s, art.h * s);
   ctx.restore();
 }
 
@@ -777,6 +763,15 @@ function drawStreet() {
   blit(pics.street, 0, 0, W, H);
 }
 
+/** Which picture of the shopkeeper: 0 neutral, 1 presenting, 2 unimpressed, 3 showing you out. */
+function keeperPose(shop) {
+  if (game.mode === 'door') return 3;
+  const r = game.respect[shop.id];
+  if (r >= RESPECT.backRoom) return 1;
+  if (r <= 30) return 2;
+  return 0;
+}
+
 /** Where the shopkeeper stands behind the counter (world px), and how big they are. */
 const KEEPER_X = 160;
 const KEEPER_FOOT = 335;
@@ -788,8 +783,7 @@ function drawShopInside() {
   if (!shop) return;
   const poses = pics.keepers[shop.id];
   if (!poses) return;
-  const pleased = game.respect[shop.id] >= RESPECT.backRoom;
-  const image = poses[pleased ? 1 : 0];
+  const image = poses[keeperPose(shop)];
   if (!image.complete || !image.naturalWidth) return;
   const h = (KEEPER_W * image.naturalHeight) / image.naturalWidth;
   ctx.drawImage(image, KEEPER_X - KEEPER_W / 2, KEEPER_FOOT - h, KEEPER_W, h);
@@ -849,7 +843,7 @@ function drawRespect() {
   ctx.fillStyle = '#0e1116cc';
   ctx.fillRect(0, 100, W, 16);
   // their face, watching
-  const face = pics.keepers[shop.id]?.[r >= RESPECT.backRoom ? 1 : 0];
+  const face = pics.keepers[shop.id]?.[keeperPose(shop)];
   ctx.fillStyle = shop.color;
   ctx.fillRect(4, 101, 15, 15);
   if (face && face.complete && face.naturalWidth) {
@@ -984,7 +978,7 @@ function draw() {
   ctx.save();
   if (game.shake > 0) ctx.translate((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4);
   if (game.mode === 'cut') drawCut();
-  else if (game.mode === 'shop' || game.mode === 'result') {
+  else if (game.mode === 'shop' || game.mode === 'result' || game.mode === 'door') {
     if (game.mode === 'result' && game.test) drawCut();
     else drawShopInside();
   } else drawStreet();
@@ -1010,7 +1004,7 @@ function drawHud() {
 
 /* ---------- overlays ---------- */
 
-const OVERLAYS = ['title', 'street', 'shop', 'result', 'over'];
+const OVERLAYS = ['title', 'street', 'shop', 'result', 'door', 'over'];
 function hideOverlays() {
   for (const id of OVERLAYS) $(id).hidden = true;
 }
@@ -1175,6 +1169,9 @@ $('leave').addEventListener('click', () => {
 });
 $('reroll').addEventListener('click', () => {
   reroll();
+});
+$('doorOk').addEventListener('click', () => {
+  goStreet();
 });
 $('resultOk').addEventListener('click', () => {
   afterResult();
