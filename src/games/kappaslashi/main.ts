@@ -94,7 +94,7 @@ const SECOND_POINTS = 15;
 const PAR_POINTS = 150;
 const EVEN_POINTS = 200;
 /** Evenness (smallest piece / biggest) above this earns respect; below it costs respect. */
-const EVEN_PAR = 0.8;
+const EVEN_PAR = 0.85;
 /** A swipe whose finger strays more than this (board pixels) off its line is wobbly. */
 const WOBBLE_MAX = 6;
 /** Score points per point of quality (0-100) of the knife you buy. */
@@ -326,10 +326,14 @@ interface Game {
   quality: Record<ShopId, number>;
   /** the shops whose regular knife you've tested today (so you know its quality) */
   tested: ShopId[];
+  /** the shops whose master's knife you've tested (you must try a knife before you can buy it) */
+  triedMaster: ShopId[];
   /** how many clues about their master's knife each keeper has let slip today */
   clues: Record<ShopId, number>;
   /** how good each shop's master's knife is this game (shuffled each game) */
   masters: Record<ShopId, number>;
+  /** which rumour and clue lines each keeper uses this game (0 to 1, rolled each game) */
+  hearsay: Record<ShopId, number>;
   /** test sessions you've had at each shop today (their patience runs out) */
   sessionsAt: Record<ShopId, number>;
   best: number;
@@ -409,8 +413,10 @@ const game: Game = {
   purchase: null,
   quality: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
   tested: [],
+  triedMaster: [],
   clues: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
   masters: rollMasters(),
+  hearsay: { tsubaya: Math.random(), seisuke: Math.random(), kamaasa: Math.random() },
   sessionsAt: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
   best: best.read(),
   hand: { ...REST },
@@ -500,7 +506,12 @@ function cluesOf(shop: Shop): string[] {
     SHOPS.find((other) => game.masters[other.id] === Math.max(...MASTER_QUALITIES)),
     'best shop',
   );
-  return [shop.rumour, need(MASTER_CLUES[rank], 'clue').replace('{best}', best.name)];
+  const lineOf = (lines: readonly string[]): string =>
+    need(lines[Math.floor(game.hearsay[shop.id] * lines.length)], 'line');
+  return [
+    lineOf(shop.rumours),
+    lineOf(need(MASTER_CLUES[rank], 'clues')).replaceAll('{best}', best.name),
+  ];
 }
 
 /** The next clue about their master's knife, if they now like you enough to let it slip. */
@@ -611,8 +622,10 @@ function startDay(level: Level): void {
     purchase: null,
     quality: rollQuality(),
     tested: [],
+    triedMaster: [],
     clues: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
     masters: rollMasters(),
+    hearsay: { tsubaya: Math.random(), seisuke: Math.random(), kamaasa: Math.random() },
     sessionsAt: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
     pops: [],
     crumbs: [],
@@ -622,19 +635,31 @@ function startDay(level: Level): void {
     walked: false,
     atCorner: true,
   } satisfies Partial<Game>);
-  // a short cutscene first: why you're here, and what ends the day
+  startOnStreet();
+}
+
+/** From the title: a short cutscene first (why you're here), then you pick your knife. */
+function playCutscene(): void {
+  unlockAudio();
   game.mode = 'story';
   showOnly('cutscene');
   showScene(0);
 }
 
+/** After the cutscene: which knife you're hunting for, which sets how hard the day is. */
+function showKnifePick(): void {
+  game.mode = 'title';
+  game.test = null;
+  showOnly('pick');
+}
+
 /* ---------- the opening cutscene ---------- */
 
-/** The opening panels. `{knife}` becomes the knife you picked. */
+/** The opening panels (you pick your knife after them). */
 const CUTSCENE = [
   {
     art: STORY_ART.map,
-    text: "You've saved for months for one thing: a hand-forged {knife} from Kappabashi, Tokyo's kitchen-knife street.",
+    text: "You've saved for months for one thing: a hand-forged knife from Kappabashi, Tokyo's kitchen-knife street.",
   },
   {
     art: STORY_ART.admire,
@@ -642,7 +667,7 @@ const CUTSCENE = [
   },
   {
     art: STORY_ART.watch,
-    text: 'Three shops. Test their {knife} with exact, even, thin, straight cuts to win respect. Botch it and you are shown the door, and their patience runs out.',
+    text: 'Three shops. Test their knives with exact, even, thin, straight cuts to win respect. Botch it and you are shown the door, and their patience runs out.',
   },
   {
     art: STORY_ART.gift,
@@ -657,7 +682,7 @@ const scene = { index: 0, letters: 0, shown: -1, text: '' };
 function showScene(index: number): void {
   const panel = need(CUTSCENE[index], 'scene');
   scene.index = index;
-  scene.text = panel.text.replaceAll('{knife}', knifeOf(game.level.knife).name.toLowerCase());
+  scene.text = panel.text;
   scene.letters = reduceMotion ? scene.text.length : 0;
   scene.shown = -1;
   const art = imgEl('storyArt');
@@ -669,7 +694,7 @@ function showScene(index: number): void {
   byId('storyDots').textContent = CUTSCENE.map((_panel, at) => (at === index ? '●' : '○')).join(
     ' ',
   );
-  byId('storyGo').textContent = index === CUTSCENE.length - 1 ? 'START AT TSUBAYA' : 'NEXT';
+  byId('storyGo').textContent = index === CUTSCENE.length - 1 ? 'PICK YOUR KNIFE' : 'NEXT';
   typeCaption();
 }
 
@@ -687,7 +712,7 @@ function nextScene(): void {
     scene.letters = scene.text.length;
     typeCaption();
   } else if (scene.index + 1 < CUTSCENE.length) showScene(scene.index + 1);
-  else startOnStreet();
+  else showKnifePick();
 }
 
 /** Off the story card: you start at Tsubaya's counter, and they hand you a knife to try at once. */
@@ -759,6 +784,7 @@ function buy(id: KnifeId, master: boolean): void {
   const knife = knifeOf(id);
   const shop = game.shop;
   if (!shop) return;
+  if (!(master ? game.triedMaster : game.tested).includes(shop.id)) return;
   game.purchase = {
     knife,
     shop,
@@ -783,9 +809,15 @@ function testsLeft(shop: Shop): number {
 function startSession(id: KnifeId, master = false): void {
   const knife = knifeOf(id);
   const shop = game.shop;
-  if (!shop || game.minutes + testMinutes(shop) > closeOf(shop) || testsLeft(shop) === 0) return;
-  game.sessionsAt[shop.id]++;
-  if (!master && !game.tested.includes(shop.id)) game.tested.push(shop.id);
+  // the master's knife can always be tried once it's out: it doesn't use up their patience
+  if (!shop || game.minutes + testMinutes(shop) > closeOf(shop)) return;
+  if (!master && testsLeft(shop) === 0) return;
+  if (master) {
+    if (!game.triedMaster.includes(shop.id)) game.triedMaster.push(shop.id);
+  } else {
+    game.sessionsAt[shop.id]++;
+    if (!game.tested.includes(shop.id)) game.tested.push(shop.id);
+  }
   game.minutes += testMinutes(shop);
   game.knife = knife;
   game.session = [];
@@ -2123,7 +2155,7 @@ function drawHud(): void {
 
 /* ---------- overlays ---------- */
 
-const OVERLAYS = ['title', 'cutscene', 'street', 'shop', 'result', 'door', 'over'] as const;
+const OVERLAYS = ['title', 'cutscene', 'pick', 'street', 'shop', 'result', 'door', 'over'] as const;
 type Overlay = (typeof OVERLAYS)[number];
 
 function hideOverlays(): void {
@@ -2220,8 +2252,11 @@ function showShop(shop: Shop, say: string): void {
   const list = byId('knives');
   list.textContent = '';
   const mins = testMinutes(shop);
-  const canTest = game.minutes + mins <= closeOf(shop) && left > 0;
+  const hasTime = game.minutes + mins <= closeOf(shop);
   for (const { id, master } of game.stock) {
+    const canTest = hasTime && (master || left > 0);
+    // no buying a knife you haven't tried
+    const tried = master ? game.triedMaster.includes(shop.id) : game.tested.includes(shop.id);
     const knife = knifeOf(id);
     const card = el('div', master ? 'card master' : 'card');
     const pic = el('img');
@@ -2243,14 +2278,15 @@ function showShop(shop: Shop, say: string): void {
     const traits = el('div');
     for (const chip of chips(knife)) add(traits, el('span', 'chip', chip));
     const acts = el('div', 'acts');
-    const testLabel = canTest ? `TEST ${String(mins)}m` : left === 0 ? 'NO MORE TESTS' : 'NO TIME';
+    const testLabel = canTest ? `TEST ${String(mins)}m` : hasTime ? 'NO MORE TESTS' : 'NO TIME';
     const test = button('btn ghost', testLabel, () => {
       startSession(id, master);
     });
     test.disabled = !canTest;
-    const buyBtn = button('btn', 'BUY & GO HOME', () => {
+    const buyBtn = button('btn', tried ? 'BUY & GO HOME' : 'TRY IT FIRST', () => {
       buy(id, master);
     });
+    buyBtn.disabled = !tried;
     add(acts, test, buyBtn);
     const right = el('div');
     add(right, traits, el('div', 'dim', knife.blurb));
@@ -2314,9 +2350,7 @@ byId('again').addEventListener('click', () => {
   startDay(game.level);
 });
 byId('levels').addEventListener('click', () => {
-  game.mode = 'title';
-  game.test = null;
-  showOnly('title');
+  showKnifePick();
 });
 byId('leave').addEventListener('click', () => {
   game.streetSay = game.walked
@@ -2331,7 +2365,10 @@ byId('storyGo').addEventListener('click', (event) => {
 });
 byId('storySkip').addEventListener('click', (event) => {
   event.stopPropagation();
-  startOnStreet();
+  showKnifePick();
+});
+byId('begin').addEventListener('click', () => {
+  playCutscene();
 });
 // tapping anywhere on the cutscene moves it on too
 byId('cutscene').addEventListener('click', () => {
