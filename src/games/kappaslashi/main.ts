@@ -73,6 +73,8 @@ const CRUMB = 0.025;
 /** Seconds the result of a test cut stays up before the next. */
 /** Seconds the review of a finished test stays up (a tap moves on sooner). */
 const DONE_TIME = 3.2;
+/** Seconds each piece asked for adds to a test's clock. */
+const TIME_PER_PIECE = 1.2;
 /** Seconds of freeze when the blade bites (hit-stop), and of the last-seconds warning. */
 const HIT_STOP = 0.045;
 const HURRY = 3;
@@ -90,7 +92,7 @@ const SECOND_POINTS = 15;
 const PAR_POINTS = 150;
 const EVEN_POINTS = 200;
 /** Evenness (smallest piece / biggest) above this earns respect; below it costs respect. */
-const EVEN_PAR = 0.6;
+const EVEN_PAR = 0.5;
 /** A swipe whose finger strays more than this (board pixels) off its line is wobbly. */
 const WOBBLE_MAX = 9;
 /** Score points per point of quality (0-100) of the knife you buy. */
@@ -322,6 +324,8 @@ interface Game {
   quality: Record<ShopId, number>;
   /** the shops whose regular knife you've tested today (so you know its quality) */
   tested: ShopId[];
+  /** how many clues about their master's knife each keeper has let slip today */
+  clues: Record<ShopId, number>;
   /** test sessions you've had at each shop today (their patience runs out) */
   sessionsAt: Record<ShopId, number>;
   best: number;
@@ -383,6 +387,7 @@ const game: Game = {
   purchase: null,
   quality: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
   tested: [],
+  clues: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
   sessionsAt: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
   best: best.read(),
   hand: { ...REST },
@@ -461,6 +466,20 @@ function judge(delta: number, label = ''): void {
   };
 }
 
+/** The next clue about their master's knife, if they now like you enough to let it slip. */
+function newClue(shop: Shop): string | null {
+  const earned = RESPECT.clues.filter((at) => game.respect[shop.id] >= at).length;
+  if (earned <= game.clues[shop.id]) return null;
+  game.clues[shop.id] = earned;
+  return need(shop.clues[earned - 1], 'clue');
+}
+
+/** What you've heard about a shop's master's knife so far ('' for nothing yet). */
+function heardAbout(shop: Shop): string {
+  const heard = shop.clues.slice(0, game.clues[shop.id]);
+  return heard.length === 0 ? '' : ` Heard: "${heard.join(' ')}"`;
+}
+
 /** If they think enough of you now, they bring a master's knife out of the back. */
 function maybeBackRoom(shop: Shop): boolean {
   if (game.respect[shop.id] < RESPECT.backRoom || game.stock.some((item) => item.master))
@@ -473,7 +492,7 @@ function maybeBackRoom(shop: Shop): boolean {
 /* ---------- pictures ---------- */
 
 /** The daikon shapes in OBJECT_ART (peanuts have their own pictures: PEANUT_ART). */
-const SHAPES = ['whole', 'log', 'round'] as const;
+const SHAPES = ['log'] as const;
 type ArtShape = (typeof SHAPES)[number];
 
 const pics = {
@@ -555,6 +574,7 @@ function startDay(level: Level): void {
     purchase: null,
     quality: rollQuality(),
     tested: [],
+    clues: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
     sessionsAt: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
     pops: [],
     crumbs: [],
@@ -580,7 +600,7 @@ const CUTSCENE = [
   },
   {
     art: STORY_ART.admire,
-    text: "The finest is always the master's knife, kept in the back room for customers who prove they deserve it.",
+    text: "Each shop keeps one master's knife in the back room, and they are not equal. Win a keeper's respect and they'll start hinting about theirs.",
   },
   {
     art: STORY_ART.watch,
@@ -745,7 +765,8 @@ function nextTest(): void {
   const obj = Math.random() < 0.5 ? pick(hard) : pick(pool);
   const target = pick(obj.targets);
   const balance = game.shop?.perk === 'balance' ? 3 : 0;
-  const time = level.time + game.knife.time + balance + target * 0.6;
+  // more pieces asked, more time: about a second and a bit per piece
+  const time = level.time + game.knife.time + balance + target * TIME_PER_PIECE;
   // it drops onto the board: starts a little high, bounces in
   const pieces =
     obj.shape === 'peanut'
@@ -1187,6 +1208,8 @@ function afterResult(): void {
           : 'Hm. Maybe something simpler?';
     if (testsLeft(shop) === 0 && !game.stock.some((item) => item.master))
       say = "That's enough testing for today. Buy it, or try another shop.";
+    const clue = newClue(shop);
+    if (clue !== null) say = `Between us... ${clue}`;
     if (maybeBackRoom(shop)) {
       say = 'You have good hands. Let me bring something out from the back...';
       beep(784, 0.1, 'triangle', 0.06);
@@ -2116,6 +2139,8 @@ function showStreet(): void {
           ? ' They like you.'
           : '';
     add(shopButton, head, el('div', 'dim', `${shop.jp} · ${shop.blurb}${mood}`));
+    const heard = heardAbout(shop);
+    if (heard !== '') add(shopButton, el('div', 'y', heard.trim()));
     add(list, shopButton);
   }
   add(

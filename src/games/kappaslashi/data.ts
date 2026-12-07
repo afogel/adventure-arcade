@@ -3,7 +3,7 @@ import type { Level as ArcadeLevel } from '../engine/arcade';
 
 export type KnifeId = 'nakiri' | 'gyuto' | 'bunka';
 export type ShopId = 'tsubaya' | 'seisuke' | 'kamaasa';
-export type Shape = 'whole' | 'log' | 'round' | 'peanut';
+export type Shape = 'log' | 'peanut';
 export type Material = 'daikon' | 'foam';
 export type Perk = 'quick' | 'maker' | 'balance';
 
@@ -38,6 +38,8 @@ export interface Shop {
   good: readonly string[];
   bad: readonly string[];
   door: string;
+  /** what they let slip about their master's knife as they warm to you (at RESPECT.clues) */
+  clues: readonly [string, string];
   color: string;
 }
 
@@ -116,6 +118,8 @@ export const RESPECT = {
   start: 50,
   door: 15,
   backRoom: 75,
+  /** respect at which a keeper lets slip their first and second clue about the master's knife */
+  clues: [58, 68] as const,
   exact: 6,
   par: 4,
   overcut: -18,
@@ -123,7 +127,7 @@ export const RESPECT = {
   miss: -2,
   /** for each piece asked for: up to this much more for perfectly even pieces, and up to this
       much less for badly uneven ones (more pieces means thinner slices: more to win or lose) */
-  evenPerPiece: 3,
+  evenPerPiece: 2,
   /** a swipe that wanders off its straight line */
   wobbly: -3,
   /** score points per respect point of the shop you buy from */
@@ -160,6 +164,10 @@ export const SHOPS: readonly Shop[] = [
     good: ['Hm! Not bad.', 'Clean. You have done this before.'],
     bad: ['Oh dear.', 'That is not how we hold a knife.'],
     door: 'I think you have seen enough knives today.',
+    clues: [
+      "Our master's knife? The owner traded three good ones for it.",
+      'Folded blue steel from Sakai. Very fine. Not the finest on this street, mind you.',
+    ],
     color: '#c98a2b',
   },
   {
@@ -172,13 +180,17 @@ export const SHOPS: readonly Shop[] = [
     masterQuality: 99,
     patience: 2,
     perk: 'maker',
-    blurb: 'Named smiths: the finest masters. Very snobby, little patience. Hours vary!',
+    blurb: 'Named smiths. Very snobby, little patience. Hours vary!',
     keeper: 'Sharp young assistant',
     hello: 'All signed by the smith. Feel that finish.',
     snob: 1.5,
     good: ['Acceptable.', 'The smith would approve.'],
     bad: ['*sharp intake of breath*', 'Please. That is a Kurosaki-class edge.'],
     door: 'We are, ah, closing early. For you.',
+    clues: [
+      'The smith lets one knife a year go to the back room. One.',
+      'Ours was forged by Kurosaki himself. There is no better knife on this street.',
+    ],
     color: '#3a3a4a',
   },
   {
@@ -198,32 +210,28 @@ export const SHOPS: readonly Shop[] = [
     good: ['Nicely done.', 'Good, steady hands.'],
     bad: ['Mm. Slowly, slowly.', 'Again, calmer this time.'],
     door: 'Perhaps come back after some practice?',
+    clues: [
+      'Ours is old, honest steel. My grandmother cooked with it.',
+      "A working knife, not a show piece. Seisuke's is finer, if you can bear them.",
+    ],
     color: '#2f4f8a',
   },
 ];
 
 /*
   The things you cut. `shape` names the outline in main.ts; `mat` is 'daikon' or 'foam'.
-  Foam means one big styrofoam packing peanut: light, so its pieces skitter apart, and curvy, so
-  one straight cut can make three pieces.
+  Only straight things: a daikon log and one big straight packing peanut (light, so its pieces
+  skitter apart). What makes a test harder is how many pieces it asks for.
   Each test cut asks for an exact number of pieces (one of `targets`) and gives a par: cut it in
   `par` swipes or fewer for a bonus. `tier` is how hard it is (later tests reach higher tiers).
 */
 export const OBJECTS: readonly ObjectDef[] = [
-  { shape: 'log', mat: 'daikon', targets: [3, 4, 5], par: (pieces) => pieces - 1, tier: 0 },
-  { shape: 'peanut', mat: 'foam', targets: [2, 3, 4], par: (pieces) => pieces - 1, tier: 0 },
-  { shape: 'whole', mat: 'daikon', targets: [4, 5, 6], par: (pieces) => pieces - 1, tier: 0 },
-  {
-    shape: 'round',
-    mat: 'daikon',
-    targets: [6, 8, 10],
-    par: (pieces) => Math.ceil(pieces / 2),
-    tier: 1,
-  },
-  { shape: 'peanut', mat: 'foam', targets: [5, 6, 7], par: (pieces) => pieces - 2, tier: 1 },
-  { shape: 'peanut', mat: 'foam', targets: [7, 8, 9], par: (pieces) => pieces - 3, tier: 2 },
-  { shape: 'round', mat: 'daikon', targets: [9, 11], par: () => 5, tier: 2 },
-  { shape: 'log', mat: 'daikon', targets: [7, 9], par: (pieces) => Math.ceil(pieces / 2), tier: 2 },
+  { shape: 'log', mat: 'daikon', targets: [2, 3], par: (pieces) => pieces - 1, tier: 0 },
+  { shape: 'peanut', mat: 'foam', targets: [2, 3], par: (pieces) => pieces - 1, tier: 0 },
+  { shape: 'log', mat: 'daikon', targets: [4, 5], par: (pieces) => pieces - 1, tier: 1 },
+  { shape: 'peanut', mat: 'foam', targets: [3, 4], par: (pieces) => pieces - 1, tier: 1 },
+  { shape: 'log', mat: 'daikon', targets: [6, 7], par: (pieces) => pieces - 1, tier: 2 },
+  { shape: 'peanut', mat: 'foam', targets: [5, 6], par: (pieces) => pieces - 1, tier: 2 },
 ];
 
 /**
