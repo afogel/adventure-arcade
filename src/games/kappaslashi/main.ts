@@ -2369,6 +2369,7 @@ function hideOverlays(): void {
   for (const id of OVERLAYS) byId(id).hidden = true;
   byId('peek').hidden = true;
   setPeek(false);
+  endWait();
 }
 
 /* ---------- pictures first, then words ---------- */
@@ -2396,9 +2397,25 @@ function setBackdrop(art: string | null): void {
   picture.classList.add('push');
 }
 
+/** With reduced motion, the picture is shown a little longer, as nothing moves to draw the eye. */
+const ARRIVE_BEAT_STILL = 1;
+let waitTimer = 0;
+
+/** The text that was waiting for its picture appears now. */
+function endWait(): void {
+  window.clearTimeout(waitTimer);
+  for (const id of OVERLAYS) byId(id).classList.remove('wait');
+}
+
 /** Plays the "picture first, then the text slides up" entrance on `overlay`. */
 function arrive(overlay: HTMLElement): void {
-  if (reduceMotion) return;
+  if (reduceMotion) {
+    // no sliding: the picture still gets its beat, then the text simply appears
+    overlay.classList.add('wait');
+    window.clearTimeout(waitTimer);
+    waitTimer = window.setTimeout(endWait, ARRIVE_BEAT_STILL * 1000);
+    return;
+  }
   overlay.classList.remove('arrive');
   overlay.getBoundingClientRect(); // so the entrance plays again
   overlay.classList.add('arrive');
@@ -2631,6 +2648,8 @@ byId('peek').addEventListener('click', (event) => {
   event.stopPropagation();
   setPeek(!stage.classList.contains('peek'));
 });
+// a tap while the text is still waiting for its picture brings the text at once
+stage.addEventListener('pointerdown', endWait, true);
 // while the text is aside, any tap brings it back (and does nothing else)
 stage.addEventListener(
   'click',
