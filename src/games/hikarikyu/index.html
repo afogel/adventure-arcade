@@ -79,6 +79,7 @@
         font-size: 3.4cqw;
         line-height: 1;
         pointer-events: none;
+        z-index: 2;
         text-shadow: 0.2em 0.2em 0 #000;
       }
       #hud .row {
@@ -148,6 +149,78 @@
       }
       #walkOn[hidden] {
         display: none;
+      }
+      /* a cutscene: the whole painting, sharp, with its words above it */
+      #cut {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        background: #06051a;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 6cqw;
+        pointer-events: none;
+      }
+      #cut[hidden] {
+        display: none;
+      }
+      /* the same painting, huge and blurred, so the picture melts into the dark around it */
+      #cutGlow {
+        position: absolute;
+        inset: -20%;
+        background-size: cover;
+        background-position: center;
+        filter: blur(6cqw) brightness(0.45) saturate(1.2);
+        animation: drift 16s ease-in-out infinite alternate;
+      }
+      #cutArt {
+        position: relative;
+        display: block;
+        width: 100%;
+        -webkit-mask-image: linear-gradient(#0000, #000 9%, #000 91%, #0000);
+        mask-image: linear-gradient(#0000, #000 9%, #000 91%, #0000);
+        animation: nearer 14s ease-out both;
+      }
+      #cutWords {
+        position: relative;
+        margin: 0;
+        min-height: 30cqw;
+        padding: 0 5cqw;
+        text-align: center;
+        font-size: 2.9cqw;
+        line-height: 2.1;
+        color: #f1e6ff;
+        text-shadow: 0 0 2cqw #000;
+      }
+      #cutWords span {
+        display: block;
+        opacity: 0;
+        animation: surface 2.4s ease-out forwards;
+      }
+      #cutWords span:nth-child(3) {
+        margin-top: 1.2em;
+      }
+      @keyframes surface {
+        to {
+          opacity: 1;
+        }
+      }
+      @keyframes nearer {
+        from {
+          transform: scale(1.06);
+        }
+      }
+      @keyframes drift {
+        to {
+          transform: translateX(4%) scale(1.08);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #cutArt,
+        #cutGlow {
+          animation: none;
+        }
       }
       .overlay {
         position: absolute;
@@ -340,6 +413,11 @@
       </div>
       <div id="bar">
         <button id="walkOn" type="button" hidden>WALK ON ›</button>
+      </div>
+      <div id="cut" hidden>
+        <div id="cutGlow"></div>
+        <p id="cutWords"></p>
+        <img id="cutArt" alt="" />
       </div>
       <div class="overlay" id="title">
         <div class="panel">
