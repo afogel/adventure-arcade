@@ -403,7 +403,7 @@ export function pond(world: World): Scene {
     up: () => undefined,
     progress: () => (Math.min(turns, TURNS) + Math.min(ringCount, RINGS)) / (TURNS + RINGS),
     points: () => (Math.min(turns, TURNS) + Math.min(ringCount, RINGS)) * 100,
-    hint: () => 'TOUCH A TREE, OR THE WATER',
+    hint: () => 'Tap a tree to change its colour. Tap the water for ripples.',
     tally: () =>
       `TREES ${String(Math.min(turns, TURNS))}/${String(TURNS)}  RINGS ${String(Math.min(ringCount, RINGS))}/${String(RINGS)}`,
     idle: () => !touched,

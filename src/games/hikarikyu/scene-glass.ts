@@ -308,7 +308,7 @@ export function glassEggs(world: World): Scene {
     },
     progress: () => melody.length / NOTES,
     points: () => melody.length * 125,
-    hint: () => 'TAP THE EGGS: EACH HAS A NOTE',
+    hint: () => 'Tap the glass eggs. Each one plays a note.',
     tally: () =>
       melody.length < NOTES ? `NOTES ${String(melody.length)}/${String(NOTES)}` : 'IT SINGS BACK',
     idle: () => !tapped,

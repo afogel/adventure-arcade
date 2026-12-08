@@ -103,6 +103,54 @@
         padding: 0.5em 0.6em;
         cursor: pointer;
       }
+      /* how to play this scene: plain words in a soft dark panel, under the scene's name */
+      #how {
+        position: absolute;
+        inset: 17cqw 7cqw auto 7cqw;
+        margin: 0;
+        padding: 2cqw 2.5cqw;
+        text-align: center;
+        font-family: 'DotGothic16', 'Press Start 2P', monospace;
+        font-size: 2.9cqw;
+        line-height: 1.7;
+        color: #fbf4ff;
+        background: #0b0920b0;
+        border: 0.4cqw solid #e9d4ff55;
+        border-radius: 2cqw;
+        pointer-events: none;
+        z-index: 1;
+      }
+      #how[hidden] {
+        display: none;
+      }
+      #how span {
+        display: block;
+      }
+      #how span + span {
+        margin-top: 0.5em;
+        font-size: 2.4cqw;
+        opacity: 0.75;
+      }
+      /* sound on, said plainly before the walk begins */
+      .panel .sound {
+        font-size: 3.4cqw;
+        color: #ffe9a8;
+        margin: 0 0 0.9em;
+        animation: glimmer-text 3s ease-in-out infinite;
+      }
+      .panel .sound small {
+        display: block;
+        margin-top: 0.7em;
+        font-size: 2.4cqw;
+        line-height: 1.7;
+        color: var(--ink);
+        opacity: 0.85;
+      }
+      @keyframes glimmer-text {
+        50% {
+          text-shadow: 0 0 3cqw #ffd76a;
+        }
+      }
       /* the bottom bar: walk on, when you're ready */
       #bar {
         position: absolute;
@@ -404,6 +452,7 @@
           ><button id="mute" type="button" aria-label="Toggle sound">SND</button>
         </div>
       </div>
+      <p id="how" hidden></p>
       <div id="bar">
         <button id="walkOn" type="button" hidden>WALK ON ›</button>
       </div>
@@ -421,8 +470,11 @@
             Two people, one umbrella, and a rainy night among the lights of Hama-rikyu. Touch the
             light, or just let the walk carry you both through.
           </p>
+          <p class="sound">
+            ♪ SOUND ON
+            <small>Volume up, silent mode off.</small>
+          </p>
           <button class="btn lvl" data-level="0" id="enter" type="button">ENTER THE GARDEN</button>
-          <p class="dim" style="margin-top: 3cqw">Best with sound on.</p>
         </div>
       </div>
       <div class="overlay" id="over" hidden>
