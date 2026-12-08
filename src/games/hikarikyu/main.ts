@@ -19,6 +19,7 @@ import { clamp, prefersReducedMotion, textPainter } from '../engine/draw';
 import { startLoop } from '../engine/loop';
 import { lightPass } from '../engine/shade';
 import { CUTS, STORY_ARRIVE, STORY_GATE } from './assets.js';
+import { foreground } from './foreground';
 import { startMusic, tickMusic } from './music';
 import { eggField } from './scene-eggs';
 import { forest } from './scene-forest';
@@ -84,6 +85,7 @@ const world: World = {
   glow,
   glowDiv: GLOW_DIV,
   clock: 0,
+  press: 0,
   reduceMotion,
   blob: (x, y, r, colour, alpha, squash = 1) => {
     if (alpha <= 0.01 || r <= 0) return;
@@ -238,6 +240,7 @@ function enterScene(index: number): void {
   syncBar();
 }
 
+const near = foreground(world);
 const visitors = crowd(world);
 const path = interlude(
   world,
@@ -259,8 +262,8 @@ function showCut(index: number): void {
   (BEATS[index % BEATS.length] ?? []).forEach((line, i) => {
     const span = document.createElement('span');
     span.textContent = line;
-    // each line comes up slowly out of the dark, well after the one before
-    span.style.animationDelay = `${String(1.6 + i * 1.9)}s`;
+    span.style.opacity = '0';
+    if (i === 2) span.style.marginTop = '1.2em';
     words.appendChild(span);
   });
   cutEl.style.opacity = '0';
@@ -328,6 +331,8 @@ function update(dt: number): void {
   tickMusic();
   updateRain(dt);
   touch.update(dt);
+  near.update(dt, game.pointer === null ? WORLD_W / 2 : game.touchX);
+  world.press = reduceMotion ? 0 : touch.press();
   visitors.update(dt);
   game.time += dt;
   // the fade between scenes
@@ -351,6 +356,12 @@ function update(dt: number): void {
     path.update(dt);
     // the painting comes and goes with the same slow fade as the scenes
     cutEl.style.opacity = String(Math.round((1 - game.dark) * 100) / 100);
+    // each line comes up slowly out of the dark, well after the one before
+    Array.from(byId('cutWords').children).forEach((line, i) => {
+      if (!(line instanceof HTMLElement)) return;
+      const shown = clamp((path.time() - 0.8 - i * 1.7) / 1.8, 0, 1);
+      line.style.opacity = String(Math.round(shown * 100) / 100);
+    });
     // the cutscene ends by itself
     if (game.going === 0 && game.dark <= 0 && path.time() >= path.length) game.going = 1;
     syncHud();
@@ -392,7 +403,7 @@ stage.addEventListener('pointerdown', (event) => {
   const p = worldPoint(event);
   if (game.cut) {
     // a touch walks on past the cutscene, once it has had a moment
-    if (path.time() > 1.2 && game.dark <= 0) game.going = 1;
+    if (path.time() > 2.5 && game.dark <= 0) game.going = 1;
     return;
   }
   game.pointer = event.pointerId;
@@ -503,7 +514,8 @@ function draw(): void {
   touch.light();
   if (game.mode === 'walk' && !game.cut) visitors.light(474, 1, 0);
   glow.globalCompositeOperation = 'source-over';
-  const swell = reduceMotion ? 1 : 0.78 + 0.22 * breathe(world.clock);
+  // all the light breathes by itself, and swells under a held finger
+  const swell = reduceMotion ? 1 : (0.78 + 0.22 * breathe(world.clock)) * (1 + 0.45 * world.press);
   if (shading && !location.hash.includes('shade')) {
     // a phone that can't keep the shading smooth is better off with the plain picture
     const now = performance.now();
@@ -522,6 +534,7 @@ function draw(): void {
     behind.drawImage(worldCanvas, 0, 0);
     scene.front();
     drawWatchers();
+    if (!game.cut) near.draw(scenes.indexOf(game.scene));
     touch.front();
     drawRain();
     drawWords();
@@ -551,6 +564,7 @@ function draw(): void {
   ctx.restore();
   scene.front();
   drawWatchers();
+  if (!game.cut) near.draw(scenes.indexOf(game.scene));
   touch.front();
   // and a little of it over everything, so bright things bleed into the air in front of them
   ctx.save();

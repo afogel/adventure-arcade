@@ -26,6 +26,10 @@ const STROKES = 6;
 /** How far the light reaches from your finger, world px. */
 const BRUSH = 38;
 const WHITE: RGB = [255, 250, 244];
+/** Moonlight through wet leaves: every colour in the wood is thinned with this, so none shouts. */
+const MOON: RGB = [196, 206, 224];
+/** How much of the moment's colour is left in the lamps (the rest is moonlight). */
+const TINT = 0.45;
 
 /** The lamps in the wood: where, how far they reach, and which of the moment's colours. */
 const LAMPS: readonly (readonly [number, number, number, number])[] = [
@@ -97,14 +101,25 @@ export function forest(world: World): Scene {
   /** The lamps top the wood up a little every frame, each breathing out of step. */
   const lamps = (strength: number): void => {
     // a little of the moment's colour everywhere, so no corner of the wood goes black
-    field.fillStyle = rgba(schemeColour(0.5, world.clock), strength * 0.22);
+    field.fillStyle = rgba(mix(schemeColour(0.5, world.clock), MOON, 0.7), strength * 0.2);
     field.fillRect(0, 0, fieldCanvas.width, fieldCanvas.height);
     LAMPS.forEach(([x, y, r, u], k) => {
       const t = world.reduceMotion ? 0 : world.clock;
       const swell = 0.8 + 0.2 * Math.sin(t * 0.35 + k * 1.7);
       const sway = Math.sin(t * 0.13 + k * 2.3) * 14;
-      const colour = schemeColour((u + Math.sin(t * 0.05 + k) * 0.12 + 1) % 1, world.clock);
-      pour(x + sway, y + Math.cos(t * 0.11 + k) * 10, r * swell, colour, strength);
+      const colour = mix(
+        schemeColour((u + Math.sin(t * 0.05 + k) * 0.12 + 1) % 1, world.clock),
+        MOON,
+        1 - TINT,
+      );
+      // a held finger swells every lamp in the wood, and letting go lets them sink back
+      pour(
+        x + sway,
+        y + Math.cos(t * 0.11 + k) * 10,
+        r * swell * (1 + 0.25 * world.press),
+        colour,
+        strength * (0.8 + 0.9 * world.press),
+      );
     });
   };
 
@@ -113,10 +128,10 @@ export function forest(world: World): Scene {
     const colour = mix(
       schemeColour((travelled * 0.004 + strokes * 0.31) % 1, world.clock),
       WHITE,
-      0.5,
+      0.68,
     );
-    pour(x, y, BRUSH, colour, 0.5);
-    pour(x, y, BRUSH * 0.45, WHITE, 0.25);
+    pour(x, y, BRUSH, colour, 0.34);
+    pour(x, y, BRUSH * 0.45, WHITE, 0.16);
   };
 
   const reset = (): void => {
@@ -162,7 +177,7 @@ export function forest(world: World): Scene {
       lit.drawImage(takeCanvas, 0, 0);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = world.reduceMotion ? 0.9 : 0.78 + 0.22 * breathe(world.clock);
+      ctx.globalAlpha = world.reduceMotion ? 0.72 : 0.6 + 0.16 * breathe(world.clock);
       ctx.drawImage(litCanvas, 0, 0);
       ctx.restore();
     },
@@ -171,9 +186,9 @@ export function forest(world: World): Scene {
       const g = world.glow;
       g.save();
       g.imageSmoothingEnabled = true;
-      g.globalAlpha = 0.3;
+      g.globalAlpha = 0.2;
       g.drawImage(litCanvas, 0, 0, WORLD_W / world.glowDiv, WORLD_H / world.glowDiv);
-      g.globalAlpha = 0.12;
+      g.globalAlpha = 0.08;
       g.drawImage(fieldCanvas, 0, 0, WORLD_W / world.glowDiv, WORLD_H / world.glowDiv);
       g.restore();
     },

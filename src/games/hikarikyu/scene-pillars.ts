@@ -64,23 +64,46 @@ export function windPillars(world: World): Scene {
   let full = false;
   let held = false;
 
-  /** Where joint `j` of tube `k` is. */
-  const joint = (k: number, j: number): [number, number] => {
-    const t = j / (JOINTS - 1);
+  /** Each ribbon is its own creature: where it leans, how fast it flaps, how tight its waves. */
+  const NATURES: readonly (readonly [number, number, number, number])[] = [
+    [-1.15, 0.83, 6.5, 0.4],
+    [0.75, 1.27, 9, 2.9],
+    [-0.3, 1.0, 7.5, 5.1],
+    [1.25, 0.71, 6, 1.6],
+    [0.2, 1.46, 10, 4.2],
+  ];
+  const chainX = new Float32Array(JOINTS);
+  const chainY = new Float32Array(JOINTS);
+
+  /** Lays ribbon `k` out joint by joint: each piece carries on from the last, turned a little. */
+  const lay = (k: number): void => {
+    const [lean = 0, pace = 1, waves = 7, phase = 0] = NATURES[k % NATURES.length] ?? [];
     const clock = world.reduceMotion ? 0 : world.clock;
-    const phase = k * 1.7;
-    const height = lerp(150, 348, breath);
-    const loose = lerp(1, 0.3, breath);
-    // more and more sway the higher up the ribbon
-    const reach = t ** 1.7 * 86 * loose;
-    const swayX =
-      Math.sin(clock * 0.55 + phase + t * 3.2) * reach +
-      Math.sin(clock * 0.93 + phase * 2.3 + t * 7) * reach * 0.45;
-    // loose ribbons curl over and droop at the top
-    const droop = t ** 3 * 110 * loose * (0.6 + 0.4 * Math.sin(clock * 0.4 + phase));
-    const x = BASE_X + (k - (TUBES - 1) / 2) * 8 + swayX;
-    const y = BASE_Y - t * height + droop;
-    return [x, y];
+    const loose = lerp(1, 0.22, breath);
+    const piece = lerp(190, 348, breath) / (JOINTS - 1);
+    // it wanders off its own way, and that way drifts, so now and then two of them cross
+    const way = lean + 0.55 * Math.sin(clock * 0.17 * pace + phase * 2.1);
+    let x = BASE_X + (k - (TUBES - 1) / 2) * 8;
+    let y = BASE_Y;
+    chainX[0] = x;
+    chainY[0] = y;
+    for (let j = 1; j < JOINTS; j++) {
+      const t = j / (JOINTS - 1);
+      const angle =
+        // the lean, and the slump of a loose ribbon falling over its own side
+        way * (0.2 + 0.75 * loose) * t ** 0.8 +
+        Math.sign(way) * t * t * 1.1 * loose +
+        // a slow sway of the whole length
+        Math.sin(clock * 0.45 * pace + phase) * 0.3 * t * (0.4 + loose) +
+        // the flap: waves that run up it from the blower, bigger towards the tip
+        Math.sin(clock * 2.3 * pace - t * waves + phase) * (0.16 + 0.42 * loose) * t ** 1.1 +
+        // and the tip snapping about in the wind
+        Math.sin(clock * 5.1 * pace - t * waves * 2.2 + phase * 3) * (0.1 + 0.2 * loose) * t ** 3;
+      x += Math.sin(angle) * piece;
+      y -= Math.cos(angle) * piece;
+      chainX[j] = x;
+      chainY[j] = y;
+    }
   };
 
   const drawTubes = (
@@ -91,10 +114,13 @@ export function windPillars(world: World): Scene {
   ): void => {
     g.lineCap = 'round';
     for (let k = 0; k < TUBES; k++) {
-      let [px, py] = joint(k, 0);
+      lay(k);
+      let px = chainX[0] ?? 0;
+      let py = chainY[0] ?? 0;
       for (let j = 1; j < JOINTS; j++) {
         const t = j / (JOINTS - 1);
-        const [x, y] = joint(k, j);
+        const x = chainX[j] ?? 0;
+        const y = chainY[j] ?? 0;
         // colour slides slowly up each ribbon
         // all the ribbons are one colour at a time, a little ahead towards the tips
         const colour = paletteAt(COLOURS, k * 0.03 + t * 0.12 - world.clock * 0.05);
