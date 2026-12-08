@@ -188,7 +188,9 @@ export function schemeColour(u: number, clock: number): RGB {
   const into = clock - index * span;
   if (into < SCHEME_HOLD) return schemeShade(index, u);
   const t = (into - SCHEME_HOLD) / SCHEME_FADE;
-  return mix(schemeShade(index, u), schemeShade(index + 1, u), t * t * (3 - 2 * t));
+  // one set of colours gives way to the next through a pale moment, as the real lights do
+  const turned = mix(schemeShade(index, u), schemeShade(index + 1, u), t * t * (3 - 2 * t));
+  return mix(turned, [255, 250, 245], 0.4 * Math.sin(Math.PI * t));
 }
 
 export function paletteAt(colours: readonly Colour[], phase: number): RGB {
