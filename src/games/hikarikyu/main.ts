@@ -18,7 +18,7 @@ import { unlockAudio, muteButton } from '../engine/audio';
 import { clamp, prefersReducedMotion, textPainter } from '../engine/draw';
 import { startLoop } from '../engine/loop';
 import { lightPass } from '../engine/shade';
-import { STORY_ARRIVE, STORY_RIBBONS } from './assets.js';
+import { STORY_ARRIVE, STORY_GATE } from './assets.js';
 import { startMusic, tickMusic } from './music';
 import { eggField } from './scene-eggs';
 import { forest } from './scene-forest';
@@ -433,41 +433,41 @@ function drawWords(): void {
   // one quiet line at the bottom until you first touch something, and nothing after that
   if (scene.idle()) {
     ctx.globalAlpha = 0.8 * clamp((t - 2) / 2, 0, 1);
-    txt(scene.hint(), 8, 462, '#e8dcff', 8);
+    centered(scene.hint(), 60, '#e8dcff', 8);
     ctx.globalAlpha = 1;
   }
 }
 
 /**
- * The two of them, small at the edge of every scene: they walk in as it opens, turn their heads
- * to whatever you touch, and walk on when it's time.
+ * The two of them and the other visitors, small along the front of every scene. They come up
+ * softly out of the dark as it opens; she points at what you touch.
  */
 function drawWatchers(): void {
   if (game.mode !== 'walk' || game.cut) return;
-  const arriving = clamp(game.time / 3.2, 0, 1);
-  const leaving = game.going === 1 ? game.dark : 0;
-  // ease into place, so they slow as they stop
-  const eased = 1 - (1 - arriving) * (1 - arriving);
-  const x = -24 + 54 * eased + leaving * 46;
-  const recently = world.clock - game.touched < 4;
+  const arrived = clamp((game.time - 0.6) / 3, 0, 1);
+  const recently = world.clock - game.touched < 5;
+  ctx.save();
+  ctx.globalAlpha = arrived * arrived * (3 - 2 * arrived) * 0.92;
   visitors.front(474, 1, 0, recently ? game.touchX : null);
-  // in the egg field they're in among the eggs instead
-  if (game.index === 0) return;
-  drawPair(ctx, x, 456, 1, {
-    time: game.time,
-    walking: !reduceMotion && (arriving < 1 || leaving > 0),
-    look: recently ? clamp((game.touchX - x) / 60, -1, 1) : Math.sin(world.clock * 0.17) * 0.9,
-    rim: [200, 180, 255],
-    wind: Math.sin(world.clock * 0.4),
-    // she points at what you touch; now and then they lean together, or he takes a picture
-    act: recently
-      ? 1
-      : Math.sin(world.clock * 0.13) > 0.8
-        ? 3
-        : Math.sin(world.clock * 0.09 + 2) > 0.6
-          ? 2
-          : 0,
-  });
+  // in the egg field the two of them are in among the eggs instead
+  if (game.index !== 0) {
+    drawPair(ctx, 30, 456, 1, {
+      time: game.time,
+      walking: false,
+      look: recently ? clamp((game.touchX - 30) / 60, -1, 1) : Math.sin(world.clock * 0.17) * 0.9,
+      rim: [200, 180, 255],
+      wind: Math.sin(world.clock * 0.4),
+      // now and then they lean together, or he takes a picture
+      act: recently
+        ? 1
+        : Math.sin(world.clock * 0.07) > 0.8
+          ? 3
+          : Math.sin(world.clock * 0.05 + 2) > 0.5
+            ? 2
+            : 0,
+    });
+  }
+  ctx.restore();
 }
 
 function draw(): void {
@@ -584,7 +584,7 @@ byId('again').addEventListener('click', () => {
 
 for (const [id, src] of [
   ['titleArt', STORY_ARRIVE],
-  ['endArt', STORY_RIBBONS],
+  ['endArt', STORY_GATE],
 ] as const) {
   const picture = byId(id);
   if (picture instanceof HTMLImageElement) picture.src = src;

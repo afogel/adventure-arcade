@@ -59,6 +59,16 @@ const FAMILIES: readonly (readonly Colour[])[] = [
   ],
 ];
 /** x, where it stands, height. Back row to front row. */
+/** The pale colours of the sheen that passes over a touched egg, and back to the first. */
+const PEARL: readonly Colour[] = [
+  [255, 214, 240],
+  [206, 236, 255],
+  [214, 255, 226],
+  [255, 244, 210],
+  [232, 214, 255],
+  [255, 214, 240],
+];
+
 const LAYOUT: readonly (readonly [number, number, number])[] = [
   [14, 230, 44],
   [50, 224, 78],
@@ -97,6 +107,8 @@ interface Egg {
   squash: number;
   give: number;
   flash: number;
+  /** 0..1: an iridescent sheen passing over it, fading slowly */
+  sheen: number;
   tone: number;
   /** which of the four egg drawings it is */
   kind: number;
@@ -110,6 +122,8 @@ interface Arrival {
   family: number;
   from: number;
   wave: number;
+  /** a wave of shimmer only: the colours stay as they are */
+  sheen: boolean;
 }
 
 /** The egg's outline, leaning by `tilt` about the point it stands on. */
@@ -143,7 +157,11 @@ export function eggField(world: World): Scene {
   const [bgCanvas, bg] = canvasOf(WORLD_W, WORLD_H);
   paintSky(bg, HORIZON, 11);
   paintGround(bg, HORIZON, 12);
-  paintOver(bg, BG_EGGS);
+  // a darker night than the painting: the eggs are the only bright things in it
+  paintOver(bg, BG_EGGS, () => {
+    bg.fillStyle = 'rgba(6,5,22,0.58)';
+    bg.fillRect(0, 0, WORLD_W, WORLD_H);
+  });
   // the egg art: four white eggs in a row, tinted here to whatever colour each egg is
   const sheet = img(EGGS);
   const cellW = EGG_CELL[0] ?? 1;
@@ -157,10 +175,12 @@ export function eggField(world: World): Scene {
   let waveId = 0;
   let pushed = false;
   let demoTimer = 2;
+  /** how many times an egg has been pushed */
+  let pushes = 0;
   /** when the two of them next lean out from behind an egg, and when they last did */
   let peekAt = 0;
   let peekFrom = -100;
-  const PEEK = 8;
+  const PEEK = 10;
   const hugArt = img(COUPLE_HUG);
 
   /**
@@ -171,15 +191,14 @@ export function eggField(world: World): Scene {
     const t = world.clock - peekFrom;
     if (t < 0 || t > PEEK) return;
     // out with a little overshoot, back in more simply
-    const into = clamp(t / 0.9, 0, 1);
-    const out = clamp((PEEK - t) / 0.7, 0, 1);
-    const back = 1.70158;
-    const eased = 1 + (back + 1) * Math.pow(into - 1, 3) + back * Math.pow(into - 1, 2);
-    const shown = Math.min(eased, out);
+    // up slowly, settling as they arrive, and down again as gently
+    const into = clamp(t / 2, 0, 1);
+    const away = clamp((PEEK - t) / 1.8, 0, 1);
+    const shown = Math.min(1 - Math.pow(1 - into, 3), away * away * (3 - 2 * away));
     if (hugArt.complete && hugArt.naturalWidth > 0) {
       // the painted hug: she waves first, then they smile and laugh by turns
       const [w = 1, h = 1] = COUPLE_HUG_CELL;
-      const frame = t < 2.4 ? 2 : Math.floor((t - 2.4) / 1.5) % 2;
+      const frame = t < 4 ? 2 : Math.floor((t - 4) / 2.6) % 2;
       const bob = world.reduceMotion ? 0 : Math.round(Math.sin(world.clock * 1.6));
       ctx.drawImage(
         hugArt,
@@ -251,16 +270,18 @@ export function eggField(world: World): Scene {
   /** What they call out, in a bubble over everything, with a heart that drifts up now and then. */
   const drawPeekWords = (egg: Egg): void => {
     const t = world.clock - peekFrom;
-    if (t < 0.9 || t > PEEK - 0.6) return;
-    const alpha = clamp(Math.min((t - 0.9) / 0.5, (PEEK - 0.6 - t) / 0.6), 0, 1);
+    if (t < 1.8 || t > PEEK - 1.4) return;
+    const fade = clamp(Math.min((t - 1.8) / 1.4, (PEEK - 1.4 - t) / 1.4), 0, 1);
+    const alpha = fade * fade * (3 - 2 * fade) * 0.9;
     const wide = 142;
     const x = Math.round(clamp(egg.x - wide / 2 - 24, 4, WORLD_W - wide - 4));
-    const y = Math.round(egg.y - egg.h - 106 - Math.sin(world.clock * 1.2) * 1.5);
+    const y = Math.round(egg.y - egg.h - 106 - Math.sin(world.clock * 0.7) * 1.5);
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = '#fff6fb';
-    ctx.fillRect(x + 2, y, wide - 4, 18);
-    ctx.fillRect(x, y + 2, wide, 14);
+    ctx.fillStyle = '#fbeef8';
+    ctx.fillRect(x + 3, y, wide - 6, 18);
+    ctx.fillRect(x + 1, y + 1, wide - 2, 16);
+    ctx.fillRect(x, y + 3, wide, 12);
     ctx.fillRect(x + wide / 2 + 20, y + 18, 6, 3);
     ctx.fillRect(x + wide / 2 + 22, y + 21, 3, 2);
     ctx.font = '6px "Press Start 2P",monospace';
@@ -290,7 +311,9 @@ export function eggField(world: World): Scene {
 
   const shadeOf = (index: number): Colour => {
     const shades = FAMILIES[index % FAMILIES.length] ?? [];
-    return shades[Math.floor(Math.random() * shades.length)] ?? [255, 255, 255];
+    // most of the field is one colour, as the real one is; the rest take its neighbours
+    const pick = Math.random() < 0.7 ? 0 : Math.floor(Math.random() * shades.length);
+    return shades[pick] ?? [255, 255, 255];
   };
 
   const reset = (): void => {
@@ -311,6 +334,7 @@ export function eggField(world: World): Scene {
           squash: 0,
           give: 0,
           flash: 0,
+          sheen: 0,
           drift: 2 + ((i * 1.7) % 6),
           tone: Math.round((x / WORLD_W) * 8) + (y < 260 ? 1 : 0),
           kind: (i * 7 + 1) % 4,
@@ -328,11 +352,14 @@ export function eggField(world: World): Scene {
   const push = (index: number, fromX: number, loud: number): void => {
     const egg = eggs[index];
     if (!egg) return;
-    family = (family + 1) % FAMILIES.length;
+    // the first touches send a shimmer through the field; only every third changes its colour
+    pushes++;
+    const sheen = pushes % 3 !== 0;
+    if (!sheen) family = (family + 1) % FAMILIES.length;
     waveId++;
-    egg.spin += (egg.x >= fromX ? 1 : -1) * 1.5;
+    egg.spin += (egg.x >= fromX ? 1 : -1) * (sheen ? 0.7 : 1.2);
     // it gives under your hand, then springs back
-    egg.give -= 1.6;
+    egg.give -= sheen ? 0.9 : 1.4;
     eggs.forEach((other, i) => {
       const d = dist(egg.x, egg.y, other.x, other.y);
       arrivals.push({
@@ -341,6 +368,7 @@ export function eggField(world: World): Scene {
         family,
         from: egg.x,
         wave: waveId,
+        sheen,
       });
     });
     eggTone(egg.tone, 0, loud);
@@ -397,11 +425,20 @@ export function eggField(world: World): Scene {
         for (const a of due) {
           const egg = eggs[a.egg];
           if (!egg) continue;
+          egg.sheen = 1;
+          if (a.sheen) {
+            // just the shimmer, a nod and a quiet note
+            egg.spin += (egg.x >= a.from ? 1 : -1) * 0.15;
+            egg.give += 0.2;
+            if (!demo) eggTone(egg.tone, 0, 0.14);
+            continue;
+          }
           egg.target = shadeOf(a.family);
           egg.drift = world.clock + 5 + Math.random() * 6;
-          egg.flash = 0.6;
-          egg.spin += (egg.x >= a.from ? 1 : -1) * 0.35;
-          egg.give += 0.5;
+          // the change passes through white, as the real ones do
+          egg.flash = 0.7;
+          egg.spin += (egg.x >= a.from ? 1 : -1) * 0.3;
+          egg.give += 0.4;
           if (!demo) eggTone(egg.tone, 0, 0.3);
           if (!arrivals.some((other) => other.wave === a.wave) && !demo) waves++;
         }
@@ -413,7 +450,8 @@ export function eggField(world: World): Scene {
           egg.drift = world.clock + 5 + Math.random() * 7;
         }
         easeColour(egg.rgb, egg.target, 0.7, dt);
-        egg.flash = Math.max(0, egg.flash - dt * 0.8);
+        egg.flash = Math.max(0, egg.flash - dt * 0.5);
+        egg.sheen = Math.max(0, egg.sheen - dt * 0.28);
         // a soft spring: it rocks, then rights itself
         egg.spin += (-14 * egg.tilt - 1.6 * egg.spin) * dt;
         egg.tilt = clamp(egg.tilt + egg.spin * dt, -0.5, 0.5);
@@ -490,6 +528,22 @@ export function eggField(world: World): Scene {
           heart.addColorStop(1, 'rgba(255,255,255,0)');
           tint.fillStyle = heart;
           tint.fillRect(0, 0, cellW, cellH);
+          if (egg.sheen > 0.01) {
+            // mother-of-pearl: soft bands of pale colour sliding across the shell
+            const slide = ((world.clock * 0.22 + egg.x * 0.004) % 1) * cellW * 2;
+            const pearl = tint.createLinearGradient(
+              slide - cellW * 1.5,
+              0,
+              slide + cellW * 0.5,
+              cellH * 0.8,
+            );
+            const strength = 0.5 * egg.sheen * egg.sheen * (3 - 2 * egg.sheen);
+            PEARL.forEach((shade, k) => {
+              pearl.addColorStop(k / (PEARL.length - 1), rgba(shade, strength));
+            });
+            tint.fillStyle = pearl;
+            tint.fillRect(0, 0, cellW, cellH);
+          }
           const w = Math.round((egg.h * cellW) / cellH);
           ctx.save();
           ctx.translate(x, egg.y);
@@ -502,6 +556,18 @@ export function eggField(world: World): Scene {
           ctx.scale(grow * (1 - egg.squash * 0.6), grow * (1 + egg.squash));
           ctx.drawImage(tintCanvas, -Math.round(w / 2), -egg.h, w, egg.h);
           ctx.restore();
+          if (egg.sheen > 0.15 && !world.reduceMotion) {
+            // and a few glints that wink on and off around it
+            for (let k = 0; k < 4; k++) {
+              const wink = Math.sin(world.clock * (2.1 + k * 0.6) + egg.x + k * 1.9);
+              if (wink < 0.55) continue;
+              const gx = Math.round(x + Math.sin(k * 2.4 + egg.x) * egg.w * 0.42);
+              const gy = Math.round(egg.y - egg.h * (0.25 + 0.16 * k));
+              ctx.fillStyle = rgba([255, 255, 255], (wink - 0.55) * 2 * egg.sheen);
+              ctx.fillRect(gx - 1, gy, 3, 1);
+              ctx.fillRect(gx, gy - 1, 1, 3);
+            }
+          }
           continue;
         }
         // until the art has loaded: three bands of 16-bit shading: rim, body, bright heart
@@ -535,10 +601,10 @@ export function eggField(world: World): Scene {
       if (index === null || index === brushed) return;
       const egg = eggs[index];
       if (!egg) return;
-      egg.spin += (x < brushedX ? -1 : 1) * 0.8;
-      egg.give -= 0.6;
-      egg.flash = Math.max(egg.flash, 0.35);
-      eggTone(egg.tone, 0, 0.4);
+      egg.spin += (x < brushedX ? -1 : 1) * 0.35;
+      egg.give -= 0.3;
+      egg.flash = Math.max(egg.flash, 0.2);
+      eggTone(egg.tone, 0, 0.18);
       brushed = index;
       brushedX = x;
     },

@@ -9,6 +9,8 @@ import {
   COUPLE_BACK_CELL,
   COUPLE_WALK,
   COUPLE_WALK_CELL,
+  CUTS,
+  CUT_W,
   PATH_W,
   VISITORS,
   VISITORS_CELL,
@@ -72,11 +74,29 @@ const walkSheet = img(COUPLE_WALK);
 const backSheet = img(COUPLE_BACK);
 const visitorSheet = img(VISITORS);
 const pathArt = img(BG_PATH);
+/** A painted panel for each cutscene, wider than the screen: the view drifts across it. */
+const panels = CUTS.map((src) => img(src));
+/**
+ * Where the view starts and ends on each panel (its left edge, in panel pixels): from the two
+ * of them, toward whatever the words are about.
+ */
+const PANS: readonly (readonly [number, number])[] = [
+  [180, 390],
+  [230, 540],
+  [0, 380],
+  [240, 500],
+  [240, 540],
+  [60, 480],
+  [100, 520],
+];
 const [WALK_W = 1, WALK_H = 1] = COUPLE_WALK_CELL;
 const [BACK_W = 1, BACK_H = 1] = COUPLE_BACK_CELL;
 const [VISITOR_W = 1, VISITOR_H = 1] = VISITORS_CELL;
 const VISITOR_KINDS = 7;
 const ready = (image: HTMLImageElement): boolean => image.complete && image.naturalWidth > 0;
+
+/** How the two of them are standing, and what they were doing before, for the change between. */
+const stance = { now: 0, before: 0, since: 0 };
 
 export interface PairPose {
   /** seconds, for the walk cycle and the small idle motions */
@@ -109,7 +129,7 @@ export function drawPair(
     g.save();
     g.imageSmoothingEnabled = false;
     if (walking) {
-      const frame = Math.floor(time * 8) % 6;
+      const frame = Math.floor(time * 6) % 6;
       const w = (WALK_W * scale) / 2;
       const h = (WALK_H * scale) / 2;
       g.drawImage(
@@ -124,22 +144,37 @@ export function drawPair(
         h,
       );
     } else {
-      const frame = Math.round(clamp(pose.act ?? 0, 0, 3));
-      // a slow breath lifts them a pixel now and then
-      const breath = Math.sin(time * 1.5) > 0.6 ? 1 : 0;
+      const want = Math.round(clamp(pose.act ?? 0, 0, 3));
+      if (want !== stance.now) {
+        stance.before = stance.now;
+        stance.now = want;
+        stance.since = time;
+      }
+      // a new scene starts its own clock
+      if (time < stance.since) stance.since = time - 1;
+      // one way of standing melts into the next: nothing snaps
+      const turned = clamp((time - stance.since) / 0.9, 0, 1);
       const w = BACK_W * scale;
       const h = BACK_H * scale;
-      g.drawImage(
-        backSheet,
-        frame * BACK_W,
-        0,
-        BACK_W,
-        BACK_H,
-        Math.round(x - w / 2),
-        Math.round(foot - h) - breath,
-        w,
-        h + breath,
-      );
+      const alpha = g.globalAlpha;
+      for (const [frame, share] of [
+        [stance.before, 1 - turned],
+        [stance.now, turned],
+      ] as const) {
+        if (share <= 0) continue;
+        g.globalAlpha = alpha * (share >= 1 ? 1 : Math.sqrt(share));
+        g.drawImage(
+          backSheet,
+          frame * BACK_W,
+          0,
+          BACK_W,
+          BACK_H,
+          Math.round(x - w / 2),
+          Math.round(foot - h),
+          w,
+          h,
+        );
+      }
     }
     g.restore();
     return;
@@ -272,9 +307,21 @@ export function interlude(
   }));
   let beat = 0;
   let time = 0;
-  const LENGTH = 11;
+  const LENGTH = 13;
   const colour = (): Colour => AHEAD[beat % AHEAD.length] ?? [255, 255, 255];
   const scroll = (): number => (world.reduceMotion ? 0 : time * 16);
+  /** this cutscene's painted panel, once it has loaded */
+  const panel = (): HTMLImageElement | null => {
+    const art = panels[beat % panels.length];
+    return art && ready(art) ? art : null;
+  };
+  /** where the view is on the panel: it sets off gently and settles as gently */
+  const panelPan = (): number => {
+    const [from, to] = PANS[beat % PANS.length] ?? [0, 0];
+    const t = world.reduceMotion ? 0.5 : clamp((time - 0.6) / (LENGTH - 1.6), 0, 1);
+    const eased = t * t * (3 - 2 * t);
+    return Math.round(clamp(from + (to - from) * eased, 0, CUT_W - WORLD_W));
+  };
   /** how far along the painted path the view has drifted */
   const pan = (): number =>
     Math.round(clamp(((beat * 97) % 300) + scroll(), 0, Math.max(0, PATH_W - WORLD_W)));
@@ -283,6 +330,19 @@ export function interlude(
     if (ready(pathArt)) return [300, 409, 507, 653].map((x) => x - pan());
     const offset = scroll() % LANTERN_GAP;
     return [0, 1, 2].map((k) => 250 + k * LANTERN_GAP - offset - LANTERN_GAP);
+  };
+
+  /** The words, a line at a time, and all of them away again before the next light. */
+  const words = (): void => {
+    const lines = BEATS[beat % BEATS.length] ?? [];
+    const leaving = clamp((LENGTH - 0.4 - time) / 2, 0, 1);
+    lines.forEach((line, i) => {
+      // each line comes up slowly out of the dark, well after the one before
+      const t = clamp((time - 1.2 - i * 1.8) / 2, 0, 1);
+      const shown = t * t * (3 - 2 * t);
+      if (shown <= 0) return;
+      say(line, 92 + i * 16 + (i >= 2 ? 10 : 0), '#f1e6ff', shown * leaving);
+    });
   };
 
   return {
@@ -296,6 +356,11 @@ export function interlude(
       time += dt;
     },
     back: () => {
+      const art = panel();
+      if (art) {
+        ctx.drawImage(art, -panelPan(), 0);
+        return;
+      }
       if (ready(pathArt)) {
         // the painted garden path: the view drifts along it as they walk
         ctx.drawImage(pathArt, -pan(), 0);
@@ -369,6 +434,11 @@ export function interlude(
     light: () => {
       const c = colour();
       const along = clamp(time / LENGTH, 0, 1);
+      if (panel()) {
+        // the painting has its own lights: just a breath of the next colour, swelling from ahead
+        world.blob(WORLD_W + 30, 300, 80 + 120 * along, c, 0.1 + 0.16 * along);
+        return;
+      }
       // what's ahead: its colour swells at the end of the path as they get near
       world.blob(WORLD_W + 20, GROUND - 40, 90 + 150 * along, c, 0.16 + 0.3 * along);
       world.blob(WORLD_W, GROUND + 20, 160 * along, c, 0.2 * along, 0.3);
@@ -387,6 +457,10 @@ export function interlude(
     },
     front: () => {
       const c = colour();
+      if (panel()) {
+        words();
+        return;
+      }
       for (const x0 of ready(pathArt) ? [] : lanterns()) {
         const x = Math.round(x0);
         ctx.fillStyle = '#0a0916';
@@ -419,16 +493,7 @@ export function interlude(
         ctx.restore();
       }
       drawPair(ctx, 118, GROUND + 34, 2, pose);
-      // the words, a line at a time, and all of them away again before the next light
-      const lines = BEATS[beat % BEATS.length] ?? [];
-      const leaving = clamp((LENGTH - 0.4 - time) / 1.4, 0, 1);
-      lines.forEach((line, i) => {
-        const shown = clamp((time - 0.9 - i * 1.5) / 1.2, 0, 1);
-        if (shown <= 0) return;
-        // each line settles up into place as it appears
-        const settle = Math.round((1 - shown) * 4);
-        say(line, 92 + i * 16 + (i >= 2 ? 10 : 0) + settle, '#f1e6ff', shown * leaving);
-      });
+      words();
     },
   };
 }
@@ -510,9 +575,9 @@ export function crowd(world: World): Crowd {
     ],
   ];
   /** how far through a stop-and-look a group is: they stroll, pause, stroll */
-  const strolling = (group: Group): boolean => Math.sin(world.clock * 0.16 + group.phase) > -0.25;
+  const strolling = (group: Group): boolean => Math.sin(world.clock * 0.11 + group.phase) > 0.1;
   /** seconds since this photographer's last flash (they take one every so often) */
-  const sinceFlash = (group: Group): number => (world.clock + group.phase * 3) % 9;
+  const sinceFlash = (group: Group): number => (world.clock + group.phase * 3) % 16;
   const place = (group: Group, shift: number): number =>
     ((((group.x - shift) % SPAN) + SPAN) % SPAN) - 70;
 
@@ -523,7 +588,7 @@ export function crowd(world: World): Crowd {
         const make = makers[(index + k * 2 + Math.floor(random() * 2)) % makers.length];
         return {
           x: 90 + k * 115 + random() * 50,
-          speed: (random() < 0.5 ? -1 : 1) * (2.5 + random() * 3.5),
+          speed: (random() < 0.5 ? -1 : 1) * (1.2 + random() * 1.6),
           phase: random() * 30,
           people: make ? make(random) : [],
           // any but the second on the sheet, who look too much like our two
@@ -544,14 +609,15 @@ export function crowd(world: World): Crowd {
             : undefined
           : group.people.find((p) => p.phone);
         const since = sinceFlash(group);
-        if (!person || since > 0.18 || strolling(group)) continue;
+        if (!person || since > 0.6 || strolling(group)) continue;
         const x = place(group, shift) + person.dx * scale;
         world.blob(
           x,
           foot - person.tall * scale,
-          46 * scale,
-          [255, 255, 255],
-          0.5 * (1 - since / 0.18),
+          30 * scale,
+          [255, 240, 220],
+          // a soft glow from the screen, not a flash: up quickly, away slowly
+          0.16 * Math.min(1, since / 0.08) * (1 - since / 0.6),
         );
       }
     },
@@ -563,9 +629,9 @@ export function crowd(world: World): Crowd {
         const facing = group.speed < 0 ? -1 : 1;
         if (ready(visitorSheet)) {
           // the painted visitors: a step's bob as they stroll, and the children can't keep still
-          const bob = walking ? Math.floor(world.clock * 3 + group.phase) % 2 : 0;
+          const bob = walking ? Math.floor(world.clock * 1.8 + group.phase) % 2 : 0;
           const child = group.kind >= 5;
-          const hop = child && !walking && Math.sin(world.clock * 2.4 + group.phase) > 0.5 ? 3 : 0;
+          const hop = child && !walking && Math.sin(world.clock * 1.3 + group.phase) > 0.8 ? 1 : 0;
           const w = VISITOR_W * scale * 0.8;
           const h = VISITOR_H * scale * 0.8;
           g.save();
