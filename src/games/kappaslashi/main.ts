@@ -798,6 +798,62 @@ function qualityOf(shop: Shop, master: boolean): number {
   return master ? game.masters[shop.id] : game.quality[shop.id];
 }
 
+/** The knife you're about to buy, while the "happy with it?" question is up. */
+let pending: StockItem | null = null;
+
+/**
+ * Buying ends the day, and you only get one knife: so first, are you sure? Says what it's worth,
+ * and what you might be passing up (the back room, a better knife you've seen, shops still open).
+ */
+function askToBuy(id: KnifeId, master: boolean): void {
+  const shop = game.shop;
+  if (!shop || !(master ? game.triedMaster : game.tested).includes(shop.id)) return;
+  pending = { id, master };
+  const quality = qualityOf(shop, master);
+  const respect = game.respect[shop.id];
+  const worth = Math.round(
+    (quality * QUALITY_POINTS + respect * RESPECT.points + 0.5 * (game.mastery[id] ?? 0)) *
+      game.level.m,
+  );
+  byId('confirmSay').textContent =
+    `${master ? "The master's knife: a" : 'A'} ${knifeOf(id).name} from ${shop.name}, quality ${String(quality)}. It ends your day and adds about ${String(worth)} to your score. You only get one knife.`;
+
+  const warnings: string[] = [];
+  const hasMaster = game.stock.some((item) => item.master);
+  const canTest = testsLeft(shop) > 0 && game.minutes + testMinutes(shop) <= closeOf(shop);
+  if (!master && !hasMaster && canTest)
+    warnings.push(
+      `Their master's knife is still in the back room. Win RESPECT ${String(RESPECT.backRoom)} (you're at ${String(respect)}) and it comes out.`,
+    );
+  if (!master && hasMaster)
+    warnings.push("Their master's knife is out, and it's finer than this one.");
+  const others = SHOPS.filter((other) => other.id !== shop.id);
+  const better = others.filter(
+    (other) => game.tested.includes(other.id) && game.quality[other.id] > quality,
+  );
+  for (const other of better)
+    warnings.push(
+      `You tried a better one at ${other.name} (quality ${String(game.quality[other.id])}).`,
+    );
+  const open = others.filter((other) => shopStatus(other).go);
+  if (open.length > 0)
+    warnings.push(
+      `Still open to you: ${open.map((other) => other.name).join(' and ')}. A better knife, or a master's knife, there would score more.`,
+    );
+  if (master && game.clues[shop.id] >= 2) {
+    const finer = SHOPS.filter((other) => game.masters[other.id] > game.masters[shop.id]);
+    if (finer.length > 0)
+      warnings.push(
+        `But remember the rumour: ${shop.name} isn't the shop with the finest master's knife.`,
+      );
+  }
+  byId('confirmWarn').textContent =
+    warnings.length > 0
+      ? `BEFORE YOU GO: ${warnings.join(' ')}`
+      : "Every other shop is closed or won't have you. This is as good as today gets.";
+  showOnly('confirm');
+}
+
 function buy(id: KnifeId, master: boolean): void {
   const knife = knifeOf(id);
   const shop = game.shop;
@@ -2295,7 +2351,17 @@ function drawHud(): void {
 
 /* ---------- overlays ---------- */
 
-const OVERLAYS = ['title', 'cutscene', 'pick', 'street', 'shop', 'result', 'door', 'over'] as const;
+const OVERLAYS = [
+  'title',
+  'cutscene',
+  'pick',
+  'street',
+  'shop',
+  'result',
+  'confirm',
+  'door',
+  'over',
+] as const;
 type Overlay = (typeof OVERLAYS)[number];
 
 function hideOverlays(): void {
@@ -2424,7 +2490,7 @@ function showShop(shop: Shop, say: string): void {
     });
     test.disabled = !canTest;
     const buyBtn = button('btn', tried ? 'BUY & GO HOME' : 'TRY IT FIRST', () => {
-      buy(id, master);
+      askToBuy(id, master);
     });
     buyBtn.disabled = !tried;
     add(acts, test, buyBtn);
@@ -2515,6 +2581,15 @@ byId('begin').addEventListener('click', () => {
 // tapping anywhere on the cutscene moves it on too
 byId('cutscene').addEventListener('click', () => {
   nextScene();
+});
+byId('confirmBuy').addEventListener('click', () => {
+  const choice = pending;
+  pending = null;
+  if (choice) buy(choice.id, choice.master);
+});
+byId('confirmBack').addEventListener('click', () => {
+  pending = null;
+  if (game.shop) showShop(game.shop, 'Take your time. The knives are not going anywhere.');
 });
 byId('doorOk').addEventListener('click', () => {
   goStreet();
