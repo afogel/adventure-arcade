@@ -121,17 +121,30 @@ function harness() {
   }
 
   const images = [];
+  // Each image's load (or error) event, as a promise. The listener goes on first, before the
+  // game's own, so that the game's load handlers can be waited for too (see __setup).
+  const loads = new Map();
+  const track = (image) => {
+    images.push(image);
+    loads.set(
+      image,
+      new Promise((done) => {
+        image.addEventListener('load', done, { once: true });
+        image.addEventListener('error', done, { once: true });
+      }),
+    );
+  };
   const NativeImage = window.Image;
   window.Image = function (w, h) {
     const image = new NativeImage(w, h);
-    images.push(image);
+    track(image);
     return image;
   };
   window.Image.prototype = NativeImage.prototype;
   const nativeCreate = Document.prototype.createElement;
   Document.prototype.createElement = function (tag, ...rest) {
     const el = nativeCreate.call(this, tag, ...rest);
-    if (String(tag).toLowerCase() === 'img') images.push(el);
+    if (String(tag).toLowerCase() === 'img') track(el);
     return el;
   };
 
@@ -226,6 +239,17 @@ function harness() {
     await document.fonts.ready;
     await Promise.all(images.map((i) => (i.complete ? null : i.decode().catch(() => null))));
     await Promise.all(images.map((i) => i.decode().catch(() => null)));
+    // decode() can settle before the load event is dispatched, and a game may paint its scenery
+    // in a load handler: wait for every load event, then one more turn of the event loop so the
+    // game's own handlers have run. Otherwise the run can start with a backdrop still unpainted.
+    await Promise.all(images.map((i) => (i.getAttribute('src') ? loads.get(i) : null)));
+    for (let turn = 0; turn < 2; turn++) {
+      await new Promise((done) => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = done;
+        channel.port2.postMessage(0);
+      });
+    }
     window.__level = level;
     window.__input = prng(424242 + level);
     window.__pending = [];
