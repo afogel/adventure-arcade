@@ -184,11 +184,8 @@ export const SHOPS: readonly Shop[] = [
       'Was that on purpose? Tell me it was not.',
     ],
     doors: [
-      'Oh, I can tell you put your knives in the dishwasher. These are not for you.',
       'I have 1,000 knives and not one of them deserves what you just did.',
       'You hold that like a TV remote. Out you go, please.',
-      'There is a 100-yen shop round the corner. Their peelers are very forgiving.',
-      'Maybe you should try buying your knives at Don Quijote.',
       'I am going to need to lie down. Please see yourself out.',
       'Every knife in here just went a little bit blunt out of sadness.',
     ],
@@ -356,3 +353,14 @@ export const MASTER_CLUES = [
     'We are not the shop for treasures. {best} is. Ours is for Tuesday dinners.',
   ],
 ] as const;
+
+/**
+ * The favourite send-offs: any keeper may use these, and they come up more often than a keeper's
+ * own lines (FAVOURITE_DOOR_CHANCE of the time).
+ */
+export const FAVOURITE_DOORS = [
+  'Oh, I can tell you put your knives in the dishwasher. These are not for you.',
+  'There is a 100-yen shop round the corner. Their peelers are very forgiving.',
+  'Maybe you should try buying your knives at Don Quijote.',
+] as const;
+export const FAVOURITE_DOOR_CHANCE = 0.6;
