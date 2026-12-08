@@ -64,6 +64,8 @@
       }
       #hud {
         position: absolute;
+        /* above the overlays, so SND and ART can always be pressed */
+        z-index: 5;
         inset: 0 0 auto 0;
         padding: 2cqw 2.5cqw;
         font-size: 3.6cqw;
@@ -82,7 +84,8 @@
         text-align: center;
         color: var(--gold);
       }
-      #mute {
+      #mute,
+      #peek {
         pointer-events: auto;
         font: inherit;
         font-size: 3.4cqw;
@@ -91,6 +94,38 @@
         border: 0.25em solid var(--ink);
         padding: 0.5em 0.6em;
         cursor: pointer;
+      }
+      #peek[hidden],
+      #peekHint[hidden],
+      #backdrop[hidden] {
+        display: none;
+      }
+      /* the big picture behind the text sheets (title, cutscene, knife pick, the end) */
+      #backdrop {
+        position: absolute;
+        inset: 0;
+        background: #0e1116;
+        overflow: hidden;
+      }
+      #backdrop img {
+        display: block;
+        width: 100%;
+        margin-top: 11cqw;
+        image-rendering: pixelated;
+        transform-origin: 50% 60%;
+      }
+      #backdrop img.push {
+        animation: push 7s ease-out forwards;
+      }
+      #peekHint {
+        position: absolute;
+        inset: auto 0 4cqw 0;
+        text-align: center;
+        font-size: 2.8cqw;
+        color: var(--ink);
+        text-shadow: 0.2em 0.2em 0 #000;
+        pointer-events: none;
+        animation: fade 0.3s ease-out 0.3s backwards;
       }
       .overlay {
         position: absolute;
@@ -242,6 +277,10 @@
         align-items: flex-end;
         padding-top: 72cqw;
       }
+      /* the shop's text gets most of the screen: the keeper is seen first, and again with ART */
+      #shop {
+        padding-top: 32cqw;
+      }
       .art {
         display: block;
         width: 34%;
@@ -322,24 +361,23 @@
       #cutscene {
         cursor: pointer;
       }
-      .scene .sceneArt {
-        display: block;
-        width: 100%;
-        border: 0.8cqw solid var(--ink);
-        image-rendering: pixelated;
-        transform-origin: 50% 60%;
+      /* a text sheet: it slides up from the bottom, over the lower part of the big picture */
+      .overlay.sheet {
+        align-items: flex-end;
+        padding: 12cqw 0 0;
+        background: transparent;
       }
-      .scene .sceneArt.push {
-        animation: push 7s ease-out forwards;
-      }
-      .scene {
-        overflow: hidden;
+      .overlay.sheet .panel {
+        box-shadow: 0 -1.2cqw 0 #000a;
+        border-width: 1.2cqw 0 0;
+        padding-bottom: 5cqw;
       }
       .scene .caption {
-        min-height: 8.5em;
+        min-height: 9.6em;
         text-align: left;
-        margin: 3cqw 1cqw 2cqw;
-        font-size: 3.6cqw;
+        margin: 1cqw 1cqw 2cqw;
+        font-size: 4cqw;
+        line-height: 1.6;
       }
       .sceneFoot {
         display: flex;
@@ -347,6 +385,7 @@
         gap: 2cqw;
       }
       .sceneFoot #storyDots {
+        white-space: nowrap;
         flex: 1;
         text-align: left;
         letter-spacing: 0.3em;
@@ -355,6 +394,38 @@
         to {
           transform: scale(1.08);
         }
+      }
+      /* arriving somewhere new: the picture has the screen to itself for a beat, then the text
+         slides up over it */
+      .overlay.arrive:not([hidden]) {
+        animation: dim 0.3s ease-out 0.6s backwards;
+      }
+      .overlay.arrive:not([hidden]) .panel,
+      .overlay.sheet.arrive:not([hidden]) .panel {
+        animation: sheet 0.45s cubic-bezier(0.2, 1, 0.3, 1) 0.6s backwards;
+      }
+      @keyframes dim {
+        from {
+          background-color: transparent;
+        }
+      }
+      @keyframes sheet {
+        from {
+          transform: translateY(150cqw);
+        }
+      }
+      /* ART: the text steps aside so you can look at the picture */
+      .overlay .panel {
+        transition: transform 0.35s cubic-bezier(0.2, 1, 0.3, 1);
+      }
+      .overlay {
+        transition: background-color 0.3s;
+      }
+      #stage.peek .overlay {
+        background-color: transparent;
+      }
+      #stage.peek .overlay .panel {
+        transform: translateY(150cqw);
       }
       /* microanimations: panels pop in, cards cascade, buttons squish */
       .overlay:not([hidden]) {
@@ -438,16 +509,17 @@
   <body>
     <div id="stage">
       <canvas id="game" width="640" height="960" aria-label="Knife slicing game"></canvas>
+      <div id="backdrop" hidden><img id="backdropArt" alt="" /></div>
       <div id="hud">
         <div class="row">
           <span id="score">000000</span><span class="mid" id="clock"></span
+          ><button id="peek" type="button" aria-label="Show the artwork" hidden>ART</button
           ><button id="mute" type="button" aria-label="Toggle sound">SND</button>
         </div>
       </div>
-      <div class="overlay" id="title">
+      <div class="overlay sheet" id="title">
         <div class="panel">
           <h1>KAPPASLASHI</h1>
-          <img class="art" id="titleArt" alt="" />
           <p class="goal">
             <span class="y">GOAL</span> go home with the <span class="g">best knife</span> you can.
             You may buy only <span class="r">one</span>, so shop around: three shops, three
@@ -461,7 +533,7 @@
           </p>
         </div>
       </div>
-      <div class="overlay" id="pick" hidden>
+      <div class="overlay sheet" id="pick" hidden>
         <div class="panel">
           <p class="pick">PICK YOUR KNIFE</p>
           <p class="rules">
@@ -479,9 +551,8 @@
           </div>
         </div>
       </div>
-      <div class="overlay" id="cutscene" hidden>
+      <div class="overlay sheet" id="cutscene" hidden>
         <div class="panel scene">
-          <img class="sceneArt" id="storyArt" alt="" />
           <p class="say caption" id="storyText"></p>
           <div class="sceneFoot">
             <span class="dim" id="storyDots"></span>
@@ -534,10 +605,9 @@
           <button class="btn" id="doorOk" type="button">LEAVE QUIETLY</button>
         </div>
       </div>
-      <div class="overlay" id="over" hidden>
+      <div class="overlay sheet" id="over" hidden>
         <div class="panel">
           <h1 id="verdict">WRAPPED!</h1>
-          <img class="art" id="overArt" alt="" />
           <p class="say" id="story"></p>
           <p>SCORE<br /><span class="big" id="final">0</span></p>
           <p class="dim" id="stats"></p>
@@ -547,6 +617,7 @@
           <button class="btn ghost" id="levels" type="button">LEVELS</button>
         </div>
       </div>
+      <div id="peekHint" hidden>TAP ANYWHERE FOR THE TEXT</div>
     </div>
     <script type="module" src="./main.ts"></script>
   </body>

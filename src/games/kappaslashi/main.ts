@@ -16,6 +16,8 @@ import { startLoop } from '../engine/loop';
 import {
   DAY_END,
   DAY_START,
+  FAVOURITE_DOOR_CHANCE,
+  FAVOURITE_DOORS,
   KNIVES,
   LEVELS,
   MASTER_CLUES,
@@ -701,24 +703,21 @@ function showScene(index: number): void {
   const panel = need(CUTSCENE[index], 'scene');
   scene.index = index;
   scene.text = panel.text;
-  scene.letters = reduceMotion ? scene.text.length : 0;
+  // the picture gets a beat to itself before the caption slides up and starts typing
+  scene.letters = reduceMotion ? scene.text.length : -TYPE_SPEED * ARRIVE_BEAT;
   scene.shown = -1;
-  const art = imgEl('storyArt');
-  art.src = panel.art;
-  // restart the slow push-in on the new picture
-  art.classList.remove('push');
-  art.getBoundingClientRect(); // makes the browser notice the class came off
-  art.classList.add('push');
+  setBackdrop(panel.art);
+  arrive(byId('cutscene'));
   byId('storyDots').textContent = CUTSCENE.map((_panel, at) => (at === index ? '●' : '○')).join(
     ' ',
   );
-  byId('storyGo').textContent = index === CUTSCENE.length - 1 ? 'PICK YOUR KNIFE' : 'NEXT';
+  byId('storyGo').textContent = index === CUTSCENE.length - 1 ? 'PICK KNIFE' : 'NEXT';
   typeCaption();
 }
 
 /** Types the caption out a few letters a frame (only touching the page when it changes). */
 function typeCaption(): void {
-  const count = Math.min(scene.text.length, Math.floor(scene.letters));
+  const count = clamp(Math.floor(scene.letters), 0, scene.text.length);
   if (count === scene.shown) return;
   scene.shown = count;
   byId('storyText').textContent = scene.text.slice(0, count);
@@ -1460,7 +1459,9 @@ function afterResult(): void {
     beep(150, 0.4, 'sawtooth', 0.07, -60);
     buzz([30, 60, 30]);
     showOnly('door');
-    byId('doorSay').textContent = `"${pick(shop.doors)}"`;
+    const sendOff =
+      Math.random() < FAVOURITE_DOOR_CHANCE ? pick(FAVOURITE_DOORS) : pick(shop.doors);
+    byId('doorSay').textContent = `"${sendOff}"`;
     game.streetSay = `${shop.name} won't have you back today.`;
     return;
   }
@@ -2366,10 +2367,62 @@ type Overlay = (typeof OVERLAYS)[number];
 
 function hideOverlays(): void {
   for (const id of OVERLAYS) byId(id).hidden = true;
+  byId('peek').hidden = true;
+  setPeek(false);
+}
+
+/* ---------- pictures first, then words ---------- */
+
+/** Seconds a new picture has the screen to itself before the text slides up over it. */
+const ARRIVE_BEAT = 0.7;
+/** The big picture behind each text sheet (the others have the street or the shop behind). */
+const BACKDROPS: Partial<Record<Overlay, string>> = {
+  title: STORY_ART.map,
+  pick: STORY_ART.admire,
+};
+/** Where the last screen was: the text only waits for the picture when the picture is new. */
+let lastPlace = '';
+
+/** Shows `art` as the big picture behind the text (or takes it away), restarting its slow push-in. */
+function setBackdrop(art: string | null): void {
+  const backdrop = byId('backdrop');
+  backdrop.hidden = art === null;
+  if (art === null) return;
+  const picture = imgEl('backdropArt');
+  if (picture.getAttribute('src') === art) return;
+  picture.src = art;
+  picture.classList.remove('push');
+  picture.getBoundingClientRect(); // makes the browser notice the class came off
+  picture.classList.add('push');
+}
+
+/** Plays the "picture first, then the text slides up" entrance on `overlay`. */
+function arrive(overlay: HTMLElement): void {
+  if (reduceMotion) return;
+  overlay.classList.remove('arrive');
+  overlay.getBoundingClientRect(); // so the entrance plays again
+  overlay.classList.add('arrive');
+}
+
+/** ART in the corner: the text steps aside so you can see the whole picture; any tap brings it back. */
+function setPeek(on: boolean): void {
+  stage.classList.toggle('peek', on);
+  byId('peekHint').hidden = !on;
+  byId('peek').textContent = on ? 'TEXT' : 'ART';
 }
 function showOnly(id: Overlay): void {
   hideOverlays();
-  byId(id).hidden = false;
+  const overlay = byId(id);
+  overlay.hidden = false;
+  byId('peek').hidden = false;
+  if (id !== 'cutscene' && id !== 'over') setBackdrop(BACKDROPS[id] ?? null);
+  // somewhere new (or the keeper showing you out): let the picture be seen first
+  const inShop = id === 'shop' || id === 'result' || id === 'confirm' || id === 'door';
+  const place = inShop ? `shop ${game.shop?.id ?? ''}` : id;
+  const fresh = place !== lastPlace || id === 'door';
+  lastPlace = place;
+  overlay.classList.remove('arrive');
+  if (fresh && id !== 'result' && id !== 'confirm' && id !== 'cutscene') arrive(overlay);
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -2537,7 +2590,7 @@ function showResult(total: number): void {
 function showOver(score: number, base: number, knifePoints: number): void {
   showOnly('over');
   const bought = game.purchase;
-  imgEl('overArt').src = bought ? STORY_ART.gift : STORY_ART.shutter;
+  setBackdrop(bought ? STORY_ART.gift : STORY_ART.shutter);
   const verdict = byId('verdict');
   const story = byId('story');
   if (bought) {
@@ -2570,7 +2623,25 @@ function showOver(score: number, base: number, knifePoints: number): void {
   byId('mode').textContent = levelLabel(game.level, base);
 }
 
-imgEl('titleArt').src = STORY_ART.map;
+setBackdrop(STORY_ART.map);
+byId('peek').hidden = false;
+arrive(byId('title'));
+lastPlace = 'title';
+byId('peek').addEventListener('click', (event) => {
+  event.stopPropagation();
+  setPeek(!stage.classList.contains('peek'));
+});
+// while the text is aside, any tap brings it back (and does nothing else)
+stage.addEventListener(
+  'click',
+  (event) => {
+    if (!stage.classList.contains('peek') || event.target === byId('peek')) return;
+    event.stopPropagation();
+    event.preventDefault();
+    setPeek(false);
+  },
+  true,
+);
 
 onLevelPick(LEVELS, (level) => {
   startDay(level);
