@@ -93,15 +93,26 @@
         text-align: center;
         color: var(--gold);
       }
+      /* the mute button: a speaker, ringing when the sound is on and crossed out when it is off.
+         Its words (SND or OFF, set by the engine) stay for screen readers but are not shown. */
       #mute {
         pointer-events: auto;
         font: inherit;
-        font-size: 3.2cqw;
-        color: var(--ink);
-        background: #0008;
-        border: 0.25em solid var(--ink);
-        padding: 0.5em 0.6em;
+        font-size: 0;
+        color: transparent;
+        width: 11cqw;
+        height: 8.4cqw;
+        background: #0008
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 12' shape-rendering='crispEdges' fill='%23f3e6ff'%3E%3Cpath d='M1 4h3v4H1zM4 3h1v6H4zM5 2h1v8H5zM6 1h1v10H6z'/%3E%3Cpath d='M9 5h1v2H9zM11 3h1v6h-1zM13 1h1v10h-1z'/%3E%3C/svg%3E")
+          center / 7cqw no-repeat;
+        border: 0.6cqw solid var(--ink);
+        border-radius: 1cqw;
         cursor: pointer;
+        image-rendering: pixelated;
+      }
+      #mute.muted {
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 12' shape-rendering='crispEdges' fill='%23f3e6ff'%3E%3Cpath d='M1 4h3v4H1zM4 3h1v6H4zM5 2h1v8H5zM6 1h1v10H6z'/%3E%3Cpath fill='%23ff8fa3' d='M9 3h1v1H9zM10 4h1v1h-1zM11 5h1v2h-1zM12 4h1v1h-1zM13 3h1v1h-1zM10 7h1v1h-1zM9 8h1v1H9zM12 7h1v1h-1zM13 8h1v1h-1z'/%3E%3C/svg%3E");
+        border-color: #ff8fa3;
       }
       /* how to play this scene: plain words in a soft dark panel, under the scene's name */
       #how {
@@ -135,7 +146,8 @@
       #soundPoint {
         position: absolute;
         top: 3.2cqw;
-        right: 18cqw;
+        right: 15cqw;
+        align-items: center;
         display: flex;
         flex-direction: row;
         align-items: center;
@@ -150,40 +162,20 @@
         width: 3.6cqw;
         transform: rotate(90deg);
       }
-      #soundPoint .speaker {
-        width: 6.4cqw;
+      #soundPoint .label {
         order: -1;
-      }
-      #soundPoint .wave {
-        opacity: 0;
-        animation: ring 1.6s steps(1) infinite;
-      }
-      #soundPoint .w2 {
-        animation-delay: 0.3s;
-      }
-      #soundPoint .w3 {
-        animation-delay: 0.6s;
+        font-size: 2.8cqw;
+        color: #ffe9a8;
+        animation: glimmer-text 3s ease-in-out infinite;
       }
       @keyframes point {
         50% {
           transform: translateX(1.4cqw);
         }
       }
-      @keyframes ring {
-        0% {
-          opacity: 1;
-        }
-        60% {
-          opacity: 0;
-        }
-      }
       @media (prefers-reduced-motion: reduce) {
         #soundPoint {
           animation: none;
-        }
-        #soundPoint .wave {
-          animation: none;
-          opacity: 1;
         }
       }
       /* sound on, said plainly before the walk begins */
@@ -504,7 +496,7 @@
       <div id="hud">
         <div class="row">
           <span id="score" hidden></span><span class="mid" id="clock"></span
-          ><button id="mute" type="button" aria-label="Toggle sound">SND</button>
+          ><button id="mute" type="button" aria-label="Mute the sound">SND</button>
         </div>
       </div>
       <p id="how" hidden></p>
@@ -522,12 +514,7 @@
           <svg class="arrow" viewBox="0 0 9 10" shape-rendering="crispEdges">
             <path d="M4 0h1v1h1v1h1v1h1v1h1v2H6v4H3V6H0V4h1V3h1V2h1V1h1z" />
           </svg>
-          <svg class="speaker" viewBox="0 0 16 10" shape-rendering="crispEdges">
-            <path d="M0 3h3v4H0zM3 2h1v6H3zM4 1h1v8H4zM5 0h1v10H5z" />
-            <path class="wave w1" d="M8 3h1v4H8z" />
-            <path class="wave w2" d="M10 2h1v6h-1z" />
-            <path class="wave w3" d="M12 1h1v8h-1z" />
-          </svg>
+          <span class="label">SOUND</span>
         </div>
         <div class="panel">
           <h1>HIKARIKYU</h1>
