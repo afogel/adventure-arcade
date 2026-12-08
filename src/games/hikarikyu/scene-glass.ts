@@ -118,6 +118,9 @@ export function glassEggs(world: World): Scene {
   let singIndex = 0;
   let rings: { x: number; y: number; born: number; colour: Colour }[] = [];
 
+  /** the egg a sweeping finger is on */
+  let swept: number | null = null;
+
   const ringEgg = (index: number, loud: number): void => {
     const egg = eggs[index];
     if (!egg) return;
@@ -280,6 +283,7 @@ export function glassEggs(world: World): Scene {
       const index = eggAt(x, y);
       if (index === null) return;
       tapped = true;
+      swept = index;
       ringEgg(index, 1);
       if (melody.length < NOTES) {
         const gap = melody.length === 0 ? 0 : world.clock - lastTap;
@@ -292,8 +296,16 @@ export function glassEggs(world: World): Scene {
       }
       lastTap = world.clock;
     },
-    move: () => undefined,
-    up: () => undefined,
+    move: (x, y) => {
+      // a finger run across the glass rings each egg it crosses, more softly than a tap
+      const index = eggAt(x, y);
+      if (index === null || index === swept) return;
+      swept = index;
+      ringEgg(index, 0.5);
+    },
+    up: () => {
+      swept = null;
+    },
     progress: () => melody.length / NOTES,
     points: () => melody.length * 125,
     hint: () => 'TAP THE EGGS: EACH HAS A NOTE',

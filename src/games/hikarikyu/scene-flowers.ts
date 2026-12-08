@@ -161,6 +161,10 @@ export function oldTree(world: World): Scene {
   let wild = 0;
   let lastTone = 0;
 
+  /** how long the finger has rested since the last flower, and how far out the next may open */
+  let rest = 0;
+  let spread = 4;
+
   const bloom = (x: number, y: number, byPlayer: boolean, age = 0): void => {
     // only three colours open at a time; which three moves on every so often
     const trio = TRIOS[Math.floor(world.clock / 20) % TRIOS.length] ?? [1, 2, 3];
@@ -294,6 +298,17 @@ export function oldTree(world: World): Scene {
       for (let i = 0; i < COVER; i++) wildBloom(Math.random() * (OPEN + HOLD));
     },
     update: (dt) => {
+      // a finger resting on the bark: flowers keep opening around it, a little further each time
+      if (last) {
+        rest += dt;
+        if (rest > 0.35) {
+          rest = 0;
+          spread = Math.min(26, spread + 3);
+          const a = Math.random() * Math.PI * 2;
+          const spot = nearTree(last.x + Math.cos(a) * spread, last.y + Math.sin(a) * spread);
+          if (spot) bloom(spot[0], spot[1], true);
+        }
+      }
       // new ones keep opening as the old ones fade, so the tree stays covered
       wild -= dt;
       if (wild <= 0) {
@@ -324,6 +339,8 @@ export function oldTree(world: World): Scene {
     },
     down: (x, y) => {
       last = { x, y };
+      rest = 0;
+      spread = 4;
       const spot = nearTree(x, y);
       if (!spot) return;
       traced = true;
@@ -332,6 +349,8 @@ export function oldTree(world: World): Scene {
     move: (x, y) => {
       if (!last || dist(last.x, last.y, x, y) < SPACING) return;
       last = { x, y };
+      rest = 0;
+      spread = 4;
       const spot = nearTree(x, y);
       if (!spot) return;
       traced = true;

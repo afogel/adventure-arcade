@@ -60,21 +60,27 @@ const FAMILIES: readonly (readonly Colour[])[] = [
 ];
 /** x, where it stands, height. Back row to front row. */
 const LAYOUT: readonly (readonly [number, number, number])[] = [
-  [18, 232, 58],
-  [66, 226, 70],
-  [118, 236, 62],
-  [170, 228, 74],
-  [224, 234, 60],
-  [270, 226, 72],
-  [312, 238, 56],
-  [40, 304, 96],
-  [112, 296, 108],
-  [190, 306, 92],
-  [262, 298, 110],
-  [4, 404, 138],
-  [96, 420, 150],
-  [200, 408, 134],
-  [300, 424, 156],
+  [14, 230, 44],
+  [50, 224, 78],
+  [92, 236, 40],
+  [128, 228, 66],
+  [172, 226, 90],
+  [214, 238, 36],
+  [244, 228, 70],
+  [290, 232, 52],
+  [30, 300, 120],
+  [88, 310, 60],
+  [132, 296, 96],
+  [186, 312, 48],
+  [226, 298, 128],
+  [286, 308, 74],
+  [62, 348, 34],
+  [204, 356, 38],
+  [10, 408, 170],
+  [84, 424, 96],
+  [150, 410, 150],
+  [226, 428, 84],
+  [296, 414, 176],
 ];
 
 interface Egg {
@@ -151,6 +157,116 @@ export function eggField(world: World): Scene {
   let waveId = 0;
   let pushed = false;
   let demoTimer = 2;
+  /** when the two of them next lean out from behind an egg, and when they last did */
+  let peekAt = 0;
+  let peekFrom = -100;
+  const PEEK = 8;
+
+  /**
+   * The two of them leaning out from behind egg `egg`, arms around each other, to say hello.
+   * Drawn before that egg, so it hides whatever of them hasn't come out yet.
+   */
+  const drawPeek = (egg: Egg): void => {
+    const t = world.clock - peekFrom;
+    if (t < 0 || t > PEEK) return;
+    // out with a little overshoot, back in more simply
+    const into = clamp(t / 0.9, 0, 1);
+    const out = clamp((PEEK - t) / 0.7, 0, 1);
+    const back = 1.70158;
+    const eased = 1 + (back + 1) * Math.pow(into - 1, 3) + back * Math.pow(into - 1, 2);
+    const shown = Math.min(eased, out);
+    const x = Math.round(egg.x - egg.w * 0.5 + 30 - 46 * shown);
+    const y = Math.round(egg.y - egg.h * 0.62);
+    // they sway together, the way people do when they hug standing up
+    const sway = world.reduceMotion ? 0 : Math.round(Math.sin(world.clock * 1.6));
+    const blink = Math.sin(world.clock * 0.9) > 0.985;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(2, 2);
+    // him: taller, behind
+    ctx.fillStyle = '#2b2748';
+    ctx.fillRect(2 + sway, 9, 11, 40);
+    ctx.fillStyle = '#f0c8a8';
+    ctx.fillRect(4 + sway, 0, 7, 8);
+    ctx.fillStyle = '#17131f';
+    ctx.fillRect(4 + sway, -1, 7, 3);
+    ctx.fillRect(10 + sway, 0, 1, 4);
+    // her: leaning into him, head on his shoulder
+    ctx.fillStyle = '#5a3a78';
+    ctx.fillRect(-7 + sway, 13, 11, 36);
+    ctx.fillStyle = '#f4d2b6';
+    ctx.fillRect(-4 + sway, 4, 7, 8);
+    ctx.fillStyle = '#3a1f1a';
+    ctx.fillRect(-5 + sway, 3, 8, 3);
+    ctx.fillRect(-5 + sway, 5, 2, 10);
+    ctx.fillStyle = '#e8a0c0';
+    ctx.fillRect(-5 + sway, 12, 8, 2);
+    // faces: eyes that blink now and then, and two small smiles
+    ctx.fillStyle = '#2a1a22';
+    if (!blink) {
+      ctx.fillRect(5 + sway, 4, 1, 1);
+      ctx.fillRect(8 + sway, 4, 1, 1);
+      ctx.fillRect(-3 + sway, 8, 1, 1);
+      ctx.fillRect(0 + sway, 8, 1, 1);
+    }
+    ctx.fillStyle = '#c4705e';
+    ctx.fillRect(6 + sway, 6, 2, 1);
+    ctx.fillRect(-2 + sway, 10, 2, 1);
+    // his arm around her, hers around him
+    ctx.fillStyle = '#34305a';
+    ctx.fillRect(-6 + sway, 16, 10, 3);
+    ctx.fillStyle = '#6b468c';
+    ctx.fillRect(2 + sway, 21, 9, 3);
+    ctx.fillStyle = '#f4d2b6';
+    ctx.fillRect(11 + sway, 21, 2, 3);
+    // her free hand waves
+    const wave = Math.floor(world.clock * 5) % 2;
+    ctx.fillStyle = '#5a3a78';
+    ctx.fillRect(-9 + sway, 12 - wave, 2, 6);
+    ctx.fillStyle = '#f4d2b6';
+    ctx.fillRect(-10 + sway + wave, 9 - wave, 3, 3);
+    ctx.restore();
+  };
+
+  /** What they call out, in a bubble over everything, with a heart that drifts up now and then. */
+  const drawPeekWords = (egg: Egg): void => {
+    const t = world.clock - peekFrom;
+    if (t < 0.9 || t > PEEK - 0.6) return;
+    const alpha = clamp(Math.min((t - 0.9) / 0.5, (PEEK - 0.6 - t) / 0.6), 0, 1);
+    const wide = 142;
+    const x = Math.round(clamp(egg.x - egg.w * 0.5 - 30 - wide / 2, 4, WORLD_W - wide - 4));
+    const y = Math.round(egg.y - egg.h * 0.62 - 30 - Math.sin(world.clock * 1.2) * 1.5);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#fff6fb';
+    ctx.fillRect(x + 2, y, wide - 4, 18);
+    ctx.fillRect(x, y + 2, wide, 14);
+    ctx.fillRect(x + wide / 2 + 20, y + 18, 6, 3);
+    ctx.fillRect(x + wide / 2 + 22, y + 21, 3, 2);
+    ctx.font = '6px "Press Start 2P",monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#5a2a6a';
+    ctx.fillText('WE WISH YOU WERE HERE', x + wide / 2, y + 6);
+    const rise = (t * 0.5) % 1;
+    ctx.globalAlpha = alpha * (1 - rise);
+    ctx.fillStyle = '#ff7ab8';
+    const hx = x + wide - 10 + Math.round(Math.sin(t * 3) * 2);
+    const hy = y - 6 - Math.round(rise * 16);
+    ctx.fillRect(hx, hy, 2, 2);
+    ctx.fillRect(hx + 3, hy, 2, 2);
+    ctx.fillRect(hx, hy + 1, 5, 2);
+    ctx.fillRect(hx + 1, hy + 3, 3, 1);
+    ctx.fillRect(hx + 2, hy + 4, 1, 1);
+    ctx.restore();
+  };
+
+  /** The egg they hide behind: the big one in the middle of the field. */
+  const hideout = (): Egg | undefined =>
+    eggs.find((egg) => egg.h === 128) ?? eggs[Math.floor(eggs.length / 2)];
+  /** the egg a trailing finger last brushed, and where the finger was then */
+  let brushed: number | null = null;
+  let brushedX = 0;
 
   const shadeOf = (index: number): Colour => {
     const shades = FAMILIES[index % FAMILIES.length] ?? [];
@@ -158,27 +274,31 @@ export function eggField(world: World): Scene {
   };
 
   const reset = (): void => {
-    eggs = LAYOUT.map(([x, y, h], i) => {
-      const shade = shadeOf(0);
-      const start: RGB = [shade[0], shade[1], shade[2]];
-      return {
-        x,
-        y,
-        w: h * 0.76,
-        h,
-        rgb: start,
-        target: start,
-        tilt: Math.sin(i * 2.4) * 0.05,
-        spin: 0,
-        squash: 0,
-        give: 0,
-        flash: 0,
-        drift: 2 + ((i * 1.7) % 6),
-        tone: Math.round((x / WORLD_W) * 8) + (y < 260 ? 1 : 0),
-        kind: (i * 7 + 1) % 4,
-      };
-    });
+    eggs = [...LAYOUT]
+      .sort((a, b) => a[1] - b[1])
+      .map(([x, y, h], i) => {
+        const shade = shadeOf(0);
+        const start: RGB = [shade[0], shade[1], shade[2]];
+        return {
+          x,
+          y,
+          w: h * 0.76,
+          h,
+          rgb: start,
+          target: start,
+          tilt: Math.sin(i * 2.4) * 0.05,
+          spin: 0,
+          squash: 0,
+          give: 0,
+          flash: 0,
+          drift: 2 + ((i * 1.7) % 6),
+          tone: Math.round((x / WORLD_W) * 8) + (y < 260 ? 1 : 0),
+          kind: (i * 7 + 1) % 4,
+        };
+      });
     arrivals = [];
+    peekAt = world.clock + 7;
+    peekFrom = -100;
     waves = 0;
     family = 0;
     pushed = false;
@@ -239,6 +359,11 @@ export function eggField(world: World): Scene {
     short: 'EGGS',
     enter: reset,
     update: (dt, demo) => {
+      // every so often the two of them lean out from behind an egg to say hello
+      if (world.clock >= peekAt) {
+        peekFrom = world.clock;
+        peekAt = world.clock + PEEK + 16 + Math.random() * 10;
+      }
       if (demo) {
         demoTimer -= dt;
         if (demoTimer <= 0) {
@@ -288,7 +413,9 @@ export function eggField(world: World): Scene {
       }
     },
     front: () => {
+      const hiding = hideout();
       for (const egg of eggs) {
+        if (egg === hiding) drawPeek(egg);
         const c = fill(egg);
         const x = Math.round(egg.x);
         ctx.fillStyle = 'rgba(0,0,0,0.4)';
@@ -372,15 +499,32 @@ export function eggField(world: World): Scene {
         ctx.fillStyle = rgba(mix(c, [255, 150, 200], 0.35), 0.5);
         ctx.fill();
       }
+      if (hiding) drawPeekWords(hiding);
     },
     down: (x, y) => {
       const index = eggAt(x, y);
       if (index === null) return;
       pushed = true;
+      brushed = index;
+      brushedX = x;
       push(index, x, 1);
     },
-    move: () => undefined,
-    up: () => undefined,
+    move: (x, y) => {
+      // a hand trailed through the field: each egg it brushes rocks, hums, and settles
+      const index = eggAt(x, y);
+      if (index === null || index === brushed) return;
+      const egg = eggs[index];
+      if (!egg) return;
+      egg.spin += (x < brushedX ? -1 : 1) * 0.8;
+      egg.give -= 0.6;
+      egg.flash = Math.max(egg.flash, 0.35);
+      eggTone(egg.tone, 0, 0.4);
+      brushed = index;
+      brushedX = x;
+    },
+    up: () => {
+      brushed = null;
+    },
     progress: () => waves / WAVES,
     points: () => Math.min(waves, WAVES) * 200 + clamp(waves - WAVES, 0, 10) * 20,
     hint: () => 'PUSH AN EGG',
