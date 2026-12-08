@@ -152,12 +152,17 @@ def tree_mask(image: Image.Image) -> np.ndarray:
     core = biggest(core)
     for _ in range(4):
         core = grown(core)
-    keep = pale & core  # no wider than the bark itself: the light must not spill past it
-    return filled(keep) | roots()
+    keep = filled(pale & core)  # no wider than the bark itself: the light must not spill past it
+    keep[112:128, 34:52] = False  # the pale gate behind the trunk is not the tree
+    keep = ~grown(~keep)  # and a little inside its edge, so nothing glows on the air beside it
+    # the traced roots are only a guide: of them, keep what is as pale as a root in the painting
+    crisp = np.asarray(image.convert("L").resize((WORLD[0] // 2, WORLD[1] // 2), Image.Resampling.BOX)).astype(int)
+    return keep | (roots() & (crisp > ROOT_PALE))
 
 
 # The old tree's roots, traced over the painting in world pixels: [x, y] points and the width at
 # each end. They are as dark as the ground they run over, so no threshold can find them.
+ROOT_PALE = 15
 ROOTS = [
     ([(78, 334), (52, 322), (28, 318), (2, 328)], 9, 4),
     ([(82, 350), (56, 354), (28, 358), (2, 370)], 10, 4),
