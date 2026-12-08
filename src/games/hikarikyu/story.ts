@@ -9,6 +9,8 @@ import {
   COUPLE_BACK_CELL,
   COUPLE_WALK,
   COUPLE_WALK_CELL,
+  CUTS,
+  CUT_W,
   PATH_W,
   VISITORS,
   VISITORS_CELL,
@@ -72,6 +74,21 @@ const walkSheet = img(COUPLE_WALK);
 const backSheet = img(COUPLE_BACK);
 const visitorSheet = img(VISITORS);
 const pathArt = img(BG_PATH);
+/** A painted panel for each cutscene, wider than the screen: the view drifts across it. */
+const panels = CUTS.map((src) => img(src));
+/**
+ * Where the view starts and ends on each panel (its left edge, in panel pixels): from the two
+ * of them, toward whatever the words are about.
+ */
+const PANS: readonly (readonly [number, number])[] = [
+  [180, 390],
+  [230, 540],
+  [0, 380],
+  [240, 500],
+  [240, 540],
+  [60, 480],
+  [100, 520],
+];
 const [WALK_W = 1, WALK_H = 1] = COUPLE_WALK_CELL;
 const [BACK_W = 1, BACK_H = 1] = COUPLE_BACK_CELL;
 const [VISITOR_W = 1, VISITOR_H = 1] = VISITORS_CELL;
@@ -275,6 +292,18 @@ export function interlude(
   const LENGTH = 11;
   const colour = (): Colour => AHEAD[beat % AHEAD.length] ?? [255, 255, 255];
   const scroll = (): number => (world.reduceMotion ? 0 : time * 16);
+  /** this cutscene's painted panel, once it has loaded */
+  const panel = (): HTMLImageElement | null => {
+    const art = panels[beat % panels.length];
+    return art && ready(art) ? art : null;
+  };
+  /** where the view is on the panel: it sets off gently and settles as gently */
+  const panelPan = (): number => {
+    const [from, to] = PANS[beat % PANS.length] ?? [0, 0];
+    const t = world.reduceMotion ? 0.5 : clamp((time - 0.6) / (LENGTH - 1.6), 0, 1);
+    const eased = t * t * (3 - 2 * t);
+    return Math.round(clamp(from + (to - from) * eased, 0, CUT_W - WORLD_W));
+  };
   /** how far along the painted path the view has drifted */
   const pan = (): number =>
     Math.round(clamp(((beat * 97) % 300) + scroll(), 0, Math.max(0, PATH_W - WORLD_W)));
@@ -283,6 +312,19 @@ export function interlude(
     if (ready(pathArt)) return [300, 409, 507, 653].map((x) => x - pan());
     const offset = scroll() % LANTERN_GAP;
     return [0, 1, 2].map((k) => 250 + k * LANTERN_GAP - offset - LANTERN_GAP);
+  };
+
+  /** The words, a line at a time, and all of them away again before the next light. */
+  const words = (): void => {
+    const lines = BEATS[beat % BEATS.length] ?? [];
+    const leaving = clamp((LENGTH - 0.4 - time) / 1.4, 0, 1);
+    lines.forEach((line, i) => {
+      const shown = clamp((time - 0.9 - i * 1.5) / 1.2, 0, 1);
+      if (shown <= 0) return;
+      // each line settles up into place as it appears
+      const settle = Math.round((1 - shown) * 4);
+      say(line, 92 + i * 16 + (i >= 2 ? 10 : 0) + settle, '#f1e6ff', shown * leaving);
+    });
   };
 
   return {
@@ -296,6 +338,11 @@ export function interlude(
       time += dt;
     },
     back: () => {
+      const art = panel();
+      if (art) {
+        ctx.drawImage(art, -panelPan(), 0);
+        return;
+      }
       if (ready(pathArt)) {
         // the painted garden path: the view drifts along it as they walk
         ctx.drawImage(pathArt, -pan(), 0);
@@ -369,6 +416,11 @@ export function interlude(
     light: () => {
       const c = colour();
       const along = clamp(time / LENGTH, 0, 1);
+      if (panel()) {
+        // the painting has its own lights: just a breath of the next colour, swelling from ahead
+        world.blob(WORLD_W + 30, 300, 80 + 120 * along, c, 0.1 + 0.16 * along);
+        return;
+      }
       // what's ahead: its colour swells at the end of the path as they get near
       world.blob(WORLD_W + 20, GROUND - 40, 90 + 150 * along, c, 0.16 + 0.3 * along);
       world.blob(WORLD_W, GROUND + 20, 160 * along, c, 0.2 * along, 0.3);
@@ -387,6 +439,10 @@ export function interlude(
     },
     front: () => {
       const c = colour();
+      if (panel()) {
+        words();
+        return;
+      }
       for (const x0 of ready(pathArt) ? [] : lanterns()) {
         const x = Math.round(x0);
         ctx.fillStyle = '#0a0916';
@@ -419,16 +475,7 @@ export function interlude(
         ctx.restore();
       }
       drawPair(ctx, 118, GROUND + 34, 2, pose);
-      // the words, a line at a time, and all of them away again before the next light
-      const lines = BEATS[beat % BEATS.length] ?? [];
-      const leaving = clamp((LENGTH - 0.4 - time) / 1.4, 0, 1);
-      lines.forEach((line, i) => {
-        const shown = clamp((time - 0.9 - i * 1.5) / 1.2, 0, 1);
-        if (shown <= 0) return;
-        // each line settles up into place as it appears
-        const settle = Math.round((1 - shown) * 4);
-        say(line, 92 + i * 16 + (i >= 2 ? 10 : 0) + settle, '#f1e6ff', shown * leaving);
-      });
+      words();
     },
   };
 }
