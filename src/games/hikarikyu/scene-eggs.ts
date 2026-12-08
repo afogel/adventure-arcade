@@ -1,7 +1,7 @@
 // Scene 1, the egg field: tall eggs of light crowding a lawn. Push one and it rocks, takes a new
 // colour and sings, and the colour washes out across the whole field, egg after egg.
 import { clamp, img } from '../engine/draw';
-import { BG_EGGS, EGGS, EGG_CELL } from './assets.js';
+import { BG_EGGS, COUPLE_HUG, COUPLE_HUG_CELL, EGGS, EGG_CELL } from './assets.js';
 import { eggTone } from './music';
 import {
   WORLD_H,
@@ -161,6 +161,7 @@ export function eggField(world: World): Scene {
   let peekAt = 0;
   let peekFrom = -100;
   const PEEK = 8;
+  const hugArt = img(COUPLE_HUG);
 
   /**
    * The two of them leaning out from behind egg `egg`, arms around each other, to say hello.
@@ -175,6 +176,25 @@ export function eggField(world: World): Scene {
     const back = 1.70158;
     const eased = 1 + (back + 1) * Math.pow(into - 1, 3) + back * Math.pow(into - 1, 2);
     const shown = Math.min(eased, out);
+    if (hugArt.complete && hugArt.naturalWidth > 0) {
+      // the painted hug: she waves first, then they smile and laugh by turns
+      const [w = 1, h = 1] = COUPLE_HUG_CELL;
+      const frame = t < 2.4 ? 2 : Math.floor((t - 2.4) / 1.5) % 2;
+      const bob = world.reduceMotion ? 0 : Math.round(Math.sin(world.clock * 1.6));
+      ctx.drawImage(
+        hugArt,
+        frame * w,
+        0,
+        w,
+        h,
+        Math.round(egg.x - w / 2) + bob,
+        // up from behind the top of the egg, which hides the rest of them
+        Math.round(egg.y - egg.h + 16 - (h + 6) * shown),
+        w,
+        h,
+      );
+      return;
+    }
     const x = Math.round(egg.x - egg.w * 0.5 + 30 - 46 * shown);
     const y = Math.round(egg.y - egg.h * 0.62);
     // they sway together, the way people do when they hug standing up
@@ -234,8 +254,8 @@ export function eggField(world: World): Scene {
     if (t < 0.9 || t > PEEK - 0.6) return;
     const alpha = clamp(Math.min((t - 0.9) / 0.5, (PEEK - 0.6 - t) / 0.6), 0, 1);
     const wide = 142;
-    const x = Math.round(clamp(egg.x - egg.w * 0.5 - 30 - wide / 2, 4, WORLD_W - wide - 4));
-    const y = Math.round(egg.y - egg.h * 0.62 - 30 - Math.sin(world.clock * 1.2) * 1.5);
+    const x = Math.round(clamp(egg.x - wide / 2 - 24, 4, WORLD_W - wide - 4));
+    const y = Math.round(egg.y - egg.h - 106 - Math.sin(world.clock * 1.2) * 1.5);
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.fillStyle = '#fff6fb';

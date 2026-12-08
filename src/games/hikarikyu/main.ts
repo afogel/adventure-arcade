@@ -459,6 +459,14 @@ function drawWatchers(): void {
     look: recently ? clamp((game.touchX - x) / 60, -1, 1) : Math.sin(world.clock * 0.17) * 0.9,
     rim: [200, 180, 255],
     wind: Math.sin(world.clock * 0.4),
+    // she points at what you touch; now and then they lean together, or he takes a picture
+    act: recently
+      ? 1
+      : Math.sin(world.clock * 0.13) > 0.8
+        ? 3
+        : Math.sin(world.clock * 0.09 + 2) > 0.6
+          ? 2
+          : 0,
   });
 }
 

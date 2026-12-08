@@ -204,6 +204,68 @@ def panel(sheet: Image.Image, index: int) -> Image.Image:
     return Image.fromarray(rgb[rows[0] + 3 : rows[-1] - 2, columns[0] + 3 : columns[-1] - 2])
 
 
+def keyed(image: Image.Image) -> Image.Image:
+    """A green-screen sheet with the green (bright, shadowed or hazy) made clear."""
+    rgb = np.asarray(image.convert("RGB")).astype(int)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    green = (g > r + 40) & (g > b + 40)
+    keep = ~grown(green)  # a pixel in from the edge, so no green fringe is left
+    return with_alpha(rgb.astype(np.uint8), keep)
+
+
+def main_shape(image: Image.Image) -> Image.Image:
+    """Only the biggest solid shape of a keyed cell: drops stray rain and specks around it."""
+    pixels = np.asarray(image).copy()
+    pixels[..., 3] = np.where(biggest(pixels[..., 3] > 0), 255, 0)
+    return Image.fromarray(pixels, "RGBA")
+
+
+def people(cells: list[Image.Image], height: int, colours: int = 40) -> tuple[Image.Image, list[int]]:
+    """Keyed cells trimmed to one shared box (so frames line up), shrunk to `height`, in a row."""
+    boxes = [cell.getchannel("A").getbbox() or (0, 0, 1, 1) for cell in cells]
+    top = min(box[1] for box in boxes)
+    bottom = max(box[3] for box in boxes)
+    half = max(max(cell.width / 2 - box[0], box[2] - cell.width / 2) for cell, box in zip(cells, boxes))
+    scale = height / (bottom - top)
+    width = max(2, round(half * 2 * scale))
+    row = Image.new("RGBA", (width * len(cells), height))
+    for index, cell in enumerate(cells):
+        middle = cell.width / 2
+        cut = cell.crop((round(middle - half), top, round(middle + half), bottom))
+        small = cut.resize((width, height), Image.Resampling.BOX)
+        pixels = np.asarray(small).copy()
+        pixels[..., 3] = np.where(pixels[..., 3] > 110, 255, 0)
+        row.paste(Image.fromarray(pixels, "RGBA"), (index * width, 0))
+    return reduced(row, colours), [width, height]
+
+
+def grid_cells(sheet: Image.Image, top: int, bottom: int, columns: list[int]) -> list[Image.Image]:
+    """Six-across sheets: the cells of one row, by column number."""
+    return [keyed(sheet.crop((20 + column * 224, top, 20 + (column + 1) * 224, bottom))) for column in columns]
+
+
+def wide_background(name: str, colours: int = 64) -> Image.Image:
+    """A landscape sheet shrunk to the world's height, kept wide: the cutscene pans across it."""
+    sheet = load(name)
+    width = round(sheet.width * WORLD[1] / sheet.height)
+    return reduced(sheet.resize((width, WORLD[1]), Image.Resampling.BOX), colours)
+
+
+def visitor_cells(sheet: Image.Image) -> list[Image.Image]:
+    """The groups of visitors along the bottom of their sheet, split at the gaps between them."""
+    cut = keyed(sheet.crop((0, 370, sheet.width, sheet.height)))
+    filled_columns = (np.asarray(cut)[..., 3] > 0).sum(axis=0) > 2
+    cells, start = [], None
+    for x, on in enumerate(list(filled_columns) + [False]):
+        if on and start is None:
+            start = x
+        elif not on and start is not None:
+            if x - start > 60:
+                cells.append(cut.crop((start - 4, 0, x + 4, cut.height)))
+            start = None
+    return cells
+
+
 def main() -> None:
     PREVIEW.mkdir(parents=True, exist_ok=True)
     assets: dict = {}
@@ -273,6 +335,31 @@ def main() -> None:
     side = hug.height
     left = (hug.width - side) // 2
     hug.crop((left, 0, left + side, side)).resize((320, 320), Image.Resampling.BOX).save(COVER, optimize=True)
+
+    # round 2: the pond, the lantern path, the two of them, and everyone else
+    pond = background("91-hikarikyu-pond.png")
+    assets["BG_POND"] = data_uri(pond)
+    pond.convert("RGB").save(PREVIEW / "hikarikyu-pond.png")
+    path = wide_background("92-hikarikyu-path.png")
+    assets["BG_PATH"] = data_uri(path)
+    assets["PATH_W"] = path.width
+    walking = load("96-hikarikyu-couple-walking.png")
+    watching = load("95-hikarikyu-couple-watching.png")
+    hugging = load("93-hikarikyu-couple-hug.png")
+    crowd = load("94-hikarikyu-visitors.png")
+    sprites = {
+        "COUPLE_WALK": people(grid_cells(walking, 30, 378, [0, 1, 2, 3, 4, 5]), 96),
+        "COUPLE_BACK": people(grid_cells(watching, 30, 378, [0, 2, 4, 5]), 52),
+        "COUPLE_HUG": people(
+            [main_shape(keyed(hugging.crop((left, 40, left + 384, 374)))) for left in (48, 496, 942)], 78, 56
+        ),
+        "VISITORS": people(visitor_cells(crowd), 56, 48),
+    }
+    for key, (row, cell) in sprites.items():
+        assets[key] = data_uri(row)
+        assets[f"{key}_CELL"] = cell
+        row.save(PREVIEW / f"hikarikyu-{key.lower().replace('_', '-')}.png")
+        print(key, cell, row.width // cell[0], "frames")
 
     size = write_assets(ASSETS, assets, "tools/build_hikarikyu.py")
     print(f"wrote {ASSETS.relative_to(ROOT)} ({size // 1024} KB)")

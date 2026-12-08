@@ -2,7 +2,17 @@
 // on a rainy night, in a garden three hundred years old. It's told in two ways. Between scenes there is a short cutscene of them walking the
 // wet path from one light to the next, with a few lines of words; and in every scene they're
 // there at the edge of the picture, small, watching what you do.
-import { clamp } from '../engine/draw';
+import { clamp, img } from '../engine/draw';
+import {
+  BG_PATH,
+  COUPLE_BACK,
+  COUPLE_BACK_CELL,
+  COUPLE_WALK,
+  COUPLE_WALK_CELL,
+  PATH_W,
+  VISITORS,
+  VISITORS_CELL,
+} from './assets.js';
 import { WORLD_H, WORLD_W, canvasOf, mix, rgba, seeded } from './world';
 import type { Colour, World } from './world';
 
@@ -58,6 +68,16 @@ const AHEAD: readonly Colour[] = [
   [255, 170, 220],
 ];
 
+const walkSheet = img(COUPLE_WALK);
+const backSheet = img(COUPLE_BACK);
+const visitorSheet = img(VISITORS);
+const pathArt = img(BG_PATH);
+const [WALK_W = 1, WALK_H = 1] = COUPLE_WALK_CELL;
+const [BACK_W = 1, BACK_H = 1] = COUPLE_BACK_CELL;
+const [VISITOR_W = 1, VISITOR_H = 1] = VISITORS_CELL;
+const VISITOR_KINDS = 7;
+const ready = (image: HTMLImageElement): boolean => image.complete && image.naturalWidth > 0;
+
 export interface PairPose {
   /** seconds, for the walk cycle and the small idle motions */
   time: number;
@@ -68,6 +88,8 @@ export interface PairPose {
   rim: readonly number[];
   /** how much the wind is leaning the umbrella, -1..1 */
   wind: number;
+  /** standing: 0 just watching, 1 she points, 2 heads together, 3 he takes a picture */
+  act?: number;
 }
 
 /**
@@ -82,6 +104,46 @@ export function drawPair(
   pose: PairPose,
 ): void {
   const { time, walking } = pose;
+  if (ready(walkSheet) && ready(backSheet)) {
+    // the painted pair: a six-step walk seen from the side, and four ways of standing, from behind
+    g.save();
+    g.imageSmoothingEnabled = false;
+    if (walking) {
+      const frame = Math.floor(time * 8) % 6;
+      const w = (WALK_W * scale) / 2;
+      const h = (WALK_H * scale) / 2;
+      g.drawImage(
+        walkSheet,
+        frame * WALK_W,
+        0,
+        WALK_W,
+        WALK_H,
+        Math.round(x - w / 2),
+        Math.round(foot - h),
+        w,
+        h,
+      );
+    } else {
+      const frame = Math.round(clamp(pose.act ?? 0, 0, 3));
+      // a slow breath lifts them a pixel now and then
+      const breath = Math.sin(time * 1.5) > 0.6 ? 1 : 0;
+      const w = BACK_W * scale;
+      const h = BACK_H * scale;
+      g.drawImage(
+        backSheet,
+        frame * BACK_W,
+        0,
+        BACK_W,
+        BACK_H,
+        Math.round(x - w / 2),
+        Math.round(foot - h) - breath,
+        w,
+        h + breath,
+      );
+    }
+    g.restore();
+    return;
+  }
   const step = walking ? Math.floor(time * 3.2) % 2 : 0;
   const rim = rgba(pose.rim, 0.9);
   g.save();
@@ -213,8 +275,12 @@ export function interlude(
   const LENGTH = 11;
   const colour = (): Colour => AHEAD[beat % AHEAD.length] ?? [255, 255, 255];
   const scroll = (): number => (world.reduceMotion ? 0 : time * 16);
+  /** how far along the painted path the view has drifted */
+  const pan = (): number =>
+    Math.round(clamp(((beat * 97) % 300) + scroll(), 0, Math.max(0, PATH_W - WORLD_W)));
   /** where each lantern stands on screen right now */
   const lanterns = (): number[] => {
+    if (ready(pathArt)) return [300, 409, 507, 653].map((x) => x - pan());
     const offset = scroll() % LANTERN_GAP;
     return [0, 1, 2].map((k) => 250 + k * LANTERN_GAP - offset - LANTERN_GAP);
   };
@@ -230,6 +296,11 @@ export function interlude(
       time += dt;
     },
     back: () => {
+      if (ready(pathArt)) {
+        // the painted garden path: the view drifts along it as they walk
+        ctx.drawImage(pathArt, -pan(), 0);
+        return;
+      }
       ctx.drawImage(skyCanvas, 0, 0);
       const far = scroll() * 0.12;
       for (const tower of towers) {
@@ -305,13 +376,18 @@ export function interlude(
       for (const x of lanterns()) {
         // a lantern flame is never steady
         const flicker = 0.85 + 0.15 * Math.sin(world.clock * 7 + x) * Math.sin(world.clock * 2.3);
+        if (ready(pathArt)) {
+          world.blob(x, 292, 38, [255, 190, 110], 0.4 * flicker);
+          world.blob(x, 372, 44, [255, 170, 90], 0.14 * flicker, 0.3);
+          continue;
+        }
         world.blob(x, GROUND - 18, 46, mix(c, [255, 230, 190], 0.4), 0.42 * flicker);
         world.blob(x, GROUND + 14, 50, c, 0.22 * flicker, 0.3);
       }
     },
     front: () => {
       const c = colour();
-      for (const x0 of lanterns()) {
+      for (const x0 of ready(pathArt) ? [] : lanterns()) {
         const x = Math.round(x0);
         ctx.fillStyle = '#0a0916';
         ctx.fillRect(x - 6, GROUND - 31, 13, 3);
@@ -334,12 +410,14 @@ export function interlude(
       // everyone else on the path tonight, a little nearer than they are
       others.front(GROUND + 46, 2, scroll() * 1.3, WORLD_W);
       // their reflection first, upside down in the wet path
-      ctx.save();
-      ctx.globalAlpha = 0.22;
-      ctx.translate(0, (GROUND + 34) * 2);
-      ctx.scale(1, -1);
-      drawPair(ctx, 118, GROUND + 34, 2, pose);
-      ctx.restore();
+      if (!ready(pathArt)) {
+        ctx.save();
+        ctx.globalAlpha = 0.22;
+        ctx.translate(0, (GROUND + 34) * 2);
+        ctx.scale(1, -1);
+        drawPair(ctx, 118, GROUND + 34, 2, pose);
+        ctx.restore();
+      }
       drawPair(ctx, 118, GROUND + 34, 2, pose);
       // the words, a line at a time, and all of them away again before the next light
       const lines = BEATS[beat % BEATS.length] ?? [];
@@ -374,6 +452,8 @@ interface Group {
   speed: number;
   phase: number;
   people: Visitor[];
+  /** which painted group this is, once the art has loaded */
+  kind: number;
 }
 
 export interface Crowd {
@@ -446,6 +526,8 @@ export function crowd(world: World): Crowd {
           speed: (random() < 0.5 ? -1 : 1) * (2.5 + random() * 3.5),
           phase: random() * 30,
           people: make ? make(random) : [],
+          // any but the second on the sheet, who look too much like our two
+          kind: [0, 2, 3, 4, 5, 6][(index + k * 5 + Math.floor(random() * 3)) % 6] ?? 0,
         };
       });
     },
@@ -455,7 +537,12 @@ export function crowd(world: World): Crowd {
     },
     light: (foot, scale, shift) => {
       for (const group of groups) {
-        const person = group.people.find((p) => p.phone);
+        const painted = ready(visitorSheet);
+        const person = painted
+          ? group.kind === 3
+            ? group.people[0]
+            : undefined
+          : group.people.find((p) => p.phone);
         const since = sinceFlash(group);
         if (!person || since > 0.18 || strolling(group)) continue;
         const x = place(group, shift) + person.dx * scale;
@@ -474,6 +561,29 @@ export function crowd(world: World): Crowd {
         const walking = strolling(group) && !world.reduceMotion;
         const gx = place(group, shift);
         const facing = group.speed < 0 ? -1 : 1;
+        if (ready(visitorSheet)) {
+          // the painted visitors: a step's bob as they stroll, and the children can't keep still
+          const bob = walking ? Math.floor(world.clock * 3 + group.phase) % 2 : 0;
+          const child = group.kind >= 5;
+          const hop = child && !walking && Math.sin(world.clock * 2.4 + group.phase) > 0.5 ? 3 : 0;
+          const w = VISITOR_W * scale * 0.8;
+          const h = VISITOR_H * scale * 0.8;
+          g.save();
+          g.imageSmoothingEnabled = false;
+          g.drawImage(
+            visitorSheet,
+            (group.kind % VISITOR_KINDS) * VISITOR_W,
+            0,
+            VISITOR_W,
+            VISITOR_H,
+            Math.round(gx - w / 2),
+            Math.round(foot - h + (bob - hop) * scale),
+            w,
+            h,
+          );
+          g.restore();
+          continue;
+        }
         g.save();
         g.translate(Math.round(gx), Math.round(foot));
         g.scale(scale, scale);

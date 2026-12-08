@@ -2,6 +2,7 @@
 // mirrored in still water. Touch a tree and its light turns to a new colour, which runs down its
 // reflection. Touch the water and rings spread out, breaking the mirror until it settles again.
 import { beep } from '../engine/audio';
+import { BG_POND } from './assets.js';
 import { eggTone } from './music';
 import { treeArt } from './trees';
 import {
@@ -11,6 +12,7 @@ import {
   dist,
   easeColour,
   paintGround,
+  paintOver,
   paintSky,
   rgba,
   schemeShade,
@@ -22,9 +24,9 @@ import type { Colour, RGB, Scene, World } from './world';
 const TURNS = 5;
 const RINGS = 5;
 /** The far bank's ground starts here, the water here, and the near shore here. */
-const BANK = 196;
-const WATER = 226;
-const SHORE = 436;
+const BANK = 226;
+const WATER = 262;
+const SHORE = 432;
 /** How fast a ring spreads (world px per second) and how long it lasts (seconds). */
 const RING_SPEED = 38;
 const RING_LIFE = 6;
@@ -88,6 +90,21 @@ export function pond(world: World): Scene {
   const [shoreCanvas, shore] = canvasOf(WORLD_W, WORLD_H);
   paintGround(shore, SHORE, 73);
   shore.clearRect(0, 0, WORLD_W, SHORE);
+  // the painted pond replaces all of this once it has loaded: its near shore goes in front
+  paintOver(bg, BG_POND, () => {
+    shore.clearRect(0, 0, WORLD_W, WORLD_H);
+    shore.drawImage(
+      bgCanvas,
+      0,
+      SHORE,
+      WORLD_W,
+      WORLD_H - SHORE,
+      0,
+      SHORE,
+      WORLD_W,
+      WORLD_H - SHORE,
+    );
+  });
   {
     const rnd = seeded(74);
     // an uneven grassy edge where the near shore meets the water
