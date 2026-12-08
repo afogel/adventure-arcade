@@ -198,7 +198,7 @@ export function windPillars(world: World): Scene {
     },
     progress: () => breaths / BREATHS,
     points: () => Math.min(breaths, BREATHS) * 200,
-    hint: () => 'HOLD TO BREATHE IN',
+    hint: () => 'Hold to breathe in. Let go to breathe out.',
     tally: () => {
       const count = `BREATHS ${String(breaths)}/${String(BREATHS)}`;
       if (holding) return breath >= 0.98 ? `LET GO, BREATHE OUT  ${count}` : `BREATHE IN  ${count}`;

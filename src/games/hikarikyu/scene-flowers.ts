@@ -362,7 +362,7 @@ export function oldTree(world: World): Scene {
     },
     progress: () => mine / BLOOMS,
     points: () => Math.min(mine, BLOOMS) * 25,
-    hint: () => 'TRACE THE OLD TREE',
+    hint: () => 'Drag along the trunk and branches to open flowers.',
     tally: () => `FLOWERS ${String(Math.min(mine, 999))}/${String(BLOOMS)}`,
     idle: () => !traced,
   };

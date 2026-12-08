@@ -168,7 +168,7 @@ export function netOfLight(world: World): Scene {
     up: () => undefined,
     progress: () => count / RIPPLES,
     points: () => Math.min(count, RIPPLES) * 100,
-    hint: () => 'TOUCH THE NET',
+    hint: () => 'Tap or drag across the net to send ripples.',
     tally: () => `RIPPLES ${String(count)}/${String(RIPPLES)}`,
     idle: () => !touched,
   };

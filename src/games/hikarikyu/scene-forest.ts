@@ -361,7 +361,7 @@ export function forest(world: World): Scene {
     },
     progress: () => strokes / STROKES,
     points: () => Math.min(strokes, STROKES) * 150,
-    hint: () => 'TOUCH A TREE, OR DRAW THROUGH THE WOOD',
+    hint: () => 'Tap a tree to change its colour. Drag to draw light.',
     tally: () => `STROKES ${String(Math.min(strokes, STROKES))}/${String(STROKES)}`,
     idle: () => !drawn,
   };

@@ -202,6 +202,8 @@ interface Game {
   cut: boolean;
   /** when (on the world's clock) it was last touched, and where */
   touched: number;
+  /** the instructions stay up until this moment on the clock */
+  howUntil: number;
   touchX: number;
 }
 
@@ -219,6 +221,7 @@ const game: Game = {
   best: best.read(),
   cut: false,
   touched: -100,
+  howUntil: 0,
   touchX: WORLD_W / 2,
 };
 
@@ -464,11 +467,48 @@ function drawWords(): void {
     centered(scene.jp, 43, '#c9b8ff', 8);
     ctx.globalAlpha = 1;
   }
-  // one quiet line at the bottom until you first touch something, and nothing after that
-  if (scene.idle()) {
-    ctx.globalAlpha = 0.8 * clamp((t - 2) / 2, 0, 1);
-    centered(scene.hint(), 60, '#e8dcff', 8);
-    ctx.globalAlpha = 1;
+}
+
+const howEl = byId('how');
+let shownHow = '';
+let shownHowAlpha = -1;
+
+/**
+ * How to play this scene, in plain words on the page: it comes up as you arrive, stays until a
+ * few seconds after your first touch, and comes back if you leave the scene alone for a while.
+ */
+function syncHow(): void {
+  let alpha = 0;
+  let text = shownHow;
+  if (game.mode === 'walk' && !game.cut && game.going === 0) {
+    const scene = game.scene;
+    const arriving = clamp((game.time - 1.5) / 1.5, 0, 1);
+    const since = world.clock - game.touched;
+    const untouched = scene.idle() || since > 18;
+    if (untouched) game.howUntil = world.clock + 3.5;
+    alpha = arriving * (untouched ? 1 : clamp((game.howUntil - world.clock) / 1.2, 0, 1));
+    // the first scene also says what holding does, and that nothing has to be done at all
+    text =
+      game.index === 0
+        ? `${scene.hint()}\nHold anywhere to swell the light. Walk on when you like.`
+        : game.index === scenes.length - 1
+          ? scene.hint()
+          : `${scene.hint()}\nHold anywhere to swell the light.`;
+  }
+  if (text !== shownHow) {
+    shownHow = text;
+    howEl.textContent = '';
+    text.split('\n').forEach((line) => {
+      const row = document.createElement('span');
+      row.textContent = line;
+      howEl.appendChild(row);
+    });
+  }
+  const rounded = Math.round(alpha * 20) / 20;
+  if (rounded !== shownHowAlpha) {
+    shownHowAlpha = rounded;
+    howEl.style.opacity = String(rounded);
+    howEl.hidden = rounded <= 0;
   }
 }
 
@@ -606,6 +646,7 @@ function syncHud(): void {
     shownPlace = place;
     byId('clock').textContent = place;
   }
+  syncHow();
 }
 
 byId('enter').addEventListener('click', () => {

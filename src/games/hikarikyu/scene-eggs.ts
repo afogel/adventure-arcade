@@ -614,7 +614,7 @@ export function eggField(world: World): Scene {
     },
     progress: () => waves / WAVES,
     points: () => Math.min(waves, WAVES) * 200 + clamp(waves - WAVES, 0, 10) * 20,
-    hint: () => 'PUSH AN EGG',
+    hint: () => 'Tap an egg to push it. Its light spreads.',
     tally: () => `WAVES ${String(waves)}/${String(WAVES)}`,
     idle: () => !pushed,
   };
