@@ -251,7 +251,7 @@ export function pond(world: World): Scene {
     const wave = world.reduceMotion ? 0 : Math.sin(world.clock * 0.45 - tree.x * 0.02);
     const light = 0.82 + tree.flash * 0.3 + wave * 0.22;
     if (art.ready()) {
-      const lit = (c: RGB): string => rgba(c.map((v) => Math.min(255, v * (light + 0.4))));
+      const lit = (c: RGB): string => rgba(c.map((v) => Math.min(255, v * (light + 0.22))));
       art.draw(
         ctx,
         KINDS[index % KINDS.length] ?? 0,
@@ -334,6 +334,16 @@ export function pond(world: World): Scene {
     },
     back: () => {
       ctx.drawImage(bgCanvas, 0, 0);
+      // the trees stand in the picture, not on top of it: the light and the haze fall over them
+      trees.forEach(drawTree);
+      // mist lying along the far bank: the trunks sink into it and the crowns rise out of it
+      const mist = ctx.createLinearGradient(0, BANK - 120, 0, WATER);
+      mist.addColorStop(0, 'rgba(96,100,150,0)');
+      mist.addColorStop(0.45, 'rgba(96,100,150,0.1)');
+      mist.addColorStop(0.86, 'rgba(110,112,160,0.42)');
+      mist.addColorStop(1, 'rgba(60,62,100,0.3)');
+      ctx.fillStyle = mist;
+      ctx.fillRect(0, BANK - 120, WORLD_W, WATER - BANK + 120);
     },
     light: () => {
       for (const tree of trees) {
@@ -344,7 +354,6 @@ export function pond(world: World): Scene {
       }
     },
     front: () => {
-      trees.forEach(drawTree);
       // the mirror: everything above the waterline, flipped, in thin strips the water pushes about
       const canvas = ctx.canvas;
       for (let y = WATER; y < SHORE; y += 2) {

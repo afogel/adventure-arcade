@@ -159,7 +159,7 @@ export function eggField(world: World): Scene {
   paintGround(bg, HORIZON, 12);
   // a darker night than the painting: the eggs are the only bright things in it
   paintOver(bg, BG_EGGS, () => {
-    bg.fillStyle = 'rgba(6,5,22,0.58)';
+    bg.fillStyle = 'rgba(5,4,18,0.82)';
     bg.fillRect(0, 0, WORLD_W, WORLD_H);
   });
   // the egg art: four white eggs in a row, tinted here to whatever colour each egg is
@@ -466,8 +466,9 @@ export function eggField(world: World): Scene {
     light: () => {
       for (const egg of eggs) {
         const c = fill(egg);
-        world.blob(egg.x, egg.y - egg.h * 0.5, egg.h * 1.25, c, 0.34 + egg.flash * 0.3);
-        world.blob(egg.x, egg.y, egg.h * 1.3, c, 0.36, 0.3);
+        // each lights only the ground and air close to it: the night stays dark
+        world.blob(egg.x, egg.y - egg.h * 0.5, egg.h * 0.8, c, 0.11 + egg.flash * 0.14);
+        world.blob(egg.x, egg.y, egg.h * 1.05, c, 0.17, 0.3);
       }
     },
     front: () => {

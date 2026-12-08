@@ -18,7 +18,7 @@ import { unlockAudio, muteButton } from '../engine/audio';
 import { clamp, prefersReducedMotion, textPainter } from '../engine/draw';
 import { startLoop } from '../engine/loop';
 import { lightPass } from '../engine/shade';
-import { STORY_ARRIVE, STORY_GATE } from './assets.js';
+import { CUTS, STORY_ARRIVE, STORY_GATE } from './assets.js';
 import { startMusic, tickMusic } from './music';
 import { eggField } from './scene-eggs';
 import { forest } from './scene-forest';
@@ -241,13 +241,31 @@ function enterScene(index: number): void {
 const visitors = crowd(world);
 const path = interlude(
   world,
-  (text, y, colour, alpha) => {
-    ctx.globalAlpha = alpha;
-    centered(text, y, colour, 8);
-    ctx.globalAlpha = 1;
-  },
+  // the words are on the page itself now, over the painting (see showCut)
+  () => undefined,
   visitors,
 );
+
+const cutEl = byId('cut');
+
+/** Puts cutscene `index`'s painting and words on the page, whole and at its own sharpness. */
+function showCut(index: number): void {
+  const src = CUTS[index % CUTS.length] ?? '';
+  const art = byId('cutArt');
+  if (art instanceof HTMLImageElement) art.src = src;
+  byId('cutGlow').style.backgroundImage = `url(${src})`;
+  const words = byId('cutWords');
+  words.textContent = '';
+  (BEATS[index % BEATS.length] ?? []).forEach((line, i) => {
+    const span = document.createElement('span');
+    span.textContent = line;
+    // each line comes up slowly out of the dark, well after the one before
+    span.style.animationDelay = `${String(1.6 + i * 1.9)}s`;
+    words.appendChild(span);
+  });
+  cutEl.style.opacity = '0';
+  cutEl.hidden = false;
+}
 
 /** Begins the cutscene of the walk to scene `index`. */
 function startCut(index: number): void {
@@ -257,6 +275,7 @@ function startCut(index: number): void {
   game.ready = false;
   game.pointer = null;
   path.begin(index);
+  showCut(index);
   visitors.gather(index + 20);
   syncBar();
 }
@@ -292,6 +311,7 @@ function endWalk(): void {
   // nothing is scored on screen; the arcade still gets a quiet tally of what you touched
   const score = Math.min(MAX_SCORE, totalPoints());
   game.mode = 'over';
+  cutEl.hidden = true;
   if (score > game.best) {
     game.best = score;
     best.save(score);
@@ -319,6 +339,7 @@ function update(dt: number): void {
       game.next = null;
       if (next !== null && game.cut) {
         game.cut = false;
+        cutEl.hidden = true;
         enterScene(next);
       } else if (next !== null && next < scenes.length) startCut(next);
       else if (next !== null) endWalk();
@@ -328,6 +349,8 @@ function update(dt: number): void {
   }
   if (game.cut) {
     path.update(dt);
+    // the painting comes and goes with the same slow fade as the scenes
+    cutEl.style.opacity = String(Math.round((1 - game.dark) * 100) / 100);
     // the cutscene ends by itself
     if (game.going === 0 && game.dark <= 0 && path.time() >= path.length) game.going = 1;
     syncHud();
