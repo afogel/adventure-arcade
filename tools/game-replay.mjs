@@ -236,6 +236,10 @@ function harness() {
   ];
 
   window.__setup = async (level) => {
+    // Load every font the page declares now, used yet or not. A face first needed in the middle
+    // of a run (a caption that appears later) would otherwise arrive at some unknown moment, or
+    // already be cached from the level before, and move the buttons the taps are aimed at.
+    await Promise.all([...document.fonts].map((face) => face.load().catch(() => null)));
     await document.fonts.ready;
     await Promise.all(images.map((i) => (i.complete ? null : i.decode().catch(() => null))));
     await Promise.all(images.map((i) => i.decode().catch(() => null)));

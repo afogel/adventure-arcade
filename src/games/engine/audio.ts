@@ -83,15 +83,55 @@ export function isMuted(): boolean {
   return muted;
 }
 
+const SPEAKER = 'M1 4h3v4H1zM4 3h1v6H4zM5 2h1v8H5zM6 1h1v10H6z';
+const RINGING = 'M9 5h1v2H9zM11 3h1v6h-1zM13 1h1v10h-1z';
+const CROSSED =
+  'M9 3h1v1H9zM10 4h1v1h-1zM11 5h1v2h-1zM12 4h1v1h-1zM13 3h1v1h-1zM10 7h1v1h-1zM9 8h1v1H9zM12 7h1v1h-1zM13 8h1v1h-1z';
+
+/** A pixel speaker as a CSS image: `extra` is drawn beside it in `colour`. */
+function speakerImage(extra: string, colour: string): string {
+  const svg =
+    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 12' shape-rendering='crispEdges'>` +
+    `<path fill='#fff' d='${SPEAKER}'/><path fill='${colour}' d='${extra}'/></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
 /**
- * Wires up the SND/OFF button. Returns the toggle, for the M key.
+ * The look of the mute button, the same in every game: a speaker, ringing while the sound is on
+ * and crossed out while it is muted. The button keeps its own size, border and place; its words
+ * (SND or OFF) stay in the page for screen readers and are only hidden from view.
+ */
+function muteStyle(): void {
+  if (document.getElementById('arcade-mute-style')) return;
+  const style = document.createElement('style');
+  style.id = 'arcade-mute-style';
+  style.textContent =
+    `.arcade-mute{color:transparent!important;text-shadow:none!important;` +
+    `background-image:${speakerImage(RINGING, '#fff')}!important;` +
+    `background-repeat:no-repeat!important;background-position:center!important;` +
+    `background-size:auto 62%!important;image-rendering:pixelated}` +
+    `.arcade-mute.muted{background-image:${speakerImage(CROSSED, '#ff8fa3')}!important;` +
+    `border-color:#ff8fa3!important}`;
+  document.head.appendChild(style);
+}
+
+/**
+ * Wires up the mute button. Returns the toggle, for the M key.
  * The button swallows its own pointer events so pressing it never counts as a game tap.
  */
 export function muteButton(el: HTMLElement): () => void {
+  muteStyle();
+  el.classList.add('arcade-mute');
+  const show = (): void => {
+    el.textContent = muted ? 'OFF' : 'SND';
+    el.classList.toggle('muted', muted);
+    el.setAttribute('aria-label', muted ? 'Turn the sound on' : 'Mute the sound');
+  };
   const toggle = (): void => {
     muted = !muted;
-    el.textContent = muted ? 'OFF' : 'SND';
+    show();
   };
+  show();
   el.addEventListener('click', (e) => {
     e.stopPropagation();
     toggle();
