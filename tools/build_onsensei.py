@@ -308,6 +308,10 @@ def cheer_frame():
 def main() -> None:
     portraits = portrait_frames()
     # Keyed by the preview's name; exported from assets.js as NAME_IMG.
+    # TODO: art for the secret massage cutscene (main.ts draws stand-ins until these exist; sizes at 4x):
+    #   "massage_panels" 2560x688 (four 640x688 panels), "massage_room" 640x688,
+    #   "ladies" strip of 96x160 frames (9), "couple_samue" strip of 320x320 frames (3).
+    #   See "render: the secret massage" in src/games/onsensei/main.ts for what each frame shows.
     images = {
         "bg": background(),
         "walk": sheet_of(walk_frames(), 64),
