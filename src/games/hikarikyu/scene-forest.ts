@@ -1,8 +1,9 @@
-// Scene 2, the forest: old trees lit from below, the way the real ones are. Nothing is pasted on
-// top of the painting: there is a soft field of coloured light, and it falls on the painted bark,
-// leaves and roots themselves, brighter where they are pale and not at all where they are black.
-// A few lamps keep the wood glowing in the colours of the moment. Draw a finger through it and
-// a pale, pearly light follows, shifting as it goes, then settles slowly back into the wood.
+// Scene 2, the forest: old trees lit from the ground, the way the real ones are. A lamp sits at
+// the foot of each tree and throws one colour up its trunk and into its leaves, strongest at the
+// roots and thinning as it climbs. Each tree has its own colour and the dark stays dark between
+// them. Nothing is pasted on top of the painting: the light falls on the painted bark and leaves
+// themselves. Touch a tree and it shimmers pale, takes a new colour, and its neighbours answer
+// one after another. Draw a finger through the wood and a pearly light follows it.
 import { clamp } from '../engine/draw';
 import { BG_FOREST } from './assets.js';
 import { eggTone } from './music';
@@ -26,20 +27,40 @@ const STROKES = 6;
 /** How far the light reaches from your finger, world px. */
 const BRUSH = 38;
 const WHITE: RGB = [255, 250, 244];
-/** Moonlight through wet leaves: every colour in the wood is thinned with this, so none shouts. */
-const MOON: RGB = [196, 206, 224];
-/** How much of the moment's colour is left in the lamps (the rest is moonlight). */
-const TINT = 0.45;
-
-/** The lamps in the wood: where, how far they reach, and which of the moment's colours. */
-const LAMPS: readonly (readonly [number, number, number, number])[] = [
-  [56, 250, 150, 0.1],
-  [268, 240, 155, 0.9],
-  [150, 150, 140, 0.5],
-  [40, 60, 130, 0.75],
-  [250, 50, 135, 0.3],
-  [170, 350, 120, 0.6],
+/** The colours the lamps throw, as on the night: each a little thinned so none shouts. */
+const GELS: readonly RGB[] = [
+  [255, 92, 84],
+  [96, 236, 128],
+  [92, 112, 255],
+  [246, 92, 214],
+  [88, 214, 246],
+  [168, 108, 255],
 ];
+/** Seconds a tree takes to turn from one colour to the next, through a pale moment. */
+const TURN = 3.2;
+
+/**
+ * The lamps: where each sits on the ground, how wide and how high its light reaches, how strong
+ * it is, and which colour it starts on. The two great trunks, the far trunk, the pine between
+ * them, and the bushes at either side.
+ */
+const LAMPS: readonly (readonly [number, number, number, number, number, number])[] = [
+  [60, 268, 64, 290, 1, 0],
+  [278, 270, 60, 290, 1, 1],
+  [208, 222, 30, 210, 0.7, 2],
+  [142, 196, 58, 150, 0.6, 3],
+  [14, 150, 44, 120, 0.45, 4],
+  [238, 226, 34, 60, 0.5, 5],
+];
+
+interface Lamp {
+  /** which gel it shows, the one it is turning to, and how far through the turn it is (0..1) */
+  from: number;
+  to: number;
+  turn: number;
+  /** seconds until it starts to turn (a neighbour answering a touch) */
+  wait: number;
+}
 
 export function forest(world: World): Scene {
   const { ctx } = world;
@@ -47,6 +68,8 @@ export function forest(world: World): Scene {
   /** how much light each pixel of the painting takes: its own paleness, more on the trees */
   const [takeCanvas, take] = canvasOf(WORLD_W, WORLD_H);
   const [fieldCanvas, field] = canvasOf(WORLD_W / FIELD_DIV, WORLD_H / FIELD_DIV);
+  /** the lamps' own light, drawn afresh every frame (the field only keeps what a finger drew) */
+  const [beamCanvas, beams] = canvasOf(WORLD_W / FIELD_DIV, WORLD_H / FIELD_DIV);
   const [litCanvas, lit] = canvasOf(WORLD_W, WORLD_H);
   lit.imageSmoothingEnabled = true;
 
@@ -71,7 +94,12 @@ export function forest(world: World): Scene {
   };
   paintWood(bg, 21, 300);
   measure();
-  paintOver(bg, BG_FOREST, measure);
+  paintOver(bg, BG_FOREST, () => {
+    measure();
+    // the wood itself is dark, as it was: only what the lamps reach is bright
+    bg.fillStyle = 'rgba(3,3,12,0.56)';
+    bg.fillRect(0, 0, WORLD_W, WORLD_H);
+  });
 
   let strokes = 0;
   let drawn = false;
@@ -98,28 +126,98 @@ export function forest(world: World): Scene {
     field.fillRect((x - r) / d, (y - r) / d, (r * 2) / d, (r * 2) / d);
   };
 
-  /** The lamps top the wood up a little every frame, each breathing out of step. */
+  const lampsNow: Lamp[] = LAMPS.map(([, , , , , gel]) => ({
+    from: gel,
+    to: gel,
+    turn: 1,
+    wait: -1,
+  }));
+
+  /** The colour lamp `k` is throwing right now. */
+  const gelOf = (k: number): RGB => {
+    const lamp = lampsNow[k];
+    if (!lamp) return WHITE;
+    const a = GELS[lamp.from % GELS.length] ?? WHITE;
+    const b = GELS[lamp.to % GELS.length] ?? WHITE;
+    const t = lamp.turn * lamp.turn * (3 - 2 * lamp.turn);
+    // it goes pale and pearly on the way from one colour to the next
+    return mix(mix(a, b, t), WHITE, 0.6 * Math.sin(Math.PI * lamp.turn));
+  };
+
+  /** Light thrown up from the ground at (x, y): strongest at the foot, thinning as it climbs. */
+  const beam = (
+    x: number,
+    y: number,
+    wide: number,
+    high: number,
+    colour: readonly number[],
+    alpha: number,
+  ): void => {
+    const d = FIELD_DIV;
+    beams.save();
+    beams.translate(x / d, y / d);
+    beams.scale(wide / d, high / d);
+    // centred a little above the lamp, so most of it goes up the tree and a little pools below
+    const glow = beams.createRadialGradient(0, -0.12, 0, 0, -0.3, 1);
+    glow.addColorStop(0, rgba(colour, alpha));
+    glow.addColorStop(0.2, rgba(colour, alpha * 0.7));
+    glow.addColorStop(0.4, rgba(colour, alpha * 0.4));
+    glow.addColorStop(0.6, rgba(colour, alpha * 0.18));
+    glow.addColorStop(0.8, rgba(colour, alpha * 0.05));
+    glow.addColorStop(1, rgba(colour, 0));
+    beams.fillStyle = glow;
+    beams.fillRect(-1.1, -1.4, 2.2, 2.2);
+    beams.restore();
+  };
+
+  /** Every lamp's light, each breathing out of step. */
   const lamps = (strength: number): void => {
-    // a little of the moment's colour everywhere, so no corner of the wood goes black
-    field.fillStyle = rgba(mix(schemeColour(0.5, world.clock), MOON, 0.7), strength * 0.2);
-    field.fillRect(0, 0, fieldCanvas.width, fieldCanvas.height);
-    LAMPS.forEach(([x, y, r, u], k) => {
+    LAMPS.forEach(([x, y, wide, high, power], k) => {
       const t = world.reduceMotion ? 0 : world.clock;
-      const swell = 0.8 + 0.2 * Math.sin(t * 0.35 + k * 1.7);
-      const sway = Math.sin(t * 0.13 + k * 2.3) * 14;
-      const colour = mix(
-        schemeColour((u + Math.sin(t * 0.05 + k) * 0.12 + 1) % 1, world.clock),
-        MOON,
-        1 - TINT,
-      );
+      const swell = 0.86 + 0.14 * Math.sin(t * 0.35 + k * 1.7);
       // a held finger swells every lamp in the wood, and letting go lets them sink back
-      pour(
-        x + sway,
-        y + Math.cos(t * 0.11 + k) * 10,
-        r * swell * (1 + 0.25 * world.press),
-        colour,
-        strength * (0.8 + 0.9 * world.press),
+      beam(
+        x,
+        y,
+        wide * (1 + 0.12 * world.press),
+        high * swell * (1 + 0.1 * world.press),
+        gelOf(k),
+        strength * power * (0.85 + 0.7 * world.press),
       );
+    });
+  };
+
+  /** Starts lamp `k` turning to its next colour, now or after `wait` seconds. */
+  const turnLamp = (k: number, wait: number): void => {
+    const lamp = lampsNow[k];
+    if (!lamp || lamp.turn < 1 || lamp.wait >= 0) return;
+    lamp.wait = wait;
+  };
+
+  /** The lamp whose tree is under (x, y), if any. */
+  const lampAt = (x: number, y: number): number => {
+    let best = -1;
+    let nearest = 1;
+    LAMPS.forEach(([lx, ly, wide, high], k) => {
+      const dx = (x - lx) / (wide * 0.7);
+      const dy = (y - (ly - high * 0.4)) / (high * 0.6);
+      const far = dx * dx + dy * dy;
+      if (far < nearest) {
+        nearest = far;
+        best = k;
+      }
+    });
+    return best;
+  };
+
+  /** A touch on a tree: it turns, and the others answer, the nearest first. */
+  const wake = (x: number, y: number): void => {
+    const k = lampAt(x, y);
+    if (k < 0) return;
+    turnLamp(k, 0);
+    const [kx = 0, ky = 0] = LAMPS[k] ?? [];
+    LAMPS.forEach(([lx, ly], other) => {
+      if (other !== k) turnLamp(other, 0.9 + Math.hypot(lx - kx, ly - ky) / 90);
     });
   };
 
@@ -128,10 +226,10 @@ export function forest(world: World): Scene {
     const colour = mix(
       schemeColour((travelled * 0.004 + strokes * 0.31) % 1, world.clock),
       WHITE,
-      0.68,
+      0.72,
     );
-    pour(x, y, BRUSH, colour, 0.34);
-    pour(x, y, BRUSH * 0.45, WHITE, 0.16);
+    pour(x, y, BRUSH, colour, 0.26);
+    pour(x, y, BRUSH * 0.45, WHITE, 0.12);
   };
 
   const reset = (): void => {
@@ -139,7 +237,12 @@ export function forest(world: World): Scene {
     field.fillStyle = '#000';
     field.fillRect(0, 0, fieldCanvas.width, fieldCanvas.height);
     // already alight when you arrive
-    for (let i = 0; i < 40; i++) lamps(0.08);
+    lampsNow.forEach((lamp, k) => {
+      lamp.from = LAMPS[k]?.[5] ?? 0;
+      lamp.to = lamp.from;
+      lamp.turn = 1;
+      lamp.wait = -1;
+    });
     strokes = 0;
     drawn = false;
     pointer = null;
@@ -157,7 +260,27 @@ export function forest(world: World): Scene {
       field.globalCompositeOperation = 'source-over';
       field.fillStyle = `rgba(0,0,0,${String(Math.min(0.2, dt * 0.5))})`;
       field.fillRect(0, 0, fieldCanvas.width, fieldCanvas.height);
-      lamps(Math.min(0.2, dt * 1.5));
+      lampsNow.forEach((lamp, k) => {
+        if (lamp.wait >= 0) {
+          lamp.wait -= dt;
+          if (lamp.wait < 0) {
+            lamp.turn = 0;
+            // never the colour of the tree beside it
+            lamp.to = (lamp.from + 1 + (k % 2)) % GELS.length;
+            if (!demo) eggTone(2 + ((k * 3) % 7), 0, 0.16);
+          }
+        } else if (lamp.turn < 1) {
+          lamp.turn = Math.min(1, lamp.turn + dt / TURN);
+          if (lamp.turn >= 1) lamp.from = lamp.to;
+        }
+      });
+      // left alone, the trees still change now and then, one setting off the rest
+      if (
+        demo &&
+        !world.reduceMotion &&
+        Math.floor(world.clock / 14) !== Math.floor((world.clock - dt) / 14)
+      )
+        wake(LAMPS[Math.floor(world.clock / 14) % LAMPS.length]?.[0] ?? 60, 150);
       if (demo && !world.reduceMotion) {
         // left alone, a light wanders through the trees by itself
         wander += dt;
@@ -172,12 +295,22 @@ export function forest(world: World): Scene {
       ctx.drawImage(bgCanvas, 0, 0);
       // the light, falling on the painting itself
       lit.globalCompositeOperation = 'source-over';
+      beams.globalCompositeOperation = 'source-over';
+      beams.fillStyle = '#000';
+      beams.fillRect(0, 0, beamCanvas.width, beamCanvas.height);
+      beams.globalCompositeOperation = 'lighter';
+      lamps(0.86);
+      lit.drawImage(beamCanvas, 0, 0, WORLD_W, WORLD_H);
+      lit.globalCompositeOperation = 'lighter';
       lit.drawImage(fieldCanvas, 0, 0, WORLD_W, WORLD_H);
       lit.globalCompositeOperation = 'multiply';
       lit.drawImage(takeCanvas, 0, 0);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = world.reduceMotion ? 0.72 : 0.6 + 0.16 * breathe(world.clock);
+      ctx.globalAlpha = world.reduceMotion ? 0.9 : 0.78 + 0.16 * breathe(world.clock);
+      ctx.drawImage(litCanvas, 0, 0);
+      // and once more, fainter: bark near a lamp burns brighter than a single wash can show
+      ctx.globalAlpha *= 0.55;
       ctx.drawImage(litCanvas, 0, 0);
       ctx.restore();
     },
@@ -186,18 +319,27 @@ export function forest(world: World): Scene {
       const g = world.glow;
       g.save();
       g.imageSmoothingEnabled = true;
-      g.globalAlpha = 0.2;
+      g.globalAlpha = 0.32;
       g.drawImage(litCanvas, 0, 0, WORLD_W / world.glowDiv, WORLD_H / world.glowDiv);
       g.globalAlpha = 0.08;
       g.drawImage(fieldCanvas, 0, 0, WORLD_W / world.glowDiv, WORLD_H / world.glowDiv);
       g.restore();
     },
-    front: () => undefined,
+    front: () => {
+      // the lamps themselves: small bright fittings in the leaves at the foot of each tree
+      LAMPS.forEach(([x, y], k) => {
+        ctx.fillStyle = rgba(mix(gelOf(k), WHITE, 0.55), 0.95);
+        ctx.fillRect(Math.round(x) - 1, Math.round(y), 2, 1);
+        ctx.fillStyle = 'rgba(4,4,10,0.9)';
+        ctx.fillRect(Math.round(x) - 2, Math.round(y) + 1, 4, 2);
+      });
+    },
     down: (x, y) => {
       drawn = true;
       strokes++;
       pointer = { x, y };
       brush(x, y);
+      wake(x, y);
     },
     move: (x, y) => {
       if (!pointer) return;
@@ -219,7 +361,7 @@ export function forest(world: World): Scene {
     },
     progress: () => strokes / STROKES,
     points: () => Math.min(strokes, STROKES) * 150,
-    hint: () => 'DRAW LIGHT THROUGH THE TREES',
+    hint: () => 'TOUCH A TREE, OR DRAW THROUGH THE WOOD',
     tally: () => `STROKES ${String(Math.min(strokes, STROKES))}/${String(STROKES)}`,
     idle: () => !drawn,
   };
