@@ -161,7 +161,7 @@ export const SHOPS: readonly Shop[] = [
     quality: [55, 80],
     patience: 3,
     perk: 'quick',
-    blurb: 'Where you start. Over 1,000 knives, quick 15-min tests.',
+    blurb: 'Over 1,000 knives, quick 15-min tests.',
     keeper: 'Knife nut in round glasses',
     hello: 'Every steel, every grind. What shall we try?',
     snob: 1.2,

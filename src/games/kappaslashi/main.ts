@@ -677,7 +677,7 @@ function showKnifePick(): void {
 const CUTSCENE = [
   {
     art: STORY_ART.map,
-    text: "You've saved for months for one thing: a hand-forged knife from Kappabashi, Tokyo's kitchen-knife street.",
+    text: "You've saved for months for one thing: the best hand-forged knife you can find on Kappabashi, Tokyo's kitchen-knife street.",
   },
   {
     art: STORY_ART.admire,
@@ -685,11 +685,11 @@ const CUTSCENE = [
   },
   {
     art: STORY_ART.watch,
-    text: 'Three shops. Test their knives with exact, even, thin, straight cuts to win respect. Botch it and you are shown the door, and their patience runs out.',
+    text: 'Three shops, three different knives. Shop around: test a knife to learn its quality, and cut exact, even and straight to win respect. Botch it and you are shown the door.',
   },
   {
     art: STORY_ART.gift,
-    text: "Buy one and you go home. Master's knife or the best you could find: the better it is, the bigger your score. Shops shut at 18:00.",
+    text: 'You can buy only ONE knife, and buying ends your day. So compare the shops first, then buy the best you can: the better the knife, the bigger your score. Shops shut at 18:00.',
   },
 ] as const;
 /** Caption letters typed per second. */
@@ -736,7 +736,7 @@ function nextScene(): void {
 /** Off the story card: you start at Tsubaya's counter, and they hand you a knife to try at once. */
 function startOnStreet(): void {
   const name = knifeOf(game.level.knife).name.toLowerCase();
-  game.streetSay = `10:00 on Kappabashi. Three shops sell a ${name}, each its own. Which first? (You're at the corner: your first shop is no walk.)`;
+  game.streetSay = `10:00. Three shops sell a ${name}, and no two are as good. Which first? (No walk to your first shop.)`;
   game.atCorner = true;
   goStreet();
 }
@@ -2395,9 +2395,30 @@ function button(cls: string, text: string, onClick: () => void): HTMLButtonEleme
   return buttonEl;
 }
 
+/** The street's reminder of where the hunt stands: the best knife you've tried so far today. */
+function bestSeen(): string {
+  const seen = SHOPS.flatMap((shop) => [
+    ...(game.tested.includes(shop.id)
+      ? [{ shop, quality: game.quality[shop.id], master: false }]
+      : []),
+    ...(game.triedMaster.includes(shop.id)
+      ? [{ shop, quality: game.masters[shop.id], master: true }]
+      : []),
+  ]).sort((first, second) => second.quality - first.quality);
+  const top = seen[0];
+  if (!top) return 'Test a knife in a shop to learn its quality.';
+  const untried = SHOPS.filter(
+    (shop) => !game.tested.includes(shop.id) && !game.banned.includes(shop.id),
+  ).length;
+  const more =
+    untried > 0 ? ` ${String(untried)} shop${untried > 1 ? 's' : ''} not tried yet.` : '';
+  return `Best tried so far: ${top.shop.name}${top.master ? " (master's knife)" : ''}, quality ${String(top.quality)}.${more}`;
+}
+
 function showStreet(): void {
   showOnly('street');
   byId('streetSay').textContent = game.streetSay;
+  byId('streetBest').textContent = bestSeen();
   // late in the day: a glance at your watch
   const watch = imgEl('streetArt');
   watch.hidden = game.minutes < 16 * 60;
