@@ -128,6 +128,15 @@
       .panel p {
         margin: 0 0 0.8em;
       }
+      .panel .dumpling {
+        display: block;
+        width: 23cqw;
+        margin: 0 auto 1cqw;
+        image-rendering: pixelated;
+      }
+      .panel .dumpling[hidden] {
+        display: none;
+      }
       .panel .big {
         font-size: 7cqw;
         color: var(--yellow);
@@ -260,6 +269,7 @@
       </div>
       <div class="overlay" id="over" hidden>
         <div class="panel">
+          <img class="dumpling" id="dumpling" alt="" hidden />
           <h1 id="verdict">NOT<br />RELAXED!</h1>
           <p>
             SCORE<br /><span class="big" id="final">0</span><br /><span

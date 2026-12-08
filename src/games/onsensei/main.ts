@@ -487,6 +487,13 @@ interface BodyEffect {
   phase?: number;
 }
 
+/** The cooked-dumpling ending: where he was when he boiled over, and how long ago (see COOK_POOF). */
+interface Cooked {
+  x: number; // the waterline (in a pool) or his feet (on foot), world pixels
+  y: number;
+  inPool: boolean;
+  time: number; // seconds since the game ended
+}
 /** The secret massage cutscene: which panel (see MASSAGE_PANELS) and how long it has shown. */
 interface Massage {
   panel: number;
@@ -561,6 +568,11 @@ let secondTime = 0; // points are shown once a second...
 let secondPoints = 0; // ...totted up here
 let warnTime = 0;
 let overTime = 0; // delay before the game-over panel shows
+let lastScaldAt = -99; // playTime when he was last above SCALDING
+let cooked: Cooked | null = null; // lost by overheating: he turns into a dumpling before the results
+let dumpleTime = -1; // seconds since he began to boil over into a dumpling in play (see DUMPLE_POOF); -1: himself
+let dumpledOnce = false; // the first time each game he says DUMPLING!
+let undumpleTime = 99; // seconds since he popped back out of the dumpling
 let tapHintTime = 0;
 // the secret
 let massage: Massage | null = null; // the massage cutscene while it plays (the onsen waits)
@@ -632,6 +644,24 @@ const sfx = {
   over(): void {
     for (const [index, frequency] of [784, 659, 587, 440, 392].entries())
       beep(frequency, 0.28, 'triangle', 0.07, 0, index * 0.2);
+  },
+  sizzle(): void {
+    for (let index = 0; index < 8; index++)
+      beep(1500 + (index % 3) * 260, 0.06, 'sawtooth', 0.018, -700, index * 0.11);
+  },
+  poof(): void {
+    beep(180, 0.16, 'triangle', 0.08, 520);
+    beep(1250, 0.1, 'sine', 0.04, -700, 0.04);
+    sfx.ding(0.32);
+  },
+  // the steamer's timer
+  ding(delay = 0): void {
+    beep(1568, 0.45, 'sine', 0.05, 0, delay);
+    beep(2093, 0.5, 'sine', 0.03, 0, delay + 0.04);
+  },
+  unpoof(): void {
+    beep(520, 0.08, 'triangle', 0.06, -300);
+    beep(660, 0.12, 'square', 0.03, 400, 0.06);
   },
 };
 /* a calm koto-ish loop on the D major pentatonic */
@@ -845,6 +875,11 @@ function startGame(): void {
   secondPoints = 0;
   warnTime = 0;
   overTime = 0;
+  lastScaldAt = -99;
+  cooked = null;
+  dumpleTime = -1;
+  dumpledOnce = false;
+  undumpleTime = 99;
   tuneStep = 0;
   tuneTime = 0;
   tapHintTime = 5;
@@ -916,7 +951,23 @@ function endEvent(event: ActiveEvent): void {
 function gameOver(): void {
   state = 'over';
   overTime = won ? 2.4 : 1.1;
-  if (!won) sfx.over();
+  // Cooked: he lost while above SCALDING, or within COOKED_GRACE seconds of it (the heat lags as
+  // he climbs out). Then he boils over into a dumpling and the panel waits for it.
+  // A dumpling already (or on the way) skips the build-up it has had.
+  if (!won && (dumpleTime >= 0 || playTime - lastScaldAt <= COOKED_GRACE)) {
+    const at = himPosition();
+    const poof = cookPoof();
+    const already = dumpled();
+    const time = already ? poof + 1 : dumpleTime >= 0 ? (dumpleTime / DUMPLE_POOF) * poof : 0;
+    cooked = { x: at.x, y: at.y, inPool: !at.onFoot, time };
+    walk = null; // he stops where he is
+    bodyEffects = []; // no sweat on a dumpling
+    overTime = reduceMotion ? COOKED_PANEL_REDUCED : COOKED_PANEL - Math.min(time, poof);
+    if (already) sfx.ding();
+    else if (reduceMotion) sfx.poof();
+    else if (dumpleTime < 0) sfx.sizzle(); // a dumpling on the way is sizzling already
+    dumpleTime = -1;
+  } else if (!won) sfx.over();
   let base = Math.floor(points);
   let bonus = '';
   if (won) {
@@ -933,6 +984,99 @@ function gameOver(): void {
     bestStore.save(best);
   }
   showResults(base, bonus);
+}
+
+/* ---------- the cooked-dumpling ending: red, steam, POOF, a steamed dumpling (drawn in "render: cooked") ---------- */
+const COOKED_GRACE = 2; // seconds after he was last scalding that a loss still counts as overheating
+const COOK_POOF = 1.4; // seconds of reddening and billowing steam before the poof
+const COOKED_PANEL = 3.3; // seconds before the results panel shows
+const COOKED_PANEL_REDUCED = 1.4; // with reduced motion there is no build-up: he is a dumpling at once
+// The poof comes at once with reduced motion.
+function cookPoof(): number {
+  return reduceMotion ? 0 : COOK_POOF;
+}
+function updateCooked(cooking: Cooked, deltaSeconds: number): void {
+  const before = cooking.time;
+  cooking.time += deltaSeconds;
+  const poof = cookPoof();
+  if (poof > 0 && before < poof && cooking.time >= poof) {
+    sfx.poof();
+    const top = cooking.y - (cooking.inPool ? 6 : 10);
+    poofCloud(cooking.x, top, 22, 1);
+    pop(cooking.x, top - 14, 'POOF!', '#fff6e6', 1.1, 8);
+  }
+}
+// A ring of sparks bursting out from (x, y); `speed` scales how far they fly.
+function poofCloud(x: number, y: number, count: number, speed: number): void {
+  for (let index = 0; index < count; index++) {
+    const angle = (index / count) * Math.PI * 2;
+    const velocity = randomBetween(30, 60) * speed;
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * velocity,
+      vy: Math.sin(angle) * velocity * 0.7 - 10,
+      life: randomBetween(0.35, 0.6) * speed,
+      colour: pick(['#ffffff', '#fff6e6', '#ff9ab8', '#ffd84a']),
+    });
+  }
+}
+
+/* ---------- a dumpling while scalding: above SCALDING in play he boils over into the dumpling ---------- */
+/* It is only a look: the overheating penalties are the downside. He stays a dumpling (sitting in
+   the pool, hopping along the path, sitting on the deck, all steaming) until he cools below
+   UNDUMPLE_AT, then pops back. Losing as one plays the cooked ending without its build-up. */
+const UNDUMPLE_AT = 70; // below this heat he is himself again (well under SCALDING, so it doesn't flicker)
+const DUMPLE_POOF = 0.75; // seconds of the quick build-up before the poof
+const UNPOOF_TIME = 0.35; // seconds of the little cloud as he pops back
+const HOP_TIME = 0.5; // seconds per hop along the path
+// The poof comes at once with reduced motion.
+function dumplePoof(): number {
+  return reduceMotion ? 0 : DUMPLE_POOF;
+}
+// He is the dumpling now (past the build-up).
+function dumpled(): boolean {
+  return dumpleTime >= dumplePoof(); // -1 while he is himself
+}
+function updateDumpled(deltaSeconds: number): void {
+  undumpleTime += deltaSeconds;
+  if (dumpleTime < 0) {
+    if (heat <= SCALDING) return;
+    dumpleTime = 0;
+    if (dumplePoof() > 0) sfx.sizzle();
+    else dumplePoofIn();
+    return;
+  }
+  const before = dumpleTime;
+  dumpleTime += deltaSeconds;
+  const poof = dumplePoof();
+  if (before < poof && dumpleTime >= poof) dumplePoofIn();
+  if (heat < UNDUMPLE_AT) {
+    if (dumpled()) dumplePoofOut();
+    dumpleTime = -1;
+  }
+}
+function dumplePoofIn(): void {
+  const { x, y, onFoot } = himPosition();
+  const top = y - (onFoot ? 10 : 6);
+  sfx.poof();
+  poofCloud(x, top, 16, 0.8);
+  pop(x, top - 16, dumpledOnce ? 'POOF!' : 'DUMPLING!', '#ffd84a', 1.3, dumpledOnce ? 6 : 8);
+  dumpledOnce = true;
+  bodyEffects = bodyEffects.filter((effect) => effect.kind !== 'sweat');
+}
+function dumplePoofOut(): void {
+  const { x, y, onFoot } = himPosition();
+  const top = y - (onFoot ? 12 : 7);
+  sfx.unpoof();
+  poofCloud(x, top, 10, 0.6);
+  pop(x, top - 16, 'UN-DUMPLED!', '#bfe8ff', 1.3);
+  undumpleTime = 0;
+}
+// How high the dumpling is off the path (0..1 of a hop) while hopping along it.
+function hopHeight(current: Walk | null): number {
+  if (!current || current.pauseTime > 0 || reduceMotion) return 0;
+  return Math.sin(((current.time / HOP_TIME) % 1) * Math.PI);
 }
 
 /* ---------- walking: out of the water at the rim, along the stone path, in at the next rim ---------- */
@@ -1500,6 +1644,7 @@ function update(deltaSeconds: number): void {
   updateAmbient(deltaSeconds); // the title screen keeps the onsen alive
   if (walk) updateWalk(walk, deltaSeconds);
   if (playing) updatePlay(deltaSeconds);
+  if (cooked) updateCooked(cooked, deltaSeconds);
   if (state === 'over' && overTime > 0) {
     overTime -= deltaSeconds;
     if (overTime <= 0) elOver.hidden = false;
@@ -1515,6 +1660,7 @@ function updatePlay(deltaSeconds: number): void {
   playTime += deltaSeconds;
   music(deltaSeconds);
   updateBody(deltaSeconds);
+  updateDumpled(deltaSeconds);
   // points are totted up and shown once a second
   secondTime += deltaSeconds;
   if (secondTime >= 1) {
@@ -1578,6 +1724,7 @@ function updateBody(deltaSeconds: number): void {
     0,
     100,
   );
+  if (heat > SCALDING) lastScaldAt = playTime;
   const comfy = inBand();
   const pruny = prune >= PRUNY_AT;
   if (comfy && !pruny) zen += 4 * deltaSeconds;
@@ -1664,11 +1811,11 @@ function updateWalk(current: Walk, deltaSeconds: number): void {
       current.y += (deltaY / distance) * stepLength;
     }
   }
-  // a footstep every other walk frame (8 frames a second)
+  // a footstep every other walk frame (8 frames a second); a hopping dumpling only lands every HOP_TIME
   if (
     !arrived &&
     Math.floor(current.time * 8) !== Math.floor((current.time - deltaSeconds) * 8) &&
-    Math.floor(current.time * 8) % 2 === 0
+    Math.floor(current.time * 8) % (dumpled() ? HOP_TIME * 8 : 2) === 0
   )
     sfx.step();
 }
@@ -1785,7 +1932,8 @@ function updateBodyEffects(deltaSeconds: number): void {
       life: 1.1,
       maxLife: 1.1,
     });
-  if (hotLevel && Math.random() < deltaSeconds * (hotLevel > 1 ? 5 : 2.5) * motion) {
+  const dumpling = dumpleTime >= 0; // it steams by itself, and doesn't sweat
+  if (hotLevel && !dumpling && Math.random() < deltaSeconds * (hotLevel > 1 ? 5 : 2.5) * motion) {
     const side = Math.random() < 0.5 ? -1 : 1;
     bodyEffects.push({
       kind: 'sweat',
@@ -1798,7 +1946,7 @@ function updateBodyEffects(deltaSeconds: number): void {
       maxLife: 0.7,
     });
   }
-  if (hotLevel && Math.random() < deltaSeconds * (hotLevel > 1 ? 6 : 3) * motion)
+  if (hotLevel && !dumpling && Math.random() < deltaSeconds * (hotLevel > 1 ? 6 : 3) * motion)
     bodyEffects.push({
       kind: 'steam',
       x: x + randomBetween(-5, 5),
@@ -1882,6 +2030,7 @@ function clock(seconds: number): string {
 }
 function rankName(): string {
   if (won) return playTime < 150 ? 'TOTONOU MASTER' : 'ONSEN SENSEI';
+  if (cooked) return 'STEAMED TO PERFECTION';
   if (totonouCount >= 3) return 'ALMOST ZEN';
   if (totonouCount >= 1) return 'REGULAR';
   return score < 1000 ? 'TOURIST' : 'SOAKER';
@@ -1889,7 +2038,11 @@ function rankName(): string {
 // Fills in the game-over panel (it shows once overTime runs out). `base` is the score before the level multiplier.
 function showResults(base: number, bonus: string): void {
   byId('bonus').innerHTML = bonus;
-  byId('verdict').innerHTML = won ? 'TOTONOU!' : 'NOT<br>RELAXED!';
+  byId('verdict').innerHTML = won
+    ? 'TOTONOU!'
+    : cooked
+      ? 'YOU&#39;RE<br>COOKED,<br>DUMPLING!'
+      : 'NOT<br>RELAXED!';
   byId('mode').textContent = levelLabel(curLevel, base);
   byId('final').textContent = String(score);
   byId('rank').textContent = rankName();
@@ -1897,6 +2050,9 @@ function showResults(base: number, bonus: string): void {
   byId('toto').textContent = String(totonouCount);
   byId('best').textContent = String(best);
   byId('secret').hidden = !secretFound;
+  const picture = byId('dumpling');
+  picture.hidden = !cooked;
+  if (cooked && picture instanceof HTMLImageElement) picture.src = dumplingPicture();
   hud();
 }
 
@@ -2810,10 +2966,11 @@ function drawThermo(): void {
   const himY = position.y;
   const top = position.onFoot ? himY - 26 : himY - 18;
   let side = -1;
+  const wide = dumpleTime >= 0 ? 2 : 0; // the dumpling is wider than he is
   // stand on whichever side of him is clear of other guests and the monkey (left by default)
-  let x = Math.round(himX - 15 + jitter());
+  let x = Math.round(himX - 15 - wide + jitter());
   if (!thermoClear(x, top)) {
-    const rightX = Math.round(himX + 11);
+    const rightX = Math.round(himX + 11 + wide);
     if (thermoClear(rightX, top)) {
       x = rightX;
       side = 1;
@@ -3003,7 +3160,23 @@ function draw(): void {
   for (const guest of guests) entities.push({ y: guest.y, kind: 'guest', guest });
   if (tray) entities.push({ y: tray.y, kind: 'tray', tray });
   twistEntities(entities);
-  if (walk || spot === 'deck') {
+  const cooking = cooked;
+  if (cooking) {
+    himX = cooking.x;
+    himY = cooking.y;
+    entities.push({
+      y: himY + 0.1,
+      kind: 'drawn',
+      draw: () => {
+        drawCooked(cooking);
+      },
+    });
+  } else if (dumpleTime >= 0) {
+    const at = himPosition();
+    himX = at.x;
+    himY = at.y;
+    entities.push({ y: himY + 0.1, kind: 'drawn', draw: drawDumpled });
+  } else if (walk || spot === 'deck') {
     himX = walk ? walk.x : PLACES.deck.x;
     himY = walk ? walk.y : PLACES.deck.y;
     entities.push({ y: himY + 0.1, kind: 'walker' });
@@ -3033,6 +3206,9 @@ function draw(): void {
     }
   }
   drawSteam();
+  if (cooking) drawCookedSteam(cooking, cookPoof());
+  else if (dumpleTime >= 0) drawCookedSteam(dumpledHim(), dumplePoof());
+  else if (undumpleTime < UNPOOF_TIME) drawUnpoof(undumpleTime / UNPOOF_TIME);
   drawWeather();
   drawPetals();
   drawTwistMarks();
@@ -4023,6 +4199,350 @@ function drawNoren(): void {
   }
 }
 
+/* ===== render: cooked ===== */
+/* Lost by overheating (see "the cooked-dumpling ending"): he reddens and swells as steam billows
+   round him, POOF, and a plump steamed dumpling sits where he was, his sunglasses perched on its
+   twist and his moustache under its blush, steaming and bouncing. The panel then says
+   YOU'RE COOKED, DUMPLING!
+   The same dumpling shows in play while he is scalding (see "a dumpling while scalding"), after a
+   quicker build-up (DUMPLE_POOF): it sits in the pool or on the deck and hops along the path.
+
+   The dumpling is a procedural stand-in. Real art can drop in later through an optional export of
+   assets.js (made by tools/build_onsensei.py; while it is missing, the stand-in shows):
+     DUMPLING_IMG  a strip of 96x96 frames (24x24 world, stored at 4x like the other sheets), each
+                   standing on the bottom centre of its frame:
+                   0 him boiling red, 1 him swelling round, 2 a ball of steam hiding him, 3 the
+                   poof, 4 the dumpling, 5 the dumpling breathing out steam (4 and 5 alternate),
+                   6 (optional) the dumpling mid-hop, eyes wide, for the top of each hop on the
+                   path (without it, frame 4 hops). The squash and stretch is applied in code.
+                   Frames 0-3 play in turn across COOK_POOF (or DUMPLE_POOF); the steam clouds and
+                   wisps are still drawn over them. In a pool each frame sinks DUMPLING_SINK px and
+                   whatever falls below the waterline is hidden, so draw them whole. */
+const dumplingImg = optionalImage('DUMPLING_IMG');
+const DUMPLING_FRAME = 96;
+const DUMPLING_SINK = 3; // in a pool, the bottom DUMPLING_SINK world px are under the water
+const HOP_LIFT = 4; // world px at the top of a hop along the path
+const DUMPLING_PALETTE = {
+  W: '#fff6e6', // the dough
+  w: '#ecdcc0', // its shaded underside
+  p: '#d8c29c', // the pleats
+  k: '#1a1020', // eyes and mouth
+  r: '#ff9aa8', // blush
+  m: '#6a3a1c', // his moustache
+  g: '#2a2440', // his sunglasses
+  G: '#8a8ab8', // their shine
+};
+const DUMPLING_TOP = [
+  '..........W..........',
+  '.........WpW.........',
+  '.......WWpWpWW.......',
+  '....WWgGgggggGgWW....',
+  '...WWWgggWpWgggWWW...',
+  '..WWWWpWWWpWWWpWWWW..',
+  '.WWWWWWWWWWWWWWWWWWW.',
+];
+const DUMPLING_BOTTOM = [
+  'WWWrrWWmmmWmmmWWrrWWW',
+  'WWWrrWmmWWWWWmmWrrWWW',
+  'wWWWWWWWWWkWWWWWWWWWw',
+  'wwWWWWWWWWWWWWWWWWWww',
+  '.wwwWWWWWWWWWWWWWwww.',
+  '..wwwwwwwwwwwwwwwww..',
+];
+const DUMPLING = {
+  // eyes shut in bliss (^ ^)
+  happy: makeSprite(
+    DUMPLING_TOP.concat(['.WWWWWkWWWWWWWkWWWWW.', '.WWWWkWkWWWWWkWkWWWW.'], DUMPLING_BOTTOM),
+    DUMPLING_PALETTE,
+  ),
+  // just after the poof: dazed (- -)
+  dazed: makeSprite(
+    DUMPLING_TOP.concat(['.WWWWWWWWWWWWWWWWWWW.', '.WWWWkkkWWWWWkkkWWWW.'], DUMPLING_BOTTOM),
+    DUMPLING_PALETTE,
+  ),
+  // in the air: eyes wide (o o)
+  hop: makeSprite(
+    DUMPLING_TOP.concat(['.WWWWWkWWWWWWWkWWWWW.', '.WWWWWkWWWWWWWkWWWWW.'], DUMPLING_BOTTOM),
+    DUMPLING_PALETTE,
+  ),
+};
+// Draws an image (all of it, or a frame of a strip) centred on centreX with its bottom at `bottom`,
+// scaled about that point; in a pool only what is above the waterline shows.
+function drawCookedImage(
+  image: CanvasImageSource,
+  frameX: number,
+  frameWidth: number,
+  frameHeight: number,
+  cooking: Cooked,
+  bottom: number,
+  scaleX: number,
+  scaleY: number,
+): void {
+  const width = (frameWidth / 4) * scaleX;
+  const height = (frameHeight / 4) * scaleY;
+  ctx.save();
+  if (cooking.inPool) {
+    ctx.beginPath();
+    ctx.rect(0, 0, WORLD_WIDTH, cooking.y);
+    ctx.clip();
+  }
+  const x = Math.round((cooking.x - width / 2) * 4) / 4;
+  const y = Math.round((bottom - height) * 4) / 4;
+  ctx.drawImage(image, frameX, 0, frameWidth, frameHeight, x, y, width, height);
+  ctx.restore();
+}
+// Him before the poof: boiling red, shaking and swelling (progress 0..1).
+function drawBoiling(cooking: Cooked, progress: number): void {
+  const shake = Math.round(Math.sin(now * 45) * 0.6 * progress * 4) / 4;
+  const swell = 1 + 0.18 * progress * progress;
+  const redness = 0.25 + 0.55 * progress;
+  const { x, y } = cooking;
+  if (cooking.inPool) ripple(x, y, 9, false);
+  if (ready(dumplingImg)) {
+    const frame = Math.min(3, Math.floor(progress * 4));
+    const bottom = y + (cooking.inPool ? DUMPLING_SINK : 2);
+    const moved = { ...cooking, x: x + shake };
+    drawCookedImage(
+      dumplingImg,
+      frame * DUMPLING_FRAME,
+      DUMPLING_FRAME,
+      DUMPLING_FRAME,
+      moved,
+      bottom,
+      1,
+      1,
+    );
+    return;
+  }
+  ctx.save();
+  // swell about where he meets the water or the ground
+  ctx.translate(x + shake, y);
+  ctx.scale(swell, swell);
+  ctx.translate(-x, -y);
+  if (cooking.inPool) {
+    if (loaded(headImg)) {
+      ctx.drawImage(headImg, 5 * 64, 0, 64, 56, x - 8, y - 14, 16, 14);
+      ctx.globalAlpha = redness;
+      ctx.drawImage(frameTint(headImg, headTints, 5, 64, 56, '#ff3a2a'), x - 8, y - 14, 16, 14);
+      ctx.globalAlpha = 1;
+    } else {
+      px('#ff5a4a', x - 5, y - 12, 10, 9);
+      px('#7a4a20', x - 3, y - 6, 6, 1);
+    }
+  } else {
+    shadow(x, y, 6, 1.8);
+    if (loaded(walkImg)) {
+      ctx.drawImage(walkImg, 4 * 72, 0, 72, 104, x - 9, y - 26, 18, 26);
+      ctx.globalAlpha = redness;
+      ctx.drawImage(frameTint(walkImg, walkTints, 4, 72, 104, '#ff3a2a'), x - 9, y - 26, 18, 26);
+      ctx.globalAlpha = 1;
+    } else {
+      px('#ff5a4a', x - 5, y - 25, 10, 22);
+    }
+  }
+  ctx.restore();
+  if (cooking.inPool) {
+    px('rgba(150,210,195,.55)', x - 7, y - 1, 14, 1);
+    ripple(x, y, 9, true);
+  }
+}
+// The dumpling, `since` seconds after the poof: it pops in with a wobble, then hops (on foot) or
+// bobs (in a pool) now and then. Walking (`hopping`), it hops along with a squash and stretch.
+function drawDumpling(cooking: Cooked, since: number, hopping: Walk | null = null): void {
+  let scaleX = 1;
+  let scaleY = 1;
+  let lift = 0;
+  let inAir = false;
+  const air = hopHeight(hopping);
+  if (hopping && !reduceMotion) {
+    const grow = Math.min(1, 0.4 + since / 0.15);
+    lift = Math.round(air * HOP_LIFT * 2) / 2;
+    // squashed flat where it lands and takes off, stretched tall at the top
+    scaleY = grow * (0.84 + 0.26 * air);
+    scaleX = grow * (1.14 - 0.2 * air);
+    inAir = air > 0.55;
+  } else if (!reduceMotion) {
+    const grow = Math.min(1, 0.4 + since / 0.15);
+    const wobble = Math.sin(since * 16) * Math.exp(-since * 4.5) * 0.3;
+    scaleX = grow * (1 - wobble * 0.6);
+    scaleY = grow * (1 + wobble);
+    const beat = (since + 0.6) % 1.5;
+    if (since > 0.9 && beat < 0.36) {
+      const hop = Math.sin((beat / 0.36) * Math.PI);
+      lift = Math.round(hop * (cooking.inPool ? 1 : 3) * 2) / 2;
+      // squash a touch as it lands and takes off
+      scaleY *= 1 - 0.06 * (1 - hop);
+      scaleX *= 1 + 0.06 * (1 - hop);
+    }
+  }
+  const bottom = cooking.y + (cooking.inPool ? DUMPLING_SINK : 2) - lift;
+  if (cooking.inPool) ripple(cooking.x, cooking.y, 12, false);
+  else shadow(cooking.x, cooking.y, 9 - lift, 2);
+  if (ready(dumplingImg)) {
+    const hopFrame = inAir && dumplingImg.naturalWidth >= 7 * DUMPLING_FRAME;
+    const frame = hopFrame ? 6 : 4 + (Math.floor(since / 0.5) % 2);
+    drawCookedImage(
+      dumplingImg,
+      frame * DUMPLING_FRAME,
+      DUMPLING_FRAME,
+      DUMPLING_FRAME,
+      cooking,
+      bottom,
+      scaleX,
+      scaleY,
+    );
+  } else {
+    const sprite = inAir
+      ? DUMPLING.hop
+      : since < 0.8 && !reduceMotion
+        ? DUMPLING.dazed
+        : DUMPLING.happy;
+    // makeSprite adds a cell of ink all round: the fill's bottom row sits one cell above the canvas edge
+    drawCookedImage(sprite, 0, sprite.width, sprite.height, cooking, bottom + 1, scaleX, scaleY);
+  }
+  if (cooking.inPool) ripple(cooking.x, cooking.y, 12, true);
+}
+// The dumpling as a picture for the results panel (a data URI), which covers the scene.
+function dumplingPicture(): string {
+  if (!ready(dumplingImg)) return DUMPLING.happy.toDataURL();
+  const picture = document.createElement('canvas');
+  picture.width = DUMPLING_FRAME;
+  picture.height = DUMPLING_FRAME;
+  context2d(picture).drawImage(
+    dumplingImg,
+    4 * DUMPLING_FRAME,
+    0,
+    DUMPLING_FRAME,
+    DUMPLING_FRAME,
+    0,
+    0,
+    DUMPLING_FRAME,
+    DUMPLING_FRAME,
+  );
+  return picture.toDataURL();
+}
+function drawCooked(cooking: Cooked): void {
+  const poof = cookPoof();
+  if (cooking.time < poof) drawBoiling(cooking, cooking.time / poof);
+  else drawDumpling(cooking, cooking.time - poof);
+}
+// Him as a dumpling in play, where he is now (time: dumpleTime).
+function dumpledHim(): Cooked {
+  const { x, y, onFoot } = himPosition();
+  return { x, y, inPool: !onFoot, time: dumpleTime };
+}
+function drawDumpled(): void {
+  const him = dumpledHim();
+  const poof = dumplePoof();
+  if (him.time < poof) {
+    drawBoiling(him, him.time / poof);
+    return;
+  }
+  drawDumpling(him, him.time - poof, walk);
+  const { x, y } = him;
+  if (towelTime > 0 && him.inPool) {
+    // the cold towel folded over its twist
+    const top = y - 13;
+    px('#1a1020', x - 6, top - 1, 12, 5);
+    px('#fff6e6', x - 5, top, 10, 3);
+    px('#7fc8ff', x - 5, top + 1, 10, 1);
+  }
+  if (!walk && spot === 'deck' && drinkTime > 0) drawSprite(SPRITES.milk, x + 13, y);
+}
+// The little cloud as he pops back out of the dumpling (progress 0..1).
+function drawUnpoof(progress: number): void {
+  if (reduceMotion) return;
+  const { x, y, onFoot } = himPosition();
+  const middle = y - (onFoot ? 13 : 7);
+  for (let index = 0; index < 6; index++) {
+    const angle = (index / 6) * Math.PI * 2;
+    const reach = 5 + progress * 9;
+    steamPuff(
+      x + Math.cos(angle) * reach,
+      middle + Math.sin(angle) * reach * 0.6,
+      3 - progress * 1.5,
+      0.9 * (1 - progress),
+    );
+  }
+  steamPuff(x, middle, 6 * (1 - progress), 0.9 * (1 - progress));
+}
+// A soft round puff of steam, alpha 0..1.
+function steamPuff(x: number, y: number, radius: number, alpha: number): void {
+  if (alpha <= 0 || radius <= 0) return;
+  ctx.globalAlpha = Math.min(1, alpha);
+  fillEllipse('#ffffff', Math.round(x * 2) / 2, Math.round(y * 2) / 2, radius, radius * 0.85);
+  ctx.globalAlpha = 1;
+}
+// Over everything: the steam billowing up round him, the poof cloud, then the dumpling's wisps.
+// `poof`: when the poof comes (COOK_POOF, or DUMPLE_POOF in play).
+function drawCookedSteam(cooking: Cooked, poof: number): void {
+  const { x, y, time } = cooking;
+  const middle = y - (cooking.inPool ? 6 : 12);
+  if (time < poof) {
+    const progress = time / poof;
+    // puffs rise from him faster and faster, then gather into a cloud that hides him
+    const count = 10;
+    for (let index = 0; index < count; index++) {
+      const cycle = (time * (0.9 + progress * 1.6) + index / count) % 1;
+      const side = index % 2 ? 1 : -1;
+      const puffX = x + side * (2 + (index % 4) * 1.5) + Math.sin(time * 5 + index) * 2;
+      const puffY = middle - cycle * 22;
+      steamPuff(
+        puffX,
+        puffY,
+        1.2 + cycle * 3 + progress * 1.5,
+        (1 - cycle) * (0.35 + 0.5 * progress),
+      );
+    }
+    const gather = Math.max(0, (progress - 0.55) / 0.45);
+    for (let index = 0; index < 7; index++) {
+      const angle = (index / 7) * Math.PI * 2 + time * 3;
+      const reach = 7 * (1 - gather * 0.4);
+      steamPuff(
+        x + Math.cos(angle) * reach,
+        middle + Math.sin(angle) * reach * 0.6,
+        2 + gather * 4.5,
+        gather * 0.95,
+      );
+    }
+    steamPuff(x, middle, gather * 8, gather * 0.9);
+    return;
+  }
+  const since = time - poof;
+  if (!reduceMotion && since < 0.45) {
+    // the poof: the cloud bursts outward and thins away
+    const burst = since / 0.45;
+    for (let index = 0; index < 8; index++) {
+      const angle = (index / 8) * Math.PI * 2;
+      const reach = 6 + burst * 14;
+      steamPuff(
+        x + Math.cos(angle) * reach,
+        middle + Math.sin(angle) * reach * 0.6,
+        4.5 - burst * 2,
+        1 - burst,
+      );
+    }
+    steamPuff(x, middle, 9 * (1 - burst), 1 - burst);
+  }
+  // wisps of steam curl up off the dumpling's top
+  const top = cooking.y - (cooking.inPool ? 15 : 16) - hopHeight(cooked ? null : walk) * HOP_LIFT;
+  for (let index = 0; index < 3; index++) {
+    const cycle = reduceMotion ? 0.35 + index * 0.2 : (since * 0.7 + index / 3) % 1;
+    const wispX = x + (index - 1) * 5 + Math.sin(cycle * 6 + index * 2) * 1.5;
+    const wispY = top - cycle * 14;
+    ctx.globalAlpha = Math.sin(cycle * Math.PI) * 0.8;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(Math.round(wispX * 2) / 2, Math.round(wispY * 2) / 2, 1, 2.5);
+    ctx.fillRect(
+      Math.round((wispX + Math.sin(cycle * 6 + 1.5)) * 2) / 2,
+      Math.round((wispY - 2.5) * 2) / 2,
+      1,
+      2,
+    );
+  }
+  ctx.globalAlpha = 1;
+}
+
 /* ===== render: panel ===== */
 /* The status panel under the scene. Top: his close-up, ZEN, the totonou pips, towels, the multiplier
    and the goal. Bottom: four big buttons, one per place, that walk him there (the heat and prune
@@ -4282,7 +4802,7 @@ function drawCyclePips(): void {
 function himHit(x: number, y: number): boolean {
   if (walk || spot === 'deck') return false;
   const pool = PLACES[spot];
-  return Math.abs(x - pool.x) <= 10 && y >= pool.y - 17 && y <= pool.y + 4;
+  return Math.abs(x - pool.x) <= (dumpled() ? 12 : 10) && y >= pool.y - 17 && y <= pool.y + 4;
 }
 /** Where a scene tap pulls toward each place: a centre and how far its pull reaches (x and y). */
 const TAP_PULL: Record<PlaceId, readonly [x: number, y: number, reachX: number, reachY: number]> = {
@@ -4401,6 +4921,8 @@ onLevelPick(LEVELS, (level) => {
 });
 byId('levels').addEventListener('click', () => {
   state = 'title';
+  cooked = null; // he is himself again behind the title
+  dumpleTime = -1;
   elOver.hidden = true;
   elTitle.hidden = false;
 });
