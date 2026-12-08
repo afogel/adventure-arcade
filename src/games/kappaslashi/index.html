@@ -152,6 +152,12 @@
         padding: 0.6em 0.4em;
         margin: 0 0 0.9em;
       }
+      .panel .goal.slim {
+        font-size: 2.5cqw;
+        line-height: 1.5;
+        padding: 0.4em;
+        margin: 0 0 0.5em;
+      }
       .panel .rules {
         font-size: 2.6cqw;
         line-height: 1.8;
@@ -443,8 +449,9 @@
           <h1>KAPPASLASHI</h1>
           <img class="art" id="titleArt" alt="" />
           <p class="goal">
-            <span class="y">GOAL</span> talk a <span class="r">snobby</span> Kappabashi shopkeeper
-            into selling you their master's knife, by cutting like you deserve it.
+            <span class="y">GOAL</span> go home with the <span class="g">best knife</span> you can.
+            You may buy only <span class="r">one</span>, so shop around: three shops, three
+            different knives, and the finest hide in the back rooms.
           </p>
           <button class="btn" id="begin" type="button">START</button>
           <p class="rules" style="margin-top: 3cqw">
@@ -487,7 +494,11 @@
         <div class="panel">
           <h2>KAPPABASHI</h2>
           <img class="art" id="streetArt" alt="" hidden />
+          <p class="goal slim">
+            <span class="y">GOAL</span> buy the best knife. You get only one: compare shops first.
+          </p>
           <p class="say" id="streetSay"></p>
+          <p class="dim" id="streetBest"></p>
           <div class="list" id="shops"></div>
         </div>
       </div>
@@ -505,6 +516,15 @@
           <p class="say" id="resultLines"></p>
           <p class="big" id="resultPts"></p>
           <button class="btn" id="resultOk" type="button">OK</button>
+        </div>
+      </div>
+      <div class="overlay" id="confirm" hidden>
+        <div class="panel">
+          <h2>HAPPY WITH IT?</h2>
+          <p class="say" id="confirmSay"></p>
+          <p class="dim" id="confirmWarn"></p>
+          <button class="btn" id="confirmBuy" type="button">BUY &amp; GO HOME</button>
+          <button class="btn ghost" id="confirmBack" type="button">KEEP LOOKING</button>
         </div>
       </div>
       <div class="overlay" id="door" hidden>
