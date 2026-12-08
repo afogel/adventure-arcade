@@ -17,6 +17,7 @@ import { reportScore, bestScore } from '../engine/arcade';
 import { unlockAudio, muteButton } from '../engine/audio';
 import { clamp, prefersReducedMotion, textPainter } from '../engine/draw';
 import { startLoop } from '../engine/loop';
+import { lightPass } from '../engine/shade';
 import { STORY_ARRIVE, STORY_RIBBONS } from './assets.js';
 import { startMusic, tickMusic } from './music';
 import { eggField } from './scene-eggs';
@@ -26,6 +27,7 @@ import { netOfLight } from './scene-net';
 import { oldTree } from './scene-flowers';
 import { windPillars } from './scene-pillars';
 import { pond } from './scene-pond';
+import { touchLayer } from './touch';
 import { WORLD_H, WORLD_W, breathe, canvasOf, need, seeded } from './world';
 import type { Scene, World } from './world';
 
@@ -54,7 +56,20 @@ const [worldCanvas, ctx] = canvasOf(WORLD_W, WORLD_H);
 const [glowCanvas, glow] = canvasOf(WORLD_W / GLOW_DIV, WORLD_H / GLOW_DIV);
 /** The glow again, tiny and drawn back smooth: the wide soft haze light makes in wet air. */
 const [hazeCanvas, haze] = canvasOf(WORLD_W / 16, WORLD_H / 16);
+/** The picture before the things in front of the lights are drawn, for the shading pass. */
+const [behindCanvas, behind] = canvasOf(WORLD_W, WORLD_H);
 haze.imageSmoothingEnabled = true;
+/**
+ * Where the browser can, the picture is shaded on the GPU (engine/shade.ts) and shown on #lit,
+ * over the plain canvas. Automated browsers keep the plain picture, so the replay test's pixels
+ * don't depend on a graphics card; #shade in the address turns the shading on there too.
+ */
+const litEl = byId('lit');
+const automated = navigator.webdriver && !location.hash.includes('shade');
+let shading = litEl instanceof HTMLCanvasElement && !automated ? lightPass(litEl) : null;
+/** Frames the shading has been timed over, and how many of them were slow. */
+const pace = { last: 0, frames: 0, slow: 0 };
+litEl.hidden = shading === null;
 const txt = textPainter(ctx);
 const reduceMotion = prefersReducedMotion();
 const best = bestScore('hikarikyu.best');
@@ -108,7 +123,8 @@ function updateRain(dt: number): void {
   }
   for (const d of drops) {
     d.y += d.speed * dt;
-    d.x -= d.speed * 0.16 * dt;
+    // the rain leans a little more, then a little less, as the wind comes and goes
+    d.x -= d.speed * (0.16 + 0.05 * Math.sin(world.clock * 0.21)) * dt;
     if (d.y >= d.floor) {
       if (splashes.length < 40) splashes.push({ x: d.x, y: d.y, age: 0 });
       d.x = rnd() * (WORLD_W + 60);
@@ -117,7 +133,7 @@ function updateRain(dt: number): void {
     }
   }
   for (const s of splashes) s.age += dt;
-  while (splashes.length > 0 && (splashes[0]?.age ?? 0) > 0.25) splashes.shift();
+  while (splashes.length > 0 && (splashes[0]?.age ?? 0) > 0.6) splashes.shift();
 }
 
 function drawRain(): void {
@@ -129,13 +145,23 @@ function drawRain(): void {
     ctx.lineTo(Math.round(d.x + 1.3) + 0.5, Math.round(d.y - 7));
   }
   ctx.stroke();
-  ctx.fillStyle = 'rgba(210,215,255,0.3)';
   for (const s of splashes) {
-    if (s.age > 0.25) continue;
-    ctx.fillRect(Math.round(s.x - 1), Math.round(s.y), 1, 1);
-    ctx.fillRect(Math.round(s.x + 1), Math.round(s.y - 1), 1, 1);
+    // each drop lands with a fleck that hops up, and a tiny ring that opens flat on the ground
+    const t = s.age / 0.6;
+    if (s.age < 0.2) {
+      ctx.fillStyle = 'rgba(210,215,255,0.3)';
+      const hop = Math.round(Math.sin((s.age / 0.2) * Math.PI) * 2);
+      ctx.fillRect(Math.round(s.x - 1), Math.round(s.y) - hop, 1, 1);
+      ctx.fillRect(Math.round(s.x + 1), Math.round(s.y - 1) - hop, 1, 1);
+    }
+    ctx.strokeStyle = `rgba(210,215,255,${String(Math.round(0.22 * (1 - t) * 100) / 100)})`;
+    ctx.beginPath();
+    ctx.ellipse(s.x, s.y + 1, 1 + 4 * t, 0.5 + 1.4 * t, 0, 0, Math.PI * 2);
+    ctx.stroke();
   }
 }
+
+const touch = touchLayer(world);
 
 /* ---------- the walk ---------- */
 
@@ -238,6 +264,7 @@ function update(dt: number): void {
   world.clock += dt;
   tickMusic();
   updateRain(dt);
+  touch.update(dt);
   game.time += dt;
   // the fade between scenes
   if (game.going === 1) {
@@ -283,6 +310,7 @@ stage.addEventListener('pointerdown', (event) => {
     return;
   const p = worldPoint(event);
   game.pointer = event.pointerId;
+  touch.down(p.x, p.y);
   game.scene.down(p.x, p.y);
   try {
     stage.setPointerCapture(event.pointerId);
@@ -296,6 +324,7 @@ stage.addEventListener('pointermove', (event) => {
   const many = typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : [];
   for (const e of many.length > 0 ? many : [event]) {
     const p = worldPoint(e);
+    touch.move(p.x, p.y);
     game.scene.move(p.x, p.y);
   }
 });
@@ -303,6 +332,7 @@ stage.addEventListener('pointermove', (event) => {
 function release(event: PointerEvent): void {
   if (game.pointer !== event.pointerId) return;
   game.pointer = null;
+  touch.up();
   game.scene.up();
 }
 stage.addEventListener('pointerup', release);
@@ -348,11 +378,45 @@ function draw(): void {
   glow.clearRect(0, 0, glowCanvas.width, glowCanvas.height);
   glow.globalCompositeOperation = 'lighter';
   scene.light();
+  touch.light();
   glow.globalCompositeOperation = 'source-over';
+  const swell = reduceMotion ? 1 : 0.78 + 0.22 * breathe(world.clock);
+  if (shading && !location.hash.includes('shade')) {
+    // a phone that can't keep the shading smooth is better off with the plain picture
+    const now = performance.now();
+    if (pace.last > 0 && pace.frames < 240) {
+      pace.frames++;
+      if (now - pace.last > 40) pace.slow++;
+      if (pace.frames === 240 && pace.slow > 120) {
+        shading = null;
+        litEl.hidden = true;
+      }
+    }
+    pace.last = now;
+  }
+  if (shading) {
+    // the shader does the lighting: it gets the picture with no light on it, and the lights
+    behind.drawImage(worldCanvas, 0, 0);
+    scene.front();
+    touch.front();
+    drawRain();
+    drawWords();
+    shading.render(
+      worldCanvas,
+      glowCanvas,
+      {
+        time: reduceMotion ? 0 : world.clock,
+        swell,
+        dark: game.dark,
+        ripple: reduceMotion ? null : touch.ripple(),
+      },
+      behindCanvas,
+    );
+    return;
+  }
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   // all the light in the garden swells and sinks together, very slowly
-  const swell = reduceMotion ? 1 : 0.78 + 0.22 * breathe(world.clock);
   ctx.globalAlpha = swell;
   ctx.drawImage(glowCanvas, 0, 0, WORLD_W, WORLD_H);
   haze.clearRect(0, 0, hazeCanvas.width, hazeCanvas.height);
@@ -362,6 +426,7 @@ function draw(): void {
   ctx.drawImage(hazeCanvas, 0, 0, WORLD_W, WORLD_H);
   ctx.restore();
   scene.front();
+  touch.front();
   // and a little of it over everything, so bright things bleed into the air in front of them
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';

@@ -65,6 +65,13 @@
         background: #0b0a18;
         image-rendering: pixelated;
       }
+      /* the shaded picture, over the plain one, where the browser can shade (see engine/shade.ts) */
+      #lit {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
       #hud {
         position: absolute;
         inset: 0 0 auto 0;
@@ -110,15 +117,34 @@
         pointer-events: auto;
         font: inherit;
         font-size: 3.2cqw;
-        color: #1a1433;
-        background: var(--glow);
-        border: 0.7cqw solid var(--ink);
-        box-shadow:
-          0.7cqw 0.7cqw 0 #000,
-          0 0 5cqw #ff9ae2aa;
+        color: #f3e6ff;
+        background: #14102acc;
+        border: 0.5cqw solid #e9d4ff99;
+        border-radius: 1cqw;
+        box-shadow: 0 0 4cqw #c9a4ff55;
         padding: 0.8em 0.9em;
         cursor: pointer;
-        animation: fade 1.2s ease-out;
+        animation:
+          fade 2.4s ease-out,
+          glimmer 5s ease-in-out 2.4s infinite;
+        transition:
+          transform 0.18s ease-out,
+          background 0.3s ease-out;
+      }
+      #walkOn:active {
+        transform: scale(0.95);
+        background: #2a2050cc;
+      }
+      @keyframes glimmer {
+        50% {
+          box-shadow: 0 0 7cqw #e6b8ffaa;
+          border-color: #fff;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #walkOn {
+          animation: none;
+        }
       }
       #walkOn[hidden] {
         display: none;
@@ -304,6 +330,7 @@
   <body>
     <div id="stage">
       <canvas id="game" width="640" height="960" aria-label="A night garden of light"></canvas>
+      <canvas id="lit" width="640" height="960" aria-hidden="true" hidden></canvas>
       <div id="hud">
         <div class="row">
           <span id="score" hidden></span><span class="mid" id="clock"></span
