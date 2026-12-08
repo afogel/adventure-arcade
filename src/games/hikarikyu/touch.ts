@@ -12,6 +12,14 @@ interface Ring {
   age: number;
 }
 
+/** Where a touch has stained the sky: it hangs there a long while, drifting, then lets go. */
+interface Aurora {
+  x: number;
+  y: number;
+  age: number;
+  u: number;
+}
+
 interface Spark {
   x: number;
   y: number;
@@ -47,6 +55,7 @@ export interface Touch {
 }
 
 const RING_LIFE = 1.6;
+const AURORA_LIFE = 26;
 const WHITE: RGB = [255, 255, 255];
 
 export function touchLayer(world: World): Touch {
@@ -54,6 +63,7 @@ export function touchLayer(world: World): Touch {
   const random = seeded(4242);
   const rings: Ring[] = [];
   const sparks: Spark[] = [];
+  const auroras: Aurora[] = [];
   const motes: Mote[] = [];
   for (let i = 0; i < (world.reduceMotion ? 6 : 18); i++) {
     const x = random() * WORLD_W;
@@ -87,6 +97,9 @@ export function touchLayer(world: World): Touch {
       }
       last = { x, y, age: 0 };
       rings.push(last);
+      // and the sky above takes a little of the colour, for a long while
+      if (auroras.length >= 5) auroras.shift();
+      auroras.push({ x, y: 30 + random() * 90, age: 0, u: random() });
       if (rings.length > 6) rings.shift();
     },
     move: (x, y) => {
@@ -120,6 +133,11 @@ export function touchLayer(world: World): Touch {
       const want = finger.held ? 1 : 0;
       lamp.glow += (want - lamp.glow) * (1 - Math.exp(-dt * (finger.held ? 7 : 1.6)));
       for (const ring of rings) ring.age += dt;
+      for (const aurora of auroras) {
+        aurora.age += dt;
+        aurora.x += Math.sin(world.clock * 0.1 + aurora.u * 9) * 3 * dt;
+      }
+      while (auroras.length > 0 && (auroras[0]?.age ?? 0) > AURORA_LIFE) auroras.shift();
       while (rings.length > 0 && (rings[0]?.age ?? 0) > RING_LIFE) rings.shift();
       for (const spark of sparks) {
         spark.age += dt;
@@ -149,6 +167,19 @@ export function touchLayer(world: World): Touch {
       }
     },
     light: () => {
+      for (const aurora of auroras) {
+        const t = aurora.age / AURORA_LIFE;
+        const shown = Math.min(1, aurora.age / 3) * (1 - t) * (1 - t);
+        const wave = 1 + 0.15 * Math.sin(world.clock * 0.5 + aurora.u * 20);
+        world.blob(
+          aurora.x,
+          aurora.y,
+          130 * wave,
+          schemeColour(aurora.u, world.clock),
+          0.2 * shown,
+          0.45,
+        );
+      }
       if (lamp.glow > 0.01) {
         const c = colourAt(0.5);
         const pulse = 1 + 0.06 * Math.sin(world.clock * 3.1);

@@ -27,6 +27,7 @@ import { netOfLight } from './scene-net';
 import { oldTree } from './scene-flowers';
 import { windPillars } from './scene-pillars';
 import { pond } from './scene-pond';
+import { BEATS, crowd, drawPair, interlude } from './story';
 import { touchLayer } from './touch';
 import { WORLD_H, WORLD_W, breathe, canvasOf, need, seeded } from './world';
 import type { Scene, World } from './world';
@@ -41,6 +42,10 @@ const FADE = 1.4;
 /** A bonus for walking the whole garden. */
 /** Seconds in a scene before WALK ON appears. There is nothing to finish first. */
 const LINGER = 4;
+/** Seconds a scene stays before the walk carries on by itself, if nobody has touched it lately. */
+const STAY = 42;
+/** Seconds without a touch before a scene starts to play by itself. */
+const REST = 9;
 const MAX_SCORE = 200000;
 
 function byId(id: string): HTMLElement {
@@ -191,6 +196,11 @@ interface Game {
   ready: boolean;
   pointer: number | null;
   best: number;
+  /** the cutscene on the way to the next scene is playing */
+  cut: boolean;
+  /** when (on the world's clock) it was last touched, and where */
+  touched: number;
+  touchX: number;
 }
 
 const firstScene = need(scenes[0], 'a scene');
@@ -205,6 +215,9 @@ const game: Game = {
   ready: false,
   pointer: null,
   best: best.read(),
+  cut: false,
+  touched: -100,
+  touchX: WORLD_W / 2,
 };
 
 function totalPoints(): number {
@@ -221,6 +234,30 @@ function enterScene(index: number): void {
   game.ready = false;
   game.pointer = null;
   scene.enter();
+  visitors.gather(index);
+  syncBar();
+}
+
+const visitors = crowd(world);
+const path = interlude(
+  world,
+  (text, y, colour, alpha) => {
+    ctx.globalAlpha = alpha;
+    centered(text, y, colour, 8);
+    ctx.globalAlpha = 1;
+  },
+  visitors,
+);
+
+/** Begins the cutscene of the walk to scene `index`. */
+function startCut(index: number): void {
+  game.cut = true;
+  game.next = index;
+  game.time = 0;
+  game.ready = false;
+  game.pointer = null;
+  path.begin(index);
+  visitors.gather(index + 20);
   syncBar();
 }
 
@@ -232,12 +269,18 @@ function startWalk(): void {
   game.mode = 'walk';
   game.dark = 1;
   game.going = 0;
+  game.cut = false;
+  game.touched = world.clock;
   enterScene(clamp(Number(skip?.[1] ?? 1) - 1, 0, scenes.length - 1));
+  // the walk in from the gate comes first (#cut=N plays the cutscene before scene N)
+  const cut = /cut=(\d)/u.exec(location.hash);
+  if (cut) startCut(clamp(Number(cut[1]) - 1, 0, BEATS.length - 1));
+  else if (!skip) startCut(0);
   showOnly(null);
 }
 
 function walkOn(): void {
-  if (game.mode !== 'walk' || game.going === 1) return;
+  if (game.mode !== 'walk' || game.going === 1 || game.cut) return;
   game.scene.up();
   game.pointer = null;
   game.going = 1;
@@ -255,7 +298,7 @@ function endWalk(): void {
   }
   reportScore(score);
   byId('story').textContent =
-    'The eggs fade to white behind you. You walk out into the rain, past the tall city lights, still glowing a little.';
+    'Behind you the lights go on breathing in the rain. You walk out through the gate together, past the tall city lights, both still glowing a little.';
   showOnly('over');
   syncBar();
 }
@@ -265,6 +308,7 @@ function update(dt: number): void {
   tickMusic();
   updateRain(dt);
   touch.update(dt);
+  visitors.update(dt);
   game.time += dt;
   // the fade between scenes
   if (game.going === 1) {
@@ -273,18 +317,32 @@ function update(dt: number): void {
       game.going = 0;
       const next = game.next;
       game.next = null;
-      if (next !== null && next < scenes.length) enterScene(next);
+      if (next !== null && game.cut) {
+        game.cut = false;
+        enterScene(next);
+      } else if (next !== null && next < scenes.length) startCut(next);
       else if (next !== null) endWalk();
     }
   } else if (game.dark > 0) {
     game.dark = Math.max(0, game.dark - dt / FADE);
   }
-  game.scene.update(dt, game.mode !== 'walk');
+  if (game.cut) {
+    path.update(dt);
+    // the cutscene ends by itself
+    if (game.going === 0 && game.dark <= 0 && path.time() >= path.length) game.going = 1;
+    syncHud();
+    return;
+  }
+  // left alone for a little while, a scene plays by itself; a touch takes it back
+  const resting = world.clock - game.touched > REST;
+  game.scene.update(dt, game.mode !== 'walk' || resting);
   // nothing to finish: after a few moments you can walk on whenever you like
   if (game.mode === 'walk' && !game.ready && game.time >= LINGER) {
     game.ready = true;
     syncBar();
   }
+  // and nothing to press: left alone, the walk carries on by itself
+  if (game.mode === 'walk' && game.going === 0 && game.time >= STAY && resting) walkOn();
   syncHud();
 }
 
@@ -309,7 +367,14 @@ stage.addEventListener('pointerdown', (event) => {
   if (fromButton(event) || game.mode !== 'walk' || game.going === 1 || game.pointer !== null)
     return;
   const p = worldPoint(event);
+  if (game.cut) {
+    // a touch walks on past the cutscene, once it has had a moment
+    if (path.time() > 1.2 && game.dark <= 0) game.going = 1;
+    return;
+  }
   game.pointer = event.pointerId;
+  game.touched = world.clock;
+  game.touchX = p.x;
   touch.down(p.x, p.y);
   game.scene.down(p.x, p.y);
   try {
@@ -324,6 +389,8 @@ stage.addEventListener('pointermove', (event) => {
   const many = typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : [];
   for (const e of many.length > 0 ? many : [event]) {
     const p = worldPoint(e);
+    game.touched = world.clock;
+    game.touchX = p.x;
     touch.move(p.x, p.y);
     game.scene.move(p.x, p.y);
   }
@@ -352,7 +419,7 @@ function centered(text: string, y: number, colour: string, size = 8): void {
 }
 
 function drawWords(): void {
-  if (game.mode !== 'walk') return;
+  if (game.mode !== 'walk' || game.cut) return;
   const scene = game.scene;
   // the scene's name fades in and out as you arrive
   const t = game.time;
@@ -371,14 +438,39 @@ function drawWords(): void {
   }
 }
 
+/**
+ * The two of them, small at the edge of every scene: they walk in as it opens, turn their heads
+ * to whatever you touch, and walk on when it's time.
+ */
+function drawWatchers(): void {
+  if (game.mode !== 'walk' || game.cut) return;
+  const arriving = clamp(game.time / 3.2, 0, 1);
+  const leaving = game.going === 1 ? game.dark : 0;
+  // ease into place, so they slow as they stop
+  const eased = 1 - (1 - arriving) * (1 - arriving);
+  const x = -24 + 54 * eased + leaving * 46;
+  const recently = world.clock - game.touched < 4;
+  visitors.front(474, 1, 0, recently ? game.touchX : null);
+  // in the egg field they're in among the eggs instead
+  if (game.index === 0) return;
+  drawPair(ctx, x, 456, 1, {
+    time: game.time,
+    walking: !reduceMotion && (arriving < 1 || leaving > 0),
+    look: recently ? clamp((game.touchX - x) / 60, -1, 1) : Math.sin(world.clock * 0.17) * 0.9,
+    rim: [200, 180, 255],
+    wind: Math.sin(world.clock * 0.4),
+  });
+}
+
 function draw(): void {
-  const scene = game.scene;
+  const scene = game.cut ? path : game.scene;
   scene.back();
   glow.globalCompositeOperation = 'source-over';
   glow.clearRect(0, 0, glowCanvas.width, glowCanvas.height);
   glow.globalCompositeOperation = 'lighter';
   scene.light();
   touch.light();
+  if (game.mode === 'walk' && !game.cut) visitors.light(474, 1, 0);
   glow.globalCompositeOperation = 'source-over';
   const swell = reduceMotion ? 1 : 0.78 + 0.22 * breathe(world.clock);
   if (shading && !location.hash.includes('shade')) {
@@ -398,6 +490,7 @@ function draw(): void {
     // the shader does the lighting: it gets the picture with no light on it, and the lights
     behind.drawImage(worldCanvas, 0, 0);
     scene.front();
+    drawWatchers();
     touch.front();
     drawRain();
     drawWords();
@@ -426,6 +519,7 @@ function draw(): void {
   ctx.drawImage(hazeCanvas, 0, 0, WORLD_W, WORLD_H);
   ctx.restore();
   scene.front();
+  drawWatchers();
   touch.front();
   // and a little of it over everything, so bright things bleed into the air in front of them
   ctx.save();
@@ -455,7 +549,7 @@ function showOnly(which: Overlay | null): void {
 
 function syncBar(): void {
   const button = byId('walkOn');
-  button.hidden = !(game.mode === 'walk' && game.ready && game.going === 0);
+  button.hidden = !(game.mode === 'walk' && game.ready && game.going === 0 && !game.cut);
   button.textContent = game.index >= scenes.length - 1 ? 'GOODNIGHT ›' : 'WALK ON ›';
 }
 
