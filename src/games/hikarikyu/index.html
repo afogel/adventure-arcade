@@ -215,7 +215,8 @@
         image-rendering: pixelated;
       }
       .panel #endArt {
-        width: 64%;
+        width: 100%;
+        image-rendering: auto;
         margin: 0 auto 2cqw;
       }
       .panel .say {
@@ -356,7 +357,11 @@
       <div class="overlay" id="over" hidden>
         <div class="panel">
           <h1 id="verdict">GOODNIGHT</h1>
-          <img class="art" id="endArt" alt="The two of them watching ribbons of light in the sky" />
+          <img
+            class="art"
+            id="endArt"
+            alt="The two of them walking out through the garden gate, arm in arm"
+          />
           <p class="say" id="story"></p>
           <button class="btn" id="again" type="button">AGAIN</button>
         </div>

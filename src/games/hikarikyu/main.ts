@@ -18,7 +18,7 @@ import { unlockAudio, muteButton } from '../engine/audio';
 import { clamp, prefersReducedMotion, textPainter } from '../engine/draw';
 import { startLoop } from '../engine/loop';
 import { lightPass } from '../engine/shade';
-import { STORY_ARRIVE, STORY_RIBBONS } from './assets.js';
+import { STORY_ARRIVE, STORY_GATE } from './assets.js';
 import { startMusic, tickMusic } from './music';
 import { eggField } from './scene-eggs';
 import { forest } from './scene-forest';
@@ -584,7 +584,7 @@ byId('again').addEventListener('click', () => {
 
 for (const [id, src] of [
   ['titleArt', STORY_ARRIVE],
-  ['endArt', STORY_RIBBONS],
+  ['endArt', STORY_GATE],
 ] as const) {
   const picture = byId(id);
   if (picture instanceof HTMLImageElement) picture.src = src;

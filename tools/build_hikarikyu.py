@@ -361,6 +361,17 @@ def main() -> None:
         row.save(PREVIEW / f"hikarikyu-{key.lower().replace('_', '-')}.png")
         print(key, cell, row.width // cell[0], "frames")
 
+    # round 3: a painted panel for each cutscene (the view pans across it), and the way out
+    panels = []
+    for index in range(7):
+        sheet = load(f"10{index}-hikarikyu-cut-{index}.png")
+        wide = round(sheet.width * WORLD[1] / sheet.height)
+        panels.append(data_uri(sheet.resize((wide, WORLD[1]), Image.Resampling.LANCZOS), "JPEG", 82))
+        assets["CUT_W"] = wide
+    assets["CUTS"] = panels
+    gate = load("107-hikarikyu-cut-goodnight.png")
+    assets["STORY_GATE"] = data_uri(gate.resize((576, round(gate.height * 576 / gate.width)), Image.Resampling.LANCZOS), "JPEG", 82)
+
     size = write_assets(ASSETS, assets, "tools/build_hikarikyu.py")
     print(f"wrote {ASSETS.relative_to(ROOT)} ({size // 1024} KB)")
 
