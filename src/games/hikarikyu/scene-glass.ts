@@ -301,7 +301,7 @@ export function glassEggs(world: World): Scene {
       const index = eggAt(x, y);
       if (index === null || index === swept) return;
       swept = index;
-      ringEgg(index, 0.5);
+      ringEgg(index, 0.3);
     },
     up: () => {
       swept = null;

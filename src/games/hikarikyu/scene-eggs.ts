@@ -160,7 +160,7 @@ export function eggField(world: World): Scene {
   /** when the two of them next lean out from behind an egg, and when they last did */
   let peekAt = 0;
   let peekFrom = -100;
-  const PEEK = 8;
+  const PEEK = 10;
   const hugArt = img(COUPLE_HUG);
 
   /**
@@ -171,15 +171,14 @@ export function eggField(world: World): Scene {
     const t = world.clock - peekFrom;
     if (t < 0 || t > PEEK) return;
     // out with a little overshoot, back in more simply
-    const into = clamp(t / 0.9, 0, 1);
-    const out = clamp((PEEK - t) / 0.7, 0, 1);
-    const back = 1.70158;
-    const eased = 1 + (back + 1) * Math.pow(into - 1, 3) + back * Math.pow(into - 1, 2);
-    const shown = Math.min(eased, out);
+    // up slowly, settling as they arrive, and down again as gently
+    const into = clamp(t / 2, 0, 1);
+    const away = clamp((PEEK - t) / 1.8, 0, 1);
+    const shown = Math.min(1 - Math.pow(1 - into, 3), away * away * (3 - 2 * away));
     if (hugArt.complete && hugArt.naturalWidth > 0) {
       // the painted hug: she waves first, then they smile and laugh by turns
       const [w = 1, h = 1] = COUPLE_HUG_CELL;
-      const frame = t < 2.4 ? 2 : Math.floor((t - 2.4) / 1.5) % 2;
+      const frame = t < 4 ? 2 : Math.floor((t - 4) / 2.6) % 2;
       const bob = world.reduceMotion ? 0 : Math.round(Math.sin(world.clock * 1.6));
       ctx.drawImage(
         hugArt,
@@ -251,16 +250,18 @@ export function eggField(world: World): Scene {
   /** What they call out, in a bubble over everything, with a heart that drifts up now and then. */
   const drawPeekWords = (egg: Egg): void => {
     const t = world.clock - peekFrom;
-    if (t < 0.9 || t > PEEK - 0.6) return;
-    const alpha = clamp(Math.min((t - 0.9) / 0.5, (PEEK - 0.6 - t) / 0.6), 0, 1);
+    if (t < 1.8 || t > PEEK - 1.4) return;
+    const fade = clamp(Math.min((t - 1.8) / 1.4, (PEEK - 1.4 - t) / 1.4), 0, 1);
+    const alpha = fade * fade * (3 - 2 * fade) * 0.9;
     const wide = 142;
     const x = Math.round(clamp(egg.x - wide / 2 - 24, 4, WORLD_W - wide - 4));
-    const y = Math.round(egg.y - egg.h - 106 - Math.sin(world.clock * 1.2) * 1.5);
+    const y = Math.round(egg.y - egg.h - 106 - Math.sin(world.clock * 0.7) * 1.5);
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = '#fff6fb';
-    ctx.fillRect(x + 2, y, wide - 4, 18);
-    ctx.fillRect(x, y + 2, wide, 14);
+    ctx.fillStyle = '#fbeef8';
+    ctx.fillRect(x + 3, y, wide - 6, 18);
+    ctx.fillRect(x + 1, y + 1, wide - 2, 16);
+    ctx.fillRect(x, y + 3, wide, 12);
     ctx.fillRect(x + wide / 2 + 20, y + 18, 6, 3);
     ctx.fillRect(x + wide / 2 + 22, y + 21, 3, 2);
     ctx.font = '6px "Press Start 2P",monospace';
@@ -535,10 +536,10 @@ export function eggField(world: World): Scene {
       if (index === null || index === brushed) return;
       const egg = eggs[index];
       if (!egg) return;
-      egg.spin += (x < brushedX ? -1 : 1) * 0.8;
-      egg.give -= 0.6;
-      egg.flash = Math.max(egg.flash, 0.35);
-      eggTone(egg.tone, 0, 0.4);
+      egg.spin += (x < brushedX ? -1 : 1) * 0.35;
+      egg.give -= 0.3;
+      egg.flash = Math.max(egg.flash, 0.2);
+      eggTone(egg.tone, 0, 0.18);
       brushed = index;
       brushedX = x;
     },
