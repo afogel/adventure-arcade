@@ -442,19 +442,7 @@ function release(event: PointerEvent): void {
 stage.addEventListener('pointerup', release);
 stage.addEventListener('pointercancel', release);
 
-const muteEl = byId('mute');
-const toggleSound = muteButton(muteEl);
-/** The button is a picture of a speaker: keep it, and its name, in step with the sound. */
-const syncMute = (): void => {
-  const muted = muteEl.textContent === 'OFF';
-  muteEl.classList.toggle('muted', muted);
-  muteEl.setAttribute('aria-label', muted ? 'Turn the sound on' : 'Mute the sound');
-};
-muteEl.addEventListener('click', syncMute);
-const toggleMute = (): void => {
-  toggleSound();
-  syncMute();
-};
+const toggleMute = muteButton(byId('mute'));
 window.addEventListener('keydown', (event) => {
   const k = event.key.toLowerCase();
   if (k === 'm') toggleMute();
