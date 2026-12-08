@@ -219,6 +219,9 @@ interface Test {
   lastSwipeFamilies: number;
   /** where even cuts would go across the daikon (its own x coordinates; none for peanuts) */
   evenCuts: number[];
+  /** the direction of each cut (radians), and how many seconds in the first one landed */
+  cutAngles: number[];
+  firstCutAt: number | null;
 }
 
 interface Pose {
@@ -266,6 +269,8 @@ interface Pop {
   y: number;
   colour: string;
   timeLeft: number;
+  /** seconds it lasts in all */
+  life: number;
 }
 
 interface Crumb {
@@ -338,6 +343,10 @@ interface Game {
   masters: Record<ShopId, number>;
   /** which rumour and clue lines each keeper uses this game (0 to 1, rolled each game) */
   hearsay: Record<ShopId, number>;
+  /** clean tests in a row (exact, par, even, no slips): each one adds to the next one's bonus */
+  streak: number;
+  /** the combos you've ever found, on this device */
+  found: ComboId[];
   /** test sessions you've had at each shop today (their patience runs out) */
   sessionsAt: Record<ShopId, number>;
   best: number;
@@ -421,8 +430,10 @@ const game: Game = {
   clues: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
   masters: rollMasters(),
   hearsay: { tsubaya: Math.random(), seisuke: Math.random(), kamaasa: Math.random() },
+  streak: 0,
   sessionsAt: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
   best: best.read(),
+  found: readFound(),
   hand: { ...REST },
   pops: [],
   crumbs: [],
@@ -493,6 +504,8 @@ function judge(delta: number, label = ''): void {
     delta < 0 ? Math.round(delta * shop.snob) : Math.max(1, Math.round(delta * pickiness));
   if (label !== '' && game.test) game.test.judged.push({ label, delta: change });
   game.respect[shop.id] = clamp(game.respect[shop.id] + change, 0, 100);
+  // any slip breaks your clean streak
+  if (change < 0) game.streak = 0;
   game.remark = {
     text: pick(change < 0 ? shop.bad : shop.good),
     good: change > 0,
@@ -630,6 +643,7 @@ function startDay(level: Level): void {
     clues: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
     masters: rollMasters(),
     hearsay: { tsubaya: Math.random(), seisuke: Math.random(), kamaasa: Math.random() },
+    streak: 0,
     sessionsAt: { tsubaya: 0, seisuke: 0, kamaasa: 0 },
     pops: [],
     crumbs: [],
@@ -878,6 +892,8 @@ function nextTest(): void {
     crumbsCounted: 0,
     lastSwipeFamilies: 0,
     evenCuts: obj.shape === 'peanut' ? [] : evenCutsAcross(need(pieces[0], 'piece').poly, target),
+    cutAngles: [],
+    firstCutAt: null,
   };
   game.flash = null;
   game.chop = null;
@@ -1014,7 +1030,11 @@ function blowAside(test: Test, start: Pt, end: Pt, cutNow: readonly Piece[]): vo
 function afterCut(test: Test, made: Piece[], start: Pt, end: Pt, newSwipe = true): void {
   if (made.length === 0) return;
   const mat = test.obj.mat;
-  if (newSwipe) test.cuts++;
+  if (newSwipe) {
+    test.cuts++;
+    test.cutAngles.push(Math.atan2(end.y - start.y, end.x - start.x));
+    test.firstCutAt ??= test.timeMax - test.time;
+  }
   burst(start, end, mat);
   if (!reduceMotion) game.hitStop = HIT_STOP;
   game.countPop = 1;
@@ -1204,6 +1224,108 @@ function tipFor(test: Test, ok: boolean, why: string, even: number): string {
   return 'Clean! More pieces, cut evenly, win the most respect.';
 }
 
+/* ---------- combos ---------- */
+
+/**
+ * Hidden combos: ways of cutting that impress a keeper more than an exact cut alone. Nobody
+ * tells you about them; the first time you pull one off it's announced, and it's remembered on
+ * this device (the game-over screen shows how many you've found).
+ */
+const COMBOS = [
+  { id: 'mirror', name: 'MIRROR', bonus: 3, hint: 'pieces almost exactly the same size' },
+  { id: 'parallel', name: 'PARALLEL', bonus: 2, hint: 'every cut at the same angle' },
+  { id: 'square', name: 'SQUARE', bonus: 2, hint: 'every daikon cut straight up and down' },
+  { id: 'quickdraw', name: 'QUICKDRAW', bonus: 1, hint: 'first cut within a second' },
+  { id: 'lightning', name: 'LIGHTNING', bonus: 2, hint: 'done with most of the clock left' },
+] as const;
+type ComboId = (typeof COMBOS)[number]['id'];
+/** How close (radians) cuts must be to count as parallel or square: about 4 degrees. */
+const ANGLE_SLACK = 0.07;
+/** Evenness for MIRROR, share of the clock left for LIGHTNING, seconds for QUICKDRAW. */
+const MIRROR_EVEN = 0.97;
+const LIGHTNING_LEFT = 0.6;
+const QUICKDRAW_SECS = 1;
+/** The streak bonus: +1 respect per clean test in a row before this one, up to this many. */
+const STREAK_MAX = 4;
+const FOUND_KEY = 'kappaslashi.combos';
+
+function readFound(): ComboId[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(FOUND_KEY) ?? '[]');
+    return Array.isArray(saved)
+      ? COMBOS.map((combo) => combo.id).filter((id) => saved.includes(id))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** How far apart two cut directions are, ignoring which way the finger went. */
+function angleGap(first: number, second: number): number {
+  const gap = Math.abs(first - second) % Math.PI;
+  return Math.min(gap, Math.PI - gap);
+}
+
+/** After a clean exact test: the streak bonus, then any hidden combos it earned. */
+function combos(test: Test, par: boolean, even: number): void {
+  const angles = test.cutAngles;
+  const earned: ComboId[] = [];
+  // a lopsided test impresses nobody: no combos for it
+  const tidy = even >= LOPSIDED;
+  if (even >= MIRROR_EVEN) earned.push('mirror');
+  const first = angles[0];
+  if (
+    first !== undefined &&
+    angles.length >= 2 &&
+    angles.every((angle) => angleGap(angle, first) <= ANGLE_SLACK)
+  )
+    earned.push('parallel');
+  if (
+    test.obj.mat === 'daikon' &&
+    angles.length >= 2 &&
+    angles.every((angle) => angleGap(angle, Math.PI / 2) <= ANGLE_SLACK)
+  )
+    earned.push('square');
+  if (test.firstCutAt !== null && test.firstCutAt <= QUICKDRAW_SECS) earned.push('quickdraw');
+  if (test.time >= test.timeMax * LIGHTNING_LEFT) earned.push('lightning');
+
+  // a clean test (no slips at all) keeps the streak going: the longer it is, the bigger the bonus
+  const clean = par && test.misses === 0 && test.wobbles === 0 && even >= EVEN_PAR;
+  if (clean && game.streak > 0)
+    judge(Math.min(STREAK_MAX, game.streak), `streak ${String(game.streak + 1)}`);
+  game.streak = clean ? game.streak + 1 : 0;
+
+  if (!tidy) earned.length = 0;
+  earned.forEach((id, index) => {
+    const combo = need(
+      COMBOS.find((each) => each.id === id),
+      'combo',
+    );
+    judge(combo.bonus, combo.name.toLowerCase());
+    const isNew = !game.found.includes(id);
+    if (isNew) {
+      game.found.push(id);
+      try {
+        localStorage.setItem(FOUND_KEY, JSON.stringify(game.found));
+      } catch {
+        /* private mode: it just won't be remembered */
+      }
+      beep(1319, 0.12, 'triangle', 0.06, 0, 0.15 + index * 0.1);
+    }
+    pop(
+      isNew
+        ? `NEW COMBO! ${combo.name} +${String(combo.bonus)}`
+        : `${combo.name} +${String(combo.bonus)}`,
+      WORLD_W / 2,
+      150 + index * 14,
+      isNew ? '#ffd257' : '#8fd14f',
+      2.2,
+    );
+  });
+  if (clean && game.streak >= 2)
+    pop(`STREAK x${String(game.streak)}`, WORLD_W / 2, 136, '#ffb04a', 2.2);
+}
+
 function finishTest(test: Test, ok: boolean, why: string): void {
   if (test.done) return;
   let points = 0;
@@ -1237,6 +1359,7 @@ function finishTest(test: Test, ok: boolean, why: string): void {
     if (par) judge(RESPECT.par, 'par');
     if (evenRespect !== 0) judge(evenRespect, evenRespect > 0 ? 'even' : 'lopsided');
     if (test.time < test.timeMax * RESPECT.slowShare) judge(RESPECT.slow, 'slow');
+    combos(test, par, even);
 
     beep(784, 0.08, 'square', 0.06);
     beep(1047, 0.12, 'square', 0.06, 0, 0.08);
@@ -1246,6 +1369,7 @@ function finishTest(test: Test, ok: boolean, why: string): void {
     sparkle();
   } else {
     line = `${name} ${why}`;
+    game.streak = 0;
     judge(
       why.startsWith('TOO MANY') ? RESPECT.overcut : RESPECT.timeUp,
       why.startsWith('TOO MANY') ? 'too many' : 'time up',
@@ -1551,13 +1675,14 @@ window.addEventListener('keydown', (event) => {
 
 /* ---------- effects ---------- */
 
-function pop(text: string, x: number, y: number, colour: string): void {
+function pop(text: string, x: number, y: number, colour: string, life = 1): void {
   game.pops.push({
     text,
     x: clamp(x, 40, WORLD_W - 40),
     y: clamp(y, 60, WORLD_H - 30),
     colour: colour,
-    timeLeft: 1,
+    timeLeft: life,
+    life,
   });
 }
 
@@ -2100,8 +2225,9 @@ function drawReview(test: Test, outcome: Outcome): void {
     .map(([label, delta]) => `${label.toUpperCase()} ${delta > 0 ? '+' : ''}${String(delta)}`)
     .join('  ');
   const tipLines = wrap(outcome.tip, 44);
-  const top = 352;
-  const height = 34 + tipLines.length * 9;
+  const tallyLines = wrap(`RESPECT  ${tallyText}`, 50);
+  const top = 352 - (tallyLines.length - 1) * 8;
+  const height = 34 + tipLines.length * 9 + (tallyLines.length - 1) * 8;
   const slide = reduceMotion ? 0 : Math.max(0, 1 - age * 5) * 20;
   ctx.save();
   ctx.translate(0, slide);
@@ -2121,9 +2247,12 @@ function drawReview(test: Test, outcome: Outcome): void {
     'left',
   );
   if (outcome.ok) txt(`+${String(outcome.points)}`, WORLD_W - 16, top + 6, '#ffd257', 8, 'right');
-  txt(`RESPECT  ${tallyText}`, 16, top + 19, '#c3ced8', 6);
+  tallyLines.forEach((line, index) => {
+    txt(line, 16, top + 19 + index * 8, '#c3ced8', 6);
+  });
+  const tipTop = top + 30 + (tallyLines.length - 1) * 8;
   tipLines.forEach((line, index) => {
-    txt(line, 16, top + 30 + index * 9, '#f4f1ea', 6);
+    txt(line, 16, tipTop + index * 9, '#f4f1ea', 6);
   });
   ctx.restore();
   if (age > 0.6) txt('TAP TO GO ON', WORLD_W / 2, top + height + 4, '#ffffffaa', 6, 'center');
@@ -2145,7 +2274,7 @@ function draw(): void {
       popup.y,
       popup.colour,
       7,
-      1 + Math.max(0, popup.timeLeft - 0.85) * 3,
+      1 + Math.max(0, popup.timeLeft - (popup.life - 0.15)) * 3,
     );
     ctx.globalAlpha = 1;
   }
@@ -2346,6 +2475,8 @@ function showOver(score: number, base: number, knifePoints: number): void {
         ? `Shown the door by ${String(bannedCount)} shop${bannedCount > 1 ? 's' : ''}. Word travels fast on Kappabashi. Home with no knife.`
         : 'The shutters came down all along Kappabashi. Home with no knife.';
   }
+  byId('combos').textContent =
+    `COMBOS FOUND ${String(game.found.length)}/${String(COMBOS.length)}: ${COMBOS.map((combo) => (game.found.includes(combo.id) ? combo.name : '???')).join(' · ')}`;
   byId('final').textContent = String(score);
   byId('stats').textContent =
     `TESTS ${String(game.testsDone)} · CUTS ${String(game.testPoints)} · KNIFE ${String(knifePoints)} · BEST ${String(game.best)}`;
