@@ -277,9 +277,14 @@
         align-items: flex-end;
         padding-top: 72cqw;
       }
-      /* the shop's text gets most of the screen: the keeper is seen first, and again with ART */
+      /* the shop's text keeps to the lower part, so the keeper's face always shows above it */
       #shop {
-        padding-top: 32cqw;
+        padding-top: 74cqw;
+      }
+      /* and nothing dims them: the keeper stays bright above the text */
+      #shop,
+      #door {
+        background: transparent;
       }
       .art {
         display: block;
@@ -413,6 +418,13 @@
         from {
           transform: translateY(150cqw);
         }
+      }
+      /* reduced motion: no slide, but the picture still gets its beat before the text appears */
+      .overlay.wait {
+        background-color: transparent;
+      }
+      .overlay.wait .panel {
+        visibility: hidden;
       }
       /* ART: the text steps aside so you can look at the picture */
       .overlay .panel {
