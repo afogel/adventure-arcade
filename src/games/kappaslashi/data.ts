@@ -115,7 +115,7 @@ export const KNIVES: readonly Knife[] = [
   The respect of the shop you buy from counts towards your score (they sell it to you proudly).
 */
 export const RESPECT = {
-  start: 45,
+  start: 50,
   door: 20,
   backRoom: 80,
   /** respect at which a keeper lets slip their first and second clue about the master's knife */
@@ -129,7 +129,7 @@ export const RESPECT = {
   slow: -3,
   slowShare: 0.25,
   /** gains shrink as respect grows: a gain is scaled by (1 - respect / pickier) */
-  pickier: 115,
+  pickier: 200,
   /** for each piece asked for: up to this much more for perfectly even pieces, and up to this
       much less for badly uneven ones (more pieces means thinner slices: more to win or lose) */
   evenPerPiece: 2,
@@ -208,9 +208,9 @@ export const SHOPS: readonly Shop[] = [
     open: 10 * 60,
     close: 18 * 60,
     quality: [70, 85],
-    patience: 2,
+    patience: 3,
     perk: 'maker',
-    blurb: 'Named smiths. Very snobby, little patience. Hours vary!',
+    blurb: 'Named smiths. The snobbiest on the street. Hours vary!',
     keeper: 'Sharp young assistant',
     hello: 'All signed by the smith. Feel that finish.',
     snob: 1.5,
