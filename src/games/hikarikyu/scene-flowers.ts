@@ -172,8 +172,8 @@ export function oldTree(world: World): Scene {
       x,
       y,
       age,
-      // yours are bigger, so they stand out on a tree already in flower
-      size: byPlayer ? 8 + Math.random() * 5 : 3 + Math.random() * 5,
+      // yours are a little bigger, no more: they join the tree's own flowers, not shout over them
+      size: byPlayer ? 5 + Math.random() * 4 : 3 + Math.random() * 5,
       colour: trio[Math.floor(Math.random() * trio.length)] ?? 2,
       petals: 6 + Math.floor(Math.random() * 4),
       turn: Math.random() * Math.PI,
@@ -184,7 +184,7 @@ export function oldTree(world: World): Scene {
       mine++;
       if (world.clock - lastTone > 0.3) {
         lastTone = world.clock;
-        eggTone(Math.round((1 - y / WORLD_H) * 9), 0, 0.5);
+        eggTone(Math.round((1 - y / WORLD_H) * 9), 0, 0.3);
       }
     }
   };
@@ -243,7 +243,7 @@ export function oldTree(world: World): Scene {
       // a pool of its colour first: projected flowers smear into each other
       g.fillStyle = rgba(
         colour.map((v) => v * 0.8),
-        0.3 * alive * open,
+        (f.mine ? 0.14 : 0.3) * alive * open,
       );
       g.beginPath();
       g.arc(Math.round(f.x), Math.round(f.y), f.size * 1.3 * open, 0, Math.PI * 2);
@@ -251,7 +251,7 @@ export function oldTree(world: World): Scene {
       // the flower art: a bud, then half open, then in bloom, growing as it goes
       const row = open < 0.3 ? 0 : open < 0.7 ? 1 : 2;
       const side = Math.max(3, Math.round(f.size * 2.3 * (0.45 + 0.55 * open)));
-      g.globalAlpha = alive * 0.9;
+      g.globalAlpha = alive * (f.mine ? 0.7 : 0.9);
       g.drawImage(
         sheet,
         f.colour * FLOWER_CELL,
@@ -301,7 +301,7 @@ export function oldTree(world: World): Scene {
       // a finger resting on the bark: flowers keep opening around it, a little further each time
       if (last) {
         rest += dt;
-        if (rest > 0.35) {
+        if (rest > 0.7) {
           rest = 0;
           spread = Math.min(26, spread + 3);
           const a = Math.random() * Math.PI * 2;
