@@ -188,23 +188,16 @@
         min-height: 30cqw;
         padding: 0 5cqw;
         text-align: center;
-        font-size: 2.9cqw;
+        z-index: 1;
+        font-size: 3.2cqw;
         line-height: 2.1;
-        color: #f1e6ff;
-        text-shadow: 0 0 2cqw #000;
+        color: #fbf4ff;
+        text-shadow:
+          0 0 1.2cqw #000,
+          0 0 3cqw #000;
       }
       #cutWords span {
         display: block;
-        opacity: 0;
-        animation: surface 2.4s ease-out forwards;
-      }
-      #cutWords span:nth-child(3) {
-        margin-top: 1.2em;
-      }
-      @keyframes surface {
-        to {
-          opacity: 1;
-        }
       }
       @keyframes nearer {
         from {

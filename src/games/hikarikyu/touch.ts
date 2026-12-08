@@ -52,6 +52,8 @@ export interface Touch {
   front: () => void;
   /** the newest touch for the shading to ripple from: x, y in 0..1 and its age in seconds */
   ripple: () => { x: number; y: number; age: number } | null;
+  /** 0..1: how far the light has swelled under a held finger */
+  press: () => number;
 }
 
 const RING_LIFE = 1.6;
@@ -82,6 +84,8 @@ export function touchLayer(world: World): Touch {
   const finger = { x: 0, y: 0, held: false };
   const lamp = { x: 0, y: 0, glow: 0 };
   let sinceSpark = 0;
+  /** holding swells the light, slowly; letting go lets it sink away, slower still */
+  let press = 0;
   let last: Ring | null = null;
 
   const colourAt = (u: number): RGB => mix(schemeColour(u, world.clock), WHITE, 0.45);
@@ -132,6 +136,7 @@ export function touchLayer(world: World): Touch {
       lamp.y += (finger.y - lamp.y) * pull;
       const want = finger.held ? 1 : 0;
       lamp.glow += (want - lamp.glow) * (1 - Math.exp(-dt * (finger.held ? 7 : 1.6)));
+      press += (want - press) * (1 - Math.exp(-dt * (finger.held ? 1.1 : 0.7)));
       for (const ring of rings) ring.age += dt;
       for (const aurora of auroras) {
         aurora.age += dt;
@@ -186,6 +191,12 @@ export function touchLayer(world: World): Touch {
         world.blob(lamp.x, lamp.y, 34 * pulse, c, 0.2 * lamp.glow);
         world.blob(lamp.x, lamp.y, 12 * pulse, WHITE, 0.16 * lamp.glow);
       }
+      if (press > 0.02) {
+        // the swell: a wide, soft light gathering around the finger for as long as it rests
+        const c = colourAt(0.35);
+        world.blob(lamp.x, lamp.y, 80 + 120 * press, c, 0.2 * press);
+        world.blob(lamp.x, lamp.y, 40 + 50 * press, mix(c, WHITE, 0.5), 0.14 * press);
+      }
       for (const ring of rings) {
         // opens fast and slows, like a drop in still water
         const t = ring.age / RING_LIFE;
@@ -233,5 +244,6 @@ export function touchLayer(world: World): Touch {
       last && last.age < RING_LIFE
         ? { x: last.x / WORLD_W, y: last.y / WORLD_H, age: last.age }
         : null,
+    press: () => press,
   };
 }

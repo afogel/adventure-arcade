@@ -17,7 +17,7 @@ import base64
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 from sprites import data_uri, grown, reached, regions, write_assets
 
@@ -153,7 +153,38 @@ def tree_mask(image: Image.Image) -> np.ndarray:
     for _ in range(4):
         core = grown(core)
     keep = pale & core  # no wider than the bark itself: the light must not spill past it
-    return filled(keep)
+    return filled(keep) | roots()
+
+
+# The old tree's roots, traced over the painting in world pixels: [x, y] points and the width at
+# each end. They are as dark as the ground they run over, so no threshold can find them.
+ROOTS = [
+    ([(78, 334), (52, 322), (28, 318), (2, 328)], 9, 4),
+    ([(82, 350), (56, 354), (28, 358), (2, 370)], 10, 4),
+    ([(88, 362), (66, 380), (46, 392), (24, 394)], 9, 3),
+    ([(116, 362), (118, 384), (124, 402), (136, 420)], 9, 3),
+    ([(124, 366), (116, 392), (106, 412), (96, 430)], 7, 3),
+    ([(134, 358), (148, 382), (164, 404), (190, 428)], 9, 3),
+    ([(148, 348), (176, 368), (206, 388), (240, 396)], 9, 3),
+    ([(124, 296), (126, 330), (128, 362)], 24, 14),
+]
+
+
+def roots() -> np.ndarray:
+    """The roots as a mask at half the world's size, each tapering to its tip."""
+    image = Image.new("L", (WORLD[0] // 2, WORLD[1] // 2))
+    draw = ImageDraw.Draw(image)
+    for points, thick, thin in ROOTS:
+        steps = 40
+        for step in range(steps + 1):
+            along = step / steps * (len(points) - 1)
+            index = min(int(along), len(points) - 2)
+            part = along - index
+            x = points[index][0] + (points[index + 1][0] - points[index][0]) * part
+            y = points[index][1] + (points[index + 1][1] - points[index][1]) * part
+            r = (thick + (thin - thick) * step / steps) / 4
+            draw.ellipse((x / 2 - r, y / 2 - r, x / 2 + r, y / 2 + r), fill=255)
+    return np.asarray(image) > 0
 
 
 def tree(sheet: Image.Image, column: int, row: int, cell: int) -> Image.Image:

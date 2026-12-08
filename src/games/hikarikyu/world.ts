@@ -17,6 +17,8 @@ export interface World {
   glowDiv: number;
   /** seconds since the page opened */
   clock: number;
+  /** 0..1: how long a finger has been held down; it eases up while held and away on letting go */
+  press: number;
   reduceMotion: boolean;
   /** a soft round glow on the light buffer, in world coordinates; `squash` flattens it (a pool on the ground) */
   blob: (
