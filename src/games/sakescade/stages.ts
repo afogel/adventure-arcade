@@ -1,6 +1,6 @@
 // sakescade: the seven stages of one brewing year, from the autumn well to the wall at Meiji Jingu.
-// The story is one cutscene (INTRO): Ariel and Arielle, on their honeymoon, find the wall and wonder
-// how a barrel gets there. The stages answer, a line each. Each stage has a board (see Board.setup
+// The story is one cutscene (INTRO), three pages: Ariel and Arielle, on their honeymoon, pass the
+// water basin and a wedding procession, find the wall and wonder how a barrel gets there. The stages answer, a line each. Each stage has a board (see Board.setup
 // for the letters), a number of moves, goals, and its line.
 import type { Level as ArcadeLevel } from '../engine/arcade';
 
@@ -214,12 +214,38 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
 ];
 
 /** The opening cutscene: Ariel and Arielle at the wall, before the first stage. */
-export const INTRO = {
-  step: 'MEIJI JINGU, TOKYO',
-  name: 'THE WALL',
-  story:
-    'Honeymoon, Tokyo. For once nobody is sprinting for a train. Ariel and Arielle crunch up the gravel path at Meiji Jingu and stop dead: a wall of sake barrels, hundreds of them, from breweries all over Japan. "How does one even get up there?" says Arielle. Like this.',
-};
+/** The opening cutscene, a page at a time: what Ariel and Arielle saw on the way in to the wall. */
+export interface Page {
+  step: string;
+  name: string;
+  story: string;
+  /** Which picture goes with it (see SCENES in main.ts). A page without one yet is words only. */
+  art: 'water' | 'wedding' | 'wall';
+}
+
+export const INTRO: readonly Page[] = [
+  {
+    step: 'MEIJI JINGU, TOKYO',
+    name: 'THE WATER',
+    story:
+      'Honeymoon, Tokyo. For once nobody is sprinting for a train. At the water basin before the shrine, two tiny kids in kimono and obi rinse their hands, very seriously, while their parents steady the ladles. Ariel and Arielle wait their turn and try to do it half as well.',
+    art: 'water',
+  },
+  {
+    step: 'MEIJI JINGU, TOKYO',
+    name: 'THE PROCESSION',
+    story:
+      "In the courtyard everything goes quiet. A wedding procession crosses in slow step: priests, shrine maidens, and a bride and groom under a great red umbrella. Arielle squeezes Ariel's hand. Newlyweds know newlyweds.",
+    art: 'wedding',
+  },
+  {
+    step: 'MEIJI JINGU, TOKYO',
+    name: 'THE WALL',
+    story:
+      'On the gravel path back they stop dead: a wall of sake barrels, hundreds of them, from breweries all over Japan. "How does one even get up there?" says Arielle. Like this.',
+    art: 'wall',
+  },
+];
 
 export const WON =
   'A new barrel takes its place on the wall, right where Ariel and Arielle are standing. Arielle takes the photo, and it beats the one from Shibuya. KANPAI!';

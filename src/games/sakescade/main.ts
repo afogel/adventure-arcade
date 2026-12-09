@@ -1,8 +1,8 @@
 // sakescade: game code. Built into one inline script by tools/build-games.mjs.
 //
 // A match-3 about one brewing year of sake, played on a rack of little straw barrels like the
-// wall of offering barrels at Meiji Jingu. It opens with a cutscene of Ariel and Arielle at that
-// wall on their honeymoon. The rules of the board live in
+// wall of offering barrels at Meiji Jingu. It opens with a cutscene of Ariel and Arielle on their
+// honeymoon: the water basin, a wedding procession, then that wall. The rules of the board live in
 // rules.ts, the seven stages and their story in stages.ts, the pictures in art.ts; this
 // file is the table: it animates what the rules say happened, keeps the goals, moves and score,
 // and runs the menus. A move goes:
@@ -17,7 +17,7 @@ import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcad
 import { Board, COLS, ROWS, CELLS, cellIndex, cellX, cellY } from './rules';
 import type { ClearResult, Special, Tile } from './rules';
 import { STAGES, LEVELS, COLOR_NAMES, INTRO, WON, RETELL } from './stages';
-import type { GoalSpec, Level, Stage } from './stages';
+import type { GoalSpec, Level, Page, Stage } from './stages';
 import {
   TILE,
   LABELS,
@@ -122,7 +122,9 @@ let bestChain = 0;
 let specialsFired = 0;
 let yeastCleared = false; // this move
 let playerMove = false; // the step under way came from a move (not a KANPAI! round or a finale)
-let cutscene = false; // the story page showing is the opening cutscene
+let page = -1; // which page of the opening cutscene is showing, or -1 once it is over
+/** The cutscene pictures there are so far. A page whose picture is not drawn yet is words only. */
+const SCENES: Partial<Record<Page['art'], string>> = { wall: CUTSCENE_SRC };
 let finale = false; // the stage is won and the spare moves are going off
 let spare = 0; // spare moves still to turn into hoops
 let spareAt: number[] = [];
@@ -241,15 +243,24 @@ function showStory(spoiled = false): void {
   setupStage();
 }
 
-/** The opening cutscene: Ariel and Arielle at the wall. A tap goes on to the first stage. */
-function showCutscene(): void {
-  showStory();
-  cutscene = true;
-  byId('card-step').textContent = INTRO.step;
-  byId('card-name').textContent = INTRO.name;
-  byId('card-story').textContent = INTRO.story;
-  byId('go').textContent = 'LOOK CLOSER';
-  byId('scene').hidden = false;
+/** A page of the opening cutscene. A tap turns it; the last one goes on to the first stage. */
+function showCutscene(index = 0): void {
+  const shown = INTRO[index];
+  if (!shown) {
+    page = -1;
+    showStory();
+    return;
+  }
+  if (index === 0) showStory(); // sets the first board up behind the pages
+  page = index;
+  byId('card-step').textContent = shown.step;
+  byId('card-name').textContent = shown.name;
+  byId('card-story').textContent = shown.story;
+  byId('go').textContent = index === INTRO.length - 1 ? 'LOOK CLOSER' : 'NEXT';
+  const src = SCENES[shown.art];
+  const scene = byId('scene') as HTMLImageElement;
+  if (src !== undefined) scene.src = src;
+  scene.hidden = src === undefined;
   byId('card-goal-box').hidden = true;
 }
 
@@ -296,9 +307,8 @@ function setupStage(): void {
 
 function beginStage(): void {
   if (phase !== 'story') return;
-  if (cutscene) {
-    cutscene = false;
-    showStory();
+  if (page >= 0) {
+    showCutscene(page + 1);
     sfx.pick();
     return;
   }
@@ -1281,7 +1291,6 @@ for (const icon of document.querySelectorAll<HTMLCanvasElement>('canvas.ico')) {
     });
 }
 (byId('banner') as HTMLImageElement).src = BANNER_SRC;
-(byId('scene') as HTMLImageElement).src = CUTSCENE_SRC;
 
 /* ---------- sound ---------- */
 
