@@ -23,6 +23,7 @@ const find = [def.title, def.localTitle, def.stop, live ? def.tagline : ''].join
 
 <li
   class:list={['slot', { locked: !live }]}
+  data-slug={def.slug}
   data-phase={game.phase}
   data-new={isNew ? '' : undefined}
   data-find={find}
@@ -64,6 +65,22 @@ const find = [def.title, def.localTitle, def.stop, live ? def.tagline : ''].join
       )}
     </Tag>
   </div>
+  {/* The heading of a row in the library's list view; the cartridge label says it in shelf view. */}
+  <p class="name">
+    <span class="what">{def.title}</span>
+    <span class="where">
+      {def.flag} {def.stop}
+      {!live && releasedAt !== null && (
+        <>
+          {' '}
+          ・ opens{' '}
+          <time datetime={releasedAt} data-style="day">
+            {utcLabel(releasedAt)}
+          </time>
+        </>
+      )}
+    </span>
+  </p>
   <p class="blurb">{live ? def.tagline : 'Still in the workshop.'}</p>
   {live && (
     <p class="champ">
@@ -237,6 +254,117 @@ const find = [def.title, def.localTitle, def.stop, live ? def.tagline : ''].join
   .champ {
     font-size: 0.95rem;
     margin: 0;
+  }
+
+  .name {
+    display: none;
+  }
+
+  /*
+   * List view (phones, picked in the library's finder): one slim row per game with a small
+   * cartridge, the name and the blurb, so ten games fit in a couple of thumb flicks.
+   * The whole row is the button.
+   */
+  :global(.as-list) .slot {
+    --w: 100%;
+    width: 100%;
+    position: relative;
+    display: grid;
+    grid-template-columns: 4.25rem 1fr;
+    grid-template-rows: auto auto 1fr;
+    column-gap: 0.8rem;
+    align-items: start;
+    text-align: left;
+    background: var(--panel);
+    border: 3px solid var(--ink);
+    box-shadow: 4px 4px 0 #000;
+    padding: 0.55rem 0.7rem;
+  }
+
+  :global(.as-list) .slot:has(a.cart:active) {
+    background: var(--panel-2);
+  }
+
+  :global(.as-list) .stand {
+    grid-row: 1 / -1;
+    padding-top: 0;
+  }
+
+  :global(.as-list) .stand::after,
+  :global(.as-list) .grip,
+  :global(.as-list) .title,
+  :global(.as-list) .local,
+  :global(.as-list) .stop,
+  :global(.as-list) .tape {
+    display: none;
+  }
+
+  :global(.as-list) .cart {
+    /* Static, so its ::before can stretch over the whole row and make all of it tappable. */
+    position: static;
+    padding: 0.25rem 0.3rem 0.35rem;
+    border-width: 3px;
+    box-shadow:
+      inset 3px 0 0 #ffffff33,
+      inset -3px 0 0 #00000040;
+    transform: none !important;
+  }
+
+  :global(.as-list) .cart::after {
+    display: none;
+  }
+
+  :global(.as-list) a.cart::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  :global(.as-list) .label {
+    padding: 0.15rem;
+    border-width: 2px;
+  }
+
+  :global(.as-list) .sticker {
+    top: -0.6rem;
+    right: -0.5rem;
+    font-size: 0.5rem;
+  }
+
+  :global(.as-list) .name {
+    display: block;
+    margin: 0;
+  }
+
+  :global(.as-list) .what {
+    display: block;
+    font-family: var(--pixel);
+    font-size: 0.6rem;
+    line-height: 1.5;
+    color: var(--yellow);
+  }
+
+  :global(.as-list) .where {
+    font-size: 0.85rem;
+    color: var(--pink);
+  }
+
+  :global(.as-list) .blurb {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    margin: 0.2rem 0 0.15rem;
+  }
+
+  /* Only a real champion earns a line in the slim rows. */
+  :global(.as-list) .champ:has(> .dim) {
+    display: none;
+  }
+
+  :global(.as-list) .champ {
+    font-size: 0.85rem;
   }
 
   @keyframes wiggle {

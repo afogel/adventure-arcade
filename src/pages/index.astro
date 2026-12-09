@@ -86,13 +86,25 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
         <label class="visually-hidden" for="find">
           Find a game
         </label>
-        <input
-          id="find"
-          type="search"
-          placeholder="Find a game…"
-          autocomplete="off"
-          enterkeyhint="search"
-        />
+        <div class="line">
+          <input
+            id="find"
+            type="search"
+            placeholder="Find a game…"
+            autocomplete="off"
+            enterkeyhint="search"
+          />
+          <div class="views" role="group" aria-label="Show games as">
+            <button type="button" data-view="shelf" aria-pressed="true" title="Shelf">
+              <span aria-hidden="true">▤▤</span>
+              <span class="visually-hidden">Shelf</span>
+            </button>
+            <button type="button" data-view="list" aria-pressed="false" title="List">
+              <span aria-hidden="true">☰</span>
+              <span class="visually-hidden">List</span>
+            </button>
+          </div>
+        </div>
         <div class="chips" role="group" aria-label="Show">
           <button type="button" data-show="all" aria-pressed="true">
             ALL
@@ -105,6 +117,9 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
           </button>
           <button type="button" data-show="new" aria-pressed="false">
             NEW!
+          </button>
+          <button type="button" data-show="try" aria-pressed="false">
+            NOT PLAYED
           </button>
         </div>
       </div>
@@ -254,7 +269,7 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
 </Base>
 
 <script>
-  import { PLAYER_EVENT, SYNC_EVENT } from '../scripts/player';
+  import { PLAYER_EVENT, SYNC_EVENT, getBests } from '../scripts/player';
 
   const boot = document.querySelector<HTMLElement>('#boot');
   const bootCart = document.querySelector<HTMLElement>('#boot-cart');
@@ -311,7 +326,7 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
 
   // The finder: type to search, or tap a chip to see only what's playable, coming or new.
   // It remembers your pick for this visit, so the back button from a game lands you there again.
-  type Show = 'all' | 'live' | 'soon' | 'new';
+  type Show = 'all' | 'live' | 'soon' | 'new' | 'try';
   const FIND_KEY = 'arcade.find';
   const finder = document.querySelector<HTMLElement>('#finder');
   const findBox = document.querySelector<HTMLInputElement>('#find');
@@ -320,8 +335,12 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
   const chips = [...document.querySelectorAll<HTMLButtonElement>('#finder [data-show]')];
   const rows = [...document.querySelectorAll<HTMLElement>('.library .row')];
 
+  // "Not played": released games with no score from this device yet.
+  const played = getBests();
   function fits(slot: HTMLElement, show: Show): boolean {
     if (show === 'new') return slot.dataset['new'] !== undefined;
+    if (show === 'try')
+      return slot.dataset['phase'] === 'live' && !played.has(slot.dataset['slug'] ?? '');
     if (show === 'live' || show === 'soon') return slot.dataset['phase'] === show;
     return true;
   }
@@ -390,6 +409,33 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
       show = 'all';
       findBox.value = '';
       apply();
+    });
+  }
+
+  // Shelf (swipe each country's row) or list (slim rows you scroll down). Kept on this device.
+  const VIEW_KEY = 'arcade.view';
+  const library = document.querySelector<HTMLElement>('.library');
+  const views = [...document.querySelectorAll<HTMLButtonElement>('#finder [data-view]')];
+  function setView(view: string): void {
+    library?.classList.toggle('as-list', view === 'list');
+    for (const button of views) {
+      button.setAttribute('aria-pressed', String(button.dataset['view'] === view));
+    }
+  }
+  try {
+    setView(localStorage.getItem(VIEW_KEY) ?? 'shelf');
+  } catch {
+    setView('shelf');
+  }
+  for (const button of views) {
+    button.addEventListener('click', () => {
+      const view = button.dataset['view'] ?? 'shelf';
+      setView(view);
+      try {
+        localStorage.setItem(VIEW_KEY, view);
+      } catch {
+        // Private mode: it just won't be remembered.
+      }
     });
   }
 
@@ -550,6 +596,64 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
     margin: 0.9rem auto 0;
   }
 
+  .line {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.5rem;
+  }
+
+  .views {
+    display: flex;
+  }
+
+  .views button {
+    min-width: 2.9rem;
+    font-size: 1.1rem;
+    line-height: 1;
+    background: var(--panel-2);
+    border: 3px solid var(--ink);
+    cursor: pointer;
+  }
+
+  .views button + button {
+    border-left: 0;
+  }
+
+  .views button[aria-pressed='true'] {
+    color: #1b1530;
+    background: var(--yellow);
+  }
+
+  /*
+   * Phones: the finder docks to the bottom of the screen while you browse the library, right
+   * under your thumb, instead of sitting up top where you'd have to scroll back to it.
+   */
+  @media (max-width: 47.99rem) {
+    .library {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .finder {
+      order: 1;
+      position: sticky;
+      bottom: 0;
+      z-index: 5;
+      width: auto;
+      max-width: none;
+      margin: 1rem -0.75rem 0;
+      padding: 0.6rem 0.75rem calc(0.3rem + env(safe-area-inset-bottom));
+      background: var(--panel);
+      border-top: 4px solid var(--ink);
+      box-shadow: 0 -6px 0 #00000080;
+    }
+
+    /* Room for the offline pill above the dock. */
+    :global(body:has(#finder:not([hidden])) .net) {
+      bottom: calc(8.5rem + env(safe-area-inset-bottom));
+    }
+  }
+
   .finder input {
     width: 100%;
     /* 1rem or more so iPhones don't zoom in when you tap it. */
@@ -613,6 +717,32 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
 
   .row {
     margin-top: 1.25rem;
+  }
+
+  /* List view: one column of slim rows instead of a shelf. */
+  .as-list .row {
+    width: 100%;
+    max-width: 40rem;
+    margin-inline: auto;
+  }
+
+  .as-list .row h3 {
+    margin-bottom: 0.75rem;
+  }
+
+  .library.as-list .shelf {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 0.7rem;
+    margin: 0;
+    padding: 0 0 0.25rem;
+    overflow: visible;
+    scroll-snap-type: none;
+  }
+
+  .library.as-list .shelf > :global(:first-child),
+  .library.as-list .shelf > :global(:last-child) {
+    margin-inline: 0;
   }
 
   .row h3 {
