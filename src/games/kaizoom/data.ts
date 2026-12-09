@@ -148,6 +148,12 @@ export const COIN_TOGETHER = 5;
 /** A camera tourist at the rail. */
 export const COIN_RAIL = 15;
 export const COIN_FULL = 60;
+/** The rabbi seated next to somebody. */
+export const COIN_MITZVAH = 25;
+/** Bowing a deer off the pier. */
+export const COIN_BOW = 10;
+/** Catching a glowing egg on the lake. */
+export const COIN_EGG = 30;
 /** Per whole second left on the clock when the deck is full. */
 export const COIN_SPARE = 3;
 /** Race prizes for 1st, 2nd, 3rd, multiplied by the voyage number. */

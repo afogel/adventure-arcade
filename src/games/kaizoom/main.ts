@@ -12,7 +12,10 @@ import {
   BENCH_SEATS,
   BUMP_KEEP,
   CALL_UPS,
+  COIN_BOW,
+  COIN_EGG,
   COIN_FULL,
+  COIN_MITZVAH,
   COIN_RAIL,
   COIN_SEAT,
   COIN_SPARE,
@@ -131,12 +134,20 @@ const best = bestScore('kaizoom.best');
 
 type Mode = 'title' | 'banner' | 'load' | 'depart' | 'race' | 'finish' | 'shop' | 'over';
 
+/**
+ * Who's in the queue. Now and then a familiar face from the other games turns up: the rabbi from
+ * Sumimasprint's mitzvah van (happiest sat next to somebody, and he hands out his card), or a Nara
+ * deer from Shikattacku that wandered onto the pier (no ticket: bow and it goes).
+ */
+type Who = 'tourist' | 'rabbi' | 'deer';
+
 /** A party in the queue: 1 to 3 people in matching hats. */
 interface Party {
   size: number;
   hat: string;
   /** A camera tourist (parties of 1 or 2): +coins on a rail seat. */
   camera: boolean;
+  who: Who;
 }
 
 interface Seat {
@@ -149,6 +160,7 @@ interface Seat {
   /** The hat of whoever sits there, once they've arrived. */
   hat: string | null;
   camera: boolean;
+  who: Who;
 }
 
 /** Someone walking from the plank to their seat. */
@@ -156,6 +168,7 @@ interface Walker {
   seat: Seat;
   hat: string;
   camera: boolean;
+  who: Who;
   from: Point;
   age: number;
   coins: number;
@@ -171,7 +184,11 @@ interface Pop {
   size: number;
 }
 
-type ObstacleKind = 'rock' | 'buoy' | 'swan' | 'gust';
+/**
+ * On the lake: rocks (some with a snow monkey from Onsensei sitting on them), buoys, swan boats,
+ * gusts of wind and, now and then, one of Hikarikyu's glowing eggs drifting by (a big boost).
+ */
+type ObstacleKind = 'rock' | 'monkey' | 'buoy' | 'swan' | 'gust' | 'egg';
 
 interface Obstacle {
   kind: ObstacleKind;
@@ -334,6 +351,7 @@ function buildDeck(voyage: number): Seat[][] {
         taken: false,
         hat: null,
         camera: false,
+        who: 'tourist',
       };
     }
     return seats;
@@ -342,11 +360,28 @@ function buildDeck(voyage: number): Seat[][] {
 
 /* ---------- the queue ---------- */
 
+/** Chance a new party is the rabbi or a deer (never two of a kind waiting at once). */
+const CAMEO_CHANCE = 0.035;
+
+function waiting(who: Who): boolean {
+  return [game.front, ...game.queue, ...game.bench].some((party) => party?.who === who);
+}
+
 function newParty(): Party {
+  const cameo = Math.random();
+  if (cameo < CAMEO_CHANCE && !waiting('rabbi'))
+    return { size: 1, hat: '#1a1a24', camera: false, who: 'rabbi' };
+  if (cameo > 1 - CAMEO_CHANCE && !waiting('deer'))
+    return { size: 1, hat: '#a8743e', camera: false, who: 'deer' };
   const roll = Math.random();
   const size = roll < 0.36 ? 1 : roll < 0.76 ? 2 : 3;
   game.hatTurn = (game.hatTurn + 1 + Math.floor(Math.random() * 3)) % HATS.length;
-  return { size, hat: itemAt(HATS, game.hatTurn), camera: size < 3 && Math.random() < 0.22 };
+  return {
+    size,
+    hat: itemAt(HATS, game.hatTurn),
+    camera: size < 3 && Math.random() < 0.22,
+    who: 'tourist',
+  };
 }
 
 function topUpQueue(): void {
@@ -428,6 +463,14 @@ function seatAt(r: number, c: number): void {
   const party = game.front;
   if (!party) return;
   const row = itemAt(game.rows, r);
+  if (party.who === 'deer') {
+    const seat = row[c];
+    game.lock = REFUSE_LOCK;
+    if (seat) pop(seat.x, seat.y - 8, 'NO TICKET!', '#ff7a6a', 0.9, 4);
+    pop(FRONT.x, FRONT.y - 16, 'TAP IT: BOW', '#ffd257', 1.2, 4);
+    sfx.refuse();
+    return;
+  }
   const free = (i: number): boolean => {
     const seat = row[i];
     return seat !== undefined && !seat.taken;
@@ -443,10 +486,18 @@ function seatAt(r: number, c: number): void {
       const camera = party.camera && i === 0;
       let coins = COIN_SEAT + (party.size > 1 ? COIN_TOGETHER : 0);
       if (camera && seat.rail) coins += COIN_RAIL;
+      if (party.who === 'rabbi') {
+        const company = [row[start - 1], row[start + 1]].some((next) => next?.taken === true);
+        if (company) {
+          coins += COIN_MITZVAH;
+          pop(seat.x, seat.y - 14, 'MITZVAH!', '#8fd14f', 1.2, 4);
+        } else pop(seat.x, seat.y - 14, 'HAVE A CARD!', '#fff3dc', 1.2, 4);
+      }
       game.walkers.push({
         seat,
         hat: party.hat,
         camera,
+        who: party.who,
         from: { x: FRONT.x + (i - (party.size - 1) / 2) * 6, y: FRONT.y },
         age: -i * 0.12,
         coins,
@@ -468,15 +519,28 @@ function seatAt(r: number, c: number): void {
 /** Splits the front party into ones: they board apart, without the together coins. */
 function splitFront(): void {
   const party = game.front;
+  if (party?.who === 'deer') {
+    bowToDeer();
+    return;
+  }
   if (!party || party.size < 2) return;
   const ones: Party[] = [];
   for (let i = 0; i < party.size; i++)
-    ones.push({ size: 1, hat: party.hat, camera: party.camera && i === 0 });
+    ones.push({ size: 1, hat: party.hat, camera: party.camera && i === 0, who: party.who });
   game.front = itemAt(ones, 0);
   game.queue.unshift(...ones.slice(1));
   game.lock = SPLIT_LOCK;
   pop(FRONT.x, FRONT.y - 16, 'AWW...', '#ffb7a8', 1, 4);
   sfx.split();
+}
+
+/** The deer at the plank: you bow, it bows back and wanders off (Shikattacku rules). */
+function bowToDeer(): void {
+  game.front = null;
+  game.stepWait = itemAt(STEP_TIME, game.tiers.plank) + 0.4;
+  addCoins(COIN_BOW);
+  pop(FRONT.x, FRONT.y - 16, 'BOW... +' + String(COIN_BOW), '#ffd257', 1.1, 4);
+  sfx.bow();
 }
 
 function tapBench(index: number): void {
@@ -565,6 +629,7 @@ function updateLoad(dt: number): void {
     if (walker.age >= WALK_TIME) {
       walker.seat.hat = walker.hat;
       walker.seat.camera = walker.camera;
+      walker.seat.who = walker.who;
       game.walkers.splice(i, 1);
       addCoins(walker.coins);
       pop(walker.seat.x, walker.seat.y - 6, `+${String(walker.coins)}`, '#ffd257', 0.7, 4);
@@ -622,18 +687,19 @@ function startRace(): void {
   let nextGust = 300 + Math.random() * 120;
   for (let pos = 240; pos < game.length - 120; pos += gap * (0.7 + Math.random() * 0.6)) {
     const roll = Math.random();
-    const kind: ObstacleKind = roll < 0.4 ? 'rock' : roll < 0.72 ? 'buoy' : 'swan';
+    const kind: ObstacleKind =
+      roll < 0.32 ? 'rock' : roll < 0.4 ? 'monkey' : roll < 0.72 ? 'buoy' : 'swan';
     obstacles.push({
       kind,
       x: LAKE_LEFT + 6 + Math.random() * (LAKE_RIGHT - LAKE_LEFT - 12),
       pos,
-      radius: kind === 'buoy' ? 3 : kind === 'rock' ? 6 : 6,
+      radius: kind === 'buoy' ? 3 : 6,
       drift: kind === 'swan' ? (Math.random() < 0.5 ? -14 : 14) : 0,
       hit: false,
     });
     if (pos > nextGust) {
       obstacles.push({
-        kind: 'gust',
+        kind: Math.random() < 0.18 ? 'egg' : 'gust',
         x: LAKE_LEFT + 10 + Math.random() * (LAKE_RIGHT - LAKE_LEFT - 20),
         pos: pos + gap / 2,
         radius: 7,
@@ -684,10 +750,18 @@ function updateRace(dt: number): void {
         game.boost = GUST_TIME;
         pop(ob.x, y - 10, 'WHOOSH!', '#9fd8ff', 0.9, 5);
         sfx.gust();
+      } else if (ob.kind === 'egg') {
+        // one of Hikarikyu's glowing eggs, drifted all the way from Hama-rikyu
+        game.boost = GUST_TIME * 1.6;
+        addCoins(COIN_EGG);
+        pop(ob.x, y - 10, 'GLOWING EGG!', '#c58bff', 1.2, 5);
+        pop(ob.x, y - 2, `+${String(COIN_EGG)}`, '#ffd257', 1.2, 4);
+        sfx.egg();
       } else {
         game.bump = Math.min(game.bump, itemAt(BUMP_KEEP, game.tiers.hull));
         game.boost = 0;
-        pop(ob.x, y - 10, ob.kind === 'swan' ? 'QUACK!' : 'BONK!', '#ff7a6a', 0.9, 5);
+        const words = { swan: 'QUACK!', monkey: 'MONKEY BATH!', rock: 'BONK!', buoy: 'BONK!' };
+        pop(ob.x, y - 10, words[ob.kind], '#ff7a6a', 0.9, 5);
         sfx.bonk();
       }
     }
@@ -943,9 +1017,32 @@ function shade(colour: string, amount: number): string {
 }
 
 /** One standing passenger, feet at (x, y). */
-function drawPerson(x: number, y: number, hat: string, camera: boolean, bob: number): void {
+function drawPerson(
+  x: number,
+  y: number,
+  hat: string,
+  camera: boolean,
+  bob: number,
+  who: Who = 'tourist',
+): void {
   const top = Math.round(y - 11 + bob);
   const left = Math.round(x - 2);
+  if (who === 'deer') {
+    drawDeer(x, y + bob);
+    return;
+  }
+  if (who === 'rabbi') {
+    // black hat with a wide brim, a full dark beard, black suit and white shirt
+    paintRect(INK, left - 2, top - 1, 8, 12);
+    paintRect('#2a2a34', left, top, 4, 2);
+    paintRect(INK, left - 2, top + 2, 8, 1);
+    paintRect(SKIN, left, top + 3, 4, 1);
+    paintRect('#3a2a20', left, top + 4, 4, 2);
+    paintRect('#22222c', left, top + 6, 4, 3);
+    paintRect('#f4f4f4', left + 1, top + 6, 2, 1);
+    paintRect('#22222c', left, top + 9, 4, 1);
+    return;
+  }
   paintRect(INK, left - 1, top - 1, 6, 12);
   paintRect(hat, left, top, 4, 2);
   paintRect(shade(hat, 0.7), left - 1, top + 2, 6, 1);
@@ -959,9 +1056,16 @@ function drawPerson(x: number, y: number, hat: string, camera: boolean, bob: num
 }
 
 /** A seated passenger, seen from above, in the middle of a seat. */
-function drawSitter(x: number, y: number, hat: string, camera: boolean): void {
+function drawSitter(x: number, y: number, hat: string, camera: boolean, who: Who): void {
   const left = Math.round(x - 3);
   const top = Math.round(y - 3);
+  if (who === 'rabbi') {
+    paintRect('#22222c', left, top + 3, 6, 3);
+    paintRect(INK, left - 1, top - 2, 8, 7);
+    paintRect('#2a2a34', left, top - 1, 6, 5);
+    paintRect('#4a4a58', left + 2, top, 2, 2);
+    return;
+  }
   paintRect(shade(hat, 0.55), left, top + 3, 6, 3);
   paintRect(INK, left, top - 1, 6, 5);
   paintRect(hat, left + 1, top, 4, 3);
@@ -972,6 +1076,22 @@ function drawSitter(x: number, y: number, hat: string, camera: boolean): void {
   }
 }
 
+/** A Nara deer standing on the pier, feet at (x, y). */
+function drawDeer(x: number, y: number): void {
+  const left = Math.round(x - 5);
+  const top = Math.round(y - 10);
+  paintRect(INK, left - 1, top + 2, 12, 7);
+  paintRect('#a8743e', left, top + 3, 10, 4);
+  paintRect('#f4e6c8', left + 3, top + 4, 1, 1);
+  paintRect('#f4e6c8', left + 6, top + 4, 1, 1);
+  paintRect(INK, left + 7, top - 1, 5, 5);
+  paintRect('#a8743e', left + 8, top, 3, 3);
+  paintRect('#6a4428', left + 7, top - 2, 1, 2);
+  paintRect('#6a4428', left + 11, top - 2, 1, 2);
+  paintRect('#5a3a20', left + 1, top + 7, 1, 3);
+  paintRect('#5a3a20', left + 8, top + 7, 1, 3);
+}
+
 function drawParty(party: Party, at: Point, bob: number): void {
   for (let i = 0; i < party.size; i++)
     drawPerson(
@@ -980,6 +1100,7 @@ function drawParty(party: Party, at: Point, bob: number): void {
       party.hat,
       party.camera && i === 0,
       i % 2 === 0 ? bob : 0,
+      party.who,
     );
 }
 
@@ -1060,7 +1181,7 @@ function drawDeck(): void {
       );
       paintRect('#b5824a', x + 2, y + SEAT_H - 4, SEAT_W - 4, 2);
       if (seat.rail) paintRect('#5ad1ff', c === 0 ? x + 2 : x + SEAT_W - 4, y + 2, 2, 2);
-      if (seat.hat !== null) drawSitter(seat.x, seat.y, seat.hat, seat.camera);
+      if (seat.hat !== null) drawSitter(seat.x, seat.y, seat.hat, seat.camera, seat.who);
     }
   }
 }
@@ -1165,7 +1286,7 @@ function drawLoad(): void {
         x: lerp(80, walker.seat.x, (t - 0.55) / 0.45),
         y: lerp(bottom, walker.seat.y + 4, (t - 0.55) / 0.45),
       };
-    drawPerson(at.x, at.y, walker.hat, walker.camera, 0);
+    drawPerson(at.x, at.y, walker.hat, walker.camera, 0, walker.who);
   }
   drawLoadHud();
   if (game.mode === 'banner') {
@@ -1229,6 +1350,30 @@ function drawObstacle(ob: Obstacle, y: number): void {
       paintRect('#ff9a4a', x + (ob.drift > 0 ? 4 : -6), yy - 7, 2, 1);
       paintRect('#5ad1ff', x - 3, yy - 1, 6, 3);
       break;
+    case 'monkey':
+      // an Onsensei snow monkey, out for a swim
+      paintRect(INK, x - 7, yy - 3, 14, 9);
+      paintRect('#7a7a86', x - 6, yy - 2, 12, 7);
+      paintRect('#cfe8ff', x - 8, yy + 5, 16, 1);
+      paintRect(INK, x - 4, yy - 10, 8, 9);
+      paintRect('#b0a090', x - 3, yy - 9, 6, 7);
+      paintRect('#e88a8a', x - 2, yy - 8, 4, 3);
+      paintRect(INK, x - 1, yy - 7, 1, 1);
+      paintRect(INK, x + 1, yy - 7, 1, 1);
+      paintRect('#f4f4f4', x - 3, yy - 11, 6, 2);
+      break;
+    case 'egg': {
+      if (ob.hit) return;
+      const glow = reduceMotion ? 0 : Math.floor(game.clock * 3) % 2;
+      paintRect('#c58bff44', x - 9, yy - 11, 18, 22);
+      paintRect(INK, x - 5, yy - 8, 10, 16);
+      paintRect(INK, x - 6, yy - 5, 12, 11);
+      paintRect(glow === 0 ? '#e8d4ff' : '#ffe0f0', x - 4, yy - 7, 8, 14);
+      paintRect(glow === 0 ? '#e8d4ff' : '#ffe0f0', x - 5, yy - 4, 10, 9);
+      paintRect('#ffffff', x - 2, yy - 5, 2, 3);
+      paintRect('#ffb7c9', x - 4, yy + 4, 8, 2);
+      break;
+    }
     case 'gust': {
       if (ob.hit) return;
       const spin = reduceMotion ? 0 : Math.floor(game.clock * 6) % 4;
@@ -1368,6 +1513,13 @@ const sfx = {
   },
   refuse: (): void => {
     beep(140, 0.18, 'sawtooth', 0.05);
+  },
+  bow: (): void => {
+    beep(392, 0.15, 'triangle', 0.05, -80);
+    beep(294, 0.25, 'triangle', 0.05, 0, 0.18);
+  },
+  egg: (): void => {
+    for (const [i, f] of [659, 880, 1109, 1319].entries()) beep(f, 0.3, 'sine', 0.04, 0, i * 0.07);
   },
   split: (): void => {
     beep(440, 0.12, 'triangle', 0.05, -120);
