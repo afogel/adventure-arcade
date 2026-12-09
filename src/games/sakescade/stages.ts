@@ -1,6 +1,8 @@
 // sakescade: the seven stages of one brewing year, from the autumn well to the wall at Meiji Jingu.
 // The story is told at the wall: Ariel and Arielle, on their honeymoon, meet the brewer Gen there,
-// and each stage is the next part of how his barrel was made. Each stage has a board (see
+// and each stage is the next part of how his barrel was made. The pages call back to the other
+// games on the shelf (the sprint for the train, the rabbi, the onsen monkey, Uniqlo, Hiro's bar,
+// the Nara deer, the Shibuya photo). Each stage has a board (see
 // Board.setup for the letters), a number of moves, goals, and its page of the story.
 import type { Level as ArcadeLevel } from '../engine/arcade';
 
@@ -76,10 +78,10 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
       { type: 'color', color: KOME, need: 18 },
     ],
     story:
-      'Honeymoon, Tokyo. Ariel and Arielle crunch up the gravel path at Meiji Jingu and stop dead at a wall of sake barrels. An old brewer stands there hugging one with a gold star. "Mine," he beams. "I am Gen. It all starts with water."',
+      'Honeymoon, Tokyo. For once nobody is sprinting for a train. Ariel and Arielle crunch up the gravel at Meiji Jingu and stop dead at a wall of sake barrels. An old brewer is hugging one with a gold star. "Mine," he beams. "I am Gen. It starts with water."',
     goalText: 'Gather WATER and RICE.',
     tip: 'Swipe a barrel to swap it. Match 3 with the same label.',
-    lost: 'Gen scratches his head. "No, no. The well ran low in 1987, not this year."',
+    lost: 'Gen scratches his head. "No, no. That was the year the Nara deer got into the rice. Very rude deer."',
   },
   {
     name: 'POLISHING',
@@ -97,7 +99,7 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
     moves: 17,
     goals: [{ type: 'husk' }],
     story:
-      '"Which one is yours?" asks Arielle. "None, yet! Forty years since Hoshizora Brewery had a place on this wall." Gen mimes a mill. "First we polish the rice till every grain shines like a star." Ariel is taking notes.',
+      '"First we polish the rice till every grain shines like a star." Gen mimes a mill. "Is it kosher?" asks Arielle. "Rice, water, koji. Nothing treif in my brewery!" Ariel writes it down for the rabbi anyway.',
     goalText: 'Polish away all the HUSK: match on top of it.',
     tip: 'Match 4 in a line for a HOOP. It clears a whole row or column.',
     lost: '"Half polished, it came out rough as a rope," says Gen. Arielle winces politely.',
@@ -118,7 +120,7 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
     moves: 16,
     goals: [{ type: 'straw' }, { type: 'color', color: KOME, need: 20 }],
     story:
-      '"Then the koji room. Hot as an onsen!" Ariel nods, an onsen expert since last week. "The rice sleeps under straw blankets, and Miso the cat is not allowed in." Gen sighs. "Miso is always in."',
+      '"Then the koji room. Hot as an onsen!" Ariel nods, an onsen expert since the monkey took the towel. "The rice sleeps under straw blankets, and Miso the cat is not allowed in." Gen sighs. "Miso is always in."',
     goalText: 'Lift every STRAW blanket: match beside it. Gather RICE.',
     tip: 'An L or T of 5 makes a MASU. It blasts everything around it.',
     lost: '"The koji overheated under its blankets." Gen glares at a cat who is not there.',
@@ -163,7 +165,7 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
       { type: 'color', color: MIZU, need: 26 },
     ],
     story:
-      '"Then the big tank, stirred night and day. I sing to keep time." Gen sings. A crow leaves. "Lovely," says Arielle. Ariel is practising the stirring with an umbrella.',
+      '"Then the big tank, stirred night and day. I sing to keep time." Gen sings. A crow leaves. "Lovely," says Arielle. Ariel stirs along with an umbrella, snug in Heattech from the Uniqlo they nearly never left.',
     goalText: 'Stir it up: set off 8 SPECIALS. Gather WATER.',
     tip: '5 in a line makes the MALLET. Swap it with a label to clear them all.',
     lost: '"The mash went flat in the night. They blamed my singing." Nobody argues.',
@@ -184,7 +186,7 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
     moves: 17,
     goals: [{ type: 'barrel', need: 4 }],
     story:
-      '"In spring we press it, and the sake runs clear as the well." Gen pats the star barrel. "Four barrels, down the cellar stairs. My knees remember every step." "We would have carried them," says Ariel.',
+      '"In spring we press it, and the sake runs clear as the well. Four barrels down the cellar stairs. One goes to Hiro, five stools in Golden Gai. He pays in stories." "We know Hiro!" says Ariel. Gen is not surprised. Everyone knows Hiro.',
     goalText: 'Roll 4 full BARRELS to the bottom of the board.',
     tip: 'Clear the tiles under a barrel and it rolls down.',
     lost: '"One barrel got stuck on the stairs." Gen rubs a knee that still remembers it.',
@@ -208,7 +210,7 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
       { type: 'color', color: TSURU, need: 22 },
     ],
     story:
-      '"Then carry this one," says Gen, and suddenly Ariel and Arielle have a sake barrel between them. One empty place waits in the wall. "Gently, newlyweds! Forty years, that took."',
+      '"Now carry this one," says Gen, and suddenly Ariel and Arielle have a sake barrel between them. One empty place waits in the wall. "Gently, newlyweds! Forty years, that took."',
     goalText: 'Help carry 3 BARRELS to the wall. Gather CRANES for luck.',
     tip: 'Swap two specials together for the biggest blasts.',
     lost: 'The barrel wobbles and Gen catches it. "Slowly, newlyweds. Slowly."',
@@ -216,7 +218,7 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
 ];
 
 export const WON =
-  'The star barrel sits in the wall, between a crane and a pine. Gen fills three little cups. "To Hoshizora. And to the newlyweds!" Ariel and Arielle take the photo that ends up on the fridge. KANPAI!';
+  'The star barrel sits in the wall, between a crane and a pine. Gen fills three little cups. "To the newlyweds! Kanpai!" "L\'chaim," says Ariel. Gen tries both at once. Arielle takes the photo, and it beats the one from Shibuya.';
 
 /** Added to a stage's `lost` line when there is a spare batch: Gen tells that part again. */
 export const RETELL = ' "Wait. Let me tell that part again."';
