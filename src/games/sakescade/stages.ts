@@ -220,6 +220,8 @@ export interface Page {
   story: string;
   /** Which picture goes with it (see SCENES in main.ts). */
   art: 'water' | 'wedding' | 'wall';
+  /** Where the picture drifts from and to, as percentages across it, when the screen is narrower. */
+  pan: readonly [number, number];
 }
 
 export const INTRO: readonly Page[] = [
@@ -229,6 +231,7 @@ export const INTRO: readonly Page[] = [
     story:
       'Honeymoon, Tokyo. Ariel and Arielle walk through the forest to Meiji Jingu. At the water basin before the shrine, small kids in kimono and obi rinse their hands with their parents.',
     art: 'water',
+    pan: [15, 80],
   },
   {
     step: 'MEIJI JINGU, TOKYO',
@@ -236,6 +239,7 @@ export const INTRO: readonly Page[] = [
     story:
       'In the courtyard, a traditional wedding procession passes along the wooden walkway: priests, shrine maidens, and a bride and groom under a red umbrella.',
     art: 'wedding',
+    pan: [0, 54],
   },
   {
     step: 'MEIJI JINGU, TOKYO',
@@ -243,6 +247,7 @@ export const INTRO: readonly Page[] = [
     story:
       'On the path back stands a wall of sake barrels, hundreds of them, offered by breweries from all over Japan. This is how one barrel gets there.',
     art: 'wall',
+    pan: [0, 70],
   },
 ];
 

@@ -165,6 +165,7 @@ function drawWall(target: HTMLCanvasElement): void {
 }
 const elTitle = byId('title'),
   elCard = byId('card'),
+  elCut = byId('cut'),
   elOver = byId('over'),
   elCoach = byId('coach'),
   elScore = byId('score'),
@@ -333,7 +334,6 @@ function showStory(spoiled = false): void {
   byId('card-story').textContent = spoiled ? stage.lost + RETELL : stage.story;
   byId('go').textContent = spoiled ? 'AGAIN' : 'BREW';
   byId('card-goal').textContent = stage.goalText;
-  byId('scene').hidden = true;
   byId('card-goal-box').hidden = false;
   elCard.hidden = false;
   setupStage();
@@ -344,19 +344,35 @@ function showCutscene(index = 0): void {
   const shown = INTRO[index];
   if (!shown) {
     page = -1;
+    elCut.hidden = true;
     showStory();
     return;
   }
-  if (index === 0) showStory(); // sets the first board up behind the pages
+  if (index === 0) {
+    showStory(); // sets the first board up behind the pages
+    elCard.hidden = true;
+  }
   page = index;
-  byId('card-step').textContent = shown.step;
-  byId('card-name').textContent = shown.name;
-  byId('card-story').textContent = shown.story;
-  byId('go').textContent = index === INTRO.length - 1 ? 'LOOK CLOSER' : 'NEXT';
-  const scene = byId('scene') as HTMLImageElement;
-  scene.src = SCENES[shown.art];
-  scene.hidden = false;
-  byId('card-goal-box').hidden = true;
+  byId('cut-place').textContent = shown.step;
+  byId('cut-name').textContent = shown.name;
+  byId('cut-story').textContent = shown.story;
+  const dots = byId('cut-dots');
+  dots.replaceChildren(
+    ...INTRO.map((_, at) => {
+      const dot = document.createElement('span');
+      dot.textContent = at === index ? '\u25a0 ' : '\u25a1 ';
+      if (at === index) dot.className = 'on';
+      return dot;
+    }),
+  );
+  // a new picture, and its drift and the words' fade start over
+  const art = byId('cut-art');
+  art.style.backgroundImage = `url(${SCENES[shown.art]})`;
+  art.style.setProperty('--from', `${String(shown.pan[0])}%`);
+  art.style.setProperty('--to', `${String(shown.pan[1])}%`);
+  elCut.hidden = true;
+  elCut.getBoundingClientRect();
+  elCut.hidden = false;
 }
 
 function counted(need: number): number {
@@ -1443,6 +1459,7 @@ elKanpai.addEventListener('pointerdown', (event) => {
   event.stopPropagation();
 });
 elCard.addEventListener('click', beginStage);
+elCut.addEventListener('click', beginStage);
 
 const toggleMute = muteButton(byId('mute'));
 window.addEventListener('keydown', (event) => {

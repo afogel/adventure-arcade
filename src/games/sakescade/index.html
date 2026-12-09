@@ -154,6 +154,101 @@
         transform: translate(0.6cqw, 0.6cqw);
         box-shadow: 0.4cqw 0.4cqw 0 #000;
       }
+      /* the opening cutscene: the picture fills the whole screen and drifts across; words sit low */
+      #cut {
+        position: fixed;
+        inset: 0;
+        z-index: 4;
+        background: #0d1020;
+        cursor: pointer;
+        overflow: hidden;
+      }
+      #cut[hidden] {
+        display: none;
+      }
+      #cut-art {
+        position: absolute;
+        inset: 0;
+        background-size: cover;
+        background-repeat: no-repeat;
+        background-position: var(--from, 0%) 50%;
+        animation: cut-pan 11s ease-in-out forwards;
+      }
+      @keyframes cut-pan {
+        from {
+          background-position: var(--from, 0%) 50%;
+        }
+        to {
+          background-position: var(--to, 100%) 50%;
+        }
+      }
+      #cut-place {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        margin: 0;
+        padding: 3.5cqw 4cqw 8cqw;
+        font-size: 2.6cqw;
+        color: #ffe9c9;
+        text-shadow: 0.4cqw 0.4cqw 0 #000;
+        background: linear-gradient(#0d1020cc, #0d102000);
+      }
+      #cut-words {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        padding: 16cqw 5cqw 4cqw;
+        background: linear-gradient(#0d102000, #0d1020e6 45%);
+        text-shadow: 0.4cqw 0.4cqw 0 #000;
+        animation: cut-words 0.6s ease-out both;
+      }
+      @keyframes cut-words {
+        from {
+          opacity: 0;
+          transform: translateY(2cqw);
+        }
+      }
+      #cut-name {
+        margin: 0 0 0.5em;
+        font-size: 5cqw;
+        color: var(--gold, #ffd257);
+      }
+      #cut-story {
+        margin: 0 0 1em;
+        font-size: 2.8cqw;
+        line-height: 1.8;
+        color: #fff3dc;
+      }
+      #cut-next {
+        display: flex;
+        justify-content: space-between;
+        margin: 0;
+        font-size: 2.3cqw;
+        color: #ffb7a8;
+      }
+      #cut-dots .on {
+        color: #ffd257;
+      }
+      #cut .blink {
+        animation: cut-blink 1.4s steps(1) infinite;
+      }
+      @keyframes cut-blink {
+        70% {
+          opacity: 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #cut-art {
+          animation: none;
+          background-position: var(--to, 100%) 50%;
+        }
+        #cut-words,
+        #cut .blink {
+          animation: none;
+        }
+      }
       .overlay {
         position: fixed; /* the whole screen, not just the 2:3 stage, so the panels fit on a phone */
         inset: 0;
@@ -326,7 +421,6 @@
         background: #141a30;
         image-rendering: pixelated;
       }
-      #scene,
       #banner {
         display: block;
         width: 100%;
@@ -340,7 +434,6 @@
         aspect-ratio: 640/170;
         margin-bottom: 1.5cqw;
       }
-      #scene[hidden],
       #card-goal-box[hidden] {
         display: none;
       }
@@ -439,15 +532,19 @@
           </div>
         </div>
       </div>
+      <div id="cut" hidden>
+        <div id="cut-art" role="img" aria-label="Ariel and Arielle at Meiji Jingu"></div>
+        <p id="cut-place"></p>
+        <div id="cut-words">
+          <h1 id="cut-name"></h1>
+          <p id="cut-story"></p>
+          <p id="cut-next"><span id="cut-dots"></span><span class="blink">TAP TO GO ON</span></p>
+        </div>
+      </div>
       <div class="overlay" id="card" hidden>
         <div class="panel">
           <p class="step" id="card-step"></p>
           <h1 id="card-name"></h1>
-          <img
-            id="scene"
-            alt="Ariel and Arielle, hand in hand, at the wall of sake barrels"
-            hidden
-          />
           <p class="tale" id="card-story"></p>
           <p class="goal" id="card-goal-box">
             <span class="y">GOAL</span> <span id="card-goal"></span>

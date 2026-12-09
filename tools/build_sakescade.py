@@ -122,6 +122,10 @@ def tinted(image: Image.Image, tint: tuple[int, int, int], only_pale: bool) -> I
     return Image.fromarray(out, "RGBA")
 
 
+# The cutscene pictures fill the screen and pan, so they are kept big: about 640 px tall.
+CUT_WIDTH = 1600
+
+
 def panel(sheet: Image.Image, box: tuple[int, int, int, int], width: int) -> Image.Image:
     cut = sheet.crop(box)
     return cut.resize((width, round(width * cut.height / cut.width)), Image.Resampling.LANCZOS)
@@ -168,13 +172,13 @@ def main() -> None:
 
     title = load("115-sakescade-title.jpg")
     picture = (292, 166, 2768, 1156)  # the picture inside its pale border
-    cutscene = panel(title, picture, 640)
+    cutscene = panel(title, picture, CUT_WIDTH)
     banner = panel(title, (picture[0], picture[1] + 150, picture[2], picture[3] - 60), 640)
     cover = title.crop((1480, picture[1], 1480 + 990, picture[3])).resize((320, 320), Image.Resampling.LANCZOS)
     cover.save(COVER, optimize=True)
     # the other two cutscene pages share the title sheet's layout
-    water = panel(load("113-sakescade-water.jpg"), picture, 640)
-    procession = panel(load("114-sakescade-procession.jpg"), picture, 640)
+    water = panel(load("113-sakescade-water.jpg"), picture, CUT_WIDTH)
+    procession = panel(load("114-sakescade-procession.jpg"), picture, CUT_WIDTH)
 
     # the rack: zoomed so the plain wooden wall is as wide as the board, with the lanterns over it
     rack = load("116-sakescade-rack.jpg")
@@ -190,9 +194,9 @@ def main() -> None:
         "ATLAS_COLUMNS": COLUMNS,
         "RACK_IMG": data_uri(backdrop, "JPEG", 80),
         "BANNER_IMG": data_uri(banner, "JPEG", 82),
-        "CUTSCENE_IMG": data_uri(cutscene, "JPEG", 84),
-        "WATER_IMG": data_uri(water, "JPEG", 84),
-        "PROCESSION_IMG": data_uri(procession, "JPEG", 84),
+        "CUTSCENE_IMG": data_uri(cutscene, "JPEG", 80),
+        "WATER_IMG": data_uri(water, "JPEG", 80),
+        "PROCESSION_IMG": data_uri(procession, "JPEG", 80),
     }
     size = write_assets(ASSETS, out, "tools/build_sakescade.py")
     print(f"{len(names)} sprites, assets.js {size // 1024} KB")
