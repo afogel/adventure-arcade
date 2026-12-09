@@ -12,6 +12,13 @@ export const CELLS = COLS * ROWS;
 /** hoopH clears its row, hoopV its column, masu a big blast, tokkuri pours on what the goal needs, mallet a whole colour. */
 export type Special = 'none' | 'hoopH' | 'hoopV' | 'masu' | 'tokkuri' | 'mallet';
 export type BlockKind = 'straw' | 'yeast';
+export type Axis = 'row' | 'col';
+/** A move: a row or column, and how many places to roll it (right or down for a positive `by`). */
+export interface Roll {
+  axis: Axis;
+  n: number;
+  by: number;
+}
 
 export interface Tile {
   id: number;
@@ -175,7 +182,7 @@ export class Board {
     return (c(-1, 0) && c(-2, 0)) || (c(0, -1) && c(0, -2)) || (c(-1, 0) && c(0, -1) && c(-1, -1));
   }
 
-  /** Can the tile here be picked up and swapped? */
+  /** Does the tile here roll with its shelf? */
   movable(index: number): boolean {
     const cell = this.cells[index];
     return !!cell && !cell.hole && !cell.block && !!cell.tile;
@@ -284,7 +291,7 @@ export class Board {
     return result;
   }
 
-  /* ---------- swaps ---------- */
+  /* ---------- rolling a shelf ---------- */
 
   adjacent(a: number, b: number): boolean {
     return Math.abs(cellX(a) - cellX(b)) + Math.abs(cellY(a) - cellY(b)) === 1;
@@ -298,38 +305,84 @@ export class Board {
     cb.tile = t;
   }
 
-  /** Two specials together, or a mallet with anything: these always go off. */
-  isCombo(a: number, b: number): boolean {
-    const ta = this.at(a).tile,
-      tb = this.at(b).tile;
-    if (!ta || !tb || ta.barrel || tb.barrel) return false;
-    if (ta.special === 'mallet' || tb.special === 'mallet') return true;
-    return ta.special !== 'none' && tb.special !== 'none';
+  /**
+   * The cells of a row or column whose barrels roll, in order (left to right, or top to bottom).
+   * Holes and blocked cells stay put, and the barrels roll past them.
+   */
+  line(axis: Axis, n: number): number[] {
+    const out: number[] = [];
+    for (let k = 0; k < (axis === 'row' ? COLS : ROWS); k++) {
+      const index = axis === 'row' ? cellIndex(k, n) : cellIndex(n, k);
+      if (this.movable(index)) out.push(index);
+    }
+    return out;
   }
 
-  /** Would swapping these two neighbours do anything? */
-  canSwap(a: number, b: number): boolean {
-    if (!this.movable(a) || !this.movable(b) || !this.adjacent(a, b)) return false;
-    if (this.isCombo(a, b)) return true;
-    this.swapTiles(a, b);
-    const found = this.matches().some((m) => m.cells.includes(a) || m.cells.includes(b));
-    this.swapTiles(a, b);
+  /**
+   * Rolls a whole row (right for a positive `by`) or column (down) that many places. Barrels that
+   * roll off one end come back on at the other. Their drawn places are left for main.ts.
+   */
+  roll(axis: Axis, n: number, by: number): void {
+    const cells = this.line(axis, n);
+    const count = cells.length;
+    if (count < 2) return;
+    const tiles = cells.map((index) => this.at(index).tile);
+    cells.forEach((index, slot) => {
+      this.at(index).tile = tiles[(((slot - by) % count) + count) % count] ?? null;
+    });
+  }
+
+  /** Would rolling this shelf that far line anything up? */
+  canRoll(axis: Axis, n: number, by: number): boolean {
+    const count = this.line(axis, n).length;
+    if (count < 2 || by % count === 0) return false;
+    this.roll(axis, n, by);
+    const found = this.matches().length > 0;
+    this.roll(axis, n, -by);
     return found;
   }
 
-  /** Swaps the two tiles for good (their drawn places are left for main.ts to ease). */
-  swap(a: number, b: number): void {
-    this.swapTiles(a, b);
+  /** Two specials side by side go off together. The neighbour of the special at `index` to use. */
+  partner(index: number): number {
+    const rank: Special[] = ['none', 'hoopH', 'hoopV', 'masu', 'tokkuri', 'mallet'];
+    let best = -1,
+      bestRank = 0;
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const) {
+      const x = cellX(index) + dx,
+        y = cellY(index) + dy;
+      if (!inside(x, y)) continue;
+      const other = cellIndex(x, y);
+      const tile = this.at(other).tile;
+      if (!this.movable(other) || !tile || tile.barrel) continue;
+      const r = rank.indexOf(tile.special);
+      if (r > bestRank) {
+        bestRank = r;
+        best = other;
+      }
+    }
+    return best;
   }
 
-  /** A swap that does something, picked at random so the hint is not always the top-left one. */
-  hint(): [number, number] | null {
-    const found: [number, number][] = [];
-    for (let i = 0; i < CELLS; i++) {
-      if (cellX(i) < COLS - 1 && this.canSwap(i, i + 1)) found.push([i, i + 1]);
-      if (cellY(i) < ROWS - 1 && this.canSwap(i, i + COLS)) found.push([i, i + COLS]);
-    }
-    return found[this.pick(found.length)] ?? null;
+  /** A roll that lines something up, picked at random so the hint is not always the top one. */
+  hint(): Roll | null {
+    const found: Roll[] = [];
+    for (const axis of ['row', 'col'] as const)
+      for (let n = 0; n < (axis === 'row' ? ROWS : COLS); n++) {
+        const count = this.line(axis, n).length;
+        // the shortest way round: one to the left is the same roll as seven to the right
+        for (let by = 1; by < count; by++)
+          if (this.canRoll(axis, n, by))
+            found.push({ axis, n, by: by > count / 2 ? by - count : by });
+      }
+    // short rolls are the ones a player can see, so hint those first
+    const short = found.filter((roll) => Math.abs(roll.by) === 1);
+    const from = short.length > 0 ? short : found;
+    return from[this.pick(from.length)] ?? null;
   }
 
   /** Deals the plain tiles out again until there is a move and nothing already matched. */
@@ -547,7 +600,7 @@ export class Board {
     return this.clear(start, matched, keep);
   }
 
-  /** Two specials swapped together (see isCombo): the big ones. `b` is where it goes off. */
+  /** Two specials set off side by side (see partner): the big ones. `b` is where it goes off. */
   clearCombo(a: number, b: number): ClearResult {
     const ta = this.at(a).tile,
       tb = this.at(b).tile;

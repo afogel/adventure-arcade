@@ -5,8 +5,9 @@
 // honeymoon: the water basin, a wedding procession, then that wall. The rules of the board live in
 // rules.ts, the seven stages and their story in stages.ts, the pictures in art.ts; this
 // file is the table: it animates what the rules say happened, keeps the goals, moves and score,
-// and runs the menus. A move goes:
-//   'idle' -> 'swap' -> 'clear' (bursts, staggered) -> 'fall' -> more matches? 'clear' again
+// and runs the menus. A move rolls a whole row or column of barrels (they come back on at the
+// other end), and goes:
+//   'idle' -> 'roll' (a shelf rolled into place) -> 'clear' (bursts, staggered) -> 'fall' -> more matches? 'clear' again
 //   (a chain) -> back to 'idle', or the stage's finale, or the game-over.
 // The file runs top to bottom as: config, state, the stage, a move, effects, update, drawing,
 // input, menus, sound.
@@ -15,7 +16,7 @@ import { pixelPainter, textPainter, clamp, prefersReducedMotion } from '../engin
 import { startLoop } from '../engine/loop';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import { Board, COLS, ROWS, CELLS, cellIndex, cellX, cellY } from './rules';
-import type { ClearResult, Special, Tile } from './rules';
+import type { Axis, ClearResult, Roll, Special, Tile } from './rules';
 import { STAGES, LEVELS, COLOR_NAMES, INTRO, WON, RETELL } from './stages';
 import type { GoalSpec, Level, Page, Stage } from './stages';
 import {
@@ -52,8 +53,7 @@ const CHAIN_NAMES = ['SPLASH!', 'BIG POUR!', 'OVERFLOW!', 'FLOOD!', 'SAKESCADE!'
 const CHAIN_GIFT = 3, // a chain this long drops a bonus special on the rack, and every one after
   CHAIN_MALLET = 5, // and at this length, the bonus is a mallet
   BIG_MOVE = 14; // barrels burst in one move to earn the count-up bonus
-const SWAP_TIME = 0.15,
-  BURST_TIME = 0.26,
+const BURST_TIME = 0.26,
   HINT_AFTER = 6;
 const RANKS = [
   'BUCKET CARRIER',
@@ -87,6 +87,82 @@ const px = pixelPainter(ctx);
 const txt = textPainter(ctx);
 const reduceMotion = prefersReducedMotion();
 const best = bestScore('sakescade-best');
+
+/* ---------- your wall ---------- */
+
+// Every stage cleared puts a barrel on a wall that is kept on this device and fills up over many
+// runs: the label you burst most in that stage, or the gold-star offering for the last one.
+const WALL_KEY = 'sakescade-wall',
+  WALL_COLS = 10,
+  WALL_ROWS = 4,
+  WALL_FULL = WALL_COLS * WALL_ROWS,
+  GOLD = 6; // the offering barrel, on the wall
+
+function readWall(): number[] {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(WALL_KEY) ?? '[]');
+    return Array.isArray(kept)
+      ? kept.filter(
+          (label): label is number => Number.isInteger(label) && label >= 0 && label <= GOLD,
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+const wall = readWall();
+let wallNew = 0; // barrels added this run, drawn with a gold frame
+
+function addToWall(label: number): void {
+  wall.push(label);
+  wallNew++;
+  try {
+    localStorage.setItem(WALL_KEY, JSON.stringify(wall));
+  } catch {
+    /* private mode: the wall lasts as long as the page */
+  }
+}
+
+/** How the wall stands, in words: full walls are counted and a new one started. */
+function wallLine(): string {
+  const full = Math.floor(wall.length / WALL_FULL),
+    on = wall.length % WALL_FULL;
+  return (
+    `YOUR WALL: ${String(on)} OF ${String(WALL_FULL)} BARRELS` +
+    (full > 0 ? ` (${String(full)} FULL)` : '')
+  );
+}
+
+/** Draws the wall being filled now, stacked from the bottom shelf up. */
+function drawWall(target: HTMLCanvasElement): void {
+  const g = target.getContext('2d');
+  if (!g) return;
+  const size = target.width / WALL_COLS;
+  const start = wall.length - (wall.length % WALL_FULL || (wall.length > 0 ? WALL_FULL : 0));
+  g.imageSmoothingEnabled = false;
+  g.fillStyle = '#241a14';
+  g.fillRect(0, 0, target.width, target.height);
+  for (let slot = 0; slot < WALL_FULL; slot++) {
+    const x = (slot % WALL_COLS) * size,
+      y = (WALL_ROWS - 1 - Math.floor(slot / WALL_COLS)) * size;
+    g.fillStyle = '#3a2a1e';
+    g.fillRect(x, y + size - 4, size, 4); // the shelf
+    const label = wall[start + slot];
+    if (label === undefined) {
+      // an empty place, waiting
+      g.fillStyle = '#2e2219';
+      g.fillRect(x + size * 0.3, y + size * 0.3, size * 0.4, size * 0.4);
+      continue;
+    }
+    drawTile(g, label === GOLD ? -1 : label, 'none', label === GOLD, x, y, size);
+    if (start + slot >= wall.length - wallNew) {
+      g.strokeStyle = '#ffd257';
+      g.lineWidth = 4;
+      g.strokeRect(x + 2, y + 2, size - 4, size - 4);
+    }
+  }
+}
 const elTitle = byId('title'),
   elCard = byId('card'),
   elOver = byId('over'),
@@ -96,7 +172,7 @@ const elTitle = byId('title'),
   elKanpaiNote = byId('kanpai-note');
 
 type Phase = 'title' | 'story' | 'play' | 'over';
-type Step = 'idle' | 'swap' | 'unswap' | 'clear' | 'fall' | 'finale';
+type Step = 'idle' | 'roll' | 'unroll' | 'clear' | 'fall' | 'finale';
 
 /** A goal being worked on: `left` counts down to 0. */
 interface Goal {
@@ -133,11 +209,25 @@ const SCENES: Record<Page['art'], string> = {
 let finale = false; // the stage is won and the spare moves are going off
 let spare = 0; // spare moves still to turn into hoops
 let spareAt: number[] = [];
-let swapped: [number, number] | null = null;
+/** A shelf being rolled: under the finger, on its way into place, or on its way back. */
+interface Rolling {
+  axis: Axis;
+  n: number;
+  /** The cells of the shelf whose barrels roll (see Board.line). */
+  cells: number[];
+  /** How far it is drawn from where the board has it, in places. */
+  f: number;
+  /** The whole places it would roll if let go now, and whether that lines anything up. */
+  by: number;
+  ok: boolean;
+}
+let rolling: Rolling | null = null;
+let stageColors: number[] = []; // barrels burst this stage, by label
 let selected = -1;
 let cursor = -1; // keyboard
 let idle = 0;
-let hint: [number, number] | null = null;
+let hint: Roll | null = null;
+let hintCells: number[] = [];
 let time = 0;
 let shake = 0;
 let coachNote = ''; // a passing message over the stage's tip
@@ -218,6 +308,7 @@ function startGame(): void {
   unlockAudio();
   score = 0;
   shownScore = 0;
+  wallNew = 0;
   kanpai = 0;
   bestChain = 0;
   specialsFired = 0;
@@ -289,6 +380,8 @@ function setupStage(): void {
   finale = false;
   selected = -1;
   cursor = -1;
+  rolling = null;
+  stageColors = new Array<number>(6).fill(0);
   hint = null;
   idle = 0;
   dying = [];
@@ -357,22 +450,51 @@ function recount(): void {
 
 /* ---------- a move ---------- */
 
-function trySwap(a: number, b: number): void {
-  if (phase !== 'play' || step !== 'idle') return;
-  if (!board.movable(a) || !board.movable(b) || !board.adjacent(a, b)) {
-    sfx.nope();
-    return;
-  }
+/** Picks a shelf up to roll it: the row or column through `index`. */
+function grabShelf(index: number, axis: Axis): Rolling | null {
+  const n = axis === 'row' ? cellY(index) : cellX(index);
+  const cells = board.line(axis, n);
+  if (!board.movable(index) || cells.length < 2) return null;
   selected = -1;
   hint = null;
   idle = 0;
-  const works = board.canSwap(a, b);
-  board.swap(a, b);
-  swapped = [a, b];
-  step = works ? 'swap' : 'unswap';
-  timer = SWAP_TIME;
-  if (works) sfx.swap();
-  else sfx.nope();
+  return { axis, n, cells, f: 0, by: 0, ok: false };
+}
+
+/** Moves the shelf in hand to `f` places from where it started. */
+function slideShelf(f: number): void {
+  if (!rolling) return;
+  rolling.f = f;
+  const by = Math.round(f);
+  if (by === rolling.by) return;
+  rolling.by = by;
+  rolling.ok = board.canRoll(rolling.axis, rolling.n, by);
+  if (rolling.ok) sfx.pick();
+}
+
+/** Lets the shelf go: it stays where it is if that lines something up, and rolls back if not. */
+function dropShelf(): void {
+  if (!rolling) return;
+  if (phase !== 'play' || step !== 'idle') {
+    rolling = null;
+    return;
+  }
+  if (rolling.ok) {
+    board.roll(rolling.axis, rolling.n, rolling.by);
+    // the barrels are drawn from the roll now, so their own places can jump to their new cells
+    for (const index of rolling.cells) {
+      const tile = board.at(index).tile;
+      if (!tile) continue;
+      tile.x = cellX(index);
+      tile.y = cellY(index);
+    }
+    rolling.f -= rolling.by;
+    step = 'roll';
+    sfx.swap();
+  } else {
+    step = 'unroll';
+    if (rolling.by !== 0) sfx.nope();
+  }
   showKanpai();
 }
 
@@ -384,23 +506,13 @@ function startMove(): void {
   playerMove = true;
 }
 
-/** The swap has landed: clear what it made. */
-function swapLanded(): void {
-  if (!swapped) return;
-  const [a, b] = swapped;
+/** The shelf has rolled into place: clear what it lined up. */
+function rollLanded(cells: readonly number[]): void {
   startMove();
-  if (board.isCombo(a, b)) {
-    announce(comboName(board.at(a).tile?.special, board.at(b).tile?.special), 18, '#ff9fbf', 1.2);
-    bigBlast(9);
-    // the two that were swapped together count as fired, though they go off as one
-    specialsFired += 2;
-    countGoal('specials', 2);
-    addKanpai(6);
-    applyClear(board.clearCombo(a, b));
-  } else applyClear(board.clearMatches(board.matches(), [b, a]));
-  swapped = null;
+  applyClear(board.clearMatches(board.matches(), cells));
 }
 
+/** What two specials set off together are called. */
 /** What two specials swapped together are called. */
 function comboName(a: Special | undefined, b: Special | undefined): string {
   const pair = [a ?? 'none', b ?? 'none'];
@@ -431,14 +543,30 @@ function bigBlast(jolt: number): void {
   hitStop = 0.07;
 }
 
-/** Sets off the special at `index` where it stands, for a move. */
+/** Sets off the special at `index` where it stands, for a move. One beside it goes off with it. */
 function fireInPlace(index: number): void {
   if (phase !== 'play' || step !== 'idle') return;
   selected = -1;
   hint = null;
   idle = 0;
   startMove();
-  applyClear(board.clearSpecial(index));
+  const partner = board.partner(index);
+  if (partner < 0) {
+    applyClear(board.clearSpecial(index));
+    return;
+  }
+  announce(
+    comboName(board.at(partner).tile?.special, board.at(index).tile?.special),
+    18,
+    '#ff9fbf',
+    1.2,
+  );
+  bigBlast(9);
+  // the two count as fired, though they go off as one
+  specialsFired += 2;
+  countGoal('specials', 2);
+  addKanpai(6);
+  applyClear(board.clearCombo(partner, index));
 }
 
 function countGoal(type: 'specials' | 'barrel' | 'color', by: number, color = -1): void {
@@ -475,7 +603,10 @@ function applyClear(result: ClearResult): void {
       tiles++;
       dying.push({ tile: burst.tile, delay: burst.delay, age: 0 });
       points += POINTS.tile;
-      if (burst.tile.color >= 0) countGoal('color', 1, burst.tile.color);
+      if (burst.tile.color >= 0) {
+        countGoal('color', 1, burst.tile.color);
+        stageColors[burst.tile.color] = (stageColors[burst.tile.color] ?? 0) + 1;
+      }
       const color = LABELS[burst.tile.color] ?? '#fff3dc';
       later.push({
         at: burst.delay,
@@ -757,6 +888,9 @@ function finaleTick(): void {
 
 function stageDone(): void {
   addScore(POINTS.stage);
+  addToWall(
+    stageIndex === STAGES.length - 1 ? GOLD : stageColors.indexOf(Math.max(...stageColors)),
+  );
   finale = false;
   step = 'idle';
   stageIndex++;
@@ -784,9 +918,8 @@ function endGame(won: boolean): void {
     (RANKS[cleared] ?? RANKS[0]) +
     (final >= bestSoFar && final > 0 ? ' - NEW BEST!' : ` - BEST ${String(bestSoFar)}`);
   byId('story').textContent = won ? WON : stage.lost;
-  const ending = byId('ending') as HTMLImageElement;
-  ending.hidden = !won;
-  if (won) ending.src = CUTSCENE_SRC;
+  drawWall(byId('wall') as HTMLCanvasElement);
+  byId('wall-count').textContent = wallLine();
   byId('stats').textContent =
     `${String(cleared)} of ${String(STAGES.length)} stages, ` +
     `${String(specialsFired)} specials, best chain x${String(Math.max(1, bestChain))}` +
@@ -908,15 +1041,16 @@ function update(dt: number): void {
     for (const job of due) job.run();
   }
   timer -= dt;
-  if (step === 'swap' && timer <= 0) swapLanded();
-  else if (step === 'unswap' && timer <= 0 && swapped) {
-    // a swap that made nothing goes back
-    board.swap(swapped[0], swapped[1]);
-    swapped = null;
-    step = 'fall';
-    timer = SWAP_TIME;
-    playerMove = false;
-    chain = 0;
+  if (rolling && (step === 'roll' || step === 'unroll')) {
+    // the shelf eases the rest of the way: into its new place, or back to where it was
+    rolling.f *= Math.max(0, 1 - dt * 22);
+    if (Math.abs(rolling.f) < 0.03) {
+      const cells = rolling.cells;
+      const made = step === 'roll';
+      rolling = null;
+      if (made) rollLanded(cells);
+      else step = 'idle';
+    }
   } else if (step === 'clear' && timer <= 0) startFall();
   else if (step === 'fall' && timer <= 0 && settled()) {
     if (chain === 0) {
@@ -926,7 +1060,11 @@ function update(dt: number): void {
   } else if (step === 'finale' && timer <= 0) finaleTick();
   else if (step === 'idle') {
     idle += dt;
-    if (idle > HINT_AFTER && !hint) hint = board.hint();
+    if (rolling) idle = 0;
+    if (idle > HINT_AFTER && !hint) {
+      hint = board.hint();
+      hintCells = hint ? board.line(hint.axis, hint.n) : [];
+    }
   }
 }
 
@@ -1005,6 +1143,47 @@ function paint(tile: Tile, x: number, y: number, size = TILE): void {
   drawTile(ctx, tile.color, tile.special, tile.barrel, x, y, size);
 }
 
+/**
+ * Where the barrel in `slot` of a rolling shelf is drawn, in cells. A barrel going round the end
+ * is in two places at once: leaving at one end and arriving at the other.
+ */
+function rolledPlaces(roll: Rolling, slot: number): { x: number; y: number }[] {
+  const count = roll.cells.length;
+  const place = (((slot + roll.f) % count) + count) % count;
+  const from = Math.floor(place) % count,
+    to = (from + 1) % count,
+    t = place - Math.floor(place);
+  const a = roll.cells[from] ?? 0,
+    b = roll.cells[to] ?? 0;
+  const ax = cellX(a),
+    ay = cellY(a),
+    bx = cellX(b),
+    by = cellY(b);
+  if (t < 0.001) return [{ x: ax, y: ay }];
+  if (to !== 0) return [{ x: ax + (bx - ax) * t, y: ay + (by - ay) * t }];
+  const dx = roll.axis === 'row' ? 1 : 0,
+    dy = 1 - dx;
+  return [
+    { x: ax + dx * t, y: ay + dy * t },
+    { x: bx - dx * (1 - t), y: by - dy * (1 - t) },
+  ];
+}
+
+/** A frame round the shelf in hand: gold when letting go would line something up. */
+function drawShelfFrame(): void {
+  if (!rolling || step !== 'idle') return;
+  const c = rolling.ok ? '#ffd257' : 'rgba(255,243,220,0.35)';
+  const row = rolling.axis === 'row';
+  const x = BOARD_X + (row ? 0 : rolling.n * TILE),
+    y = BOARD_Y + (row ? rolling.n * TILE : 0),
+    w = row ? COLS * TILE : TILE,
+    h = row ? TILE : ROWS * TILE;
+  px(c, x, y, w, 2);
+  px(c, x, y + h - 2, w, 2);
+  px(c, x, y, 2, h);
+  px(c, x + w - 2, y, 2, h);
+}
+
 function drawTiles(): void {
   ctx.save();
   ctx.beginPath();
@@ -1013,10 +1192,24 @@ function drawTiles(): void {
   for (let index = 0; index < CELLS; index++) {
     const tile = board.at(index).tile;
     if (!tile) continue;
-    let x = BOARD_X + tile.x * TILE,
-      y = BOARD_Y + tile.y * TILE;
-    if (hint && step === 'idle' && hint.includes(index) && !reduceMotion)
-      y += Math.round(Math.sin(time * 10) * 2);
+    const slot = rolling ? rolling.cells.indexOf(index) : -1;
+    const places = rolling && slot >= 0 ? rolledPlaces(rolling, slot) : null;
+    if (places?.[1]) {
+      // rolling off one end: it is already coming back on at the other
+      paint(
+        tile,
+        Math.round(BOARD_X + places[1].x * TILE),
+        Math.round(BOARD_Y + places[1].y * TILE),
+      );
+    }
+    let x = BOARD_X + (places?.[0]?.x ?? tile.x) * TILE,
+      y = BOARD_Y + (places?.[0]?.y ?? tile.y) * TILE;
+    if (hint && step === 'idle' && hintCells.includes(index) && !reduceMotion) {
+      // the hinted shelf nudges the way it should roll
+      const nudge = Math.round(Math.max(0, Math.sin(time * 6)) * 3) * Math.sign(hint.by);
+      if (hint.axis === 'row') x += nudge;
+      else y += nudge;
+    }
     if (index === selected) y -= 2;
     x = Math.round(x);
     y = Math.round(y);
@@ -1039,6 +1232,7 @@ function drawTiles(): void {
       px(c, x + TILE - 2, y, 2, TILE);
     }
   }
+  drawShelfFrame();
   for (const d of dying) {
     if (d.delay > 0) {
       paint(d.tile, Math.round(BOARD_X + d.tile.x * TILE), Math.round(BOARD_Y + d.tile.y * TILE));
@@ -1183,37 +1377,46 @@ function neighbour(index: number, dx: number, dy: number): number {
 
 canvas.addEventListener('pointerdown', (event) => {
   unlockAudio();
-  if (phase !== 'play' || step !== 'idle') return;
+  if (phase !== 'play' || step !== 'idle' || rolling) return;
   held = cellAt(event);
   heldAt = { x: event.clientX, y: event.clientY };
   cursor = -1;
+  if (held >= 0) canvas.setPointerCapture(event.pointerId);
 });
 canvas.addEventListener('pointermove', (event) => {
-  if (held < 0) return;
+  if (held < 0 || phase !== 'play' || step !== 'idle') return;
   const rect = canvas.getBoundingClientRect();
   const dx = ((event.clientX - heldAt.x) / rect.width) * WIDTH,
     dy = ((event.clientY - heldAt.y) / rect.height) * HEIGHT;
-  if (Math.max(Math.abs(dx), Math.abs(dy)) < TILE * 0.4) return;
-  const to =
-    Math.abs(dx) > Math.abs(dy)
-      ? neighbour(held, Math.sign(dx), 0)
-      : neighbour(held, 0, Math.sign(dy));
-  const from = held;
-  held = -1;
-  if (to >= 0) trySwap(from, to);
+  if (!rolling) {
+    // the first little way of a drag says which way the shelf rolls
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < TILE * 0.25) return;
+    rolling = grabShelf(held, Math.abs(dx) > Math.abs(dy) ? 'row' : 'col');
+    if (!rolling) {
+      held = -1;
+      sfx.nope();
+      return;
+    }
+  }
+  slideShelf((rolling.axis === 'row' ? dx : dy) / TILE);
 });
 function release(): void {
   const index = held;
   held = -1;
+  if (rolling) {
+    dropShelf();
+    return;
+  }
   if (index < 0 || phase !== 'play' || step !== 'idle') return;
   tap(index);
 }
 canvas.addEventListener('pointerup', release);
 canvas.addEventListener('pointercancel', () => {
   held = -1;
+  if (rolling && step === 'idle') step = 'unroll';
 });
 
-/** A tap on a cell: pick it up, swap it with the one picked up, or set off a picked-up special. */
+/** A tap on a cell: pick it up, put it down, or set off a picked-up special. */
 function tap(index: number): void {
   if (!board.movable(index)) {
     selected = -1;
@@ -1223,11 +1426,15 @@ function tap(index: number): void {
     const tile = board.at(index).tile;
     if (tile && tile.special !== 'none') fireInPlace(index);
     else selected = -1;
-  } else if (selected >= 0 && board.adjacent(selected, index)) trySwap(selected, index);
-  else {
+  } else {
     selected = index;
     sfx.pick();
-    if (board.at(index).tile?.special !== 'none') note('Tap it again to set it off right here.', 2);
+    note(
+      board.at(index).tile?.special !== 'none'
+        ? 'Tap it again to set it off right here.'
+        : 'Drag a barrel to roll its whole shelf.',
+      2,
+    );
   }
 }
 
@@ -1249,7 +1456,7 @@ window.addEventListener('keydown', (event) => {
     beginStage();
     return;
   }
-  if (phase !== 'play' || step !== 'idle') return;
+  if (phase !== 'play' || step !== 'idle' || held >= 0) return;
   if (key === 'k' || key === 'K') {
     drink();
     return;
@@ -1264,13 +1471,25 @@ window.addEventListener('keydown', (event) => {
   if (arrow) {
     event.preventDefault();
     if (cursor < 0) cursor = cellIndex(3, 3);
+    const axis: Axis = arrow[0] !== 0 ? 'row' : 'col';
+    if (rolling || selected === cursor) {
+      // with a barrel picked up, the arrows roll its shelf a place at a time; Enter lets it go
+      const from = selected >= 0 ? selected : cursor;
+      if (rolling?.axis !== axis) rolling = grabShelf(from, axis);
+      if (!rolling) return;
+      slideShelf(rolling.by + arrow[0] + arrow[1]);
+      if (rolling.by % rolling.cells.length === 0) rolling = null;
+      return;
+    }
     const to = neighbour(cursor, arrow[0], arrow[1]);
-    if (to < 0) return;
-    if (selected === cursor) trySwap(cursor, to);
-    cursor = to;
+    if (to >= 0) cursor = to;
   } else if (key === 'Enter' || key === ' ') {
     event.preventDefault();
-    if (cursor >= 0) tap(cursor);
+    if (rolling) dropShelf();
+    else if (cursor >= 0) tap(cursor);
+  } else if (key === 'Escape') {
+    if (rolling) step = 'unroll';
+    selected = -1;
   }
 });
 
@@ -1282,6 +1501,7 @@ onLevelPick(LEVELS, (picked) => {
 });
 byId('again').addEventListener('click', startGame);
 byId('levels').addEventListener('click', () => {
+  showWallLine();
   elOver.hidden = true;
   elTitle.hidden = false;
   phase = 'title';
@@ -1295,6 +1515,10 @@ for (const icon of document.querySelectorAll<HTMLCanvasElement>('canvas.ico')) {
     });
 }
 (byId('banner') as HTMLImageElement).src = BANNER_SRC;
+function showWallLine(): void {
+  if (wall.length > 0) byId('wall-line').textContent = wallLine();
+}
+showWallLine();
 
 /* ---------- sound ---------- */
 

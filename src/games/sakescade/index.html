@@ -318,8 +318,15 @@
         height: 9cqw;
         flex: none;
       }
+      #wall {
+        display: block;
+        width: 100%;
+        border: 0.6cqw solid var(--ink);
+        margin: 0 0 1cqw;
+        background: #141a30;
+        image-rendering: pixelated;
+      }
       #scene,
-      #ending,
       #banner {
         display: block;
         width: 100%;
@@ -334,8 +341,7 @@
         margin-bottom: 1.5cqw;
       }
       #scene[hidden],
-      #card-goal-box[hidden],
-      #ending[hidden] {
+      #card-goal-box[hidden] {
         display: none;
       }
       #over .story {
@@ -394,7 +400,7 @@
         <div class="panel">
           <img id="banner" alt="Ariel and Arielle in front of the wall of sake barrels" />
           <h1>SAKESCADE</h1>
-          <p class="pink">A honeymoon stop at Meiji Jingu, and one barrel's story.</p>
+          <p class="pink" id="wall-line">Meiji Jingu. How does a barrel get on that wall?</p>
           <p class="goal">
             <span class="y">GOAL</span> clear all <span class="r">7 STAGES</span> before your moves
             run out
@@ -418,8 +424,8 @@
             </div>
           </div>
           <p class="rules">
-            Swap two specials for a bigger bang. Long chains win bonus specials and fill the
-            <span class="y">KANPAI!</span> cup. You have 2 spare batches.
+            Drag to roll a whole shelf. Tap a special twice to set it off. Every stage adds a barrel
+            to <span class="y">your wall</span>.
           </p>
           <p class="pick">PICK A BREW</p>
           <div class="lvls">
@@ -452,7 +458,8 @@
       <div class="overlay" id="over" hidden>
         <div class="panel">
           <h1 id="verdict">KANPAI!</h1>
-          <img id="ending" alt="" hidden />
+          <canvas id="wall" width="720" height="288"></canvas>
+          <p class="dim" id="wall-count"></p>
           <p>
             SCORE<br /><span class="big" id="final">0</span><br /><span
               class="pink"
