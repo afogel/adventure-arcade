@@ -97,6 +97,7 @@ python3 tools/build_kappaslashi.py    # sheets 60-71: objects (outlines traced),
 python3 tools/build_hikarikyu.py      # sheets 80-90: eggs, glass eggs, six backgrounds, trees, the old tree's shape, flowers, story, cover
 python3 tools/build_sakescade.py      # sheets 110-116: barrels, specials (tinted per label), blockers, the three cutscene pictures (the wall is also title and cover), rack
 python3 tools/build_hakonundrum.py  # sheets 120-127: passengers, hats, ship, lake and pier, seat, guest stars, captains, cover
+python3 tools/build_kaizoom.py       # sheets 100-108: passengers, captains, ship, deck pieces, pier, lake, race, cameos, cover
 ```
 
 Hikarikyu's backgrounds, big eggs, glass eggs, trees, flowers and story pictures come from the
