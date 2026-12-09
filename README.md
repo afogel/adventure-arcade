@@ -97,6 +97,9 @@ python3 tools/build_kappaslashi.py    # sheets 60-71: objects (outlines traced),
 python3 tools/build_hikarikyu.py      # sheets 80-90: eggs, glass eggs, six backgrounds, trees, the old tree's shape, flowers, story, cover
 ```
 
+Sakescade has no sheets yet: its barrels, specials and blockers are drawn in code
+(`src/games/sakescade/art.ts`) until the painted ones arrive.
+
 Hikarikyu's backgrounds, big eggs, glass eggs, trees, flowers and story pictures come from the
 sheets; the net, pond, wind pillars, rain and haze are still drawn in code.
 
