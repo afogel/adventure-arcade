@@ -6,10 +6,21 @@
 // kept goes in the Captain's Log. The file runs top to bottom as: config, state, voyages, input,
 // per-frame animation, drawing, menus.
 import { beep, initAudio, unlockAudio, muteButton } from '../engine/audio';
-import { pixelPainter, textPainter, clamp, lerp, prefersReducedMotion } from '../engine/draw';
+import { img, pixelPainter, textPainter, clamp, lerp, prefersReducedMotion } from '../engine/draw';
 import { startLoop } from '../engine/loop';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import type { Level as ArcadeLevel } from '../engine/arcade';
+import {
+  PEOPLE_IMG,
+  GUESTS_IMG,
+  HATS_IMG,
+  SEATS_IMG,
+  SHIP_IMG,
+  LAKE_IMG,
+  CAPTAINS_IMG,
+  HAT_ANCHORS,
+  SHIP_LAYOUT,
+} from './assets.js';
 import {
   SEATS,
   RULES,
@@ -57,29 +68,47 @@ const PER_SMILE = 100,
   PER_SECOND_LEFT = 10,
   PER_LOG = 300;
 
-// the deck, in world pixels: seat columns (aisle between 1 and 2) and rows (row 0 is the bow)
-const SEAT_X = [30, 51, 89, 110],
-  SEAT_Y = [46, 70, 94, 118],
+// the deck, in world pixels: seat columns (aisle between 1 and 2) and rows (row 0 is the bow).
+// They sit on the straight, full-width part of the ship's deck (see tools/build_hakonundrum.py).
+const SEAT_X = [24, 44, 96, 116],
+  SEAT_Y = [44, 70, 96, 122],
   SEAT_W = 20,
-  SEAT_H = 22;
-const SHIP_CX = 80,
-  BOW_TIP = 22,
-  BOW_END = 46,
-  STERN = 152,
-  HULL_HALF = 60;
+  SEAT_H = 24;
+// the ship sprite: its deck's first full-width row lines up a little above the front seats, so
+// the bow reaches up off the top of the screen and the stern is hidden under the pier
+const SHIP_X = 80 - SHIP_LAYOUT.w / 2,
+  SHIP_Y = 40 - SHIP_LAYOUT.deckTop;
 // the pier: two rows of up to seven waiting passengers
 const PIER_TOP = 157,
-  PIER_ROWS = [161, 183],
+  PIER_ROWS = [160, 182],
   PIER_PER_ROW = 7,
   PIER_X0 = 14,
   PIER_DX = 22;
-
-const SKINS = ['#f2c9a0', '#e3ad80', '#c08452', '#8d5a34'];
-const HAT_COLOURS: Record<Exclude<Hat, 'none'>, [string, string]> = {
-  red: ['#e23b4e', '#9a1f2e'],
-  blue: ['#3d7be0', '#1f4790'],
-  yellow: ['#ffd257', '#c9971e'],
+// sprite sizes in world px (the sheets hold them at 4x)
+const PERSON_W = 18,
+  PERSON_H = 20,
+  HAT_W = 14,
+  HAT_H = 10,
+  SEAT_SPRITE_W = 24,
+  SEAT_SPRITE_H = 28,
+  CAPTAINS_W = 44,
+  CAPTAINS_H = 34;
+const KIND_FRAME: Record<Kind, [HTMLImageElement, number]> = {
+  tourist: [img(PEOPLE_IMG), 0],
+  local: [img(PEOPLE_IMG), 1],
+  kid: [img(PEOPLE_IMG), 2],
+  granny: [img(PEOPLE_IMG), 3],
+  him: [img(GUESTS_IMG), 0],
+  her: [img(GUESTS_IMG), 1],
+  rabbi: [img(GUESTS_IMG), 2],
+  hiro: [img(GUESTS_IMG), 3],
 };
+const hatsImage = img(HATS_IMG),
+  seatsImage = img(SEATS_IMG),
+  shipImage = img(SHIP_IMG),
+  lakeImage = img(LAKE_IMG),
+  captainsImage = img(CAPTAINS_IMG);
+const HAT_COLUMN: Record<Exclude<Hat, 'none'>, number> = { red: 0, blue: 1, yellow: 2 };
 // rules a run can open with: about where you sit, so the first voyage is about seats, not neighbours
 const OPENERS = ['tourist-rail', 'kid-bow', 'granny-wind', 'local-stern', 'yellow-aisle'];
 
@@ -100,7 +129,8 @@ type Phase = 'title' | 'arrive' | 'board' | 'sail' | 'tally' | 'over';
 type Face = 'happy' | 'grumpy' | 'wait';
 
 interface Rider extends Passenger {
-  skin: string;
+  /** A baseball cap instead of a bucket hat (just the look: only the colour matters). */
+  cap: boolean;
 }
 
 interface Tally {
@@ -231,7 +261,7 @@ function newRider(): Rider {
   const hatRoll = Math.random();
   const hat: Hat =
     hatRoll < 0.28 ? 'red' : hatRoll < 0.56 ? 'blue' : hatRoll < 0.8 ? 'yellow' : 'none';
-  return { kind: pickRandom(kinds), hat, skin: pickRandom(SKINS) };
+  return { kind: pickRandom(kinds), hat, cap: Math.random() < 0.5 };
 }
 
 /** The run's secret rules: one about seats to open with, then the rest at random (one hat club at most). */
@@ -274,10 +304,10 @@ function starRiders(star: GuestStar | null): Rider[] {
   if (star === null) return [];
   if (star === 'couple')
     return [
-      { kind: 'him', hat: 'none', skin: '#f2c9a0' },
-      { kind: 'her', hat: 'none', skin: '#f2c9a0' },
+      { kind: 'him', hat: 'none', cap: false },
+      { kind: 'her', hat: 'none', cap: false },
     ];
-  return [{ kind: star, hat: 'none', skin: '#e3ad80' }];
+  return [{ kind: star, hat: 'none', cap: false }];
 }
 
 function startGame(): void {
@@ -801,9 +831,9 @@ function update(dt: number): void {
 /* ---------- drawing ---------- */
 
 function draw(): void {
-  drawWater();
-  drawShore();
-  if (phase !== 'tally' && phase !== 'over') drawShip();
+  drawLake();
+  const dragTarget = held?.dragging === true ? seatAt(held.x, held.y - 6) : -1;
+  if (phase !== 'tally' && phase !== 'over') drawShip(dragTarget);
   drawPier();
   if (phase !== 'title') {
     // passengers on deck ride with the ship; those still on the pier stay behind
@@ -821,8 +851,6 @@ function draw(): void {
   if (held?.dragging === true) {
     const rider = load[held.who];
     if (rider !== undefined) {
-      const target = seatAt(held.x, held.y - 6);
-      if (target >= 0) drawSeatGlow(target, '#ffd257');
       paint('rgba(0,0,0,.35)', Math.round(held.x) - 6, Math.round(held.y) + 6, 12, 3);
       drawRider(rider, Math.round(held.x), Math.round(held.y) - 14, 'wait', false);
     }
@@ -846,123 +874,81 @@ function faceOf(who: number): Face {
   return moods[who]?.happy === true ? 'happy' : 'grumpy';
 }
 
-function drawWater(): void {
-  paint('#2a6f9a', 0, 0, W, H);
-  // drifting ripples; they stream past faster while the ship is under way
-  const speed = phase === 'sail' ? 60 : 3;
-  const drift = reduceMotion ? 0 : clock * speed;
-  for (let i = 0; i < 46; i++) {
-    const x = (i * 37) % W,
-      y = Math.floor((i * 53 + drift) % H),
-      len = 3 + (i % 4);
-    paint(i % 3 === 0 ? '#5aa3cf' : '#3f86b3', x, y, len, 1);
-  }
+function ready(image: HTMLImageElement): boolean {
+  return image.complete && image.naturalWidth > 0;
 }
 
-/** The far shore up top: green hills, Fuji's snowy cap, and the red torii standing in the lake. */
-function drawShore(): void {
-  paint('#2f5a3a', 0, 0, W, 9);
-  for (let x = 0; x < W; x++) {
-    const hill = Math.round(3 + Math.sin(x * 0.09) * 2 + Math.sin(x * 0.23) * 1.5);
-    paint('#3f7a4a', x, 0, 1, 9 + hill);
-  }
-  // Fuji, far behind
-  for (let row = 0; row < 12; row++) {
-    const half = 3 + row * 2;
-    paint(row < 5 ? '#f4f7ff' : '#6b7fa8', 100 - half, row - 2, half * 2, 1);
-  }
-  // the torii in the water, by the shore
-  const tx = 16,
-    ty = 14;
-  paint('#000', tx - 1, ty - 1, 16, 4);
-  paint('#d8343c', tx, ty, 14, 2);
-  paint('#d8343c', tx + 1, ty + 4, 12, 1);
-  paint('#d8343c', tx + 2, ty + 2, 2, 12);
-  paint('#d8343c', tx + 10, ty + 2, 2, 12);
-  paint('#5aa3cf', tx + 1, ty + 14, 4, 1);
-  paint('#5aa3cf', tx + 9, ty + 14, 4, 1);
-}
-
-/** Half the hull's width at height y (in ship coordinates). */
-function hullHalf(y: number): number {
-  if (y < BOW_END)
-    return Math.round(4 + (HULL_HALF - 4) * Math.sqrt((y - BOW_TIP) / (BOW_END - BOW_TIP)));
-  if (y > STERN - 6) return HULL_HALF - Math.round(Math.pow(y - (STERN - 6), 2) / 3);
-  return HULL_HALF;
-}
-
-function drawShip(): void {
-  const dy = Math.round(shipDy);
-  // wake behind the stern while sailing
+/** Lake Ashi, the far shore with Fuji and the torii, and the pier, in one picture. */
+function drawLake(): void {
+  if (ready(lakeImage)) ctx.drawImage(lakeImage, 0, 0, W, H);
+  else paint('#2a6f9a', 0, 0, W, H);
+  // while the ship is under way, ripples stream past
   if (phase === 'sail' && !reduceMotion) {
-    for (let i = 0; i < 12; i++) {
-      const spread = i * 3;
-      paint('#d8f0ff', SHIP_CX - 40 - spread + ((i * 7) % 5), STERN + dy + i * 6, 6, 1);
-      paint('#d8f0ff', SHIP_CX + 34 + spread - ((i * 5) % 5), STERN + dy + i * 6, 6, 1);
+    for (let i = 0; i < 30; i++) {
+      const x = (i * 37) % W,
+        y = Math.floor((i * 53 + clock * 60) % PIER_TOP);
+      paint('rgba(216,240,255,.6)', x, y, 3 + (i % 4), 1);
     }
   }
-  for (let y = BOW_TIP; y <= STERN; y++) {
-    const half = hullHalf(y),
-      sy = y + dy;
-    if (sy < -2 || sy > H) continue;
-    paint('#1a0a0c', SHIP_CX - half - 1, sy, half * 2 + 2, 1);
-    paint('#a8262e', SHIP_CX - half, sy, half * 2, 1);
-    if (half > 3) paint('#e0b040', SHIP_CX - half + 2, sy, half * 2 - 4, 1);
-    if (half > 5) {
-      paint('#b07a44', SHIP_CX - half + 4, sy, half * 2 - 8, 1);
-      // deck planks run bow to stern
-      for (let x = SHIP_CX - half + 4; x < SHIP_CX + half - 4; x++)
-        if ((x - SHIP_CX) % 7 === 0) paint('#94633a', x, sy, 1, 1);
+}
+
+/** The pier again, over the ship's stern, which is moored beneath it. */
+function drawPier(): void {
+  if (!ready(lakeImage)) return;
+  const scale = lakeImage.naturalHeight / H;
+  ctx.drawImage(
+    lakeImage,
+    0,
+    PIER_TOP * scale,
+    lakeImage.naturalWidth,
+    (H - PIER_TOP) * scale,
+    0,
+    PIER_TOP,
+    W,
+    H - PIER_TOP,
+  );
+}
+
+function drawShip(dragTarget: number): void {
+  const dy = Math.round(shipDy);
+  if (phase === 'sail' && !reduceMotion) {
+    // the wake streams out from the sides
+    for (let i = 0; i < 14; i++) {
+      const y = PIER_TOP - 20 + dy + i * 7,
+        spread = i * 3;
+      paint('#d8f0ff', SHIP_X - 2 - spread + ((i * 7) % 5), y, 6, 1);
+      paint('#d8f0ff', SHIP_X + SHIP_LAYOUT.w - 4 + spread - ((i * 5) % 5), y, 6, 1);
     }
   }
-  // the gold figurehead at the bow and the captain's cabin roof at the stern
-  paint('#000', SHIP_CX - 3, BOW_TIP - 5 + dy, 6, 7);
-  paint('#e0b040', SHIP_CX - 2, BOW_TIP - 4 + dy, 4, 5);
-  paint('#fff3a0', SHIP_CX - 1, BOW_TIP - 4 + dy, 1, 1);
-  paint('#5a141a', SHIP_CX - 50, 142 + dy, 100, 6);
-  paint('#e0b040', SHIP_CX - 50, 142 + dy, 100, 1);
-  paint('#e0b040', SHIP_CX - 50, 147 + dy, 100, 1);
-  // the aisle runner
-  paint('#7a2234', 73, 44 + dy, 14, 97);
-  paint('#e0b040', 73, 44 + dy, 1, 97);
-  paint('#e0b040', 86, 44 + dy, 1, 97);
-  for (let seat = 0; seat < SEATS; seat++) drawSeat(seat);
-  // two masts in the aisle, the front one flying the skull and crossbones
-  drawMast(SHIP_CX, 82 + dy, true);
-  drawMast(SHIP_CX, 129 + dy, false);
+  if (ready(shipImage)) ctx.drawImage(shipImage, SHIP_X, SHIP_Y + dy, SHIP_LAYOUT.w, SHIP_LAYOUT.h);
+  for (let seat = 0; seat < SEATS; seat++) drawSeat(seat, seat === dragTarget);
 }
 
-function drawMast(x: number, y: number, flag: boolean): void {
-  paint('#000', x - 4, y - 4, 8, 8);
-  paint('#5a3a1e', x - 3, y - 3, 6, 6);
-  paint('#8a5a30', x - 2, y - 3, 3, 2);
-  if (!flag) return;
-  const wave = reduceMotion ? 0 : Math.round(Math.sin(clock * 6));
-  paint('#000', x + 3, y - 12 + wave, 11, 8);
-  paint('#1a1a22', x + 4, y - 11 + wave, 9, 6);
-  paint('#f4f0e0', x + 7, y - 10 + wave, 3, 3); // skull
-  paint('#1a1a22', x + 7, y - 9 + wave, 1, 1);
-  paint('#1a1a22', x + 9, y - 9 + wave, 1, 1);
-  paint('#f4f0e0', x + 6, y - 7 + wave, 1, 1);
-  paint('#f4f0e0', x + 10, y - 7 + wave, 1, 1);
-  paint('#000', x + 3, y - 12, 1, 9); // pole
-}
-
-function drawSeat(seat: number): void {
-  const box = seatBox(seat),
-    x = box.x,
-    y = box.y;
-  paint('#000', x, y + 2, SEAT_W, SEAT_H - 2);
-  paint('#e0b040', x + 1, y + 3, SEAT_W - 2, SEAT_H - 4);
-  paint('#8f2430', x + 2, y + 4, SEAT_W - 4, SEAT_H - 6);
-  paint('#b8404a', x + 3, y + 5, SEAT_W - 6, 2);
-  // the seat back
-  paint('#000', x, y, SEAT_W, 4);
-  paint('#5a141a', x + 1, y + 1, SEAT_W - 2, 2);
-  if (phase !== 'board') return;
-  const who = seatMap(seating)[seat] ?? -1;
-  if (who >= 0) drawSeatGlow(seat, moods[who]?.happy === true ? '#8fd14f' : '#ff5a4a');
-  else if (selected >= 0) drawSeatGlow(seat, 'rgba(255,210,87,.6)');
+/** A seat: glowing green under a happy passenger, red under a grumpy one, gold where a drag will land. */
+function drawSeat(seat: number, target: boolean): void {
+  const box = seatBox(seat);
+  let glow = 0;
+  if (target) glow = 3;
+  else if (phase === 'board') {
+    const who = seatMap(seating)[seat] ?? -1;
+    if (who >= 0) glow = moods[who]?.happy === true ? 1 : 2;
+  }
+  if (ready(seatsImage)) {
+    const sw = seatsImage.naturalWidth / 4;
+    ctx.drawImage(
+      seatsImage,
+      glow * sw,
+      0,
+      sw,
+      seatsImage.naturalHeight,
+      box.x - (SEAT_SPRITE_W - SEAT_W) / 2,
+      box.y - (SEAT_SPRITE_H - SEAT_H) / 2,
+      SEAT_SPRITE_W,
+      SEAT_SPRITE_H,
+    );
+  }
+  if (phase === 'board' && selected >= 0 && glow === 0 && (seatMap(seating)[seat] ?? -1) < 0)
+    drawSeatGlow(seat, 'rgba(255,210,87,.6)');
 }
 
 function drawSeatGlow(seat: number, color: string): void {
@@ -971,19 +957,6 @@ function drawSeatGlow(seat: number, color: string): void {
   paint(color, box.x - 1, box.y + SEAT_H, SEAT_W + 2, 1);
   paint(color, box.x - 1, box.y - 1, 1, SEAT_H + 2);
   paint(color, box.x + SEAT_W, box.y - 1, 1, SEAT_H + 2);
-}
-
-function drawPier(): void {
-  paint('#000', 0, PIER_TOP - 1, W, H - PIER_TOP + 1);
-  paint('#9a6a3a', 0, PIER_TOP, W, H - PIER_TOP);
-  for (let y = PIER_TOP + 5; y < H; y += 6) paint('#7a4f2a', 0, y, W, 1);
-  for (let i = 0; i < 9; i++)
-    paint('#6a4022', (i * 41 + 13) % W, PIER_TOP + 2 + ((i * 17) % 40), 3, 1);
-  // mooring posts
-  for (const x of [4, W - 8]) {
-    paint('#000', x - 1, PIER_TOP - 4, 6, 6);
-    paint('#5a3a1e', x, PIER_TOP - 3, 4, 4);
-  }
 }
 
 /** Shibuya Scramble's crow, perched on the mooring post; it flies off when the horn goes. */
@@ -1005,130 +978,57 @@ function drawCrow(): void {
   if (flying) paint('#000', x, flap ? y - 3 : y + 5, 4, 2); // wing
 }
 
-/** One passenger, centred on x with the top of the sprite at y. */
+/** One passenger, centred on x with the top of the sprite at y: their face for their mood, and their hat. */
 function drawRider(rider: Rider, x: number, y: number, face: Face, picked: boolean): void {
-  const kid = rider.kind === 'kid',
-    top = kid ? y + 3 : y,
-    headW = kid ? 7 : 8,
-    headX = x - Math.floor(headW / 2),
-    headY = top + 2,
-    bodyW = kid ? 10 : 12,
-    bodyX = x - bodyW / 2,
-    bodyY = headY + headW - 1,
-    bodyH = y + 17 - bodyY;
-  const shirt: Record<Kind, [string, string]> = {
-    tourist: ['#2fb5a8', '#ff8fb8'],
-    local: ['#2a3550', '#f4f0e0'],
-    kid: ['#7ad04a', '#ffd257'],
-    granny: ['#b08ad0', '#f4f0e0'],
-    him: ['#1d1d22', '#3a3a44'],
-    her: ['#26304f', '#3a4670'],
-    rabbi: ['#16161c', '#f4f0e0'],
-    hiro: ['#2a3550', '#e8dcc0'],
-  };
-  const [cloth, trim] = shirt[rider.kind];
+  const [sheet, column] = KIND_FRAME[rider.kind];
+  const row = face === 'happy' ? 0 : face === 'wait' ? 1 : 2;
+  const left = x - PERSON_W / 2;
   if (picked) {
     const bob = reduceMotion ? 0 : Math.round(Math.sin(clock * 8));
-    paint('#ffd257', x - 1, y - 6 + bob, 3, 2);
-    paint('#ffd257', x, y - 4 + bob, 1, 1);
+    paint('#000', x - 3, y - 8 + bob, 7, 4);
+    paint('#ffd257', x - 2, y - 7 + bob, 5, 2);
+    paint('#ffd257', x - 1, y - 5 + bob, 3, 1);
   }
-  // body
-  paint('#000', bodyX - 1, bodyY - 1, bodyW + 2, bodyH + 1);
-  paint(cloth, bodyX, bodyY, bodyW, bodyH);
-  if (rider.kind === 'tourist') {
-    paint(trim, bodyX + 2, bodyY + 2, 1, 1);
-    paint(trim, bodyX + bodyW - 3, bodyY + 4, 1, 1);
-    paint('#111', x - 2, bodyY + 3, 4, 3); // camera
-    paint('#9aa4b0', x - 1, bodyY + 4, 2, 1);
-  } else if (rider.kind === 'local') {
-    paint(trim, x - 1, bodyY, 2, 3); // shirt collar
-    paint('#d8343c', x - 1, bodyY + 1, 1, 4); // tie
-  } else if (rider.kind === 'kid') {
-    paint(trim, bodyX, bodyY + 3, bodyW, 1); // stripe
-  } else if (rider.kind === 'granny') {
-    for (let i = 0; i < 3; i++) paint(trim, x - 2 + i * 2, bodyY + 1, 1, 1); // pearls
-  } else if (rider.kind === 'rabbi') {
-    paint(trim, x - 1, bodyY, 2, 4); // white shirt
-  } else if (rider.kind === 'hiro') {
-    paint(trim, bodyX + 2, bodyY + 4, bodyW - 4, bodyH - 4); // apron
-    paint('#000', bodyX + bodyW - 1, bodyY - 1, 6, 6); // his uchiwa fan
-    paint('#e8dcc0', bodyX + bodyW, bodyY, 4, 4);
-    paint('#d8343c', bodyX + bodyW + 1, bodyY + 1, 2, 2);
+  if (ready(sheet)) {
+    const fw = sheet.naturalWidth / 12;
+    ctx.drawImage(
+      sheet,
+      (column * 3 + row) * fw,
+      0,
+      fw,
+      sheet.naturalHeight,
+      left,
+      y,
+      PERSON_W,
+      PERSON_H,
+    );
   }
-  // head
-  paint('#000', headX - 1, headY - 1, headW + 2, headW + 1);
-  paint(rider.skin, headX, headY, headW, headW);
-  const hair = rider.kind === 'granny' ? '#d8d8e0' : rider.kind === 'him' ? '#3a2516' : '#2a1a10';
-  paint(hair, headX, headY, headW, 2);
-  if (rider.kind === 'granny' || rider.kind === 'her') {
-    paint('#000', x - 2, headY - 4, 4, 3);
-    paint(hair, x - 1, headY - 3, 2, 2); // bun
-  }
-  if (rider.kind === 'her') {
-    paint(hair, headX, headY, 1, 6); // hair down the sides
-    paint(hair, headX + headW - 1, headY, 1, 6);
-  }
-  drawFace(x, headY, face, rider.kind === 'granny');
-  if (rider.kind === 'him') {
-    paint('#3a2516', x - 2, headY + 4, 4, 1); // the moustache
-    paint('#000', headX, headY - 1, headW, 2); // sunglasses pushed up
-    paint('#9fd8ff', headX + 1, headY - 1, 1, 1);
-    paint('#9fd8ff', headX + headW - 3, headY - 1, 1, 1);
-  } else if (rider.kind === 'rabbi') {
-    const beard = '#1a1010';
-    paint(beard, headX, headY + 4, 2, 4);
-    paint(beard, headX + headW - 2, headY + 4, 2, 4);
-    paint(beard, headX, headY + 7, headW, 1);
-    paint(beard, headX + 1, headY + 8, headW - 2, 2);
-    paint('#000', x - 7, headY, 14, 2); // black hat
-    paint('#000', headX, headY - 4, headW, 5);
-    paint('#22222a', headX + 1, headY - 3, headW - 2, 2);
-  } else if (rider.kind === 'hiro') {
-    paint('#000', headX - 1, headY - 3, headW + 2, 5); // navy beanie
-    paint('#2a3550', headX, headY - 2, headW, 3);
-    paint('#3a4a70', headX, headY, headW, 1);
-  }
-  if (rider.hat !== 'none') {
-    const [main, shade] = HAT_COLOURS[rider.hat];
-    const brim = headW + 4;
-    paint('#000', x - brim / 2 - 1, headY, brim + 2, 3);
-    paint(main, x - brim / 2, headY + 1, brim, 1);
-    paint('#000', headX, headY - 4, headW, 5);
-    paint(main, headX + 1, headY - 3, headW - 2, 3);
-    paint(shade, headX + 1, headY - 1, headW - 2, 1);
+  if (rider.hat !== 'none' && ready(hatsImage)) {
+    const anchors: Partial<Record<Kind, readonly number[]>> = HAT_ANCHORS;
+    const [ax = PERSON_W / 2, ay = 2, aw = 12] = anchors[rider.kind] ?? [];
+    const width = aw * 1.1,
+      height = (width * HAT_H) / HAT_W,
+      hw = hatsImage.naturalWidth / 6,
+      frame = HAT_COLUMN[rider.hat] + (rider.cap ? 3 : 0);
+    ctx.drawImage(
+      hatsImage,
+      frame * hw,
+      0,
+      hw,
+      hatsImage.naturalHeight,
+      Math.round(left + ax - width / 2),
+      Math.round(y + ay + 3 - height),
+      Math.round(width),
+      Math.round(height),
+    );
   }
   if (face === 'grumpy') {
-    // a little red storm cloud of mood
+    // a little red storm cloud of mood, so a frown reads at a glance
     const puff = reduceMotion ? 0 : Math.round(Math.sin(clock * 5 + x));
-    paint('#000', x + 3, headY - 7 + puff, 7, 5);
-    paint('#ff5a4a', x + 4, headY - 6 + puff, 5, 3);
-    paint('#ffb7a8', x + 5, headY - 6 + puff, 2, 1);
+    paint('#000', x + 4, y - 4 + puff, 7, 5);
+    paint('#ff5a4a', x + 5, y - 3 + puff, 5, 3);
+    paint('#ffb7a8', x + 6, y - 3 + puff, 2, 1);
   }
-}
-
-function drawFace(x: number, headY: number, face: Face, glasses: boolean): void {
-  const eyeY = headY + 3,
-    mouthY = headY + 5,
-    ink = '#2a1a10';
-  if (glasses) {
-    paint('#9fd8ff', x - 3, eyeY, 2, 1);
-    paint('#9fd8ff', x + 1, eyeY, 2, 1);
-  }
-  paint(ink, x - 2, eyeY, 1, 1);
-  paint(ink, x + 1, eyeY, 1, 1);
-  if (face === 'happy') {
-    paint(ink, x - 2, mouthY, 1, 1);
-    paint(ink, x + 1, mouthY, 1, 1);
-    paint(ink, x - 1, mouthY + 1, 2, 1);
-  } else if (face === 'grumpy') {
-    paint(ink, x - 1, mouthY, 2, 1);
-    paint(ink, x - 2, mouthY + 1, 1, 1);
-    paint(ink, x + 1, mouthY + 1, 1, 1);
-    paint(ink, x - 3, eyeY - 2, 1, 1); // cross eyebrows
-    paint(ink, x - 2, eyeY - 1, 1, 1);
-    paint(ink, x + 2, eyeY - 2, 1, 1);
-    paint(ink, x + 1, eyeY - 1, 1, 1);
-  } else paint(ink, x - 1, mouthY + 1, 2, 1);
 }
 
 /** The line between the ship and the pier: what to do next, or what this voyage brings. */
@@ -1172,9 +1072,9 @@ function drawTally(t: Tally): void {
   const rows =
     1 + (t.aboard < t.total ? 1 : 0) + (t.perfect ? 2 : 0) + (t.logged.length > 0 ? 1 : 0);
   const x = 14,
-    y = 34,
+    y = 26,
     w = W - 28,
-    h = 52 + rows * 8 + logLines * 6 + t.logged.length;
+    h = 56 + CAPTAINS_H + rows * 8 + logLines * 6 + t.logged.length;
   paint('#000', x - 1, y - 1, w + 2, h + 2);
   paint('#12263a', x, y, w, h);
   paint('#fff3dc', x + 1, y + 1, w - 2, 1);
@@ -1205,6 +1105,22 @@ function drawTally(t: Tally): void {
       drawText(line, W / 2, ly, '#9fd8ff', 4, 'center');
       ly += 6;
     }
+  }
+  // the captains (the two of you): cheering after a good voyage, glum after a rough one
+  if (ready(captainsImage)) {
+    const cw = captainsImage.naturalWidth / 2,
+      glum = t.smiles < t.total * 0.7 ? 1 : 0;
+    ctx.drawImage(
+      captainsImage,
+      glum * cw,
+      0,
+      cw,
+      captainsImage.naturalHeight,
+      W / 2 - CAPTAINS_W / 2,
+      y + h - 28 - CAPTAINS_H,
+      CAPTAINS_W,
+      CAPTAINS_H,
+    );
   }
   drawText('TOTAL ' + String(score), W / 2, y + h - 24, '#ffd257', 5, 'center');
   if (phaseTime > 0.8 && (reduceMotion || Math.floor(clock * 2) % 2 === 0))
