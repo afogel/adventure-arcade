@@ -323,7 +323,7 @@
       #banner {
         display: block;
         width: 100%;
-        aspect-ratio: 480/255;
+        aspect-ratio: 640/258;
         object-fit: cover;
         border: 0.6cqw solid var(--ink);
         margin: 0 0 2cqw;
@@ -333,10 +333,8 @@
         aspect-ratio: 640/170;
         margin-bottom: 1.5cqw;
       }
-      #ending {
-        aspect-ratio: 480/200;
-        object-position: 50% 30%;
-      }
+      #scene[hidden],
+      #card-goal-box[hidden],
       #ending[hidden] {
         display: none;
       }
@@ -439,9 +437,15 @@
         <div class="panel">
           <p class="step" id="card-step"></p>
           <h1 id="card-name"></h1>
-          <img id="scene" alt="" />
+          <img
+            id="scene"
+            alt="Ariel and Arielle, hand in hand, at the wall of sake barrels"
+            hidden
+          />
           <p class="tale" id="card-story"></p>
-          <p class="goal"><span class="y">GOAL</span> <span id="card-goal"></span></p>
+          <p class="goal" id="card-goal-box">
+            <span class="y">GOAL</span> <span id="card-goal"></span>
+          </p>
           <button class="btn" id="go" type="button">BREW</button>
         </div>
       </div>

@@ -2,12 +2,12 @@
 
     python3 tools/build_sakescade.py
 
-Sheets 110-116. The barrels, specials and blockers are cut out of their 4x2 sheets and packed
+Sheets 110-112, 115 and 116. The barrels, specials and blockers are cut out of their 4x2 sheets and packed
 into one atlas of 72-pixel tiles (the game's cells are 36 world pixels, drawn at twice that).
 The masu's sake and the tokkuri are drawn white on the sheet and tinted here in each label's
-colour. The bamboo hoops are kept as an overlay, lying both ways. The eight story panels, the
-title picture and the rack backdrop are shrunk to JPEGs, and the cover is cut from the title
-picture.
+colour. The bamboo hoops are kept as an overlay, lying both ways. The picture of
+Ariel and Arielle at the wall is the cutscene, the title banner (a strip of it) and the cover
+(a square of it); it and the rack backdrop are shrunk to JPEGs.
 Writes a preview to art/preview/sakescade-atlas.png, the cover to public/covers/sakescade.png
 and the images, as data URIs, to src/games/sakescade/assets.js.
 """
@@ -166,16 +166,9 @@ def main() -> None:
     backing.alpha_composite(atlas)
     backing.convert("RGB").save(PREVIEW, optimize=True)
 
-    # the eight story panels: two sheets of four, each inside a dark frame
-    panels = []
-    for name in ("113-sakescade-story-1.jpg", "114-sakescade-story-2.jpg"):
-        sheet = load(name)
-        for top, bottom in ((60, 734), (799, 1471)):
-            for left, right in ((60, 1327), (1393, 2661)):
-                panels.append(panel(sheet, (left, top, right, bottom), 480))
-
     title = load("115-sakescade-title.jpg")
     picture = (292, 166, 2768, 1156)  # the picture inside its pale border
+    cutscene = panel(title, picture, 640)
     banner = panel(title, (picture[0], picture[1] + 150, picture[2], picture[3] - 60), 640)
     cover = title.crop((1480, picture[1], 1480 + 990, picture[3])).resize((320, 320), Image.Resampling.LANCZOS)
     cover.save(COVER, optimize=True)
@@ -194,10 +187,10 @@ def main() -> None:
         "ATLAS_COLUMNS": COLUMNS,
         "RACK_IMG": data_uri(backdrop, "JPEG", 80),
         "BANNER_IMG": data_uri(banner, "JPEG", 82),
-        "STORY_IMGS": [data_uri(p, "JPEG", 80) for p in panels],
+        "CUTSCENE_IMG": data_uri(cutscene, "JPEG", 84),
     }
     size = write_assets(ASSETS, out, "tools/build_sakescade.py")
-    print(f"{len(names)} sprites, {len(panels)} panels, assets.js {size // 1024} KB")
+    print(f"{len(names)} sprites, assets.js {size // 1024} KB")
 
 
 if __name__ == "__main__":

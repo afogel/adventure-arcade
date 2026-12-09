@@ -1,8 +1,8 @@
 // sakescade: game code. Built into one inline script by tools/build-games.mjs.
 //
-// A match-3 about one brewing year at a small sake brewery, as told to Ariel and Arielle at the
-// wall of offering barrels at Meiji Jingu on their honeymoon, and played on a rack of little
-// straw barrels like that wall. The rules of the board live in
+// A match-3 about one brewing year of sake, played on a rack of little straw barrels like the
+// wall of offering barrels at Meiji Jingu. It opens with a cutscene of Ariel and Arielle at that
+// wall on their honeymoon. The rules of the board live in
 // rules.ts, the seven stages and their story in stages.ts, the pictures in art.ts; this
 // file is the table: it animates what the rules say happened, keeps the goals, moves and score,
 // and runs the menus. A move goes:
@@ -16,12 +16,12 @@ import { startLoop } from '../engine/loop';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import { Board, COLS, ROWS, CELLS, cellIndex, cellX, cellY } from './rules';
 import type { ClearResult, Special, Tile } from './rules';
-import { STAGES, LEVELS, COLOR_NAMES, WON, RETELL, GAVE_UP } from './stages';
+import { STAGES, LEVELS, COLOR_NAMES, INTRO, WON, RETELL } from './stages';
 import type { GoalSpec, Level, Stage } from './stages';
 import {
   TILE,
   LABELS,
-  STORY_SRCS,
+  CUTSCENE_SRC,
   BANNER_SRC,
   stamp,
   drawTile,
@@ -122,6 +122,7 @@ let bestChain = 0;
 let specialsFired = 0;
 let yeastCleared = false; // this move
 let playerMove = false; // the step under way came from a move (not a KANPAI! round or a finale)
+let cutscene = false; // the story page showing is the opening cutscene
 let finale = false; // the stage is won and the spare moves are going off
 let spare = 0; // spare moves still to turn into hoops
 let spareAt: number[] = [];
@@ -217,7 +218,7 @@ function startGame(): void {
   batches = SPARE_BATCHES;
   elTitle.hidden = true;
   elOver.hidden = true;
-  showStory();
+  showCutscene();
 }
 
 /** The page of the story before a stage. A tap anywhere on it starts the stage. */
@@ -234,9 +235,22 @@ function showStory(spoiled = false): void {
   byId('card-story').textContent = spoiled ? stage.lost + RETELL : stage.story;
   byId('go').textContent = spoiled ? 'AGAIN' : 'BREW';
   byId('card-goal').textContent = stage.goalText;
-  drawScene();
+  byId('scene').hidden = true;
+  byId('card-goal-box').hidden = false;
   elCard.hidden = false;
   setupStage();
+}
+
+/** The opening cutscene: Ariel and Arielle at the wall. A tap goes on to the first stage. */
+function showCutscene(): void {
+  showStory();
+  cutscene = true;
+  byId('card-step').textContent = INTRO.step;
+  byId('card-name').textContent = INTRO.name;
+  byId('card-story').textContent = INTRO.story;
+  byId('go').textContent = 'LOOK CLOSER';
+  byId('scene').hidden = false;
+  byId('card-goal-box').hidden = true;
 }
 
 function counted(need: number): number {
@@ -282,6 +296,12 @@ function setupStage(): void {
 
 function beginStage(): void {
   if (phase !== 'story') return;
+  if (cutscene) {
+    cutscene = false;
+    showStory();
+    sfx.pick();
+    return;
+  }
   phase = 'play';
   elCard.hidden = true;
   elCoach.hidden = false;
@@ -749,10 +769,10 @@ function endGame(won: boolean): void {
   byId('rank').textContent =
     (RANKS[cleared] ?? RANKS[0]) +
     (final >= bestSoFar && final > 0 ? ' - NEW BEST!' : ` - BEST ${String(bestSoFar)}`);
-  byId('story').textContent = won ? WON : stage.lost + GAVE_UP;
+  byId('story').textContent = won ? WON : stage.lost;
   const ending = byId('ending') as HTMLImageElement;
   ending.hidden = !won;
-  if (won) ending.src = STORY_SRCS[STAGES.length] ?? '';
+  if (won) ending.src = CUTSCENE_SRC;
   byId('stats').textContent =
     `${String(cleared)} of ${String(STAGES.length)} stages, ` +
     `${String(specialsFired)} specials, best chain x${String(Math.max(1, bestChain))}` +
@@ -1128,12 +1148,6 @@ function drawMeter(): void {
   for (let k = 1; k < 8; k++) px('#0d1020', 8 + Math.round((width * k) / 8), METER_Y + 1, 1, 8);
 }
 
-/** The picture on a story page: this stage's panel of the comic. */
-function drawScene(): void {
-  const scene = byId('scene') as HTMLImageElement;
-  scene.src = STORY_SRCS[stageIndex] ?? '';
-}
-
 /* ---------- input ---------- */
 
 function cellAt(event: PointerEvent): number {
@@ -1267,6 +1281,7 @@ for (const icon of document.querySelectorAll<HTMLCanvasElement>('canvas.ico')) {
     });
 }
 (byId('banner') as HTMLImageElement).src = BANNER_SRC;
+(byId('scene') as HTMLImageElement).src = CUTSCENE_SRC;
 
 /* ---------- sound ---------- */
 

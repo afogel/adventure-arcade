@@ -1,6 +1,6 @@
 // sakescade: the pictures. The barrels, specials and blockers come from one atlas of square
 // tiles, cut from the art sheets by tools/build_sakescade.py; the rack, the title banner and the
-// story panels are whole pictures. Nothing is drawn until its image has loaded.
+// cutscene are whole pictures. Nothing is drawn until its image has loaded.
 import { img } from '../engine/draw';
 import {
   ATLAS_IMG,
@@ -9,7 +9,7 @@ import {
   ATLAS_COLUMNS,
   RACK_IMG,
   BANNER_IMG,
-  STORY_IMGS,
+  CUTSCENE_IMG,
 } from './assets.js';
 import type { BlockKind, Special } from './rules';
 
@@ -117,5 +117,5 @@ export function drawRackBackdrop(ctx: CanvasRenderingContext2D, w: number, h: nu
 }
 
 export const BANNER_SRC: string = BANNER_IMG;
-/** The picture for each stage's story page, in order, and last the ending's. */
-export const STORY_SRCS: readonly string[] = STORY_IMGS;
+/** Ariel and Arielle at the wall: the opening cutscene, and the ending. */
+export const CUTSCENE_SRC: string = CUTSCENE_IMG;
