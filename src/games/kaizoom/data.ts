@@ -63,7 +63,8 @@ export function raceLength(voyage: number): number {
   return 1500 + voyage * 220;
 }
 
-export type UpgradeId = 'plank' | 'bench' | 'megaphone' | 'sails' | 'hull';
+export type UpgradeId =
+  'plank' | 'bench' | 'megaphone' | 'tickets' | 'band' | 'sails' | 'rudder' | 'spinnaker' | 'hull';
 
 export interface Upgrade {
   id: UpgradeId;
@@ -94,16 +95,40 @@ export const UPGRADES: readonly Upgrade[] = [
     costs: [80, 200, 380],
   },
   {
+    id: 'tickets',
+    name: 'TICKET PRICE',
+    tiers: ['10 coins a seat', '12 coins a seat', '14 coins a seat', '16 coins a seat'],
+    costs: [100, 240, 440],
+  },
+  {
+    id: 'band',
+    name: 'SHANTY BAND',
+    tiers: ['combo window 1.6s', 'combo window 2.1s', 'combo window 2.7s'],
+    costs: [130, 320],
+  },
+  {
     id: 'sails',
     name: 'BIG SAILS',
     tiers: ['speed 100%', 'speed 110%', 'speed 120%', 'speed 130%'],
     costs: [110, 260, 480],
   },
   {
+    id: 'rudder',
+    name: 'BIG RUDDER',
+    tiers: ['steering normal', 'steering sharp', 'steering sharper'],
+    costs: [90, 230],
+  },
+  {
+    id: 'spinnaker',
+    name: 'SPINNAKER',
+    tiers: ['gusts last 2s', 'gusts last 3s', 'gusts last 4s'],
+    costs: [120, 280],
+  },
+  {
     id: 'hull',
     name: 'BUMPER HULL',
-    tiers: ['bumps hurt', 'bumps hurt less', 'bumps barely hurt'],
-    costs: [100, 250],
+    tiers: ['bumps hurt', 'bumps hurt less', 'bumps barely hurt', 'bumps bounce off'],
+    costs: [100, 250, 450],
   },
 ];
 
@@ -116,7 +141,15 @@ export const CALL_UPS = [0, 2, 4, 6] as const;
 /** Race speed multiplier, by BIG SAILS tier. */
 export const SAIL_SPEED = [1, 1.1, 1.2, 1.3] as const;
 /** Share of speed kept right after a bump, by BUMPER HULL tier. */
-export const BUMP_KEEP = [0.3, 0.55, 0.78] as const;
+export const BUMP_KEEP = [0.3, 0.55, 0.78, 0.92] as const;
+/** Extra coins per seat, by TICKET PRICE tier. */
+export const TICKET_BONUS = [0, 2, 4, 6] as const;
+/** Seconds after seating a party to seat the next one and keep the combo, by SHANTY BAND tier. */
+export const COMBO_WINDOW = [1.6, 2.1, 2.7] as const;
+/** Steering speed multiplier, by BIG RUDDER tier. */
+export const RUDDER = [1, 1.3, 1.6] as const;
+/** Seconds a gust's boost lasts, by SPINNAKER tier. */
+export const GUST_TIMES = [2, 3, 4] as const;
 
 export interface Rival {
   name: string;
@@ -150,6 +183,14 @@ export const COIN_RAIL = 15;
 export const COIN_FULL = 60;
 /** The rabbi seated next to somebody. */
 export const COIN_MITZVAH = 25;
+/** A bench row filled, and a row filled with matching hats. */
+export const COIN_ROW = 15;
+export const COIN_MATCH = 40;
+/** The boarding combo adds this share per step, up to COMBO_MAX times the coins. */
+export const COMBO_STEP = 0.25;
+export const COMBO_MAX = 3;
+/** Clean sailing: each obstacle passed without a bump pays the streak, up to this many coins. */
+export const STREAK_CAP = 8;
 /** Per whole second left on the clock when the deck is full. */
 export const COIN_SPARE = 3;
 /** Race prizes for 1st, 2nd, 3rd, multiplied by the voyage number. */

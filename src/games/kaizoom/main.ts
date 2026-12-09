@@ -32,7 +32,16 @@ import {
   BUMP_KEEP,
   CALL_UPS,
   COIN_FULL,
+  COIN_MATCH,
   COIN_MITZVAH,
+  COIN_ROW,
+  COMBO_MAX,
+  COMBO_STEP,
+  COMBO_WINDOW,
+  GUST_TIMES,
+  RUDDER,
+  STREAK_CAP,
+  TICKET_BONUS,
   COIN_RAIL,
   COIN_SEAT,
   COIN_SPARE,
@@ -113,10 +122,16 @@ const MEMBER_GAP = 7;
 const SHIP_Y = 176;
 /** Ships and obstacles keep this far inside the water's edge. */
 const SHORE_MARGIN = 8;
-const STEER_SPEED = 85;
+/** World px a second the ship slides toward where you steer it (before the BIG RUDDER). */
+const STEER_SPEED = 150;
+/** Dragging moves the ship this many px per px the finger moves. */
+const DRAG_GAIN = 1.6;
+/** A tap (a press shorter than this, that barely moves) dodges one lane toward its side. */
+const TAP_TIME = 0.25;
+const TAP_SLOP = 4;
+const DODGE = 22;
 const BASE_SPEED = 74;
 const BOOST = 1.45;
-const GUST_TIME = 2;
 const FULL_START_BOOST = 2.5;
 const BUMP_RECOVER = 1.5;
 
@@ -192,6 +207,8 @@ interface Seat {
   taken: boolean;
   /** The hat of whoever sits there, once they've arrived. */
   hat: string | null;
+  /** The hat of whoever it was given to, from the moment they're sent (for matching rows). */
+  booked: string | null;
   camera: boolean;
   who: Who;
 }
@@ -229,6 +246,8 @@ interface Obstacle {
   /** Sideways speed (swan boats paddle back and forth). */
   drift: number;
   hit: boolean;
+  /** Already counted towards the clean-sailing streak (passed without a bump). */
+  passed: boolean;
 }
 
 interface RivalShip {
@@ -278,6 +297,13 @@ interface Game {
   pos: number;
   x: number;
   steer: number | null;
+  /** Boarding combo: parties seated in a row, each within the window of the last. */
+  combo: number;
+  comboWait: number;
+  /** Clean sailing: obstacles passed (and gusts caught) since the last bump. */
+  streak: number;
+  bestStreak: number;
+  bestCombo: number;
   keyLeft: boolean;
   keyRight: boolean;
   boost: number;
@@ -293,7 +319,17 @@ interface Game {
 }
 
 function freshTiers(): Record<UpgradeId, number> {
-  return { plank: 0, bench: 0, megaphone: 0, sails: 0, hull: 0 };
+  return {
+    plank: 0,
+    bench: 0,
+    megaphone: 0,
+    tickets: 0,
+    band: 0,
+    sails: 0,
+    rudder: 0,
+    spinnaker: 0,
+    hull: 0,
+  };
 }
 
 const game: Game = {
@@ -328,6 +364,11 @@ const game: Game = {
   pos: 0,
   x: 80,
   steer: null,
+  combo: 0,
+  comboWait: 0,
+  streak: 0,
+  bestStreak: 0,
+  bestCombo: 0,
   keyLeft: false,
   keyRight: false,
   boost: 0,
@@ -376,6 +417,7 @@ function buildDeck(voyage: number): Seat[][] {
         rail: c === 0 || c === row.length - 1,
         taken: false,
         hat: null,
+        booked: null,
         camera: false,
         who: 'tourist',
       };
@@ -432,6 +474,8 @@ function startGame(): void {
   game.score = 0;
   game.wins = 0;
   game.fulls = 0;
+  game.bestCombo = 0;
+  game.bestStreak = 0;
   game.pops = [];
   titleElement.hidden = true;
   overElement.hidden = true;
@@ -458,6 +502,8 @@ function startVoyage(): void {
   game.stepWait = 0;
   game.full = false;
   game.voyageCoins = 0;
+  game.combo = 0;
+  game.comboWait = 0;
   game.callUps = itemAt(CALL_UPS, game.tiers.megaphone);
   stepUp();
   const [fillA, fillB] = game.level.rivalFill;
@@ -499,14 +545,25 @@ function seatAt(r: number, c: number): void {
     for (let i = start; i < start + party.size; i++) if (!free(i)) fits = false;
     if (!fits) continue;
     let anyBombed = false;
+    // the combo: seated within the window of the last party, it goes up
+    game.combo = game.comboWait > 0 ? game.combo + 1 : 1;
+    game.comboWait = itemAt(COMBO_WINDOW, game.tiers.band);
+    game.bestCombo = Math.max(game.bestCombo, game.combo);
+    const comboFactor = Math.min(COMBO_MAX, 1 + (game.combo - 1) * COMBO_STEP);
+    if (game.combo >= 2) {
+      pop(FRONT.x, FRONT.y - 34, `COMBO x${String(game.combo)}`, '#ffd257', 0.9, 5);
+      sfx.combo(game.combo);
+    }
     for (let i = 0; i < party.size; i++) {
       const seat = itemAt(row, start + i);
       seat.taken = true;
       const camera = party.camera && i === 0;
       seat.camera = camera;
       seat.who = party.who;
+      seat.booked = party.hat;
       const beside = [row[start + i - 1], row[start + i + 1]];
-      let coins = COIN_SEAT + (party.size > 1 ? COIN_TOGETHER : 0);
+      let coins =
+        COIN_SEAT + itemAt(TICKET_BONUS, game.tiers.tickets) + (party.size > 1 ? COIN_TOGETHER : 0);
       const bombed =
         (camera && beside.some((next) => next?.taken === true && next.who === 'bomber')) ||
         (party.who === 'bomber' && beside.some((next) => next?.taken === true && next.camera));
@@ -529,7 +586,7 @@ function seatAt(r: number, c: number): void {
         who: party.who,
         from: { x: FRONT.x + (i - (party.size - 1) / 2) * MEMBER_GAP, y: FRONT.y },
         age: -i * 0.12,
-        coins,
+        coins: Math.round(coins * comboFactor),
       });
     }
     if (party.camera && !itemAt(row, start).rail && !anyBombed)
@@ -537,9 +594,11 @@ function seatAt(r: number, c: number): void {
     game.front = null;
     game.stepWait = itemAt(STEP_TIME, game.tiers.plank);
     sfx.board();
+    rowBonus(row);
     return;
   }
   game.lock = REFUSE_LOCK;
+  breakCombo();
   const seat = row[c];
   if (seat) pop(seat.x, seat.y - 8, party.size > 1 ? 'NO ROOM!' : 'TAKEN!', '#ff7a6a', 0.8, 4);
   sfx.refuse();
@@ -555,6 +614,7 @@ function splitFront(): void {
   game.front = itemAt(ones, 0);
   game.queue.unshift(...ones.slice(1));
   game.lock = SPLIT_LOCK;
+  breakCombo();
   pop(FRONT.x, FRONT.y - 24, 'AWW...', '#ffb7a8', 1, 4);
   sfx.split();
 }
@@ -633,7 +693,40 @@ function tapLoad(at: Point): void {
     }
 }
 
+/** A refused tap or a split party ends the combo. */
+function breakCombo(): void {
+  if (game.combo >= 3) pop(FRONT.x, FRONT.y - 34, 'COMBO OVER', '#ff7a6a', 0.9, 4);
+  game.combo = 0;
+  game.comboWait = 0;
+}
+
+/** A bench row just filled: coins, and more if everyone on it wears the same colour hat. */
+function rowBonus(row: readonly (Seat | undefined)[]): void {
+  const seats = row.filter((seat) => seat !== undefined);
+  if (seats.some((seat) => !seat.taken)) return;
+  const first = itemAt(seats, 0);
+  const last = itemAt(seats, seats.length - 1);
+  const x = (first.x + last.x) / 2;
+  const hat = first.booked;
+  const matching =
+    hat !== null &&
+    seats.length > 1 &&
+    seats.every((seat) => seat.booked === hat && seat.who === 'tourist');
+  if (matching) {
+    addCoins(COIN_MATCH);
+    pop(x, first.y - 14, `MATCHING HATS +${String(COIN_MATCH)}`, '#ff8fd0', 1.3, 4);
+    sfx.match();
+  } else {
+    addCoins(COIN_ROW);
+    pop(x, first.y - 14, `ROW +${String(COIN_ROW)}`, '#8fd14f', 0.9, 4);
+  }
+}
+
 function updateLoad(dt: number): void {
+  if (game.comboWait > 0) {
+    game.comboWait -= dt;
+    if (game.comboWait <= 0) game.combo = 0;
+  }
   game.elapsed += dt;
   game.lock = Math.max(0, game.lock - dt);
   if (!game.front) {
@@ -692,6 +785,7 @@ function startRace(): void {
   game.current = Math.random() < 0.5 ? -1 : 1;
   game.currentWait = 5 + Math.random() * 4;
   game.place = 0;
+  game.streak = 0;
   const left = Math.min(game.elapsed, game.loadTime);
   for (const [i, rival] of game.rivals.entries()) {
     // a head start (or a late start) for every second it left before (or after) you
@@ -712,6 +806,7 @@ function startRace(): void {
       radius: kind === 'buoy' ? 3 : 6,
       drift: kind === 'swan' ? (Math.random() < 0.5 ? -14 : 14) : 0,
       hit: false,
+      passed: false,
     });
     if (pos > nextGust) {
       obstacles.push({
@@ -721,6 +816,7 @@ function startRace(): void {
         radius: 7,
         drift: 0,
         hit: false,
+        passed: false,
       });
       nextGust = pos + 240 + Math.random() * 160;
     }
@@ -755,8 +851,10 @@ function updateRace(dt: number): void {
   let target = game.steer;
   if (game.keyLeft !== game.keyRight) target = game.x + (game.keyLeft ? -40 : 40);
   if (target !== null) {
-    const step = STEER_SPEED * dt;
+    const step = STEER_SPEED * itemAt(RUDDER, game.tiers.rudder) * dt;
     game.x += clamp(target - game.x, -step, step);
+    if (steerDrag === null && game.steer !== null && Math.abs(game.steer - game.x) < 0.5)
+      game.steer = null;
   }
   game.currentWait -= dt;
   if (game.currentWait <= 0) {
@@ -782,16 +880,25 @@ function updateRace(dt: number): void {
     }
     if (ob.hit) continue;
     const dy = ob.pos - game.pos;
+    if (!ob.passed && ob.kind !== 'gust' && dy < -16) {
+      ob.passed = true;
+      streakUp(game.x, SHIP_Y - 20);
+      continue;
+    }
     if (Math.abs(ob.x - game.x) < ob.radius + 6 && dy > -12 && dy < 12 + ob.radius) {
       ob.hit = true;
       const y = SHIP_Y - dy;
       if (ob.kind === 'gust') {
-        game.boost = GUST_TIME;
+        game.boost = itemAt(GUST_TIMES, game.tiers.spinnaker);
+        streakUp(ob.x, y);
         pop(ob.x, y - 10, 'WHOOSH!', '#9fd8ff', 0.9, 5);
         sfx.gust();
       } else {
         game.bump = Math.min(game.bump, itemAt(BUMP_KEEP, game.tiers.hull));
         game.boost = 0;
+        if (game.streak >= 5) pop(game.x, SHIP_Y - 34, 'STREAK OVER', '#ff7a6a', 0.9, 4);
+        game.streak = 0;
+        ob.passed = true;
         pop(ob.x, y - 10, ob.kind === 'swan' ? 'QUACK!' : 'BONK!', '#ff7a6a', 0.9, 5);
         sfx.bonk();
       }
@@ -815,6 +922,17 @@ function updateRace(dt: number): void {
   }
 
   if (game.pos >= game.length) finishRace();
+}
+
+/** Clean sailing: one more obstacle behind you (or gust caught) without a bump pays the streak. */
+function streakUp(x: number, y: number): void {
+  game.streak++;
+  game.bestStreak = Math.max(game.bestStreak, game.streak);
+  const coins = Math.min(STREAK_CAP, game.streak);
+  addCoins(coins);
+  if (game.streak >= 2)
+    pop(x, y - 6, `x${String(game.streak)} +${String(coins)}`, '#9fd8ff', 0.7, 4);
+  if (game.streak % 5 === 0) sfx.combo(game.streak / 2);
 }
 
 function finishRace(): void {
@@ -914,6 +1032,8 @@ function endGame(): void {
   setText('rank', rank());
   setText('wins', String(game.wins));
   setText('fulls', String(game.fulls));
+  setText('bestcombo', String(game.bestCombo));
+  setText('beststreak', String(game.bestStreak));
   setText('best', String(game.best));
   setText('mode', levelLabel(game.level, base));
   showScore();
@@ -987,14 +1107,31 @@ function toWorld(event: PointerEvent): Point {
   };
 }
 
-let steerPointer: number | null = null;
+/**
+ * Race steering, made for thumbs: drag anywhere and the ship follows the drag (it moves by how
+ * far your finger moves, not to where it is, so your finger never covers the ship); a quick tap
+ * dodges one lane toward the side you tapped.
+ */
+interface SteerDrag {
+  pointerId: number;
+  fingerX: number;
+  shipX: number;
+  startTime: number;
+  moved: number;
+}
+let steerDrag: SteerDrag | null = null;
 
 stage.addEventListener('pointerdown', (event) => {
   const at = toWorld(event);
   if (game.mode === 'load') tapLoad(at);
   else if (game.mode === 'race') {
-    steerPointer = event.pointerId;
-    game.steer = at.x;
+    steerDrag = {
+      pointerId: event.pointerId,
+      fingerX: at.x,
+      shipX: game.x,
+      startTime: game.clock,
+      moved: 0,
+    };
     try {
       stage.setPointerCapture(event.pointerId);
     } catch {
@@ -1003,13 +1140,21 @@ stage.addEventListener('pointerdown', (event) => {
   }
 });
 stage.addEventListener('pointermove', (event) => {
-  if (steerPointer !== event.pointerId || game.mode !== 'race') return;
-  game.steer = toWorld(event).x;
+  if (steerDrag?.pointerId !== event.pointerId || game.mode !== 'race') return;
+  const shift = toWorld(event).x - steerDrag.fingerX;
+  steerDrag.moved = Math.max(steerDrag.moved, Math.abs(shift));
+  if (steerDrag.moved >= TAP_SLOP) game.steer = steerDrag.shipX + shift * DRAG_GAIN;
 });
 const release = (event: PointerEvent): void => {
-  if (steerPointer !== event.pointerId) return;
-  steerPointer = null;
-  game.steer = null;
+  if (steerDrag?.pointerId !== event.pointerId) return;
+  const tap = steerDrag.moved < TAP_SLOP && game.clock - steerDrag.startTime < TAP_TIME;
+  // a tap dodges toward its side (and keeps going until it gets there); a drag just lets go
+  if (tap && game.mode === 'race')
+    game.steer = game.x + (steerDrag.fingerX < game.x ? -DODGE : DODGE);
+  else if (game.steer !== null && Math.abs(game.steer - game.x) > 2)
+    game.steer = clamp(game.steer, game.x - DODGE, game.x + DODGE);
+  else game.steer = null;
+  steerDrag = null;
 };
 stage.addEventListener('pointerup', release);
 stage.addEventListener('pointercancel', release);
@@ -1184,6 +1329,13 @@ function drawLoadHud(): void {
     paintText(String(game.callUps), 4, 104, '#9fd8ff', 6);
   }
   paintText(`V${String(game.voyage + 1)}`, 4, 124, '#ffb7a8', 6);
+  if (game.combo >= 2 && game.comboWait > 0) {
+    paintText('COMBO', 4, 138, '#fff3dc', 5);
+    paintText(`x${String(game.combo)}`, 4, 146, '#ffd257', 8);
+    const share = game.comboWait / itemAt(COMBO_WINDOW, game.tiers.band);
+    paintRect(INK, 4, 156, 28, 3);
+    paintRect('#ffd257', 5, 157, Math.round(26 * share), 1);
+  }
   // the rivals at their own piers, filling up, then sailing off
   for (const [i, rival] of game.rivals.entries()) {
     const def = RIVALS[i] ?? RIVALS[0];
@@ -1332,6 +1484,7 @@ function drawRace(): void {
     6,
     'right',
   );
+  if (game.streak >= 2) paintText(`STREAK x${String(game.streak)}`, 150, 38, '#9fd8ff', 4, 'right');
   if (game.mode === 'race' && game.modeTime < 2)
     paintText(game.full ? 'FULL SAILS!' : 'SET SAIL!', 80, 100, '#fff3dc', 7, 'center');
   // the captains, thrilled with a win or glum with anything less
@@ -1405,6 +1558,12 @@ const sfx = {
   },
   bonk: (): void => {
     beep(90, 0.25, 'square', 0.07, -40);
+  },
+  combo: (level: number): void => {
+    beep(523 * Math.pow(1.06, Math.min(12, level)), 0.08, 'square', 0.04);
+  },
+  match: (): void => {
+    for (const [i, f] of [784, 988, 1175].entries()) beep(f, 0.12, 'triangle', 0.05, 0, i * 0.08);
   },
   buy: (): void => {
     beep(988, 0.07, 'square', 0.05);
