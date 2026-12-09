@@ -156,7 +156,7 @@ export const GAMES: readonly GameDef[] = [
     title: 'Sakescade',
     localTitle: 'サケスケード',
     tagline:
-      'A honeymoon stop at the sake barrel wall of Meiji Jingu. Match barrels to hear the story inside one.',
+      'A honeymoon stop at the sake barrel wall of Meiji Jingu. Match barrels and brew one fit to join it.',
     country: 'japan',
     stop: 'Meiji Jingu',
     flag: '🇯🇵',

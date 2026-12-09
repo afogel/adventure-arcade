@@ -1,6 +1,6 @@
 // sakescade: the seven stages of one brewing year, from the autumn well to the wall at Meiji Jingu.
 // The story is one cutscene (INTRO), three pages: Ariel and Arielle, on their honeymoon, pass the
-// water basin and a wedding procession, find the wall and wonder how a barrel gets there. The stages answer, a line each. Each stage has a board (see Board.setup
+// water basin and a wedding procession, then the wall. The stages answer, a line each. Each stage has a board (see Board.setup
 // for the letters), a number of moves, goals, and its line.
 import type { Level as ArcadeLevel } from '../engine/arcade';
 
@@ -96,8 +96,7 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
     ],
     moves: 17,
     goals: [{ type: 'husk' }],
-    story:
-      'The rice is milled until only its bright heart is left. The more husk goes, the finer the sake.',
+    story: 'The rice is milled down to its white core. The more husk goes, the finer the sake.',
     goalText: 'Polish away all the HUSK: match on top of it.',
     tip: 'Match 4 in a line for a HOOP. It clears a whole row or column.',
     lost: 'The rice went in half polished, and the sake came out rough.',
@@ -228,27 +227,26 @@ export const INTRO: readonly Page[] = [
     step: 'MEIJI JINGU, TOKYO',
     name: 'THE WATER',
     story:
-      'Honeymoon, Tokyo. For once nobody is sprinting for a train. At the water basin before the shrine, two tiny kids in kimono and obi rinse their hands, very seriously, while their parents steady the ladles. Ariel and Arielle wait their turn and try to do it half as well.',
+      'Honeymoon, Tokyo. Ariel and Arielle walk through the forest to Meiji Jingu. At the water basin before the shrine, small kids in kimono and obi rinse their hands with their parents.',
     art: 'water',
   },
   {
     step: 'MEIJI JINGU, TOKYO',
     name: 'THE PROCESSION',
     story:
-      "In the courtyard everything goes quiet. Along the wooden walkway a wedding procession passes in slow step: priests, shrine maidens, and a bride and groom under a great red umbrella. Arielle squeezes Ariel's hand. Newlyweds know newlyweds.",
+      'In the courtyard, a traditional wedding procession passes along the wooden walkway: priests, shrine maidens, and a bride and groom under a red umbrella.',
     art: 'wedding',
   },
   {
     step: 'MEIJI JINGU, TOKYO',
     name: 'THE WALL',
     story:
-      'On the gravel path back they stop dead: a wall of sake barrels, hundreds of them, from breweries all over Japan. "How does one even get up there?" says Arielle. Like this.',
+      'On the path back stands a wall of sake barrels, hundreds of them, offered by breweries from all over Japan. This is how one barrel gets there.',
     art: 'wall',
   },
 ];
 
-export const WON =
-  'A new barrel takes its place on the wall, right where Ariel and Arielle are standing. Arielle takes the photo, and it beats the one from Shibuya. KANPAI!';
+export const WON = 'A new barrel takes its place on the wall at Meiji Jingu. KANPAI!';
 
 /** Added to a stage's `lost` line when there is a spare batch. */
 export const RETELL = ' There is rice enough to brew this step once more.';
