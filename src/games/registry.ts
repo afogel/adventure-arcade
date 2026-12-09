@@ -151,6 +151,18 @@ export const GAMES: readonly GameDef[] = [
     color: '#9a6bff',
     maxScore: 200_000,
   },
+  {
+    slug: 'kaizoom',
+    title: 'Kaizoom!',
+    localTitle: 'カイズーム',
+    tagline: 'Pirate ships on Lake Ashi. Pack the deck before the horn, then race across the lake.',
+    country: 'japan',
+    stop: 'Hakone',
+    flag: '🇯🇵',
+    emoji: '🏴‍☠️',
+    color: '#1b9aaa',
+    maxScore: 200_000,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {
