@@ -95,6 +95,7 @@ python3 tools/build_golden_gaiden.py  # sheets 50-55
 python3 tools/build_sumimasprint.py   # sheets 19-34: streets, her, him, crowd, icons, props, Chabad mobile, cutscene
 python3 tools/build_kappaslashi.py    # sheets 60-71: objects (outlines traced), knives, hands, street, shop, keepers, board, story
 python3 tools/build_hikarikyu.py      # sheets 80-90: eggs, glass eggs, six backgrounds, trees, the old tree's shape, flowers, story, cover
+python3 tools/build_kaizoom.py       # sheets 100-108: passengers, captains, ship, deck pieces, pier, lake, race, cameos, cover
 ```
 
 Hikarikyu's backgrounds, big eggs, glass eggs, trees, flowers and story pictures come from the

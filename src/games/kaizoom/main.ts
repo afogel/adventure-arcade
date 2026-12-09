@@ -6,8 +6,27 @@
 // Built into one inline script by tools/build-games.mjs.
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import { beep, unlockAudio, muteButton } from '../engine/audio';
-import { clamp, lerp, pixelPainter, prefersReducedMotion, textPainter } from '../engine/draw';
+import { clamp, img, lerp, pixelPainter, prefersReducedMotion, textPainter } from '../engine/draw';
 import { startLoop } from '../engine/loop';
+import {
+  BENCHES_IMG,
+  BOARD_IMG,
+  LAKE_IMG,
+  PAIRS_IMG,
+  PEOPLE_IMG,
+  PLANK_IMG,
+  RACERS_IMG,
+  RING_IMG,
+  ROPE_IMG,
+  SEATS_IMG,
+  SHIP_IMG,
+  SHOUTER_IMG,
+  SITTERS_IMG,
+  THINGS_IMG,
+  TITLE_IMG,
+  TORII_IMG,
+  LAKE_EDGES,
+} from './assets.js';
 import {
   BENCH_SEATS,
   BUMP_KEEP,
@@ -38,11 +57,20 @@ const WORLD_WIDTH = 160;
 const WORLD_HEIGHT = 240;
 const SCALE = 4;
 
+/**
+ * The ship, seen from above (its picture is SHIP_W x SHIP_H), and the part of its deck where the
+ * benches go: the bow narrows above DECK_TOP and the stern rail sits below DECK_BOTTOM.
+ */
+const SHIP_LEFT = 38;
+const SHIP_TOP = 22;
+const SHIP_W = 84;
+const SHIP_H = 132;
+const SHIP_BOTTOM = SHIP_TOP + SHIP_H;
+const DECK_TOP = 54;
+const DECK_BOTTOM = 134;
+/** A bench seat is SEAT_W wide; a row of benches gets an equal share of the deck's height. */
 const SEAT_W = 13;
-const SEAT_H = 12;
-/** Rows of space above the first bench (the bow) and below the last (the stern). */
-const BOW = 20;
-const STERN = 8;
+const SEAT_TILE_H = 10;
 /** Top of the pier. */
 const PIER_Y = 164;
 
@@ -51,34 +79,40 @@ interface Point {
   y: number;
 }
 
-/** Where each party waits: the front of the queue at the plank, then the line snaking back. */
-const FRONT: Point = { x: 80, y: 180 };
+/**
+ * Where each party waits (the feet of its middle member): the front of the queue at the plank,
+ * then the line snaking back along the pier.
+ */
+const FRONT: Point = { x: 80, y: 184 };
 const LINE: readonly Point[] = [
-  { x: 80, y: 204 },
-  { x: 102, y: 204 },
-  { x: 124, y: 204 },
-  { x: 146, y: 204 },
-  { x: 146, y: 226 },
-  { x: 124, y: 226 },
-  { x: 102, y: 226 },
-  { x: 80, y: 226 },
-  { x: 58, y: 226 },
-  { x: 36, y: 226 },
-  { x: 14, y: 226 },
+  { x: 80, y: 210 },
+  { x: 108, y: 210 },
+  { x: 136, y: 210 },
+  { x: 140, y: 234 },
+  { x: 112, y: 234 },
+  { x: 84, y: 234 },
+  { x: 56, y: 234 },
+  { x: 28, y: 234 },
 ];
 /** The waiting seats on the pier (the PIER BENCH upgrade unlocks the later ones). */
 const BENCHES: readonly Point[] = [
-  { x: 30, y: 180 },
-  { x: 30, y: 204 },
-  { x: 52, y: 204 },
+  { x: 26, y: 186 },
+  { x: 26, y: 210 },
+  { x: 52, y: 210 },
 ];
-/** How close a tap must be to a party or bench to touch it. */
-const SLOT_REACH = 11;
+/** The captain with the megaphone, on the pier beside the plank. */
+const SHOUTER: Point = { x: 114, y: 186 };
+/** How close a tap must be to a party or bench (a little above its feet) to touch it. */
+const SLOT_REACH = 12;
+/** A standing person is PERSON_W x PERSON_H; members of a party stand MEMBER_GAP apart. */
+const PERSON_W = 12;
+const PERSON_H = 14;
+const MEMBER_GAP = 7;
 
 /** In the race your ship sits at this screen y; the lake runs between the two shores. */
-const SHIP_Y = 178;
-const LAKE_LEFT = 28;
-const LAKE_RIGHT = 132;
+const SHIP_Y = 176;
+/** Ships and obstacles keep this far inside the water's edge. */
+const SHORE_MARGIN = 8;
 const STEER_SPEED = 85;
 const BASE_SPEED = 74;
 const BOOST = 1.45;
@@ -323,18 +357,14 @@ function addCoins(coins: number): void {
 /* ---------- the deck ---------- */
 
 /** Top of the hull for a deck of `rows` benches, centred between the HUD and the pier. */
-function shipTop(rows: number): number {
-  const height = BOW + rows * SEAT_H + STERN;
-  return Math.round(92 - height / 2);
-}
-
-function shipBottom(rows: number): number {
-  return shipTop(rows) + BOW + rows * SEAT_H + STERN;
+/** The middle of bench row `r` of `rows`. */
+function rowY(r: number, rows: number): number {
+  const height = (DECK_BOTTOM - DECK_TOP) / rows;
+  return Math.round(DECK_TOP + (r + 0.5) * height);
 }
 
 function buildDeck(voyage: number): Seat[][] {
   const plan = itemAt(DECKS, voyage);
-  const top = shipTop(plan.length) + BOW;
   return plan.map((row, r) => {
     const left = 80 - (row.length * SEAT_W) / 2;
     const seats: Seat[] = [];
@@ -342,7 +372,7 @@ function buildDeck(voyage: number): Seat[][] {
       if (row[c] !== 'X') continue;
       seats[c] = {
         x: left + c * SEAT_W + SEAT_W / 2,
-        y: top + r * SEAT_H + SEAT_H / 2,
+        y: rowY(r, plan.length),
         rail: c === 0 || c === row.length - 1,
         taken: false,
         hat: null,
@@ -497,7 +527,7 @@ function seatAt(r: number, c: number): void {
         hat: party.hat,
         camera,
         who: party.who,
-        from: { x: FRONT.x + (i - (party.size - 1) / 2) * 6, y: FRONT.y },
+        from: { x: FRONT.x + (i - (party.size - 1) / 2) * MEMBER_GAP, y: FRONT.y },
         age: -i * 0.12,
         coins,
       });
@@ -525,7 +555,7 @@ function splitFront(): void {
   game.front = itemAt(ones, 0);
   game.queue.unshift(...ones.slice(1));
   game.lock = SPLIT_LOCK;
-  pop(FRONT.x, FRONT.y - 16, 'AWW...', '#ffb7a8', 1, 4);
+  pop(FRONT.x, FRONT.y - 24, 'AWW...', '#ffb7a8', 1, 4);
   sfx.split();
 }
 
@@ -568,7 +598,7 @@ function callUp(index: number): void {
   game.front = party;
   game.callUps--;
   topUpQueue();
-  pop(FRONT.x, FRONT.y - 16, 'YOU! UP!', '#ffd257', 0.8, 4);
+  pop(FRONT.x, FRONT.y - 24, 'YOU! UP!', '#ffd257', 0.8, 4);
   sfx.megaphone();
 }
 
@@ -579,13 +609,14 @@ function tapLoad(at: Point): void {
     for (let c = 0; c < row.length; c++) {
       const seat = row[c];
       if (!seat) continue;
-      if (Math.abs(at.x - seat.x) <= SEAT_W / 2 && Math.abs(at.y - seat.y) <= SEAT_H / 2) {
+      const reach = Math.min(7, (DECK_BOTTOM - DECK_TOP) / game.rows.length / 2);
+      if (Math.abs(at.x - seat.x) <= SEAT_W / 2 && Math.abs(at.y - seat.y) <= reach) {
         seatAt(r, c);
         return;
       }
     }
   }
-  const near = (p: Point): boolean => Math.hypot(at.x - p.x, at.y - p.y) <= SLOT_REACH;
+  const near = (p: Point): boolean => Math.hypot(at.x - p.x, at.y - p.y + 6) <= SLOT_REACH;
   if (near(FRONT)) {
     splitFront();
     return;
@@ -665,7 +696,7 @@ function startRace(): void {
   for (const [i, rival] of game.rivals.entries()) {
     // a head start (or a late start) for every second it left before (or after) you
     rival.pos = (left - Math.min(rival.fillTime, game.loadTime)) * rival.speed;
-    rival.x = i === 0 ? 56 : 104;
+    rival.x = (waterAt(rival.pos).left + waterAt(rival.pos).right) / 2 + (i === 0 ? -10 : 10);
     rival.finished = false;
   }
   const obstacles: Obstacle[] = [];
@@ -676,7 +707,7 @@ function startRace(): void {
     const kind: ObstacleKind = roll < 0.4 ? 'rock' : roll < 0.72 ? 'buoy' : 'swan';
     obstacles.push({
       kind,
-      x: LAKE_LEFT + 6 + Math.random() * (LAKE_RIGHT - LAKE_LEFT - 12),
+      x: onWater(pos, SHORE_MARGIN),
       pos,
       radius: kind === 'buoy' ? 3 : 6,
       drift: kind === 'swan' ? (Math.random() < 0.5 ? -14 : 14) : 0,
@@ -685,7 +716,7 @@ function startRace(): void {
     if (pos > nextGust) {
       obstacles.push({
         kind: 'gust',
-        x: LAKE_LEFT + 10 + Math.random() * (LAKE_RIGHT - LAKE_LEFT - 20),
+        x: onWater(pos + gap / 2, SHORE_MARGIN + 2),
         pos: pos + gap / 2,
         radius: 7,
         drift: 0,
@@ -695,6 +726,22 @@ function startRace(): void {
     }
   }
   game.obstacles = obstacles;
+}
+
+/**
+ * The left and right edge of the water at distance `pos` along the lake. The lake picture tiles
+ * every WORLD_HEIGHT px and scrolls with you, so a distance always meets the same picture row.
+ */
+function waterAt(pos: number): { left: number; right: number } {
+  const row = ((Math.floor(SHIP_Y - pos) % WORLD_HEIGHT) + WORLD_HEIGHT) % WORLD_HEIGHT;
+  const [left, right] = LAKE_EDGES[row] ?? [34, 126];
+  return { left: left ?? 34, right: right ?? 126 };
+}
+
+/** A random x on the water at `pos`, `margin` from either edge. */
+function onWater(pos: number, margin: number): number {
+  const { left, right } = waterAt(pos);
+  return left + margin + Math.random() * Math.max(0, right - left - margin * 2);
 }
 
 function yourSpeed(): number {
@@ -716,7 +763,12 @@ function updateRace(dt: number): void {
     game.current = -game.current;
     game.currentWait = 5 + Math.random() * 4;
   }
-  game.x = clamp(game.x + game.current * game.level.current * dt, LAKE_LEFT + 6, LAKE_RIGHT - 6);
+  const water = waterAt(game.pos);
+  game.x = clamp(
+    game.x + game.current * game.level.current * dt,
+    water.left + SHORE_MARGIN,
+    water.right - SHORE_MARGIN,
+  );
   game.boost = Math.max(0, game.boost - dt);
   game.bump = Math.min(1, game.bump + dt / BUMP_RECOVER);
   game.pos += yourSpeed() * dt;
@@ -724,7 +776,9 @@ function updateRace(dt: number): void {
   for (const ob of game.obstacles) {
     if (ob.drift !== 0) {
       ob.x += ob.drift * dt;
-      if (ob.x < LAKE_LEFT + 6 || ob.x > LAKE_RIGHT - 6) ob.drift = -ob.drift;
+      const edges = waterAt(ob.pos);
+      if (ob.x < edges.left + SHORE_MARGIN) ob.drift = Math.abs(ob.drift);
+      else if (ob.x > edges.right - SHORE_MARGIN) ob.drift = -Math.abs(ob.drift);
     }
     if (ob.hit) continue;
     const dy = ob.pos - game.pos;
@@ -753,7 +807,10 @@ function updateRace(dt: number): void {
     }
     rival.slow = Math.max(0, rival.slow - dt);
     rival.pos += rival.speed * (rival.slow > 0 ? 0.6 : 1) * dt;
-    rival.x += Math.sin(game.clock * 0.7 + rival.speed) * 6 * dt;
+    // each rival keeps to its own side of the channel as it winds
+    const lane = waterAt(rival.pos);
+    const aim = (lane.left + lane.right) / 2 + (rival === game.rivals[0] ? -10 : 10);
+    rival.x += (aim - rival.x) * Math.min(1, dt * 2);
     if (rival.pos >= game.length) rival.finished = true;
   }
 
@@ -980,17 +1037,71 @@ window.addEventListener('keyup', (event) => {
 
 /* ---------- drawing (reads the state, never changes it) ---------- */
 
-const SKIN = '#f2c79a';
+/* Pictures, built by tools/build_kaizoom.py from art/sheets/100-108 and stored at 4x. Strips of
+   equal frames, side by side:
+   people: 12x14 standing, the 8 hats (in the order of HATS), the 8 camera tourists, the rabbi,
+     the photobomber; sitters: 13x13 seated on their bench seen from above, in the same order;
+   seats: 12x10 bench seat, glowing seat (someone's on the way), and an 11x11 mast;
+   benches: 24x14 pier bench, locked; racers: 24x44 yours, the two rivals;
+   things: 24x20 rock, buoy, swan facing left, swan facing right, gust;
+   pairs: 40x30 the captains cheering, sad; board and lake: whole-screen backgrounds. */
+const peopleImg = img(PEOPLE_IMG);
+const sittersImg = img(SITTERS_IMG);
+const pairsImg = img(PAIRS_IMG);
+const shouterImg = img(SHOUTER_IMG);
+const shipImg = img(SHIP_IMG);
+const seatsImg = img(SEATS_IMG);
+const benchesImg = img(BENCHES_IMG);
+const plankImg = img(PLANK_IMG);
+const ringImg = img(RING_IMG);
+const racersImg = img(RACERS_IMG);
+const thingsImg = img(THINGS_IMG);
+const toriiImg = img(TORII_IMG);
+const ropeImg = img(ROPE_IMG);
+const boardImg = img(BOARD_IMG);
+const lakeImg = img(LAKE_IMG);
+const titleImg = img(TITLE_IMG);
+
 const INK = '#1a1a24';
 
-/** A darker shade of a #rrggbb colour. */
-function shade(colour: string, amount: number): string {
-  const n = parseInt(colour.slice(1), 16);
-  const f = (v: number): string =>
-    Math.round(clamp(v * amount, 0, 255))
-      .toString(16)
-      .padStart(2, '0');
-  return `#${f((n >> 16) & 255)}${f((n >> 8) & 255)}${f(n & 255)}`;
+function loaded(image: HTMLImageElement): boolean {
+  return image.complete && image.naturalWidth > 1;
+}
+
+/** Frame `index` (each `w` x `h` world px) of a strip, with its top left corner at (x, y). */
+function frameAt(
+  image: HTMLImageElement,
+  index: number,
+  w: number,
+  h: number,
+  x: number,
+  y: number,
+): void {
+  if (!loaded(image)) return;
+  ctx.drawImage(
+    image,
+    index * w * SCALE,
+    0,
+    w * SCALE,
+    h * SCALE,
+    Math.round(x * SCALE) / SCALE,
+    Math.round(y * SCALE) / SCALE,
+    w,
+    h,
+  );
+}
+
+/** A whole image drawn at w x h world px, top left at (x, y). */
+function picture(image: HTMLImageElement, x: number, y: number, w: number, h: number): void {
+  if (loaded(image)) ctx.drawImage(image, x, y, w, h);
+}
+
+/** Which frame of the people (and sitters) strips shows this person. */
+function personFrame(hat: string, camera: boolean, who: Who): number {
+  if (who === 'rabbi') return 16;
+  if (who === 'bomber') return 17;
+  const hatIndex = Math.max(0, (HATS as readonly string[]).indexOf(hat));
+  return (camera ? 8 : 0) + hatIndex;
 }
 
 /** One standing passenger, feet at (x, y). */
@@ -1002,69 +1113,21 @@ function drawPerson(
   bob: number,
   who: Who = 'tourist',
 ): void {
-  const top = Math.round(y - 11 + bob);
-  const left = Math.round(x - 2);
-  if (who === 'bomber') {
-    // Shibuya Scramble's photobomber: messy brown hair, green hoodie, peace sign up
-    paintRect(INK, left - 1, top - 1, 8, 12);
-    paintRect('#7a4a28', left, top, 4, 3);
-    paintRect(SKIN, left, top + 3, 4, 2);
-    paintRect('#3f8a3a', left, top + 5, 4, 3);
-    paintRect('#2b3550', left, top + 8, 4, 2);
-    paintRect(SKIN, left + 4, top + 1, 1, 4);
-    paintRect(SKIN, left + 5, top, 1, 2);
-    return;
-  }
-  if (who === 'rabbi') {
-    // black hat with a wide brim, a full dark beard, black suit and white shirt
-    paintRect(INK, left - 2, top - 1, 8, 12);
-    paintRect('#2a2a34', left, top, 4, 2);
-    paintRect(INK, left - 2, top + 2, 8, 1);
-    paintRect(SKIN, left, top + 3, 4, 1);
-    paintRect('#3a2a20', left, top + 4, 4, 2);
-    paintRect('#22222c', left, top + 6, 4, 3);
-    paintRect('#f4f4f4', left + 1, top + 6, 2, 1);
-    paintRect('#22222c', left, top + 9, 4, 1);
-    return;
-  }
-  paintRect(INK, left - 1, top - 1, 6, 12);
-  paintRect(hat, left, top, 4, 2);
-  paintRect(shade(hat, 0.7), left - 1, top + 2, 6, 1);
-  paintRect(SKIN, left, top + 3, 4, 2);
-  paintRect(shade(hat, 0.55), left, top + 5, 4, 3);
-  paintRect('#2b3550', left, top + 8, 4, 2);
-  if (camera) {
-    paintRect(INK, left + 3, top + 5, 3, 3);
-    paintRect('#9fd8ff', left + 4, top + 6, 1, 1);
-  }
-}
-
-/** A seated passenger, seen from above, in the middle of a seat. */
-function drawSitter(x: number, y: number, hat: string, camera: boolean, who: Who): void {
-  const left = Math.round(x - 3);
-  const top = Math.round(y - 3);
-  if (who === 'rabbi') {
-    paintRect('#22222c', left, top + 3, 6, 3);
-    paintRect(INK, left - 1, top - 2, 8, 7);
-    paintRect('#2a2a34', left, top - 1, 6, 5);
-    paintRect('#4a4a58', left + 2, top, 2, 2);
-    return;
-  }
-  paintRect(shade(hat, 0.55), left, top + 3, 6, 3);
-  paintRect(INK, left, top - 1, 6, 5);
-  paintRect(hat, left + 1, top, 4, 3);
-  paintRect(shade(hat, 1.25), left + 1, top, 2, 1);
-  if (camera) {
-    paintRect(INK, left + 5, top + 2, 3, 2);
-    paintRect('#9fd8ff', left + 6, top + 2, 1, 1);
-  }
+  frameAt(
+    peopleImg,
+    personFrame(hat, camera, who),
+    PERSON_W,
+    PERSON_H,
+    x - PERSON_W / 2,
+    y - PERSON_H + bob,
+  );
 }
 
 function drawParty(party: Party, at: Point, bob: number): void {
   for (let i = 0; i < party.size; i++)
     drawPerson(
-      at.x + (i - (party.size - 1) / 2) * 6,
-      at.y + 6,
+      at.x + (i - (party.size - 1) / 2) * MEMBER_GAP,
+      at.y,
       party.hat,
       party.camera && i === 0,
       i % 2 === 0 ? bob : 0,
@@ -1072,112 +1135,39 @@ function drawParty(party: Party, at: Point, bob: number): void {
     );
 }
 
-function drawWater(scroll: number): void {
-  paintRect('#2a78b8', 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
-  const offset = reduceMotion ? 0 : scroll;
-  for (let y = -12; y < WORLD_HEIGHT + 12; y += 12) {
-    const row = Math.floor((y - offset) / 12);
-    const yy = y + (((offset % 12) + 12) % 12);
-    for (let x = (row * 23) % 40; x < WORLD_WIDTH; x += 40) paintRect('#4f9ad6', x, yy, 7, 1);
-  }
-}
-
-/** The ship's hull seen from above, from `top` to `bottom`, `half` px each side of x = 80. */
-function drawHull(top: number, bottom: number, half: number): void {
-  const widthAt = (y: number): number => {
-    const intoBow = (y - top) / BOW;
-    if (intoBow < 1) return Math.max(1, Math.round(half * Math.sqrt(Math.max(0, intoBow))));
-    const intoStern = (bottom - y) / 6;
-    return intoStern < 1 ? Math.round(half * (0.82 + 0.18 * intoStern)) : half;
-  };
-  for (let y = top - 1; y <= bottom + 1; y++) {
-    const w = widthAt(clamp(y, top, bottom)) + 2;
-    paintRect(INK, 80 - w, y, w * 2, 1);
-  }
-  for (let y = top; y <= bottom; y++) {
-    const w = widthAt(y);
-    paintRect('#7a4421', 80 - w, y, w * 2, 1);
-    if (w > 3) paintRect((y >> 1) % 3 === 0 ? '#a0663a' : '#b5784a', 80 - w + 2, y, w * 2 - 4, 1);
-    if (w > 3) {
-      paintRect('#e0b040', 80 - w + 1, y, 1, 1);
-      paintRect('#e0b040', 80 + w - 2, y, 1, 1);
-    }
-  }
-}
-
-function drawFlag(x: number, y: number, wave: number): void {
-  paintRect(INK, x, y, 1, 14);
-  const flap = reduceMotion ? 0 : Math.round(Math.sin(wave) * 1);
-  paintRect(INK, x + 1, y + flap, 10, 7);
-  paintRect('#f4f4f4', x + 4, y + 2 + flap, 3, 2);
-  paintRect('#f4f4f4', x + 5, y + 4 + flap, 1, 1);
-}
-
 function drawDeck(): void {
-  const rows = game.rows.length;
-  const top = shipTop(rows);
-  const bottom = shipBottom(rows);
-  const widest = Math.max(...itemAt(DECKS, game.voyage).map((r) => r.length));
-  const half = Math.round((widest * SEAT_W) / 2) + 6;
-  drawHull(top, bottom, half);
-  // the captains at the helm, in the bow
-  drawPerson(74, top + BOW - 2, '#222230', false, 0);
-  drawPerson(86, top + BOW - 2, '#c89aa8', false, 0);
-  drawFlag(79, top - 10, game.clock * 4);
+  picture(shipImg, SHIP_LEFT, SHIP_TOP, SHIP_W, SHIP_H);
   const plan = itemAt(DECKS, game.voyage);
-  for (let r = 0; r < rows; r++) {
+  for (let r = 0; r < plan.length; r++) {
     const rowPlan = itemAt(plan, r);
     const left = 80 - (rowPlan.length * SEAT_W) / 2;
-    const y = top + BOW + r * SEAT_H;
+    const y = rowY(r, plan.length);
     for (let c = 0; c < rowPlan.length; c++) {
-      const x = left + c * SEAT_W;
+      const x = left + c * SEAT_W + SEAT_W / 2;
       const seat = itemAt(game.rows, r)[c];
       if (!seat) {
-        // a mast
-        paintRect(INK, x + 3, y + 2, 7, 7);
-        paintRect('#5a3418', x + 4, y + 3, 5, 5);
-        paintRect('#7a4a28', x + 5, y + 4, 2, 2);
+        frameAt(seatsImg, 2, 11, 11, x - 5.5, y - 5.5); // a mast
         continue;
       }
-      paintRect(INK, x + 1, y + 1, SEAT_W - 2, SEAT_H - 2);
-      paintRect(
-        seat.taken && seat.hat === null ? '#e8c890' : '#d9a868',
-        x + 2,
-        y + 2,
-        SEAT_W - 4,
-        SEAT_H - 4,
-      );
-      paintRect('#b5824a', x + 2, y + SEAT_H - 4, SEAT_W - 4, 2);
-      if (seat.rail) paintRect('#5ad1ff', c === 0 ? x + 2 : x + SEAT_W - 4, y + 2, 2, 2);
-      if (seat.hat !== null) drawSitter(seat.x, seat.y, seat.hat, seat.camera, seat.who);
+      if (seat.hat !== null) {
+        frameAt(sittersImg, personFrame(seat.hat, seat.camera, seat.who), 13, 13, x - 6.5, y - 7);
+        continue;
+      }
+      frameAt(seatsImg, seat.taken ? 1 : 0, 12, SEAT_TILE_H, x - 6, y - SEAT_TILE_H / 2);
+      if (seat.rail) paintRect('#5ad1ff', c === 0 ? x - 6 : x + 4, y - 5, 2, 2);
     }
   }
 }
 
 function drawPier(): void {
-  paintRect(INK, 0, PIER_Y - 1, WORLD_WIDTH, 1);
-  for (let y = PIER_Y; y < WORLD_HEIGHT; y += 6) {
-    paintRect(y % 12 === 4 ? '#9a6a40' : '#a87648', 0, y, WORLD_WIDTH, 5);
-    paintRect('#6a4428', 0, y + 5, WORLD_WIDTH, 1);
-  }
-  // the plank up to the stern
-  const bottom = shipBottom(game.rows.length);
-  paintRect(INK, 73, bottom - 2, 14, PIER_Y - bottom + 6);
-  paintRect('#c89a60', 74, bottom - 2, 12, PIER_Y - bottom + 6);
-  for (let y = bottom; y < PIER_Y + 3; y += 3) paintRect('#9a6a40', 74, y, 12, 1);
-  // queue posts and rope
-  paintRect('#ffd257', 66, 214, 94, 1);
-  // the benches
+  // the gangplank from the stern down to the pier
+  frameAt(plankImg, 0, 12, 14, 74, SHIP_BOTTOM - 4);
   for (let i = 0; i < BENCHES.length; i++) {
     const at = itemAt(BENCHES, i);
-    const open = i < benchCount();
-    paintRect(INK, at.x - 10, at.y + 2, 20, 6);
-    paintRect(open ? '#5a8a3a' : '#4a4a52', at.x - 9, at.y + 3, 18, 4);
-    if (!open) {
-      paintRect('#ffd257', at.x - 2, at.y - 3, 4, 4);
-      paintRect(INK, at.x - 1, at.y - 2, 2, 2);
-    }
+    frameAt(benchesImg, i < benchCount() ? 0 : 1, 24, 14, at.x - 12, at.y - 12);
   }
+  frameAt(ringImg, 0, 12, 12, 140, 168);
+  frameAt(shouterImg, 0, 16, 18, SHOUTER.x - 8, SHOUTER.y - 18);
 }
 
 function drawLoadHud(): void {
@@ -1194,38 +1184,27 @@ function drawLoadHud(): void {
     paintText(String(game.callUps), 4, 104, '#9fd8ff', 6);
   }
   paintText(`V${String(game.voyage + 1)}`, 4, 124, '#ffb7a8', 6);
-  // the rivals at their own piers, filling up
+  // the rivals at their own piers, filling up, then sailing off
   for (const [i, rival] of game.rivals.entries()) {
     const def = RIVALS[i] ?? RIVALS[0];
-    const y = 40 + i * 40;
+    const y = 40 + i * 44;
     const share = clamp((game.mode === 'banner' ? 0 : game.elapsed) / rival.fillTime, 0, 1);
-    drawMiniShip(
-      146,
-      y + 12,
-      def.hull,
-      def.sail,
-      share >= 1 ? -Math.min(30, (game.elapsed - rival.fillTime) * 20) : 0,
-    );
-    paintRect(INK, 128, y + 26, 28, 4);
-    paintRect(def.sail, 129, y + 27, Math.round(26 * share), 2);
+    const lift = share >= 1 ? -Math.min(40, (game.elapsed - rival.fillTime) * 24) : 0;
+    if (y + lift > 14) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(124, 14, 36, 200);
+      ctx.clip();
+      frameAt(racersImg, i + 1, 24, 44, 130, y - 8 + lift);
+      ctx.restore();
+    }
+    paintRect(INK, 128, y + 30, 28, 4);
+    paintRect(def.sail, 129, y + 31, Math.round(26 * share), 2);
   }
 }
 
-/** A small ship seen from above, centred at (x, y), sailing up. */
-function drawMiniShip(x: number, y: number, hull: string, sail: string, lift: number): void {
-  const yy = Math.round(y + lift);
-  paintRect(INK, x - 5, yy - 9, 10, 19);
-  paintRect(hull, x - 4, yy - 7, 8, 16);
-  paintRect(hull, x - 2, yy - 9, 4, 2);
-  paintRect(sail, x - 6, yy - 3, 12, 3);
-  paintRect(shade(sail, 0.7), x - 6, yy, 12, 1);
-}
-
 function drawLoad(): void {
-  drawWater(game.clock * 6);
-  // Fuji peeking over the far shore
-  for (let i = 0; i < 18; i++)
-    paintRect(i < 5 ? '#f4f4f4' : '#6a7fa8', 132 - i * 1.5, 18 + i, 3 + i * 3, 1);
+  picture(boardImg, 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
   drawDeck();
   drawPier();
   const bob = reduceMotion ? 0 : Math.floor(game.clock * 3) % 2;
@@ -1237,22 +1216,23 @@ function drawLoad(): void {
   }
   if (game.front) {
     const glow = game.lock > 0 ? '#ff5a5a' : '#ffd257';
-    paintRect(glow, FRONT.x - 12, FRONT.y + 8, 24, 2);
+    const half = (PERSON_W + (game.front.size - 1) * MEMBER_GAP) / 2 + 1;
+    paintRect(INK, FRONT.x - half - 1, FRONT.y - 1, half * 2 + 2, 4);
+    paintRect(glow, FRONT.x - half, FRONT.y, half * 2, 2);
     drawParty(game.front, FRONT, bob);
   }
-  const bottom = shipBottom(game.rows.length);
   for (const walker of game.walkers) {
     if (walker.age < 0) continue;
     const t = walker.age / WALK_TIME;
     // along the pier to the plank, up the plank, then across the deck to the seat
     let at: Point;
     if (t < 0.25)
-      at = { x: lerp(walker.from.x, 80, t / 0.25), y: lerp(walker.from.y + 6, PIER_Y, t / 0.25) };
-    else if (t < 0.55) at = { x: 80, y: lerp(PIER_Y, bottom, (t - 0.25) / 0.3) };
+      at = { x: lerp(walker.from.x, 80, t / 0.25), y: lerp(walker.from.y, PIER_Y + 4, t / 0.25) };
+    else if (t < 0.55) at = { x: 80, y: lerp(PIER_Y + 4, SHIP_BOTTOM - 4, (t - 0.25) / 0.3) };
     else
       at = {
         x: lerp(80, walker.seat.x, (t - 0.55) / 0.45),
-        y: lerp(bottom, walker.seat.y + 4, (t - 0.55) / 0.45),
+        y: lerp(SHIP_BOTTOM - 4, walker.seat.y + 5, (t - 0.55) / 0.45),
       };
     drawPerson(at.x, at.y, walker.hat, walker.camera, 0, walker.who);
   }
@@ -1278,100 +1258,41 @@ function drawLoad(): void {
   }
 }
 
-function drawShore(scroll: number): void {
-  for (const side of [0, 1]) {
-    const x0 = side === 0 ? 0 : LAKE_RIGHT + 4;
-    const edge = side === 0 ? LAKE_LEFT - 4 : LAKE_RIGHT + 4;
-    paintRect('#3f7a3a', x0, 0, LAKE_LEFT - 4, WORLD_HEIGHT);
-    paintRect('#d8c48a', side === 0 ? edge - 2 : edge, 0, 2, WORLD_HEIGHT);
-    for (let k = -1; k < 12; k++) {
-      const pos = Math.floor(scroll / 26) + k;
-      const y = SHIP_Y - (pos * 26 - scroll);
-      const jitter = ((pos * 7919 + side * 31) % 9) - 4;
-      const tx = (side === 0 ? 10 : 150) + jitter;
-      paintRect(INK, tx - 6, y - 6, 12, 12);
-      paintRect('#2c5e2a', tx - 5, y - 5, 10, 10);
-      paintRect('#4f9a44', tx - 4, y - 5, 5, 4);
-    }
-  }
+/** The lake scrolls: its picture tiles top to bottom. */
+function drawLake(scroll: number): void {
+  // (it scrolls even with reduced motion: the shores are where you can and can't steer)
+  const offset = scroll % WORLD_HEIGHT;
+  picture(lakeImg, 0, offset - WORLD_HEIGHT, WORLD_WIDTH, WORLD_HEIGHT);
+  picture(lakeImg, 0, offset, WORLD_WIDTH, WORLD_HEIGHT);
 }
+
+const THING_FRAMES: Record<ObstacleKind, number> = { rock: 0, buoy: 1, swan: 2, gust: 4 };
 
 function drawObstacle(ob: Obstacle, y: number): void {
-  const x = Math.round(ob.x);
-  const yy = Math.round(y);
-  switch (ob.kind) {
-    case 'rock':
-      paintRect(INK, x - 7, yy - 5, 14, 11);
-      paintRect('#7a7a86', x - 6, yy - 4, 12, 9);
-      paintRect('#a0a0ae', x - 4, yy - 4, 5, 3);
-      paintRect('#cfe8ff', x - 8, yy + 5, 16, 1);
-      break;
-    case 'buoy':
-      paintRect(INK, x - 4, yy - 4, 8, 8);
-      paintRect('#ff5a5a', x - 3, yy - 3, 6, 6);
-      paintRect('#f4f4f4', x - 3, yy - 1, 6, 2);
-      break;
-    case 'swan':
-      paintRect(INK, x - 7, yy - 6, 14, 12);
-      paintRect('#f4f4f4', x - 6, yy - 3, 12, 8);
-      paintRect('#f4f4f4', x + (ob.drift > 0 ? 2 : -4), yy - 7, 2, 6);
-      paintRect('#ff9a4a', x + (ob.drift > 0 ? 4 : -6), yy - 7, 2, 1);
-      paintRect('#5ad1ff', x - 3, yy - 1, 6, 3);
-      break;
-    case 'gust': {
-      if (ob.hit) return;
-      const spin = reduceMotion ? 0 : Math.floor(game.clock * 6) % 4;
-      paintRect('#ffffff88', x - 7, yy - 1, 14, 2);
-      paintRect('#ffffffcc', x - 5 + spin, yy - 4, 8, 1);
-      paintRect('#ffffffcc', x - 3 - spin, yy + 3, 8, 1);
-      paintRect('#9fd8ff', x - 1, yy - 1, 2, 2);
-      break;
-    }
-  }
-}
-
-/** A racing ship seen from above, centred at (x, y). */
-function drawRacer(x: number, y: number, hull: string, sail: string, crew: boolean): void {
-  const left = Math.round(x);
-  const top = Math.round(y);
-  paintRect(INK, left - 8, top - 14, 16, 28);
-  paintRect(hull, left - 7, top - 10, 14, 23);
-  paintRect(hull, left - 5, top - 13, 10, 3);
-  paintRect(hull, left - 2, top - 15, 4, 2);
-  paintRect('#e0b040', left - 7, top - 10, 1, 23);
-  paintRect('#e0b040', left + 6, top - 10, 1, 23);
-  if (crew)
-    for (let i = 0; i < 6; i++)
-      paintRect(
-        itemAt(HATS, (i * 3 + game.voyage) % HATS.length),
-        left - 5 + (i % 3) * 4,
-        top + 4 + Math.floor(i / 3) * 4,
-        2,
-        2,
-      );
-  paintRect(INK, left - 11, top - 5, 22, 6);
-  paintRect(sail, left - 10, top - 4, 20, 4);
-  paintRect(INK, left - 1, top - 4, 2, 2);
-  if (!reduceMotion) {
-    const wake = Math.floor(game.clock * 8) % 3;
-    paintRect('#cfe8ff', left - 4 - wake, top + 15, 2, 2);
-    paintRect('#cfe8ff', left + 2 + wake, top + 15, 2, 2);
-  }
+  if (ob.kind === 'gust' && ob.hit) return;
+  const index = ob.kind === 'swan' && ob.drift > 0 ? 3 : THING_FRAMES[ob.kind];
+  const bob = ob.kind === 'gust' && !reduceMotion ? Math.sin(game.clock * 6) : 0;
+  frameAt(thingsImg, index, 24, 20, ob.x - 12, y - 10 + bob);
 }
 
 function drawRace(): void {
-  drawWater(game.pos);
-  drawShore(game.pos);
-  // the finish: a line of buoys and a red gate standing in the water by the left shore
+  // the lake moves by your own speed even in the finish, so the scroll is your distance
+  drawLake(game.pos);
+  // the finish: a rope of floats across the lake and a red gate standing in the water
   const finishY = SHIP_Y - (game.length - game.pos);
   if (finishY > -40 && finishY < WORLD_HEIGHT + 20) {
-    for (let x = LAKE_LEFT; x < LAKE_RIGHT; x += 8)
-      paintRect(x % 16 === LAKE_LEFT % 16 ? '#f4f4f4' : INK, x, finishY, 8, 2);
-    paintRect(INK, 3, finishY - 24, 22, 4);
-    paintRect('#e23b2e', 4, finishY - 23, 20, 2);
-    paintRect('#e23b2e', 6, finishY - 18, 16, 2);
-    paintRect('#e23b2e', 8, finishY - 20, 2, 22);
-    paintRect('#e23b2e', 18, finishY - 20, 2, 22);
+    if (loaded(ropeImg)) {
+      const h = (ropeImg.naturalHeight / ropeImg.naturalWidth) * 40;
+      const edges = waterAt(game.length);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(edges.left - 2, finishY - h, edges.right - edges.left + 4, h * 2);
+      ctx.clip();
+      for (let x = edges.left - 2; x < edges.right + 2; x += 40)
+        ctx.drawImage(ropeImg, x, finishY - h / 2, 40, h);
+      ctx.restore();
+    }
+    frameAt(toriiImg, 0, 32, 28, waterAt(game.length).left - 24, finishY - 30);
   }
   for (const ob of game.obstacles) {
     const y = SHIP_Y - (ob.pos - game.pos);
@@ -1380,17 +1301,17 @@ function drawRace(): void {
   for (const [i, rival] of game.rivals.entries()) {
     const def = RIVALS[i] ?? RIVALS[0];
     const y = SHIP_Y - (rival.pos - game.pos);
-    if (y > -20 && y < WORLD_HEIGHT + 20) drawRacer(rival.x, y, def.hull, def.sail, false);
-    else if (y <= -20) paintText('^', clamp(rival.x, 10, 150), 28, def.sail, 6, 'center');
+    if (y > -24 && y < WORLD_HEIGHT + 24) frameAt(racersImg, i + 1, 24, 44, rival.x - 12, y - 22);
+    else if (y <= -24) paintText('^', clamp(rival.x, 10, 150), 28, def.sail, 6, 'center');
     else paintText('v', clamp(rival.x, 10, 150), 228, def.sail, 6, 'center');
   }
-  drawRacer(game.x, SHIP_Y, '#7a4421', game.boost > 0 ? '#fff6c8' : '#f4f4f4', true);
+  frameAt(racersImg, 0, 24, 44, game.x - 12, SHIP_Y - 22);
   if (game.boost > 0 && !reduceMotion)
     for (let i = 0; i < 3; i++)
       paintRect(
         '#ffffffaa',
-        game.x - 14 + i * 12,
-        SHIP_Y - 24 - ((game.clock * 60 + i * 9) % 18),
+        game.x - 14 + i * 14,
+        SHIP_Y - 26 - ((game.clock * 60 + i * 9) % 18),
         1,
         6,
       );
@@ -1413,6 +1334,9 @@ function drawRace(): void {
   );
   if (game.mode === 'race' && game.modeTime < 2)
     paintText(game.full ? 'FULL SAILS!' : 'SET SAIL!', 80, 100, '#fff3dc', 7, 'center');
+  // the captains, thrilled with a win or glum with anything less
+  if (game.mode === 'finish' || game.mode === 'shop' || game.mode === 'over')
+    frameAt(pairsImg, game.place === 1 ? 0 : 1, 40, 30, 60, 126);
 }
 
 function drawPops(): void {
@@ -1424,8 +1348,8 @@ function drawPops(): void {
 }
 
 function drawTitle(): void {
-  drawWater(game.clock * 6);
-  drawRacer(80 + Math.sin(game.clock) * 20, 150, '#7a4421', '#f4f4f4', true);
+  paintRect('#1d5f8a', 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+  picture(titleImg, 0, 40, WORLD_WIDTH, WORLD_WIDTH);
 }
 
 function draw(): void {
