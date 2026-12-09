@@ -1,9 +1,10 @@
 // sakescade: the seven stages of one brewing year, from the autumn well to the wall at Meiji Jingu.
 // The story is told at the wall: Ariel and Arielle, on their honeymoon, meet the brewer Gen there,
-// and each stage is the next part of how his barrel was made. The pages call back to the other
-// games on the shelf (the sprint for the train, the rabbi, the onsen monkey, Uniqlo, Hiro's bar,
-// the Nara deer, the Shibuya photo). Each stage has a board (see
-// Board.setup for the letters), a number of moves, goals, and its page of the story.
+// and each stage is the next part of how his barrel was made. The pages call back to games that
+// are released, and only where it fits (the sprint for the train and the rabbi from Sumimasprint,
+// Kaiten Chomp's sushi, the Kappabashi knife, Hiro's bar in Golden Gai, the Shibuya photo).
+// Each stage has a board (see Board.setup for the letters), a number of moves, goals, and its
+// page of the story.
 import type { Level as ArcadeLevel } from '../engine/arcade';
 
 /** The label colours. Only the first `colors` of them are on the board (see LEVELS). */
@@ -81,7 +82,7 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
       'Honeymoon, Tokyo. For once nobody is sprinting for a train. Ariel and Arielle crunch up the gravel at Meiji Jingu and stop dead at a wall of sake barrels. An old brewer is hugging one with a gold star. "Mine," he beams. "I am Gen. It starts with water."',
     goalText: 'Gather WATER and RICE.',
     tip: 'Swipe a barrel to swap it. Match 3 with the same label.',
-    lost: 'Gen scratches his head. "No, no. That was the year the Nara deer got into the rice. Very rude deer."',
+    lost: 'Gen scratches his head. "No, no. The well ran low in 1987, not this year."',
   },
   {
     name: 'POLISHING',
@@ -99,7 +100,7 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
     moves: 17,
     goals: [{ type: 'husk' }],
     story:
-      '"First we polish the rice till every grain shines like a star." Gen mimes a mill. "Is it kosher?" asks Arielle. "Rice, water, koji. Nothing treif in my brewery!" Ariel writes it down for the rabbi anyway.',
+      '"First we polish the rice till every grain shines like a star." Gen mimes a mill. "Is it kosher?" asks Arielle. "Rice, water, koji. Nothing else!" Ariel writes it down for the rabbi anyway.',
     goalText: 'Polish away all the HUSK: match on top of it.',
     tip: 'Match 4 in a line for a HOOP. It clears a whole row or column.',
     lost: '"Half polished, it came out rough as a rope," says Gen. Arielle winces politely.',
@@ -120,7 +121,7 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
     moves: 16,
     goals: [{ type: 'straw' }, { type: 'color', color: KOME, need: 20 }],
     story:
-      '"Then the koji room. Hot as an onsen!" Ariel nods, an onsen expert since the monkey took the towel. "The rice sleeps under straw blankets, and Miso the cat is not allowed in." Gen sighs. "Miso is always in."',
+      '"Then the koji room, hot as a bath. The rice sleeps under straw blankets." "Rice," says Arielle fondly, thinking of last night and a tower of conveyor-belt sushi plates. "And Miso the cat is not allowed in." Gen sighs. "Miso is always in."',
     goalText: 'Lift every STRAW blanket: match beside it. Gather RICE.',
     tip: 'An L or T of 5 makes a MASU. It blasts everything around it.',
     lost: '"The koji overheated under its blankets." Gen glares at a cat who is not there.',
@@ -165,7 +166,7 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
       { type: 'color', color: MIZU, need: 26 },
     ],
     story:
-      '"Then the big tank, stirred night and day. I sing to keep time." Gen sings. A crow leaves. "Lovely," says Arielle. Ariel stirs along with an umbrella, snug in Heattech from the Uniqlo they nearly never left.',
+      '"Then the big tank, stirred night and day. I sing to keep time." Gen sings. A crow leaves. "Lovely," says Arielle. Ariel stirs along with an umbrella, as seriously as someone who just earned a knife in Kappabashi.',
     goalText: 'Stir it up: set off 8 SPECIALS. Gather WATER.',
     tip: '5 in a line makes the MALLET. Swap it with a label to clear them all.',
     lost: '"The mash went flat in the night. They blamed my singing." Nobody argues.',
