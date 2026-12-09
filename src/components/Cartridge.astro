@@ -8,7 +8,7 @@ interface Props {
   champion: BoardEntry | undefined;
 }
 
-const NEW_FOR_DAYS = 14;
+const NEW_FOR_DAYS = 2;
 const { game, champion } = Astro.props;
 const { def, releasedAt } = game;
 const live = game.phase === 'live';
