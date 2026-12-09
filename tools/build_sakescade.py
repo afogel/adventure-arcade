@@ -2,7 +2,7 @@
 
     python3 tools/build_sakescade.py
 
-Sheets 110-112, 115 and 116. The barrels, specials and blockers are cut out of their 4x2 sheets and packed
+Sheets 110-116. The barrels, specials and blockers are cut out of their 4x2 sheets and packed
 into one atlas of 72-pixel tiles (the game's cells are 36 world pixels, drawn at twice that).
 The masu's sake and the tokkuri are drawn white on the sheet and tinted here in each label's
 colour. The bamboo hoops are kept as an overlay, lying both ways. The picture of
@@ -172,6 +172,9 @@ def main() -> None:
     banner = panel(title, (picture[0], picture[1] + 150, picture[2], picture[3] - 60), 640)
     cover = title.crop((1480, picture[1], 1480 + 990, picture[3])).resize((320, 320), Image.Resampling.LANCZOS)
     cover.save(COVER, optimize=True)
+    # the other two cutscene pages share the title sheet's layout
+    water = panel(load("113-sakescade-water.jpg"), picture, 640)
+    procession = panel(load("114-sakescade-procession.jpg"), picture, 640)
 
     # the rack: zoomed so the plain wooden wall is as wide as the board, with the lanterns over it
     rack = load("116-sakescade-rack.jpg")
@@ -188,6 +191,8 @@ def main() -> None:
         "RACK_IMG": data_uri(backdrop, "JPEG", 80),
         "BANNER_IMG": data_uri(banner, "JPEG", 82),
         "CUTSCENE_IMG": data_uri(cutscene, "JPEG", 84),
+        "WATER_IMG": data_uri(water, "JPEG", 84),
+        "PROCESSION_IMG": data_uri(procession, "JPEG", 84),
     }
     size = write_assets(ASSETS, out, "tools/build_sakescade.py")
     print(f"{len(names)} sprites, assets.js {size // 1024} KB")

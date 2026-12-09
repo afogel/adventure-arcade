@@ -10,6 +10,8 @@ import {
   RACK_IMG,
   BANNER_IMG,
   CUTSCENE_IMG,
+  WATER_IMG,
+  PROCESSION_IMG,
 } from './assets.js';
 import type { BlockKind, Special } from './rules';
 
@@ -119,3 +121,6 @@ export function drawRackBackdrop(ctx: CanvasRenderingContext2D, w: number, h: nu
 export const BANNER_SRC: string = BANNER_IMG;
 /** Ariel and Arielle at the wall: the opening cutscene, and the ending. */
 export const CUTSCENE_SRC: string = CUTSCENE_IMG;
+/** The other cutscene pages: kids rinsing at the water basin, and the wedding procession. */
+export const WATER_SRC: string = WATER_IMG;
+export const PROCESSION_SRC: string = PROCESSION_IMG;

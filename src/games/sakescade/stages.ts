@@ -219,7 +219,7 @@ export interface Page {
   step: string;
   name: string;
   story: string;
-  /** Which picture goes with it (see SCENES in main.ts). A page without one yet is words only. */
+  /** Which picture goes with it (see SCENES in main.ts). */
   art: 'water' | 'wedding' | 'wall';
 }
 

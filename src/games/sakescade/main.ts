@@ -22,6 +22,8 @@ import {
   TILE,
   LABELS,
   CUTSCENE_SRC,
+  WATER_SRC,
+  PROCESSION_SRC,
   BANNER_SRC,
   stamp,
   drawTile,
@@ -123,8 +125,11 @@ let specialsFired = 0;
 let yeastCleared = false; // this move
 let playerMove = false; // the step under way came from a move (not a KANPAI! round or a finale)
 let page = -1; // which page of the opening cutscene is showing, or -1 once it is over
-/** The cutscene pictures there are so far. A page whose picture is not drawn yet is words only. */
-const SCENES: Partial<Record<Page['art'], string>> = { wall: CUTSCENE_SRC };
+const SCENES: Record<Page['art'], string> = {
+  water: WATER_SRC,
+  wedding: PROCESSION_SRC,
+  wall: CUTSCENE_SRC,
+};
 let finale = false; // the stage is won and the spare moves are going off
 let spare = 0; // spare moves still to turn into hoops
 let spareAt: number[] = [];
@@ -257,10 +262,9 @@ function showCutscene(index = 0): void {
   byId('card-name').textContent = shown.name;
   byId('card-story').textContent = shown.story;
   byId('go').textContent = index === INTRO.length - 1 ? 'LOOK CLOSER' : 'NEXT';
-  const src = SCENES[shown.art];
   const scene = byId('scene') as HTMLImageElement;
-  if (src !== undefined) scene.src = src;
-  scene.hidden = src === undefined;
+  scene.src = SCENES[shown.art];
+  scene.hidden = false;
   byId('card-goal-box').hidden = true;
 }
 
