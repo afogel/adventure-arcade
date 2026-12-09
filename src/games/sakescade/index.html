@@ -162,13 +162,17 @@
         background: #0d1020;
         cursor: pointer;
         overflow: hidden;
+        display: flex;
+        flex-direction: column;
       }
       #cut[hidden] {
         display: none;
       }
       #cut-art {
-        position: absolute;
-        inset: 0;
+        /* the picture takes all the room above the words, so they never cover any of it */
+        position: relative;
+        flex: 1;
+        min-height: 0;
         background-size: cover;
         background-repeat: no-repeat;
         background-position: var(--from, 0%) 50%;
@@ -195,12 +199,10 @@
         background: linear-gradient(#0d1020cc, #0d102000);
       }
       #cut-words {
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        padding: 16cqw 5cqw 4cqw;
-        background: linear-gradient(#0d102000, #0d1020e6 45%);
+        position: relative;
+        flex: none;
+        padding: 2.5cqw 5cqw 4cqw;
+        background: #0d1020;
         text-shadow: 0.4cqw 0.4cqw 0 #000;
         animation: cut-words 0.6s ease-out both;
       }
@@ -209,6 +211,16 @@
           opacity: 0;
           transform: translateY(2cqw);
         }
+      }
+      #cut-words::before {
+        /* a short fade where the picture meets the words */
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 100%;
+        height: 5cqw;
+        background: linear-gradient(#0d102000, #0d1020);
       }
       #cut-name {
         margin: 0 0 0.5em;
