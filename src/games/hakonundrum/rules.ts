@@ -10,7 +10,7 @@ export const COLS = 4,
 
 export type Kind = 'tourist' | 'local' | 'kid' | 'granny' | Guest;
 /** Guest stars from the other games in the arcade. No ordinary rule cares about them. */
-export type Guest = 'him' | 'her' | 'rabbi' | 'deer' | 'hiro';
+export type Guest = 'him' | 'her' | 'rabbi' | 'hiro';
 export type Hat = 'red' | 'blue' | 'yellow' | 'none';
 
 export interface Passenger {
@@ -188,13 +188,13 @@ export const RULES: readonly Rule[] = [
  * The guest stars' own wishes, each a callback to another game in the arcade. A guest's wish is
  * as secret as any rule: it boards with them and goes in the log once kept.
  */
-export const GUEST_RULES: Readonly<Record<'couple' | 'rabbi' | 'deer' | 'hiro', Rule>> = {
-  // the two of them, from Uniqlost, Sumimasprint, Golden Gaiden and Hikarikyu
+export const GUEST_RULES: Readonly<Record<'couple' | 'rabbi' | 'hiro', Rule>> = {
+  // the two of them, from Sumimasprint and Golden Gaiden
   couple: {
     id: 'guest-couple',
     guest: true,
     log: 'ARIEL & ARIELLE SIT SIDE BY SIDE',
-    grumbles: ['WHERE DID SHE GO?', 'HAVE YOU SEEN HIM?', 'NOT AGAIN... LIKE UNIQLO.'],
+    grumbles: ['WHERE DID SHE GO?', 'HAVE YOU SEEN HIM?', 'I LOST HER IN THE CROWD.'],
     cheers: ['OUR FIRST TIME IN JAPAN!', 'BEST TRIP EVER.'],
     judge: (v) => {
       if (v.me.kind !== 'him' && v.me.kind !== 'her') return null;
@@ -212,16 +212,6 @@ export const GUEST_RULES: Readonly<Record<'couple' | 'rabbi' | 'deer' | 'hiro', 
     cheers: ['SHALOM! HAVE MY CARD.', 'LIGHT A CANDLE TONIGHT!'],
     judge: (v) => (v.me.kind === 'rabbi' ? v.next.some((p) => p.kind === 'tourist') : null),
     matters: (load) => load.some((p) => p.kind === 'tourist'),
-  },
-  // a Shikattacku deer that followed the senbei all the way from Nara
-  deer: {
-    id: 'guest-deer',
-    guest: true,
-    log: 'THE NARA DEER SITS BY A GRANNY (SHE HAS SENBEI)',
-    grumbles: ['SENBEI?', '*STAMP STAMP*', 'SENBEI?! SENBEI!!'],
-    cheers: ['*BOWS* MUNCH MUNCH.', '*HAPPY DEER NOISES*'],
-    judge: (v) => (v.me.kind === 'deer' ? v.next.some((p) => p.kind === 'granny') : null),
-    matters: (load) => load.some((p) => p.kind === 'granny'),
   },
   // Hiro from Golden Gaiden, whose five stools are never empty
   hiro: {

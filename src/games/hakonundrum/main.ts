@@ -88,13 +88,11 @@ type GuestStar = keyof typeof GUEST_RULES;
 const GUEST_INTRO: Record<GuestStar, string> = {
   couple: 'ARIEL & ARIELLE ARE ON BOARD!',
   rabbi: 'THE MITZVAH VAN RABBI IS ON BOARD!',
-  deer: 'A DEER FROM NARA SNUCK ON BOARD!',
   hiro: 'HIRO FROM GOLDEN GAI IS ON BOARD!',
 };
 const GUEST_HELLO: Record<GuestStar, readonly string[]> = {
   couple: ['OUR FIRST TIME IN JAPAN!', 'SUMIMASEN!'],
   rabbi: ['SHALOM! WHERE DO I SIT?', 'HAPPY CHANUKAH!'],
-  deer: ['SENBEI?', '*BOWS*'],
   hiro: ['IRASSHAI!', 'NIGHT OFF FROM THE BAR.'],
 };
 
@@ -279,7 +277,7 @@ function starRiders(star: GuestStar | null): Rider[] {
       { kind: 'him', hat: 'none', skin: '#f2c9a0' },
       { kind: 'her', hat: 'none', skin: '#f2c9a0' },
     ];
-  return [{ kind: star, hat: 'none', skin: star === 'deer' ? '#c08452' : '#e3ad80' }];
+  return [{ kind: star, hat: 'none', skin: '#e3ad80' }];
 }
 
 function startGame(): void {
@@ -291,9 +289,10 @@ function startGame(): void {
   perfectVoyages = 0;
   logged = new Set();
   runRules = pickRules(level.rules);
-  // voyages 3 to 5 bring a guest star from another game each, and the couple ride the last one
-  const stars = shuffled<GuestStar>(['rabbi', 'deer', 'hiro']);
-  guestPlan = [null, null, null, stars[0] ?? null, stars[1] ?? null, stars[2] ?? null, 'couple'];
+  // voyages 3 and 5 bring a guest star from a released game each (on a day trip out of Tokyo),
+  // and the couple ride the last one
+  const stars = shuffled<GuestStar>(['rabbi', 'hiro']);
+  guestPlan = [null, null, null, stars[0] ?? null, null, stars[1] ?? null, 'couple'];
   guestsMet = [];
   titleOverlay.hidden = true;
   overOverlay.hidden = true;
@@ -683,7 +682,7 @@ function speak(who: number): void {
         ? null
         : rider.kind === 'him' || rider.kind === 'her'
           ? 'couple'
-          : rider.kind === 'rabbi' || rider.kind === 'deer' || rider.kind === 'hiro'
+          : rider.kind === 'rabbi' || rider.kind === 'hiro'
             ? rider.kind
             : null;
     bubble = {
@@ -1025,7 +1024,6 @@ function drawRider(rider: Rider, x: number, y: number, face: Face, picked: boole
     him: ['#1d1d22', '#3a3a44'],
     her: ['#26304f', '#3a4670'],
     rabbi: ['#16161c', '#f4f0e0'],
-    deer: ['#c08452', '#f4e8d0'],
     hiro: ['#2a3550', '#e8dcc0'],
   };
   const [cloth, trim] = shirt[rider.kind];
@@ -1056,22 +1054,12 @@ function drawRider(rider: Rider, x: number, y: number, face: Face, picked: boole
     paint('#000', bodyX + bodyW - 1, bodyY - 1, 6, 6); // his uchiwa fan
     paint('#e8dcc0', bodyX + bodyW, bodyY, 4, 4);
     paint('#d8343c', bodyX + bodyW + 1, bodyY + 1, 2, 2);
-  } else if (rider.kind === 'deer') {
-    paint(trim, bodyX + 2, bodyY + 2, 1, 1); // spots
-    paint(trim, bodyX + 7, bodyY + 3, 1, 1);
-    paint(trim, bodyX + 4, bodyY + 5, 1, 1);
   }
   // head
   paint('#000', headX - 1, headY - 1, headW + 2, headW + 1);
   paint(rider.skin, headX, headY, headW, headW);
   const hair = rider.kind === 'granny' ? '#d8d8e0' : rider.kind === 'him' ? '#3a2516' : '#2a1a10';
-  if (rider.kind === 'deer') {
-    paint('#000', headX - 4, headY, 4, 4); // ears
-    paint('#000', headX + headW, headY, 4, 4);
-    paint('#a86a3c', headX - 3, headY + 1, 3, 2);
-    paint('#a86a3c', headX + headW, headY + 1, 3, 2);
-    paint('#f4e8d0', x - 2, headY + 5, 4, 3); // muzzle
-  } else paint(hair, headX, headY, headW, 2);
+  paint(hair, headX, headY, headW, 2);
   if (rider.kind === 'granny' || rider.kind === 'her') {
     paint('#000', x - 2, headY - 4, 4, 3);
     paint(hair, x - 1, headY - 3, 2, 2); // bun
