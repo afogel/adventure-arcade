@@ -3,7 +3,7 @@
 // A match-3 about one brewing year at a small sake brewery, as told to Ariel and Arielle at the
 // wall of offering barrels at Meiji Jingu on their honeymoon, and played on a rack of little
 // straw barrels like that wall. The rules of the board live in
-// rules.ts, the seven stages and their story in stages.ts, the stand-in pictures in art.ts; this
+// rules.ts, the seven stages and their story in stages.ts, the pictures in art.ts; this
 // file is the table: it animates what the rules say happened, keeps the goals, moves and score,
 // and runs the menus. A move goes:
 //   'idle' -> 'swap' -> 'clear' (bursts, staggered) -> 'fall' -> more matches? 'clear' again
@@ -18,7 +18,18 @@ import { Board, COLS, ROWS, CELLS, cellIndex, cellX, cellY } from './rules';
 import type { ClearResult, Special, Tile } from './rules';
 import { STAGES, LEVELS, COLOR_NAMES, WON, RETELL, GAVE_UP } from './stages';
 import type { GoalSpec, Level, Stage } from './stages';
-import { TILE, LABELS, tileSprite, offeringSprite, blockSprite, huskSprite } from './art';
+import {
+  TILE,
+  LABELS,
+  STORY_SRCS,
+  BANNER_SRC,
+  stamp,
+  drawTile,
+  drawBlock,
+  drawHusk,
+  drawRackBackdrop,
+  whenArtReady,
+} from './art';
 
 /* ---------- config ---------- */
 
@@ -34,6 +45,11 @@ const KANPAI_FULL = 40, // points of chain and special to fill the cup
   KANPAI_GIFTS = 3;
 const POINTS = { tile: 5, block: 20, husk: 15, special: 50, barrel: 300, stage: 1000, spare: 150, batch: 1000 }; // prettier-ignore
 const SPARE_BATCHES = 2; // stages that may be spoiled and brewed again
+/** What a chain is called as it grows: the second match of a move, the third, and so on. */
+const CHAIN_NAMES = ['SPLASH!', 'BIG POUR!', 'OVERFLOW!', 'FLOOD!', 'SAKESCADE!'] as const;
+const CHAIN_GIFT = 3, // a chain this long drops a bonus special on the rack, and every one after
+  CHAIN_MALLET = 5, // and at this length, the bonus is a mallet
+  BIG_MOVE = 14; // barrels burst in one move to earn the count-up bonus
 const SWAP_TIME = 0.15,
   BURST_TIME = 0.26,
   HINT_AFTER = 6;
@@ -120,6 +136,12 @@ let coachNote = ''; // a passing message over the stage's tip
 let coachNoteLeft = 0;
 let banner = ''; // big words over the board
 let bannerLeft = 0;
+let bannerSize = 14;
+let bannerFor = 0.9; // how long the banner was put up for
+let bannerColor = '#ffd257';
+let flashLeft = 0; // a white flash over the rack on a big blast
+let hitStop = 0; // the board holds still for a beat on a big blast
+let moveBurst = 0; // barrels burst so far this move
 let overDelay = 0;
 
 /** A tile that has burst, shrinking away where it stood. */
@@ -156,6 +178,16 @@ interface Popup {
   color: string;
   size: number;
 }
+/** A picture from the atlas that pops up and fades: a splash of sake, a puff of straw, the mallet. */
+interface Puff {
+  name: string;
+  x: number;
+  y: number;
+  delay: number;
+  age: number;
+}
+const PUFF_TIME = 0.4;
+let puffs: Puff[] = [];
 let dying: Dying[] = [];
 let sparks: Spark[] = [];
 let flashes: Flash[] = [];
@@ -231,6 +263,7 @@ function setupStage(): void {
   hint = null;
   idle = 0;
   dying = [];
+  puffs = [];
   sparks = [];
   flashes = [];
   popups = [];
@@ -311,6 +344,7 @@ function trySwap(a: number, b: number): void {
 
 function startMove(): void {
   moves--;
+  moveBurst = 0;
   chain = 1;
   yeastCleared = false;
   playerMove = true;
@@ -322,6 +356,8 @@ function swapLanded(): void {
   const [a, b] = swapped;
   startMove();
   if (board.isCombo(a, b)) {
+    announce(comboName(board.at(a).tile?.special, board.at(b).tile?.special), 18, '#ff9fbf', 1.2);
+    bigBlast(9);
     // the two that were swapped together count as fired, though they go off as one
     specialsFired += 2;
     countGoal('specials', 2);
@@ -329,6 +365,36 @@ function swapLanded(): void {
     applyClear(board.clearCombo(a, b));
   } else applyClear(board.clearMatches(board.matches(), [b, a]));
   swapped = null;
+}
+
+/** What two specials swapped together are called. */
+function comboName(a: Special | undefined, b: Special | undefined): string {
+  const pair = [a ?? 'none', b ?? 'none'];
+  const has = (special: Special): number => pair.filter((s) => s === special).length;
+  const hoops = has('hoopH') + has('hoopV');
+  if (has('mallet') === 2) return 'KAGAMI BIRAKI!';
+  if (has('mallet') === 1) return has('none') ? 'LID BREAKER!' : 'GRAND OPENING!';
+  if (has('tokkuri') === 2) return 'FLOOD!';
+  if (has('tokkuri') === 1) return 'DOUBLE POUR!';
+  if (has('masu') === 2) return 'MEGA MASU!';
+  return hoops === 2 ? 'CROSS HOOPS!' : 'TRIPLE CROSS!';
+}
+
+/** Big words over the rack. */
+function announce(text: string, size = 14, color = '#ffd257', seconds = 0.9): void {
+  banner = text;
+  bannerSize = size;
+  bannerColor = color;
+  bannerLeft = seconds;
+  bannerFor = seconds;
+}
+
+/** A big blast: the screen jolts and flashes, and the board holds its breath for a beat. */
+function bigBlast(jolt: number): void {
+  if (reduceMotion) return;
+  shake = Math.max(shake, jolt);
+  flashLeft = 0.18;
+  hitStop = 0.07;
 }
 
 /** Sets off the special at `index` where it stands, for a move. */
@@ -366,7 +432,7 @@ function addKanpai(by: number): void {
 function applyClear(result: ClearResult): void {
   let longest = 0;
   let tiles = 0;
-  const multiplier = 1 + (chain - 1) * 0.5;
+  const multiplier = chain; // the second match of a move scores double, the third triple
   let points = 0;
   for (const burst of result.bursts) {
     longest = Math.max(longest, burst.delay);
@@ -376,11 +442,11 @@ function applyClear(result: ClearResult): void {
       dying.push({ tile: burst.tile, delay: burst.delay, age: 0 });
       points += POINTS.tile;
       if (burst.tile.color >= 0) countGoal('color', 1, burst.tile.color);
-      const color = LABELS[burst.tile.color]?.main ?? '#fff3dc';
+      const color = LABELS[burst.tile.color] ?? '#fff3dc';
       later.push({
         at: burst.delay,
         run: () => {
-          burstSparks(at.x, at.y, color, 5);
+          burstSparks(at.x, at.y, color, 5 + Math.min(4, chain));
         },
       });
       if (burst.fired !== 'none') {
@@ -402,6 +468,7 @@ function applyClear(result: ClearResult): void {
     if (burst.block) {
       points += POINTS.block;
       if (burst.block === 'yeast' && burst.blockGone) yeastCleared = true;
+      if (burst.block === 'straw') puffs.push({ name: 'burst', x: at.x, y: at.y, delay: burst.delay, age: 0 }); // prettier-ignore
       const kind = burst.block;
       later.push({
         at: burst.delay,
@@ -423,14 +490,20 @@ function applyClear(result: ClearResult): void {
     else {
       const color = shot.special === 'mallet' ? '#ff9fbf' : '#9fd8ff';
       const far = shot.special === 'mallet' ? shot.targets : shot.targets.slice(4);
-      for (const target of far) add('bolt', centre(target), color);
+      for (const target of far) {
+        const to = centre(target);
+        add('bolt', to, color);
+        if (shot.special === 'tokkuri') puffs.push({ name: 'splash', x: to.x, y: to.y, delay: shot.delay + 0.1, age: 0 }); // prettier-ignore
+      }
+      if (shot.special === 'mallet') puffs.push({ name: 'swing', x: from.x, y: from.y - 6, delay: shot.delay, age: 0 }); // prettier-ignore
     }
     const special = shot.special;
     later.push({
       at: shot.delay,
       run: () => {
         sfx.fire(special);
-        if (!reduceMotion) shake = Math.max(shake, special === 'masu' || special === 'mallet' ? 5 : 3); // prettier-ignore
+        if (special === 'masu' || special === 'mallet') bigBlast(6);
+        else if (!reduceMotion) shake = Math.max(shake, 3);
       },
     });
   }
@@ -454,9 +527,16 @@ function applyClear(result: ClearResult): void {
     const at = centre(first.index);
     popups.push({ text: `+${String(points)}`, x: at.x, y: at.y, age: 0, color: '#fff3dc', size: 6 }); // prettier-ignore
   }
-  if (chain >= 2) {
-    banner = chain >= 5 ? 'SAKESCADE!' : `CHAIN x${String(chain)}`;
-    bannerLeft = 0.9;
+  moveBurst += tiles;
+  if (chain >= 2 && !finale) {
+    const name = CHAIN_NAMES[Math.min(chain, CHAIN_NAMES.length + 1) - 2] ?? '';
+    announce(
+      `${name} x${String(chain)}`,
+      Math.min(20, 12 + chain * 2),
+      chain >= 4 ? '#ff9fbf' : '#ffd257',
+      1,
+    );
+    if (chain >= 3) bigBlast(2 + chain);
   }
   sfx.clear(chain);
   recount();
@@ -498,13 +578,36 @@ function landed(): void {
   if (found.length) {
     chain++;
     applyClear(board.clearMatches(found));
+    if (!finale && chain >= CHAIN_GIFT) chainGift();
     return;
   }
   endMove();
 }
 
+/** A long chain drops a bonus special on the rack, so long chains get longer. */
+function chainGift(): void {
+  const index = board.gift(1)[0];
+  if (index === undefined) return;
+  const tile = board.at(index).tile;
+  if (tile && chain === CHAIN_MALLET) {
+    tile.special = 'mallet';
+    tile.color = -1;
+  }
+  const at = centre(index);
+  burstSparks(at.x, at.y, '#ffd257', 12);
+  popups.push({ text: 'BONUS!', x: at.x, y: at.y - 10, age: 0, color: '#ffd257', size: 6 });
+  sfx.made();
+}
+
 function endMove(): void {
   recount();
+  if (playerMove && moveBurst >= BIG_MOVE) {
+    // a count-up bonus for a move that burst a lot of barrels
+    const bonus = moveBurst * 10;
+    addScore(bonus);
+    popups.push({ text: `${String(moveBurst)} BARRELS! +${String(bonus)}`, x: WIDTH / 2, y: BOARD_Y + ROWS * TILE * 0.62, age: -0.6, color: '#8fd14f', size: 8 }); // prettier-ignore
+    sfx.kanpai();
+  }
   if (finale) {
     if (spare > 0) nextSpare();
     else stageDone();
@@ -557,8 +660,7 @@ function drink(): void {
     const at = centre(index);
     burstSparks(at.x, at.y, '#ffd257', 10);
   }
-  banner = 'KANPAI!';
-  bannerLeft = 1;
+  announce('KANPAI!', 18, '#ffd257', 1);
   coachNoteLeft = 0;
   showCoach();
   sfx.kanpai();
@@ -571,8 +673,7 @@ function startFinale(): void {
   playerMove = false;
   spare = moves;
   spareAt = [];
-  banner = stageIndex === STAGES.length - 1 ? 'OFFERED!' : 'STAGE CLEAR!';
-  bannerLeft = 1.4;
+  announce(stageIndex === STAGES.length - 1 ? 'OFFERED!' : 'STAGE CLEAR!', 14, '#8fd14f', 1.4);
   sfx.stage();
   showKanpai();
   elKanpai.disabled = true;
@@ -649,6 +750,9 @@ function endGame(won: boolean): void {
     (RANKS[cleared] ?? RANKS[0]) +
     (final >= bestSoFar && final > 0 ? ' - NEW BEST!' : ` - BEST ${String(bestSoFar)}`);
   byId('story').textContent = won ? WON : stage.lost + GAVE_UP;
+  const ending = byId('ending') as HTMLImageElement;
+  ending.hidden = !won;
+  if (won) ending.src = STORY_SRCS[STAGES.length] ?? '';
   byId('stats').textContent =
     `${String(cleared)} of ${String(STAGES.length)} stages, ` +
     `${String(specialsFired)} specials, best chain x${String(Math.max(1, bestChain))}` +
@@ -742,6 +846,11 @@ function update(dt: number): void {
     else flash.age += dt;
   }
   flashes = flashes.filter((flash) => flash.age < 0.3);
+  for (const puff of puffs) {
+    if (puff.delay > 0) puff.delay -= dt;
+    else puff.age += dt;
+  }
+  puffs = puffs.filter((puff) => puff.age < PUFF_TIME);
   for (const popup of popups) popup.age += dt;
   popups = popups.filter((popup) => popup.age < 0.9);
   for (const d of dying) {
@@ -749,7 +858,12 @@ function update(dt: number): void {
     else d.age += dt;
   }
   dying = dying.filter((d) => d.age < BURST_TIME);
+  if (flashLeft > 0) flashLeft -= dt;
   if (phase !== 'play') return;
+  if (hitStop > 0) {
+    hitStop -= dt;
+    return;
+  }
 
   moveTiles(dt);
   if (step === 'clear') {
@@ -800,23 +914,28 @@ function draw(): void {
   if (jolt) ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
   drawStrip();
   drawMeter();
+  if (flashLeft > 0) {
+    ctx.globalAlpha = Math.min(0.5, flashLeft * 3);
+    px('#fff', BOARD_X, BOARD_Y, COLS * TILE, ROWS * TILE);
+    ctx.globalAlpha = 1;
+  }
   if (bannerLeft > 0 && banner) {
-    const y = BOARD_Y + ROWS * TILE * 0.42 - (1 - Math.min(1, bannerLeft * 3)) * 10;
-    const width = banner.length * 14 + 16;
-    px('#0d1020', WIDTH / 2 - width / 2, y - 6, width, 26);
-    px('#ffd257', WIDTH / 2 - width / 2, y - 6, width, 2);
-    px('#ffd257', WIDTH / 2 - width / 2, y + 18, width, 2);
-    txt(banner, WIDTH / 2, y, '#ffd257', 14, 'center');
+    // the words punch in a little too big and settle
+    const punch = reduceMotion ? 0 : Math.max(0, bannerLeft - (bannerFor - 0.12)) * 30;
+    const size = Math.round(bannerSize + punch);
+    const y = BOARD_Y + ROWS * TILE * 0.42 - size / 2;
+    const width = Math.min(WIDTH, banner.length * size + 16);
+    px('#0d1020', WIDTH / 2 - width / 2, y - 6, width, size + 12);
+    px(bannerColor, WIDTH / 2 - width / 2, y - 6, width, 2);
+    px(bannerColor, WIDTH / 2 - width / 2, y + size + 4, width, 2);
+    txt(banner, WIDTH / 2, y, bannerColor, Math.min(size, Math.floor((WIDTH - 8) / banner.length)), 'center'); // prettier-ignore
   }
 }
 
-/** The night sky of the season, the brewery's roof line, and what drifts down. */
+/** The shelter at night with its lanterns, and what the season sends drifting down. */
 function drawBackdrop(): void {
   const season = SEASONS[stage.season];
-  px(season.sky, 0, 0, WIDTH, HEIGHT);
-  px(season.low, 0, HEIGHT - 110, WIDTH, 110);
-  // the eaves of the shelter over the rack
-  px('#0d1020', 0, 0, WIDTH, STRIP_Y - 2);
+  if (!drawRackBackdrop(ctx, WIDTH, HEIGHT)) px(season.sky, 0, 0, WIDTH, HEIGHT);
   for (const fleck of flecks) px(season.fleck, Math.round(fleck.x), Math.round(fleck.y), 2, 2);
 }
 
@@ -824,22 +943,19 @@ function drawBackdrop(): void {
 function drawRack(): void {
   const width = COLS * TILE,
     height = ROWS * TILE;
-  px('#000', BOARD_X - 3, BOARD_Y - 3, width + 8, height + 8);
-  px('#5a3a22', BOARD_X - 4, BOARD_Y - 4, width + 8, height + 8);
-  px('#7a5230', BOARD_X - 4, BOARD_Y - 4, width + 8, 2);
-  px('#0d1020', BOARD_X, BOARD_Y, width, height);
+  // the rack is the shelter's own back wall, darkened a little so the barrels stand out
+  px('#0d102066', BOARD_X - 4, BOARD_Y - 4, width + 8, height + 8);
   const exits = goals.some((goal) => goal.spec.type === 'barrel') ? board.exits() : [];
   for (let index = 0; index < CELLS; index++) {
     const cell = board.at(index);
     const x = BOARD_X + cellX(index) * TILE,
       y = BOARD_Y + cellY(index) * TILE;
     if (cell.hole) {
-      px('#5a3a22', x, y, TILE, TILE);
-      px('#4a2e1a', x + 3, y + 3, TILE - 6, TILE - 6);
+      stamp(ctx, 'slats', x, y);
       continue;
     }
-    if (cell.husk > 0) ctx.drawImage(huskSprite(cell.husk), x, y);
-    else px((cellX(index) + cellY(index)) % 2 ? '#1c2440' : '#222c4c', x, y, TILE, TILE);
+    if (cell.husk > 0) drawHusk(ctx, cell.husk, x, y);
+    else px((cellX(index) + cellY(index)) % 2 ? '#0d102055' : '#0d102022', x, y, TILE, TILE);
     if (exits.includes(index)) {
       // a gold arrow: barrels leave here
       const bob = Math.floor(time * 2) % 2;
@@ -847,16 +963,12 @@ function drawRack(): void {
       px('#ffd257', x + 15, y + TILE - 4 + bob, 6, 2);
     }
     if (cell.block)
-      ctx.drawImage(
-        blockSprite(cell.block.kind, cell.block.hp, Math.floor(time * 2 + index) % 2),
-        x,
-        y,
-      );
+      drawBlock(ctx, cell.block.kind, cell.block.hp, Math.floor(time * 2 + index) % 2, x, y);
   }
 }
 
-function spriteOf(tile: Tile): HTMLCanvasElement {
-  return tile.barrel ? offeringSprite() : tileSprite(tile.color, tile.special);
+function paint(tile: Tile, x: number, y: number, size = TILE): void {
+  drawTile(ctx, tile.color, tile.special, tile.barrel, x, y, size);
 }
 
 function drawTiles(): void {
@@ -874,13 +986,12 @@ function drawTiles(): void {
     if (index === selected) y -= 2;
     x = Math.round(x);
     y = Math.round(y);
-    const sprite = spriteOf(tile);
     if (tile.born >= 0 && tile.born < 0.25 && !reduceMotion) {
       // a new special pops in
       const grow = 1 + Math.sin((tile.born / 0.25) * Math.PI) * 0.3;
       const size = Math.round(TILE * grow);
-      ctx.drawImage(sprite, x - (size - TILE) / 2, y - (size - TILE) / 2, size, size);
-    } else ctx.drawImage(sprite, x, y);
+      paint(tile, x - (size - TILE) / 2, y - (size - TILE) / 2, size);
+    } else paint(tile, x, y);
     if (tile.special !== 'none' && !reduceMotion) {
       // specials glint
       const beat = Math.floor(time * 6 + tile.id * 3) % 12;
@@ -896,7 +1007,7 @@ function drawTiles(): void {
   }
   for (const d of dying) {
     if (d.delay > 0) {
-      ctx.drawImage(spriteOf(d.tile), Math.round(BOARD_X + d.tile.x * TILE), Math.round(BOARD_Y + d.tile.y * TILE)); // prettier-ignore
+      paint(d.tile, Math.round(BOARD_X + d.tile.x * TILE), Math.round(BOARD_Y + d.tile.y * TILE));
       continue;
     }
     const t = d.age / BURST_TIME;
@@ -904,11 +1015,7 @@ function drawTiles(): void {
     const x = Math.round(BOARD_X + d.tile.x * TILE + (TILE - size) / 2),
       y = Math.round(BOARD_Y + d.tile.y * TILE + (TILE - size) / 2);
     ctx.globalAlpha = 1 - t * 0.5;
-    ctx.drawImage(spriteOf(d.tile), x, y, size, size);
-    if (t < 0.35) {
-      ctx.globalAlpha = 0.7;
-      px('#fff', x + 3, y + 3, size - 6, size - 6);
-    }
+    paint(d.tile, x, y, size);
     ctx.globalAlpha = 1;
   }
   ctx.restore();
@@ -954,20 +1061,28 @@ function drawEffects(): void {
     }
     ctx.globalAlpha = 1;
   }
+  for (const puff of puffs) {
+    if (puff.delay > 0) continue;
+    const t = puff.age / PUFF_TIME;
+    const size = Math.round(TILE * (0.9 + t * 0.6));
+    ctx.globalAlpha = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
+    stamp(ctx, puff.name, Math.round(puff.x - size / 2), Math.round(puff.y - size / 2), size);
+    ctx.globalAlpha = 1;
+  }
   for (const spark of sparks)
     px(spark.color, Math.round(spark.x), Math.round(spark.y), spark.size, spark.size);
   for (const popup of popups)
-    txt(popup.text, Math.round(popup.x), Math.round(popup.y - popup.age * 22), popup.color, popup.size, 'center'); // prettier-ignore
+    txt(popup.text, Math.round(popup.x), Math.round(popup.y - Math.max(0, popup.age) * 22), popup.color, popup.size, 'center'); // prettier-ignore
 }
 
 /** A goal's picture on the strip, half size. */
-function goalIcon(spec: GoalSpec): HTMLCanvasElement {
-  if (spec.type === 'color') return tileSprite(spec.color, 'none');
-  if (spec.type === 'husk') return huskSprite(2);
-  if (spec.type === 'straw') return blockSprite('straw', 1);
-  if (spec.type === 'yeast') return blockSprite('yeast', 1);
-  if (spec.type === 'barrel') return offeringSprite();
-  return tileSprite(4, 'masu');
+function goalIcon(spec: GoalSpec, x: number, y: number, size: number): void {
+  if (spec.type === 'color') drawTile(ctx, spec.color, 'none', false, x, y, size);
+  else if (spec.type === 'husk') drawHusk(ctx, 2, x, y, size);
+  else if (spec.type === 'straw') drawBlock(ctx, 'straw', 1, 0, x, y, size);
+  else if (spec.type === 'yeast') drawBlock(ctx, 'yeast', 1, 0, x, y, size);
+  else if (spec.type === 'barrel') drawTile(ctx, -1, 'none', true, x, y, size);
+  else drawTile(ctx, 4, 'masu', false, x, y, size);
 }
 function goalName(spec: GoalSpec): string {
   if (spec.type === 'color') return COLOR_NAMES[spec.color] ?? '';
@@ -977,13 +1092,13 @@ function goalName(spec: GoalSpec): string {
 
 /** The strip over the rack: the stage, the goals with what is left of each, and the moves. */
 function drawStrip(): void {
-  px('#0d1020', 0, STRIP_Y - 2, WIDTH, BOARD_Y - STRIP_Y - 4);
+  px('#0d1020', 0, 0, WIDTH, STRIP_Y - 2);
+  px('#0d1020cc', 0, STRIP_Y - 2, WIDTH, BOARD_Y - STRIP_Y - 4);
   px('#fff3dc55', 0, BOARD_Y - 7, WIDTH, 1);
   txt(`${String(stageIndex + 1)}/${String(STAGES.length)} ${stage.season}`, 8, STRIP_Y + 2, '#ffb7a8', 5); // prettier-ignore
   txt(stage.name, 8, STRIP_Y + 12, '#ffd257', 7);
   // spare batches: little flasks beside the name
-  for (let k = 0; k < batches; k++)
-    ctx.drawImage(tileSprite(1, 'tokkuri'), 232 + k * 12, STRIP_Y + 1, 12, 12);
+  for (let k = 0; k < batches; k++) stamp(ctx, 'tokkuri1', 230 + k * 14, STRIP_Y, 14);
   // moves, on the right
   const low = moves <= 3 && !finale;
   px(low ? '#c8322f' : '#33405e', WIDTH - 54, STRIP_Y, 46, 44);
@@ -993,10 +1108,10 @@ function drawStrip(): void {
   // goals, along the bottom of the strip
   let x = 8;
   for (const goal of goals) {
-    ctx.drawImage(goalIcon(goal.spec), x, STRIP_Y + 25, 18, 18);
+    goalIcon(goal.spec, x, STRIP_Y + 24, 20);
     const done = goal.left <= 0;
-    txt(done ? 'OK' : String(goal.left), x + 21, STRIP_Y + 27, done ? '#8fd14f' : '#fff3dc', 8);
-    txt(goalName(goal.spec), x + 21, STRIP_Y + 38, '#fff3dcaa', 5);
+    txt(done ? 'OK' : String(goal.left), x + 23, STRIP_Y + 27, done ? '#8fd14f' : '#fff3dc', 8);
+    txt(goalName(goal.spec), x + 23, STRIP_Y + 38, '#fff3dcaa', 5);
     x += 80;
   }
 }
@@ -1013,54 +1128,10 @@ function drawMeter(): void {
   for (let k = 1; k < 8; k++) px('#0d1020', 8 + Math.round((width * k) / 8), METER_Y + 1, 1, 8);
 }
 
-/** The little picture on a story page: this stage's barrels on the rack, in its season. */
+/** The picture on a story page: this stage's panel of the comic. */
 function drawScene(): void {
-  const scene = byId('scene') as HTMLCanvasElement;
-  const g = scene.getContext('2d');
-  if (!g) return;
-  const season = SEASONS[stage.season];
-  g.imageSmoothingEnabled = false;
-  g.fillStyle = season.sky;
-  g.fillRect(0, 0, 160, 60);
-  g.fillStyle = season.fleck;
-  for (let i = 0; i < 24; i++) g.fillRect((i * 37) % 158, (i * 23) % 40, 2, 2);
-  g.fillStyle = '#5a3a22';
-  g.fillRect(0, 50, 160, 10);
-  g.fillStyle = '#7a5230';
-  g.fillRect(0, 50, 160, 2);
-  const icons = [
-    ...stage.goals.map(goalIcon),
-    tileSprite(0, 'none'),
-    tileSprite(2, 'none'),
-    tileSprite(3, 'none'),
-  ].slice(0, 3);
-  icons.forEach((icon, i) => {
-    g.drawImage(icon, 6 + i * 38, 13);
-  });
-  // Ariel and Arielle, looking at the barrels
-  const box = (c: string, x: number, y: number, w: number, h: number): void => {
-    g.fillStyle = c;
-    g.fillRect(x, y, w, h);
-  };
-  // Ariel: black beanie, moustache, cream coat, grey scarf
-  box('#2b2118', 123, 17, 10, 34);
-  box('#1a1a22', 124, 18, 8, 4);
-  box('#e8b890', 124, 22, 8, 6);
-  box('#2b2118', 125, 26, 6, 1);
-  box('#9aa0a8', 124, 28, 8, 3);
-  box('#eadfc2', 124, 31, 8, 13);
-  box('#33405e', 124, 44, 8, 6);
-  // Arielle: grey-pink beanie, long dark wavy hair, navy coat
-  box('#2b2118', 137, 19, 12, 32);
-  box('#c9a0a8', 139, 20, 8, 4);
-  box('#3a2a22', 138, 24, 10, 10);
-  box('#e8b890', 140, 24, 6, 6);
-  box('#1f2a4a', 139, 31, 8, 14);
-  box('#3a2a22', 138, 31, 1, 5);
-  box('#3a2a22', 147, 31, 1, 5);
-  box('#33405e', 139, 45, 8, 5);
-  // holding hands
-  box('#e8b890', 133, 38, 5, 2);
+  const scene = byId('scene') as HTMLImageElement;
+  scene.src = STORY_SRCS[stageIndex] ?? '';
 }
 
 /* ---------- input ---------- */
@@ -1189,8 +1260,13 @@ byId('levels').addEventListener('click', () => {
 });
 for (const icon of document.querySelectorAll<HTMLCanvasElement>('canvas.ico')) {
   const special = (icon.dataset['ico'] ?? 'masu') as Special;
-  icon.getContext('2d')?.drawImage(tileSprite(special === 'hoopH' ? 3 : 2, special), 0, 0);
+  const g = icon.getContext('2d');
+  if (g)
+    whenArtReady(() => {
+      drawTile(g, special === 'hoopH' ? 3 : 2, special, false, 0, 0, icon.width);
+    });
 }
+(byId('banner') as HTMLImageElement).src = BANNER_SRC;
 
 /* ---------- sound ---------- */
 
@@ -1213,6 +1289,8 @@ const sfx = {
     const base = 523 * Math.pow(1.122, clamp(n - 1, 0, 9) * 2);
     beep(base, 0.08, 'square', 0.04);
     beep(base * 1.5, 0.12, 'square', 0.04, 0, 0.06);
+    // a long chain lands with a thump
+    if (n >= 3) beep(90, 0.22, 'sawtooth', 0.07, -40);
   },
   made(): void {
     [784, 988, 1319].forEach((frequency, index) => {

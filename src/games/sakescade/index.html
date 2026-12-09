@@ -304,17 +304,65 @@
         image-rendering: pixelated;
         margin-right: 1cqw;
       }
-      .panel .rules div {
-        margin: 0 0 0.5em;
+      .panel .specials {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1.2cqw 2cqw;
       }
-      #scene {
+      .panel .specials div {
+        display: flex;
+        align-items: center;
+      }
+      .panel .rules .ico {
+        width: 9cqw;
+        height: 9cqw;
+        flex: none;
+      }
+      #scene,
+      #ending,
+      #banner {
         display: block;
         width: 100%;
-        aspect-ratio: 8/3;
-        image-rendering: pixelated;
+        aspect-ratio: 480/255;
+        object-fit: cover;
         border: 0.6cqw solid var(--ink);
         margin: 0 0 2cqw;
         background: #141a30;
+      }
+      #banner {
+        aspect-ratio: 640/170;
+        margin-bottom: 1.5cqw;
+      }
+      #ending {
+        aspect-ratio: 480/200;
+        object-position: 50% 30%;
+      }
+      #ending[hidden] {
+        display: none;
+      }
+      #over .story {
+        font-size: 2.3cqw;
+        line-height: 1.6;
+      }
+      #over .panel p {
+        margin-bottom: 0.5em;
+      }
+      #over .dim {
+        font-size: 2.4cqw;
+        line-height: 1.5;
+      }
+      #over .panel h1 {
+        font-size: 6cqw;
+      }
+      #over .big {
+        font-size: 6cqw;
+      }
+      #over .btn {
+        font-size: 4.4cqw;
+        padding: 0.5em 0.9em;
+      }
+      #over .btn.ghost {
+        font-size: 3cqw;
       }
       #card {
         cursor: pointer;
@@ -346,44 +394,41 @@
       </button>
       <div class="overlay" id="title">
         <div class="panel">
+          <img id="banner" alt="Ariel and Arielle in front of the wall of sake barrels" />
           <h1>SAKESCADE</h1>
-          <p class="pink">
-            Ariel and Arielle's honeymoon stop at Meiji Jingu, and the story inside one barrel.
-          </p>
+          <p class="pink">A honeymoon stop at Meiji Jingu, and one barrel's story.</p>
           <p class="goal">
-            <span class="y">GOAL</span> brew through all <span class="r">7 STAGES</span><br />before
-            your moves run out
+            <span class="y">GOAL</span> clear all <span class="r">7 STAGES</span> before your moves
+            run out
           </p>
-          <div class="rules">
-            <div>Swipe a barrel to swap it. Match 3 of the same label.</div>
+          <div class="rules specials">
             <div>
-              <canvas class="ico" data-ico="hoopH" width="36" height="36"></canvas
-              ><span class="g">HOOP</span> 4 in a line: clears a row.
+              <canvas class="ico" data-ico="hoopH" width="72" height="72"></canvas
+              ><span><span class="g">HOOP</span><br />4 in a line</span>
             </div>
             <div>
-              <canvas class="ico" data-ico="masu" width="36" height="36"></canvas
-              ><span class="y">MASU</span> an L or a T: a big blast.
+              <canvas class="ico" data-ico="masu" width="72" height="72"></canvas
+              ><span><span class="y">MASU</span><br />an L or a T</span>
             </div>
             <div>
-              <canvas class="ico" data-ico="tokkuri" width="36" height="36"></canvas
-              ><span class="b">TOKKURI</span> a square: pours on the goal.
+              <canvas class="ico" data-ico="tokkuri" width="72" height="72"></canvas
+              ><span><span class="b">TOKKURI</span><br />a square</span>
             </div>
             <div>
-              <canvas class="ico" data-ico="mallet" width="36" height="36"></canvas
-              ><span class="p">MALLET</span> 5 in a line: clears a label.
-            </div>
-            <div>
-              Swap two specials for a bigger bang. Chains fill the
-              <span class="y">KANPAI!</span> cup. Spare moves go off at the end of a stage. Run out
-              of moves and the batch spoils: you have 2 spare.
+              <canvas class="ico" data-ico="mallet" width="72" height="72"></canvas
+              ><span><span class="p">MALLET</span><br />5 in a line</span>
             </div>
           </div>
+          <p class="rules">
+            Swap two specials for a bigger bang. Long chains win bonus specials and fill the
+            <span class="y">KANPAI!</span> cup. You have 2 spare batches.
+          </p>
           <p class="pick">PICK A BREW</p>
           <div class="lvls">
             <button class="btn lvl l0" id="start" data-level="0" type="button">
               JUNMAI <span>x1</span><small>5 labels</small></button
             ><button class="btn lvl l1" data-level="1" type="button">
-              GINJO <span>x1.5</span><small>fewer moves</small></button
+              GINJO <span>x1.5</span><small>bigger goals</small></button
             ><button class="btn lvl l2" data-level="2" type="button">
               DAIGINJO <span>x2</span><small>6 labels</small>
             </button>
@@ -394,7 +439,7 @@
         <div class="panel">
           <p class="step" id="card-step"></p>
           <h1 id="card-name"></h1>
-          <canvas id="scene" width="160" height="60"></canvas>
+          <img id="scene" alt="" />
           <p class="tale" id="card-story"></p>
           <p class="goal"><span class="y">GOAL</span> <span id="card-goal"></span></p>
           <button class="btn" id="go" type="button">BREW</button>
@@ -403,6 +448,7 @@
       <div class="overlay" id="over" hidden>
         <div class="panel">
           <h1 id="verdict">KANPAI!</h1>
+          <img id="ending" alt="" hidden />
           <p>
             SCORE<br /><span class="big" id="final">0</span><br /><span
               class="pink"
