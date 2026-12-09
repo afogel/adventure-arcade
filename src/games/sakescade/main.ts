@@ -53,6 +53,8 @@ const CHAIN_NAMES = ['SPLASH!', 'BIG POUR!', 'OVERFLOW!', 'FLOOD!', 'SAKESCADE!'
 const CHAIN_GIFT = 3, // a chain this long drops a bonus special on the rack, and every one after
   CHAIN_MALLET = 5, // and at this length, the bonus is a mallet
   BIG_MOVE = 14; // barrels burst in one move to earn the count-up bonus
+const CUT_WORDS = 8, // seconds a cutscene page's words stay up before they fade
+  CUT_BEAT = 1.1; // and how long the bare picture holds after a tap, before the page turns
 const BURST_TIME = 0.26,
   HINT_AFTER = 6;
 const RANKS = [
@@ -201,6 +203,8 @@ let bestChain = 0;
 let specialsFired = 0;
 let yeastCleared = false; // this move
 let playerMove = false; // the step under way came from a move (not a KANPAI! round or a finale)
+let cutAge = 0; // seconds this cutscene page has been up
+let cutLeaving = -1; // counts down the beat between the words fading and the page turning
 let page = -1; // which page of the opening cutscene is showing, or -1 once it is over
 const SCENES: Record<Page['art'], string> = {
   water: WATER_SRC,
@@ -371,8 +375,22 @@ function showCutscene(index = 0): void {
   art.style.setProperty('--from', `${String(shown.pan[0])}%`);
   art.style.setProperty('--to', `${String(shown.pan[1])}%`);
   elCut.hidden = true;
+  elCut.classList.remove('clear');
   elCut.getBoundingClientRect();
   elCut.hidden = false;
+  cutAge = 0;
+  cutLeaving = -1;
+}
+
+/** A tap on the cutscene: the words fade first, so the whole picture shows, then the page turns. */
+function turnPage(): void {
+  if (cutLeaving >= 0) return;
+  sfx.pick();
+  if (elCut.classList.contains('clear')) showCutscene(page + 1);
+  else {
+    elCut.classList.add('clear');
+    cutLeaving = CUT_BEAT;
+  }
 }
 
 function counted(need: number): number {
@@ -421,8 +439,7 @@ function setupStage(): void {
 function beginStage(): void {
   if (phase !== 'story') return;
   if (page >= 0) {
-    showCutscene(page + 1);
-    sfx.pick();
+    turnPage();
     return;
   }
   phase = 'play';
@@ -1001,6 +1018,15 @@ function update(dt: number): void {
   time += dt;
   shownScore += Math.ceil((score - shownScore) * Math.min(1, dt * 10));
   elScore.textContent = String(shownScore).padStart(6, '0');
+  if (page >= 0) {
+    // the words clear by themselves once there has been time to read them
+    cutAge += dt;
+    if (cutAge > CUT_WORDS) elCut.classList.add('clear');
+    if (cutLeaving >= 0) {
+      cutLeaving -= dt;
+      if (cutLeaving < 0) showCutscene(page + 1);
+    }
+  }
   if (overDelay > 0) overDelay -= dt;
   if (phase === 'over' && overDelay <= 0) elOver.hidden = false;
   shake = Math.max(0, shake - dt * 18);

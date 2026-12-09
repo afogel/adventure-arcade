@@ -162,6 +162,8 @@
         background: #0d1020;
         cursor: pointer;
         overflow: hidden;
+        display: flex;
+        flex-direction: column;
       }
       #cut[hidden] {
         display: none;
@@ -182,33 +184,24 @@
           background-position: var(--to, 100%) 50%;
         }
       }
-      #cut-place {
+      /* the words sit at the top, over roofs and trees, and fade away to leave the whole picture */
+      #cut-words {
         position: absolute;
         top: 0;
         left: 0;
         right: 0;
-        margin: 0;
-        padding: 3.5cqw 4cqw 8cqw;
-        font-size: 2.6cqw;
-        color: #ffe9c9;
+        padding: 4cqw 5cqw 14cqw;
+        background: linear-gradient(#0d1020e6 55%, #0d102000);
         text-shadow: 0.4cqw 0.4cqw 0 #000;
-        background: linear-gradient(#0d1020cc, #0d102000);
+        transition: opacity 0.6s ease;
       }
-      #cut-words {
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        padding: 16cqw 5cqw 4cqw;
-        background: linear-gradient(#0d102000, #0d1020e6 45%);
-        text-shadow: 0.4cqw 0.4cqw 0 #000;
-        animation: cut-words 0.6s ease-out both;
+      #cut.clear #cut-words {
+        opacity: 0;
       }
-      @keyframes cut-words {
-        from {
-          opacity: 0;
-          transform: translateY(2cqw);
-        }
+      #cut-place {
+        margin: 0 0 1em;
+        font-size: 2.4cqw;
+        color: #ffb7a8;
       }
       #cut-name {
         margin: 0 0 0.5em;
@@ -216,17 +209,23 @@
         color: var(--gold, #ffd257);
       }
       #cut-story {
-        margin: 0 0 1em;
+        margin: 0;
         font-size: 2.8cqw;
         line-height: 1.8;
         color: #fff3dc;
       }
       #cut-next {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
         display: flex;
         justify-content: space-between;
         margin: 0;
+        padding: 3cqw 5cqw;
         font-size: 2.3cqw;
-        color: #ffb7a8;
+        color: #ffe9c9;
+        text-shadow: 0.4cqw 0.4cqw 0 #000;
       }
       #cut-dots .on {
         color: #ffd257;
@@ -244,7 +243,9 @@
           animation: none;
           background-position: var(--to, 100%) 50%;
         }
-        #cut-words,
+        #cut-words {
+          transition: none;
+        }
         #cut .blink {
           animation: none;
         }
@@ -534,12 +535,12 @@
       </div>
       <div id="cut" hidden>
         <div id="cut-art" role="img" aria-label="Ariel and Arielle at Meiji Jingu"></div>
-        <p id="cut-place"></p>
         <div id="cut-words">
+          <p id="cut-place"></p>
           <h1 id="cut-name"></h1>
           <p id="cut-story"></p>
-          <p id="cut-next"><span id="cut-dots"></span><span class="blink">TAP TO GO ON</span></p>
         </div>
+        <p id="cut-next"><span id="cut-dots"></span><span class="blink">TAP TO GO ON</span></p>
       </div>
       <div class="overlay" id="card" hidden>
         <div class="panel">
