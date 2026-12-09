@@ -239,7 +239,7 @@ export const INTRO: readonly Page[] = [
     story:
       'In the courtyard, a traditional wedding procession passes along the wooden walkway: priests, shrine maidens, and a bride and groom under a red umbrella.',
     art: 'wedding',
-    pan: [0, 60],
+    pan: [0, 54],
   },
   {
     step: 'MEIJI JINGU, TOKYO',
