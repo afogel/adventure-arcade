@@ -235,7 +235,7 @@ export const INTRO: readonly Page[] = [
     step: 'MEIJI JINGU, TOKYO',
     name: 'THE PROCESSION',
     story:
-      "In the courtyard everything goes quiet. A wedding procession crosses in slow step: priests, shrine maidens, and a bride and groom under a great red umbrella. Arielle squeezes Ariel's hand. Newlyweds know newlyweds.",
+      "In the courtyard everything goes quiet. Along the wooden walkway a wedding procession passes in slow step: priests, shrine maidens, and a bride and groom under a great red umbrella. Arielle squeezes Ariel's hand. Newlyweds know newlyweds.",
     art: 'wedding',
   },
   {
