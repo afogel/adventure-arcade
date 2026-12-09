@@ -164,6 +164,30 @@ export const GAMES: readonly GameDef[] = [
     color: '#d9c48a',
     maxScore: 200_000,
   },
+  {
+    slug: 'hakonundrum',
+    title: 'Hakonundrum',
+    localTitle: 'ハコナンドラム',
+    tagline: 'Seat the pirate ship on Lake Ashi. Every passenger has a secret wish. Work them out.',
+    country: 'japan',
+    stop: 'Hakone',
+    flag: '🇯🇵',
+    emoji: '🏴‍☠️',
+    color: '#c8a03a',
+    maxScore: 200_000,
+  },
+  {
+    slug: 'kaizoom',
+    title: 'Kaizoom!',
+    localTitle: 'カイズーム',
+    tagline: 'Pirate ships on Lake Ashi. Pack the deck before the horn, then race across the lake.',
+    country: 'japan',
+    stop: 'Hakone',
+    flag: '🇯🇵',
+    emoji: '⛵',
+    color: '#1b9aaa',
+    maxScore: 200_000,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {

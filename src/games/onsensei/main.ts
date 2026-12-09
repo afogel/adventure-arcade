@@ -22,6 +22,8 @@ import {
   PROP_IMG,
   CHEER_IMG,
 } from './assets.js';
+// The whole module too, for the optional cutscene art that the art pipeline may not have produced yet.
+import * as assets from './assets.js';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import { beep, unlockAudio, muteButton } from '../engine/audio';
 import {
@@ -68,8 +70,6 @@ const PAR = 240; // each second under PAR is a speed bonus
 /** A place he can be, with the heat it pulls him toward. */
 interface Place {
   id: PlaceId;
-  /** the label under his close-up */
-  tag: string;
   name: string;
   /** where his head sits in the water (the waterline), or where he stands on the deck */
   x: number;
@@ -102,7 +102,6 @@ interface Pool extends Place {
 const PLACES: { hot: Pool; warm: Pool; cold: Pool; deck: Place } = {
   hot: {
     id: 'hot',
-    tag: '44° HOT',
     name: 'HOT',
     x: 112,
     y: 58,
@@ -125,7 +124,6 @@ const PLACES: { hot: Pool; warm: Pool; cold: Pool; deck: Place } = {
   },
   warm: {
     id: 'warm',
-    tag: '40° WARM',
     name: 'WARM',
     x: 30,
     y: 116,
@@ -148,7 +146,6 @@ const PLACES: { hot: Pool; warm: Pool; cold: Pool; deck: Place } = {
   },
   cold: {
     id: 'cold',
-    tag: '17° COLD',
     name: 'COLD',
     x: 132,
     y: 128,
@@ -171,7 +168,6 @@ const PLACES: { hot: Pool; warm: Pool; cold: Pool; deck: Place } = {
   },
   deck: {
     id: 'deck',
-    tag: 'DECK',
     name: 'DECK',
     x: 64,
     y: 74,
@@ -491,6 +487,26 @@ interface BodyEffect {
   phase?: number;
 }
 
+/** The cooked-dumpling ending: where he was when he boiled over, and how long ago (see COOK_POOF). */
+interface Cooked {
+  x: number; // the waterline (in a pool) or his feet (on foot), world pixels
+  y: number;
+  inPool: boolean;
+  time: number; // seconds since the game ended
+}
+/** The secret massage cutscene: which panel (see MASSAGE_PANELS) and how long it has shown. */
+interface Massage {
+  panel: number;
+  /** seconds into this panel */
+  elapsed: number;
+  /** seconds since the cutscene began */
+  total: number;
+  /** the points the bonus is worth (fixed when it starts) */
+  bonus: number;
+  /** seconds since the last kneading pat sound */
+  patTime: number;
+}
+
 let state: GameState = 'title';
 let curLevel: Difficulty = LEVELS[0];
 let levelIndex: LevelIndex = 0;
@@ -552,7 +568,17 @@ let secondTime = 0; // points are shown once a second...
 let secondPoints = 0; // ...totted up here
 let warnTime = 0;
 let overTime = 0; // delay before the game-over panel shows
+let lastScaldAt = -99; // playTime when he was last above SCALDING
+let cooked: Cooked | null = null; // lost by overheating: he turns into a dumpling before the results
+let dumpleTime = -1; // seconds since he began to boil over into a dumpling in play (see DUMPLE_POOF); -1: himself
+let dumpledOnce = false; // the first time each game he says DUMPLING!
+let undumpleTime = 99; // seconds since he popped back out of the dumpling
 let tapHintTime = 0;
+// the secret
+let massage: Massage | null = null; // the massage cutscene while it plays (the onsen waits)
+let secretFound = false; // once a game
+let norenTaps: number[] = []; // when he last tapped the noren from the deck (now, in seconds)
+let norenSway = 0; // seconds left of the noren's little sway
 
 /* ===== sound ===== */
 const sfx = {
@@ -618,6 +644,24 @@ const sfx = {
   over(): void {
     for (const [index, frequency] of [784, 659, 587, 440, 392].entries())
       beep(frequency, 0.28, 'triangle', 0.07, 0, index * 0.2);
+  },
+  sizzle(): void {
+    for (let index = 0; index < 8; index++)
+      beep(1500 + (index % 3) * 260, 0.06, 'sawtooth', 0.018, -700, index * 0.11);
+  },
+  poof(): void {
+    beep(180, 0.16, 'triangle', 0.08, 520);
+    beep(1250, 0.1, 'sine', 0.04, -700, 0.04);
+    sfx.ding(0.32);
+  },
+  // the steamer's timer
+  ding(delay = 0): void {
+    beep(1568, 0.45, 'sine', 0.05, 0, delay);
+    beep(2093, 0.5, 'sine', 0.03, 0, delay + 0.04);
+  },
+  unpoof(): void {
+    beep(520, 0.08, 'triangle', 0.06, -300);
+    beep(660, 0.12, 'square', 0.03, 400, 0.06);
   },
 };
 /* a calm koto-ish loop on the D major pentatonic */
@@ -831,9 +875,18 @@ function startGame(): void {
   secondPoints = 0;
   warnTime = 0;
   overTime = 0;
+  lastScaldAt = -99;
+  cooked = null;
+  dumpleTime = -1;
+  dumpledOnce = false;
+  undumpleTime = 99;
   tuneStep = 0;
   tuneTime = 0;
   tapHintTime = 5;
+  massage = null;
+  secretFound = false;
+  norenTaps = [];
+  norenSway = 0;
   nextEvent = plan(16);
   resetTwists();
   elTitle.hidden = true;
@@ -898,7 +951,23 @@ function endEvent(event: ActiveEvent): void {
 function gameOver(): void {
   state = 'over';
   overTime = won ? 2.4 : 1.1;
-  if (!won) sfx.over();
+  // Cooked: he lost while above SCALDING, or within COOKED_GRACE seconds of it (the heat lags as
+  // he climbs out). Then he boils over into a dumpling and the panel waits for it.
+  // A dumpling already (or on the way) skips the build-up it has had.
+  if (!won && (dumpleTime >= 0 || playTime - lastScaldAt <= COOKED_GRACE)) {
+    const at = himPosition();
+    const poof = cookPoof();
+    const already = dumpled();
+    const time = already ? poof + 1 : dumpleTime >= 0 ? (dumpleTime / DUMPLE_POOF) * poof : 0;
+    cooked = { x: at.x, y: at.y, inPool: !at.onFoot, time };
+    walk = null; // he stops where he is
+    bodyEffects = []; // no sweat on a dumpling
+    overTime = reduceMotion ? COOKED_PANEL_REDUCED : COOKED_PANEL - Math.min(time, poof);
+    if (already) sfx.ding();
+    else if (reduceMotion) sfx.poof();
+    else if (dumpleTime < 0) sfx.sizzle(); // a dumpling on the way is sizzling already
+    dumpleTime = -1;
+  } else if (!won) sfx.over();
   let base = Math.floor(points);
   let bonus = '';
   if (won) {
@@ -917,8 +986,102 @@ function gameOver(): void {
   showResults(base, bonus);
 }
 
+/* ---------- the cooked-dumpling ending: red, steam, POOF, a steamed dumpling (drawn in "render: cooked") ---------- */
+const COOKED_GRACE = 2; // seconds after he was last scalding that a loss still counts as overheating
+const COOK_POOF = 1.4; // seconds of reddening and billowing steam before the poof
+const COOKED_PANEL = 3.3; // seconds before the results panel shows
+const COOKED_PANEL_REDUCED = 1.4; // with reduced motion there is no build-up: he is a dumpling at once
+// The poof comes at once with reduced motion.
+function cookPoof(): number {
+  return reduceMotion ? 0 : COOK_POOF;
+}
+function updateCooked(cooking: Cooked, deltaSeconds: number): void {
+  const before = cooking.time;
+  cooking.time += deltaSeconds;
+  const poof = cookPoof();
+  if (poof > 0 && before < poof && cooking.time >= poof) {
+    sfx.poof();
+    const top = cooking.y - (cooking.inPool ? 6 : 10);
+    poofCloud(cooking.x, top, 22, 1);
+    pop(cooking.x, top - 14, 'POOF!', '#fff6e6', 1.1, 8);
+  }
+}
+// A ring of sparks bursting out from (x, y); `speed` scales how far they fly.
+function poofCloud(x: number, y: number, count: number, speed: number): void {
+  for (let index = 0; index < count; index++) {
+    const angle = (index / count) * Math.PI * 2;
+    const velocity = randomBetween(30, 60) * speed;
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * velocity,
+      vy: Math.sin(angle) * velocity * 0.7 - 10,
+      life: randomBetween(0.35, 0.6) * speed,
+      colour: pick(['#ffffff', '#fff6e6', '#ff9ab8', '#ffd84a']),
+    });
+  }
+}
+
+/* ---------- a dumpling while scalding: above SCALDING in play he boils over into the dumpling ---------- */
+/* It is only a look: the overheating penalties are the downside. He stays a dumpling (sitting in
+   the pool, hopping along the path, sitting on the deck, all steaming) until he cools below
+   UNDUMPLE_AT, then pops back. Losing as one plays the cooked ending without its build-up. */
+const UNDUMPLE_AT = 70; // below this heat he is himself again (well under SCALDING, so it doesn't flicker)
+const DUMPLE_POOF = 0.75; // seconds of the quick build-up before the poof
+const UNPOOF_TIME = 0.35; // seconds of the little cloud as he pops back
+const HOP_TIME = 0.5; // seconds per hop along the path
+// The poof comes at once with reduced motion.
+function dumplePoof(): number {
+  return reduceMotion ? 0 : DUMPLE_POOF;
+}
+// He is the dumpling now (past the build-up).
+function dumpled(): boolean {
+  return dumpleTime >= dumplePoof(); // -1 while he is himself
+}
+function updateDumpled(deltaSeconds: number): void {
+  undumpleTime += deltaSeconds;
+  if (dumpleTime < 0) {
+    if (heat <= SCALDING) return;
+    dumpleTime = 0;
+    if (dumplePoof() > 0) sfx.sizzle();
+    else dumplePoofIn();
+    return;
+  }
+  const before = dumpleTime;
+  dumpleTime += deltaSeconds;
+  const poof = dumplePoof();
+  if (before < poof && dumpleTime >= poof) dumplePoofIn();
+  if (heat < UNDUMPLE_AT) {
+    if (dumpled()) dumplePoofOut();
+    dumpleTime = -1;
+  }
+}
+function dumplePoofIn(): void {
+  const { x, y, onFoot } = himPosition();
+  const top = y - (onFoot ? 10 : 6);
+  sfx.poof();
+  poofCloud(x, top, 16, 0.8);
+  pop(x, top - 16, dumpledOnce ? 'POOF!' : 'DUMPLING!', '#ffd84a', 1.3, dumpledOnce ? 6 : 8);
+  dumpledOnce = true;
+  bodyEffects = bodyEffects.filter((effect) => effect.kind !== 'sweat');
+}
+function dumplePoofOut(): void {
+  const { x, y, onFoot } = himPosition();
+  const top = y - (onFoot ? 12 : 7);
+  sfx.unpoof();
+  poofCloud(x, top, 10, 0.6);
+  pop(x, top - 16, 'UN-DUMPLED!', '#bfe8ff', 1.3);
+  undumpleTime = 0;
+}
+// How high the dumpling is off the path (0..1 of a hop) while hopping along it.
+function hopHeight(current: Walk | null): number {
+  if (!current || current.pauseTime > 0 || reduceMotion) return 0;
+  return Math.sin(((current.time / HOP_TIME) % 1) * Math.PI);
+}
+
 /* ---------- walking: out of the water at the rim, along the stone path, in at the next rim ---------- */
-const WALK_SPEED = 26; // world pixels per second
+const WALK_SPEED = 40; // world pixels per second
+const SHORTEST_WALK = 0.7; // seconds: a fresh short walk still reads as a walk
 
 function goTo(destination: PlaceId): void {
   if (state !== 'play') return;
@@ -969,8 +1132,8 @@ function goTo(destination: PlaceId): void {
     x: startX,
     y: startY,
     destination,
-    // a fresh short walk takes at least 1.2 s; a change of mind mid-walk goes at full speed
-    speed: fresh ? Math.min(WALK_SPEED, pathLength(path) / 1.2) : WALK_SPEED,
+    // a fresh short walk takes at least SHORTEST_WALK; a change of mind mid-walk goes at full speed
+    speed: fresh ? Math.min(WALK_SPEED, pathLength(path) / SHORTEST_WALK) : WALK_SPEED,
     time: walk ? walk.time : 0,
     dirX: 1,
     dirY: 0,
@@ -1369,13 +1532,119 @@ function onIce(x: number, y: number): boolean {
   return iceAlpha > 0.5 && Math.hypot(x - WAYPOINT[0], (y - WAYPOINT[1]) * 1.2) < ICE_RADIUS;
 }
 
+/* ===== rules: the secret ===== */
+/* Standing on the deck, tap the noren (the curtain in the house's doorway) three times quickly and
+   two kindly old massage ladies come calling: a short cutscene, then he is totally refreshed.
+   Once a game; the onsen waits while it plays. Drawn in "render: the secret massage". */
+const NOREN = { x: 30, y: 9, width: 34, height: 22 }; // the curtain in the scene, world pixels
+const NOREN_TAPS = 3;
+const NOREN_WINDOW = 2.5; // seconds the taps must fall within
+/** The cutscene's panels: what each shows (for the code that draws it), how long it lasts, and its caption. */
+interface MassagePanel {
+  shot: 'door' | 'bed' | 'massage' | 'card';
+  seconds: number;
+  caption: string;
+}
+const MASSAGE_PANELS: readonly MassagePanel[] = [
+  { shot: 'door', seconds: 3.6, caption: 'KNOCK KNOCK...' },
+  { shot: 'bed', seconds: 4.8, caption: 'LOST IN TRANSLATION' },
+  { shot: 'massage', seconds: 4.4, caption: 'MOMI MOMI... BLISS' },
+  { shot: 'card', seconds: 3.2, caption: 'BACK TO THE ONSEN!' },
+];
+const MASSAGE_BONUS = 1000; // times the multiplier
+function massagePanel(index: number): MassagePanel {
+  return need(MASSAGE_PANELS[index], `massage panel ${String(index)}`);
+}
+function norenHit(x: number, y: number): boolean {
+  return x >= NOREN.x && x <= NOREN.x + NOREN.width && y >= NOREN.y && y <= NOREN.y + NOREN.height;
+}
+// A tap on the noren: it sways (a hint that it is special). From the deck it counts toward the
+// secret; returns false when the tap should walk him (toward the deck) as usual.
+function tapNoren(): boolean {
+  norenSway = 0.6;
+  sparkle(NOREN.x + NOREN.width / 2, NOREN.y + 14, 5);
+  beep(1760 + norenTaps.length * 220, 0.05, 'sine', 0.03);
+  if (walk || spot !== 'deck') return false;
+  if (secretFound) return true;
+  norenTaps = norenTaps.filter((time) => now - time < NOREN_WINDOW);
+  norenTaps.push(now);
+  if (norenTaps.length >= NOREN_TAPS) startMassage();
+  return true;
+}
+function startMassage(): void {
+  secretFound = true;
+  norenTaps = [];
+  norenSway = 0;
+  massage = { panel: 0, elapsed: 0, total: 0, bonus: MASSAGE_BONUS * multiplier, patTime: 0 };
+  sfx.chime();
+}
+function updateMassage(playing: Massage, deltaSeconds: number): void {
+  playing.elapsed += deltaSeconds;
+  playing.total += deltaSeconds;
+  music(deltaSeconds);
+  const shot = massagePanel(playing.panel).shot;
+  // a soft knock on the door, then the pats of the massage
+  if (shot === 'door' && playing.elapsed - deltaSeconds < 0.15 && playing.elapsed >= 0.15) {
+    beep(180, 0.06, 'square', 0.05);
+    beep(180, 0.06, 'square', 0.05, 0, 0.18);
+  }
+  if (shot === 'massage') {
+    playing.patTime += deltaSeconds;
+    if (playing.patTime >= 0.35) {
+      playing.patTime -= 0.35;
+      beep(240 + Math.floor(playing.elapsed * 3) * 20, 0.05, 'triangle', 0.04, -60);
+    }
+  }
+  if (playing.elapsed >= massagePanel(playing.panel).seconds) nextMassagePanel(playing, true);
+}
+// On to the next panel (a tap, a key, or the panel's time running out); after the last, back to the onsen.
+function nextMassagePanel(playing: Massage, timedOut = false): void {
+  if (!timedOut && playing.elapsed < 0.5) return; // a stray double tap doesn't skip a panel
+  if (playing.panel >= MASSAGE_PANELS.length - 1) {
+    finishMassage();
+    return;
+  }
+  playing.panel++;
+  playing.elapsed = 0;
+  beep(880, 0.06, 'triangle', 0.04);
+}
+// The payoff: totally refreshed, and back to the onsen with a pop.
+function finishMassage(): void {
+  const finished = massage;
+  if (!finished) return;
+  massage = null;
+  zen = 100;
+  prune = 0;
+  heat = 50;
+  lowArmed = true;
+  points += finished.bonus;
+  score = Math.min(MAX_SCORE, points);
+  hud();
+  sfx.toto();
+  pop(100, 50, 'REFRESHED!', '#8fd14f', 1.6, 8);
+  pop(100, 60, '+' + String(finished.bonus), '#ffd84a', 1.6);
+  sparkle(PLACES.deck.x, PLACES.deck.y - 16, 28);
+}
+// A tap during the cutscene: SKIP (bottom right) ends it, anywhere else moves on a panel.
+function massageTap(playing: Massage, x: number, y: number): void {
+  if (y >= MASSAGE_SKIP.y - 3 && x >= MASSAGE_SKIP.x - 6) finishMassage();
+  else nextMassagePanel(playing);
+}
+
 /* ===== rules: the frame update ===== */
 function update(deltaSeconds: number): void {
   now += deltaSeconds;
+  if (massage) {
+    // the onsen holds its breath: no heat, prune, zen, events or walking until the cutscene ends
+    updateMassage(massage, deltaSeconds);
+    return;
+  }
+  norenSway = Math.max(0, norenSway - deltaSeconds);
   const playing = state === 'play';
   updateAmbient(deltaSeconds); // the title screen keeps the onsen alive
   if (walk) updateWalk(walk, deltaSeconds);
   if (playing) updatePlay(deltaSeconds);
+  if (cooked) updateCooked(cooked, deltaSeconds);
   if (state === 'over' && overTime > 0) {
     overTime -= deltaSeconds;
     if (overTime <= 0) elOver.hidden = false;
@@ -1391,6 +1660,7 @@ function updatePlay(deltaSeconds: number): void {
   playTime += deltaSeconds;
   music(deltaSeconds);
   updateBody(deltaSeconds);
+  updateDumpled(deltaSeconds);
   // points are totted up and shown once a second
   secondTime += deltaSeconds;
   if (secondTime >= 1) {
@@ -1454,6 +1724,7 @@ function updateBody(deltaSeconds: number): void {
     0,
     100,
   );
+  if (heat > SCALDING) lastScaldAt = playTime;
   const comfy = inBand();
   const pruny = prune >= PRUNY_AT;
   if (comfy && !pruny) zen += 4 * deltaSeconds;
@@ -1540,11 +1811,11 @@ function updateWalk(current: Walk, deltaSeconds: number): void {
       current.y += (deltaY / distance) * stepLength;
     }
   }
-  // a footstep every other walk frame (8 frames a second)
+  // a footstep every other walk frame (8 frames a second); a hopping dumpling only lands every HOP_TIME
   if (
     !arrived &&
     Math.floor(current.time * 8) !== Math.floor((current.time - deltaSeconds) * 8) &&
-    Math.floor(current.time * 8) % 2 === 0
+    Math.floor(current.time * 8) % (dumpled() ? HOP_TIME * 8 : 2) === 0
   )
     sfx.step();
 }
@@ -1661,7 +1932,8 @@ function updateBodyEffects(deltaSeconds: number): void {
       life: 1.1,
       maxLife: 1.1,
     });
-  if (hotLevel && Math.random() < deltaSeconds * (hotLevel > 1 ? 5 : 2.5) * motion) {
+  const dumpling = dumpleTime >= 0; // it steams by itself, and doesn't sweat
+  if (hotLevel && !dumpling && Math.random() < deltaSeconds * (hotLevel > 1 ? 5 : 2.5) * motion) {
     const side = Math.random() < 0.5 ? -1 : 1;
     bodyEffects.push({
       kind: 'sweat',
@@ -1674,7 +1946,7 @@ function updateBodyEffects(deltaSeconds: number): void {
       maxLife: 0.7,
     });
   }
-  if (hotLevel && Math.random() < deltaSeconds * (hotLevel > 1 ? 6 : 3) * motion)
+  if (hotLevel && !dumpling && Math.random() < deltaSeconds * (hotLevel > 1 ? 6 : 3) * motion)
     bodyEffects.push({
       kind: 'steam',
       x: x + randomBetween(-5, 5),
@@ -1758,6 +2030,7 @@ function clock(seconds: number): string {
 }
 function rankName(): string {
   if (won) return playTime < 150 ? 'TOTONOU MASTER' : 'ONSEN SENSEI';
+  if (cooked) return 'STEAMED TO PERFECTION';
   if (totonouCount >= 3) return 'ALMOST ZEN';
   if (totonouCount >= 1) return 'REGULAR';
   return score < 1000 ? 'TOURIST' : 'SOAKER';
@@ -1765,13 +2038,21 @@ function rankName(): string {
 // Fills in the game-over panel (it shows once overTime runs out). `base` is the score before the level multiplier.
 function showResults(base: number, bonus: string): void {
   byId('bonus').innerHTML = bonus;
-  byId('verdict').innerHTML = won ? 'TOTONOU!' : 'NOT<br>RELAXED!';
+  byId('verdict').innerHTML = won
+    ? 'TOTONOU!'
+    : cooked
+      ? 'YOU&#39;RE<br>COOKED,<br>DUMPLING!'
+      : 'NOT<br>RELAXED!';
   byId('mode').textContent = levelLabel(curLevel, base);
   byId('final').textContent = String(score);
   byId('rank').textContent = rankName();
   byId('soaked').textContent = clock(playTime);
   byId('toto').textContent = String(totonouCount);
   byId('best').textContent = String(best);
+  byId('secret').hidden = !secretFound;
+  const picture = byId('dumpling');
+  picture.hidden = !cooked;
+  if (cooked && picture instanceof HTMLImageElement) picture.src = dumplingPicture();
   hud();
 }
 
@@ -2685,10 +2966,11 @@ function drawThermo(): void {
   const himY = position.y;
   const top = position.onFoot ? himY - 26 : himY - 18;
   let side = -1;
+  const wide = dumpleTime >= 0 ? 2 : 0; // the dumpling is wider than he is
   // stand on whichever side of him is clear of other guests and the monkey (left by default)
-  let x = Math.round(himX - 15 + jitter());
+  let x = Math.round(himX - 15 - wide + jitter());
   if (!thermoClear(x, top)) {
-    const rightX = Math.round(himX + 11);
+    const rightX = Math.round(himX + 11 + wide);
     if (thermoClear(rightX, top)) {
       x = rightX;
       side = 1;
@@ -2863,8 +3145,13 @@ type Entity =
   | { y: number; kind: 'head' }
   | { y: number; kind: 'drawn'; draw: () => void }; // a twist's draw function
 function draw(): void {
+  if (massage) {
+    drawMassage(massage);
+    return;
+  }
   ctx.save();
   drawScene();
+  drawNoren();
   drawStepGlow();
   // everyone sorted back to front by where they meet the ground or the water
   const entities: Entity[] = [];
@@ -2873,7 +3160,23 @@ function draw(): void {
   for (const guest of guests) entities.push({ y: guest.y, kind: 'guest', guest });
   if (tray) entities.push({ y: tray.y, kind: 'tray', tray });
   twistEntities(entities);
-  if (walk || spot === 'deck') {
+  const cooking = cooked;
+  if (cooking) {
+    himX = cooking.x;
+    himY = cooking.y;
+    entities.push({
+      y: himY + 0.1,
+      kind: 'drawn',
+      draw: () => {
+        drawCooked(cooking);
+      },
+    });
+  } else if (dumpleTime >= 0) {
+    const at = himPosition();
+    himX = at.x;
+    himY = at.y;
+    entities.push({ y: himY + 0.1, kind: 'drawn', draw: drawDumpled });
+  } else if (walk || spot === 'deck') {
     himX = walk ? walk.x : PLACES.deck.x;
     himY = walk ? walk.y : PLACES.deck.y;
     entities.push({ y: himY + 0.1, kind: 'walker' });
@@ -2903,6 +3206,9 @@ function draw(): void {
     }
   }
   drawSteam();
+  if (cooking) drawCookedSteam(cooking, cookPoof());
+  else if (dumpleTime >= 0) drawCookedSteam(dumpledHim(), dumplePoof());
+  else if (undumpleTime < UNPOOF_TIME) drawUnpoof(undumpleTime / UNPOOF_TIME);
   drawWeather();
   drawPetals();
   drawTwistMarks();
@@ -3207,23 +3513,1073 @@ function twistEntities(entities: Entity[]): void {
     });
 }
 
-/* ===== render: panel ===== */
-// The status panel under the scene: his close-up, where he is, HEAT / PRUNE / ZEN meters,
-// the totonou pips, towels, the multiplier and the goal.
-const PLACE_COLOUR: Record<PlaceId, string> = {
-  hot: '#ff9a5a',
-  cold: '#7fc8ff',
-  warm: '#ffd84a',
-  deck: '#8fd14f',
+/* ===== render: the secret massage ===== */
+/* Staged like Sumimasprint's candle-lighting cutscene: letterbox bars, each shot opening from black,
+   a caption typed into the bottom bar. Four shots (see MASSAGE_PANELS): the hotel room door opening
+   on two kindly old ladies in white; the couple face-down on their hotel bed in navy samue, lost in
+   translation; the massage; the payoff card.
+
+   There is no art for it yet, so everything is drawn here as stand-ins. Real art can be dropped in
+   later through these optional exports of assets.js (made by tools/build_onsensei.py; any that is
+   missing falls back to the stand-in). All are stored at 4x, like the other sheets:
+     MASSAGE_PANELS_IMG  2560x688: four finished 160x172 panels side by side (door, bed, massage,
+                         card backdrop). When present it replaces the room, the bed and the people;
+                         the speech bubbles, effects, card and captions are still drawn over it.
+     MASSAGE_ROOM_IMG    640x688: the empty hotel room for the bed and massage shots (160x172), with
+                         the bed's mattress at x 38..122, y 58..150 and its pillows at the top.
+     LADIES_IMG          a strip of 96x160 frames (24x40 world, feet at the bottom centre):
+                         0 lady A standing, 1 A bowing, 2 A kneading (hands up), 3 A kneading
+                         (hands down), 4 lady B standing, 5 B bowing, 6 B kneading up,
+                         7 B kneading down, 8 B laughing. A stands left of the bed facing right,
+                         B right of it facing left.
+     COUPLE_SAMUE_IMG    a strip of 320x320 frames (80x80 world, drawn at x 40, y 56 of the panel):
+                         the two of them face-down on the bed in samue, heads at the top, him on the
+                         left: 0 heads up and confused, 1 blissful, 2 blissful and squashed. */
+const OPTIONAL_ART = new Map<string, unknown>(Object.entries(assets));
+// An image from an optional export of assets.js, or null when the art pipeline didn't make it.
+function optionalImage(name: string): HTMLImageElement | null {
+  const source = OPTIONAL_ART.get(name);
+  return typeof source === 'string' ? img(source) : null;
+}
+const massagePanelsImg = optionalImage('MASSAGE_PANELS_IMG');
+const massageRoomImg = optionalImage('MASSAGE_ROOM_IMG');
+const ladiesImg = optionalImage('LADIES_IMG');
+const coupleImg = optionalImage('COUPLE_SAMUE_IMG');
+function ready(image: HTMLImageElement | null): image is HTMLImageElement {
+  return image !== null && loaded(image);
+}
+const MASSAGE_BAR = 26; // letterbox bar height
+const SHOT_TOP = 34; // the 160x172 shot sits between the bars
+const MASSAGE_SKIP = { x: 121, y: 228, width: 36, height: 10 };
+// Where the couple lie on the bed (world pixels of the shot): his and her centre lines, their pillow.
+const HIM_X = 61;
+const HER_X = 99;
+const PILLOW_Y = 64;
+const LADY_FEET = 128;
+const LADY_A_X = 28;
+const LADY_B_X = 132;
+
+/* the two massage ladies as stand-in sprites: 12x22, A with a grey bun, B with a white cap and
+   glasses; both in white uniforms with a pale blue apron tie */
+type LadyPose = 'stand' | 'bow' | 'knead' | 'laugh';
+const LADY_PALETTE = {
+  g: '#cfcbd6',
+  G: '#a8a2b4',
+  C: '#ffffff',
+  s: '#f2c8a0',
+  k: '#1a1020',
+  r: '#f49a9a',
+  m: '#b04050',
+  W: '#fbf8f2',
+  w: '#d6dbe6',
+  c: '#a8c8e8',
+  b: '#6a5a50',
+  o: '#5a4a6a',
 };
+const LADY_BODY = [
+  '..WWWWWWWW..',
+  '.WWWwWWwWWW.',
+  'WWWWWwwWWWWW',
+  'WWWWWWWWWWWW',
+  'sWWWWWWWWWWs',
+  'sWWccccccWWs',
+  '.WWWWWWWWWW.',
+  '.WWWwWWwWWW.',
+  '.WWWWWWWWWW.',
+  '..ss....ss..',
+  '..bb....bb..',
+];
+function ladyRows(capped: boolean, pose: LadyPose): string[] {
+  const hairTop = capped
+    ? ['............', '...CCCCCC...', '..CCCCCCCC..', '.CCCCCCCCCC.']
+    : ['....gggg....', '...gGGGGg...', '..gggggggg..', '.gggggggggg.'];
+  const eyes = capped ? '.gokossokog.' : '.gskksskksg.';
+  if (pose === 'bow')
+    return [
+      '............',
+      '............',
+      '............',
+      ...hairTop.slice(capped ? 1 : 0, 4),
+      ...(capped ? ['.gggggggggg.'] : []),
+      '.gggggggggg.',
+      '.gggggggggg.',
+      eyes,
+      '.WWssmmssWW.',
+      'WWWWWWWWWWWW',
+      'WWWWWwwWWWWW',
+      'WWWWWWWWWWWW',
+      'WWWccccccWWW',
+      '.WWWWssWWWW.',
+      '.WWWWssWWWW.',
+      '.WWWWWWWWWW.',
+      '.WWWwWWwWWW.',
+      '.WWWWWWWWWW.',
+      '..ss....ss..',
+      '..bb....bb..',
+    ];
+  const laughing = pose === 'laugh';
+  const body = LADY_BODY.map((row, index) =>
+    pose === 'knead' && (index === 4 || index === 5) ? '.' + row.slice(1, 11) + '.' : row,
+  );
+  return [
+    ...hairTop,
+    '.ggssssssgg.',
+    '.gssssssssg.',
+    laughing && !capped ? '.gsk.ss.ksg.' : eyes,
+    '.gsrssssrsg.',
+    laughing ? '..ssmmmmss..' : '..ssmssmss..',
+    laughing ? '...smmmms...' : '...ssmmss...',
+    '....ssss....',
+    ...body,
+  ];
+}
+const LADY_SPRITES = {
+  a: {
+    stand: makeSprite(ladyRows(false, 'stand'), LADY_PALETTE),
+    bow: makeSprite(ladyRows(false, 'bow'), LADY_PALETTE),
+    knead: makeSprite(ladyRows(false, 'knead'), LADY_PALETTE),
+    laugh: makeSprite(ladyRows(false, 'laugh'), LADY_PALETTE),
+  },
+  b: {
+    stand: makeSprite(ladyRows(true, 'stand'), LADY_PALETTE),
+    bow: makeSprite(ladyRows(true, 'bow'), LADY_PALETTE),
+    knead: makeSprite(ladyRows(true, 'knead'), LADY_PALETTE),
+    laugh: makeSprite(ladyRows(true, 'laugh'), LADY_PALETTE),
+  },
+} satisfies Record<'a' | 'b', Record<LadyPose, HTMLCanvasElement>>;
+// LADIES_IMG frame for a lady and pose (see the comment at the top of this section).
+function ladyFrame(lady: 'a' | 'b', pose: LadyPose, handsDown: boolean): number {
+  const base = lady === 'a' ? 0 : 4;
+  if (pose === 'laugh') return lady === 'a' ? 0 : 8;
+  if (pose === 'bow') return base + 1;
+  if (pose === 'knead') return base + (handsDown ? 3 : 2);
+  return base;
+}
+// A procedural sprite `scale` world pixels per cell, its fill's bottom row on `bottom`.
+function drawSpriteScaled(
+  sprite: HTMLCanvasElement,
+  centreX: number,
+  bottom: number,
+  scale: number,
+): void {
+  const width = (sprite.width / 4) * scale;
+  const height = (sprite.height / 4) * scale;
+  ctx.drawImage(sprite, Math.round(centreX - width / 2), bottom - height + scale, width, height);
+}
+// A lady, feet at (x, feetY), `scale` 2 for the bed shots (24x44 world).
+function drawLady(
+  lady: 'a' | 'b',
+  pose: LadyPose,
+  x: number,
+  feetY: number,
+  scale: number,
+  handsDown = false,
+): void {
+  shadow(x, feetY + scale, 6 * scale, 1.2 * scale);
+  if (ready(ladiesImg)) {
+    const width = 12 * scale;
+    const height = 20 * scale;
+    ctx.drawImage(
+      ladiesImg,
+      ladyFrame(lady, pose, handsDown) * 96,
+      0,
+      96,
+      160,
+      x - width / 2,
+      feetY + scale - height,
+      width,
+      height,
+    );
+    return;
+  }
+  drawSpriteScaled(LADY_SPRITES[lady][pose], x, feetY, scale);
+}
+/** A rectangle: colour, x, y, width, height. */
+type Block = readonly [colour: string, x: number, y: number, width: number, height: number];
+// Blocks with the dark ink outline round the whole shape (all the ink first, then the fills).
+function inkedBlocks(blocks: readonly Block[]): void {
+  for (const [, x, y, width, height] of blocks) px('#1a1020', x - 1, y - 1, width + 2, height + 2);
+  for (const [colour, x, y, width, height] of blocks) px(colour, x, y, width, height);
+}
+// A chunky arm (white sleeve, a hand at the end) from (fromX, fromY) to (toX, toY).
+function ladyArm(fromX: number, fromY: number, toX: number, toY: number): void {
+  const steps = Math.ceil(Math.hypot(toX - fromX, toY - fromY));
+  for (const [colour, size] of [
+    ['#1a1020', 5],
+    ['#fbf8f2', 3],
+  ] as const)
+    for (let step = 0; step <= steps; step++) {
+      const share = step / Math.max(1, steps);
+      px(
+        colour,
+        Math.round(fromX + (toX - fromX) * share - size / 2),
+        Math.round(fromY + (toY - fromY) * share - size / 2),
+        size,
+        size,
+      );
+    }
+  inkedBlocks([['#f2c8a0', Math.round(toX - 2), Math.round(toY - 2), 4, 4]]);
+}
+// The hotel room, from the foot of the bed: the wall with its night window, the carpet, the bed.
+function drawRoom(): void {
+  if (ready(massageRoomImg)) {
+    drawLayer(massageRoomImg);
+    return;
+  }
+  px('#e6d6b8', 0, 0, WORLD_WIDTH, 54);
+  for (let stripe = 4; stripe < WORLD_WIDTH; stripe += 10) px('#dccaa8', stripe, 0, 2, 54);
+  px('#8c6e5c', 0, 54, WORLD_WIDTH, SCENE_HEIGHT - 54);
+  for (let row = 0; row < 6; row++)
+    for (let column = 0; column < 12; column++)
+      px('#7c5e4e', column * 14 + (row % 2) * 7 + 3, 60 + row * 19, 2, 2);
+  px('#5a3a2c', 0, 54, WORLD_WIDTH, 1);
+  // the window: the city at night, with curtains
+  inkedBlocks([['#5a3a24', 52, 4, 56, 38]]);
+  px('#1c2350', 55, 7, 50, 32);
+  px('#2a3266', 55, 27, 50, 12);
+  for (const [lightX, lightY] of [
+    [58, 30],
+    [63, 33],
+    [68, 29],
+    [74, 34],
+    [80, 31],
+    [86, 28],
+    [91, 33],
+    [97, 30],
+    [101, 35],
+    [61, 36],
+    [84, 36],
+  ] as const)
+    px('#ffd84a', lightX, lightY, 1, 1);
+  px('#2a3266', 62, 22, 6, 17);
+  px('#2a3266', 88, 18, 7, 21);
+  px('#fff6c0', 96, 10, 4, 4); // the moon
+  px('#1c2350', 98, 10, 2, 2);
+  px('#5a3a24', 79, 7, 2, 32);
+  inkedBlocks([
+    ['#a83a4a', 44, 3, 10, 42],
+    ['#a83a4a', 106, 3, 10, 42],
+  ]);
+  px('#c8505e', 46, 3, 2, 42);
+  px('#c8505e', 108, 3, 2, 42);
+  // a lamp on a bedside table
+  inkedBlocks([
+    ['#7a4a28', 124, 44, 18, 12],
+    ['#fff0b0', 128, 30, 10, 8],
+    ['#b08a50', 132, 38, 2, 6],
+  ]);
+  ctx.globalAlpha = 0.25;
+  fillEllipse('#fff0b0', 133, 34, 12, 9);
+  ctx.globalAlpha = 1;
+  // the bed
+  inkedBlocks([
+    ['#6a4228', 38, 48, 84, 12],
+    ['#f4f0e8', 38, 58, 84, 92],
+  ]);
+  px('#7a5234', 40, 50, 80, 2);
+  px('#e0dacd', 38, 146, 84, 4);
+  px('#d8e0f0', 38, 134, 84, 12); // the duvet folded at the foot
+  px('#b8c4dc', 38, 134, 84, 1);
+  inkedBlocks([
+    ['#ffffff', 44, 60, 32, 11],
+    ['#ffffff', 84, 60, 32, 11],
+  ]);
+  px('#e4e8f0', 44, 69, 32, 2);
+  px('#e4e8f0', 84, 69, 32, 2);
+}
+type Mood = 'confused' | 'bliss';
+// One of them face-down on the bed in navy samue, head resting on folded arms and turned to us;
+// the duvet (see drawCouple) covers the legs. `pressed`: a lady is leaning on that back right now.
+function drawLyingPerson(centreX: number, who: 'him' | 'her', mood: Mood, pressed: boolean): void {
+  const top = PILLOW_Y;
+  const squash = pressed ? 1 : 0;
+  px('rgba(60,60,100,.2)', centreX + 12, top + 8, 3, 34); // its shadow on the sheet
+  inkedBlocks([
+    ['#2a3566', centreX - 13, top + 1, 26, 6], // the folded forearms under the head
+    ['#2a3566', centreX - 15, top + 3, 5, 10], // the upper arms
+    ['#2a3566', centreX + 10, top + 3, 5, 10],
+    ['#2a3566', centreX - 11 - squash, top + 8 + squash, 22 + squash * 2, 40 - squash],
+  ]);
+  px('#f2c8a0', centreX - 13, top + 2, 2, 4); // fingers peeking out
+  px('#f2c8a0', centreX + 11, top + 2, 2, 4);
+  px('#3d4c8a', centreX - 13, top + 1, 26, 1);
+  px('#3d4c8a', centreX - 10 - squash, top + 9 + squash, 1, 30); // light along the shoulder
+  px('#1e2850', centreX - 0.5, top + 12, 1, 18); // the back seam
+  px('#1a2244', centreX - 11 - squash, top + 29, 22 + squash * 2, 2); // the waist tie
+  px('#3d4c8a', centreX + 4, top + 28, 3, 4);
+  if (pressed) {
+    // squash lines
+    px('#6a7ab8', centreX - 7, top + 18, 4, 1);
+    px('#6a7ab8', centreX + 3, top + 22, 4, 1);
+  }
+  if (who === 'him') drawHisHead(centreX, top, mood);
+  else drawHerHead(centreX, top, mood);
+}
+// The duvet over both of them from the waist down, their feet poking out at the end.
+function drawDuvet(): void {
+  const top = PILLOW_Y + 46;
+  inkedBlocks([['#d8e0f0', 38, top, 84, 146 - top]]);
+  px('#eef2fa', 38, top, 84, 3); // the turned-down edge
+  px('#b8c4dc', 38, top + 3, 84, 1);
+  for (const centreX of [HIM_X, HER_X]) {
+    px('#c4cfe4', centreX - 9, top + 10, 18, 1); // the shape of the legs underneath
+    px('#c4cfe4', centreX - 0.5, top + 12, 1, 18);
+    inkedBlocks([
+      ['#f2c8a0', centreX - 8, 145, 6, 3],
+      ['#f2c8a0', centreX + 2, 145, 6, 3],
+    ]);
+  }
+}
+function drawHisHead(centreX: number, top: number, mood: Mood): void {
+  if (loaded(headImg))
+    // the relaxed head from the soak strip, a little bigger for the close shot
+    ctx.drawImage(headImg, 0, 0, 64, 42, centreX - 12, top - 11, 24, 15.75);
+  else {
+    inkedBlocks([
+      ['#ffd2b0', centreX - 5, top - 4, 10, 9],
+      ['#c89a40', centreX - 6, top - 6, 12, 3],
+    ]);
+    px('#1a1020', centreX - 4, top - 6, 8, 1);
+    px('#7a4a20', centreX - 3, top + 2, 6, 1);
+    px('#1a1020', centreX - 3, top - 1, 2, 1);
+    px('#1a1020', centreX + 1, top - 1, 2, 1);
+  }
+  if (mood === 'bliss') {
+    px('#f49a9a', centreX - 6, top, 2, 1);
+    px('#f49a9a', centreX + 3, top, 2, 1);
+  }
+  inkedBlocks([['#2a3566', centreX - 7, top + 5, 14, 4]]); // the samue's collar
+  px('#4a5a98', centreX - 2, top + 5, 4, 2);
+}
+function drawHerHead(centreX: number, top: number, mood: Mood): void {
+  inkedBlocks([
+    ['#2a1a22', centreX - 3, top - 9, 6, 4], // the bun
+    ['#2a1a22', centreX - 6, top - 5, 12, 6],
+    ['#f2c8a0', centreX - 5, top, 10, 5],
+  ]);
+  px('#4a2a36', centreX - 2, top - 8, 2, 1);
+  px('#2a1a22', centreX - 5, top, 2, 2);
+  px('#2a1a22', centreX + 3, top, 2, 2);
+  if (mood === 'bliss') {
+    px('#1a1020', centreX - 3, top + 2, 2, 0.5);
+    px('#1a1020', centreX + 1, top + 2, 2, 0.5);
+    px('#f49a9a', centreX - 4, top + 3, 1, 1);
+    px('#f49a9a', centreX + 3, top + 3, 1, 1);
+  } else {
+    px('#1a1020', centreX - 3, top + 1.5, 1, 1.5);
+    px('#1a1020', centreX + 2, top + 1.5, 1, 1.5);
+    px('#b04050', centreX - 0.5, top + 3.5, 1.5, 1); // a little "o"
+  }
+  inkedBlocks([['#2a3566', centreX - 7, top + 6, 14, 4]]);
+  px('#4a5a98', centreX - 2, top + 6, 4, 2);
+}
+function drawCouple(mood: Mood, himPressed: boolean, herPressed: boolean): void {
+  if (ready(coupleImg)) {
+    const frame = mood === 'confused' ? 0 : himPressed || herPressed ? 2 : 1;
+    ctx.drawImage(coupleImg, frame * 320, 0, 320, 320, 40, 56, 80, 80);
+    return;
+  }
+  drawLyingPerson(HIM_X, 'him', mood, himPressed);
+  drawLyingPerson(HER_X, 'her', mood, herPressed);
+  drawDuvet();
+}
+// How much of `text` has been typed `elapsed` seconds after it appeared.
+function typed(text: string, elapsed: number, rate = 22): string {
+  return text.slice(0, Math.max(0, Math.floor(elapsed * rate)));
+}
+// A comic speech bubble, centred on centreX with its top at `top`, its tail pointing at (tailX, tailY).
+// `since`: seconds since it appeared (it types its lines in); nothing shows before 0.
+function speech(
+  lines: readonly string[],
+  centreX: number,
+  top: number,
+  tailX: number,
+  tailY: number,
+  colour: string,
+  since: number,
+  size = 6,
+): void {
+  if (since < 0) return;
+  const longest = Math.max(...lines.map((line) => line.length));
+  const width = longest * size + 6;
+  const height = lines.length * (size + 2) + 4;
+  const x = clamp(Math.round(centreX - width / 2), 2, WORLD_WIDTH - width - 2);
+  const bottom = top + height;
+  const baseX = clamp(tailX, x + 5, x + width - 5);
+  const below = tailY > bottom;
+  const tailPath = (): void => {
+    ctx.beginPath();
+    ctx.moveTo(baseX - 3, below ? bottom - 1 : top + 1);
+    ctx.lineTo(baseX + 3, below ? bottom - 1 : top + 1);
+    ctx.lineTo(tailX, tailY);
+    ctx.closePath();
+  };
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#1a1020';
+  tailPath();
+  ctx.stroke();
+  px('#1a1020', x - 1, top - 1, width + 2, height + 2);
+  px('#fff6e6', x, top, width, height);
+  ctx.fillStyle = '#fff6e6';
+  tailPath();
+  ctx.fill();
+  let typedSoFar = since * 22;
+  ctx.font = `${String(size)}px "Press Start 2P",monospace`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = colour;
+  for (const [index, line] of lines.entries()) {
+    const shown = line.slice(0, Math.max(0, Math.floor(typedSoFar)));
+    typedSoFar -= line.length;
+    const lineX = x + 3 + ((longest - line.length) * size) / 2;
+    ctx.fillText(shown, lineX, top + 3 + index * (size + 2));
+  }
+}
+// A pixel heart, its top-left at (x, y).
+function heart(x: number, y: number): void {
+  px('#1a1020', x - 1, y - 1, 7, 6);
+  px('#ff6a8a', x, y, 2, 2);
+  px('#ff6a8a', x + 3, y, 2, 2);
+  px('#ff6a8a', x, y + 1, 5, 2);
+  px('#ff6a8a', x + 1, y + 3, 3, 1);
+  px('#ffc0d0', x, y, 1, 1);
+}
+// A four-point twinkle at (x, y), `size` 0..1.
+function twinkle(x: number, y: number, size: number, colour: string): void {
+  const arm = Math.round(size * 3);
+  px(colour, x - 0.5, y - arm, 1, arm * 2 + 1);
+  px(colour, x - arm, y - 0.5, arm * 2 + 1, 1);
+  px('#ffffff', x - 0.5, y - 0.5, 1, 1);
+}
+
+/* the shots: `art` is true when MASSAGE_PANELS_IMG has drawn the panel already */
+function drawDoorShot(elapsed: number, art: boolean): void {
+  const open = ease(elapsed / 0.9 - 0.25);
+  const bowing = elapsed > 1.2 && elapsed < 2.6;
+  if (!art) {
+    px('#e6d6b8', 0, 0, WORLD_WIDTH, 142);
+    for (let stripe = 4; stripe < WORLD_WIDTH; stripe += 10) px('#dccaa8', stripe, 0, 2, 142);
+    px('#7a5444', 0, 142, WORLD_WIDTH, SCENE_HEIGHT - 142);
+    px('#5a3a2c', 0, 142, WORLD_WIDTH, 1);
+    // the door frame and the lit corridor behind it
+    inkedBlocks([['#5a3a24', 34, 14, 92, 129]]);
+    px('#fff0c8', 38, 18, 84, 124);
+    px('#e8d8a8', 38, 18, 84, 2);
+    px('#c8a070', 38, 116, 84, 26);
+    px('#b08858', 38, 116, 84, 1);
+    // the room number beside the door
+    inkedBlocks([['#c8a050', 134, 56, 20, 10]]);
+    flatText('802', 144, 59, '#3a2410', 4);
+    if (open > 0.2) {
+      const pose: LadyPose = bowing ? 'bow' : 'stand';
+      drawLady('a', pose, 62, 139, 3);
+      drawLady('b', pose, 98, 139, 3);
+    }
+    // the door swings open toward us on its left hinge
+    const leaf = Math.round(84 * (1 - open));
+    if (leaf > 2) {
+      inkedBlocks([['#8a5a34', 38, 18, leaf, 124]]);
+      if (leaf > 10) {
+        px('#7a4a28', 42, 24, leaf - 8, 50);
+        px('#7a4a28', 42, 80, leaf - 8, 56);
+        px('#f0c050', 38 + leaf - 7, 80, 3, 3); // the handle
+      }
+    }
+  }
+  if (elapsed < 1) txt('KON KON!', 80 + (Math.floor(elapsed * 8) % 2), 40, '#e23b4e', 8, 'center');
+  speech(['MASSAAJI?'], 80, 44, 80, 70, '#3a4ea8', elapsed - 1.4);
+  if (bowing && !reduceMotion) {
+    twinkle(44, 84, 0.5 + 0.5 * Math.sin(now * 6), '#ffd84a');
+    twinkle(118, 90, 0.5 + 0.5 * Math.cos(now * 6), '#ffd84a');
+  }
+}
+function drawBedShot(elapsed: number, art: boolean): void {
+  const laughing = elapsed > 2.6 && elapsed < 4.2;
+  if (!art) {
+    drawRoom();
+    drawCouple('confused', false, false);
+    drawLady('a', 'stand', LADY_A_X, LADY_FEET, 2);
+    const jiggle = laughing && !reduceMotion ? Math.floor(now * 10) % 2 : 0;
+    drawLady('b', laughing ? 'laugh' : 'stand', LADY_B_X, LADY_FEET - jiggle, 2);
+  }
+  speech(['ITAI', 'DESU KA?'], 26, 64, LADY_A_X + 2, 82, '#3a4ea8', elapsed - 0.3);
+  speech(['...YES? NO?', 'ARIGATO?'], 54, 12, HIM_X - 2, PILLOW_Y - 13, '#1b1530', elapsed - 1.5);
+  speech(['HOHOHO'], 134, 66, LADY_B_X - 2, 82, '#e23b4e', elapsed - 2.7);
+  if (elapsed > 3.5) {
+    speech(['?!'], 118, 26, HER_X + 4, PILLOW_Y - 12, '#e23b4e', elapsed - 3.5, 8);
+    px('#7fc8ff', HER_X + 8, PILLOW_Y - 8, 2, 3); // a sweat drop
+  }
+  // question marks hop over them
+  if (elapsed > 1.5 && (reduceMotion || Math.floor(now * 3) % 2))
+    txt('?', HIM_X + 11, PILLOW_Y - 14, '#ffd84a', 6, 'center');
+  if (elapsed > 3.6 && (reduceMotion || Math.floor(now * 3 + 1) % 2))
+    txt('?', HER_X - 12, PILLOW_Y - 12, '#ffd84a', 6, 'center');
+}
+function drawMassageShot(elapsed: number, art: boolean): void {
+  const beat = reduceMotion ? 0 : Math.sin(elapsed * 9);
+  const handsDown = beat > 0;
+  const otherDown = beat < 0;
+  if (!art) {
+    drawRoom();
+    drawCouple('bliss', handsDown, otherDown);
+    drawLady('a', 'knead', LADY_A_X, LADY_FEET, 2, handsDown);
+    drawLady('b', 'knead', LADY_B_X, LADY_FEET, 2, otherDown);
+    if (!ready(ladiesImg)) {
+      // their arms reach over to the backs and knead, turn about
+      const pushA = handsDown ? 2 : 0;
+      const pushB = otherDown ? 2 : 0;
+      ladyArm(LADY_A_X + 9, LADY_FEET - 20, HIM_X - 7, PILLOW_Y + 16 + pushA);
+      ladyArm(LADY_A_X + 9, LADY_FEET - 17, HIM_X - 4, PILLOW_Y + 25 + pushA);
+      ladyArm(LADY_B_X - 9, LADY_FEET - 20, HER_X + 7, PILLOW_Y + 16 + pushB);
+      ladyArm(LADY_B_X - 9, LADY_FEET - 17, HER_X + 4, PILLOW_Y + 25 + pushB);
+    }
+  }
+  // steam off them, they are so relaxed
+  for (let wisp = 0; wisp < 10; wisp++) {
+    const rise = (now * 0.45 + wisp / 10) % 1;
+    const wispX =
+      (wisp % 2 ? HER_X : HIM_X) + Math.sin(wisp * 1.7) * 9 + Math.sin(now * 2 + wisp) * 1.5;
+    ctx.globalAlpha = Math.sin(rise * Math.PI) * 0.75;
+    px('#ffffff', Math.round(wispX * 2) / 2, Math.round((PILLOW_Y + 26 - rise * 34) * 2) / 2, 1, 2);
+  }
+  ctx.globalAlpha = 1;
+  // relaxation lines beside his head, and twinkles
+  const wave = reduceMotion ? 0 : Math.floor(now * 4) % 2;
+  for (let line = 0; line < 3; line++)
+    for (let column = 0; column < 6; column++)
+      px('#8fd14f', HIM_X - 24 + column, PILLOW_Y - 10 + line * 4 + ((column + wave) % 2), 1, 1);
+  for (let star = 0; star < 4; star++) {
+    const phase = (now * 1.2 + star * 0.25) % 1;
+    twinkle(
+      HIM_X - 10 + star * 14,
+      PILLOW_Y - 12 - (star % 2) * 6,
+      Math.sin(phase * Math.PI),
+      '#ffd84a',
+    );
+  }
+  if (elapsed > 1.2) heart(HER_X + 8, PILLOW_Y - 16 - (reduceMotion ? 0 : Math.floor(now * 2) % 2));
+  speech(['MOMI', 'MOMI'], 20, 62, LADY_A_X + 2, 82, '#3a4ea8', elapsed - 0.3);
+  speech(['AAAAH...'], 52, 22, HIM_X - 4, PILLOW_Y - 13, '#2f7a3a', elapsed - 0.9);
+  speech(['HOHO'], 140, 68, LADY_B_X - 2, 82, '#e23b4e', elapsed - 2.2);
+  // his close-up: pure bliss
+  if (elapsed > 1.6) {
+    inkedBlocks([['#fff6e6', 110, 3, 48, 44]]);
+    if (loaded(portraitImg)) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(111, 4, 46, 34);
+      ctx.clip();
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(portraitImg, 30, 4, 160, 118, 111, 4, 46, 34);
+      ctx.imageSmoothingEnabled = false;
+      ctx.restore();
+    } else {
+      px('#ffd2b0', 124, 10, 22, 22);
+      px('#c89a40', 122, 7, 26, 6);
+      px('#1a1020', 128, 19, 5, 1);
+      px('#1a1020', 137, 19, 5, 1);
+      px('#7a4a20', 130, 25, 10, 2);
+    }
+    flatText('BLISS', 134, 40, '#e23b4e', 4);
+  }
+}
+function drawCardShot(elapsed: number, art: boolean, bonus: number): void {
+  if (!art) drawMassageShot(1.9, false);
+  ctx.fillStyle = 'rgba(13,10,26,.72)';
+  ctx.fillRect(0, 0, WORLD_WIDTH, SCENE_HEIGHT);
+  const slide = ease(elapsed / 0.45);
+  const top = Math.round(22 + (1 - slide) * 170);
+  inkedBlocks([['#fff6e6', 16, top, 128, 128]]);
+  px('#ffd84a', 18, top + 2, 124, 1);
+  px('#ffd84a', 18, top + 125, 124, 1);
+  flatText('SECRET:', 80, top + 9, '#e23b4e', 6);
+  flatText('TOTALLY', 80, top + 21, '#1b1530', 8);
+  flatText('REFRESHED', 80, top + 33, '#1b1530', 8);
+  px('#d8cdb8', 28, top + 47, 104, 1);
+  const rows: readonly (readonly [string, string, number])[] = [
+    ['ZEN 100', '#2f8a4a', 0.5],
+    ['PRUNE 0', '#8a40b0', 0.8],
+    ['HEAT 50', '#d06020', 1.1],
+  ];
+  for (const [index, [label, colour, at]] of rows.entries())
+    if (elapsed > at) flatText(label, 80, top + 54 + index * 12, colour, 6);
+  if (elapsed > 1.4) {
+    flatText('+' + String(bonus), 80, top + 94, '#b07800', 8);
+    flatText('POINTS', 80, top + 106, '#b07800', 4);
+  }
+  if (!reduceMotion)
+    for (let star = 0; star < 4; star++)
+      twinkle(
+        star % 2 ? 136 : 24,
+        top + (star < 2 ? 10 : 118),
+        Math.abs(Math.sin(now * 3 + star)),
+        '#ffd84a',
+      );
+}
+function drawMassage(playing: Massage): void {
+  const panel = massagePanel(playing.panel);
+  const elapsed = playing.elapsed;
+  ctx.save();
+  px('#000', 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+  // the shot, between the bars
+  ctx.save();
+  ctx.translate(0, SHOT_TOP);
+  ctx.beginPath();
+  ctx.rect(0, 0, WORLD_WIDTH, SCENE_HEIGHT);
+  ctx.clip();
+  const art = ready(massagePanelsImg);
+  if (art)
+    ctx.drawImage(
+      massagePanelsImg,
+      playing.panel * SCENE_PX_WIDTH,
+      0,
+      SCENE_PX_WIDTH,
+      SCENE_PX_HEIGHT,
+      0,
+      0,
+      WORLD_WIDTH,
+      SCENE_HEIGHT,
+    );
+  if (panel.shot === 'door') drawDoorShot(elapsed, art);
+  else if (panel.shot === 'bed') drawBedShot(elapsed, art);
+  else if (panel.shot === 'massage') drawMassageShot(elapsed, art);
+  else drawCardShot(elapsed, art, playing.bonus);
+  ctx.restore();
+  // every shot opens from black; the letterbox bars slide in
+  if (elapsed < 0.25) {
+    ctx.fillStyle = `rgba(0,0,0,${(1 - elapsed / 0.25).toFixed(2)})`;
+    ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+  }
+  const bars = Math.min(1, playing.total / 0.3) * MASSAGE_BAR;
+  px('#000', 0, 0, WORLD_WIDTH, bars);
+  px('#000', 0, WORLD_HEIGHT - bars, WORLD_WIDTH, bars);
+  // the caption in the bottom bar, then the panel dots, TAP and SKIP
+  txt(
+    typed(panel.caption, elapsed - 0.2),
+    80,
+    WORLD_HEIGHT - 23,
+    panel.shot === 'card' ? '#ffd84a' : '#fff6e6',
+    6,
+    'center',
+  );
+  for (let dot = 0; dot < MASSAGE_PANELS.length; dot++)
+    px(dot === playing.panel ? '#ffd84a' : '#4a4266', 4 + dot * 6, MASSAGE_SKIP.y + 3, 4, 4);
+  txt('TAP: NEXT', 30, MASSAGE_SKIP.y + 3, 'rgba(255,246,230,.6)', 4);
+  const skip = MASSAGE_SKIP;
+  px('#fff6e6', skip.x - 1, skip.y - 1, skip.width + 2, skip.height + 2);
+  px('#2a2244', skip.x, skip.y, skip.width, skip.height);
+  flatText('SKIP >>', skip.x + skip.width / 2, skip.y + 3, '#fff6e6', 4);
+  ctx.restore();
+}
+// Ease in and out, 0..1.
+function ease(progress: number): number {
+  const clamped = clamp(progress, 0, 1);
+  return clamped * clamped * (3 - 2 * clamped);
+}
+// The noren sways a little when tapped (its lower part swings more), from the scene's own pixels.
+function drawNoren(): void {
+  if (norenSway <= 0 || reduceMotion || !loaded(bgImg)) return;
+  const swing = Math.sin((0.6 - norenSway) * 20) * (norenSway / 0.6) * 1.5;
+  const bands = 6;
+  const bandHeight = (NOREN.height * 4) / bands; // stored pixels
+  for (let band = 1; band < bands; band++) {
+    const sourceY = NOREN.y * 4 + band * bandHeight;
+    const offset = Math.round(swing * (band / bands) * 4) / 4;
+    ctx.drawImage(
+      bgImg,
+      NOREN.x * 4,
+      sourceY,
+      NOREN.width * 4,
+      bandHeight,
+      NOREN.x + offset,
+      sourceY / 4,
+      NOREN.width,
+      bandHeight / 4,
+    );
+  }
+}
+
+/* ===== render: cooked ===== */
+/* Lost by overheating (see "the cooked-dumpling ending"): he reddens and swells as steam billows
+   round him, POOF, and a plump steamed dumpling sits where he was, his sunglasses perched on its
+   twist and his moustache under its blush, steaming and bouncing. The panel then says
+   YOU'RE COOKED, DUMPLING!
+   The same dumpling shows in play while he is scalding (see "a dumpling while scalding"), after a
+   quicker build-up (DUMPLE_POOF): it sits in the pool or on the deck and hops along the path.
+
+   The dumpling is a procedural stand-in. Real art can drop in later through an optional export of
+   assets.js (made by tools/build_onsensei.py; while it is missing, the stand-in shows):
+     DUMPLING_IMG  a strip of 96x96 frames (24x24 world, stored at 4x like the other sheets), each
+                   standing on the bottom centre of its frame:
+                   0 him boiling red, 1 him swelling round, 2 a ball of steam hiding him, 3 the
+                   poof, 4 the dumpling, 5 the dumpling breathing out steam (4 and 5 alternate),
+                   6 (optional) the dumpling mid-hop, eyes wide, for the top of each hop on the
+                   path (without it, frame 4 hops). The squash and stretch is applied in code.
+                   Frames 0-3 play in turn across COOK_POOF (or DUMPLE_POOF); the steam clouds and
+                   wisps are still drawn over them. In a pool each frame sinks DUMPLING_SINK px and
+                   whatever falls below the waterline is hidden, so draw them whole. */
+const dumplingImg = optionalImage('DUMPLING_IMG');
+const DUMPLING_FRAME = 96;
+const DUMPLING_SINK = 3; // in a pool, the bottom DUMPLING_SINK world px are under the water
+const HOP_LIFT = 4; // world px at the top of a hop along the path
+const DUMPLING_PALETTE = {
+  W: '#fff6e6', // the dough
+  w: '#ecdcc0', // its shaded underside
+  p: '#d8c29c', // the pleats
+  k: '#1a1020', // eyes and mouth
+  r: '#ff9aa8', // blush
+  m: '#6a3a1c', // his moustache
+  g: '#2a2440', // his sunglasses
+  G: '#8a8ab8', // their shine
+};
+const DUMPLING_TOP = [
+  '..........W..........',
+  '.........WpW.........',
+  '.......WWpWpWW.......',
+  '....WWgGgggggGgWW....',
+  '...WWWgggWpWgggWWW...',
+  '..WWWWpWWWpWWWpWWWW..',
+  '.WWWWWWWWWWWWWWWWWWW.',
+];
+const DUMPLING_BOTTOM = [
+  'WWWrrWWmmmWmmmWWrrWWW',
+  'WWWrrWmmWWWWWmmWrrWWW',
+  'wWWWWWWWWWkWWWWWWWWWw',
+  'wwWWWWWWWWWWWWWWWWWww',
+  '.wwwWWWWWWWWWWWWWwww.',
+  '..wwwwwwwwwwwwwwwww..',
+];
+const DUMPLING = {
+  // eyes shut in bliss (^ ^)
+  happy: makeSprite(
+    DUMPLING_TOP.concat(['.WWWWWkWWWWWWWkWWWWW.', '.WWWWkWkWWWWWkWkWWWW.'], DUMPLING_BOTTOM),
+    DUMPLING_PALETTE,
+  ),
+  // just after the poof: dazed (- -)
+  dazed: makeSprite(
+    DUMPLING_TOP.concat(['.WWWWWWWWWWWWWWWWWWW.', '.WWWWkkkWWWWWkkkWWWW.'], DUMPLING_BOTTOM),
+    DUMPLING_PALETTE,
+  ),
+  // in the air: eyes wide (o o)
+  hop: makeSprite(
+    DUMPLING_TOP.concat(['.WWWWWkWWWWWWWkWWWWW.', '.WWWWWkWWWWWWWkWWWWW.'], DUMPLING_BOTTOM),
+    DUMPLING_PALETTE,
+  ),
+};
+// Draws an image (all of it, or a frame of a strip) centred on centreX with its bottom at `bottom`,
+// scaled about that point; in a pool only what is above the waterline shows.
+function drawCookedImage(
+  image: CanvasImageSource,
+  frameX: number,
+  frameWidth: number,
+  frameHeight: number,
+  cooking: Cooked,
+  bottom: number,
+  scaleX: number,
+  scaleY: number,
+): void {
+  const width = (frameWidth / 4) * scaleX;
+  const height = (frameHeight / 4) * scaleY;
+  ctx.save();
+  if (cooking.inPool) {
+    ctx.beginPath();
+    ctx.rect(0, 0, WORLD_WIDTH, cooking.y);
+    ctx.clip();
+  }
+  const x = Math.round((cooking.x - width / 2) * 4) / 4;
+  const y = Math.round((bottom - height) * 4) / 4;
+  ctx.drawImage(image, frameX, 0, frameWidth, frameHeight, x, y, width, height);
+  ctx.restore();
+}
+// Him before the poof: boiling red, shaking and swelling (progress 0..1).
+function drawBoiling(cooking: Cooked, progress: number): void {
+  const shake = Math.round(Math.sin(now * 45) * 0.6 * progress * 4) / 4;
+  const swell = 1 + 0.18 * progress * progress;
+  const redness = 0.25 + 0.55 * progress;
+  const { x, y } = cooking;
+  if (cooking.inPool) ripple(x, y, 9, false);
+  if (ready(dumplingImg)) {
+    const frame = Math.min(3, Math.floor(progress * 4));
+    const bottom = y + (cooking.inPool ? DUMPLING_SINK : 2);
+    const moved = { ...cooking, x: x + shake };
+    drawCookedImage(
+      dumplingImg,
+      frame * DUMPLING_FRAME,
+      DUMPLING_FRAME,
+      DUMPLING_FRAME,
+      moved,
+      bottom,
+      1,
+      1,
+    );
+    return;
+  }
+  ctx.save();
+  // swell about where he meets the water or the ground
+  ctx.translate(x + shake, y);
+  ctx.scale(swell, swell);
+  ctx.translate(-x, -y);
+  if (cooking.inPool) {
+    if (loaded(headImg)) {
+      ctx.drawImage(headImg, 5 * 64, 0, 64, 56, x - 8, y - 14, 16, 14);
+      ctx.globalAlpha = redness;
+      ctx.drawImage(frameTint(headImg, headTints, 5, 64, 56, '#ff3a2a'), x - 8, y - 14, 16, 14);
+      ctx.globalAlpha = 1;
+    } else {
+      px('#ff5a4a', x - 5, y - 12, 10, 9);
+      px('#7a4a20', x - 3, y - 6, 6, 1);
+    }
+  } else {
+    shadow(x, y, 6, 1.8);
+    if (loaded(walkImg)) {
+      ctx.drawImage(walkImg, 4 * 72, 0, 72, 104, x - 9, y - 26, 18, 26);
+      ctx.globalAlpha = redness;
+      ctx.drawImage(frameTint(walkImg, walkTints, 4, 72, 104, '#ff3a2a'), x - 9, y - 26, 18, 26);
+      ctx.globalAlpha = 1;
+    } else {
+      px('#ff5a4a', x - 5, y - 25, 10, 22);
+    }
+  }
+  ctx.restore();
+  if (cooking.inPool) {
+    px('rgba(150,210,195,.55)', x - 7, y - 1, 14, 1);
+    ripple(x, y, 9, true);
+  }
+}
+// The dumpling, `since` seconds after the poof: it pops in with a wobble, then hops (on foot) or
+// bobs (in a pool) now and then. Walking (`hopping`), it hops along with a squash and stretch.
+function drawDumpling(cooking: Cooked, since: number, hopping: Walk | null = null): void {
+  let scaleX = 1;
+  let scaleY = 1;
+  let lift = 0;
+  let inAir = false;
+  const air = hopHeight(hopping);
+  if (hopping && !reduceMotion) {
+    const grow = Math.min(1, 0.4 + since / 0.15);
+    lift = Math.round(air * HOP_LIFT * 2) / 2;
+    // squashed flat where it lands and takes off, stretched tall at the top
+    scaleY = grow * (0.84 + 0.26 * air);
+    scaleX = grow * (1.14 - 0.2 * air);
+    inAir = air > 0.55;
+  } else if (!reduceMotion) {
+    const grow = Math.min(1, 0.4 + since / 0.15);
+    const wobble = Math.sin(since * 16) * Math.exp(-since * 4.5) * 0.3;
+    scaleX = grow * (1 - wobble * 0.6);
+    scaleY = grow * (1 + wobble);
+    const beat = (since + 0.6) % 1.5;
+    if (since > 0.9 && beat < 0.36) {
+      const hop = Math.sin((beat / 0.36) * Math.PI);
+      lift = Math.round(hop * (cooking.inPool ? 1 : 3) * 2) / 2;
+      // squash a touch as it lands and takes off
+      scaleY *= 1 - 0.06 * (1 - hop);
+      scaleX *= 1 + 0.06 * (1 - hop);
+    }
+  }
+  const bottom = cooking.y + (cooking.inPool ? DUMPLING_SINK : 2) - lift;
+  if (cooking.inPool) ripple(cooking.x, cooking.y, 12, false);
+  else shadow(cooking.x, cooking.y, 9 - lift, 2);
+  if (ready(dumplingImg)) {
+    const hopFrame = inAir && dumplingImg.naturalWidth >= 7 * DUMPLING_FRAME;
+    const frame = hopFrame ? 6 : 4 + (Math.floor(since / 0.5) % 2);
+    drawCookedImage(
+      dumplingImg,
+      frame * DUMPLING_FRAME,
+      DUMPLING_FRAME,
+      DUMPLING_FRAME,
+      cooking,
+      bottom,
+      scaleX,
+      scaleY,
+    );
+  } else {
+    const sprite = inAir
+      ? DUMPLING.hop
+      : since < 0.8 && !reduceMotion
+        ? DUMPLING.dazed
+        : DUMPLING.happy;
+    // makeSprite adds a cell of ink all round: the fill's bottom row sits one cell above the canvas edge
+    drawCookedImage(sprite, 0, sprite.width, sprite.height, cooking, bottom + 1, scaleX, scaleY);
+  }
+  if (cooking.inPool) ripple(cooking.x, cooking.y, 12, true);
+}
+// The dumpling as a picture for the results panel (a data URI), which covers the scene.
+function dumplingPicture(): string {
+  if (!ready(dumplingImg)) return DUMPLING.happy.toDataURL();
+  const picture = document.createElement('canvas');
+  picture.width = DUMPLING_FRAME;
+  picture.height = DUMPLING_FRAME;
+  context2d(picture).drawImage(
+    dumplingImg,
+    4 * DUMPLING_FRAME,
+    0,
+    DUMPLING_FRAME,
+    DUMPLING_FRAME,
+    0,
+    0,
+    DUMPLING_FRAME,
+    DUMPLING_FRAME,
+  );
+  return picture.toDataURL();
+}
+function drawCooked(cooking: Cooked): void {
+  const poof = cookPoof();
+  if (cooking.time < poof) drawBoiling(cooking, cooking.time / poof);
+  else drawDumpling(cooking, cooking.time - poof);
+}
+// Him as a dumpling in play, where he is now (time: dumpleTime).
+function dumpledHim(): Cooked {
+  const { x, y, onFoot } = himPosition();
+  return { x, y, inPool: !onFoot, time: dumpleTime };
+}
+function drawDumpled(): void {
+  const him = dumpledHim();
+  const poof = dumplePoof();
+  if (him.time < poof) {
+    drawBoiling(him, him.time / poof);
+    return;
+  }
+  drawDumpling(him, him.time - poof, walk);
+  const { x, y } = him;
+  if (towelTime > 0 && him.inPool) {
+    // the cold towel folded over its twist
+    const top = y - 13;
+    px('#1a1020', x - 6, top - 1, 12, 5);
+    px('#fff6e6', x - 5, top, 10, 3);
+    px('#7fc8ff', x - 5, top + 1, 10, 1);
+  }
+  if (!walk && spot === 'deck' && drinkTime > 0) drawSprite(SPRITES.milk, x + 13, y);
+}
+// The little cloud as he pops back out of the dumpling (progress 0..1).
+function drawUnpoof(progress: number): void {
+  if (reduceMotion) return;
+  const { x, y, onFoot } = himPosition();
+  const middle = y - (onFoot ? 13 : 7);
+  for (let index = 0; index < 6; index++) {
+    const angle = (index / 6) * Math.PI * 2;
+    const reach = 5 + progress * 9;
+    steamPuff(
+      x + Math.cos(angle) * reach,
+      middle + Math.sin(angle) * reach * 0.6,
+      3 - progress * 1.5,
+      0.9 * (1 - progress),
+    );
+  }
+  steamPuff(x, middle, 6 * (1 - progress), 0.9 * (1 - progress));
+}
+// A soft round puff of steam, alpha 0..1.
+function steamPuff(x: number, y: number, radius: number, alpha: number): void {
+  if (alpha <= 0 || radius <= 0) return;
+  ctx.globalAlpha = Math.min(1, alpha);
+  fillEllipse('#ffffff', Math.round(x * 2) / 2, Math.round(y * 2) / 2, radius, radius * 0.85);
+  ctx.globalAlpha = 1;
+}
+// Over everything: the steam billowing up round him, the poof cloud, then the dumpling's wisps.
+// `poof`: when the poof comes (COOK_POOF, or DUMPLE_POOF in play).
+function drawCookedSteam(cooking: Cooked, poof: number): void {
+  const { x, y, time } = cooking;
+  const middle = y - (cooking.inPool ? 6 : 12);
+  if (time < poof) {
+    const progress = time / poof;
+    // puffs rise from him faster and faster, then gather into a cloud that hides him
+    const count = 10;
+    for (let index = 0; index < count; index++) {
+      const cycle = (time * (0.9 + progress * 1.6) + index / count) % 1;
+      const side = index % 2 ? 1 : -1;
+      const puffX = x + side * (2 + (index % 4) * 1.5) + Math.sin(time * 5 + index) * 2;
+      const puffY = middle - cycle * 22;
+      steamPuff(
+        puffX,
+        puffY,
+        1.2 + cycle * 3 + progress * 1.5,
+        (1 - cycle) * (0.35 + 0.5 * progress),
+      );
+    }
+    const gather = Math.max(0, (progress - 0.55) / 0.45);
+    for (let index = 0; index < 7; index++) {
+      const angle = (index / 7) * Math.PI * 2 + time * 3;
+      const reach = 7 * (1 - gather * 0.4);
+      steamPuff(
+        x + Math.cos(angle) * reach,
+        middle + Math.sin(angle) * reach * 0.6,
+        2 + gather * 4.5,
+        gather * 0.95,
+      );
+    }
+    steamPuff(x, middle, gather * 8, gather * 0.9);
+    return;
+  }
+  const since = time - poof;
+  if (!reduceMotion && since < 0.45) {
+    // the poof: the cloud bursts outward and thins away
+    const burst = since / 0.45;
+    for (let index = 0; index < 8; index++) {
+      const angle = (index / 8) * Math.PI * 2;
+      const reach = 6 + burst * 14;
+      steamPuff(
+        x + Math.cos(angle) * reach,
+        middle + Math.sin(angle) * reach * 0.6,
+        4.5 - burst * 2,
+        1 - burst,
+      );
+    }
+    steamPuff(x, middle, 9 * (1 - burst), 1 - burst);
+  }
+  // wisps of steam curl up off the dumpling's top
+  const top = cooking.y - (cooking.inPool ? 15 : 16) - hopHeight(cooked ? null : walk) * HOP_LIFT;
+  for (let index = 0; index < 3; index++) {
+    const cycle = reduceMotion ? 0.35 + index * 0.2 : (since * 0.7 + index / 3) % 1;
+    const wispX = x + (index - 1) * 5 + Math.sin(cycle * 6 + index * 2) * 1.5;
+    const wispY = top - cycle * 14;
+    ctx.globalAlpha = Math.sin(cycle * Math.PI) * 0.8;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(Math.round(wispX * 2) / 2, Math.round(wispY * 2) / 2, 1, 2.5);
+    ctx.fillRect(
+      Math.round((wispX + Math.sin(cycle * 6 + 1.5)) * 2) / 2,
+      Math.round((wispY - 2.5) * 2) / 2,
+      1,
+      2,
+    );
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ===== render: panel ===== */
+/* The status panel under the scene. Top: his close-up, ZEN, the totonou pips, towels, the multiplier
+   and the goal. Bottom: four big buttons, one per place, that walk him there (the heat and prune
+   meters live on the thermometer beside him in the scene). */
+/** One of the destination buttons along the bottom of the panel. */
+interface PlaceButton {
+  place: PlaceId;
+  name: string;
+  /** the second, smaller line */
+  sub: string;
+  colour: string;
+  x: number;
+}
+const BUTTON_Y = 211;
+const BUTTON_WIDTH = 36;
+const BUTTON_HEIGHT = 25;
+const PLACE_BUTTONS: readonly PlaceButton[] = [
+  { place: 'hot', name: 'HOT', sub: '44°', colour: '#ff8a3a', x: 2 },
+  { place: 'warm', name: 'WARM', sub: '40°', colour: '#ffd84a', x: 42 },
+  { place: 'cold', name: 'COLD', sub: '17°', colour: '#5aa8ff', x: 82 },
+  { place: 'deck', name: 'DECK', sub: 'REST', colour: '#8fd14f', x: 122 },
+];
+// The button under world (x, y), if any.
+function buttonAt(x: number, y: number): PlaceButton | undefined {
+  if (y < BUTTON_Y - 1 || y > BUTTON_Y + BUTTON_HEIGHT + 2) return undefined;
+  return PLACE_BUTTONS.find((button) => x >= button.x - 2 && x <= button.x + BUTTON_WIDTH + 2);
+}
 /** The totonou pips in the panel, one per cycle step. */
 const PIPS = [
-  { label: 'HOT', colour: '#ff7a45', width: 22 },
-  { label: 'COLD', colour: '#4aa3ff', width: 28 },
-  { label: 'REST', colour: '#8fd14f', width: 28 },
+  { label: 'HOT', colour: '#ff7a45', width: 30 },
+  { label: 'COLD', colour: '#4aa3ff', width: 38 },
+  { label: 'REST', colour: '#8fd14f', width: 38 },
 ];
-const METER_X = 94;
-const METER_WIDTH = 62;
+const PANEL_LEFT = 41; // where the status rows start, right of the close-up
+const TOWEL_ROW_Y = 199;
+const ZEN_BAR_X = 62;
+const ZEN_BAR_WIDTH = 95;
 
 // portrait frames: relaxed, towel, bucket, pruny, sake, chilly, cold, frozen, hot, overheated
 function portraitFrame(): number {
@@ -3240,12 +4596,6 @@ function portraitFrame(): number {
   if (heat > bandHi) return 8;
   if (happyTime > 0 || multiplier >= 3) return 2;
   return 0;
-}
-// A meter's label (blinking red on `warn`) and its empty bar; the caller fills it in.
-function meterFrame(label: string, y: number, warn: boolean): void {
-  txt(label, 63, y, warn && Math.floor(now * 4) % 2 ? '#ff7a8a' : '#b0a8d0', 6);
-  px('#000', METER_X - 1, y - 1, METER_WIDTH + 2, 8);
-  px('#2a2244', METER_X, y, METER_WIDTH, 6);
 }
 // The forecast chip's 9x9 icon for an event type.
 function eventIcon(type: EventType, x: number, y: number): void {
@@ -3284,15 +4634,91 @@ function eventIcon(type: EventType, x: number, y: number): void {
     px('#1a1020', x + 6, y + 7, 2, 2);
   }
 }
+// Text with no shadow, for coloured fills.
+function flatText(text: string, x: number, y: number, colour: string, size: number): void {
+  ctx.font = `${String(size)}px "Press Start 2P",monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = colour;
+  ctx.fillText(text, x, y);
+}
+// Why a place can't be walked to right now, or null.
+function blockedReason(placeId: PlaceId): string | null {
+  if (placeId === 'deck') return null;
+  if (busy(placeId)) return 'FULL';
+  if (monkeyIn(placeId)) return 'MONKEY';
+  return null;
+}
+function drawPlaceButton(button: PlaceButton): void {
+  const { x, colour } = button;
+  const y = BUTTON_Y;
+  const playing = state === 'play';
+  const here = playing && !walk && spot === button.place;
+  const heading = playing && walk?.destination === button.place;
+  const blocked = playing ? blockedReason(button.place) : null;
+  const step = stepNow();
+  const next =
+    step !== null && step.place === button.place && !here && !heading && blocked === null;
+  // the place the next totonou step wants glows round its edge
+  if (next) {
+    const pulse = reduceMotion ? 0.8 : 0.45 + 0.45 * Math.sin(now * 5);
+    ctx.globalAlpha = pulse;
+    px(colour, x - 2, y - 2, BUTTON_WIDTH + 4, BUTTON_HEIGHT + 4);
+    ctx.globalAlpha = 1;
+  }
+  px('#000', x - 1, y - 1, BUTTON_WIDTH + 2, BUTTON_HEIGHT + 2);
+  let face = '#241c40';
+  let ink = colour;
+  if (blocked !== null) {
+    face = '#3a3356';
+    ink = '#8a82a8';
+  } else if (here) {
+    face = colour;
+    ink = '#1b1530';
+  }
+  px(face, x, y, BUTTON_WIDTH, BUTTON_HEIGHT);
+  if (heading) {
+    // on his way: the button fills in as he walks
+    ctx.globalAlpha = reduceMotion ? 0.6 : 0.45 + 0.2 * Math.sin(now * 8);
+    px(colour, x, y, BUTTON_WIDTH, BUTTON_HEIGHT);
+    ctx.globalAlpha = 1;
+    ink = '#fff6e6';
+  }
+  if (here) px('rgba(255,255,255,.55)', x, y, BUTTON_WIDTH, 1);
+  else if (blocked === null) {
+    px(colour, x, y, BUTTON_WIDTH, 1);
+    px(colour, x, y + BUTTON_HEIGHT - 2, BUTTON_WIDTH, 2);
+  }
+  const centreX = x + BUTTON_WIDTH / 2;
+  const shadowed = !here && !heading;
+  if (shadowed) txt(button.name, centreX, y + 5, ink, 6, 'center');
+  else flatText(button.name, centreX, y + 5, ink, 6);
+  const sub = blocked ?? (next ? 'NEXT' : here ? 'HERE' : button.sub);
+  const subColour =
+    blocked !== null
+      ? '#ff9aa8'
+      : next
+        ? reduceMotion || Math.floor(now * 2.5) % 2
+          ? '#fff6e6'
+          : colour
+        : ink;
+  flatText(sub, centreX, y + 14, subColour, 4);
+  if (blocked !== null) {
+    // a strike through a blocked place
+    px('#ff7a8a', x + 3, y + BUTTON_HEIGHT - 4, BUTTON_WIDTH - 6, 1);
+  }
+}
 function drawPanel(): void {
   px('#171030', 0, SCENE_HEIGHT, WORLD_WIDTH, WORLD_HEIGHT - SCENE_HEIGHT);
   px('#fff6e6', 0, SCENE_HEIGHT, WORLD_WIDTH, 1);
   px('#000', 0, SCENE_HEIGHT + 1, WORLD_WIDTH, 1);
-  // the close-up of him
-  px('#fff6e6', 3, 175, 58, 58);
-  if (loaded(portraitImg))
-    ctx.drawImage(portraitImg, portraitFrame() * 224, 0, 224, 224, 4, 176, 56, 56);
-  else {
+  // the close-up of him, small
+  px('#fff6e6', 3, 175, 34, 34);
+  if (loaded(portraitImg)) {
+    ctx.imageSmoothingEnabled = true; // a 7x reduction reads better smoothed
+    ctx.drawImage(portraitImg, portraitFrame() * 224, 0, 224, 224, 4, 176, 32, 32);
+    ctx.imageSmoothingEnabled = false;
+  } else {
     const frame = portraitFrame();
     const skin =
       frame >= 5 && frame <= 7
@@ -3302,110 +4728,72 @@ function drawPanel(): void {
           : frame === 3
             ? '#e8c0e0'
             : '#ffd2b0';
-    px('#5a8aa0', 4, 176, 56, 56);
-    px('#7aaab8', 4, 214, 56, 18);
-    px(skin, 18, 186, 28, 26);
-    px('#f0d060', 16, 182, 32, 8);
-    px('#1a1020', 20, 183, 24, 3);
-    px('#7a4a20', 24, 204, 16, 2);
-    px('#1a1020', 23, 195, 6, 2);
-    px('#1a1020', 35, 195, 6, 2);
-    px(skin, 12, 210, 40, 12);
-    if (frame === 1) {
-      px('#fff6e6', 16, 178, 32, 6);
-    }
+    px('#5a8aa0', 4, 176, 32, 32);
+    px(skin, 12, 182, 16, 15);
+    px('#f0d060', 11, 179, 18, 5);
+    px('#7a4a20', 15, 193, 10, 1);
+    px('#1a1020', 14, 187, 3, 1);
+    px('#1a1020', 23, 187, 3, 1);
+    px(skin, 8, 198, 24, 10);
+    if (frame === 1) px('#fff6e6', 11, 177, 18, 4);
   }
-  txt(
-    walk ? 'WALKING' : PLACES[spot].tag,
-    32,
-    234,
-    walk ? '#bfe8ff' : PLACE_COLOUR[spot],
-    6,
-    'center',
-  );
-  drawHeatMeter();
-  // PRUNE, with the PRUNY line
-  meterFrame('PRUNE', 189, prune >= 60);
-  px(
-    prune >= PRUNY_AT ? '#c060ff' : '#a08ad8',
-    METER_X,
-    189,
-    Math.round((METER_WIDTH * prune) / 100),
-    6,
-  );
-  px('#ff7a8a', METER_X + Math.round(METER_WIDTH * 0.7), 188, 1, 8);
-  // ZEN
-  meterFrame('ZEN', 200, zen < 30);
+  // ZEN, his "health"
+  txt('ZEN', PANEL_LEFT, 177, zen < 30 && Math.floor(now * 4) % 2 ? '#ff7a8a' : '#b0a8d0', 6);
+  px('#000', ZEN_BAR_X - 1, 176, ZEN_BAR_WIDTH + 2, 8);
+  px('#2a2244', ZEN_BAR_X, 177, ZEN_BAR_WIDTH, 6);
   const zenColour =
     zen < 25 ? (Math.floor(now * 4) % 2 ? '#ff4a5e' : '#a02536') : zen < 50 ? '#ffd84a' : '#8fd14f';
-  px(zenColour, METER_X, 200, Math.round((METER_WIDTH * zen) / 100), 6);
+  px(zenColour, ZEN_BAR_X, 177, Math.round((ZEN_BAR_WIDTH * zen) / 100), 6);
+  px('rgba(255,255,255,.35)', ZEN_BAR_X, 177, Math.round((ZEN_BAR_WIDTH * zen) / 100), 1);
   drawCyclePips();
-  // cold towels and the multiplier
+  // cold towels (tap them, or him, to use one) and the multiplier
   for (let index = 0; index < MAX_TOWELS; index++) {
-    const towelX = 63 + index * 11;
+    const towelX = PANEL_LEFT + index * 11;
     const have = index < towels;
-    px(have ? '#fff6e6' : '#3a3356', towelX, 224, 9, 7);
-    px(have ? '#bfe8ff' : '#2a2244', towelX, 227, 9, 1);
-    if (have && towelTime > 0 && index === towels - 1) px('#bfe8ff', towelX, 224, 9, 7);
+    px('#000', towelX - 1, TOWEL_ROW_Y - 1, 11, 9);
+    px(have ? '#fff6e6' : '#3a3356', towelX, TOWEL_ROW_Y, 9, 7);
+    px(have ? '#bfe8ff' : '#2a2244', towelX, TOWEL_ROW_Y + 3, 9, 1);
+    if (have && towelTime > 0 && index === towels - 1) px('#bfe8ff', towelX, TOWEL_ROW_Y, 9, 7);
   }
-  if (towelTime > 0) px('#bfe8ff', 63, 232, Math.round((31 * towelTime) / 6), 1);
-  txt('x' + String(multiplier), 98, 224, multiplier > 1 ? '#ffd84a' : '#7a7096', 6);
+  if (towelTime > 0)
+    px('#bfe8ff', PANEL_LEFT, TOWEL_ROW_Y + 8, Math.round((31 * towelTime) / 6), 1);
+  txt('x' + String(multiplier), 80, TOWEL_ROW_Y, multiplier > 1 ? '#ffd84a' : '#7a7096', 6);
   // the goal: five totonou (or, blinking, the towel hint)
-  if (towelCue() && Math.floor(now * 3) % 2) txt('TAP HIM', 116, 224, '#bfe8ff', 6);
+  if (towelCue() && Math.floor(now * 3) % 2)
+    txt('TAP HIM', 157, TOWEL_ROW_Y, '#bfe8ff', 6, 'right');
   else
     for (let index = 0; index < GOAL; index++) {
-      const goalX = 114 + index * 9;
+      const goalX = 113 + index * 9;
       const got = index < totonouCount;
-      px('#000', goalX, 223, 8, 8);
-      px(got ? '#ffd84a' : '#2a2244', goalX + 1, 224, 6, 6);
-      if (got) px('#fff6e6', goalX + 2, 225, 2, 2);
+      px('#000', goalX, TOWEL_ROW_Y - 1, 8, 8);
+      px(got ? '#ffd84a' : '#2a2244', goalX + 1, TOWEL_ROW_Y, 6, 6);
+      if (got) px('#fff6e6', goalX + 2, TOWEL_ROW_Y + 1, 2, 2);
     }
-}
-// HEAT: cold blue to hot red, with the green ZEN band and a marker at his heat.
-function drawHeatMeter(): void {
-  meterFrame('HEAT', 178, (heat < bandLo - 8 && !glow()) || heat > bandHi + 8);
-  const barX = METER_X;
-  const barWidth = METER_WIDTH;
-  const low = bandFloor() / 100;
-  const high = bandHi / 100;
-  const bandStartX = barX + Math.round(barWidth * low);
-  const bandEndX = barX + Math.round(barWidth * high);
-  for (let column = 0; column < barWidth; column++) {
-    const share = (column + 0.5) / barWidth;
-    const colour =
-      share < 0.2
-        ? '#2a4ab0'
-        : share < low
-          ? '#3a6ad0'
-          : share <= high
-            ? '#2f9a4a'
-            : share < 0.8
-              ? '#d08030'
-              : '#d03a3a';
-    px(colour, barX + column, 178, 1, 6);
-  }
-  px('#8fd14f', bandStartX, 178, bandEndX - bandStartX, 1);
-  px('#8fd14f', bandStartX, 183, bandEndX - bandStartX, 1);
-  const markerX = barX + Math.round((heat / 100) * (barWidth - 1));
-  px('#000', markerX - 1, 176, 3, 10);
-  px('#fff6e6', markerX, 177, 1, 8);
+  for (const button of PLACE_BUTTONS) drawPlaceButton(button);
 }
 // The totonou pips: HOT, COLD, REST. Done steps are solid; the current one fills while he dwells.
 function drawCyclePips(): void {
-  let x = 63;
+  let x = PANEL_LEFT;
+  const y = 187;
   for (const [index, pip] of PIPS.entries()) {
     const width = pip.width;
     const step = cycleStepAt(index);
     const done = cycleStep > index;
     const active = cycleStep === index && !walk && spot === step.place;
-    px(done ? pip.colour : '#000', x, 211, width, 9);
+    px(done ? pip.colour : '#000', x, y, width, 9);
     if (!done) {
-      px('#2a2244', x + 1, 212, width - 2, 7);
+      px('#2a2244', x + 1, y + 1, width - 2, 7);
       if (active)
-        px(pip.colour, x + 1, 212, Math.round((width - 2) * Math.min(1, cycleTime / step.need)), 7);
+        px(
+          pip.colour,
+          x + 1,
+          y + 1,
+          Math.round((width - 2) * Math.min(1, cycleTime / step.need)),
+          7,
+        );
     }
     const labelColour = done ? '#1b1530' : cycleStep === index ? '#fff6e6' : '#7a7096';
-    txt(pip.label, x + width / 2, 212.5, labelColour, 6, 'center');
+    txt(pip.label, x + width / 2, y + 1.5, labelColour, 6, 'center');
     x += width + (index < 2 ? 4 : 0);
   }
 }
@@ -3414,11 +4802,38 @@ function drawCyclePips(): void {
 function himHit(x: number, y: number): boolean {
   if (walk || spot === 'deck') return false;
   const pool = PLACES[spot];
-  return Math.abs(x - pool.x) <= 10 && y >= pool.y - 17 && y <= pool.y + 4;
+  return Math.abs(x - pool.x) <= (dumpled() ? 12 : 10) && y >= pool.y - 17 && y <= pool.y + 4;
 }
-// A tap at world (x, y): the sake tray first, then the twists, him, a pool, or else the deck.
+/** Where a scene tap pulls toward each place: a centre and how far its pull reaches (x and y). */
+const TAP_PULL: Record<PlaceId, readonly [x: number, y: number, reachX: number, reachY: number]> = {
+  hot: [PLACES.hot.waterX, PLACES.hot.waterY, 30, 22],
+  warm: [PLACES.warm.waterX, PLACES.warm.waterY, PLACES.warm.tapRadiusX, PLACES.warm.tapRadiusY],
+  cold: [PLACES.cold.waterX, PLACES.cold.waterY, PLACES.cold.tapRadiusX, PLACES.cold.tapRadiusY],
+  deck: [52, 58, 34, 22], // the wooden deck in front of the house
+};
+const PLACE_IDS: readonly PlaceId[] = ['hot', 'warm', 'cold', 'deck'];
+// The place nearest a scene tap, each distance scaled by how far that place's pull reaches.
+function nearestPlace(x: number, y: number): PlaceId {
+  let nearest: PlaceId = 'deck';
+  let nearestDistance = Infinity;
+  for (const placeId of PLACE_IDS) {
+    const [centreX, centreY, reachX, reachY] = TAP_PULL[placeId];
+    const distance = Math.hypot((x - centreX) / reachX, (y - centreY) / reachY);
+    if (distance < nearestDistance) {
+      nearest = placeId;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
+}
+// A tap at world (x, y): the sake tray first, then the twists, him, the noren, the nearest place;
+// in the panel, the place buttons and the towels.
 function tap(x: number, y: number): void {
   if (state !== 'play') return;
+  if (massage) {
+    massageTap(massage, x, y);
+    return;
+  }
   if (tray && !tray.lost && !tray.taken && Math.hypot(x - tray.x, y - (tray.y - 4)) < 11) {
     tray.taken = true;
     const earned = 150 * multiplier;
@@ -3448,15 +4863,19 @@ function tap(x: number, y: number): void {
       useTowel();
       return;
     }
-    for (const poolId of POOLS) {
-      const pool = PLACES[poolId];
-      if (inEllipse(x, y, pool.waterX, pool.waterY, pool.tapRadiusX, pool.tapRadiusY)) {
-        goTo(pool.id);
-        return;
-      }
-    }
-    goTo('deck');
-  } else if (x >= 60 && x <= 100 && y >= 221 && y <= 234) useTowel(); // the towel icons in the panel work too
+    if (norenHit(x, y) && tapNoren()) return;
+    goTo(nearestPlace(x, y));
+    return;
+  }
+  const button = buttonAt(x, y);
+  if (button) goTo(button.place);
+  else if (
+    x >= PANEL_LEFT - 2 &&
+    x <= PANEL_LEFT + 33 &&
+    y >= TOWEL_ROW_Y - 3 &&
+    y <= TOWEL_ROW_Y + 9
+  )
+    useTowel(); // the towel icons in the panel work too
 }
 stage.addEventListener('pointerdown', (event) => {
   const bounds = canvas.getBoundingClientRect();
@@ -3467,6 +4886,14 @@ stage.addEventListener('pointerdown', (event) => {
 });
 window.addEventListener('keydown', (event) => {
   const key = event.key;
+  if (massage) {
+    if (key === 'm' || key === 'M') toggleMute();
+    else if (key === ' ' || key === 'Enter') {
+      event.preventDefault();
+      if (!event.repeat) nextMassagePanel(massage);
+    } else if (key === 'Escape') finishMassage();
+    return;
+  }
   if (key === ' ' || key === 'Enter') {
     event.preventDefault();
     if (event.repeat) return;
@@ -3494,6 +4921,8 @@ onLevelPick(LEVELS, (level) => {
 });
 byId('levels').addEventListener('click', () => {
   state = 'title';
+  cooked = null; // he is himself again behind the title
+  dumpleTime = -1;
   elOver.hidden = true;
   elTitle.hidden = false;
 });
