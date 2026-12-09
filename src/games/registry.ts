@@ -151,6 +151,19 @@ export const GAMES: readonly GameDef[] = [
     color: '#9a6bff',
     maxScore: 200_000,
   },
+  {
+    slug: 'sakescade',
+    title: 'Sakescade',
+    localTitle: 'サケスケード',
+    tagline:
+      'A honeymoon stop at the sake barrel wall of Meiji Jingu. Match barrels to hear the story inside one.',
+    country: 'japan',
+    stop: 'Meiji Jingu',
+    flag: '🇯🇵',
+    emoji: '🛢️',
+    color: '#d9c48a',
+    maxScore: 200_000,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {
