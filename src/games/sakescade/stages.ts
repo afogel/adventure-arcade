@@ -1,6 +1,7 @@
 // sakescade: the seven stages of one brewing year, from the autumn well to the wall at Meiji Jingu.
-// Each has a board (see Board.setup for the letters), a number of moves, goals, and its page of
-// the story.
+// The story is told at the wall: Ariel and Arielle, on their honeymoon, meet the brewer Gen there,
+// and each stage is the next part of how his barrel was made. Each stage has a board (see
+// Board.setup for the letters), a number of moves, goals, and its page of the story.
 import type { Level as ArcadeLevel } from '../engine/arcade';
 
 /** The label colours. Only the first `colors` of them are on the board (see LEVELS). */
@@ -75,10 +76,10 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
       { type: 'color', color: KOME, need: 18 },
     ],
     story:
-      'Autumn at Hoshizora Brewery. The new rice is in and the old well runs sweet and cold. Toji Gen, the master brewer, hands you a bucket. "Forty years since we sent a barrel to Meiji Jingu. This is the year, apprentice."',
+      'Honeymoon, Tokyo. Ariel and Arielle crunch up the gravel path at Meiji Jingu and stop dead at a wall of sake barrels. An old brewer stands there hugging one with a gold star. "Mine," he beams. "I am Gen. It all starts with water."',
     goalText: 'Gather WATER and RICE.',
     tip: 'Swipe a barrel to swap it. Match 3 with the same label.',
-    lost: 'The well ran low before the rice was washed. Toji Gen sighs: "Next autumn, then."',
+    lost: 'Gen scratches his head. "No, no. The well ran low in 1987, not this year."',
   },
   {
     name: 'POLISHING',
@@ -96,10 +97,10 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
     moves: 17,
     goals: [{ type: 'husk' }],
     story:
-      'Good sake hides in the heart of the grain. The mill turns day and night, grinding the brown husk away. "Polish it till it shines like a star," says Gen. "That is our name, after all."',
+      '"Which one is yours?" asks Arielle. "None, yet! Forty years since Hoshizora Brewery had a place on this wall." Gen mimes a mill. "First we polish the rice till every grain shines like a star." Ariel is taking notes.',
     goalText: 'Polish away all the HUSK: match on top of it.',
     tip: 'Match 4 in a line for a HOOP. It clears a whole row or column.',
-    lost: 'The rice went into the tank half polished. The sake came out rough as a rope.',
+    lost: '"Half polished, it came out rough as a rope," says Gen. Arielle winces politely.',
   },
   {
     name: 'KOJI ROOM',
@@ -117,10 +118,10 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
     moves: 16,
     goals: [{ type: 'straw' }, { type: 'color', color: KOME, need: 20 }],
     story:
-      'The koji room is hot as a bath. Steamed rice sleeps under straw blankets while the koji turns it sweet. Miso the brewery cat is not allowed in. Miso is in.',
+      '"Then the koji room. Hot as an onsen!" Ariel nods, an onsen expert since last week. "The rice sleeps under straw blankets, and Miso the cat is not allowed in." Gen sighs. "Miso is always in."',
     goalText: 'Lift every STRAW blanket: match beside it. Gather RICE.',
     tip: 'An L or T of 5 makes a MASU. It blasts everything around it.',
-    lost: 'The koji overheated under its blankets. Miso the cat looks very innocent.',
+    lost: '"The koji overheated under its blankets." Gen glares at a cat who is not there.',
   },
   {
     name: 'THE STARTER',
@@ -138,10 +139,10 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
     moves: 14,
     goals: [{ type: 'yeast' }],
     story:
-      'Deep winter. Snow on the roof, and the yeast starter bubbling in its little tub. But something sour has crept in. "Wild yeast," growls Gen. "Get it out before it takes the batch."',
+      'A shrine wedding drifts past under a red umbrella, and Arielle takes Ariel by the hand. Gen lowers his voice. "Deep winter. Something sour crept into the yeast starter. Wild yeast! It nearly took the batch."',
     goalText: 'Clear all the WILD YEAST. Any turn you clear none, it spreads.',
     tip: 'A square of 4 makes a TOKKURI. It pours on what the goal needs.',
-    lost: 'The wild yeast took the whole starter. The brewery smells of pickles until spring.',
+    lost: '"The wild yeast won, and we smelled of pickles till spring." Ariel likes pickles.',
   },
   {
     name: 'THE MASH',
@@ -162,10 +163,10 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
       { type: 'color', color: MIZU, need: 26 },
     ],
     story:
-      'The big tank is full: rice, koji, water and the starter, all fizzing together. It has to be stirred night and day. Gen sings the old stirring songs, badly, to keep time.',
+      '"Then the big tank, stirred night and day. I sing to keep time." Gen sings. A crow leaves. "Lovely," says Arielle. Ariel is practising the stirring with an umbrella.',
     goalText: 'Stir it up: set off 8 SPECIALS. Gather WATER.',
     tip: '5 in a line makes the MALLET. Swap it with a label to clear them all.',
-    lost: 'The mash went flat in the night. Gen says it was your singing. It was his.',
+    lost: '"The mash went flat in the night. They blamed my singing." Nobody argues.',
   },
   {
     name: 'PRESSING',
@@ -183,10 +184,10 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
     moves: 17,
     goals: [{ type: 'barrel', need: 4 }],
     story:
-      'Spring, and the plum trees are out. The mash is pressed through cotton bags and the new sake runs clear as the well. Four cedar barrels are filled to the brim. Now get them down to the cellar.',
+      '"In spring we press it, and the sake runs clear as the well." Gen pats the star barrel. "Four barrels, down the cellar stairs. My knees remember every step." "We would have carried them," says Ariel.',
     goalText: 'Roll 4 full BARRELS to the bottom of the board.',
     tip: 'Clear the tiles under a barrel and it rolls down.',
-    lost: 'One barrel got stuck on the stairs. The cellar opens late, and the sake misses its ride.',
+    lost: '"One barrel got stuck on the stairs." Gen rubs a knee that still remembers it.',
   },
   {
     name: 'THE OFFERING',
@@ -207,12 +208,17 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
       { type: 'color', color: TSURU, need: 22 },
     ],
     story:
-      'The best barrel is wrapped in straw and painted with a star. It rides the train to Tokyo on your lap. At Meiji Jingu, under the tall trees, the wall of barrels waits with one empty place.',
-    goalText: 'Carry 3 BARRELS to the wall. Gather CRANES for luck.',
+      '"Then carry this one," says Gen, and suddenly Ariel and Arielle have a sake barrel between them. One empty place waits in the wall. "Gently, newlyweds! Forty years, that took."',
+    goalText: 'Help carry 3 BARRELS to the wall. Gather CRANES for luck.',
     tip: 'Swap two specials together for the biggest blasts.',
-    lost: 'So close. The barrel waits at the shrine gate. "Next year," says Gen. "We know the way now."',
+    lost: 'The barrel wobbles and Gen catches it. "Slowly, newlyweds. Slowly."',
   },
 ];
 
 export const WON =
-  'Your barrel takes its place on the wall, between a crane and a pine. Later a couple in beanies stops to take its photo. Toji Gen says there is rain in his eye. KANPAI!';
+  'The star barrel sits in the wall, between a crane and a pine. Gen fills three little cups. "To Hoshizora. And to the newlyweds!" Ariel and Arielle take the photo that ends up on the fridge. KANPAI!';
+
+/** Added to a stage's `lost` line when there is a spare batch: Gen tells that part again. */
+export const RETELL = ' "Wait. Let me tell that part again."';
+/** Added when there is none. */
+export const GAVE_UP = ' The rest of the story will have to wait for another visit.';

@@ -1,7 +1,8 @@
 // sakescade: game code. Built into one inline script by tools/build-games.mjs.
 //
-// A match-3 about one brewing year at a small sake brewery, played on a rack of little straw
-// barrels like the wall of offering barrels at Meiji Jingu. The rules of the board live in
+// A match-3 about one brewing year at a small sake brewery, as told to Ariel and Arielle at the
+// wall of offering barrels at Meiji Jingu on their honeymoon, and played on a rack of little
+// straw barrels like that wall. The rules of the board live in
 // rules.ts, the seven stages and their story in stages.ts, the stand-in pictures in art.ts; this
 // file is the table: it animates what the rules say happened, keeps the goals, moves and score,
 // and runs the menus. A move goes:
@@ -15,7 +16,7 @@ import { startLoop } from '../engine/loop';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import { Board, COLS, ROWS, CELLS, cellIndex, cellX, cellY } from './rules';
 import type { ClearResult, Special, Tile } from './rules';
-import { STAGES, LEVELS, COLOR_NAMES, WON } from './stages';
+import { STAGES, LEVELS, COLOR_NAMES, WON, RETELL, GAVE_UP } from './stages';
 import type { GoalSpec, Level, Stage } from './stages';
 import { TILE, LABELS, tileSprite, offeringSprite, blockSprite, huskSprite } from './art';
 
@@ -198,9 +199,7 @@ function showStory(spoiled = false): void {
     ? `BATCH SPOILED - ${String(batches)} SPARE LEFT`
     : `STAGE ${String(stageIndex + 1)} OF ${String(STAGES.length)} - ${stage.season}`;
   byId('card-name').textContent = stage.name;
-  byId('card-story').textContent = spoiled
-    ? `${stage.lost} But there is rice enough to brew this step once more.`
-    : stage.story;
+  byId('card-story').textContent = spoiled ? stage.lost + RETELL : stage.story;
   byId('go').textContent = spoiled ? 'AGAIN' : 'BREW';
   byId('card-goal').textContent = stage.goalText;
   drawScene();
@@ -649,7 +648,7 @@ function endGame(won: boolean): void {
   byId('rank').textContent =
     (RANKS[cleared] ?? RANKS[0]) +
     (final >= bestSoFar && final > 0 ? ' - NEW BEST!' : ` - BEST ${String(bestSoFar)}`);
-  byId('story').textContent = won ? WON : stage.lost;
+  byId('story').textContent = won ? WON : stage.lost + GAVE_UP;
   byId('stats').textContent =
     `${String(cleared)} of ${String(STAGES.length)} stages, ` +
     `${String(specialsFired)} specials, best chain x${String(Math.max(1, bestChain))}` +
@@ -1034,10 +1033,34 @@ function drawScene(): void {
     tileSprite(0, 'none'),
     tileSprite(2, 'none'),
     tileSprite(3, 'none'),
-  ].slice(0, 4);
+  ].slice(0, 3);
   icons.forEach((icon, i) => {
-    g.drawImage(icon, 8 + i * 38, 13);
+    g.drawImage(icon, 6 + i * 38, 13);
   });
+  // Ariel and Arielle, looking at the barrels
+  const box = (c: string, x: number, y: number, w: number, h: number): void => {
+    g.fillStyle = c;
+    g.fillRect(x, y, w, h);
+  };
+  // Ariel: black beanie, moustache, cream coat, grey scarf
+  box('#2b2118', 123, 17, 10, 34);
+  box('#1a1a22', 124, 18, 8, 4);
+  box('#e8b890', 124, 22, 8, 6);
+  box('#2b2118', 125, 26, 6, 1);
+  box('#9aa0a8', 124, 28, 8, 3);
+  box('#eadfc2', 124, 31, 8, 13);
+  box('#33405e', 124, 44, 8, 6);
+  // Arielle: grey-pink beanie, long dark wavy hair, navy coat
+  box('#2b2118', 137, 19, 12, 32);
+  box('#c9a0a8', 139, 20, 8, 4);
+  box('#3a2a22', 138, 24, 10, 10);
+  box('#e8b890', 140, 24, 6, 6);
+  box('#1f2a4a', 139, 31, 8, 14);
+  box('#3a2a22', 138, 31, 1, 5);
+  box('#3a2a22', 147, 31, 1, 5);
+  box('#33405e', 139, 45, 8, 5);
+  // holding hands
+  box('#e8b890', 133, 38, 5, 2);
 }
 
 /* ---------- input ---------- */
