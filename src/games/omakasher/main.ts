@@ -2,6 +2,10 @@
 // kaiseki run out. The menu, courses and levels are data in menu.ts; this module has, in order:
 // the world and table geometry, the rules' numbers, state, the rules (update), input, drawing
 // (which only reads the state), sound, and the HTML overlays.
+//
+// The Easter egg: once a meal, in one of the middle courses, the rabbi from Sumimasprint (it's his
+// kosher kitchen) looks in from the far end of the room. Tap him and he checks the table for you:
+// every lid comes off and every name shows for a few seconds.
 // Built into one inline script by tools/build-games.mjs.
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import { beep, unlockAudio, muteButton } from '../engine/audio';
@@ -15,7 +19,7 @@ import {
   textPainter,
 } from '../engine/draw';
 import { startLoop } from '../engine/loop';
-import { BG_IMG, DISH_IMG, HANDS_IMG } from './assets.js';
+import { BG_IMG, DISH_IMG, HANDS_IMG, RABBI_IMG } from './assets.js';
 import { COURSES, COURSE_LEN, DISHES, GOAL, LEVELS, SAKES, STRIKES, TEAS } from './menu';
 import type { Course, Dish, Level } from './menu';
 
@@ -82,6 +86,17 @@ const WASTE_PENALTY = 50;
 /** Seconds of slow time a tea gives, and of double points a sake gives. */
 const TEA_TIME = 5;
 const SAKE_TIME = 7;
+/* The rabbi: he comes in one of these courses (indexes into COURSES), this many seconds in, waits
+   this long to be tapped, and once tapped checks the table for RABBI_CHECK seconds. */
+const RABBI_COURSES: readonly number[] = [3, 4, 5];
+const RABBI_ARRIVES = 1.5;
+const RABBI_WAITS = 7;
+const RABBI_CHECK = 6;
+const RABBI_POINTS = 250;
+/** Where he stands at the far end of the room (his feet), and how far from there a tap finds him. */
+const RABBI_X = 54;
+const RABBI_Y = 119;
+const RABBI_REACH = 16;
 /** Seconds the course banner stays up. */
 const BANNER_TIME = 2.4;
 /** A swipe has to travel this far (world px) before it pushes; less is a tap. */
@@ -179,6 +194,17 @@ interface FlungDish {
 
 type LeavingDish = EatenDish | FlungDish;
 
+/** The rabbi's visit: the course he comes in, and how it is going. */
+interface RabbiVisit {
+  course: number;
+  /** waiting to come in, in the doorway asking, checking the table, or gone */
+  state: 'due' | 'here' | 'checking' | 'gone';
+  /** seconds in his current state */
+  time: number;
+  /** whether he was tapped and checked the table this meal */
+  met: boolean;
+}
+
 /** Floating text. */
 interface Pop {
   x: number;
@@ -255,6 +281,9 @@ interface GameState {
   lastDishId: number;
   /** dishes served this meal */
   served: number;
+  rabbi: RabbiVisit;
+  /** seconds left of the rabbi's check (every lid off, every name shown) */
+  checkTime: number;
 }
 
 const game: GameState = {
@@ -286,7 +315,22 @@ const game: GameState = {
   shakeTime: 0,
   lastDishId: -1,
   served: 0,
+  rabbi: { course: -1, state: 'gone', time: 0, met: false },
+  checkTime: 0,
 };
+
+/**
+ * A second random stream, only for the rabbi's visit, so the kitchen's own sequence (and every
+ * replay of it) is unchanged. Seeded from the clock.
+ */
+let luckSeed = Date.now() >>> 0;
+function luck(): number {
+  luckSeed = (luckSeed + 0x6d2b79f5) >>> 0;
+  let mixed = luckSeed;
+  mixed = Math.imul(mixed ^ (mixed >>> 15), mixed | 1);
+  mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+  return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+}
 
 /* ---------- small helpers ---------- */
 
@@ -395,6 +439,13 @@ function startGame(): void {
     shakeTime: 0,
     lastDishId: -1,
     served: 0,
+    rabbi: {
+      course: itemAt(RABBI_COURSES, Math.floor(luck() * RABBI_COURSES.length)),
+      state: 'due',
+      time: 0,
+      met: false,
+    },
+    checkTime: 0,
   };
   Object.assign(game, freshMeal);
   resetMusic();
@@ -567,8 +618,54 @@ function endMeal(): void {
     game.best = game.score;
     best.save(game.best);
   }
+  if (game.rabbi.met)
+    bonus += `${bonus ? '<br>' : ''}THE RABBI CHECKED THE TABLE +${String(RABBI_POINTS)}`;
   showResults(base, bonus);
   showScore();
+}
+
+/* ---------- the rabbi's visit ---------- */
+
+/** He comes in during his course, waits to be tapped, checks the table if he is, then goes. */
+function updateRabbi(deltaSeconds: number): void {
+  const rabbi = game.rabbi;
+  rabbi.time += deltaSeconds;
+  if (rabbi.state === 'due' && game.course === rabbi.course && game.courseTime >= RABBI_ARRIVES) {
+    rabbi.state = 'here';
+    rabbi.time = 0;
+    sfx.rabbi();
+    pop(RABBI_X, RABBI_Y + 13, 'THE RABBI!', '#9fd8ff', 1.6, 5);
+  } else if (rabbi.state === 'here' && rabbi.time >= RABBI_WAITS) {
+    rabbi.state = 'gone';
+    rabbi.time = 0;
+  } else if (rabbi.state === 'checking' && rabbi.time >= RABBI_CHECK) {
+    rabbi.state = 'gone';
+    rabbi.time = 0;
+  }
+}
+
+/** Whether the world point (x, y) is on the rabbi while he is waiting to be asked. */
+function onRabbi(x: number, y: number): boolean {
+  return (
+    game.rabbi.state === 'here' &&
+    Math.abs(x - RABBI_X) < RABBI_REACH &&
+    y > RABBI_Y - 38 - 6 &&
+    y < RABBI_Y + 4
+  );
+}
+
+/** Tapped: he checks the table. Every lid comes off and every name shows for a while. */
+function askRabbi(): void {
+  game.rabbi.state = 'checking';
+  game.rabbi.time = 0;
+  game.rabbi.met = true;
+  game.checkTime = RABBI_CHECK;
+  const added = addPoints(RABBI_POINTS);
+  sfx.hora();
+  burst(RABBI_X, RABBI_Y - 30, 10, ['#ffd257', '#fff3dc', '#9fd8ff']);
+  pop(80, 92, 'THE RABBI CHECKS!', '#9fd8ff', 1.8, 7);
+  pop(80, 102, 'EVERY LID OFF, EVERY NAME ON', '#fff3dc', 2, 4);
+  pop(RABBI_X, RABBI_Y + 13, '+' + String(added), '#ffd257', 1, 5);
 }
 
 /* ---------- update ---------- */
@@ -634,6 +731,8 @@ function update(deltaSeconds: number): void {
   game.oyTime = Math.max(0, game.oyTime - deltaSeconds);
   game.bannerTime = Math.max(0, game.bannerTime - deltaSeconds);
   game.shakeTime = Math.max(0, game.shakeTime - deltaSeconds);
+  game.checkTime = Math.max(0, game.checkTime - deltaSeconds);
+  updateRabbi(deltaSeconds);
   if (game.courseTime >= COURSE_LEN) {
     nextCourse();
     // nextCourse may have ended the meal (it changes game.mode)
@@ -650,8 +749,9 @@ function update(deltaSeconds: number): void {
   for (let index = game.dishes.length - 1; index >= 0; index--) {
     const dish = itemAt(game.dishes, index);
     dish.progress += advance;
-    // a lid lifts by itself once past .62 of the way, or keeps lifting once tapped
-    if (dish.lid && (dish.progress > 0.62 || dish.lidLift > 0))
+    // a lid lifts by itself once past .62 of the way, or keeps lifting once tapped (or while the
+    // rabbi checks the table)
+    if (dish.lid && (dish.progress > 0.62 || dish.lidLift > 0 || game.checkTime > 0))
       dish.lidLift = Math.min(1, dish.lidLift + deltaSeconds * 4);
     if (dish.progress >= 1) {
       game.dishes.splice(index, 1);
@@ -761,8 +861,10 @@ function liftLidAt(x: number, y: number): void {
 
 stage.addEventListener('pointerup', (event) => {
   if (drag?.pointerId !== event.pointerId) return;
-  if (game.mode === 'play' && drag.moved < SWIPE_MIN && game.clock - drag.startTime < TAP_MAX)
-    liftLidAt(drag.startX, drag.startY);
+  if (game.mode === 'play' && drag.moved < SWIPE_MIN && game.clock - drag.startTime < TAP_MAX) {
+    if (onRabbi(drag.startX, drag.startY)) askRabbi();
+    else liftLidAt(drag.startX, drag.startY);
+  }
   drag = null;
 });
 stage.addEventListener('pointercancel', (event) => {
@@ -790,6 +892,13 @@ window.addEventListener('keydown', (event) => {
 const dishImg = img(DISH_IMG);
 const bgImg = img(BG_IMG);
 const handsImg = img(HANDS_IMG);
+const rabbiImg = img(RABBI_IMG);
+/** The rabbi's frames (36x38 at 4x): waving, asking, cheering. */
+const RABBI_W = 144;
+const RABBI_H = 152;
+const RABBI_WAVE = 0;
+const RABBI_ASK = 1;
+const RABBI_CHEER = 2;
 const CELL_W = 144;
 const CELL_H = 128;
 const ATLAS_COLS = 8;
@@ -882,6 +991,7 @@ function drawLid(x: number, y: number, scale: number, lift: number, alpha?: numb
 }
 
 function showName(dish: TableDish): boolean {
+  if (game.checkTime > 0) return true; // the rabbi is reading them out
   const from = game.level.namesFrom;
   return from === 0 || (from < 1 && dish.progress >= from);
 }
@@ -939,6 +1049,35 @@ function drawLeaving(): void {
     );
     if (leaving.lid) drawLid(leaving.x, leaving.y, leaving.scale, 0, 1 - leaving.age / FLUNG_LIFE);
   }
+}
+
+/** The rabbi at the far end of the room: waving and asking while he waits, cheering as he checks. */
+function drawRabbi(): void {
+  const rabbi = game.rabbi;
+  if ((rabbi.state !== 'here' && rabbi.state !== 'checking') || !loaded(rabbiImg)) return;
+  // in over 0.4 s, and out over the last 0.6 s of his check (or of his wait)
+  const left = (rabbi.state === 'here' ? RABBI_WAITS : RABBI_CHECK) - rabbi.time;
+  const alpha = clamp(Math.min(rabbi.time / 0.4, left / 0.6), 0, 1);
+  let cell = Math.floor(game.clock * 1.5) % 2 !== 0 ? RABBI_WAVE : RABBI_ASK;
+  if (rabbi.state === 'checking') cell = RABBI_CHEER;
+  const top = RABBI_Y - RABBI_H / SCALE;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(
+    rabbiImg,
+    cell * RABBI_W,
+    0,
+    RABBI_W,
+    RABBI_H,
+    RABBI_X - RABBI_W / SCALE / 2,
+    top,
+    RABBI_W / SCALE,
+    RABBI_H / SCALE,
+  );
+  ctx.restore();
+  // a blinking "?" over him while he waits to be asked
+  if (rabbi.state === 'here' && (reduceMotion || Math.floor(game.clock * 3) % 2 === 0))
+    paintText('?', RABBI_X + 9, top - 5, '#ffd257', 6, 'center');
 }
 
 function drawTrail(): void {
@@ -1024,6 +1163,8 @@ function drawHud(): void {
       4,
       'right',
     );
+  if (game.checkTime > 0)
+    paintText('RABBI ' + String(Math.ceil(game.checkTime)), 106, 60, '#fff3dc', 4, 'right');
   if (game.bannerTime > 0 && game.mode === 'play') {
     ctx.globalAlpha = Math.min(1, game.bannerTime * 2);
     paintRect('#000', 14, 84, 132, 26);
@@ -1047,6 +1188,7 @@ function draw(): void {
     paintRect('#3a2418', 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
     paintRect('#a8643a', 30, 120, 100, 85);
   }
+  drawRabbi();
   drawTable();
   drawLeaving();
   if (loaded(handsImg))
@@ -1120,6 +1262,14 @@ const sfx = {
   },
   sake(): void {
     arpeggio([784, 988, 1175, 1568], 0.09, 'triangle', 0.06, 0.06);
+  },
+  /** the rabbi looks in */
+  rabbi(): void {
+    arpeggio([587, 784], 0.12, 'triangle', 0.05, 0.12);
+  },
+  /** a little hora as he checks the table */
+  hora(): void {
+    arpeggio([440, 523, 587, 659, 587, 523, 659, 880], 0.1, 'square', 0.04, 0.08);
   },
   course(): void {
     beep(523, 0.12, 'triangle', 0.05);

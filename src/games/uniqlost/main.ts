@@ -1919,6 +1919,15 @@ function gameOver(won: boolean): void {
   }
   showOverScreen(won);
 }
+/* Where Arielle had got to while he was lost: at the sushi belt (Kaiten Chomp), or doing a good deed
+   for a lost tourist (Sumimasprint). Picked by the run's time, so no extra random draw. */
+const WHERE_SHE_WAS: readonly string[] = [
+  'SHE WAS AT THE SUSHI BELT. ONE MORE PLATE.',
+  'SHE WAS SHOWING A LOST TOURIST THE WAY.',
+];
+function whereSheWas(): string {
+  return itemAt(WHERE_SHE_WAS, Math.floor(runTime) % WHERE_SHE_WAS.length);
+}
 function showOverScreen(won: boolean): void {
   byId('verdict').innerHTML = won ? 'HOME<br>FREE!' : 'STILL<br>SHOPPING';
   let finds = bonusFinds.length ? `<br>SALE FINDS: ${String(bonusFinds.length)}` : '';
@@ -1933,7 +1942,8 @@ function showOverScreen(won: boolean): void {
   if (stars.length)
     finds += `<br>STARS ${stars.map((star) => (star ? '&#9733;' : '&#9734;')).join('')}`;
   byId('bonus').innerHTML =
-    (won ? stageTally : `Made it to stage ${String(stage + 1)} of 4`) + finds;
+    (won ? `${stageTally}<br>${whereSheWas()}` : `Made it to stage ${String(stage + 1)} of 4`) +
+    finds;
   byId('mode').textContent = levelLabel(level);
   byId('final').textContent = String(score);
   byId('best').textContent = String(best);

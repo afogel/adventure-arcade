@@ -18,7 +18,8 @@ import {
 import { WORLD_H, WORLD_W, canvasOf, mix, rgba, seeded } from './world';
 import type { Colour, World } from './world';
 
-/** What's said on the way to each scene, in order; the last is said on the way out. */
+/** What's said on the way to each scene, in order; the last is said on the way out. (The crow is
+ * the one that flies through his shots in Shibuya Scramble.) */
 export const BEATS: readonly (readonly string[])[] = [
   [
     '"It\'s raining."',
@@ -35,8 +36,8 @@ export const BEATS: readonly (readonly string[])[] = [
   [
     'Three friends take the same',
     'photo, one after another.',
-    'You offer to take one',
-    'of all three. They bow.',
+    'You take one of all three,',
+    'no crow in it. They bow.',
   ],
   [
     '"Listen. The tide comes',
