@@ -8,7 +8,9 @@ export const COLS = 4,
   ROWS = 4,
   SEATS = COLS * ROWS;
 
-export type Kind = 'tourist' | 'local' | 'kid' | 'granny';
+export type Kind = 'tourist' | 'local' | 'kid' | 'granny' | Guest;
+/** Guest stars from the other games in the arcade. No ordinary rule cares about them. */
+export type Guest = 'him' | 'her' | 'rabbi' | 'deer' | 'hiro';
 export type Hat = 'red' | 'blue' | 'yellow' | 'none';
 
 export interface Passenger {
@@ -52,10 +54,14 @@ export interface View {
   seat: number;
   /** The passengers sitting in the neighbouring seats. */
   next: readonly Passenger[];
+  /** How many neighbouring seats there are, taken or not. */
+  around: number;
 }
 
 export interface Rule {
   id: string;
+  /** Set on a guest star's own wish: not one of the run's secret rules, it boards with them. */
+  guest?: true;
   /** What the Captain's Log says once it is cracked. */
   log: string;
   /** What an unhappy passenger mutters about it (one is picked). Hints, never the answer. */
@@ -178,6 +184,57 @@ export const RULES: readonly Rule[] = [
   hatClub('yellow'),
 ];
 
+/**
+ * The guest stars' own wishes, each a callback to another game in the arcade. A guest's wish is
+ * as secret as any rule: it boards with them and goes in the log once kept.
+ */
+export const GUEST_RULES: Readonly<Record<'couple' | 'rabbi' | 'deer' | 'hiro', Rule>> = {
+  // the two of them, from Uniqlost, Sumimasprint, Golden Gaiden and Hikarikyu
+  couple: {
+    id: 'guest-couple',
+    guest: true,
+    log: 'ARIEL & ARIELLE SIT SIDE BY SIDE',
+    grumbles: ['WHERE DID SHE GO?', 'HAVE YOU SEEN HIM?', 'NOT AGAIN... LIKE UNIQLO.'],
+    cheers: ['OUR FIRST TIME IN JAPAN!', 'BEST TRIP EVER.'],
+    judge: (v) => {
+      if (v.me.kind !== 'him' && v.me.kind !== 'her') return null;
+      const other = v.me.kind === 'him' ? 'her' : 'him';
+      return v.next.some((p) => p.kind === other);
+    },
+    matters: (load) => load.some((p) => p.kind === 'him') && load.some((p) => p.kind === 'her'),
+  },
+  // the Chabad rabbi from Sumimasprint's mitzvah van, still handing out his card
+  rabbi: {
+    id: 'guest-rabbi',
+    guest: true,
+    log: 'THE MITZVAH VAN RABBI SITS BY A TOURIST, TO HAND OVER HIS CARD',
+    grumbles: ['NOBODY TO GIVE MY CARD TO.', 'A MITZVAH, ANYONE?', 'SO MANY LOCALS...'],
+    cheers: ['SHALOM! HAVE MY CARD.', 'LIGHT A CANDLE TONIGHT!'],
+    judge: (v) => (v.me.kind === 'rabbi' ? v.next.some((p) => p.kind === 'tourist') : null),
+    matters: (load) => load.some((p) => p.kind === 'tourist'),
+  },
+  // a Shikattacku deer that followed the senbei all the way from Nara
+  deer: {
+    id: 'guest-deer',
+    guest: true,
+    log: 'THE NARA DEER SITS BY A GRANNY (SHE HAS SENBEI)',
+    grumbles: ['SENBEI?', '*STAMP STAMP*', 'SENBEI?! SENBEI!!'],
+    cheers: ['*BOWS* MUNCH MUNCH.', '*HAPPY DEER NOISES*'],
+    judge: (v) => (v.me.kind === 'deer' ? v.next.some((p) => p.kind === 'granny') : null),
+    matters: (load) => load.some((p) => p.kind === 'granny'),
+  },
+  // Hiro from Golden Gaiden, whose five stools are never empty
+  hiro: {
+    id: 'guest-hiro',
+    guest: true,
+    log: 'HIRO WANTS EVERY SEAT AROUND HIM TAKEN',
+    grumbles: ['EMPTY STOOLS ARE BAD LUCK.', 'WHERE IS EVERYBODY?', 'THIS IS NO WAY TO RUN A BAR.'],
+    cheers: ['FULL HOUSE! YAKITORI?', 'NOW THIS IS GOLDEN GAI.'],
+    judge: (v) => (v.me.kind === 'hiro' ? v.next.length === v.around : null),
+    matters: () => true,
+  },
+};
+
 /** The verdict of every rule on every seated passenger. */
 export interface Mood {
   /** Seated and every rule that cares is pleased. */
@@ -211,7 +268,7 @@ export function judgeAll(
       const other = load[map[n] ?? -1];
       if (other) next.push(other);
     }
-    const view: View = { me, seat, next },
+    const view: View = { me, seat, next, around: NEIGHBOURS[seat]?.length ?? 0 },
       broken: Rule[] = [],
       pleased: Rule[] = [];
     for (const rule of rules) {

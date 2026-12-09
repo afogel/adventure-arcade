@@ -13,6 +13,7 @@ import type { Level as ArcadeLevel } from '../engine/arcade';
 import {
   SEATS,
   RULES,
+  GUEST_RULES,
   judgeAll,
   seatCol,
   seatRow,
@@ -81,6 +82,21 @@ const HAT_COLOURS: Record<Exclude<Hat, 'none'>, [string, string]> = {
 };
 // rules a run can open with: about where you sit, so the first voyage is about seats, not neighbours
 const OPENERS = ['tourist-rail', 'kid-bow', 'granny-wind', 'local-stern', 'yellow-aisle'];
+
+/** Guest stars from the other games, one per voyage from the third on (see startGame). */
+type GuestStar = keyof typeof GUEST_RULES;
+const GUEST_INTRO: Record<GuestStar, string> = {
+  couple: 'ARIEL & ARIELLE ARE ON BOARD!',
+  rabbi: 'THE MITZVAH VAN RABBI IS ON BOARD!',
+  deer: 'A DEER FROM NARA SNUCK ON BOARD!',
+  hiro: 'HIRO FROM GOLDEN GAI IS ON BOARD!',
+};
+const GUEST_HELLO: Record<GuestStar, readonly string[]> = {
+  couple: ['OUR FIRST TIME IN JAPAN!', 'SUMIMASEN!'],
+  rabbi: ['SHALOM! WHERE DO I SIT?', 'HAPPY CHANUKAH!'],
+  deer: ['SENBEI?', '*BOWS*'],
+  hiro: ['IRASSHAI!', 'NIGHT OFF FROM THE BAR.'],
+};
 
 type Phase = 'title' | 'arrive' | 'board' | 'sail' | 'tally' | 'over';
 type Face = 'happy' | 'grumpy' | 'wait';
@@ -173,6 +189,9 @@ let voyage = 0;
 let runRules: Rule[] = []; // every secret rule this run, in the order they come aboard
 let active: Rule[] = []; // the ones in play this voyage
 let logged = new Set<string>(); // ids of the rules in the Captain's Log
+let guestPlan: (GuestStar | null)[] = []; // the guest star on each voyage (index = voyage)
+let guest: GuestStar | null = null; // this voyage's
+let guestsMet: GuestStar[] = [];
 let load: Rider[] = []; // this voyage's passengers
 let seating: number[] = []; // seat of each passenger, -1 on the pier
 let pier: number[] = []; // who waits on the pier, in order
@@ -239,17 +258,28 @@ function pickRules(howMany: number): Rule[] {
 }
 
 /** A boatload that every active rule matters to and that can all be made happy. */
-function drawLoad(size: number): Rider[] {
-  for (let n = size; n >= 3; n--) {
+function drawLoad(size: number, stars: readonly Rider[]): Rider[] {
+  for (let n = size - stars.length; n >= 3; n--) {
     let solves = 0;
     for (let attempt = 0; attempt < 400 && solves < 12; attempt++) {
-      const riders = Array.from({ length: n }, newRider);
+      const riders = shuffled([...Array.from({ length: n }, newRider), ...stars]);
       if (!active.every((rule) => rule.matters(riders))) continue;
       solves++;
       if (solve(riders, active, Math.random) !== null) return riders;
     }
   }
-  return Array.from({ length: 3 }, newRider);
+  return [...Array.from({ length: 3 }, newRider), ...stars];
+}
+
+/** The guest star (or the couple) as passengers. */
+function starRiders(star: GuestStar | null): Rider[] {
+  if (star === null) return [];
+  if (star === 'couple')
+    return [
+      { kind: 'him', hat: 'none', skin: '#f2c9a0' },
+      { kind: 'her', hat: 'none', skin: '#f2c9a0' },
+    ];
+  return [{ kind: star, hat: 'none', skin: star === 'deer' ? '#c08452' : '#e3ad80' }];
 }
 
 function startGame(): void {
@@ -261,6 +291,10 @@ function startGame(): void {
   perfectVoyages = 0;
   logged = new Set();
   runRules = pickRules(level.rules);
+  // voyages 3 to 5 bring a guest star from another game each, and the couple ride the last one
+  const stars = shuffled<GuestStar>(['rabbi', 'deer', 'hiro']);
+  guestPlan = [null, null, null, stars[0] ?? null, stars[1] ?? null, stars[2] ?? null, 'couple'];
+  guestsMet = [];
   titleOverlay.hidden = true;
   overOverlay.hidden = true;
   logOverlay.hidden = true;
@@ -271,8 +305,13 @@ function startGame(): void {
 function nextVoyage(): void {
   voyage++;
   active = runRules.slice(0, Math.min(voyage, runRules.length));
+  guest = guestPlan[voyage] ?? null;
+  if (guest !== null) {
+    active.push(GUEST_RULES[guest]);
+    guestsMet.push(guest);
+  }
   const size = Math.round(lerp(level.fewest, level.most, (voyage - 1) / (VOYAGES - 1)));
-  load = drawLoad(size);
+  load = drawLoad(size, starRiders(guest));
   seating = load.map(() => -1);
   pier = load.map((_, who) => who);
   pos = load.map((_, who) => pierSpot(who));
@@ -284,7 +323,7 @@ function nextVoyage(): void {
   tally = null;
   popups = [];
   sparks = [];
-  introTimer = 4;
+  introTimer = guest !== null ? 6 : 4;
   setPhase('arrive');
   shipDy = reduceMotion ? 0 : -190;
   pad.hidden = false;
@@ -425,7 +464,7 @@ function finish(): void {
 }
 
 function rank(rate: number): string {
-  if (rate >= 0.95 && logged.size === runRules.length) return 'LEGEND OF LAKE ASHI';
+  if (rate >= 0.95 && runRules.every((rule) => logged.has(rule.id))) return 'LEGEND OF LAKE ASHI';
   if (rate >= 0.85) return 'BELOVED CAPTAIN';
   if (rate >= 0.65) return 'DECENT DECKHAND';
   if (rate >= 0.4) return 'SEASICK SKIPPER';
@@ -434,8 +473,9 @@ function rank(rate: number): string {
 
 /** Every secret rule of the run, cracked or not: the end screen finally tells you the ones you missed. */
 function story(): string {
-  const cracked = runRules.filter((rule) => logged.has(rule.id)),
-    missed = runRules.filter((rule) => !logged.has(rule.id));
+  const all = [...runRules, ...guestsMet.map((star) => GUEST_RULES[star])],
+    cracked = all.filter((rule) => logged.has(rule.id)),
+    missed = all.filter((rule) => !logged.has(rule.id));
   const parts: string[] = [];
   if (cracked.length > 0)
     parts.push(
@@ -637,9 +677,20 @@ function speak(who: number): void {
   const seat = seating[who] ?? -1,
     mood = moods[who];
   if (seat < 0 || mood === undefined) {
+    const rider = load[who];
+    const star: GuestStar | null =
+      rider === undefined
+        ? null
+        : rider.kind === 'him' || rider.kind === 'her'
+          ? 'couple'
+          : rider.kind === 'rabbi' || rider.kind === 'deer' || rider.kind === 'hiro'
+            ? rider.kind
+            : null;
     bubble = {
       who,
-      text: pickRandom(['CAN I BOARD?', 'WHERE DO I SIT?', 'AHOY!']),
+      text: pickRandom(
+        star !== null ? GUEST_HELLO[star] : ['CAN I BOARD?', 'WHERE DO I SIT?', 'AHOY!'],
+      ),
       angry: false,
       life: 2,
     };
@@ -767,6 +818,7 @@ function draw(): void {
     });
   }
   if (phase === 'board') drawRibbon();
+  drawCrow();
   if (held?.dragging === true) {
     const rider = load[held.who];
     if (rider !== undefined) {
@@ -935,6 +987,25 @@ function drawPier(): void {
   }
 }
 
+/** Shibuya Scramble's crow, perched on the mooring post; it flies off when the horn goes. */
+function drawCrow(): void {
+  if (phase === 'title' || phase === 'over' || phase === 'tally') return;
+  let x = W - 7,
+    y = PIER_TOP - 15;
+  const flying = phase === 'sail';
+  if (flying) {
+    x += phaseTime * 30;
+    y -= phaseTime * 40;
+  }
+  const flap = flying && !reduceMotion && Math.floor(clock * 10) % 2 === 0;
+  paint('#000', x - 1, y, 6, 6);
+  paint('#1a1a28', x, y + 1, 4, 4);
+  paint('#000', x - 2, y + 1, 2, 2); // head, looking at the ship
+  paint('#ffd257', x - 3, y + 2, 1, 1); // beak
+  paint('#fff3dc', x - 1, y + 1, 1, 1); // eye
+  if (flying) paint('#000', x, flap ? y - 3 : y + 5, 4, 2); // wing
+}
+
 /** One passenger, centred on x with the top of the sprite at y. */
 function drawRider(rider: Rider, x: number, y: number, face: Face, picked: boolean): void {
   const kid = rider.kind === 'kid',
@@ -951,6 +1022,11 @@ function drawRider(rider: Rider, x: number, y: number, face: Face, picked: boole
     local: ['#2a3550', '#f4f0e0'],
     kid: ['#7ad04a', '#ffd257'],
     granny: ['#b08ad0', '#f4f0e0'],
+    him: ['#1d1d22', '#3a3a44'],
+    her: ['#26304f', '#3a4670'],
+    rabbi: ['#16161c', '#f4f0e0'],
+    deer: ['#c08452', '#f4e8d0'],
+    hiro: ['#2a3550', '#e8dcc0'],
   };
   const [cloth, trim] = shirt[rider.kind];
   if (picked) {
@@ -971,19 +1047,59 @@ function drawRider(rider: Rider, x: number, y: number, face: Face, picked: boole
     paint('#d8343c', x - 1, bodyY + 1, 1, 4); // tie
   } else if (rider.kind === 'kid') {
     paint(trim, bodyX, bodyY + 3, bodyW, 1); // stripe
-  } else {
+  } else if (rider.kind === 'granny') {
     for (let i = 0; i < 3; i++) paint(trim, x - 2 + i * 2, bodyY + 1, 1, 1); // pearls
+  } else if (rider.kind === 'rabbi') {
+    paint(trim, x - 1, bodyY, 2, 4); // white shirt
+  } else if (rider.kind === 'hiro') {
+    paint(trim, bodyX + 2, bodyY + 4, bodyW - 4, bodyH - 4); // apron
+    paint('#000', bodyX + bodyW - 1, bodyY - 1, 6, 6); // his uchiwa fan
+    paint('#e8dcc0', bodyX + bodyW, bodyY, 4, 4);
+    paint('#d8343c', bodyX + bodyW + 1, bodyY + 1, 2, 2);
+  } else if (rider.kind === 'deer') {
+    paint(trim, bodyX + 2, bodyY + 2, 1, 1); // spots
+    paint(trim, bodyX + 7, bodyY + 3, 1, 1);
+    paint(trim, bodyX + 4, bodyY + 5, 1, 1);
   }
   // head
   paint('#000', headX - 1, headY - 1, headW + 2, headW + 1);
   paint(rider.skin, headX, headY, headW, headW);
-  const hair = rider.kind === 'granny' ? '#d8d8e0' : '#2a1a10';
-  paint(hair, headX, headY, headW, 2);
-  if (rider.kind === 'granny') {
+  const hair = rider.kind === 'granny' ? '#d8d8e0' : rider.kind === 'him' ? '#3a2516' : '#2a1a10';
+  if (rider.kind === 'deer') {
+    paint('#000', headX - 4, headY, 4, 4); // ears
+    paint('#000', headX + headW, headY, 4, 4);
+    paint('#a86a3c', headX - 3, headY + 1, 3, 2);
+    paint('#a86a3c', headX + headW, headY + 1, 3, 2);
+    paint('#f4e8d0', x - 2, headY + 5, 4, 3); // muzzle
+  } else paint(hair, headX, headY, headW, 2);
+  if (rider.kind === 'granny' || rider.kind === 'her') {
     paint('#000', x - 2, headY - 4, 4, 3);
     paint(hair, x - 1, headY - 3, 2, 2); // bun
   }
+  if (rider.kind === 'her') {
+    paint(hair, headX, headY, 1, 6); // hair down the sides
+    paint(hair, headX + headW - 1, headY, 1, 6);
+  }
   drawFace(x, headY, face, rider.kind === 'granny');
+  if (rider.kind === 'him') {
+    paint('#3a2516', x - 2, headY + 4, 4, 1); // the moustache
+    paint('#000', headX, headY - 1, headW, 2); // sunglasses pushed up
+    paint('#9fd8ff', headX + 1, headY - 1, 1, 1);
+    paint('#9fd8ff', headX + headW - 3, headY - 1, 1, 1);
+  } else if (rider.kind === 'rabbi') {
+    const beard = '#1a1010';
+    paint(beard, headX, headY + 4, 2, 4);
+    paint(beard, headX + headW - 2, headY + 4, 2, 4);
+    paint(beard, headX, headY + 7, headW, 1);
+    paint(beard, headX + 1, headY + 8, headW - 2, 2);
+    paint('#000', x - 7, headY, 14, 2); // black hat
+    paint('#000', headX, headY - 4, headW, 5);
+    paint('#22222a', headX + 1, headY - 3, headW - 2, 2);
+  } else if (rider.kind === 'hiro') {
+    paint('#000', headX - 1, headY - 3, headW + 2, 5); // navy beanie
+    paint('#2a3550', headX, headY - 2, headW, 3);
+    paint('#3a4a70', headX, headY, headW, 1);
+  }
   if (rider.hat !== 'none') {
     const [main, shade] = HAT_COLOURS[rider.hat];
     const brim = headW + 4;
@@ -1031,11 +1147,12 @@ function drawFace(x: number, headY: number, face: Face, glasses: boolean): void 
 function drawRibbon(): void {
   let text: string;
   const secret = active.length - active.filter((rule) => logged.has(rule.id)).length;
-  if (introTimer > 0 && voyage > 1)
-    text =
-      active.length > Math.min(voyage - 1, runRules.length)
-        ? 'A NEW FUSS IS ON BOARD!'
-        : String(secret) + (secret === 1 ? ' RULE STILL SECRET' : ' RULES STILL SECRET');
+  const newRule = voyage <= runRules.length;
+  if (introTimer > 2 && guest !== null) text = GUEST_INTRO[guest];
+  else if (introTimer > 0 && voyage > 1)
+    text = newRule
+      ? 'A NEW FUSS IS ON BOARD!'
+      : String(secret) + (secret === 1 ? ' RULE STILL SECRET' : ' RULES STILL SECRET');
   else if (aboard() < load.length) text = 'DRAG EVERYONE ONTO A SEAT';
   else if (smiling() < load.length) text = 'GRUMPY? TAP THEM TO HEAR WHY';
   else text = 'ALL SMILES! PRESS SAIL';
