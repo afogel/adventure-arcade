@@ -122,8 +122,21 @@ const MEMBER_GAP = 7;
 const SHIP_Y = 176;
 /** Ships and obstacles keep this far inside the water's edge. */
 const SHORE_MARGIN = 8;
-/** World px a second the ship slides toward where you steer it (before the BIG RUDDER). */
-const STEER_SPEED = 150;
+/**
+ * Steering has momentum, so it never snaps or stutters: dragging eases the ship toward where the
+ * drag puts it (a critically damped spring, STEER_SMOOTH seconds to catch up, never faster than
+ * STEER_SPEED world px a second); the arrow keys speed it up to KEY_SPEED and slow it down again,
+ * KEY_GRIP the rate of both; and let go, it coasts to a stop at COAST_GRIP. The BIG RUDDER makes all
+ * of it quicker. The ship heels into the turn, up to HEEL_MAX radians, by how fast it's moving.
+ */
+const STEER_SPEED = 200;
+const STEER_SMOOTH = 0.1;
+const KEY_SPEED = 120;
+const KEY_GRIP = 10;
+const COAST_GRIP = 7;
+const HEEL_MAX = 0.2;
+/** A bump knocks the ship this many px a second away from what it hit. */
+const BUMP_KNOCK = 70;
 /** Dragging moves the ship this many px per px the finger moves. */
 const DRAG_GAIN = 1.6;
 /** A tap (a press shorter than this, that barely moves) dodges one lane toward its side. */
@@ -144,6 +157,8 @@ const WALK_TIME = 0.6;
 const REFUSE_LOCK = 0.35;
 const SPLIT_LOCK = 0.8;
 const MAX_SCORE = 200000;
+/** Seconds a tap's ring takes to spread and fade. */
+const RIPPLE_TIME = 0.3;
 
 /* ---------- canvas and page ---------- */
 
@@ -209,6 +224,8 @@ interface Seat {
   hat: string | null;
   /** The hat of whoever it was given to, from the moment they're sent (for matching rows). */
   booked: string | null;
+  /** game.clock when its sitter sat down (for the little drop into the seat). */
+  landed: number;
   camera: boolean;
   who: Who;
 }
@@ -222,6 +239,31 @@ interface Walker {
   from: Point;
   age: number;
   coins: number;
+}
+
+/**
+ * A speck of foam, spray or confetti, in world px. On the lake (`drifts`), it's carried down the
+ * screen as you sail on. `fall` is its gravity.
+ */
+interface Speck {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  fall: number;
+  life: number;
+  maxLife: number;
+  colour: string;
+  size: number;
+  drifts: boolean;
+}
+
+/** A ring spreading out from a tap. */
+interface Ripple {
+  x: number;
+  y: number;
+  age: number;
+  colour: string;
 }
 
 interface Pop {
@@ -254,6 +296,8 @@ interface RivalShip {
   pos: number;
   speed: number;
   x: number;
+  /** How far it leans into its turn, in radians (drawing only). */
+  heel: number;
   /** When it filled up and left, seconds into boarding. */
   fillTime: number;
   slow: number;
@@ -288,6 +332,8 @@ interface Game {
   lock: number;
   callUps: number;
   walkers: Walker[];
+  /** game.clock when the front party stepped up. */
+  frontAt: number;
   hatTurn: number;
   full: boolean;
   departWait: number;
@@ -297,6 +343,15 @@ interface Game {
   pos: number;
   x: number;
   steer: number | null;
+  /** Sideways speed (not counting the current), world px a second. */
+  vx: number;
+  heel: number;
+  /** Has steered at all this game (the hint shows until you do). */
+  steered: boolean;
+  /** Rivals ahead of you, last frame (passing one cheers). */
+  ahead: number;
+  /** Seconds of screen shake left after a bump. */
+  shake: number;
   /** Boarding combo: parties seated in a row, each within the window of the last. */
   combo: number;
   comboWait: number;
@@ -315,6 +370,13 @@ interface Game {
   place: number;
   prize: number;
   pops: Pop[];
+  specks: Speck[];
+  ripples: Ripple[];
+  /** The score the HUD shows, counting up to the real one. */
+  shownScore: number;
+  /** Distance last frame, to carry the lake's specks along with the scroll. */
+  lastPos: number;
+  wakeWait: number;
   overDelay: number;
 }
 
@@ -356,6 +418,7 @@ const game: Game = {
   lock: 0,
   callUps: 0,
   walkers: [],
+  frontAt: 0,
   hatTurn: 0,
   full: false,
   departWait: 0,
@@ -364,6 +427,11 @@ const game: Game = {
   pos: 0,
   x: 80,
   steer: null,
+  vx: 0,
+  heel: 0,
+  steered: false,
+  ahead: 0,
+  shake: 0,
   combo: 0,
   comboWait: 0,
   streak: 0,
@@ -380,6 +448,11 @@ const game: Game = {
   place: 0,
   prize: 0,
   pops: [],
+  specks: [],
+  ripples: [],
+  shownScore: 0,
+  lastPos: 0,
+  wakeWait: 0,
   overDelay: 0,
 };
 
@@ -392,7 +465,101 @@ function addCoins(coins: number): void {
   game.earned += coins;
   game.voyageCoins += coins;
   game.score = Math.min(MAX_SCORE, game.earned);
-  showScore();
+  if (coins > 0) bumpScore();
+}
+
+/**
+ * Effects get their own random numbers, so that foam and confetti never change the game's own
+ * dice (Math.random) and with them the obstacles and the queue.
+ */
+let fxSeed = 12345;
+function fxRandom(): number {
+  fxSeed = (Math.imul(fxSeed, 1103515245) + 12345) >>> 0;
+  return fxSeed / 4294967296;
+}
+
+function speck(
+  x: number,
+  y: number,
+  vx: number,
+  vy: number,
+  life: number,
+  colour: string,
+  options: { fall?: number; size?: number; drifts?: boolean } = {},
+): void {
+  if (game.specks.length > 240) return;
+  game.specks.push({
+    x,
+    y,
+    vx,
+    vy,
+    fall: options.fall ?? 0,
+    life,
+    maxLife: life,
+    colour,
+    size: options.size ?? 1,
+    drifts: options.drifts ?? false,
+  });
+}
+
+/** A burst of `count` specks flying out from (x, y). */
+function burst(
+  x: number,
+  y: number,
+  count: number,
+  colour: string,
+  speed: number,
+  drifts: boolean,
+): void {
+  if (reduceMotion) return;
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2 + fxRandom() * 0.6;
+    const v = speed * (0.6 + fxRandom() * 0.6);
+    speck(x, y, Math.cos(angle) * v, Math.sin(angle) * v, 0.35 + fxRandom() * 0.2, colour, {
+      drifts,
+    });
+  }
+}
+
+/** A short buzz on phones that can. */
+function buzz(pattern: number | number[]): void {
+  if (typeof navigator.vibrate === 'function') navigator.vibrate(pattern);
+}
+
+/** Eases from 0 to 1, overshooting a little on the way (for things that pop in). */
+function easeOutBack(t: number): number {
+  const k = clamp(t, 0, 1) - 1;
+  return 1 + 2.70158 * k * k * k + 1.70158 * k * k;
+}
+
+/** `value` eased toward `target`, at `rate` per second, the same at any frame rate. */
+function approach(value: number, target: number, rate: number, dt: number): number {
+  return target + (value - target) * Math.exp(-rate * dt);
+}
+
+/**
+ * A critically damped spring from `from` toward `to` (Game Programming Gems 4, 1.10): it reaches
+ * `to` in about `smoothTime` seconds without overshooting, never faster than `maxSpeed`. Returns
+ * the new position and speed.
+ */
+function smoothDamp(
+  from: number,
+  to: number,
+  velocity: number,
+  smoothTime: number,
+  maxSpeed: number,
+  dt: number,
+): [number, number] {
+  if (dt <= 0) return [from, velocity];
+  const omega = 2 / smoothTime;
+  const x = omega * dt;
+  const decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+  const change = clamp(from - to, -maxSpeed * smoothTime, maxSpeed * smoothTime);
+  const goal = from - change;
+  const temp = (velocity + omega * change) * dt;
+  const out = goal + (change + temp) * decay;
+  if (to - from > 0 === out > to) return [to, 0];
+  return [out, (velocity - omega * temp) * decay];
 }
 
 /* ---------- the deck ---------- */
@@ -418,6 +585,7 @@ function buildDeck(voyage: number): Seat[][] {
         taken: false,
         hat: null,
         booked: null,
+        landed: -1,
         camera: false,
         who: 'tourist',
       };
@@ -460,6 +628,7 @@ function topUpQueue(): void {
 function stepUp(): void {
   topUpQueue();
   game.front = game.queue.shift() ?? null;
+  game.frontAt = game.clock;
   topUpQueue();
 }
 
@@ -477,10 +646,11 @@ function startGame(): void {
   game.bestCombo = 0;
   game.bestStreak = 0;
   game.pops = [];
+  game.steered = false;
   titleElement.hidden = true;
   overElement.hidden = true;
   shopElement.hidden = true;
-  showScore();
+  showScore(true);
   startVoyage();
 }
 
@@ -498,6 +668,8 @@ function startVoyage(): void {
   game.queue = [];
   game.bench = [null, null, null];
   game.walkers = [];
+  game.specks = [];
+  game.ripples = [];
   game.lock = 0;
   game.stepWait = 0;
   game.full = false;
@@ -511,6 +683,7 @@ function startVoyage(): void {
     pos: 0,
     speed: game.level.rivalSpeed + game.voyage * 2.5,
     x: 0,
+    heel: 0,
     fillTime: game.loadTime * clamp(share + (Math.random() - 0.5) * 0.08, 0.5, 1),
     slow: 0,
     slowWait: 2 + Math.random() * 3,
@@ -630,6 +803,7 @@ function tapBench(index: number): void {
   game.bench[index] = game.front;
   if (waiting) {
     game.front = waiting;
+    game.frontAt = game.clock;
   } else {
     game.front = null;
     game.stepWait = itemAt(STEP_TIME, game.tiers.plank);
@@ -656,6 +830,7 @@ function callUp(index: number): void {
   if (!party) return;
   if (game.front) game.queue.unshift(game.front);
   game.front = party;
+  game.frontAt = game.clock;
   game.callUps--;
   topUpQueue();
   pop(FRONT.x, FRONT.y - 24, 'YOU! UP!', '#ffd257', 0.8, 4);
@@ -727,7 +902,11 @@ function updateLoad(dt: number): void {
     game.comboWait -= dt;
     if (game.comboWait <= 0) game.combo = 0;
   }
+  // the last five seconds before the horn tick
+  const before = Math.ceil(game.loadTime - game.elapsed);
   game.elapsed += dt;
+  const left = Math.ceil(game.loadTime - game.elapsed);
+  if (left < before && left >= 1 && left <= 5) sfx.tick(left);
   game.lock = Math.max(0, game.lock - dt);
   if (!game.front) {
     game.stepWait -= dt;
@@ -740,6 +919,8 @@ function updateLoad(dt: number): void {
       walker.seat.hat = walker.hat;
       walker.seat.camera = walker.camera;
       walker.seat.who = walker.who;
+      walker.seat.landed = game.clock;
+      burst(walker.seat.x, walker.seat.y, 6, '#ffd257', 24, false);
       game.walkers.splice(i, 1);
       addCoins(walker.coins);
       pop(walker.seat.x, walker.seat.y - 6, `+${String(walker.coins)}`, '#ffd257', 0.7, 4);
@@ -780,6 +961,13 @@ function startRace(): void {
   game.pos = 0;
   game.x = 80;
   game.steer = null;
+  game.vx = 0;
+  game.heel = 0;
+  game.shake = 0;
+  game.specks = [];
+  game.ripples = [];
+  game.lastPos = 0;
+  game.wakeWait = 0;
   game.boost = game.full ? FULL_START_BOOST : 0;
   game.bump = 1;
   game.current = Math.random() < 0.5 ? -1 : 1;
@@ -791,8 +979,10 @@ function startRace(): void {
     // a head start (or a late start) for every second it left before (or after) you
     rival.pos = (left - Math.min(rival.fillTime, game.loadTime)) * rival.speed;
     rival.x = (waterAt(rival.pos).left + waterAt(rival.pos).right) / 2 + (i === 0 ? -10 : 10);
+    rival.heel = 0;
     rival.finished = false;
   }
+  game.ahead = game.rivals.filter((rival) => rival.pos > game.pos).length;
   const obstacles: Obstacle[] = [];
   const gap = game.level.obstacleGap;
   let nextGust = 300 + Math.random() * 120;
@@ -847,26 +1037,44 @@ function yourSpeed(): number {
 }
 
 function updateRace(dt: number): void {
-  // steering: toward the finger, or with the arrow keys; the current pushes you sideways
-  let target = game.steer;
-  if (game.keyLeft !== game.keyRight) target = game.x + (game.keyLeft ? -40 : 40);
-  if (target !== null) {
-    const step = STEER_SPEED * itemAt(RUDDER, game.tiers.rudder) * dt;
-    game.x += clamp(target - game.x, -step, step);
-    if (steerDrag === null && game.steer !== null && Math.abs(game.steer - game.x) < 0.5)
+  // steering: the arrow keys, or easing toward where the drag (or a dodge) puts you, or coasting
+  const rudder = itemAt(RUDDER, game.tiers.rudder);
+  const keys = (game.keyRight ? 1 : 0) - (game.keyLeft ? 1 : 0);
+  const water = waterAt(game.pos);
+  const left = water.left + SHORE_MARGIN;
+  const right = water.right - SHORE_MARGIN;
+  if (keys !== 0) {
+    game.steer = null;
+    game.steered = true;
+    game.vx = approach(game.vx, keys * KEY_SPEED * rudder, KEY_GRIP * rudder, dt);
+    game.x += game.vx * dt;
+  } else if (game.steer !== null) {
+    game.steer = clamp(game.steer, left, right);
+    [game.x, game.vx] = smoothDamp(
+      game.x,
+      game.steer,
+      game.vx,
+      STEER_SMOOTH / rudder,
+      STEER_SPEED * rudder,
+      dt,
+    );
+    if (steerDrag === null && Math.abs(game.steer - game.x) < 0.3 && Math.abs(game.vx) < 3)
       game.steer = null;
+  } else {
+    game.vx = approach(game.vx, 0, COAST_GRIP, dt);
+    game.x += game.vx * dt;
   }
+  // the current pushes you sideways; the shore stops you
   game.currentWait -= dt;
   if (game.currentWait <= 0) {
     game.current = -game.current;
     game.currentWait = 5 + Math.random() * 4;
   }
-  const water = waterAt(game.pos);
-  game.x = clamp(
-    game.x + game.current * game.level.current * dt,
-    water.left + SHORE_MARGIN,
-    water.right - SHORE_MARGIN,
-  );
+  game.x += game.current * game.level.current * dt;
+  if ((game.x <= left && game.vx < 0) || (game.x >= right && game.vx > 0)) game.vx = 0;
+  game.x = clamp(game.x, left, right);
+  game.heel = approach(game.heel, clamp(game.vx / KEY_SPEED, -1, 1) * HEEL_MAX, 12, dt);
+  game.shake = Math.max(0, game.shake - dt);
   game.boost = Math.max(0, game.boost - dt);
   game.bump = Math.min(1, game.bump + dt / BUMP_RECOVER);
   game.pos += yourSpeed() * dt;
@@ -892,10 +1100,18 @@ function updateRace(dt: number): void {
         game.boost = itemAt(GUST_TIMES, game.tiers.spinnaker);
         streakUp(ob.x, y);
         pop(ob.x, y - 10, 'WHOOSH!', '#9fd8ff', 0.9, 5);
+        burst(ob.x, y, 12, '#bfe6ff', 55, true);
+        buzz(15);
         sfx.gust();
       } else {
         game.bump = Math.min(game.bump, itemAt(BUMP_KEEP, game.tiers.hull));
         game.boost = 0;
+        // knocked aside, away from what you hit
+        game.vx += (game.x >= ob.x ? 1 : -1) * BUMP_KNOCK;
+        if (steerDrag === null) game.steer = null;
+        game.shake = 0.25;
+        burst(ob.x, y, 10, '#e6f6ff', 40, true);
+        buzz(40);
         if (game.streak >= 5) pop(game.x, SHIP_Y - 34, 'STREAK OVER', '#ff7a6a', 0.9, 4);
         game.streak = 0;
         ob.passed = true;
@@ -917,9 +1133,27 @@ function updateRace(dt: number): void {
     // each rival keeps to its own side of the channel as it winds
     const lane = waterAt(rival.pos);
     const aim = (lane.left + lane.right) / 2 + (rival === game.rivals[0] ? -10 : 10);
+    const before = rival.x;
     rival.x += (aim - rival.x) * Math.min(1, dt * 2);
+    rival.heel = approach(
+      rival.heel,
+      clamp((rival.x - before) / Math.max(dt, 0.001) / KEY_SPEED, -1, 1) * HEEL_MAX,
+      8,
+      dt,
+    );
     if (rival.pos >= game.length) rival.finished = true;
   }
+
+  // passing a rival cheers
+  const ahead = game.rivals.filter((rival) => rival.pos > game.pos).length;
+  if (ahead < game.ahead && game.modeTime > 0.5) {
+    pop(game.x, SHIP_Y - 44, ahead === 0 ? 'IN THE LEAD!' : 'PASSED!', '#ffd257', 1, 5);
+    sfx.pass();
+    buzz(20);
+  }
+  game.ahead = ahead;
+
+  wake(dt);
 
   if (game.pos >= game.length) finishRace();
 }
@@ -933,6 +1167,33 @@ function streakUp(x: number, y: number): void {
   if (game.streak >= 2)
     pop(x, y - 6, `x${String(game.streak)} +${String(coins)}`, '#9fd8ff', 0.7, 4);
   if (game.streak % 5 === 0) sfx.combo(game.streak / 2);
+}
+
+/** Foam trailing from your stern (and the rivals'), carried down the lake as you sail on. */
+function wake(dt: number): void {
+  if (reduceMotion) return;
+  game.wakeWait -= dt;
+  if (game.wakeWait > 0) return;
+  game.wakeWait += 0.05;
+  const trail = (x: number, y: number, heel: number, speed: number): void => {
+    if (y < -30 || y > WORLD_HEIGHT + 30) return;
+    // the stern, swung by the heel
+    const sx = x - Math.sin(heel) * 18;
+    const sy = y + Math.cos(heel) * 18;
+    for (const side of [-1, 1])
+      speck(
+        sx + side * 4 + (fxRandom() - 0.5),
+        sy + fxRandom(),
+        side * (6 + fxRandom() * 6),
+        speed * 0.1,
+        0.7 + fxRandom() * 0.3,
+        '#ffffff',
+        { drifts: true },
+      );
+  };
+  trail(game.x, SHIP_Y, game.heel, yourSpeed());
+  for (const rival of game.rivals)
+    trail(rival.x, SHIP_Y - (rival.pos - game.pos), rival.heel, rival.speed);
 }
 
 function finishRace(): void {
@@ -950,8 +1211,27 @@ function finishRace(): void {
     12,
   );
   pop(80, 110, `PRIZE +${String(game.prize)}`, '#ffd257', 2, 5);
-  if (game.place === 1) sfx.win();
-  else sfx.finish();
+  if (game.place === 1) {
+    sfx.win();
+    buzz([40, 40, 80]);
+    confetti();
+  } else sfx.finish();
+}
+
+/** Paper streamers for a win. */
+function confetti(): void {
+  if (reduceMotion) return;
+  const colours = ['#ffd257', '#ff5a5a', '#8fd14f', '#9fd8ff', '#ff8fd0'];
+  for (let i = 0; i < 46; i++)
+    speck(
+      10 + fxRandom() * 140,
+      -6 - fxRandom() * 30,
+      (fxRandom() - 0.5) * 30,
+      10 + fxRandom() * 30,
+      1.6 + fxRandom() * 0.8,
+      itemAt(colours, i % colours.length),
+      { fall: 40, size: 1 + (i % 2) },
+    );
 }
 
 /* ---------- the shop and the end ---------- */
@@ -1002,13 +1282,34 @@ function renderShop(): void {
         game.wallet -= cost;
         game.tiers[upgrade.id] = tier + 1;
         sfx.buy();
+        buzz(15);
         renderShop();
+        flash(list.children[UPGRADES.indexOf(upgrade)], byId('wallet'));
       });
     }
     row.appendChild(words);
     row.appendChild(buy);
     list.appendChild(row);
   }
+}
+
+/** A row just bought glows gold, and the wallet ticks down. */
+function flash(row: Element | undefined, wallet: HTMLElement): void {
+  if (reduceMotion || !row || typeof wallet.animate !== 'function') return;
+  row.animate(
+    [
+      { background: '#ffd25766', borderColor: '#ffd257', transform: 'scale(1.03)' },
+      { background: 'transparent', borderColor: '#ffffff44', transform: 'scale(1)' },
+    ],
+    { duration: 420, easing: 'ease-out' },
+  );
+  wallet.animate(
+    [
+      { transform: 'scale(1.3)', color: '#ff7a6a' },
+      { transform: 'scale(1)', color: '#ffd257' },
+    ],
+    { duration: 300, easing: 'ease-out' },
+  );
 }
 
 function sailOn(): void {
@@ -1036,7 +1337,6 @@ function endGame(): void {
   setText('beststreak', String(game.bestStreak));
   setText('best', String(game.best));
   setText('mode', levelLabel(game.level, base));
-  showScore();
 }
 
 function rank(): string {
@@ -1054,6 +1354,33 @@ function updateEffects(dt: number): void {
     floating.life -= dt;
     floating.y -= 8 * dt;
     if (floating.life <= 0) game.pops.splice(i, 1);
+  }
+  // the lake scrolls down the screen by however far you sailed
+  const scroll = game.pos - game.lastPos;
+  game.lastPos = game.pos;
+  for (let i = game.specks.length - 1; i >= 0; i--) {
+    const bit = itemAt(game.specks, i);
+    bit.life -= dt;
+    if (bit.life <= 0) {
+      game.specks.splice(i, 1);
+      continue;
+    }
+    bit.vy += bit.fall * dt;
+    bit.x += bit.vx * dt;
+    bit.y += bit.vy * dt + (bit.drifts ? scroll : 0);
+    // foam slows as it spreads
+    if (bit.drifts) bit.vx = approach(bit.vx, 0, 3, dt);
+  }
+  for (let i = game.ripples.length - 1; i >= 0; i--) {
+    const ring = itemAt(game.ripples, i);
+    ring.age += dt;
+    if (ring.age >= RIPPLE_TIME) game.ripples.splice(i, 1);
+  }
+  // the score counts up to what you've earned
+  if (game.shownScore !== game.score) {
+    const gap = game.score - game.shownScore;
+    game.shownScore = Math.abs(gap) < 1 ? game.score : game.shownScore + gap * Math.min(1, dt * 12);
+    showScore();
   }
 }
 
@@ -1110,7 +1437,7 @@ function toWorld(event: PointerEvent): Point {
 /**
  * Race steering, made for thumbs: drag anywhere and the ship follows the drag (it moves by how
  * far your finger moves, not to where it is, so your finger never covers the ship); a quick tap
- * dodges one lane toward the side you tapped.
+ * dodges one lane toward the side you tapped. Let go mid-swing and the ship coasts to a stop.
  */
 interface SteerDrag {
   pointerId: number;
@@ -1123,8 +1450,10 @@ let steerDrag: SteerDrag | null = null;
 
 stage.addEventListener('pointerdown', (event) => {
   const at = toWorld(event);
-  if (game.mode === 'load') tapLoad(at);
-  else if (game.mode === 'race') {
+  if (game.mode === 'load') {
+    game.ripples.push({ x: at.x, y: at.y, age: 0, colour: game.lock > 0 ? '#ff7a6a' : '#fff3dc' });
+    tapLoad(at);
+  } else if (game.mode === 'race') {
     steerDrag = {
       pointerId: event.pointerId,
       fingerX: at.x,
@@ -1143,17 +1472,24 @@ stage.addEventListener('pointermove', (event) => {
   if (steerDrag?.pointerId !== event.pointerId || game.mode !== 'race') return;
   const shift = toWorld(event).x - steerDrag.fingerX;
   steerDrag.moved = Math.max(steerDrag.moved, Math.abs(shift));
-  if (steerDrag.moved >= TAP_SLOP) game.steer = steerDrag.shipX + shift * DRAG_GAIN;
+  if (steerDrag.moved < TAP_SLOP) return;
+  game.steered = true;
+  // past the shore the drag slides along with it, so turning back answers at once
+  const water = waterAt(game.pos);
+  const want = steerDrag.shipX + shift * DRAG_GAIN;
+  const target = clamp(want, water.left + SHORE_MARGIN, water.right - SHORE_MARGIN);
+  if (target !== want) steerDrag.shipX = target - shift * DRAG_GAIN;
+  game.steer = target;
 });
 const release = (event: PointerEvent): void => {
   if (steerDrag?.pointerId !== event.pointerId) return;
   const tap = steerDrag.moved < TAP_SLOP && game.clock - steerDrag.startTime < TAP_TIME;
-  // a tap dodges toward its side (and keeps going until it gets there); a drag just lets go
-  if (tap && game.mode === 'race')
+  // a tap dodges toward its side (and keeps going until it gets there); a drag lets go and the
+  // ship coasts on its own momentum
+  if (tap && game.mode === 'race') {
     game.steer = game.x + (steerDrag.fingerX < game.x ? -DODGE : DODGE);
-  else if (game.steer !== null && Math.abs(game.steer - game.x) > 2)
-    game.steer = clamp(game.steer, game.x - DODGE, game.x + DODGE);
-  else game.steer = null;
+    game.steered = true;
+  } else game.steer = null;
   steerDrag = null;
 };
 stage.addEventListener('pointerup', release);
@@ -1163,8 +1499,8 @@ const toggleMute = muteButton(byId('mute'));
 
 window.addEventListener('keydown', (event) => {
   const key = event.key;
-  if (key === 'ArrowLeft') game.keyLeft = true;
-  else if (key === 'ArrowRight') game.keyRight = true;
+  if (key === 'ArrowLeft' || key === 'a' || key === 'A') game.keyLeft = true;
+  else if (key === 'ArrowRight' || key === 'd' || key === 'D') game.keyRight = true;
   else if (key === ' ' || key === 'Enter') {
     if (game.mode === 'title' || (game.mode === 'over' && game.overDelay <= 0)) {
       event.preventDefault();
@@ -1176,8 +1512,14 @@ window.addEventListener('keydown', (event) => {
   } else if (key === 'm' || key === 'M') toggleMute();
 });
 window.addEventListener('keyup', (event) => {
-  if (event.key === 'ArrowLeft') game.keyLeft = false;
-  else if (event.key === 'ArrowRight') game.keyRight = false;
+  const key = event.key;
+  if (key === 'ArrowLeft' || key === 'a' || key === 'A') game.keyLeft = false;
+  else if (key === 'ArrowRight' || key === 'd' || key === 'D') game.keyRight = false;
+});
+// a key let go while the game wasn't looking would otherwise stay held
+window.addEventListener('blur', () => {
+  game.keyLeft = false;
+  game.keyRight = false;
 });
 
 /* ---------- drawing (reads the state, never changes it) ---------- */
@@ -1295,7 +1637,17 @@ function drawDeck(): void {
         continue;
       }
       if (seat.hat !== null) {
-        frameAt(sittersImg, personFrame(seat.hat, seat.camera, seat.who), 13, 13, x - 6.5, y - 7);
+        // they drop into the seat with a little bounce
+        const sat = (game.clock - seat.landed) / 0.22;
+        const drop = reduceMotion || sat >= 1 ? 0 : -2.5 * (1 - easeOutBack(sat));
+        frameAt(
+          sittersImg,
+          personFrame(seat.hat, seat.camera, seat.who),
+          13,
+          13,
+          x - 6.5,
+          y - 7 + drop,
+        );
         continue;
       }
       frameAt(seatsImg, seat.taken ? 1 : 0, 12, SEAT_TILE_H, x - 6, y - SEAT_TILE_H / 2);
@@ -1371,7 +1723,14 @@ function drawLoad(): void {
     const half = (PERSON_W + (game.front.size - 1) * MEMBER_GAP) / 2 + 1;
     paintRect(INK, FRONT.x - half - 1, FRONT.y - 1, half * 2 + 2, 4);
     paintRect(glow, FRONT.x - half, FRONT.y, half * 2, 2);
-    drawParty(game.front, FRONT, bob);
+    // a refused party shakes its heads; a new one steps up with a hop
+    const shake =
+      game.lock > 0 && !reduceMotion
+        ? Math.sin(game.lock * 70) * 1.5 * Math.min(1, game.lock * 4)
+        : 0;
+    const arrived = game.clock - game.frontAt;
+    const hop = reduceMotion || arrived > 0.2 ? 0 : -Math.sin((arrived / 0.2) * Math.PI) * 3;
+    drawParty(game.front, { x: FRONT.x + shake, y: FRONT.y + hop }, bob);
   }
   for (const walker of game.walkers) {
     if (walker.age < 0) continue;
@@ -1386,14 +1745,20 @@ function drawLoad(): void {
         x: lerp(80, walker.seat.x, (t - 0.55) / 0.45),
         y: lerp(SHIP_BOTTOM - 4, walker.seat.y + 5, (t - 0.55) / 0.45),
       };
-    drawPerson(at.x, at.y, walker.hat, walker.camera, 0, walker.who);
+    // a skip in their step
+    const hop = reduceMotion ? 0 : -Math.abs(Math.sin(t * Math.PI * 4)) * 1.5;
+    drawPerson(at.x, at.y + hop, walker.hat, walker.camera, 0, walker.who);
   }
   drawLoadHud();
   if (game.mode === 'banner') {
-    paintRect('#000a', 0, 84, WORLD_WIDTH, 34);
+    // it slides in from the left and out to the right
+    const slideIn = 1 - easeOutBack(game.modeTime / 0.4);
+    const slideOut = clamp((game.modeTime - (BANNER_TIME - 0.25)) / 0.25, 0, 1);
+    const shift = reduceMotion ? 0 : slideIn * -WORLD_WIDTH + slideOut * slideOut * WORLD_WIDTH;
+    paintRect('#000a', shift, 84, WORLD_WIDTH, 34);
     paintText(
       `VOYAGE ${String(game.voyage + 1)}/${String(VOYAGES)}`,
-      80,
+      80 + shift * 1.15,
       90,
       '#ffd257',
       8,
@@ -1401,7 +1766,7 @@ function drawLoad(): void {
     );
     paintText(
       `${String(game.seats)} SEATS · ${String(game.loadTime)}s`,
-      80,
+      80 + shift * 1.3,
       104,
       '#fff3dc',
       5,
@@ -1446,6 +1811,7 @@ function drawRace(): void {
     }
     frameAt(toriiImg, 0, 32, 28, waterAt(game.length).left - 24, finishY - 30);
   }
+  drawSpecks(true);
   for (const ob of game.obstacles) {
     const y = SHIP_Y - (ob.pos - game.pos);
     if (y > -20 && y < WORLD_HEIGHT + 20) drawObstacle(ob, y);
@@ -1453,11 +1819,13 @@ function drawRace(): void {
   for (const [i, rival] of game.rivals.entries()) {
     const def = RIVALS[i] ?? RIVALS[0];
     const y = SHIP_Y - (rival.pos - game.pos);
-    if (y > -24 && y < WORLD_HEIGHT + 24) frameAt(racersImg, i + 1, 24, 44, rival.x - 12, y - 22);
+    if (y > -24 && y < WORLD_HEIGHT + 24) drawRacer(i + 1, rival.x, y, rival.heel);
     else if (y <= -24) paintText('^', clamp(rival.x, 10, 150), 28, def.sail, 6, 'center');
     else paintText('v', clamp(rival.x, 10, 150), 228, def.sail, 6, 'center');
   }
-  frameAt(racersImg, 0, 24, 44, game.x - 12, SHIP_Y - 22);
+  // just bumped: the ship blinks while it gets its speed back
+  const hurt = game.mode === 'race' && game.bump < 0.85 && Math.floor(game.clock * 16) % 2 === 0;
+  if (!hurt) drawRacer(0, game.x, SHIP_Y, game.heel);
   if (game.boost > 0 && !reduceMotion)
     for (let i = 0; i < 3; i++)
       paintRect(
@@ -1467,6 +1835,13 @@ function drawRace(): void {
         1,
         6,
       );
+  // the first race of a game shows how to steer, until you do
+  if (game.mode === 'race' && !game.steered && game.voyage === 0 && game.modeTime > 1) {
+    const nudge = reduceMotion ? 0 : Math.round(Math.sin(game.clock * 6) * 2);
+    paintText('<', 80 - 40 - nudge, SHIP_Y + 30, '#fff3dc', 6, 'center');
+    paintText('>', 80 + 40 + nudge, SHIP_Y + 30, '#fff3dc', 6, 'center');
+    paintText('DRAG TO STEER', 80, SHIP_Y + 31, '#fff3dc', 4, 'center');
+  }
   // progress strip
   paintRect(INK, 10, 20, 140, 5);
   paintRect('#1d5f8a', 11, 21, 138, 3);
@@ -1485,27 +1860,95 @@ function drawRace(): void {
     'right',
   );
   if (game.streak >= 2) paintText(`STREAK x${String(game.streak)}`, 150, 38, '#9fd8ff', 4, 'right');
-  if (game.mode === 'race' && game.modeTime < 2)
-    paintText(game.full ? 'FULL SAILS!' : 'SET SAIL!', 80, 100, '#fff3dc', 7, 'center');
+  if (game.mode === 'race' && game.modeTime < 2) {
+    const grow = reduceMotion ? 1 : 0.4 + 0.6 * easeOutBack(game.modeTime / 0.35);
+    paintText(
+      game.full ? 'FULL SAILS!' : 'SET SAIL!',
+      80,
+      103 - 3 * grow,
+      '#fff3dc',
+      7 * grow,
+      'center',
+    );
+  }
   // the captains, thrilled with a win or glum with anything less
   if (game.mode === 'finish' || game.mode === 'shop' || game.mode === 'over')
     frameAt(pairsImg, game.place === 1 ? 0 : 1, 40, 30, 60, 126);
+}
+
+/** One of the ships, its middle at (x, y), leaning `heel` radians into its turn. */
+function drawRacer(index: number, x: number, y: number, heel: number): void {
+  if (Math.abs(heel) < 0.02) {
+    frameAt(racersImg, index, 24, 44, x - 12, y - 22);
+    return;
+  }
+  if (!loaded(racersImg)) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(heel);
+  // turned, the 4x picture reads better smoothed than with jagged pixel steps
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(racersImg, index * 24 * SCALE, 0, 24 * SCALE, 44 * SCALE, -12, -22, 24, 44);
+  ctx.restore();
+}
+
+/** Foam on the lake (`drifting`), or sparkles and confetti over everything. */
+function drawSpecks(drifting: boolean): void {
+  for (const bit of game.specks) {
+    if (bit.drifts !== drifting) continue;
+    ctx.globalAlpha = clamp((bit.life / bit.maxLife) * (drifting ? 0.8 : 1.6), 0, 1);
+    paintRect(bit.colour, Math.round(bit.x * 2) / 2, Math.round(bit.y * 2) / 2, bit.size, bit.size);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawRipples(): void {
+  ctx.lineWidth = 0.75;
+  for (const ring of game.ripples) {
+    const t = ring.age / RIPPLE_TIME;
+    ctx.globalAlpha = 1 - t;
+    ctx.strokeStyle = ring.colour;
+    ctx.beginPath();
+    ctx.arc(ring.x, ring.y, 2 + (1 - (1 - t) * (1 - t)) * 8, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
 }
 
 function drawPops(): void {
   for (const floating of game.pops) {
     if (floating.life / floating.maxLife < 0.25 && Math.floor(floating.life * 20) % 2 === 0)
       continue;
-    paintText(floating.text, floating.x, floating.y, floating.colour, floating.size, 'center');
+    // each one pops in, a touch too big, then settles
+    const age = floating.maxLife - floating.life;
+    const grow = reduceMotion ? 1 : 0.5 + 0.5 * easeOutBack(age / 0.2);
+    paintText(
+      floating.text,
+      floating.x,
+      floating.y + (floating.size * (1 - grow)) / 2,
+      floating.colour,
+      floating.size * grow,
+      'center',
+    );
   }
 }
 
 function drawTitle(): void {
   paintRect('#1d5f8a', 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
-  picture(titleImg, 0, 40, WORLD_WIDTH, WORLD_WIDTH);
+  // the title bobs on the water
+  const bob = reduceMotion ? 0 : Math.round(Math.sin(game.clock * 1.6) * 2 * SCALE) / SCALE;
+  picture(titleImg, 0, 40 + bob, WORLD_WIDTH, WORLD_WIDTH);
 }
 
 function draw(): void {
+  // a bump shakes the screen for a moment
+  if (game.shake > 0 && !reduceMotion) {
+    const k = game.shake / 0.25;
+    const sx = Math.round(Math.sin(game.clock * 90) * 2 * k * SCALE) / SCALE;
+    const sy = Math.round(Math.cos(game.clock * 77) * 1.5 * k * SCALE) / SCALE;
+    paintRect('#1d5f8a', 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    ctx.setTransform(SCALE, 0, 0, SCALE, sx * SCALE, sy * SCALE);
+  }
   switch (game.mode) {
     case 'title':
       drawTitle();
@@ -1522,7 +1965,10 @@ function draw(): void {
       drawRace();
       break;
   }
+  drawSpecks(false);
+  drawRipples();
   drawPops();
+  ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
 }
 
 /* ---------- sound ---------- */
@@ -1555,6 +2001,13 @@ const sfx = {
   },
   gust: (): void => {
     beep(400, 0.3, 'sine', 0.06, 600);
+  },
+  tick: (left: number): void => {
+    beep(left <= 2 ? 1046 : 784, 0.05, 'square', 0.035);
+  },
+  pass: (): void => {
+    beep(660, 0.07, 'square', 0.045);
+    beep(990, 0.12, 'square', 0.045, 0, 0.07);
   },
   bonk: (): void => {
     beep(90, 0.25, 'square', 0.07, -40);
@@ -1598,8 +2051,22 @@ function music(dt: number): void {
 
 /* ---------- overlays and the HTML HUD ---------- */
 
-function showScore(): void {
-  scoreElement.textContent = String(Math.floor(game.score)).padStart(6, '0');
+/** The HUD score; `snap` skips the count-up. */
+function showScore(snap = false): void {
+  if (snap) game.shownScore = game.score;
+  scoreElement.textContent = String(Math.floor(game.shownScore)).padStart(6, '0');
+}
+
+/** The HUD score jumps and flashes gold when coins come in. */
+function bumpScore(): void {
+  if (reduceMotion || typeof scoreElement.animate !== 'function') return;
+  scoreElement.animate(
+    [
+      { transform: 'scale(1.2)', color: '#ffd257' },
+      { transform: 'scale(1)', color: '#fff3dc' },
+    ],
+    { duration: 260, easing: 'cubic-bezier(.2,.8,.3,1.2)' },
+  );
 }
 
 function setText(id: string, text: string): void {
