@@ -2,6 +2,7 @@
 import { points, utcLabel } from '../lib/format';
 import type { GameState } from '../lib/games';
 import type { BoardEntry } from '../lib/scores';
+import { shellT } from '../i18n/shell';
 
 interface Props {
   game: GameState;
@@ -11,6 +12,9 @@ interface Props {
 const NEW_FOR_DAYS = 2;
 const { game, champion } = Astro.props;
 const { def, releasedAt } = game;
+const t = shellT(Astro.locals.lang);
+const stop = t(def.stop);
+const tagline = t(def.tagline);
 const live = game.phase === 'live';
 const isNew =
   live &&
@@ -18,7 +22,9 @@ const isNew =
   Date.now() - new Date(releasedAt).getTime() < NEW_FOR_DAYS * 86_400_000;
 const Tag = live ? 'a' : 'div';
 // What the library search matches. A locked cartridge keeps its tagline a secret.
-const find = [def.title, def.localTitle, def.stop, live ? def.tagline : ''].join(' ').toLowerCase();
+const find = [def.title, def.localTitle, def.stop, stop, live ? `${def.tagline} ${tagline}` : '']
+  .join(' ')
+  .toLowerCase();
 ---
 
 <li
@@ -46,20 +52,20 @@ const find = [def.title, def.localTitle, def.stop, live ? def.tagline : ''].join
         </span>
       </span>
       <span class="stop">
-        {def.flag} {def.stop}
+        {def.flag} {stop}
       </span>
-      {isNew && <span class="sticker">NEW!</span>}
+      {isNew && <span class="sticker">{t('NEW!')}</span>}
       {!live && (
         <span class="tape">
           {releasedAt !== null ? (
             <>
-              OPENS{' '}
+              {t('OPENS')}{' '}
               <time datetime={releasedAt} data-style="day">
                 {utcLabel(releasedAt)}
               </time>
             </>
           ) : (
-            'COMING SOON'
+            t('COMING SOON')
           )}
         </span>
       )}
@@ -69,11 +75,11 @@ const find = [def.title, def.localTitle, def.stop, live ? def.tagline : ''].join
   <p class="name">
     <span class="what">{def.title}</span>
     <span class="where">
-      {def.flag} {def.stop}
+      {def.flag} {stop}
       {!live && releasedAt !== null && (
         <>
           {' '}
-          ・ opens{' '}
+          ・ {t('opens')}{' '}
           <time datetime={releasedAt} data-style="day">
             {utcLabel(releasedAt)}
           </time>
@@ -81,11 +87,11 @@ const find = [def.title, def.localTitle, def.stop, live ? def.tagline : ''].join
       )}
     </span>
   </p>
-  <p class="blurb">{live ? def.tagline : 'Still in the workshop.'}</p>
+  <p class="blurb">{live ? tagline : t('Still in the workshop.')}</p>
   {live && (
     <p class="champ">
       {champion === undefined ? (
-        <span class="dim">No champion yet!</span>
+        <span class="dim">{t('No champion yet!')}</span>
       ) : (
         <>
           👑 {champion.avatar} {champion.name} <span class="num">{points(champion.score)}</span>

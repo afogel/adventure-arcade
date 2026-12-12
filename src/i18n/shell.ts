@@ -1,0 +1,243 @@
+/**
+ * The library, the cabinet page and the player dialog, in Japanese and Korean.
+ * Keys are the English copy as written in the pages; see lang.ts.
+ */
+import { isLang, translator, type Dicts, type Lang } from './lang';
+import { TAGLINES } from './taglines';
+
+const PAGES: Dicts = {
+  ja: {
+    // Page
+    "Ariel & Arielle's great Japan/Korea adventure, one silly game at a time.":
+      'アリエルとアリエルの日本・韓国大冒険を、ゆかいなゲームでひとつずつ。',
+    'Adventure Arcade': 'アドベンチャー・アーケード',
+    LANGUAGE: 'ことば',
+    // Offline pill
+    '📴 OFFLINE': '📴 オフライン',
+    '📴 OFFLINE ・ {scores} saved': '📴 オフライン ・ スコア{n}件を保存中',
+    '⏳ {scores} waiting to sync': '⏳ スコア{n}件 送信待ち',
+    // Library
+    'Ariel and Arielle eating sushi at a wooden counter while the chef works behind it':
+      '木のカウンターでお寿司を食べるアリエルとアリエル。奥では板前さんが握っている',
+    "Ariel &amp; Arielle's great": 'アリエル＆アリエルの',
+    'JAPAN <span>×</span> KOREA<br />ADVENTURE ARCADE':
+      '日本 <span>×</span> 韓国<br />大冒険アーケード',
+    'GAME LIBRARY': 'ゲームライブラリー',
+    'Pick a cartridge': 'カセットをえらぼう',
+    'Find a game': 'ゲームをさがす',
+    'Find a game…': 'ゲームをさがす…',
+    'Show games as': '表示のしかた',
+    Shelf: 'たな',
+    List: 'リスト',
+    Show: '表示',
+    ALL: 'ぜんぶ',
+    'PLAY NOW': 'あそべる',
+    'COMING SOON': 'もうすぐ',
+    'NEW!': 'NEW!',
+    'NOT PLAYED': 'まだあそんでない',
+    'No cartridges match.': '当てはまるカセットはありません。',
+    'SHOW ALL': 'ぜんぶ見る',
+    JAPAN: 'JAPAN',
+    KOREA: 'KOREA',
+    '{n} GAME': '{n}本',
+    '{n} GAMES': '{n}本',
+    '{shown} OF {all} GAMES': '{all}本中{shown}本',
+    'HALL OF FAME': '殿堂入り',
+    'No champions yet. Save your name, play a game and claim the first crown!':
+      'チャンピオンはまだいません。名前を登録して、最初の王冠をつかもう！',
+    '{n} PT': '{n}点',
+    '🥇 3 pt ・ 🥈 2 pt ・ 🥉 1 pt per game': '1ゲームごとに 🥇 3点 ・ 🥈 2点 ・ 🥉 1点',
+    'LATEST NEWS': '最新ニュース',
+    'Quiet in here. Go make some noise!': 'まだ静か。さあ、盛り上げよう！',
+    'played {game}': 'が{game}をプレイ',
+    'took the crown on {game}': 'が{game}でチャンピオンに！',
+    'beat their own best on {game}': 'が{game}で自己ベスト更新',
+    'joined the board on {game}': 'が{game}のランキングに登場',
+    'HIGH SCORES': 'ハイスコア',
+    Game: 'ゲーム',
+    'Nobody on the board. Be the first!': 'まだ誰もいません。一番乗りしよう！',
+    'Made with love, for family.': '家族のために、愛をこめて。',
+    Backoffice: '管理画面',
+    'NOW LOADING': 'ロード中',
+    // Cartridge
+    OPENS: '公開',
+    opens: '公開',
+    'Still in the workshop.': 'まだ工房で制作中。',
+    'No champion yet!': 'チャンピオン募集中！',
+    // Stops on the trip
+    Tokyo: '東京',
+    Shibuya: '渋谷',
+    Onsen: '温泉',
+    Kyoto: '京都',
+    Nara: '奈良',
+    Shinjuku: '新宿',
+    Kappabashi: 'かっぱ橋',
+    'Hama-rikyu': '浜離宮',
+    'Meiji Jingu': '明治神宮',
+    Hakone: '箱根',
+    // Player
+    'YOUR NAME?': 'なまえは？',
+    "WHO'S PLAYING?": 'だれがあそぶ？',
+    "No login. Pick a name and you'll show up on the leaderboards.":
+      'ログインは不要。名前を決めればランキングにのります。',
+    NAME: 'なまえ',
+    'PICK A FACE': 'かおをえらぶ',
+    LATER: 'あとで',
+    SAVE: '保存',
+    'Something went wrong.': 'うまくいきませんでした。',
+    'Could not reach the arcade. Try again?': 'アーケードにつながりません。もう一度試す？',
+    "You're offline. Save your name once you're back online; your scores are kept.":
+      'オフラインです。オンラインに戻ったら名前を保存してね。スコアは残っています。',
+    'Pick a name between 1 and 14 characters.': '名前は1〜14文字にしてね。',
+    'That name is taken. Try another!': 'その名前は使われています。別の名前にしてね！',
+    'Save your name first.': '先に名前を保存してね。',
+    'That game is not open yet.': 'そのゲームはまだ公開されていません。',
+    'That score does not look right.': 'そのスコアはおかしいようです。',
+    // Cabinet
+    'Back to the library': 'ライブラリーにもどる',
+    LIBRARY: 'ライブラリー',
+    Scores: 'スコア',
+    'PREVIEW ・ not released ・ scores are not saved':
+      'プレビュー ・ 未公開 ・ スコアは保存されません',
+    'The board opens when the game is released.': 'ランキングはゲームの公開後に始まります。',
+    'SAVE YOUR NAME': '名前を保存',
+    CLOSE: 'とじる',
+    'SAVE NAME': '名前を保存',
+    '{score} ・ preview, not saved': '{score} ・ プレビューなので保存されません',
+    '{score}! Save your name to get on the board.': '{score}！ 名前を保存してランキングにのろう。',
+    "📴 {score} ・ saved on this device, it goes on the board when you're back online":
+      '📴 {score} ・ この端末に保存しました。オンラインに戻るとランキングにのります',
+    "{score} ・ the scoreboard didn't take that one":
+      '{score} ・ このスコアは受け付けられませんでした',
+    '👑 {score}! NEW CHAMPION!': '👑 {score}！ 新チャンピオン！',
+    "{score}! You're on the board at {place}.": '{score}！ {place}でランクイン。',
+    '{score}! New personal best ・ {place}': '{score}！ 自己ベスト更新 ・ {place}',
+    '{score} ・ your best is {best} ({place})': '{score} ・ 自己ベストは{best}（{place}）',
+  },
+  ko: {
+    // Page
+    "Ariel & Arielle's great Japan/Korea adventure, one silly game at a time.":
+      '아리엘과 아리엘의 일본·한국 대모험을 엉뚱한 게임으로 하나씩.',
+    'Adventure Arcade': '어드벤처 아케이드',
+    LANGUAGE: '언어',
+    // Offline pill
+    '📴 OFFLINE': '📴 오프라인',
+    '📴 OFFLINE ・ {scores} saved': '📴 오프라인 ・ 점수 {n}개 저장됨',
+    '⏳ {scores} waiting to sync': '⏳ 점수 {n}개 전송 대기 중',
+    // Library
+    'Ariel and Arielle eating sushi at a wooden counter while the chef works behind it':
+      '나무 카운터에서 초밥을 먹는 아리엘과 아리엘, 뒤에서 요리사가 초밥을 쥐고 있다',
+    "Ariel &amp; Arielle's great": '아리엘 & 아리엘의',
+    'JAPAN <span>×</span> KOREA<br />ADVENTURE ARCADE':
+      '일본 <span>×</span> 한국<br />대모험 오락실',
+    'GAME LIBRARY': '게임 라이브러리',
+    'Pick a cartridge': '카트리지를 골라요',
+    'Find a game': '게임 찾기',
+    'Find a game…': '게임 찾기…',
+    'Show games as': '보기 방식',
+    Shelf: '선반',
+    List: '목록',
+    Show: '보기',
+    ALL: '전체',
+    'PLAY NOW': '플레이 가능',
+    'COMING SOON': '출시 예정',
+    'NEW!': 'NEW!',
+    'NOT PLAYED': '안 해 본 게임',
+    'No cartridges match.': '맞는 카트리지가 없어요.',
+    'SHOW ALL': '전체 보기',
+    JAPAN: 'JAPAN',
+    KOREA: 'KOREA',
+    '{n} GAME': '게임 {n}개',
+    '{n} GAMES': '게임 {n}개',
+    '{shown} OF {all} GAMES': '게임 {all}개 중 {shown}개',
+    'HALL OF FAME': '명예의 전당',
+    'No champions yet. Save your name, play a game and claim the first crown!':
+      '아직 챔피언이 없어요. 이름을 저장하고 첫 왕관을 차지하세요!',
+    '{n} PT': '{n}점',
+    '🥇 3 pt ・ 🥈 2 pt ・ 🥉 1 pt per game': '게임마다 🥇 3점 ・ 🥈 2점 ・ 🥉 1점',
+    'LATEST NEWS': '최신 소식',
+    'Quiet in here. Go make some noise!': '아직 조용하네요. 신나게 놀아 봐요!',
+    'played {game}': '님이 {game} 플레이',
+    'took the crown on {game}': '님이 {game} 챔피언 등극!',
+    'beat their own best on {game}': '님이 {game} 개인 최고 기록 경신',
+    'joined the board on {game}': '님이 {game} 순위표에 등장',
+    'HIGH SCORES': '최고 점수',
+    Game: '게임',
+    'Nobody on the board. Be the first!': '아직 아무도 없어요. 첫 번째가 되어 보세요!',
+    'Made with love, for family.': '가족을 위해, 사랑을 담아.',
+    Backoffice: '관리 페이지',
+    'NOW LOADING': '로딩 중',
+    // Cartridge
+    OPENS: '공개',
+    opens: '공개',
+    'Still in the workshop.': '아직 작업실에서 만드는 중.',
+    'No champion yet!': '아직 챔피언 없음!',
+    // Stops on the trip
+    Tokyo: '도쿄',
+    Shibuya: '시부야',
+    Onsen: '온천',
+    Kyoto: '교토',
+    Nara: '나라',
+    Shinjuku: '신주쿠',
+    Kappabashi: '갓파바시',
+    'Hama-rikyu': '하마리큐',
+    'Meiji Jingu': '메이지 신궁',
+    Hakone: '하코네',
+    // Player
+    'YOUR NAME?': '이름은?',
+    "WHO'S PLAYING?": '누가 플레이해요?',
+    "No login. Pick a name and you'll show up on the leaderboards.":
+      '로그인은 필요 없어요. 이름을 정하면 순위표에 올라가요.',
+    NAME: '이름',
+    'PICK A FACE': '얼굴 고르기',
+    LATER: '나중에',
+    SAVE: '저장',
+    'Something went wrong.': '문제가 생겼어요.',
+    'Could not reach the arcade. Try again?': '오락실에 연결할 수 없어요. 다시 해 볼까요?',
+    "You're offline. Save your name once you're back online; your scores are kept.":
+      '오프라인이에요. 다시 연결되면 이름을 저장하세요. 점수는 그대로 남아 있어요.',
+    'Pick a name between 1 and 14 characters.': '이름은 1~14자로 정해 주세요.',
+    'That name is taken. Try another!': '이미 있는 이름이에요. 다른 이름으로 해 보세요!',
+    'Save your name first.': '먼저 이름을 저장하세요.',
+    'That game is not open yet.': '아직 공개되지 않은 게임이에요.',
+    'That score does not look right.': '점수가 이상해요.',
+    // Cabinet
+    'Back to the library': '라이브러리로 돌아가기',
+    LIBRARY: '라이브러리',
+    Scores: '점수',
+    'PREVIEW ・ not released ・ scores are not saved':
+      '미리보기 ・ 미공개 ・ 점수는 저장되지 않아요',
+    'The board opens when the game is released.': '게임이 공개되면 순위표가 열려요.',
+    'SAVE YOUR NAME': '이름 저장하기',
+    CLOSE: '닫기',
+    'SAVE NAME': '이름 저장',
+    '{score} ・ preview, not saved': '{score} ・ 미리보기라 저장되지 않아요',
+    '{score}! Save your name to get on the board.': '{score}! 이름을 저장하고 순위표에 올라가요.',
+    "📴 {score} ・ saved on this device, it goes on the board when you're back online":
+      '📴 {score} ・ 이 기기에 저장했어요. 다시 연결되면 순위표에 올라가요',
+    "{score} ・ the scoreboard didn't take that one": '{score} ・ 이 점수는 받아들여지지 않았어요',
+    '👑 {score}! NEW CHAMPION!': '👑 {score}! 새 챔피언!',
+    "{score}! You're on the board at {place}.": '{score}! {place}로 순위표에 올랐어요.',
+    '{score}! New personal best ・ {place}': '{score}! 개인 최고 기록 ・ {place}',
+    '{score} ・ your best is {best} ({place})': '{score} ・ 최고 기록은 {best} ({place})',
+  },
+};
+
+const SHELL: Dicts = {
+  ja: { ...PAGES.ja, ...TAGLINES.ja },
+  ko: { ...PAGES.ko, ...TAGLINES.ko },
+};
+
+/** The library's `t` in `lang`. */
+export function shellT(lang: Lang): ReturnType<typeof translator> {
+  return translator(lang, SHELL);
+}
+
+/** In the browser: the language the server rendered the page in. */
+export function pageLang(): Lang {
+  const lang = document.documentElement.lang;
+  return isLang(lang) ? lang : 'en';
+}
+
+/** `Intl` locale for each language. */
+export const LOCALES: Readonly<Record<Lang, string>> = { en: 'en', ja: 'ja-JP', ko: 'ko-KR' };

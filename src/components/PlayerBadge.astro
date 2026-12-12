@@ -1,20 +1,23 @@
 ---
 import { AVATARS } from '../lib/avatars';
 import { NAME_MAX } from '../lib/players';
+import { shellT } from '../i18n/shell';
+
+const t = shellT(Astro.locals.lang);
 ---
 
 <button class="badge" type="button" id="player-badge">
   <span id="player-badge-avatar" aria-hidden="true">
     ✎
   </span>
-  <span id="player-badge-name">YOUR NAME?</span>
+  <span id="player-badge-name">{t('YOUR NAME?')}</span>
 </button>
 
 <dialog id="profile" aria-labelledby="profile-title">
   <form method="dialog" id="profile-form">
-    <h2 id="profile-title">WHO'S PLAYING?</h2>
-    <p class="dim">No login. Pick a name and you'll show up on the leaderboards.</p>
-    <label for="profile-name">NAME</label>
+    <h2 id="profile-title">{t("WHO'S PLAYING?")}</h2>
+    <p class="dim">{t("No login. Pick a name and you'll show up on the leaderboards.")}</p>
+    <label for="profile-name">{t('NAME')}</label>
     <input
       id="profile-name"
       name="name"
@@ -24,7 +27,7 @@ import { NAME_MAX } from '../lib/players';
       enterkeyhint="done"
     />
     <fieldset>
-      <legend>PICK A FACE</legend>
+      <legend>{t('PICK A FACE')}</legend>
       <div class="faces">
         {AVATARS.map((avatar, index) => (
           <label>
@@ -37,17 +40,20 @@ import { NAME_MAX } from '../lib/players';
     <p class="error" id="profile-error" role="alert" hidden></p>
     <div class="actions">
       <button class="btn ghost" type="button" id="profile-cancel">
-        LATER
+        {t('LATER')}
       </button>
       <button class="btn" type="submit" id="profile-save">
-        SAVE
+        {t('SAVE')}
       </button>
     </div>
   </form>
 </dialog>
 
 <script>
+  import { pageLang, shellT } from '../i18n/shell';
   import { OPEN_EVENT, PLAYER_EVENT, getPlayer, saveProfile } from '../scripts/player';
+
+  const t = shellT(pageLang());
 
   const badge = document.querySelector<HTMLButtonElement>('#player-badge');
   const badgeAvatar = document.querySelector('#player-badge-avatar');
@@ -61,7 +67,7 @@ import { NAME_MAX } from '../lib/players';
   function paintBadge(): void {
     const player = getPlayer();
     if (badgeAvatar !== null) badgeAvatar.textContent = player?.avatar ?? '✎';
-    if (badgeName !== null) badgeName.textContent = player?.name ?? 'YOUR NAME?';
+    if (badgeName !== null) badgeName.textContent = player?.name ?? t('YOUR NAME?');
   }
 
   function open(): void {

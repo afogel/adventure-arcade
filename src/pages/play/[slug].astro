@@ -5,6 +5,7 @@ import Base from '../../layouts/Base.astro';
 import { isAdmin } from '../../lib/admin';
 import { getGame } from '../../lib/games';
 import { getBoard } from '../../lib/scores';
+import { shellT } from '../../i18n/shell';
 
 const game = await getGame(Astro.params['slug']);
 if (game === undefined) return new Response('Not found', { status: 404 });
@@ -16,6 +17,7 @@ if (preview && !(await isAdmin(Astro.cookies))) return Astro.redirect('/');
 if (preview) Astro.response.headers.set('x-arcade-offline', 'skip');
 
 const { def } = game;
+const t = shellT(Astro.locals.lang);
 const board = preview ? [] : await getBoard(def.slug);
 ---
 
@@ -25,21 +27,21 @@ const board = preview ? [] : await getBoard(def.slug);
       <a
         class="btn ghost back"
         href={preview ? '/backoffice' : '/'}
-        aria-label="Back to the library"
+        aria-label={t('Back to the library')}
       >
         <span aria-hidden="true">◀</span>
-        <span class="wide">LIBRARY</span>
+        <span class="wide">{t('LIBRARY')}</span>
       </a>
       <h1>
         {def.emoji} {def.title.toUpperCase()}
       </h1>
       <button class="btn ghost scores" type="button" id="scores-toggle" aria-controls="scores">
-        🏆<span class="visually-hidden"> Scores</span>
+        🏆<span class="visually-hidden"> {t('Scores')}</span>
       </button>
       <PlayerBadge />
     </header>
 
-    {preview && <p class="preview">PREVIEW ・ not released ・ scores are not saved</p>}
+    {preview && <p class="preview">{t('PREVIEW ・ not released ・ scores are not saved')}</p>}
 
     <main>
       <div class="screen">
@@ -54,18 +56,18 @@ const board = preview ? [] : await getBoard(def.slug);
 
     <aside id="scores" aria-labelledby="scores-title">
       <div class="panel">
-        <h2 id="scores-title">HIGH SCORES</h2>
+        <h2 id="scores-title">{t('HIGH SCORES')}</h2>
         <Board board={board} id="board" />
         <p class="empty" id="board-empty" hidden={board.length > 0}>
           {preview
-            ? 'The board opens when the game is released.'
-            : 'Nobody on the board. Be the first!'}
+            ? t('The board opens when the game is released.')
+            : t('Nobody on the board. Be the first!')}
         </p>
         <button class="btn" type="button" id="join" hidden>
-          SAVE YOUR NAME
+          {t('SAVE YOUR NAME')}
         </button>
         <button class="btn ghost close" type="button" id="scores-close">
-          CLOSE
+          {t('CLOSE')}
         </button>
       </div>
     </aside>
@@ -73,7 +75,7 @@ const board = preview ? [] : await getBoard(def.slug);
     <div class="toast" id="toast" role="status" hidden>
       <span id="toast-text"></span>
       <button class="btn" type="button" id="toast-join" hidden>
-        SAVE NAME
+        {t('SAVE NAME')}
       </button>
     </div>
   </div>
@@ -91,6 +93,9 @@ const board = preview ? [] : await getBoard(def.slug);
     rememberBest,
     renderBoard,
   } from '../../scripts/player';
+  import { pageLang, shellT } from '../../i18n/shell';
+
+  const t = shellT(pageLang());
 
   const room = document.querySelector<HTMLElement>('.room');
   const slug = room?.dataset['slug'] ?? '';
@@ -131,30 +136,35 @@ const board = preview ? [] : await getBoard(def.slug);
   async function onScore(score: number): Promise<void> {
     const shown = score.toLocaleString('en-US');
     if (preview) {
-      say(`${shown} ・ preview, not saved`);
+      say(t('{score} ・ preview, not saved', { score: shown }));
       return;
     }
     rememberBest(slug, score);
     if (getPlayer() === null) {
-      say(`${shown}! Save your name to get on the board.`, true);
+      say(t('{score}! Save your name to get on the board.', { score: shown }), true);
       return;
     }
     const result = await postScore(slug, score);
     if (result === 'offline') {
-      say(`📴 ${shown} ・ saved on this device, it goes on the board when you're back online`);
+      say(
+        t("📴 {score} ・ saved on this device, it goes on the board when you're back online", {
+          score: shown,
+        }),
+      );
       return;
     }
     if (result === 'rejected') {
-      say(`${shown} ・ the scoreboard didn't take that one`);
+      say(t("{score} ・ the scoreboard didn't take that one", { score: shown }));
       return;
     }
     paint(result.board);
     const place = `#${String(result.rank)}`;
+    const best = result.best.toLocaleString('en-US');
     const messages = {
-      crown: `👑 ${shown}! NEW CHAMPION!`,
-      first: `${shown}! You're on the board at ${place}.`,
-      best: `${shown}! New personal best ・ ${place}`,
-      play: `${shown} ・ your best is ${result.best.toLocaleString('en-US')} (${place})`,
+      crown: t('👑 {score}! NEW CHAMPION!', { score: shown }),
+      first: t("{score}! You're on the board at {place}.", { score: shown, place }),
+      best: t('{score}! New personal best ・ {place}', { score: shown, place }),
+      play: t('{score} ・ your best is {best} ({place})', { score: shown, best, place }),
     };
     say(messages[result.kind]);
   }

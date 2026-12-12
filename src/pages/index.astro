@@ -7,6 +7,11 @@ import { points, utcLabel } from '../lib/format';
 import { listGames, type GameState } from '../lib/games';
 import { getBoards, getFeed, standings, type ScoreKind } from '../lib/scores';
 import type { Country } from '../games/registry';
+import { LANG_NAMES, LANGS } from '../i18n/lang';
+import { shellT } from '../i18n/shell';
+
+const { lang } = Astro.locals;
+const t = shellT(lang);
 
 /** What's coming first, soonest first, then releases, newest first. */
 function shelfOrder(a: GameState, b: GameState): number {
@@ -34,18 +39,25 @@ const shelves = SHELVES.map((shelf) => ({
 // Everything a phone needs to play every released game with no signal.
 const offline = live.flatMap((game) => [`/play/${game.def.slug}`, `/cabinet/${game.def.slug}`]);
 
-const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
-  crown: 'took the crown on',
-  best: 'beat their own best on',
-  first: 'joined the board on',
+const HEADLINES: Record<ScoreKind, string> = {
+  crown: 'took the crown on {game}',
+  best: 'beat their own best on {game}',
+  first: 'joined the board on {game}',
+  play: 'played {game}',
 };
+/** The words either side of the game's name in a news line. */
+function headline(kind: ScoreKind): [string, string] {
+  const [before = '', after = ''] = t(HEADLINES[kind]).split('{game}');
+  return [before, after];
+}
+const countGames = (n: number): string => t(n === 1 ? '{n} GAME' : '{n} GAMES', { n });
 ---
 
 <Base offline={offline}>
   <img
     class="hero"
     src="/hero.webp"
-    alt="Ariel and Arielle eating sushi at a wooden counter while the chef works behind it"
+    alt={t('Ariel and Arielle eating sushi at a wooden counter while the chef works behind it')}
     width="1200"
     height="670"
     fetchpriority="high"
@@ -56,12 +68,8 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
       🏮
     </span>
     <div>
-      <p class="eyebrow">Ariel &amp; Arielle's great</p>
-      <h1>
-        JAPAN <span>×</span> KOREA
-        <br />
-        ADVENTURE ARCADE
-      </h1>
+      <p class="eyebrow" set:html={t("Ariel &amp; Arielle's great")} />
+      <h1 set:html={t('JAPAN <span>×</span> KOREA<br />ADVENTURE ARCADE')} />
       <p class="sub">
         <span lang="ja">ゲームセンター</span> ・ <span lang="ko">오락실</span>
       </p>
@@ -72,72 +80,87 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
   </header>
 
   <div class="who">
+    <div class="langs" role="group" aria-label={t('LANGUAGE')}>
+      <span class="globe" aria-hidden="true">
+        🌐
+      </span>
+      {LANGS.map((code) => (
+        <button
+          type="button"
+          data-lang={code}
+          lang={code}
+          aria-pressed={code === lang ? 'true' : 'false'}
+        >
+          {LANG_NAMES[code]}
+        </button>
+      ))}
+    </div>
     <PlayerBadge />
   </div>
 
   <main>
     <section class="library" aria-labelledby="library-title">
-      <h2 id="library-title">GAME LIBRARY</h2>
+      <h2 id="library-title">{t('GAME LIBRARY')}</h2>
       <p class="hint">
-        Pick a cartridge <span aria-hidden="true">▼</span>
+        {t('Pick a cartridge')} <span aria-hidden="true">▼</span>
       </p>
       {/* Filled in and shown by the script: without it, every shelf is simply on show. */}
       <div class="finder" id="finder" role="search" hidden>
         <label class="visually-hidden" for="find">
-          Find a game
+          {t('Find a game')}
         </label>
         <div class="line">
           <input
             id="find"
             type="search"
-            placeholder="Find a game…"
+            placeholder={t('Find a game…')}
             autocomplete="off"
             enterkeyhint="search"
           />
-          <div class="views" role="group" aria-label="Show games as">
-            <button type="button" data-view="shelf" aria-pressed="true" title="Shelf">
+          <div class="views" role="group" aria-label={t('Show games as')}>
+            <button type="button" data-view="shelf" aria-pressed="true" title={t('Shelf')}>
               <span aria-hidden="true">▤▤</span>
-              <span class="visually-hidden">Shelf</span>
+              <span class="visually-hidden">{t('Shelf')}</span>
             </button>
-            <button type="button" data-view="list" aria-pressed="false" title="List">
+            <button type="button" data-view="list" aria-pressed="false" title={t('List')}>
               <span aria-hidden="true">☰</span>
-              <span class="visually-hidden">List</span>
+              <span class="visually-hidden">{t('List')}</span>
             </button>
           </div>
         </div>
-        <div class="chips" role="group" aria-label="Show">
+        <div class="chips" role="group" aria-label={t('Show')}>
           <button type="button" data-show="all" aria-pressed="true">
-            ALL
+            {t('ALL')}
           </button>
           <button type="button" data-show="live" aria-pressed="false">
-            PLAY NOW
+            {t('PLAY NOW')}
           </button>
           <button type="button" data-show="soon" aria-pressed="false">
-            COMING SOON
+            {t('COMING SOON')}
           </button>
           <button type="button" data-show="new" aria-pressed="false">
-            NEW!
+            {t('NEW!')}
           </button>
           <button type="button" data-show="try" aria-pressed="false">
-            NOT PLAYED
+            {t('NOT PLAYED')}
           </button>
         </div>
       </div>
       <p class="none" id="none" role="status" hidden>
-        No cartridges match.{' '}
+        {t('No cartridges match.')}{' '}
         <button type="button" class="btn ghost" id="show-all">
-          SHOW ALL
+          {t('SHOW ALL')}
         </button>
       </p>
       {shelves.map((shelf) => (
         <section class="row" aria-labelledby={`shelf-${shelf.country}`}>
           <h3 id={`shelf-${shelf.country}`}>
-            <span aria-hidden="true">{shelf.flag}</span> {shelf.name}{' '}
+            <span aria-hidden="true">{shelf.flag}</span> {t(shelf.name)}{' '}
             <span class="local" lang={shelf.lang}>
               {shelf.local}
             </span>
             <span class="count" data-total={shelf.games.length}>
-              {shelf.games.length} {shelf.games.length === 1 ? 'GAME' : 'GAMES'}
+              {countGames(shelf.games.length)}
             </span>
           </h3>
           <ul class="shelf">
@@ -151,10 +174,10 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
 
     <div class="social">
       <section class="panel" aria-labelledby="fame-title">
-        <h2 id="fame-title">HALL OF FAME</h2>
+        <h2 id="fame-title">{t('HALL OF FAME')}</h2>
         {table.length === 0 ? (
           <p class="empty">
-            No champions yet. Save your name, play a game and claim the first crown!
+            {t('No champions yet. Save your name, play a game and claim the first crown!')}
           </p>
         ) : (
           <ol class="fame">
@@ -177,29 +200,30 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
                     )
                     .join(' ')}
                 </span>
-                <span class="num">{row.points} PT</span>
+                <span class="num">{t('{n} PT', { n: row.points })}</span>
               </li>
             ))}
           </ol>
         )}
-        <p class="rule dim">🥇 3 pt ・ 🥈 2 pt ・ 🥉 1 pt per game</p>
+        <p class="rule dim">{t('🥇 3 pt ・ 🥈 2 pt ・ 🥉 1 pt per game')}</p>
       </section>
 
       <section class="panel" aria-labelledby="news-title">
-        <h2 id="news-title">LATEST NEWS</h2>
+        <h2 id="news-title">{t('LATEST NEWS')}</h2>
         {feed.length === 0 ? (
-          <p class="empty">Quiet in here. Go make some noise!</p>
+          <p class="empty">{t('Quiet in here. Go make some noise!')}</p>
         ) : (
           <ul class="news">
             {feed.map((item) => {
               const game = live.find((candidate) => candidate.def.slug === item.gameSlug);
+              const [before, after] = headline(item.kind);
               return (
                 <li class={item.kind}>
                   <span class="face">{item.kind === 'crown' ? '👑' : item.avatar}</span>
                   <span>
-                    <strong>{item.name}</strong>{' '}
-                    {item.kind === 'play' ? 'played' : HEADLINES[item.kind]} {game?.def.emoji}{' '}
-                    {game?.def.title} <span class="num">{points(item.score)}</span>
+                    <strong>{item.name}</strong> {before}
+                    {game?.def.emoji} {game?.def.title}
+                    {after} <span class="num">{points(item.score)}</span>
                     <time class="dim" datetime={item.at} data-style="ago">
                       {utcLabel(item.at)}
                     </time>
@@ -213,11 +237,11 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
 
       {live.length > 0 && (
         <section class="panel" aria-labelledby="boards-title">
-          <h2 id="boards-title">HIGH SCORES</h2>
+          <h2 id="boards-title">{t('HIGH SCORES')}</h2>
           {live.length > 1 && (
             <>
               <label class="visually-hidden" for="board-pick">
-                Game
+                {t('Game')}
               </label>
               <select id="board-pick" class="pick">
                 {live.map((game) => (
@@ -238,7 +262,9 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
                   </p>
                 )}
                 <Board board={board.slice(0, 5)} />
-                {board.length === 0 && <p class="empty">Nobody on the board. Be the first!</p>}
+                {board.length === 0 && (
+                  <p class="empty">{t('Nobody on the board. Be the first!')}</p>
+                )}
               </div>
             );
           })}
@@ -249,7 +275,7 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
 
   <footer>
     <p>
-      Made with love, for family. <a href="/backoffice">Backoffice</a>
+      {t('Made with love, for family.')} <a href="/backoffice">{t('Backoffice')}</a>
     </p>
   </footer>
 
@@ -262,14 +288,30 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
       </div>
     </div>
     <p class="loading">
-      NOW LOADING<span>...</span>
+      {t('NOW LOADING')}
+      <span>...</span>
     </p>
     <p class="what" id="boot-title"></p>
   </div>
 </Base>
 
 <script>
+  import { LANG_COOKIE, LANG_COOKIE_MAX_AGE, isLang } from '../i18n/lang';
+  import { pageLang, shellT } from '../i18n/shell';
   import { PLAYER_EVENT, SYNC_EVENT, getBests } from '../scripts/player';
+
+  const t = shellT(pageLang());
+
+  // The language picker: remembered in a cookie, so the server writes every page in it and the
+  // games (in the cabinet) read it too.
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-lang]')) {
+    button.addEventListener('click', () => {
+      const lang = button.dataset['lang'];
+      if (!isLang(lang) || button.getAttribute('aria-pressed') === 'true') return;
+      document.cookie = `${LANG_COOKIE}=${lang}; path=/; max-age=${String(LANG_COOKIE_MAX_AGE)}; samesite=lax`;
+      location.reload();
+    });
+  }
 
   const boot = document.querySelector<HTMLElement>('#boot');
   const bootCart = document.querySelector<HTMLElement>('#boot-cart');
@@ -372,9 +414,10 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
       const count = row.querySelector<HTMLElement>('.count');
       if (count !== null) {
         const all = Number(count.dataset['total']);
-        const noun = all === 1 ? 'GAME' : 'GAMES';
         count.textContent =
-          shown === all ? `${String(all)} ${noun}` : `${String(shown)} OF ${String(all)} ${noun}`;
+          shown === all
+            ? t(all === 1 ? '{n} GAME' : '{n} GAMES', { n: all })
+            : t('{shown} OF {all} GAMES', { shown, all });
       }
       // Back to the start of the row, so the first match isn't scrolled out of sight.
       row.querySelector('.shelf')?.scrollTo({ left: 0 });
@@ -563,8 +606,43 @@ const HEADLINES: Record<Exclude<ScoreKind, 'play'>, string> = {
 
   .who {
     display: flex;
+    flex-wrap: wrap;
     justify-content: center;
+    align-items: center;
+    gap: 0.6rem 1rem;
     padding: 0 1rem;
+  }
+
+  /* The language picker: three keys, the one in use lit up. */
+  .langs {
+    display: flex;
+    align-items: center;
+  }
+
+  .langs .globe {
+    margin-right: 0.4rem;
+    font-size: 1.1rem;
+  }
+
+  .langs button {
+    min-height: 2.4rem;
+    padding: 0.3em 0.7em;
+    font-family: var(--body);
+    font-size: 0.95rem;
+    line-height: 1;
+    color: var(--ink);
+    background: var(--panel-2);
+    border: 3px solid var(--ink);
+    cursor: pointer;
+  }
+
+  .langs button + button {
+    border-left: 0;
+  }
+
+  .langs button[aria-pressed='true'] {
+    color: #1b1530;
+    background: var(--yellow);
   }
 
   main {

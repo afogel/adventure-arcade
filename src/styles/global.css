@@ -12,7 +12,8 @@
   --blue: #4aa3ff;
   --wood: #7a4a2c;
   --wood-dark: #4a2a18;
-  --pixel: 'Press Start 2P', ui-monospace, monospace;
+  --pixel:
+    'Press Start 2P', 'DotGothic16', 'Apple SD Gothic Neo', 'Malgun Gothic', ui-monospace, monospace;
   --body:
     'DotGothic16', 'Hiragino Sans', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
   color-scheme: dark;

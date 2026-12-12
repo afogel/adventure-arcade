@@ -1,0 +1,69 @@
+/** Each game's tagline (from src/games/registry.ts) in Japanese and Korean. */
+import type { Dicts } from './lang';
+
+export const TAGLINES: Dicts = {
+  ja: {
+    'Conveyor-belt sushi. She eats one bite at a time. Choose!':
+      '回転寿司。彼女はひと口ずつしか食べられない。えらんで！',
+    'Cross the busiest crossing on Earth and get the shot.':
+      '世界一にぎやかな交差点をわたって、最高の一枚を撮ろう。',
+    'Keep him perfectly relaxed: not too hot, not too cold, not too pruny.':
+      '彼をとことんリラックスさせよう。熱すぎず、ぬるすぎず、ふやけすぎず。',
+    'A kaiseki dinner: swipe away the treif, eat until you are full.':
+      '懐石ディナー。コーシャじゃない料理はスワイプでよけて、おなかいっぱい食べよう。',
+    'Lost in the store: grab the list, pay up, and find the way out.':
+      'お店で迷子。リストの品を集めて、お会計して、出口をさがそう。',
+    'Nara Park. More deer than crackers. Plan every step to the shrine.':
+      '奈良公園。せんべいより鹿のほうが多い。神社まで一歩ずつ作戦を立てよう。',
+    'A year running a five-stool bar in Golden Gai. Keep order, make rent.':
+      'ゴールデン街の5席のバーを1年切り盛り。店を平和に保って、家賃をかせごう。',
+    'Tokyo on foot. Weave through the crowd and make the train.':
+      '東京を歩いて移動。人混みをすり抜けて、電車に間に合わせよう。',
+    "Kappabashi knife street. Cut daikon and packing peanuts exactly to earn the master's knife.":
+      'かっぱ橋の包丁通り。大根と緩衝材をぴったり切って、親方の包丁を手に入れよう。',
+    'A slow, rainy night walk through the lights of Hama-rikyu. Nothing to lose.':
+      '雨の夜、浜離宮の光の中をゆっくり散歩。失うものは何もない。',
+    'A honeymoon stop at the sake barrel wall of Meiji Jingu. Match barrels and brew one fit to join it.':
+      '新婚旅行で明治神宮の酒樽の壁へ。樽をそろえて、並ぶにふさわしいお酒を造ろう。',
+    'Seat the pirate ship on Lake Ashi. Every passenger has a secret wish. Work them out.':
+      '芦ノ湖の海賊船の席決め。乗客はみんなひみつの希望をもっている。見抜こう。',
+    'Pirate ships on Lake Ashi. Pack the deck before the horn, then race across the lake.':
+      '芦ノ湖の海賊船。汽笛までに甲板をいっぱいにして、湖をレースで横断しよう。',
+    "New Year's Eve at Chion-in. Pick the monks who can swing the great bell, or Kyoto keeps its bad luck.":
+      '大みそかの知恩院。大鐘をつけるお坊さんをえらぼう。でないと京都に厄が残ったまま。',
+    'Yoshi is very particular about coffee. Every customer has a secret order. Work it out before they walk.':
+      'ヨシはコーヒーにとてもうるさい。お客さんはみんなひみつの注文がある。帰られる前に見抜こう。',
+  },
+  ko: {
+    'Conveyor-belt sushi. She eats one bite at a time. Choose!':
+      '회전초밥. 그녀는 한 번에 한 입만 먹어요. 골라 주세요!',
+    'Cross the busiest crossing on Earth and get the shot.':
+      '세상에서 가장 붐비는 횡단보도를 건너 멋진 사진을 찍어요.',
+    'Keep him perfectly relaxed: not too hot, not too cold, not too pruny.':
+      '그를 완벽하게 편안하게: 너무 뜨겁지도, 차갑지도, 쭈글쭈글하지도 않게.',
+    'A kaiseki dinner: swipe away the treif, eat until you are full.':
+      '가이세키 저녁. 코셔가 아닌 음식은 밀어내고 배부를 때까지 먹어요.',
+    'Lost in the store: grab the list, pay up, and find the way out.':
+      '가게에서 길을 잃었어요. 목록의 물건을 담고, 계산하고, 출구를 찾아요.',
+    'Nara Park. More deer than crackers. Plan every step to the shrine.':
+      '나라 공원. 센베이보다 사슴이 더 많아요. 신사까지 한 걸음씩 계획해요.',
+    'A year running a five-stool bar in Golden Gai. Keep order, make rent.':
+      '골든가이의 다섯 자리 바를 1년 동안 운영해요. 질서를 지키고 월세를 벌어요.',
+    'Tokyo on foot. Weave through the crowd and make the train.':
+      '걸어서 도쿄 여행. 인파를 헤치고 기차를 잡아요.',
+    "Kappabashi knife street. Cut daikon and packing peanuts exactly to earn the master's knife.":
+      '갓파바시 칼 거리. 무와 완충재를 정확히 잘라 장인의 칼을 얻어요.',
+    'A slow, rainy night walk through the lights of Hama-rikyu. Nothing to lose.':
+      '비 오는 밤, 하마리큐의 불빛 사이를 천천히 걸어요. 잃을 건 없어요.',
+    'A honeymoon stop at the sake barrel wall of Meiji Jingu. Match barrels and brew one fit to join it.':
+      '신혼여행으로 들른 메이지 신궁의 술통 벽. 술통을 맞춰 벽에 오를 만한 술을 빚어요.',
+    'Seat the pirate ship on Lake Ashi. Every passenger has a secret wish. Work them out.':
+      '아시호의 해적선 자리 배치. 승객마다 비밀 소원이 있어요. 알아맞혀요.',
+    'Pirate ships on Lake Ashi. Pack the deck before the horn, then race across the lake.':
+      '아시호의 해적선. 뱃고동 전에 갑판을 채우고 호수를 가로질러 경주해요.',
+    "New Year's Eve at Chion-in. Pick the monks who can swing the great bell, or Kyoto keeps its bad luck.":
+      '지온인의 섣달그믐. 큰 종을 칠 수 있는 스님을 골라요. 안 그러면 교토에 액운이 남아요.',
+    'Yoshi is very particular about coffee. Every customer has a secret order. Work it out before they walk.':
+      '요시는 커피에 아주 깐깐해요. 손님마다 비밀 주문이 있어요. 손님이 떠나기 전에 알아내요.',
+  },
+};
