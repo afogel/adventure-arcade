@@ -24,7 +24,6 @@ import {
   describe,
   makeDay,
   sameCup,
-  stillPossible,
   taste,
   type Customer,
   type Cup,
@@ -49,8 +48,6 @@ const W = 160,
 
 interface Level extends ArcadeLevel, DaySpec {
   cups: number;
-  /** Rule out the options the sips so far can't be, on the buttons. */
-  crossOut: boolean;
   notes: boolean;
 }
 
@@ -63,7 +60,6 @@ const LEVELS: readonly [Level, Level, Level] = [
     tells: 2,
     shy: false,
     regulars: 1,
-    crossOut: true,
     notes: true,
   },
   {
@@ -74,7 +70,6 @@ const LEVELS: readonly [Level, Level, Level] = [
     tells: 1,
     shy: true,
     regulars: 2,
-    crossOut: false,
     notes: true,
   },
   {
@@ -85,7 +80,6 @@ const LEVELS: readonly [Level, Level, Level] = [
     tells: 1,
     shy: true,
     regulars: 2,
-    crossOut: false,
     notes: false,
   },
 ];
@@ -426,13 +420,10 @@ function chosen(): Cup | null {
 }
 
 function refreshButtons(): void {
-  const possible = level.crossOut && guest !== null ? stillPossible(sips, manner) : null;
   for (const b of optionButtons) {
     const slot = b.dataset['slot'] as Slot;
     const i = Number(b.dataset['i']);
     b.setAttribute('aria-pressed', String(choice[slot] === i));
-    const out = possible !== null && possible[slot][i] === false;
-    b.classList.toggle('out', out);
   }
   const cup = chosen();
   const repeat = cup !== null && sips.some((s) => sameCup(s.cup, cup));
