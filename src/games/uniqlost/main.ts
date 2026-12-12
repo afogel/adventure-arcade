@@ -9,6 +9,7 @@ import { beep, initAudio, muteButton } from '../engine/audio';
 import { clamp, img, orDefault, prefersReducedMotion } from '../engine/draw';
 import { startLoop } from '../engine/loop';
 import { bestScore, levelLabel, onLevelPick, reportScore } from '../engine/arcade';
+import { t } from './i18n';
 import {
   MAN_IMG,
   HER_IMG,
@@ -1251,7 +1252,7 @@ function say(text: string, colour?: string): void {
 function announceExitOpen(x: number, y: number): void {
   exitFlashT = 2.5;
   sfx.open();
-  floatText(x, y - 2, `${currentMap().exitLabel} IS OPEN!`, '#8fd14f', 2.2);
+  floatText(x, y - 2, t('{exit} IS OPEN!', { exit: t(currentMap().exitLabel) }), '#8fd14f', 2.2);
 }
 /* He reached tile (x, y): whatever is on it happens. */
 function arriveAt(x: number, y: number): void {
@@ -1264,9 +1265,9 @@ function arriveAt(x: number, y: number): void {
     sfx.tag();
     if (BONUS_AT.includes(tagsTaken)) spawnBonus();
     if (tagCount === 0) {
-      addScore(1000, x, y - 1, '#ffd84a', 'EVERY TAG! +1000');
+      addScore(1000, x, y - 1, '#ffd84a', t('EVERY TAG! +1000'));
       if (exitOpen()) announceExitOpen(x, y);
-      else floatText(x, y - 2, 'NOW FIND ARIELLE!', '#ff9ad8', 2);
+      else floatText(x, y - 2, t('NOW FIND ARIELLE!'), '#ff9ad8', 2);
     }
   }
   for (const spot of headphoneSpots) {
@@ -1287,7 +1288,7 @@ function arriveAt(x: number, y: number): void {
       floatText(
         x,
         y - 1.2,
-        `LUCKY BAG: ${bag.content.name}`,
+        t('LUCKY BAG: {item}', { item: bag.content.name }),
         bag.content.id === 'dud' ? '#ffb0b0' : '#ffd84a',
         1.8,
       );
@@ -1295,9 +1296,9 @@ function arriveAt(x: number, y: number): void {
       else if (bag.content.id === 'speed') sneakersT = 7;
       else if (bag.content.id === 'heart') {
         if (hearts < MAX_HEARTS) hearts++;
-        else addScore(500, x, y - 2.2, '#ffd84a', 'FULL HEARTS +500');
+        else addScore(500, x, y - 2.2, '#ffd84a', t('FULL HEARTS +500'));
       } else sweaterT = 5;
-      if (bagsHeld === 1) floatText(x, y - 2.4, 'PAY AT A TILL!', '#8fd14f', 1.8);
+      if (bagsHeld === 1) floatText(x, y - 2.4, t('PAY AT A TILL!'), '#8fd14f', 1.8);
     }
   }
   if (bagsHeld > 0 && tileAt(x, y) === 'C') {
@@ -1308,7 +1309,10 @@ function arriveAt(x: number, y: number): void {
       x,
       y - 1,
       '#8fd14f',
-      `PAID FOR ${String(bagsHeld)} BAG${bagsHeld > 1 ? 'S' : ''} +${String(pay)}`,
+      t(bagsHeld > 1 ? 'PAID FOR {n} BAGS +{pay}' : 'PAID FOR {n} BAG +{pay}', {
+        n: bagsHeld,
+        pay,
+      }),
     );
     bagsHeld = 0;
     sfx.open();
@@ -1332,27 +1336,27 @@ function arriveAt(x: number, y: number): void {
   if (tile === 'E') {
     if (exitOpen()) {
       if (bagsHeld > 0) {
-        floatText(x, y - 2.6, 'BEEP! UNPAID BAGS STAY HERE', '#ff7a8a', 2.4);
+        floatText(x, y - 2.6, t('BEEP! UNPAID BAGS STAY HERE'), '#ff7a8a', 2.4);
         bagsHeld = 0;
       }
       stageClear();
-    } else say(tagCount > 0 ? `${String(tagCount)} TAGS LEFT!` : 'FIND ARIELLE!', '#ff7a8a');
+    } else say(tagCount > 0 ? t('{n} TAGS LEFT!', { n: tagCount }) : t('FIND ARIELLE!'), '#ff7a8a');
   }
   if (her && !her.found && her.x === x && her.y === y) {
     her.found = true;
-    addScore(500, x, y - 1, '#ff9ad8', 'FOUND HER! +500');
+    addScore(500, x, y - 1, '#ff9ad8', t('FOUND HER! +500'));
     sfx.her();
     sparkle(x, y, 20, ['#ff9ad8', '#ffd84a', '#fff6e6']);
     currentHero().trail = [];
     if (exitOpen()) announceExitOpen(x, y);
-    else floatText(x, y - 2, 'NOW CLEAR THE TAGS!', '#ffd84a', 2);
+    else floatText(x, y - 2, t('NOW CLEAR THE TAGS!'), '#ffd84a', 2);
   }
   if (tile === 'H' && !usedBooths.has(tileIndex)) {
     heroHidden = true;
     hideTime = 0;
     currentHero().booth = tileIndex;
     sfx.hide();
-    floatText(x, y - 1.4, 'HIDING...', '#c8a8ff', 1);
+    floatText(x, y - 1.4, t('HIDING...'), '#c8a8ff', 1);
   }
 }
 /* Headphones on: he can't hear the crowd, and they're scared of him (turning around). */
@@ -1360,7 +1364,7 @@ function putOnHeadphones(x: number, y: number): void {
   headphonesT = level.power;
   bumpChain = 0;
   sfx.power();
-  floatText(x, y - 1.2, "CAN'T HEAR YOU!", '#7fd0ff', 1.4);
+  floatText(x, y - 1.2, t("CAN'T HEAR YOU!"), '#7fd0ff', 1.4);
   for (const shopper of crowd) {
     if (shopper.mode !== 'sulk') {
       if (shopper.mode === 'chase' || shopper.mode === 'scatter') {
@@ -1414,7 +1418,7 @@ function startFlashSale(): void {
   for (const tile of aisle) onAisle.add(tile[1] * COLS + tile[0]);
   const middle = itemAt(aisle, Math.floor(aisle.length / 2));
   flash = { onAisle, tiles: aisle, x: middle[0], y: middle[1], timeLeft: FLASH_LEN };
-  floatText(middle[0], middle[1] - 1.5, 'FLASH SALE! 50% OFF', '#ff7ad0', 2);
+  floatText(middle[0], middle[1] - 1.5, t('FLASH SALE! 50% OFF'), '#ff7ad0', 2);
   sfx.bonus();
 }
 /* Doors open: a crowd of sale shoppers pours in at the entrance, one after another. */
@@ -1436,7 +1440,7 @@ function startRush(): void {
     });
   }
   const door = itemAt(entrances, 0);
-  floatText(door[0], door[1] - 2, 'DOORS OPEN! SALE RUSH!', '#ff7ad0', 2.4);
+  floatText(door[0], door[1] - 2, t('DOORS OPEN! SALE RUSH!'), '#ff7ad0', 2.4);
   sfx.caught();
 }
 /* Like a bonus fruit: a sale item turns up by a shelf, away from him, for ten seconds. */
@@ -1452,7 +1456,7 @@ function spawnBonus(): void {
   if (!spots.length) return;
   const shelf = pickOne(spots);
   bonusItem = { x: shelf.at[0], y: shelf.at[1], kind: shelf.kind, timeLeft: 10 };
-  floatText(shelf.at[0], shelf.at[1] - 1.4, 'SALE!', '#ffd84a', 1.6);
+  floatText(shelf.at[0], shelf.at[1] - 1.4, t('SALE!'), '#ffd84a', 1.6);
   sfx.bonus();
 }
 /* Out of the booth onto the open floor beside it, trying down, right, up, left. Never into another booth
@@ -1487,7 +1491,7 @@ function caughtBySomeone(shopper: Shopper): void {
   player.dx = 0;
   player.dy = 0;
   if (bagsHeld > 0) {
-    floatText(player.x, player.y - 2.4, 'DROPPED THE LUCKY BAGS!', '#ff7a8a', 1.8);
+    floatText(player.x, player.y - 2.4, t('DROPPED THE LUCKY BAGS!'), '#ff7a8a', 1.8);
     bagsHeld = 0;
   }
   sweaterT = 0;
@@ -1662,7 +1666,7 @@ function moveHero(deltaSeconds: number): boolean {
       heroHidden = false;
       usedBooths.add(player.booth);
     } else if (hideTime > 4) {
-      floatText(player.x, player.y - 1.4, 'ALL DONE IN THERE?', '#c8a8ff', 1.3);
+      floatText(player.x, player.y - 1.4, t('ALL DONE IN THERE?'), '#c8a8ff', 1.3);
       heroHidden = false;
       usedBooths.add(player.booth);
       kickOutOfBooth();
@@ -1677,7 +1681,7 @@ function moveHero(deltaSeconds: number): boolean {
   );
   if (clog && clogCooldownT <= 0) {
     clogCooldownT = 2;
-    floatText(player.x, player.y - 1.5, 'SUMIMASEN!', '#fff6e6', 0.9);
+    floatText(player.x, player.y - 1.5, t('SUMIMASEN!'), '#fff6e6', 0.9);
   }
   const speed =
     HERO_SPEED *
@@ -1785,7 +1789,7 @@ function bargainHunterGrabsBags(): void {
         Math.abs(shopper.x - bag.x) + Math.abs(shopper.y - bag.y) < 0.3
       ) {
         bag.state = 'gone';
-        floatText(bag.x, bag.y - 1.4, 'SOLD OUT!', '#ff7ad0', 1.6);
+        floatText(bag.x, bag.y - 1.4, t('SOLD OUT!'), '#ff7ad0', 1.6);
         sfx.nope();
       }
     }
@@ -1802,7 +1806,13 @@ function checkRunIns(): boolean {
         bumpChain++;
         const points = 200 * Math.pow(2, Math.min(3, bumpChain - 1));
         shopper.mode = 'sulk';
-        addScore(points, shopper.x, shopper.y - 1.4, '#7fd0ff', `NO THANKS! +${String(points)}`);
+        addScore(
+          points,
+          shopper.x,
+          shopper.y - 1.4,
+          '#7fd0ff',
+          t('NO THANKS! +{n}', { n: points }),
+        );
         sfx.bump(bumpChain);
         sparkle(shopper.x, shopper.y - 0.5, 10, ['#7fd0ff', '#fff6e6']);
       } else if (invulnT <= 0 && !heroHidden) {
@@ -1822,7 +1832,11 @@ function stageClear(): void {
   const stagePoints = 1000 * (stage + 1);
   const timePoints = Math.max(0, Math.round((PAR_TIME - stageTime) * 20));
   addScore(stagePoints + timePoints);
-  stageTally = `STAGE ${String(stage + 1)} CLEAR +${String(stagePoints)}<br>TIME BONUS +${String(timePoints)}`;
+  stageTally = t('STAGE {n} CLEAR +{stage}<br>TIME BONUS +{time}', {
+    n: stage + 1,
+    stage: stagePoints,
+    time: timePoints,
+  });
   // stage 2's star is for paying for every bag, stage 3's for its time, the others' for not getting caught
   const star =
     stage === 1 ? bagsPaid >= BAGS_PER_STAGE : stage === 2 ? stageTime < STAR_TIME : !hitThisStage;
@@ -1831,21 +1845,21 @@ function stageClear(): void {
   if (star) {
     addScore(STAR_POINTS);
     stageTally += `<br>&#9733; ${starText} +${String(STAR_POINTS)}`;
-  } else stageTally += `<br>NO STAR (${starText})`;
+  } else stageTally += t('<br>NO STAR ({star})', { star: starText });
   sfx.clear();
   const player = currentHero();
   sparkle(player.x, player.y - 0.5, 30);
   floatText(
     player.x,
     player.y - 2,
-    stage === LAST_STAGE ? 'HOME FREE!' : 'STAGE CLEAR!',
+    stage === LAST_STAGE ? t('HOME FREE!') : t('STAGE CLEAR!'),
     '#ffd84a',
     3,
   );
   if (stage === LAST_STAGE) {
     const heartPoints = hearts * 1000;
     addScore(5000 + heartPoints);
-    stageTally += `<br>WIN +5000 &middot; HEARTS +${String(heartPoints)}`;
+    stageTally += t('<br>WIN +5000 &middot; HEARTS +{n}', { n: heartPoints });
   }
 }
 function nextStage(): void {
@@ -1880,15 +1894,21 @@ function setState(state: GameState): void {
 /* The card before each stage: last stage's tally, then what this one asks of him. */
 function showCard(): void {
   setState('card');
-  const exitLabel = currentMap().exitLabel;
-  byId('cardTitle').textContent = `STAGE ${String(stage + 1)} OF 4`;
+  const exitLabel = t(currentMap().exitLabel);
+  byId('cardTitle').textContent = t('STAGE {n} OF 4', { n: stage + 1 });
   byId('cardSub').textContent = itemAt(STAGE_SUBTITLES, stage);
   let text =
     stage < LAST_STAGE
-      ? `Clear all ${String(tagTotal)} price tags.<br>Then the ${exitLabel} opens: run!`
-      : `Find Arielle and clear all ${String(tagTotal)} tags.<br>Then catch the ${exitLabel}!`;
-  if (stage < LAST_STAGE) text += '<br><span class="r">3 lucky bags</span>: pay at a till!';
-  if (stage === 0) text += '<br>Tap anywhere to walk there, or use the arrows.';
+      ? t('Clear all {n} price tags.<br>Then the {exit} opens: run!', {
+          n: tagTotal,
+          exit: exitLabel,
+        })
+      : t('Find Arielle and clear all {n} tags.<br>Then catch the {exit}!', {
+          n: tagTotal,
+          exit: exitLabel,
+        });
+  if (stage < LAST_STAGE) text += t('<br><span class="r">3 lucky bags</span>: pay at a till!');
+  if (stage === 0) text += t('<br>Tap anywhere to walk there, or use the arrows.');
   text += `<br><span class="y">&#9733; ${itemAt(STARS, stage)}</span>`;
   if (stageTally) text = `<span class="g">${stageTally}</span><br><br>${text}`;
   byId('cardText').innerHTML = text;
@@ -1920,32 +1940,36 @@ function gameOver(won: boolean): void {
   showOverScreen(won);
 }
 function showOverScreen(won: boolean): void {
-  byId('verdict').innerHTML = won ? 'HOME<br>FREE!' : 'STILL<br>SHOPPING';
-  let finds = bonusFinds.length ? `<br>SALE FINDS: ${String(bonusFinds.length)}` : '';
+  byId('verdict').innerHTML = won ? t('HOME<br>FREE!') : t('STILL<br>SHOPPING');
+  let finds = bonusFinds.length ? t('<br>SALE FINDS: {n}', { n: bonusFinds.length }) : '';
   if (bagsOpened.length) {
     const countByContent = new Map<BagContent, number>();
     for (const content of bagsOpened)
       countByContent.set(content, (countByContent.get(content) ?? 0) + 1);
-    finds += `<br>LUCKY BAGS HELD: ${BAG_KINDS.filter((kind) => countByContent.has(kind.id))
-      .map((kind) => `${String(countByContent.get(kind.id))} ${kind.short}`)
-      .join(', ')}`;
+    finds += t('<br>LUCKY BAGS HELD: {list}', {
+      list: BAG_KINDS.filter((kind) => countByContent.has(kind.id))
+        .map((kind) => `${String(countByContent.get(kind.id))} ${kind.short}`)
+        .join(', '),
+    });
   }
   if (stars.length)
-    finds += `<br>STARS ${stars.map((star) => (star ? '&#9733;' : '&#9734;')).join('')}`;
+    finds += t('<br>STARS {stars}', {
+      stars: stars.map((star) => (star ? '&#9733;' : '&#9734;')).join(''),
+    });
   byId('bonus').innerHTML =
-    (won ? stageTally : `Made it to stage ${String(stage + 1)} of 4`) + finds;
+    (won ? stageTally : t('Made it to stage {n} of 4', { n: stage + 1 })) + finds;
   byId('mode').textContent = levelLabel(level);
   byId('final').textContent = String(score);
   byId('best').textContent = String(best);
   byId('rank').textContent = won
     ? runTime < 480
-      ? 'SPEED SHOPPER'
-      : 'FOUND THE WAY'
+      ? t('SPEED SHOPPER')
+      : t('FOUND THE WAY')
     : stage >= 2
-      ? 'ALMOST OUT'
+      ? t('ALMOST OUT')
       : stage >= 1
-        ? 'WINDOW SHOPPER'
-        : 'LOST IN HEATTECH';
+        ? t('WINDOW SHOPPER')
+        : t('LOST IN HEATTECH');
   // him standing there, or the two of them cheering
   const art = context2d(canvasById('overArt'));
   art.clearRect(0, 0, 160, 72);
@@ -2396,7 +2420,7 @@ function drawWarps(): void {
     ctx.fill();
     ctx.restore();
     if (warpEnd.label)
-      worldText(warpEnd.label, centreX, centreY + (warpEnd.dir[1] > 0 ? -20 : 22), '#e0ccff', 6);
+      worldText(t(warpEnd.label), centreX, centreY + (warpEnd.dir[1] > 0 ? -20 : 22), '#e0ccff', 6);
   }
 }
 /* The exit: always labelled, red and locked until the stage's goals are met, then flashing green. */
@@ -2422,7 +2446,7 @@ function drawExits(open: boolean): void {
     labelX /= group.length;
     const textX = labelX * TILE + TILE / 2;
     const textY = labelY * TILE - 4;
-    worldText(exitLabel, textX, textY, open ? '#8fd14f' : '#ffb0b0', 11);
+    worldText(t(exitLabel), textX, textY, open ? '#8fd14f' : '#ffb0b0', 11);
     if (!open) drawIcon(ctx, 'lock', textX - 9, textY - 30, 18);
   }
 }
@@ -2455,7 +2479,7 @@ function drawSaleSigns(): void {
   if (!rushDone && rushT < 10) {
     const door = itemAt(tilesOf('E'), 0);
     worldText(
-      `SALE RUSH IN ${String(Math.ceil(rushT))}`,
+      t('SALE RUSH IN {n}', { n: Math.ceil(rushT) }),
       door[0] * TILE + TILE / 2,
       door[1] * TILE + TILE + 12,
       '#ff9ad8',
@@ -2578,7 +2602,7 @@ function drawHero(cheer: boolean): void {
     ctx.stroke();
     drawIcon(ctx, 'phones', centreX - 9, player.y * TILE - 26, 18);
     worldText(
-      ending ? 'ALMOST OVER!' : 'BUMP THEM!',
+      ending ? t('ALMOST OVER!') : t('BUMP THEM!'),
       centreX,
       player.y * TILE - 36,
       ending ? '#ffffff' : '#7fd0ff',
@@ -2836,7 +2860,7 @@ function drawHud(): void {
   context.textAlign = 'left';
   context.fillStyle = '#ffd84a';
   context.fillText(
-    small ? `ST${String(stage + 1)}` : `STAGE ${String(stage + 1)}/4`,
+    small ? t('ST{n}', { n: stage + 1 }) : t('STAGE {n}/4', { n: stage + 1 }),
     8,
     height / 2 - (small ? 8 : 0),
   );
@@ -2912,30 +2936,32 @@ interface Mark {
 }
 const MARKS: Readonly<Record<MarkKind, Mark>> = {
   tag: {
-    label: 'PRICE TAG: pick up all',
+    label: t('PRICE TAG: pick up all'),
     draw: (context) => {
       keyTile(context);
       drawTagMark(context, 16, 16, 2.4, false);
     },
   },
   her: {
-    label: 'ARIELLE: find her',
+    label: t('ARIELLE: find her'),
     draw: (context) => {
       keyTile(context);
       drawIcon(context, 'heart', 5, 5, 22);
     },
   },
   exit: {
-    label: 'EXIT: opens once tags are gone',
+    label: t('EXIT: opens once tags are gone'),
     tip: () =>
-      currentMap().exitLabel + (exitOpen() ? ' IS OPEN: GO!' : ': OPENS ONCE TAGS ARE GONE'),
+      t(exitOpen() ? '{exit} IS OPEN: GO!' : '{exit}: OPENS ONCE TAGS ARE GONE', {
+        exit: t(currentMap().exitLabel),
+      }),
     draw: (context) => {
       keyTile(context, 'rgba(255,90,90,.45)');
       drawIcon(context, 'lock', 7, 6, 18);
     },
   },
   phones: {
-    label: 'HEADPHONES: scare shoppers',
+    label: t('HEADPHONES: scare shoppers'),
     draw: (context) => {
       keyTile(context);
       keyGlow(context, 'rgba(127,208,255,.6)');
@@ -2943,7 +2969,7 @@ const MARKS: Readonly<Record<MarkKind, Mark>> = {
     },
   },
   luck: {
-    label: 'LUCKY BAG: grab, then pay',
+    label: t('LUCKY BAG: grab, then pay'),
     draw: (context) => {
       keyTile(context);
       keyGlow(context, 'rgba(255,216,74,.45)');
@@ -2951,14 +2977,14 @@ const MARKS: Readonly<Record<MarkKind, Mark>> = {
     },
   },
   till: {
-    label: 'TILL: pay for bags here',
+    label: t('TILL: pay for bags here'),
     draw: (context) => {
       keyTile(context, 'rgba(140,220,90,.6)');
       drawIcon(context, 'coin', 7, 7, 18);
     },
   },
   warp: {
-    label: 'SHORTCUT: step in',
+    label: t('SHORTCUT: step in'),
     draw: (context) => {
       keyTile(context, 'rgba(170,120,255,.5)');
       context.fillStyle = '#1a1020';
@@ -2976,7 +3002,7 @@ const MARKS: Readonly<Record<MarkKind, Mark>> = {
     },
   },
   bonus: {
-    label: 'BONUS ITEM: grab it fast',
+    label: t('BONUS ITEM: grab it fast'),
     draw: (context) => {
       keyTile(context);
       context.fillStyle = '#1a1020';
@@ -3050,18 +3076,19 @@ function updateGoalbar(): void {
   if (!map || gameState === 'title' || gameState === 'over') return;
   const open = exitOpen();
   let html: string;
-  if (open) html = `${markImg('exitOpen')}<span>${map.exitLabel} OPEN: RUN!</span>`;
+  if (open)
+    html = `${markImg('exitOpen')}<span>${t('{exit} OPEN: RUN!', { exit: t(map.exitLabel) })}</span>`;
   else {
     const parts: string[] = [];
     if (tagCount)
       parts.push(
-        `${markImg('tag')}<span>${String(tagCount)} TAG${tagCount === 1 ? '' : 'S'}</span>`,
+        `${markImg('tag')}<span>${t(tagCount === 1 ? '{n} TAG' : '{n} TAGS', { n: tagCount })}</span>`,
       );
-    if (her && !her.found) parts.push(`${markImg('her')}<span>FIND ARIELLE</span>`);
-    html = `${parts.join('<span>+</span>')}<span>THEN</span>${markImg('exit')}<span>${map.exitLabel}</span>`;
+    if (her && !her.found) parts.push(`${markImg('her')}<span>${t('FIND ARIELLE')}</span>`);
+    html = `${parts.join('<span>+</span>')}<span>${t('THEN')}</span>${markImg('exit')}<span>${t(map.exitLabel)}</span>`;
   }
   if (bagsHeld)
-    html += `<span class="bags">${markImg('till')} PAY: ${String(bagsHeld)} BAG${bagsHeld === 1 ? '' : 'S'}</span>`;
+    html += `<span class="bags">${markImg('till')} ${t(bagsHeld === 1 ? 'PAY: {n} BAG' : 'PAY: {n} BAGS', { n: bagsHeld })}</span>`;
   if (html === goalbarHtml) return;
   goalbarHtml = html;
   goalbar.innerHTML = html;

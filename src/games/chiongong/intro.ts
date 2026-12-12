@@ -4,6 +4,8 @@
 // Heian Shrine and on to Chion-in and its great bell. The pictures are painted in code here
 // until the art sheets arrive.
 
+import { t } from './i18n';
+
 const W = 160,
   H = 240,
   GROUND = 168,
@@ -21,42 +23,47 @@ export interface Page {
 
 export const INTRO: readonly Page[] = [
   {
-    step: 'HIGASHIYAMA, KYOTO',
-    name: 'GINKAKUJI',
-    story:
+    step: t('HIGASHIYAMA, KYOTO'),
+    name: t('GINKAKUJI'),
+    story: t(
       'A walking tour of Kyoto with Greg, our guide. First stop: Ginkakuji, the Silver Pavilion. We saw the pond and the moss garden, and the view over Kyoto from the hill path.',
+    ),
     sky: ['#5fa8e8', '#cfe6f2'],
     pan: [75, 25],
   },
   {
-    step: 'HIGASHIYAMA, KYOTO',
-    name: "PHILOSOPHER'S PATH",
-    story:
+    step: t('HIGASHIYAMA, KYOTO'),
+    name: t("PHILOSOPHER'S PATH"),
+    story: t(
       "From there we walked south along the canal on the Philosopher's Path, under the bare cherry trees.",
+    ),
     sky: ['#8ab8e0', '#dfe8ec'],
     pan: [25, 75],
   },
   {
-    step: 'OKAZAKI, KYOTO',
-    name: 'HEIAN SHRINE',
-    story:
+    step: t('OKAZAKI, KYOTO'),
+    name: t('HEIAN SHRINE'),
+    story: t(
       'Next, Heian Shrine and its gardens. We saw the pond and the covered bridge, and crossed on the stepping stones.',
+    ),
     sky: ['#9ab8d0', '#e0e6e8'],
     pan: [75, 25],
   },
   {
-    step: 'CHION-IN, KYOTO',
-    name: 'THE GATE',
-    story:
+    step: t('CHION-IN, KYOTO'),
+    name: t('THE GATE'),
+    story: t(
       'Then Chion-in. We climbed the stone steps to the Sanmon, the biggest wooden temple gate in Japan.',
+    ),
     sky: ['#b8bcc4', '#dcdee2'],
     pan: [75, 25],
   },
   {
-    step: 'CHION-IN, KYOTO',
-    name: 'THE BELL',
-    story:
+    step: t('CHION-IN, KYOTO'),
+    name: t('THE BELL'),
+    story: t(
       "Up the hill we saw the great bell: seventy tonnes of bronze. On New Year's Eve a crew of monks rings it 108 times. Now pick the crew.",
+    ),
     sky: ['#b8bcc4', '#dcdee2'],
     pan: [25, 75],
   },

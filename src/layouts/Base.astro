@@ -2,6 +2,7 @@
 import '@fontsource/press-start-2p';
 import '@fontsource/dotgothic16';
 import '../styles/global.css';
+import { shellT } from '../i18n/shell';
 
 interface Props {
   title?: string;
@@ -9,12 +10,14 @@ interface Props {
   offline?: readonly string[];
 }
 
-const site = 'Adventure Arcade';
+const { lang } = Astro.locals;
+const t = shellT(lang);
+const site = t('Adventure Arcade');
 const { title, offline } = Astro.props;
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang={lang}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -22,7 +25,7 @@ const { title, offline } = Astro.props;
     <meta name="robots" content="noindex" />
     <meta
       name="description"
-      content="Ariel & Arielle's great Japan/Korea adventure, one silly game at a time."
+      content={t("Ariel & Arielle's great Japan/Korea adventure, one silly game at a time.")}
     />
     <meta name="arcade-build" content={import.meta.env.ARCADE_BUILD} />
     {offline !== undefined && <meta name="arcade-offline" content={offline.join(' ')} />}
@@ -35,12 +38,19 @@ const { title, offline } = Astro.props;
     <slot />
     <p class="net" id="net" role="status" hidden></p>
     <script>
+      import { LOCALES, pageLang, shellT } from '../i18n/shell';
       import { SYNC_EVENT, flushQueue, getQueue, highlightMe } from '../scripts/player';
 
+      const lang = pageLang();
+      const t = shellT(lang);
+
       // Timestamps are rendered in UTC on the server, then shown in the visitor's own time.
-      const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
-      const absolute = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' });
-      const day = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' });
+      const relative = new Intl.RelativeTimeFormat(LOCALES[lang], { numeric: 'auto' });
+      const absolute = new Intl.DateTimeFormat(LOCALES[lang], {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      });
+      const day = new Intl.DateTimeFormat(LOCALES[lang], { day: 'numeric', month: 'short' });
 
       function ago(date: Date): string {
         const minutes = Math.round((date.getTime() - Date.now()) / 60_000);
@@ -68,9 +78,13 @@ const { title, offline } = Astro.props;
         const waiting = getQueue().length;
         const scores = waiting === 1 ? '1 score' : `${String(waiting)} scores`;
         if (!navigator.onLine) {
-          net.textContent = waiting === 0 ? '📴 OFFLINE' : `📴 OFFLINE ・ ${scores} saved`;
+          net.textContent =
+            waiting === 0
+              ? t('📴 OFFLINE')
+              : t('📴 OFFLINE ・ {scores} saved', { scores, n: waiting });
         } else {
-          net.textContent = waiting === 0 ? '' : `⏳ ${scores} waiting to sync`;
+          net.textContent =
+            waiting === 0 ? '' : t('⏳ {scores} waiting to sync', { scores, n: waiting });
         }
         net.hidden = net.textContent === '';
       }

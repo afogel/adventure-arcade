@@ -15,6 +15,7 @@ import {
   rgba,
 } from './world';
 import type { Colour, Scene, World } from './world';
+import { t } from './i18n';
 
 /** Breaths that make the scene complete. */
 const BREATHS = 5;
@@ -137,7 +138,7 @@ export function windPillars(world: World): Scene {
   };
 
   return {
-    name: 'Pillars of Wind',
+    name: t('Pillars of Wind'),
     jp: '風の柱',
     short: 'WIND',
     enter: () => {
@@ -198,7 +199,7 @@ export function windPillars(world: World): Scene {
     },
     progress: () => breaths / BREATHS,
     points: () => Math.min(breaths, BREATHS) * 200,
-    hint: () => 'Hold to breathe in. Let go to breathe out.',
+    hint: () => t('Hold to breathe in. Let go to breathe out.'),
     tally: () => {
       const count = `BREATHS ${String(breaths)}/${String(BREATHS)}`;
       if (holding) return breath >= 0.98 ? `LET GO, BREATHE OUT  ${count}` : `BREATHE IN  ${count}`;

@@ -294,25 +294,28 @@
         width="640"
         height="960"
         aria-label="Pirate ship boarding and racing game"
+        data-i18n-attr="aria-label"
       ></canvas>
       <div id="hud">
         <div class="row">
           <span id="score">000000</span
-          ><button id="mute" type="button" aria-label="Toggle sound">SND</button>
+          ><button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+            SND
+          </button>
         </div>
       </div>
       <div class="overlay" id="title">
         <div class="panel">
           <h1>KAIZOOM!</h1>
-          <p class="pink">Pirate ships of Lake Ashi</p>
-          <p class="goal">
+          <p class="pink" data-i18n>Pirate ships of Lake Ashi</p>
+          <p class="goal" data-i18n="goal">
             <span class="y">GOAL</span> fill your deck<br />before the horn, then<br /><span
               class="g"
               >RACE</span
             >
             the rival ships<br />across the lake
           </p>
-          <p class="rules">
+          <p class="rules" data-i18n="rules">
             <span class="y">TAP A SEAT</span> to board the<br />&nbsp;party at the plank<br /><span
               class="g"
               >PARTIES</span
@@ -332,44 +335,44 @@
             seat parties<br />&nbsp;quickly, fill whole rows,<br />&nbsp;match hats, sail clean<br />5
             voyages, buy upgrades
           </p>
-          <p class="pick">PICK A LEVEL</p>
+          <p class="pick" data-i18n>PICK A LEVEL</p>
           <div class="lvls">
-            <button class="btn lvl l0" data-level="0" type="button">
-              CALM <span>x1</span><small>slow rivals</small></button
-            ><button class="btn lvl l1" data-level="1" type="button">
-              BREEZY <span>x1.5</span><small>some current</small></button
-            ><button class="btn lvl l2" data-level="2" type="button">
-              STORMY <span>x2</span><small>fast rivals</small>
+            <button class="btn lvl l0" data-level="0" type="button" data-i18n>
+              CALM <span>x1</span><small data-i18n>slow rivals</small></button
+            ><button class="btn lvl l1" data-level="1" type="button" data-i18n>
+              BREEZY <span>x1.5</span><small data-i18n>some current</small></button
+            ><button class="btn lvl l2" data-level="2" type="button" data-i18n>
+              STORMY <span>x2</span><small data-i18n>fast rivals</small>
             </button>
           </div>
         </div>
       </div>
       <div class="overlay" id="shop" hidden>
         <div class="panel">
-          <h1 id="shop-head">DOCK SHOP</h1>
+          <h1 id="shop-head" data-i18n>DOCK SHOP</h1>
           <p class="pink" id="shop-result"></p>
-          <p>COINS <span class="big" id="wallet">0</span></p>
+          <p data-i18n>COINS <span class="big" id="wallet">0</span></p>
           <div class="shop" id="shop-list"></div>
-          <button class="btn" id="sail" type="button">SAIL ON</button>
+          <button class="btn" id="sail" type="button" data-i18n>SAIL ON</button>
         </div>
       </div>
       <div class="overlay" id="over" hidden>
         <div class="panel">
           <h1 id="verdict">LAST<br />VOYAGE</h1>
-          <p>
+          <p data-i18n>
             SCORE<br /><span class="big" id="final">0</span><br /><span
               class="pink"
               id="rank"
             ></span>
           </p>
-          <p class="dim">
+          <p class="dim" data-i18n>
             FIRST PLACES <span id="wins">0</span>/5 &middot; FULL DECKS
             <span id="fulls">0</span>/5<br />BEST COMBO x<span id="bestcombo">0</span> &middot;
             STREAK x<span id="beststreak">0</span><br />BEST <span id="best">0</span>
           </p>
           <p class="dim" id="mode"></p>
-          <button class="btn" id="again" type="button">AGAIN</button>
-          <button class="btn ghost" id="levels" type="button">LEVELS</button>
+          <button class="btn" id="again" type="button" data-i18n>AGAIN</button>
+          <button class="btn ghost" id="levels" type="button" data-i18n>LEVELS</button>
         </div>
       </div>
     </div>

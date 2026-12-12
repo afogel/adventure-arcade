@@ -10,6 +10,7 @@ import { img, pixelPainter, textPainter, clamp, lerp, prefersReducedMotion } fro
 import { startLoop } from '../engine/loop';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import type { Level as ArcadeLevel } from '../engine/arcade';
+import { t as tr } from './i18n';
 import {
   PEOPLE_IMG,
   GUESTS_IMG,
@@ -57,9 +58,9 @@ interface Level extends ArcadeLevel {
 
 // difficulty levels: more secret rules, more passengers, less time, and a bigger multiplier
 const LEVELS: readonly [Level, Level, Level] = [
-  { n: 'DECKHAND', m: 1, rules: 3, fewest: 6, most: 9, clock: 90 },
-  { n: 'FIRST MATE', m: 1.5, rules: 4, fewest: 8, most: 11, clock: 80 },
-  { n: 'CAPTAIN', m: 2, rules: 5, fewest: 9, most: 12, clock: 70 },
+  { n: tr('DECKHAND'), m: 1, rules: 3, fewest: 6, most: 9, clock: 90 },
+  { n: tr('FIRST MATE'), m: 1.5, rules: 4, fewest: 8, most: 11, clock: 80 },
+  { n: tr('CAPTAIN'), m: 2, rules: 5, fewest: 9, most: 12, clock: 70 },
 ];
 
 // points
@@ -115,14 +116,14 @@ const OPENERS = ['tourist-rail', 'kid-bow', 'granny-wind', 'local-stern', 'yello
 /** Guest stars from the other games, one per voyage from the third on (see startGame). */
 type GuestStar = keyof typeof GUEST_RULES;
 const GUEST_INTRO: Record<GuestStar, string> = {
-  couple: 'ARIEL & ARIELLE ARE ON BOARD!',
-  rabbi: 'THE MITZVAH VAN RABBI IS ON BOARD!',
-  hiro: 'HIRO FROM GOLDEN GAI IS ON BOARD!',
+  couple: tr('ARIEL & ARIELLE ARE ON BOARD!'),
+  rabbi: tr('THE MITZVAH VAN RABBI IS ON BOARD!'),
+  hiro: tr('HIRO FROM GOLDEN GAI IS ON BOARD!'),
 };
 const GUEST_HELLO: Record<GuestStar, readonly string[]> = {
-  couple: ['OUR FIRST TIME IN JAPAN!', 'SUMIMASEN!'],
-  rabbi: ['SHALOM! WHERE DO I SIT?', 'HAPPY CHANUKAH!'],
-  hiro: ['IRASSHAI!', 'NIGHT OFF FROM THE BAR.'],
+  couple: [tr('OUR FIRST TIME IN JAPAN!'), tr('SUMIMASEN!')],
+  rabbi: [tr('SHALOM! WHERE DO I SIT?'), tr('HAPPY CHANUKAH!')],
+  hiro: [tr('IRASSHAI!'), tr('NIGHT OFF FROM THE BAR.')],
 };
 
 type Phase = 'title' | 'arrive' | 'board' | 'sail' | 'tally' | 'over';
@@ -471,21 +472,20 @@ function finish(): void {
     bestStore.save(bestSoFar);
   }
   const rate = ridersTotal === 0 ? 0 : smilesTotal / ridersTotal;
-  byId('verdict').innerHTML = rate >= 0.85 ? 'LAND HO!' : 'BACK TO PORT';
+  byId('verdict').innerHTML = tr(rate >= 0.85 ? 'LAND HO!' : 'BACK TO PORT');
   byId('final').textContent = String(final);
   byId('rank').textContent = rank(rate);
   byId('story').innerHTML = story();
-  byId('stats').innerHTML =
-    'SMILES ' +
-    String(smilesTotal) +
-    '/' +
-    String(ridersTotal) +
-    ' &middot; PERFECT VOYAGES ' +
-    String(perfectVoyages) +
-    '/' +
-    String(VOYAGES) +
-    ' &middot; BEST ' +
-    String(bestSoFar);
+  byId('stats').innerHTML = tr(
+    'SMILES {smiles}/{riders} &middot; PERFECT VOYAGES {perfect}/{voyages} &middot; BEST {best}',
+    {
+      smiles: smilesTotal,
+      riders: ridersTotal,
+      perfect: perfectVoyages,
+      voyages: VOYAGES,
+      best: bestSoFar,
+    },
+  );
   byId('mode').textContent = levelLabel(level, base);
   score = final;
   updateHud();
@@ -493,11 +493,12 @@ function finish(): void {
 }
 
 function rank(rate: number): string {
-  if (rate >= 0.95 && runRules.every((rule) => logged.has(rule.id))) return 'LEGEND OF LAKE ASHI';
-  if (rate >= 0.85) return 'BELOVED CAPTAIN';
-  if (rate >= 0.65) return 'DECENT DECKHAND';
-  if (rate >= 0.4) return 'SEASICK SKIPPER';
-  return 'WALK THE PLANK';
+  if (rate >= 0.95 && runRules.every((rule) => logged.has(rule.id)))
+    return tr('LEGEND OF LAKE ASHI');
+  if (rate >= 0.85) return tr('BELOVED CAPTAIN');
+  if (rate >= 0.65) return tr('DECENT DECKHAND');
+  if (rate >= 0.4) return tr('SEASICK SKIPPER');
+  return tr('WALK THE PLANK');
 }
 
 /** Every secret rule of the run, cracked or not: the end screen finally tells you the ones you missed. */
@@ -508,12 +509,16 @@ function story(): string {
   const parts: string[] = [];
   if (cracked.length > 0)
     parts.push(
-      '<span class="b">IN YOUR LOG</span><br>' +
+      '<span class="b">' +
+        tr('IN YOUR LOG') +
+        '</span><br>' +
         cracked.map((rule) => '&middot; ' + rule.log).join('<br>'),
     );
   if (missed.length > 0)
     parts.push(
-      '<span class="r">NEVER CRACKED</span><br>' +
+      '<span class="r">' +
+        tr('NEVER CRACKED') +
+        '</span><br>' +
         missed.map((rule) => '&middot; ' + rule.log).join('<br>'),
     );
   return parts.join('<br><br>');
@@ -535,12 +540,17 @@ function updateHud(): void {
     smiles = smiling(),
     boarding = phase === 'board';
   let subtitle: string;
-  if (waiting > 0) subtitle = 'leave ' + String(waiting) + ' behind';
-  else if (smiles === load.length) subtitle = 'all smiling!';
-  else subtitle = String(smiles) + '/' + String(load.length) + ' smiling';
-  setButton(sailButton, 'SAIL', subtitle, boarding);
+  if (waiting > 0) subtitle = tr('leave {n} behind', { n: waiting });
+  else if (smiles === load.length) subtitle = tr('all smiling!');
+  else subtitle = tr('{n}/{of} smiling', { n: smiles, of: load.length });
+  setButton(sailButton, tr('SAIL'), subtitle, boarding);
   const cracked = active.filter((rule) => logged.has(rule.id)).length;
-  setButton(logButton, 'LOG', String(cracked) + '/' + String(active.length) + ' rules', boarding);
+  setButton(
+    logButton,
+    tr('LOG'),
+    tr('{n}/{of} rules', { n: cracked, of: active.length }),
+    boarding,
+  );
 }
 
 function setButton(
@@ -561,16 +571,17 @@ function openLog(): void {
   const list = byId('loglist');
   list.innerHTML = active
     .map((rule) =>
-      logged.has(rule.id) ? '<li>' + rule.log + '</li>' : '<li class="r">??? NOT CRACKED YET</li>',
+      logged.has(rule.id)
+        ? '<li>' + rule.log + '</li>'
+        : '<li class="r">' + tr('??? NOT CRACKED YET') + '</li>',
     )
     .join('');
-  byId('logsub').textContent =
-    'VOYAGE ' +
-    String(voyage) +
-    ': ' +
-    String(active.length) +
-    (active.length === 1 ? ' SECRET RULE' : ' SECRET RULES') +
-    ' ON BOARD. THE CLOCK WAITS WHILE YOU READ.';
+  byId('logsub').textContent = tr(
+    active.length === 1
+      ? 'VOYAGE {voyage}: {n} SECRET RULE ON BOARD. THE CLOCK WAITS WHILE YOU READ.'
+      : 'VOYAGE {voyage}: {n} SECRET RULES ON BOARD. THE CLOCK WAITS WHILE YOU READ.',
+    { voyage, n: active.length },
+  );
   logOverlay.hidden = false;
   sfx.page();
 }
@@ -718,7 +729,9 @@ function speak(who: number): void {
     bubble = {
       who,
       text: pickRandom(
-        star !== null ? GUEST_HELLO[star] : ['CAN I BOARD?', 'WHERE DO I SIT?', 'AHOY!'],
+        star !== null
+          ? GUEST_HELLO[star]
+          : [tr('CAN I BOARD?'), tr('WHERE DO I SIT?'), tr('AHOY!')],
       ),
       angry: false,
       life: 2,
@@ -735,7 +748,7 @@ function speak(who: number): void {
     const text =
       rule !== undefined
         ? pickRandom(rule.cheers)
-        : pickRandom(['LOVELY BOAT.', 'AHOY!', 'COMFY!']);
+        : pickRandom([tr('LOVELY BOAT.'), tr('AHOY!'), tr('COMFY!')]);
     bubble = { who, text, angry: false, life: 2 };
     sfx.cheer();
   }
@@ -795,7 +808,7 @@ function update(dt: number): void {
     if (t >= 1) {
       setPhase('tally');
       sfx.tally(tally?.perfect === true);
-      if (tally !== null && tally.logged.length > 0) pop('LOGGED!', W / 2, 26, '#9fd8ff');
+      if (tally !== null && tally.logged.length > 0) pop(tr('LOGGED!'), W / 2, 26, '#9fd8ff');
     }
   }
   // passengers ease toward their seat or pier spot
@@ -1039,11 +1052,11 @@ function drawRibbon(): void {
   if (introTimer > 2 && guest !== null) text = GUEST_INTRO[guest];
   else if (introTimer > 0 && voyage > 1)
     text = newRule
-      ? 'A NEW FUSS IS ON BOARD!'
-      : String(secret) + (secret === 1 ? ' RULE STILL SECRET' : ' RULES STILL SECRET');
-  else if (aboard() < load.length) text = 'DRAG EVERYONE ONTO A SEAT';
-  else if (smiling() < load.length) text = 'GRUMPY? TAP THEM TO HEAR WHY';
-  else text = 'ALL SMILES! PRESS SAIL';
+      ? tr('A NEW FUSS IS ON BOARD!')
+      : tr(secret === 1 ? '{n} RULE STILL SECRET' : '{n} RULES STILL SECRET', { n: secret });
+  else if (aboard() < load.length) text = tr('DRAG EVERYONE ONTO A SEAT');
+  else if (smiling() < load.length) text = tr('GRUMPY? TAP THEM TO HEAR WHY');
+  else text = tr('ALL SMILES! PRESS SAIL');
   paint('#000', 0, PIER_TOP - 8, W, 8);
   paint('#5a141a', 0, PIER_TOP - 7, W, 6);
   drawText(text, W / 2, PIER_TOP - 6, '#ffd257', 4, 'center');
@@ -1078,21 +1091,22 @@ function drawTally(t: Tally): void {
   paint('#000', x - 1, y - 1, w + 2, h + 2);
   paint('#12263a', x, y, w, h);
   paint('#fff3dc', x + 1, y + 1, w - 2, 1);
-  drawText('VOYAGE ' + String(voyage) + ' SAILS!', W / 2, y + 6, '#ffd257', 6, 'center');
+  drawText(tr('VOYAGE {n} SAILS!', { n: voyage }), W / 2, y + 6, '#ffd257', 6, 'center');
   const lines: [string, string][] = [];
   lines.push([
-    'SMILES ' + String(t.smiles) + '/' + String(t.total),
+    tr('SMILES {n}/{of}', { n: t.smiles, of: t.total }),
     '+' + String(t.smiles * PER_SMILE),
   ]);
-  if (t.aboard < t.total) lines.push(['LEFT ON THE PIER ' + String(t.total - t.aboard), '']);
+  if (t.aboard < t.total) lines.push([tr('LEFT ON THE PIER {n}', { n: t.total - t.aboard }), '']);
   if (t.perfect) {
-    lines.push(['ALL SMILING', '+' + String(ALL_SMILING)]);
+    lines.push([tr('ALL SMILING'), '+' + String(ALL_SMILING)]);
     lines.push([
-      'EARLY ' + String(t.secondsLeft) + 's',
+      tr('EARLY {n}s', { n: t.secondsLeft }),
       '+' + String(t.secondsLeft * PER_SECOND_LEFT),
     ]);
   }
-  if (t.logged.length > 0) lines.push(['NEW IN THE LOG', '+' + String(t.logged.length * PER_LOG)]);
+  if (t.logged.length > 0)
+    lines.push([tr('NEW IN THE LOG'), '+' + String(t.logged.length * PER_LOG)]);
   let ly = y + 20;
   for (const [label, points] of lines) {
     drawText(label, x + 6, ly, '#fff3dc', 4);
@@ -1122,10 +1136,10 @@ function drawTally(t: Tally): void {
       CAPTAINS_H,
     );
   }
-  drawText('TOTAL ' + String(score), W / 2, y + h - 24, '#ffd257', 5, 'center');
+  drawText(tr('TOTAL {n}', { n: score }), W / 2, y + h - 24, '#ffd257', 5, 'center');
   if (phaseTime > 0.8 && (reduceMotion || Math.floor(clock * 2) % 2 === 0))
     drawText(
-      voyage >= VOYAGES ? 'TAP FOR THE LOGBOOK' : 'TAP FOR THE NEXT VOYAGE',
+      tr(voyage >= VOYAGES ? 'TAP FOR THE LOGBOOK' : 'TAP FOR THE NEXT VOYAGE'),
       W / 2,
       y + h - 12,
       '#fff3dc',
@@ -1137,11 +1151,19 @@ function drawTally(t: Tally): void {
 function wrap(text: string, width: number): string[] {
   const lines: string[] = [];
   let line = '';
-  for (const word of text.split(' ')) {
+  // Japanese and Korean copy is spaced with narrow spaces; Japanese runs on with none at all
+  const gap = text.includes('\u2005') ? '\u2005' : ' ';
+  for (let word of text.split(gap)) {
+    while (word.length > width) {
+      if (line.length > 0) lines.push(line);
+      line = '';
+      lines.push(word.slice(0, width));
+      word = word.slice(width);
+    }
     if (line.length > 0 && line.length + 1 + word.length > width) {
       lines.push(line);
       line = word;
-    } else line = line.length > 0 ? line + ' ' + word : word;
+    } else line = line.length > 0 ? line + gap + word : word;
   }
   if (line.length > 0) lines.push(line);
   return lines;

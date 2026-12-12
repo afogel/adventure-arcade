@@ -339,24 +339,32 @@
   <body>
     <div id="app">
       <div id="hudbar">
-        <canvas id="hud" aria-label="Stage, hearts, shopping list and score"></canvas
-        ><button id="mute" type="button" aria-label="Toggle sound">SND</button>
+        <canvas
+          id="hud"
+          aria-label="Stage, hearts, shopping list and score"
+          data-i18n-attr="aria-label"
+        ></canvas
+        ><button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+          SND
+        </button>
       </div>
       <div id="goalbar" aria-live="polite"></div>
       <div id="view">
-        <canvas id="game" aria-label="Uniqlo maze game"></canvas>
+        <canvas id="game" aria-label="Uniqlo maze game" data-i18n-attr="aria-label"></canvas>
         <div class="overlay" id="title">
           <div class="panel">
             <h1>UNIQLOST</h1>
-            <p class="pink">Ariel &amp; Arielle's great Japan adventure</p>
-            <p>He's lost in the New Year sale!</p>
-            <p class="rules">
+            <p class="pink" data-i18n="Ariel &amp; Arielle's great Japan adventure">
+              Ariel &amp; Arielle's great Japan adventure
+            </p>
+            <p data-i18n>He's lost in the New Year sale!</p>
+            <p class="rules" data-i18n="rules1">
               <span class="y">GOAL</span> pick up every price tag,<br />&nbsp;then run for the EXIT.
               Stage 4:<br />&nbsp;also find Arielle.<br /><span class="y">MOVE</span> tap where to
               go, or use the arrows
             </p>
             <div class="key" id="titleKey"></div>
-            <p class="rules">
+            <p class="rules" data-i18n="rules2">
               <span class="y">SALE RUSH</span> crowds pour in &amp; slow you<br /><span class="y"
                 >FLASH SALE</span
               >
@@ -367,13 +375,13 @@
               bargain hunter grabs the bags<br /><span class="o">ORANGE</span> cart guy cuts you
               off<br /><span class="b">BLUE</span> lost tourist charges on sight
             </p>
-            <p class="pick">PICK A LEVEL</p>
+            <p class="pick" data-i18n>PICK A LEVEL</p>
             <div class="lvls">
-              <button class="btn lvl l0" data-level="0" type="button">
+              <button class="btn lvl l0" data-level="0" type="button" data-i18n>
                 WEEKDAY <span>x1</span></button
-              ><button class="btn lvl l1" data-level="1" type="button">
+              ><button class="btn lvl l1" data-level="1" type="button" data-i18n>
                 WEEKEND <span>x1.5</span></button
-              ><button class="btn lvl l2" data-level="2" type="button">
+              ><button class="btn lvl l2" data-level="2" type="button" data-i18n>
                 SALE DAY <span>x2</span>
               </button>
             </div>
@@ -396,27 +404,58 @@
         </div>
         <div class="overlay" id="over" hidden>
           <div class="panel">
-            <h1 id="verdict">STILL<br />SHOPPING</h1>
+            <h1 id="verdict" data-i18n="STILL<br />SHOPPING">STILL<br />SHOPPING</h1>
             <canvas id="overArt" width="160" height="72"></canvas>
-            <p>
+            <p data-i18n>
               SCORE<br /><span class="big" id="final">0</span><br /><span
                 class="pink"
                 id="rank"
               ></span>
             </p>
             <p class="dim" id="bonus"></p>
-            <p class="dim">BEST <span id="best">0</span> &middot; <span id="mode"></span></p>
-            <button class="btn" id="again" type="button">AGAIN</button>
-            <button class="btn ghost" id="levels" type="button">LEVELS</button>
+            <p class="dim" data-i18n>
+              BEST <span id="best">0</span> &middot; <span id="mode"></span>
+            </p>
+            <button class="btn" id="again" type="button" data-i18n>AGAIN</button>
+            <button class="btn ghost" id="levels" type="button" data-i18n>LEVELS</button>
           </div>
         </div>
       </div>
       <div id="pad">
         <div class="dpad">
-          <button class="pad-u" type="button" data-d="0,-1" aria-label="Up">&#9650;</button
-          ><button class="pad-l" type="button" data-d="-1,0" aria-label="Left">&#9664;</button
-          ><button class="pad-r" type="button" data-d="1,0" aria-label="Right">&#9654;</button
-          ><button class="pad-d" type="button" data-d="0,1" aria-label="Down">&#9660;</button>
+          <button
+            class="pad-u"
+            type="button"
+            data-d="0,-1"
+            aria-label="Up"
+            data-i18n-attr="aria-label"
+          >
+            &#9650;</button
+          ><button
+            class="pad-l"
+            type="button"
+            data-d="-1,0"
+            aria-label="Left"
+            data-i18n-attr="aria-label"
+          >
+            &#9664;</button
+          ><button
+            class="pad-r"
+            type="button"
+            data-d="1,0"
+            aria-label="Right"
+            data-i18n-attr="aria-label"
+          >
+            &#9654;</button
+          ><button
+            class="pad-d"
+            type="button"
+            data-d="0,1"
+            aria-label="Down"
+            data-i18n-attr="aria-label"
+          >
+            &#9660;
+          </button>
         </div>
       </div>
     </div>

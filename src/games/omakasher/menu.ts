@@ -1,6 +1,7 @@
 // Omakasher's menu: every dish, the eight courses, the drinks, the three levels and the length of
 // the meal. Pure data: no state, no drawing.
 import type { Level as ArcadeLevel } from '../engine/arcade';
+import { t } from './i18n';
 
 /** What a dish is: kosher food, treif food, or one of the two drinks (both kosher power-ups). */
 export type DishKind = 'kosher' | 'treif' | 'tea' | 'sake';
@@ -118,10 +119,10 @@ const ROWS: readonly (readonly [name: string, kind: DishKind, fills: number, why
 
 /** Every dish, indexed by its id (its cell in the dish atlas). */
 export const DISHES: readonly Dish[] = ROWS.map(([name, kind, fills, why]) => ({
-  name,
+  name: t(name),
   kind,
   fills,
-  why,
+  why: t(why),
   drink: kind === 'tea' || kind === 'sake',
 }));
 
@@ -130,25 +131,25 @@ export const DISHES: readonly Dish[] = ROWS.map(([name, kind, fills, why]) => ({
  * tilts the odds towards treif (and is softened by a flat +.12): agemono is a minefield.
  */
 export const COURSES: readonly Course[] = [
-  { name: 'SAKIZUKE', sub: 'appetizers', kosher: [14, 19, 15, 49, 51], treif: [8, 20, 28] },
-  { name: 'SUIMONO', sub: 'soup', kosher: [2, 22, 32], treif: [39, 47] },
-  { name: 'OTSUKURI', sub: 'sashimi', kosher: [5, 6, 21], treif: [46, 28, 48] },
-  { name: 'NIMONO', sub: 'simmered', kosher: [24, 29, 26, 42, 50], treif: [38, 23, 40] },
-  { name: 'YAKIMONO', sub: 'grilled', kosher: [25, 11, 57, 44, 49], treif: [48, 43] },
+  { name: t('SAKIZUKE'), sub: t('appetizers'), kosher: [14, 19, 15, 49, 51], treif: [8, 20, 28] },
+  { name: t('SUIMONO'), sub: t('soup'), kosher: [2, 22, 32], treif: [39, 47] },
+  { name: t('OTSUKURI'), sub: t('sashimi'), kosher: [5, 6, 21], treif: [46, 28, 48] },
+  { name: t('NIMONO'), sub: t('simmered'), kosher: [24, 29, 26, 42, 50], treif: [38, 23, 40] },
+  { name: t('YAKIMONO'), sub: t('grilled'), kosher: [25, 11, 57, 44, 49], treif: [48, 43] },
   {
-    name: 'AGEMONO',
-    sub: 'fried: careful!',
+    name: t('AGEMONO'),
+    sub: t('fried: careful!'),
     kosher: [3, 15],
     treif: [7, 27, 9, 41, 45, 8, 56],
     lean: 0.6,
   },
   {
-    name: 'SHOKUJI',
-    sub: 'rice & noodles',
+    name: t('SHOKUJI'),
+    sub: t('rice & noodles'),
     kosher: [1, 10, 30, 31],
     treif: [0, 4, 16, 54, 55, 58, 59, 60],
   },
-  { name: 'MIZUMONO', sub: 'dessert', kosher: [12, 13, 33, 34, 52], treif: [53] },
+  { name: t('MIZUMONO'), sub: t('dessert'), kosher: [12, 13, 33, 34, 52], treif: [53] },
 ];
 
 /** Ids of the drinks served between dishes, in any course. */
@@ -164,9 +165,9 @@ export const SAKES: readonly number[] = [18, 37];
  *   fillRate   how much each dish fills you (the meal is long enough only with few mistakes)
  */
 export const LEVELS: readonly Level[] = [
-  { n: 'SHOJIN', m: 1, speed: 1, kosherOdds: 0.56, lidOdds: 0.12, namesFrom: 0, fillRate: 0.72 },
+  { n: t('SHOJIN'), m: 1, speed: 1, kosherOdds: 0.56, lidOdds: 0.12, namesFrom: 0, fillRate: 0.72 },
   {
-    n: 'KAISEKI',
+    n: t('KAISEKI'),
     m: 1.5,
     speed: 1.18,
     kosherOdds: 0.5,
@@ -175,7 +176,7 @@ export const LEVELS: readonly Level[] = [
     fillRate: 0.64,
   },
   {
-    n: 'OMAKASE',
+    n: t('OMAKASE'),
     m: 2,
     speed: 1.36,
     kosherOdds: 0.46,

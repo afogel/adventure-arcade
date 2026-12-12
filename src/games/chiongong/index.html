@@ -424,42 +424,48 @@
         width="640"
         height="960"
         aria-label="Pick a crew of monks to ring the Chion-in temple bell"
+        data-i18n-attr="aria-label"
       ></canvas>
       <div id="hud">
         <div class="row">
           <span id="score">000000</span><span id="clock"></span
-          ><button id="mute" type="button" aria-label="Toggle sound">SND</button>
+          ><button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+            SND
+          </button>
         </div>
       </div>
       <div id="pad" hidden>
-        <button class="act" id="notesbtn" type="button">NOTES<small></small></button>
-        <button class="act" id="ring" type="button">RING!<small></small></button>
+        <button class="act" id="notesbtn" type="button" data-i18n>NOTES<small></small></button>
+        <button class="act" id="ring" type="button" data-i18n>RING!<small></small></button>
       </div>
       <div id="cut" hidden>
         <div
           id="cut-art"
           role="img"
           aria-label="Ariel, Arielle and their guide Greg in Kyoto"
+          data-i18n-attr="aria-label"
         ></div>
         <div id="cut-words">
           <p id="cut-place"></p>
           <h1 id="cut-name"></h1>
           <p id="cut-story"></p>
         </div>
-        <p id="cut-next"><span id="cut-dots"></span><span class="blink">TAP TO GO ON</span></p>
+        <p id="cut-next">
+          <span id="cut-dots"></span><span class="blink" data-i18n>TAP TO GO ON</span>
+        </p>
       </div>
       <div class="overlay" id="title">
         <div class="panel">
           <h1>CHIONGONG</h1>
-          <p class="pink">
+          <p class="pink" data-i18n="pink">
             New Year's Eve at Chion-in, Kyoto.<br />One giant bell. 108 rings to chase out 108 bad
             lucks.
           </p>
-          <p class="goal">
+          <p class="goal" data-i18n="goal">
             <span class="y">GOAL</span> pick a crew of <span class="y">5 OR 6</span> monks<br />who
             can swing the log hard enough<br />to <span class="g">RING THE BELL</span>
           </p>
-          <p class="rules">
+          <p class="rules" data-i18n="rules">
             <span class="y">TAP</span> monks to pick them. <span class="y">PULL</span> is strength,
             <span class="b">BEAT</span> is timing.<br />
             Each monk also hides a <span class="r">secret</span>, new every game. Tap him and he
@@ -470,39 +476,39 @@
             whisper a secret. Miss all three and the year's
             <span class="p">curses and bad luck</span> go back into Kyoto.
           </p>
-          <p class="pick">PICK A LEVEL</p>
+          <p class="pick" data-i18n>PICK A LEVEL</p>
           <div class="lvls">
-            <button class="btn lvl l0" id="start" data-level="0" type="button">
-              NOVICE <span>x1</span><small>8 monks</small></button
-            ><button class="btn lvl l1" data-level="1" type="button">
-              MONK <span>x1.5</span><small>12 monks</small></button
-            ><button class="btn lvl l2" data-level="2" type="button">
-              ABBOT <span>x2</span><small>20 monks</small>
+            <button class="btn lvl l0" id="start" data-level="0" type="button" data-i18n>
+              NOVICE <span>x1</span><small data-i18n>8 monks</small></button
+            ><button class="btn lvl l1" data-level="1" type="button" data-i18n>
+              MONK <span>x1.5</span><small data-i18n>12 monks</small></button
+            ><button class="btn lvl l2" data-level="2" type="button" data-i18n>
+              ABBOT <span>x2</span><small data-i18n>20 monks</small>
             </button>
           </div>
         </div>
       </div>
       <div class="overlay" id="notes" hidden>
         <div class="panel">
-          <h2>TEMPLE NOTES</h2>
+          <h2 data-i18n>TEMPLE NOTES</h2>
           <p class="dim" id="notessub"></p>
           <ul id="noteslist"></ul>
-          <button class="btn" id="notesclose" type="button">BACK</button>
+          <button class="btn" id="notesclose" type="button" data-i18n>BACK</button>
         </div>
       </div>
       <div class="overlay" id="report" hidden>
         <div class="panel">
-          <h2 id="reporttitle">NOT QUITE</h2>
+          <h2 id="reporttitle" data-i18n>NOT QUITE</h2>
           <p class="dim" id="reportswing"></p>
           <div class="meter"><span id="meterbar"></span><i id="meterneed"></i></div>
           <ul id="reportlist"></ul>
-          <button class="btn" id="reportnext" type="button">TRY AGAIN</button>
+          <button class="btn" id="reportnext" type="button" data-i18n>TRY AGAIN</button>
         </div>
       </div>
       <div class="overlay" id="over" hidden>
         <div class="panel">
-          <h1 id="verdict">BONNNG!</h1>
-          <p>
+          <h1 id="verdict" data-i18n>BONNNG!</h1>
+          <p data-i18n>
             SCORE<br /><span class="big" id="final">0</span><br /><span
               class="pink"
               id="rank"
@@ -511,8 +517,8 @@
           <p class="story" id="story"></p>
           <p class="dim" id="stats"></p>
           <p class="dim" id="mode"></p>
-          <button class="btn" id="again" type="button">AGAIN</button>
-          <button class="btn ghost" id="levels" type="button">LEVELS</button>
+          <button class="btn" id="again" type="button" data-i18n>AGAIN</button>
+          <button class="btn ghost" id="levels" type="button" data-i18n>LEVELS</button>
         </div>
       </div>
     </div>

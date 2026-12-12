@@ -1,6 +1,7 @@
 // Kaizoom's numbers as data: the difficulty levels, the five voyages (each a bigger deck), the
 // upgrades sold at the dock shop, and the rival ships.
 import type { Level as ArcadeLevel } from '../engine/arcade';
+import { t } from './i18n';
 
 export interface Level extends ArcadeLevel {
   /** Seconds on the boarding clock per seat on the deck. */
@@ -17,7 +18,7 @@ export interface Level extends ArcadeLevel {
 
 export const LEVELS: readonly Level[] = [
   {
-    n: 'CALM',
+    n: t('CALM'),
     m: 1,
     perSeat: 1.3,
     rivalFill: [0.9, 1],
@@ -26,7 +27,7 @@ export const LEVELS: readonly Level[] = [
     current: 0,
   },
   {
-    n: 'BREEZY',
+    n: t('BREEZY'),
     m: 1.5,
     perSeat: 1.0,
     rivalFill: [0.78, 0.9],
@@ -35,7 +36,7 @@ export const LEVELS: readonly Level[] = [
     current: 6,
   },
   {
-    n: 'STORMY',
+    n: t('STORMY'),
     m: 2,
     perSeat: 0.8,
     rivalFill: [0.68, 0.8],
@@ -78,56 +79,56 @@ export interface Upgrade {
 export const UPGRADES: readonly Upgrade[] = [
   {
     id: 'plank',
-    name: 'WIDE PLANK',
-    tiers: ['boarding normal', 'boarding quick', 'boarding quicker', 'boarding flying'],
+    name: t('WIDE PLANK'),
+    tiers: [t('boarding normal'), t('boarding quick'), t('boarding quicker'), t('boarding flying')],
     costs: [90, 220, 420],
   },
   {
     id: 'bench',
-    name: 'PIER BENCH',
-    tiers: ['1 waiting seat', '2 waiting seats', '3 waiting seats'],
+    name: t('PIER BENCH'),
+    tiers: [t('1 waiting seat'), t('2 waiting seats'), t('3 waiting seats')],
     costs: [120, 300],
   },
   {
     id: 'megaphone',
-    name: 'MEGAPHONE',
-    tiers: ['no call-ups', '2 call-ups', '4 call-ups', '6 call-ups'],
+    name: t('MEGAPHONE'),
+    tiers: [t('no call-ups'), t('2 call-ups'), t('4 call-ups'), t('6 call-ups')],
     costs: [80, 200, 380],
   },
   {
     id: 'tickets',
-    name: 'TICKET PRICE',
-    tiers: ['10 coins a seat', '12 coins a seat', '14 coins a seat', '16 coins a seat'],
+    name: t('TICKET PRICE'),
+    tiers: [t('10 coins a seat'), t('12 coins a seat'), t('14 coins a seat'), t('16 coins a seat')],
     costs: [100, 240, 440],
   },
   {
     id: 'band',
-    name: 'SHANTY BAND',
-    tiers: ['combo window 1.6s', 'combo window 2.1s', 'combo window 2.7s'],
+    name: t('SHANTY BAND'),
+    tiers: [t('combo window 1.6s'), t('combo window 2.1s'), t('combo window 2.7s')],
     costs: [130, 320],
   },
   {
     id: 'sails',
-    name: 'BIG SAILS',
-    tiers: ['speed 100%', 'speed 110%', 'speed 120%', 'speed 130%'],
+    name: t('BIG SAILS'),
+    tiers: [t('speed 100%'), t('speed 110%'), t('speed 120%'), t('speed 130%')],
     costs: [110, 260, 480],
   },
   {
     id: 'rudder',
-    name: 'BIG RUDDER',
-    tiers: ['steering normal', 'steering sharp', 'steering sharper'],
+    name: t('BIG RUDDER'),
+    tiers: [t('steering normal'), t('steering sharp'), t('steering sharper')],
     costs: [90, 230],
   },
   {
     id: 'spinnaker',
-    name: 'SPINNAKER',
-    tiers: ['gusts last 2s', 'gusts last 3s', 'gusts last 4s'],
+    name: t('SPINNAKER'),
+    tiers: [t('gusts last 2s'), t('gusts last 3s'), t('gusts last 4s')],
     costs: [120, 280],
   },
   {
     id: 'hull',
-    name: 'BUMPER HULL',
-    tiers: ['bumps hurt', 'bumps hurt less', 'bumps barely hurt', 'bumps bounce off'],
+    name: t('BUMPER HULL'),
+    tiers: [t('bumps hurt'), t('bumps hurt less'), t('bumps barely hurt'), t('bumps bounce off')],
     costs: [100, 250, 450],
   },
 ];
@@ -158,8 +159,8 @@ export interface Rival {
 }
 
 export const RIVALS: readonly [Rival, Rival] = [
-  { name: 'RED KRAKEN', hull: '#8e2f2a', sail: '#e8584a' },
-  { name: 'BLUE MARLIN', hull: '#284f86', sail: '#5aa0ff' },
+  { name: t('RED KRAKEN'), hull: '#8e2f2a', sail: '#e8584a' },
+  { name: t('BLUE MARLIN'), hull: '#284f86', sail: '#5aa0ff' },
 ];
 
 /** Hat colours: everyone in a party wears the same one. */

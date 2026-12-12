@@ -17,6 +17,7 @@ import {
   seeded,
 } from './world';
 import type { Colour, Scene, World } from './world';
+import { t } from './i18n';
 
 /** Flowers you open that make the scene complete. */
 const BLOOMS = 30;
@@ -285,7 +286,7 @@ export function oldTree(world: World): Scene {
   };
 
   return {
-    name: 'The Old Tree',
+    name: t('The Old Tree'),
     jp: '花と古木',
     short: 'FLOWERS',
     enter: () => {
@@ -362,7 +363,7 @@ export function oldTree(world: World): Scene {
     },
     progress: () => mine / BLOOMS,
     points: () => Math.min(mine, BLOOMS) * 25,
-    hint: () => 'Drag along the trunk and branches to open flowers.',
+    hint: () => t('Drag along the trunk and branches to open flowers.'),
     tally: () => `FLOWERS ${String(Math.min(mine, 999))}/${String(BLOOMS)}`,
     idle: () => !traced,
   };

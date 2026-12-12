@@ -18,6 +18,7 @@ import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcad
 import { Board, COLS, ROWS, CELLS, cellIndex, cellX, cellY } from './rules';
 import type { Axis, ClearResult, Roll, Special, Tile } from './rules';
 import { STAGES, LEVELS, COLOR_NAMES, INTRO, WON, RETELL } from './stages';
+import { t } from './i18n';
 import type { GoalSpec, Level, Page, Stage } from './stages';
 import {
   TILE,
@@ -49,7 +50,13 @@ const KANPAI_FULL = 40, // points of chain and special to fill the cup
 const POINTS = { tile: 5, block: 20, husk: 15, special: 50, barrel: 300, stage: 1000, spare: 150, batch: 1000 }; // prettier-ignore
 const SPARE_BATCHES = 2; // stages that may be spoiled and brewed again
 /** What a chain is called as it grows: the second match of a move, the third, and so on. */
-const CHAIN_NAMES = ['SPLASH!', 'BIG POUR!', 'OVERFLOW!', 'FLOOD!', 'SAKESCADE!'] as const;
+const CHAIN_NAMES = [
+  t('SPLASH!'),
+  t('BIG POUR!'),
+  t('OVERFLOW!'),
+  t('FLOOD!'),
+  t('SAKESCADE!'),
+] as const;
 const CHAIN_GIFT = 3, // a chain this long drops a bonus special on the rack, and every one after
   CHAIN_MALLET = 5, // and at this length, the bonus is a mallet
   BIG_MOVE = 14; // barrels burst in one move to earn the count-up bonus
@@ -58,14 +65,14 @@ const CUT_WORDS = 8, // seconds a cutscene page's words stay up before they fade
 const BURST_TIME = 0.26,
   HINT_AFTER = 6;
 const RANKS = [
-  'BUCKET CARRIER',
-  'RICE WASHER',
-  'KOJI SITTER',
-  'YEAST WRANGLER',
-  'MASH STIRRER',
-  'CELLAR HAND',
-  'ROAD TO TOKYO',
-  'MASTER BREWER',
+  t('BUCKET CARRIER'),
+  t('RICE WASHER'),
+  t('KOJI SITTER'),
+  t('YEAST WRANGLER'),
+  t('MASH STIRRER'),
+  t('CELLAR HAND'),
+  t('ROAD TO TOKYO'),
+  t('MASTER BREWER'),
 ] as const;
 const SEASONS: Readonly<Record<Stage['season'], { sky: string; low: string; fleck: string }>> = {
   AUTUMN: { sky: '#2a1a24', low: '#3a2220', fleck: '#e8742a' },
@@ -131,8 +138,8 @@ function wallLine(): string {
   const full = Math.floor(wall.length / WALL_FULL),
     on = wall.length % WALL_FULL;
   return (
-    `YOUR WALL: ${String(on)} OF ${String(WALL_FULL)} BARRELS` +
-    (full > 0 ? ` (${String(full)} FULL)` : '')
+    t('YOUR WALL: {on} OF {all} BARRELS', { on, all: WALL_FULL }) +
+    (full > 0 ? t(' ({n} FULL)', { n: full }) : '')
   );
 }
 
@@ -332,11 +339,15 @@ function showStory(spoiled = false): void {
   elKanpai.hidden = true;
   stageStartScore = score;
   byId('card-step').textContent = spoiled
-    ? `BATCH SPOILED - ${String(batches)} SPARE LEFT`
-    : `STAGE ${String(stageIndex + 1)} OF ${String(STAGES.length)} - ${stage.season}`;
+    ? t('BATCH SPOILED - {n} SPARE LEFT', { n: batches })
+    : t('STAGE {n} OF {all} - {season}', {
+        n: stageIndex + 1,
+        all: STAGES.length,
+        season: t(stage.season),
+      });
   byId('card-name').textContent = stage.name;
   byId('card-story').textContent = spoiled ? stage.lost + RETELL : stage.story;
-  byId('go').textContent = spoiled ? 'AGAIN' : 'BREW';
+  byId('go').textContent = t(spoiled ? 'AGAIN' : 'BREW');
   byId('card-goal').textContent = stage.goalText;
   byId('card-goal-box').hidden = false;
   elCard.hidden = false;
@@ -465,8 +476,8 @@ function showKanpai(): void {
   elKanpai.disabled = !ready || step !== 'idle' || phase !== 'play';
   elKanpai.classList.toggle('ready', ready && !reduceMotion);
   elKanpaiNote.textContent = ready
-    ? `tap: ${String(KANPAI_GIFTS)} free specials`
-    : 'chains and specials fill the cup';
+    ? t('tap: {n} free specials', { n: KANPAI_GIFTS })
+    : t('chains and specials fill the cup');
 }
 
 function goalsDone(): boolean {
@@ -551,12 +562,12 @@ function comboName(a: Special | undefined, b: Special | undefined): string {
   const pair = [a ?? 'none', b ?? 'none'];
   const has = (special: Special): number => pair.filter((s) => s === special).length;
   const hoops = has('hoopH') + has('hoopV');
-  if (has('mallet') === 2) return 'KAGAMI BIRAKI!';
-  if (has('mallet') === 1) return has('none') ? 'LID BREAKER!' : 'GRAND OPENING!';
-  if (has('tokkuri') === 2) return 'FLOOD!';
-  if (has('tokkuri') === 1) return 'DOUBLE POUR!';
-  if (has('masu') === 2) return 'MEGA MASU!';
-  return hoops === 2 ? 'CROSS HOOPS!' : 'TRIPLE CROSS!';
+  if (has('mallet') === 2) return t('KAGAMI BIRAKI!');
+  if (has('mallet') === 1) return t(has('none') ? 'LID BREAKER!' : 'GRAND OPENING!');
+  if (has('tokkuri') === 2) return t('FLOOD!');
+  if (has('tokkuri') === 1) return t('DOUBLE POUR!');
+  if (has('masu') === 2) return t('MEGA MASU!');
+  return t(hoops === 2 ? 'CROSS HOOPS!' : 'TRIPLE CROSS!');
 }
 
 /** Big words over the rack. */
@@ -619,7 +630,7 @@ function addKanpai(by: number): void {
   kanpai = Math.min(KANPAI_FULL, kanpai + by);
   if (was < KANPAI_FULL && kanpai >= KANPAI_FULL) {
     sfx.cupFull();
-    note('The cup is full! Tap KANPAI! for 3 free specials.', 4);
+    note(t('The cup is full! Tap KANPAI! for 3 free specials.'), 4);
   }
 }
 
@@ -743,8 +754,8 @@ function applyClear(result: ClearResult): void {
 }
 
 function specialName(special: Special): string {
-  if (special === 'hoopH' || special === 'hoopV') return 'HOOP';
-  return special.toUpperCase();
+  if (special === 'hoopH' || special === 'hoopV') return t('HOOP');
+  return t(special.toUpperCase());
 }
 
 /** Everything has burst: let the board fall. */
@@ -763,7 +774,7 @@ function landed(): void {
       const at = centre(index);
       dying.push({ tile, delay: 0, age: 0 });
       burstSparks(at.x, at.y, '#ffd257', 12);
-      popups.push({ text: 'DELIVERED!', x: at.x, y: at.y - 10, age: 0, color: '#ffd257', size: 6 }); // prettier-ignore
+      popups.push({ text: t('DELIVERED!'), x: at.x, y: at.y - 10, age: 0, color: '#ffd257', size: 6 }); // prettier-ignore
       addScore(POINTS.barrel);
       countGoal('barrel', 1);
     }
@@ -793,7 +804,7 @@ function chainGift(): void {
   }
   const at = centre(index);
   burstSparks(at.x, at.y, '#ffd257', 12);
-  popups.push({ text: 'BONUS!', x: at.x, y: at.y - 10, age: 0, color: '#ffd257', size: 6 });
+  popups.push({ text: t('BONUS!'), x: at.x, y: at.y - 10, age: 0, color: '#ffd257', size: 6 });
   sfx.made();
 }
 
@@ -803,7 +814,7 @@ function endMove(): void {
     // a count-up bonus for a move that burst a lot of barrels
     const bonus = moveBurst * 10;
     addScore(bonus);
-    popups.push({ text: `${String(moveBurst)} BARRELS! +${String(bonus)}`, x: WIDTH / 2, y: BOARD_Y + ROWS * TILE * 0.62, age: -0.6, color: '#8fd14f', size: 8 }); // prettier-ignore
+    popups.push({ text: t('{n} BARRELS! +{bonus}', { n: moveBurst, bonus }), x: WIDTH / 2, y: BOARD_Y + ROWS * TILE * 0.62, age: -0.6, color: '#8fd14f', size: 8 }); // prettier-ignore
     sfx.kanpai();
   }
   if (finale) {
@@ -817,7 +828,7 @@ function endMove(): void {
       const at = centre(index);
       burstSparks(at.x, at.y, '#7ab82a', 8);
       sfx.yeast();
-      note('The wild yeast spread! Clear some every turn.');
+      note(t('The wild yeast spread! Clear some every turn.'));
       recount();
     }
   }
@@ -840,7 +851,7 @@ function endMove(): void {
   }
   if (!board.hint()) {
     board.shuffle();
-    note('No moves left on the rack: shuffled!');
+    note(t('No moves left on the rack: shuffled!'));
     sfx.shuffle();
   }
   showKanpai();
@@ -858,7 +869,7 @@ function drink(): void {
     const at = centre(index);
     burstSparks(at.x, at.y, '#ffd257', 10);
   }
-  announce('KANPAI!', 18, '#ffd257', 1);
+  announce(t('KANPAI!'), 18, '#ffd257', 1);
   coachNoteLeft = 0;
   showCoach();
   sfx.kanpai();
@@ -871,7 +882,7 @@ function startFinale(): void {
   playerMove = false;
   spare = moves;
   spareAt = [];
-  announce(stageIndex === STAGES.length - 1 ? 'OFFERED!' : 'STAGE CLEAR!', 14, '#8fd14f', 1.4);
+  announce(t(stageIndex === STAGES.length - 1 ? 'OFFERED!' : 'STAGE CLEAR!'), 14, '#8fd14f', 1.4);
   sfx.stage();
   showKanpai();
   elKanpai.disabled = true;
@@ -945,19 +956,23 @@ function endGame(won: boolean): void {
   }
   reportScore(final);
   const cleared = won ? STAGES.length : stageIndex;
-  byId('verdict').textContent = won ? 'KANPAI!' : 'OUT OF MOVES';
+  byId('verdict').textContent = t(won ? 'KANPAI!' : 'OUT OF MOVES');
   byId('final').textContent = String(final);
   byId('rank').textContent =
     (RANKS[cleared] ?? RANKS[0]) +
-    (final >= bestSoFar && final > 0 ? ' - NEW BEST!' : ` - BEST ${String(bestSoFar)}`);
+    (final >= bestSoFar && final > 0 ? t(' - NEW BEST!') : t(' - BEST {n}', { n: bestSoFar }));
   byId('story').textContent = won ? WON : stage.lost;
   drawWall(byId('wall') as HTMLCanvasElement);
   byId('wall-count').textContent = wallLine();
   byId('stats').textContent =
-    `${String(cleared)} of ${String(STAGES.length)} stages, ` +
-    `${String(specialsFired)} specials, best chain x${String(Math.max(1, bestChain))}` +
+    t('{cleared} of {all} stages, {specials} specials, best chain x{chain}', {
+      cleared,
+      all: STAGES.length,
+      specials: specialsFired,
+      chain: Math.max(1, bestChain),
+    }) +
     (won && batches > 0
-      ? `, ${String(batches)} spare batches +${String(POINTS.batch * batches)}`
+      ? t(', {n} spare batches +{points}', { n: batches, points: POINTS.batch * batches })
       : '');
   byId('mode').textContent = levelLabel(level, score);
   overDelay = 1.2;
@@ -1356,8 +1371,8 @@ function goalIcon(spec: GoalSpec, x: number, y: number, size: number): void {
 }
 function goalName(spec: GoalSpec): string {
   if (spec.type === 'color') return COLOR_NAMES[spec.color] ?? '';
-  if (spec.type === 'specials') return 'SPECIALS';
-  return spec.type.toUpperCase();
+  if (spec.type === 'specials') return t('SPECIALS');
+  return t(spec.type.toUpperCase());
 }
 
 /** The strip over the rack: the stage, the goals with what is left of each, and the moves. */
@@ -1365,7 +1380,7 @@ function drawStrip(): void {
   px('#0d1020', 0, 0, WIDTH, STRIP_Y - 2);
   px('#0d1020cc', 0, STRIP_Y - 2, WIDTH, BOARD_Y - STRIP_Y - 4);
   px('#fff3dc55', 0, BOARD_Y - 7, WIDTH, 1);
-  txt(`${String(stageIndex + 1)}/${String(STAGES.length)} ${stage.season}`, 8, STRIP_Y + 2, '#ffb7a8', 5); // prettier-ignore
+  txt(`${String(stageIndex + 1)}/${String(STAGES.length)} ${t(stage.season)}`, 8, STRIP_Y + 2, '#ffb7a8', 5); // prettier-ignore
   txt(stage.name, 8, STRIP_Y + 12, '#ffd257', 7);
   // spare batches: little flasks beside the name
   for (let k = 0; k < batches; k++) stamp(ctx, 'tokkuri1', 230 + k * 14, STRIP_Y, 14);
@@ -1373,7 +1388,7 @@ function drawStrip(): void {
   const low = moves <= 3 && !finale;
   px(low ? '#c8322f' : '#33405e', WIDTH - 54, STRIP_Y, 46, 44);
   px('#fff3dc', WIDTH - 54, STRIP_Y, 46, 1);
-  txt('MOVES', WIDTH - 31, STRIP_Y + 5, '#fff3dc', 5, 'center');
+  txt(t('MOVES'), WIDTH - 31, STRIP_Y + 5, '#fff3dc', 5, 'center');
   txt(String(Math.max(0, moves)), WIDTH - 31, STRIP_Y + 18, low && Math.floor(time * 4) % 2 ? '#ffd257' : '#fff3dc', 16, 'center'); // prettier-ignore
   // goals, along the bottom of the strip
   let x = 8;
@@ -1473,8 +1488,8 @@ function tap(index: number): void {
     sfx.pick();
     note(
       board.at(index).tile?.special !== 'none'
-        ? 'Tap it again to set it off right here.'
-        : 'Drag a barrel to roll its whole shelf.',
+        ? t('Tap it again to set it off right here.')
+        : t('Drag a barrel to roll its whole shelf.'),
       2,
     );
   }

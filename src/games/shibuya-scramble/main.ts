@@ -30,6 +30,7 @@ import { beep, unlockAudio, muteButton } from '../engine/audio';
 import { clamp, img, lerp, pixelPainter, prefersReducedMotion } from '../engine/draw';
 import { startLoop } from '../engine/loop';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
+import { t } from './i18n';
 import type { Level as ArcadeLevel } from '../engine/arcade';
 
 /* ================= types ================= */
@@ -313,9 +314,9 @@ const RETAKE_BTN = { x: 80 - 30, y: 52 - 19, width: 60, height: 15 };
  * gaps between walkers factor, lightCut seconds off the walk signal, aim viewfinder speed factor.
  */
 const LEVELS: readonly Level[] = [
-  { n: 'STROLL', m: 1, crowd: 1, gaps: 1, lightCut: 0, aim: 1 },
-  { n: 'RUSH HOUR', m: 1.5, crowd: 1.22, gaps: 0.84, lightCut: 2, aim: 1.25 },
-  { n: 'MATSURI', m: 2, crowd: 1.45, gaps: 0.7, lightCut: 4, aim: 1.55 },
+  { n: t('STROLL'), m: 1, crowd: 1, gaps: 1, lightCut: 0, aim: 1 },
+  { n: t('RUSH HOUR'), m: 1.5, crowd: 1.22, gaps: 0.84, lightCut: 2, aim: 1.25 },
+  { n: t('MATSURI'), m: 2, crowd: 1.45, gaps: 0.7, lightCut: 4, aim: 1.55 },
 ];
 
 const BEST_KEY = 'shibuyascramble.best';
@@ -1442,14 +1443,14 @@ function drawPolaroid(shot: Shot, image: HTMLCanvasElement): void {
   paint('#fff6e6', SPOT_X - 34, polaroidTop, 68, 92);
   ctx.drawImage(image, SPOT_X - 30, polaroidTop + 4, 60, 72);
   ctx.fillStyle = shot.base >= 300 ? '#e23b4e' : '#1b1530';
-  ctx.fillText(shot.grade, SPOT_X + 1, polaroidTop + 88);
+  ctx.fillText(t(shot.grade), SPOT_X + 1, polaroidTop + 88);
   // a weak shot offers a retake, above the polaroid (clear of the notes below it)
   if (shot.retake && shot.age > RETAKE_GRACE) {
     const button = RETAKE_BTN;
     paint('#000', button.x + 1, button.y + 1, button.width, button.height);
     paint(blinkOn(4) ? '#3aff7a' : '#8fd14f', button.x, button.y, button.width, button.height);
     ctx.fillStyle = '#1b1530';
-    ctx.fillText('RETAKE', SPOT_X, button.y + button.height - 4);
+    ctx.fillText(t('RETAKE'), SPOT_X, button.y + button.height - 4);
   }
   if (shot.age > 0.3) {
     shadowText(`+${String(shot.points)}`, SPOT_X, polaroidTop + 106, '#ffd84a');
@@ -1599,8 +1600,8 @@ function drawRoll(rollCanvas: HTMLCanvasElement, photos: readonly Photo[]): void
     if (photo?.image) pen.drawImage(photo.image, 6, 6, 60, 72);
     else {
       pen.fillStyle = '#e23b4e';
-      pen.fillText('RED', 36, 40);
-      pen.fillText('LIGHT', 36, 52);
+      pen.fillText(t('RED'), 36, 40);
+      pen.fillText(t('LIGHT'), 36, 52);
     }
     pen.fillStyle = photo?.grade === 'PERFECT!' ? '#e23b4e' : '#1b1530';
     pen.fillText(photo ? String(photo.points) : '-', 37, 89);
@@ -1649,11 +1650,17 @@ const COMBO_LEAD = 3; // seconds into the round before a timed combo is checked 
  * names it in a combo; `at(time)` (timed requests only) says if it lines up at that time.
  */
 const REQUESTS: readonly SingleRequest[] = [
-  { label: 'GET THE TRAIN', short: 'TRAIN', tag: 'TRAIN', met: trainInView, at: trainInViewAt },
   {
-    label: 'HEART ON SCREEN',
-    short: 'HEART',
-    tag: 'HEART',
+    label: t('GET THE TRAIN'),
+    short: t('TRAIN'),
+    tag: t('TRAIN'),
+    met: trainInView,
+    at: trainInViewAt,
+  },
+  {
+    label: t('HEART ON SCREEN'),
+    short: t('HEART'),
+    tag: t('HEART'),
     met: function (): boolean {
       return bigScreenAd() === AD.HEART && game.replay <= 0;
     },
@@ -1662,25 +1669,25 @@ const REQUESTS: readonly SingleRequest[] = [
     },
   },
   {
-    label: 'GET A COSPLAYER',
-    short: 'COSPLAYER',
-    tag: 'COSPLAY',
+    label: t('GET A COSPLAYER'),
+    short: t('COSPLAYER'),
+    tag: t('COSPLAY'),
     met: function (frameX: number): boolean {
       return cosplayerInFrame(frameX);
     },
   },
   {
-    label: 'NOBODY ELSE',
-    short: 'SOLO',
-    tag: 'SOLO',
+    label: t('NOBODY ELSE'),
+    short: t('SOLO'),
+    tag: t('SOLO'),
     met: function (_frameX: number, clean: boolean): boolean {
       return clean;
     },
   },
   {
-    label: `${String(QUICK_SECONDS)} SECONDS LEFT`,
-    short: 'QUICK',
-    tag: 'QUICK',
+    label: t('{n} SECONDS LEFT', { n: QUICK_SECONDS }),
+    short: t('QUICK'),
+    tag: t('QUICK'),
     met: function (): boolean {
       return game.timeLeft >= QUICK_SECONDS;
     },
@@ -1701,7 +1708,7 @@ for (const [firstIndex, first] of REQUESTS.entries())
   for (const second of REQUESTS.slice(firstIndex + 1))
     COMBOS.push({
       label: first.tag + ' + ' + second.tag,
-      short: 'COMBO',
+      short: t('COMBO'),
       parts: [first, second],
     });
 
@@ -1765,12 +1772,12 @@ function pickRequest(): void {
 
 // final score -> rank on the ROLL DONE panel
 const RANKS = [
-  { below: 600, rank: 'LOST TOURIST' },
-  { below: 1200, rank: 'SNAPSHOOTER' },
-  { below: 1800, rank: 'STREET PRO' },
-  { below: 2500, rank: 'COVER SHOT' },
+  { below: 600, rank: t('LOST TOURIST') },
+  { below: 1200, rank: t('SNAPSHOOTER') },
+  { below: 1800, rank: t('STREET PRO') },
+  { below: 2500, rank: t('COVER SHOT') },
 ];
-const TOP_RANK = 'SCRAMBLE LEGEND';
+const TOP_RANK = t('SCRAMBLE LEGEND');
 
 function rankFor(score: number): string {
   for (const entry of RANKS) if (score < entry.below) return entry.rank;
@@ -1926,7 +1933,7 @@ function knockBack(): void {
   game.queuedTap = false;
   sfx.bump();
   if (!reduceMotion) game.shake = 0.15;
-  pop(game.herX, game.herY - 42, 'SUMIMASEN!', '#ff7a8a');
+  pop(game.herX, game.herY - 42, t('SUMIMASEN!'), '#ff7a8a');
   burst(game.herX, game.herY - 14, ['#fff', '#ffb0a0'], 6, 70);
 }
 
@@ -1951,7 +1958,7 @@ function collectCharm(): void {
   game.charmStep = 0;
   game.charmPose = 0.6;
   sfx.chime();
-  pop(game.herX, game.herY - 42, 'OMAMORI!', '#ffd84a');
+  pop(game.herX, game.herY - 42, t('OMAMORI!'), '#ffd84a');
   charmSparkle(game.herX, game.herY - 10);
 }
 
@@ -1961,7 +1968,7 @@ function charmSavesBump(): void {
   burnCharm();
   game.invincible = CHARM_SAFE;
   sfx.chime();
-  pop(game.herX, game.herY - 42, 'SAVED!', '#ffd84a');
+  pop(game.herX, game.herY - 42, t('SAVED!'), '#ffd84a');
   charmSparkle(game.herX, game.herY - 20);
 }
 
@@ -2005,7 +2012,7 @@ function updateCrow(deltaSeconds: number): void {
       crow.state = 'fly';
       crow.elapsed = 0;
       sfx.caw();
-      pop(crow.x + CROW_SIZE / 2, crow.perchY + 4, 'KAA!', '#c8ccd8');
+      pop(crow.x + CROW_SIZE / 2, crow.perchY + 4, t('KAA!'), '#c8ccd8');
     }
   } else {
     // a little hop up off the signal, then a swoop down to the flight line
@@ -2048,7 +2055,7 @@ function startAiming(): void {
   // start a quarter-period before the sweep's left end, so it first swings in from the left
   game.aimTime = (0.75 * 4 * SWEEP) / finderSpeed();
   game.queuedTap = false;
-  pop(SPOT_X, SPOT_Y + 14, 'TAP TO SNAP!', '#ffd84a', 1.1);
+  pop(SPOT_X, SPOT_Y + 14, t('TAP TO SNAP!'), '#ffd84a', 1.1);
 }
 
 /** Sweeps the viewfinder side to side (a triangle wave); from round 5 it also bobs up and down. */
@@ -2093,9 +2100,9 @@ function snap(): void {
     else if (clean) points += CLEAN_BONUS;
     points += Math.ceil(game.timeLeft) * SECOND_BONUS;
   }
-  if (charmed) notes.push(['CHARM SAVED IT', '#ffd84a']);
-  else if (bomb && base !== 0) notes.push(['PHOTOBOMB!', '#ff7a8a']);
-  else if (clean && base !== 0) notes.push(['CLEAN SHOT', '#8fd14f']);
+  if (charmed) notes.push([t('CHARM SAVED IT'), '#ffd84a']);
+  else if (bomb && base !== 0) notes.push([t('PHOTOBOMB!'), '#ff7a8a']);
+  else if (clean && base !== 0) notes.push([t('CLEAN SHOT'), '#8fd14f']);
   if (gotRequest) {
     const bonus = 'parts' in request ? COMBO_BONUS : REQUEST_BONUS;
     points += bonus;
@@ -2103,8 +2110,8 @@ function snap(): void {
   }
   if (gotCrow) {
     points += CROW_BONUS;
-    notes.push([`KAA-MEO! +${String(CROW_BONUS)}`, '#c8ccd8']);
-    pop(frameX, frameY - 26, 'KAA!', '#c8ccd8');
+    notes.push([t('KAA-MEO! +{n}', { n: CROW_BONUS }), '#c8ccd8']);
+    pop(frameX, frameY - 26, t('KAA!'), '#c8ccd8');
     sfx.caw();
   }
   // the streak: NICE or better without a photobomb, shot after shot
@@ -2115,18 +2122,18 @@ function snap(): void {
     if (game.streak > 1) {
       points += STREAK_BONUS * (game.streak - 1);
       notes.push([
-        `STREAK x${String(game.streak)} +${String(STREAK_BONUS * (game.streak - 1))}`,
+        t('STREAK x{n} +{bonus}', { n: game.streak, bonus: STREAK_BONUS * (game.streak - 1) }),
         '#ff9ab8',
       ]);
     }
     // the first long enough streak on the roll earns one more shot
     if (game.streak >= EXTRA_STREAK && game.shots === SHOTS) {
       game.shots = SHOTS + 1;
-      notes.push(['EXTRA FRAME!', '#3aff7a']);
-      pop(W / 2, 48, 'EXTRA FRAME!', '#3aff7a', 1); // above the polaroid
+      notes.push([t('EXTRA FRAME!'), '#3aff7a']);
+      pop(W / 2, 48, t('EXTRA FRAME!'), '#3aff7a', 1); // above the polaroid
     }
   } else {
-    if (game.streak > 1) notes.push(['STREAK LOST', '#8a8aa0']);
+    if (game.streak > 1) notes.push([t('STREAK LOST'), '#8a8aa0']);
     game.streak = 0;
   }
   game.score += points;
@@ -2186,7 +2193,7 @@ function retake(): void {
   game.phase = 'aim';
   game.queuedTap = false;
   sfx.retake();
-  pop(SPOT_X, SPOT_Y + 14, 'RETAKE!', '#3aff7a', 1.1);
+  pop(SPOT_X, SPOT_Y + 14, t('RETAKE!'), '#3aff7a', 1.1);
   updateHud();
 }
 
@@ -2200,12 +2207,12 @@ function photoEggs(shot: Shot): void {
     framed = shot.base > 0 && !shot.bomb;
   if (framed && peaceRoll < 0.2) {
     game.peace = 1.6;
-    shot.notes.push(['PEACE!', '#ffd84a']);
+    shot.notes.push([t('PEACE!'), '#ffd84a']);
   }
-  if (shot.purikura) shot.notes.push(['PURIKURA!', '#ff9ab8']);
+  if (shot.purikura) shot.notes.push([t('PURIKURA!'), '#ff9ab8']);
   if (shot.base >= 300 && !shot.bomb) {
     game.hachiko = 1.6;
-    pop(10, 206, 'WAN!', '#ffd84a', 1.2);
+    pop(10, 206, t('WAN!'), '#ffd84a', 1.2);
     hearts(10, 204, 1);
   }
 }
@@ -2267,7 +2274,7 @@ function startRound(): void {
     game.round > 0 && game.charm < CHARM_MAX && luck() < CHARM_CHANCE
       ? 1 + Math.floor(luck() * LANE_Y.length)
       : 0;
-  pop(W / 2, 120, `SHOT ${String(game.round + 1)}/${String(game.shots)}`, '#fff6e6', 1.2);
+  pop(W / 2, 120, t('SHOT {n}/{of}', { n: game.round + 1, of: game.shots }), '#fff6e6', 1.2);
 }
 
 function nextRound(): void {
@@ -2301,8 +2308,8 @@ function redLight(): void {
   moveTo(stepPos(0), 0.35);
   sfx.honk();
   if (!reduceMotion) game.shake = 0.3;
-  pop(W / 2, 128, 'RED LIGHT!', '#ff4a5e', 1.6);
-  pop(W / 2, 140, 'SHOT WASTED', '#ff7a8a', 1.6);
+  pop(W / 2, 128, t('RED LIGHT!'), '#ff4a5e', 1.6);
+  pop(W / 2, 140, t('SHOT WASTED'), '#ff7a8a', 1.6);
   game.cars = [
     { x: -380, y: 136, velocity: 320, sprite: CARS[0] },
     { x: -520, y: 150, velocity: 320, sprite: CARS[2] },
@@ -2321,7 +2328,8 @@ function gameOver(): void {
   const base = game.score;
   game.score = Math.round(game.score * level.m);
   updateHud();
-  byId('bank').textContent = bank !== 0 ? `OMAMORI x${String(game.charm)} +${String(bank)}` : '';
+  byId('bank').textContent =
+    bank !== 0 ? t('OMAMORI x{n} +{bonus}', { n: game.charm, bonus: bank }) : '';
   elOver.classList.toggle('banked', bank > 0);
   byId('mode').textContent = levelLabel(level, base);
   reportScore(game.score);

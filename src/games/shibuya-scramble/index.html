@@ -230,19 +230,31 @@
       }
     </style>
     <div id="stage">
-      <canvas id="game" width="640" height="960" aria-label="Shibuya crossing photo game"></canvas>
+      <canvas
+        id="game"
+        width="640"
+        height="960"
+        aria-label="Shibuya crossing photo game"
+        data-i18n-attr="aria-label"
+      ></canvas>
       <div id="hud">
         <div class="row">
           <span id="score">000000</span
-          ><button id="mute" type="button" aria-label="Toggle sound">SND</button>
+          ><button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+            SND
+          </button>
         </div>
       </div>
       <div class="overlay" id="title">
         <div class="panel">
           <h1>SHIBUYA<br />SCRAMBLE</h1>
-          <p class="pink">For our first time<br />in Japan</p>
-          <p>Cross the scramble.<br />Get the shot!</p>
-          <p class="rules">
+          <p class="pink" data-i18n="For our first time<br />in Japan">
+            For our first time<br />in Japan
+          </p>
+          <p data-i18n="Cross the scramble.<br />Get the shot!">
+            Cross the scramble.<br />Get the shot!
+          </p>
+          <p class="rules" data-i18n="rules">
             <span class="y">TAP</span> step into the crowd<br /><span class="r">BUMP</span> knocked
             back a step<br /><span class="y">TAP</span> again to snap her<br /><span class="g"
               >CENTERED</span
@@ -261,12 +273,13 @@
             +75<br /><span class="y">OMAMORI</span>
             shield, unused +150
           </p>
-          <p class="pick">PICK A LEVEL</p>
+          <p class="pick" data-i18n>PICK A LEVEL</p>
           <div class="lvls">
-            <button class="btn lvl l0" data-level="0" type="button">STROLL <span>x1</span></button
-            ><button class="btn lvl l1" data-level="1" type="button">
+            <button class="btn lvl l0" data-level="0" type="button" data-i18n>
+              STROLL <span>x1</span></button
+            ><button class="btn lvl l1" data-level="1" type="button" data-i18n>
               RUSH HOUR <span>x1.5</span></button
-            ><button class="btn lvl l2" data-level="2" type="button">
+            ><button class="btn lvl l2" data-level="2" type="button" data-i18n>
               MATSURI <span>x2</span>
             </button>
           </div>
@@ -274,15 +287,21 @@
       </div>
       <div class="overlay" id="over" hidden>
         <div class="panel">
-          <h1>ROLL DONE!</h1>
-          <p>
+          <h1 data-i18n>ROLL DONE!</h1>
+          <p data-i18n>
             SCORE <span class="big" id="final">0</span><br /><span class="pink" id="rank"></span>
           </p>
-          <canvas id="roll" width="464" height="392" aria-label="Your six photos"></canvas>
-          <p class="dim">BEST <span id="best">0</span></p>
+          <canvas
+            id="roll"
+            width="464"
+            height="392"
+            aria-label="Your six photos"
+            data-i18n-attr="aria-label"
+          ></canvas>
+          <p class="dim" data-i18n>BEST <span id="best">0</span></p>
           <p class="dim"><span class="y" id="bank"></span><span id="mode"></span></p>
-          <button class="btn" id="again" type="button">AGAIN</button>
-          <button class="btn ghost" id="levels" type="button">LEVELS</button>
+          <button class="btn" id="again" type="button" data-i18n>AGAIN</button>
+          <button class="btn ghost" id="levels" type="button" data-i18n>LEVELS</button>
         </div>
       </div>
     </div>

@@ -31,6 +31,7 @@ import {
 } from './data';
 import type { Knife, KnifeId, Level, Material, ObjectDef, Shop, ShopId } from './data';
 import { area, centroid, cut } from './geometry';
+import { t } from './i18n';
 import type { Pt } from './geometry';
 import {
   BOARD_IMG,
@@ -544,7 +545,7 @@ function newClue(shop: Shop): string | null {
 /** What you've heard about a shop's master's knife so far ('' for nothing yet). */
 function heardAbout(shop: Shop): string {
   const heard = cluesOf(shop).slice(0, game.clues[shop.id]);
-  return heard.length === 0 ? '' : ` Heard: "${heard.join(' ')}"`;
+  return heard.length === 0 ? '' : t(' Heard: "{what}"', { what: heard.join(' ') });
 }
 
 /** If they think enough of you now, they bring a master's knife out of the back. */
@@ -679,19 +680,27 @@ function showKnifePick(): void {
 const CUTSCENE = [
   {
     art: STORY_ART.map,
-    text: "You've saved for months for one thing: the best hand-forged knife you can find on Kappabashi, Tokyo's kitchen-knife street.",
+    text: t(
+      "You've saved for months for one thing: the best hand-forged knife you can find on Kappabashi, Tokyo's kitchen-knife street.",
+    ),
   },
   {
     art: STORY_ART.admire,
-    text: "Each shop keeps one master's knife in the back room, and they are not equal. Win a keeper's respect and they'll start hinting about theirs.",
+    text: t(
+      "Each shop keeps one master's knife in the back room, and they are not equal. Win a keeper's respect and they'll start hinting about theirs.",
+    ),
   },
   {
     art: STORY_ART.watch,
-    text: 'Three shops, three different knives. Shop around: test a knife to learn its quality, and cut exact, even and straight to win respect. Botch it and you are shown the door.',
+    text: t(
+      'Three shops, three different knives. Shop around: test a knife to learn its quality, and cut exact, even and straight to win respect. Botch it and you are shown the door.',
+    ),
   },
   {
     art: STORY_ART.gift,
-    text: 'You can buy only ONE knife, and buying ends your day. So compare the shops first, then buy the best you can: the better the knife, the bigger your score. Shops shut at 18:00.',
+    text: t(
+      'You can buy only ONE knife, and buying ends your day. So compare the shops first, then buy the best you can: the better the knife, the bigger your score. Shops shut at 18:00.',
+    ),
   },
 ] as const;
 /** Caption letters typed per second. */
@@ -711,7 +720,7 @@ function showScene(index: number): void {
   byId('storyDots').textContent = CUTSCENE.map((_panel, at) => (at === index ? '●' : '○')).join(
     ' ',
   );
-  byId('storyGo').textContent = index === CUTSCENE.length - 1 ? 'PICK KNIFE' : 'NEXT';
+  byId('storyGo').textContent = t(index === CUTSCENE.length - 1 ? 'PICK KNIFE' : 'NEXT');
   typeCaption();
 }
 
@@ -735,7 +744,10 @@ function nextScene(): void {
 /** Off the story card: you start at Tsubaya's counter, and they hand you a knife to try at once. */
 function startOnStreet(): void {
   const name = knifeOf(game.level.knife).name.toLowerCase();
-  game.streetSay = `10:00. Three shops sell a ${name}, and no two are as good. Which first? (No walk to your first shop.)`;
+  game.streetSay = t(
+    '10:00. Three shops sell a {name}, and no two are as good. Which first? (No walk to your first shop.)',
+    { name },
+  );
   game.atCorner = true;
   goStreet();
 }
@@ -748,14 +760,14 @@ function walkTime(): number {
 /** Whether you can get to `shop` from here, and what its button says. */
 function shopStatus(shop: Shop): { go: boolean; label: string } {
   const arrive = game.minutes + walkTime();
-  if (game.banned.includes(shop.id)) return { go: false, label: 'NOT WELCOME' };
+  if (game.banned.includes(shop.id)) return { go: false, label: t('NOT WELCOME') };
   const close = closeOf(shop);
   const guessing = shop.id === 'seisuke' && !game.seisukeKnown;
   const shownClose = guessing ? `~${hhmm(18 * 60)}?` : hhmm(close);
-  if (arrive >= (guessing ? shop.close : close)) return { go: false, label: 'CLOSED' };
-  if (arrive >= DAY_END) return { go: false, label: 'CLOSED' };
-  if (arrive < shop.open) return { go: true, label: `OPENS ${hhmm(shop.open)}` };
-  return { go: true, label: `OPEN TILL ${shownClose}` };
+  if (arrive >= (guessing ? shop.close : close)) return { go: false, label: t('CLOSED') };
+  if (arrive >= DAY_END) return { go: false, label: t('CLOSED') };
+  if (arrive < shop.open) return { go: true, label: t('OPENS {time}', { time: hhmm(shop.open) }) };
+  return { go: true, label: t('OPEN TILL {time}', { time: shownClose }) };
 }
 
 function goStreet(): void {
@@ -777,7 +789,10 @@ function enterShop(shop: Shop, here = false): void {
   if (game.minutes < shop.open) game.minutes = shop.open; // wait outside for the shutter to go up
   if (game.minutes >= closeOf(shop)) {
     beep(150, 0.3, 'sawtooth', 0.07, -50);
-    game.streetSay = `${shop.name} shut at ${hhmm(closeOf(shop))}. Their hours vary! Time lost.`;
+    game.streetSay = t('{shop} shut at {time}. Their hours vary! Time lost.', {
+      shop: shop.name,
+      time: hhmm(closeOf(shop)),
+    });
     goStreet();
     return;
   }
@@ -814,42 +829,57 @@ function askToBuy(id: KnifeId, master: boolean): void {
     (quality * QUALITY_POINTS + respect * RESPECT.points + 0.5 * (game.mastery[id] ?? 0)) *
       game.level.m,
   );
-  byId('confirmSay').textContent =
-    `${master ? "The master's knife: a" : 'A'} ${knifeOf(id).name} from ${shop.name}, quality ${String(quality)}. It ends your day and adds about ${String(worth)} to your score. You only get one knife.`;
+  byId('confirmSay').textContent = t(
+    master
+      ? "The master's knife: a {knife} from {shop}, quality {quality}. It ends your day and adds about {worth} to your score. You only get one knife."
+      : 'A {knife} from {shop}, quality {quality}. It ends your day and adds about {worth} to your score. You only get one knife.',
+    { knife: knifeOf(id).name, shop: shop.name, quality, worth },
+  );
 
   const warnings: string[] = [];
   const hasMaster = game.stock.some((item) => item.master);
   const canTest = testsLeft(shop) > 0 && game.minutes + testMinutes(shop) <= closeOf(shop);
   if (!master && !hasMaster && canTest)
     warnings.push(
-      `Their master's knife is still in the back room. Win RESPECT ${String(RESPECT.backRoom)} (you're at ${String(respect)}) and it comes out.`,
+      t(
+        "Their master's knife is still in the back room. Win RESPECT {need} (you're at {respect}) and it comes out.",
+        { need: RESPECT.backRoom, respect },
+      ),
     );
   if (!master && hasMaster)
-    warnings.push("Their master's knife is out, and it's finer than this one.");
+    warnings.push(t("Their master's knife is out, and it's finer than this one."));
   const others = SHOPS.filter((other) => other.id !== shop.id);
   const better = others.filter(
     (other) => game.tested.includes(other.id) && game.quality[other.id] > quality,
   );
   for (const other of better)
     warnings.push(
-      `You tried a better one at ${other.name} (quality ${String(game.quality[other.id])}).`,
+      t('You tried a better one at {shop} (quality {quality}).', {
+        shop: other.name,
+        quality: game.quality[other.id],
+      }),
     );
   const open = others.filter((other) => shopStatus(other).go);
   if (open.length > 0)
     warnings.push(
-      `Still open to you: ${open.map((other) => other.name).join(' and ')}. A better knife, or a master's knife, there would score more.`,
+      t(
+        "Still open to you: {shops}. A better knife, or a master's knife, there would score more.",
+        { shops: open.map((other) => other.name).join(t(' and ')) },
+      ),
     );
   if (master && game.clues[shop.id] >= 2) {
     const finer = SHOPS.filter((other) => game.masters[other.id] > game.masters[shop.id]);
     if (finer.length > 0)
       warnings.push(
-        `But remember the rumour: ${shop.name} isn't the shop with the finest master's knife.`,
+        t("But remember the rumour: {shop} isn't the shop with the finest master's knife.", {
+          shop: shop.name,
+        }),
       );
   }
   byId('confirmWarn').textContent =
     warnings.length > 0
-      ? `BEFORE YOU GO: ${warnings.join(' ')}`
-      : "Every other shop is closed or won't have you. This is as good as today gets.";
+      ? t('BEFORE YOU GO: {warnings}', { warnings: warnings.join(' ') })
+      : t("Every other shop is closed or won't have you. This is as good as today gets.");
   showOnly('confirm');
 }
 
@@ -1099,7 +1129,7 @@ function afterCut(test: Test, made: Piece[], start: Pt, end: Pt, newSwipe = true
     // a sliver of styrofoam just crumbles away: it doesn't count
     const crumb = need(crumbs[0], 'crumb');
     const where = toWorldPt(test, centroid(crumb.poly), crumb);
-    pop('POOF', where.x, where.y - 10, '#c3ced8');
+    pop(t('POOF'), where.x, where.y - 10, '#c3ced8');
     test.pieces = test.pieces.filter((piece) => !crumbs.includes(piece));
   } else if (crumbs.length > 0) {
     // daikon crumbs count as pieces, though: the infuriating part
@@ -1107,7 +1137,7 @@ function afterCut(test: Test, made: Piece[], start: Pt, end: Pt, newSwipe = true
     const crumb = need(crumbs[0], 'crumb');
     const where = toWorldPt(test, centroid(crumb.poly), crumb);
     pop(
-      crumbs.length > 1 ? `${String(crumbs.length)} CRUMBS COUNT!` : 'A CRUMB COUNTS!',
+      crumbs.length > 1 ? t('{n} CRUMBS COUNT!', { n: crumbs.length }) : t('A CRUMB COUNTS!'),
       where.x,
       where.y - 12,
       '#ff9a4a',
@@ -1144,15 +1174,15 @@ function endSwipe(test: Test, drag: Drag, finger: Pt): void {
   blowAside(test, line.start, line.end, drag.made);
   if (drag.made.length > 0 && wander(drag.path, drag.start, finger) > WOBBLE_MAX) {
     // it cut, but the shopkeeper saw your hand wander
-    pop('WOBBLY SWIPE', finger.x, finger.y - 14, '#ff9a4a');
+    pop(t('WOBBLY SWIPE'), finger.x, finger.y - 14, '#ff9a4a');
     test.wobbles++;
-    judge(RESPECT.wobbly, 'wobbly');
+    judge(RESPECT.wobbly, t('wobbly'));
   }
   if (drag.made.length === 0 && !test.done) {
     game.flash = { start: line.start, end: line.end, timeLeft: 0.25, hit: false };
     beep(330, 0.05, 'triangle', 0.04);
     test.misses++;
-    judge(RESPECT.miss, 'miss');
+    judge(RESPECT.miss, t('miss'));
   }
 }
 
@@ -1160,7 +1190,7 @@ function tap(test: Test, point: Pt): void {
   if (!game.knife.chop) {
     // this blade slices, it doesn't chop: show how, right where you tapped (no penalty)
     game.hint = { x: point.x, y: point.y, timeLeft: HINT_TIME };
-    pop('SWIPE ACROSS TO CUT', point.x, point.y - 14, '#ffd257');
+    pop(t('SWIPE ACROSS TO CUT'), point.x, point.y - 14, '#ffd257');
     beep(520, 0.05, 'triangle', 0.04);
     buzz(6);
     return;
@@ -1172,10 +1202,10 @@ function tap(test: Test, point: Pt): void {
   game.flash = { start: top, end: bottom, timeLeft: 0.25, hit: made.length > 0 };
   beep(made.length > 0 ? 260 : 180, 0.08, 'square', 0.08, -90);
   if (made.length > 0 && !reduceMotion) game.shake = 0.12;
-  if (made.length > 0) pop('CHOP!', point.x, OBJ_Y - 70, '#f4f1ea');
+  if (made.length > 0) pop(t('CHOP!'), point.x, OBJ_Y - 70, '#f4f1ea');
   else {
     blowAside(test, top, bottom, made);
-    pop('TAP RIGHT ON IT TO CHOP', point.x, point.y - 14, '#ffd257');
+    pop(t('TAP RIGHT ON IT TO CHOP'), point.x, point.y - 14, '#ffd257');
   }
   afterCut(test, made, { x: point.x, y: OBJ_Y - 60 }, { x: point.x, y: OBJ_Y + 60 });
 }
@@ -1255,28 +1285,46 @@ function shareOf(test: Test, piece: Piece): number {
 function tipFor(test: Test, ok: boolean, why: string, even: number): string {
   const needed = test.target - test.pieces.length;
   if (!ok && why.startsWith('TOO MANY')) {
-    if (test.crumbsCounted > 0) return 'A crumb counted as a piece. Cut well clear of the ends.';
+    if (test.crumbsCounted > 0) return t('A crumb counted as a piece. Cut well clear of the ends.');
     if (test.lastSwipeFamilies > 1)
-      return `Your last swipe cut ${String(test.lastSwipeFamilies)} peanuts at once. Angle it to cross only what you need.`;
-    return 'One cut too many. Plan your cuts before you swipe.';
+      return t('Your last swipe cut {n} peanuts at once. Angle it to cross only what you need.', {
+        n: test.lastSwipeFamilies,
+      });
+    return t('One cut too many. Plan your cuts before you swipe.');
   }
   if (!ok) {
     const missed =
       test.misses > 0
-        ? ` ${String(test.misses)} swipe${test.misses > 1 ? 's' : ''} missed: start and finish outside the piece.`
+        ? t(
+            test.misses > 1
+              ? ' {n} swipes missed: start and finish outside the piece.'
+              : ' {n} swipe missed: start and finish outside the piece.',
+            { n: test.misses },
+          )
         : '';
-    return `You needed ${String(needed)} more cut${needed > 1 ? 's' : ''}. Start swiping sooner.${missed}`;
+    return (
+      t(
+        needed > 1
+          ? 'You needed {n} more cuts. Start swiping sooner.'
+          : 'You needed {n} more cut. Start swiping sooner.',
+        { n: needed },
+      ) + missed
+    );
   }
   if (even < LOPSIDED)
     return test.evenCuts.length > 0
-      ? 'Lopsided pieces cost respect. The dashed lines show where even cuts go.'
-      : 'Lopsided pieces cost respect. Cut each peanut through its middle.';
+      ? t('Lopsided pieces cost respect. The dashed lines show where even cuts go.')
+      : t('Lopsided pieces cost respect. Cut each peanut through its middle.');
   if (test.time < test.timeMax * RESPECT.slowShare)
-    return 'Too slow: they want it done with time to spare. Plan your cuts, then go.';
-  if (test.wobbles > 0) return 'Wobbly swipes cost respect: keep your finger in a straight line.';
+    return t('Too slow: they want it done with time to spare. Plan your cuts, then go.');
+  if (test.wobbles > 0)
+    return t('Wobbly swipes cost respect: keep your finger in a straight line.');
   if (test.cuts > test.par)
-    return `Par was ${String(test.par)} cuts, you used ${String(test.cuts)}. One swipe can cut two things in a row.`;
-  return 'Clean! More pieces, cut evenly, win the most respect.';
+    return t('Par was {par} cuts, you used {cuts}. One swipe can cut two things in a row.', {
+      par: test.par,
+      cuts: test.cuts,
+    });
+  return t('Clean! More pieces, cut evenly, win the most respect.');
 }
 
 /* ---------- combos ---------- */
@@ -1347,7 +1395,7 @@ function combos(test: Test, par: boolean, even: number): void {
   // a clean test (no slips at all) keeps the streak going: the longer it is, the bigger the bonus
   const clean = par && test.misses === 0 && test.wobbles === 0 && even >= EVEN_PAR;
   if (clean && game.streak > 0)
-    judge(Math.min(STREAK_MAX, game.streak), `streak ${String(game.streak + 1)}`);
+    judge(Math.min(STREAK_MAX, game.streak), t('streak {n}', { n: game.streak + 1 }));
   game.streak = clean ? game.streak + 1 : 0;
 
   if (!tidy) earned.length = 0;
@@ -1356,7 +1404,7 @@ function combos(test: Test, par: boolean, even: number): void {
       COMBOS.find((each) => each.id === id),
       'combo',
     );
-    judge(combo.bonus, combo.name.toLowerCase());
+    judge(combo.bonus, t(combo.name).toLowerCase());
     const isNew = !game.found.includes(id);
     if (isNew) {
       game.found.push(id);
@@ -1369,8 +1417,8 @@ function combos(test: Test, par: boolean, even: number): void {
     }
     pop(
       isNew
-        ? `NEW COMBO! ${combo.name} +${String(combo.bonus)}`
-        : `${combo.name} +${String(combo.bonus)}`,
+        ? t('NEW COMBO! {name} +{n}', { name: t(combo.name), n: combo.bonus })
+        : `${t(combo.name)} +${String(combo.bonus)}`,
       WORLD_W / 2,
       150 + index * 14,
       isNew ? '#ffd257' : '#8fd14f',
@@ -1378,14 +1426,20 @@ function combos(test: Test, par: boolean, even: number): void {
     );
   });
   if (clean && game.streak >= 2)
-    pop(`STREAK x${String(game.streak)}`, WORLD_W / 2, 136, '#ffb04a', 2.2);
+    pop(t('STREAK x{n}', { n: game.streak }), WORLD_W / 2, 136, '#ffb04a', 2.2);
+}
+
+/** A failed test's reason, in the player's language ('TOO MANY: 5/4', 'TIME UP: 2/3', 'ONE SHORT!'). */
+function whyText(why: string): string {
+  const match = /^(TOO MANY|TIME UP): (.*)$/u.exec(why);
+  return match ? t(`${match[1] ?? ''}: {n}`, { n: match[2] ?? '' }) : t(why);
 }
 
 function finishTest(test: Test, ok: boolean, why: string): void {
   if (test.done) return;
   let points = 0;
   let line: string;
-  const name = `${test.obj.mat === 'daikon' ? 'DAIKON' : 'FOAM'} x${String(test.target)}`;
+  const name = `${t(test.obj.mat === 'daikon' ? 'DAIKON' : 'FOAM')} x${String(test.target)}`;
   if (ok) {
     const secs = Math.ceil(test.time);
     const par = test.cuts <= test.par;
@@ -1397,7 +1451,7 @@ function finishTest(test: Test, ok: boolean, why: string): void {
         (par ? PAR_POINTS : 0) +
         EVEN_POINTS * even,
     );
-    line = `${name} OK +${String(points)} EVEN ${String(percent)}%${par ? ' PAR' : ''}`;
+    line = `${name} ${t('OK +{points} EVEN {percent}%', { points, percent })}${par ? t(' PAR') : ''}`;
     // even pieces earn respect, the more pieces (thinner slices) the more; lopsided ones cost it
     // pieces must be within EVEN_PAR of each other to earn anything; only properly lopsided
     // ones (under LOPSIDED) cost, gently and capped
@@ -1410,10 +1464,10 @@ function finishTest(test: Test, ok: boolean, why: string): void {
               Math.round(RESPECT.evenPerPiece * test.target * (LOPSIDED - even)),
             )
           : 0;
-    judge(RESPECT.exact, 'exact');
-    if (par) judge(RESPECT.par, 'par');
-    if (evenRespect !== 0) judge(evenRespect, evenRespect > 0 ? 'even' : 'lopsided');
-    if (test.time < test.timeMax * RESPECT.slowShare) judge(RESPECT.slow, 'slow');
+    judge(RESPECT.exact, t('exact'));
+    if (par) judge(RESPECT.par, t('par'));
+    if (evenRespect !== 0) judge(evenRespect, t(evenRespect > 0 ? 'even' : 'lopsided'));
+    if (test.time < test.timeMax * RESPECT.slowShare) judge(RESPECT.slow, t('slow'));
     combos(test, par, even);
 
     beep(784, 0.08, 'square', 0.06);
@@ -1423,11 +1477,11 @@ function finishTest(test: Test, ok: boolean, why: string): void {
     for (const piece of test.pieces) piece.bounce = 1;
     sparkle();
   } else {
-    line = `${name} ${why}`;
+    line = `${name} ${whyText(why)}`;
     game.streak = 0;
     judge(
       why.startsWith('TOO MANY') ? RESPECT.overcut : RESPECT.timeUp,
-      why.startsWith('TOO MANY') ? 'too many' : 'time up',
+      t(why.startsWith('TOO MANY') ? 'too many' : 'time up'),
     );
     beep(170, 0.35, 'sawtooth', 0.07, -60);
     buzz(40);
@@ -1462,7 +1516,7 @@ function afterResult(): void {
     const sendOff =
       Math.random() < FAVOURITE_DOOR_CHANCE ? pick(FAVOURITE_DOORS) : pick(shop.doors);
     byId('doorSay').textContent = `"${sendOff}"`;
-    game.streetSay = `${shop.name} won't have you back today.`;
+    game.streetSay = t("{shop} won't have you back today.", { shop: shop.name });
     return;
   }
   if (shop && game.minutes < closeOf(shop) && game.minutes < DAY_END) {
@@ -1470,24 +1524,24 @@ function afterResult(): void {
     const respect = game.respect[shop.id];
     let say =
       respect >= 60
-        ? 'You clearly know knives.'
+        ? t('You clearly know knives.')
         : respect >= 35
-          ? 'Well? How did it feel?'
-          : 'Hm. Maybe something simpler?';
+          ? t('Well? How did it feel?')
+          : t('Hm. Maybe something simpler?');
     if (testsLeft(shop) === 0 && !game.stock.some((item) => item.master))
-      say = "That's enough testing for today. Buy it, or try another shop.";
+      say = t("That's enough testing for today. Buy it, or try another shop.");
     const clue = newClue(shop);
-    if (clue !== null) say = `Between us... ${clue}`;
+    if (clue !== null) say = t('Between us... {clue}', { clue });
     if (maybeBackRoom(shop)) {
-      say = 'You have good hands. Let me bring something out from the back...';
+      say = t('You have good hands. Let me bring something out from the back...');
       beep(784, 0.1, 'triangle', 0.06);
       beep(1175, 0.2, 'triangle', 0.06, 0, 0.1);
     }
     showShop(shop, say);
   } else {
     game.streetSay = shop
-      ? `${shop.name} pulls the shutter down behind you.`
-      : 'Back on the street.';
+      ? t('{shop} pulls the shutter down behind you.', { shop: shop.name })
+      : t('Back on the street.');
     goStreet();
   }
 }
@@ -1983,7 +2037,7 @@ function drawRespect(): void {
     const faceWidth = face.naturalWidth;
     ctx.drawImage(face, faceWidth * 0.3, 0, faceWidth * 0.4, faceWidth * 0.4, 5, 102, 13, 13);
   }
-  txt('RESPECT', 22, 105, '#c3ced8', 6);
+  txt(t('RESPECT'), 22, 105, '#c3ced8', 6);
   ctx.fillStyle = '#34445a';
   ctx.fillRect(70, 105, 120, 6);
   const real = game.respect[shop.id];
@@ -2189,12 +2243,12 @@ function drawCut(test: Test): void {
   ctx.fillStyle = '#0e1116cc';
   ctx.fillRect(0, 34, WORLD_W, 66);
   const testNumber = Math.min(game.session.length + 1, TESTS_PER_SESSION);
-  txt(`TEST ${String(testNumber)}/${String(TESTS_PER_SESSION)}`, 8, 40, '#9fd8ff', 7);
+  txt(t('TEST {n}/{of}', { n: testNumber, of: TESTS_PER_SESSION }), 8, 40, '#9fd8ff', 7);
   txt(knife.name, WORLD_W - 8, 40, '#9fd8ff', 7, 'right');
-  txt(`CUT INTO ${String(test.target)}`, WORLD_W / 2, 54, '#ffd257', 14, 'center');
-  const how = knife.chop ? 'SWIPE ACROSS, OR TAP TO CHOP' : 'SWIPE ACROSS TO CUT';
+  txt(t('CUT INTO {n}', { n: test.target }), WORLD_W / 2, 54, '#ffd257', 14, 'center');
+  const how = t(knife.chop ? 'SWIPE ACROSS, OR TAP TO CHOP' : 'SWIPE ACROSS TO CUT');
   txt(
-    `${test.obj.mat === 'daikon' ? 'DAIKON' : 'PACKING PEANUT'} · ${how}`,
+    `${t(test.obj.mat === 'daikon' ? 'DAIKON' : 'PACKING PEANUT')} · ${how}`,
     WORLD_W / 2,
     74,
     '#f4f1ea',
@@ -2216,14 +2270,14 @@ function drawCut(test: Test): void {
   ctx.fillRect(0, 450, 200, 30);
   const colour = over ? '#ff7a6a' : count === test.target ? '#8fd14f' : '#f4f1ea';
   const toGo = test.target - count;
-  const label = `PIECES ${String(count)}/${String(test.target)}${toGo > 0 ? `  ${String(toGo)} TO GO` : ''}`;
+  const label = `${t('PIECES {n}/{of}', { n: count, of: test.target })}${toGo > 0 ? t('  {n} TO GO', { n: toGo }) : ''}`;
   const scale = 1 + Math.sin(game.countPop * Math.PI) * 0.25;
   ctx.save();
   ctx.translate(8, 459);
   ctx.scale(scale, scale);
   txt(label, 0, -4, colour, 8);
   ctx.restore();
-  txt(`CUTS ${String(test.cuts)} PAR ${String(test.par)}`, 8, 468, '#c3ced8', 6);
+  txt(t('CUTS {cuts} PAR {par}', { cuts: test.cuts, par: test.par }), 8, 468, '#c3ced8', 6);
   if (test.done) drawReview(test, test.done);
 }
 
@@ -2231,11 +2285,19 @@ function drawCut(test: Test): void {
 function wrap(text: string, width: number): string[] {
   const lines: string[] = [];
   let line = '';
-  for (const word of text.split(' ')) {
+  // Japanese and Korean copy is spaced with narrow spaces; Japanese runs on with none at all
+  const gap = text.includes('\u2005') ? '\u2005' : ' ';
+  for (let word of text.split(gap)) {
+    while (word.length > width) {
+      if (line !== '') lines.push(line);
+      line = '';
+      lines.push(word.slice(0, width));
+      word = word.slice(width);
+    }
     if (line !== '' && line.length + 1 + word.length > width) {
       lines.push(line);
       line = word;
-    } else line = line === '' ? word : `${line} ${word}`;
+    } else line = line === '' ? word : `${line}${gap}${word}`;
   }
   if (line !== '') lines.push(line);
   return lines;
@@ -2262,7 +2324,7 @@ function drawReview(test: Test, outcome: Outcome): void {
       ctx.stroke();
     }
     ctx.restore();
-    txt('- - - EVEN CUTS', OBJ_X, OBJ_Y - 76, '#ffffff', 6, 'center');
+    txt(t('- - - EVEN CUTS'), OBJ_X, OBJ_Y - 76, '#ffffff', 6, 'center');
   }
   // each piece's share of its whole: green near an even share, red when far off
   const ideal = 100 / Math.max(1, test.pieces.length);
@@ -2282,7 +2344,7 @@ function drawReview(test: Test, outcome: Outcome): void {
     .map(([label, delta]) => `${label.toUpperCase()} ${delta > 0 ? '+' : ''}${String(delta)}`)
     .join('  ');
   const tipLines = wrap(outcome.tip, 44);
-  const tallyLines = wrap(`RESPECT  ${tallyText}`, 50);
+  const tallyLines = wrap(`${t('RESPECT')}  ${tallyText}`, 50);
   const top = 352 - (tallyLines.length - 1) * 8;
   const height = 34 + tipLines.length * 9 + (tallyLines.length - 1) * 8;
   const slide = reduceMotion ? 0 : Math.max(0, 1 - age * 5) * 20;
@@ -2295,7 +2357,7 @@ function drawReview(test: Test, outcome: Outcome): void {
   ctx.strokeRect(8.5, top + 0.5, WORLD_W - 17, height - 1);
   const stamp = reduceMotion ? 1 : 1 + Math.max(0, 0.5 - age * 3);
   popText(
-    outcome.ok ? 'EXACT!' : outcome.why,
+    outcome.ok ? t('EXACT!') : whyText(outcome.why),
     16,
     top + 5,
     outcome.ok ? '#8fd14f' : '#ff7a6a',
@@ -2312,7 +2374,7 @@ function drawReview(test: Test, outcome: Outcome): void {
     txt(line, 16, tipTop + index * 9, '#f4f1ea', 6);
   });
   ctx.restore();
-  if (age > 0.6) txt('TAP TO GO ON', WORLD_W / 2, top + height + 4, '#ffffffaa', 6, 'center');
+  if (age > 0.6) txt(t('TAP TO GO ON'), WORLD_W / 2, top + height + 4, '#ffffffaa', 6, 'center');
 }
 
 function draw(): void {
@@ -2425,7 +2487,7 @@ function arrive(overlay: HTMLElement): void {
 function setPeek(on: boolean): void {
   stage.classList.toggle('peek', on);
   byId('peekHint').hidden = !on;
-  byId('peek').textContent = on ? 'TEXT' : 'ART';
+  byId('peek').textContent = t(on ? 'TEXT' : 'ART');
 }
 function showOnly(id: Overlay): void {
   hideOverlays();
@@ -2476,13 +2538,22 @@ function bestSeen(): string {
       : []),
   ]).sort((first, second) => second.quality - first.quality);
   const top = seen[0];
-  if (!top) return 'Test a knife in a shop to learn its quality.';
+  if (!top) return t('Test a knife in a shop to learn its quality.');
   const untried = SHOPS.filter(
     (shop) => !game.tested.includes(shop.id) && !game.banned.includes(shop.id),
   ).length;
   const more =
-    untried > 0 ? ` ${String(untried)} shop${untried > 1 ? 's' : ''} not tried yet.` : '';
-  return `Best tried so far: ${top.shop.name}${top.master ? " (master's knife)" : ''}, quality ${String(top.quality)}.${more}`;
+    untried > 0
+      ? t(untried > 1 ? ' {n} shops not tried yet.' : ' {n} shop not tried yet.', { n: untried })
+      : '';
+  return (
+    t(
+      top.master
+        ? "Best tried so far: {shop} (master's knife), quality {quality}."
+        : 'Best tried so far: {shop}, quality {quality}.',
+      { shop: top.shop.name, quality: top.quality },
+    ) + more
+  );
 }
 
 function showStreet(): void {
@@ -2507,45 +2578,54 @@ function showStreet(): void {
     const respect = game.respect[shop.id];
     const mood =
       respect <= 30
-        ? ' They remember you...'
+        ? t(' They remember you...')
         : respect >= RESPECT.backRoom
-          ? ' They like you.'
+          ? t(' They like you.')
           : '';
-    add(shopButton, head, el('div', 'dim', `${shop.jp} · ${shop.blurb}${mood}`));
+    const sign = shop.name.includes(shop.jp) ? '' : `${shop.jp} · `;
+    add(shopButton, head, el('div', 'dim', `${sign}${shop.blurb}${mood}`));
     const heard = heardAbout(shop);
     if (heard !== '') add(shopButton, el('div', 'y', heard.trim()));
     add(list, shopButton);
   }
   add(
     list,
-    button('btn ghost', 'CALL IT A DAY', () => {
+    button('btn ghost', t('CALL IT A DAY'), () => {
       endDay();
     }),
   );
-  game.streetSay = `${hhmm(game.minutes)}. ${String(game.level.walk)} min walk to any shop.`;
+  game.streetSay = t('{time}. {n} min walk to any shop.', {
+    time: hhmm(game.minutes),
+    n: game.level.walk,
+  });
 }
 
 function chips(knife: Knife): string[] {
   const out: string[] = [];
-  if (knife.carry >= 20) out.push('LONG: CUTS RUN ON');
-  else if (knife.carry === 0) out.push('STOPS AT YOUR FINGER');
-  if (knife.chop) out.push('TAP CHOP');
+  if (knife.carry >= 20) out.push(t('LONG: CUTS RUN ON'));
+  else if (knife.carry === 0) out.push(t('STOPS AT YOUR FINGER'));
+  if (knife.chop) out.push(t('TAP CHOP'));
   if (knife.time !== 0) out.push(`${knife.time > 0 ? '+' : ''}${String(knife.time)}s`);
   return out;
 }
 
 function showShop(shop: Shop, say: string): void {
   showOnly('shop');
-  byId('shopName').textContent = `${shop.name} ${shop.jp}`;
+  // (in Japanese the name already is the shop's sign)
+  byId('shopName').textContent = shop.name.includes(shop.jp)
+    ? shop.name
+    : `${shop.name} ${shop.jp}`;
   const close = hhmm(closeOf(shop));
   const respect = game.respect[shop.id];
   const left = testsLeft(shop);
   const hasMaster = game.stock.some((item) => item.master);
   const goal = hasMaster
-    ? "The master's knife is out!"
-    : `Master's knife at RESPECT ${String(RESPECT.backRoom)}.`;
-  byId('shopSay').textContent =
-    `"${say}" ${shop.keeper}. Shuts ${close}. RESPECT ${String(respect)}/100. ${goal} Tests left: ${String(left)}.`;
+    ? t("The master's knife is out!")
+    : t("Master's knife at RESPECT {n}.", { n: RESPECT.backRoom });
+  byId('shopSay').textContent = t(
+    '"{say}" {keeper}. Shuts {close}. RESPECT {respect}/100. {goal} Tests left: {left}.',
+    { say, keeper: shop.keeper, close, respect, goal, left },
+  );
   const list = byId('knives');
   list.textContent = '';
   const mins = testMinutes(shop);
@@ -2560,8 +2640,12 @@ function showShop(shop: Shop, say: string): void {
     pic.alt = '';
     pic.src = KNIFE_ART[id].src;
     const info = el('div');
-    if (master) add(info, el('span', 'chip y', "MASTER'S KNIFE"), el('br'));
-    add(info, el('b', '', `${knife.name} ${knife.jp}`), el('br'));
+    if (master) add(info, el('span', 'chip y', t("MASTER'S KNIFE")), el('br'));
+    add(
+      info,
+      el('b', '', knife.name.includes(knife.jp) ? knife.name : `${knife.name} ${knife.jp}`),
+      el('br'),
+    );
     const known = master || game.tested.includes(shop.id);
     const quality = qualityOf(shop, master);
     add(
@@ -2569,18 +2653,20 @@ function showShop(shop: Shop, say: string): void {
       el(
         'span',
         known ? (quality >= 85 ? 'g' : 'y') : 'dim',
-        known ? `QUALITY ${String(quality)}` : 'QUALITY ? (test it)',
+        known ? t('QUALITY {n}', { n: quality }) : t('QUALITY ? (test it)'),
       ),
     );
     const traits = el('div');
     for (const chip of chips(knife)) add(traits, el('span', 'chip', chip));
     const acts = el('div', 'acts');
-    const testLabel = canTest ? `TEST ${String(mins)}m` : hasTime ? 'NO MORE TESTS' : 'NO TIME';
+    const testLabel = canTest
+      ? t('TEST {n}m', { n: mins })
+      : t(hasTime ? 'NO MORE TESTS' : 'NO TIME');
     const test = button('btn ghost', testLabel, () => {
       startSession(id, master);
     });
     test.disabled = !canTest;
-    const buyBtn = button('btn', tried ? 'BUY & GO HOME' : 'TRY IT FIRST', () => {
+    const buyBtn = button('btn', t(tried ? 'BUY & GO HOME' : 'TRY IT FIRST'), () => {
       askToBuy(id, master);
     });
     buyBtn.disabled = !tried;
@@ -2611,32 +2697,52 @@ function showOver(score: number, base: number, knifePoints: number): void {
   const verdict = byId('verdict');
   const story = byId('story');
   if (bought) {
-    verdict.textContent = bought.master
-      ? "THE MASTER'S KNIFE!"
-      : bought.respect <= 30
-        ? 'BOUGHT. BARELY.'
-        : 'BOUGHT!';
-    const master = bought.master ? "The master's knife, from the back room! " : '';
-    const wrap =
+    verdict.textContent = t(
+      bought.master ? "THE MASTER'S KNIFE!" : bought.respect <= 30 ? 'BOUGHT. BARELY.' : 'BOUGHT!',
+    );
+    const master = bought.master ? t("The master's knife, from the back room! ") : '';
+    const wrap = t(
       bought.respect >= RESPECT.backRoom
         ? 'They bowed you out of the shop.'
         : bought.respect <= 30
           ? 'They sold it to you with a long sigh.'
-          : 'They wrapped it politely.';
-    story.textContent = `${master}A ${bought.knife.name} from ${bought.shop.name}, quality ${String(bought.quality)}. ${wrap}`;
+          : 'They wrapped it politely.',
+    );
+    story.textContent =
+      master +
+      t('A {knife} from {shop}, quality {quality}. {wrap}', {
+        knife: bought.knife.name,
+        shop: bought.shop.name,
+        quality: bought.quality,
+        wrap,
+      });
   } else {
-    verdict.textContent = 'EMPTY-HANDED';
+    verdict.textContent = t('EMPTY-HANDED');
     const bannedCount = game.banned.length;
     story.textContent =
       bannedCount > 0
-        ? `Shown the door by ${String(bannedCount)} shop${bannedCount > 1 ? 's' : ''}. Word travels fast on Kappabashi. Home with no knife.`
-        : 'The shutters came down all along Kappabashi. Home with no knife.';
+        ? t(
+            bannedCount > 1
+              ? 'Shown the door by {n} shops. Word travels fast on Kappabashi. Home with no knife.'
+              : 'Shown the door by {n} shop. Word travels fast on Kappabashi. Home with no knife.',
+            { n: bannedCount },
+          )
+        : t('The shutters came down all along Kappabashi. Home with no knife.');
   }
-  byId('combos').textContent =
-    `COMBOS FOUND ${String(game.found.length)}/${String(COMBOS.length)}: ${COMBOS.map((combo) => (game.found.includes(combo.id) ? combo.name : '???')).join(' · ')}`;
+  byId('combos').textContent = t('COMBOS FOUND {n}/{of}: {list}', {
+    n: game.found.length,
+    of: COMBOS.length,
+    list: COMBOS.map((combo) => (game.found.includes(combo.id) ? t(combo.name) : '???')).join(
+      ' · ',
+    ),
+  });
   byId('final').textContent = String(score);
-  byId('stats').textContent =
-    `TESTS ${String(game.testsDone)} · CUTS ${String(game.testPoints)} · KNIFE ${String(knifePoints)} · BEST ${String(game.best)}`;
+  byId('stats').textContent = t('TESTS {tests} · CUTS {cuts} · KNIFE {knife} · BEST {best}', {
+    tests: game.testsDone,
+    cuts: game.testPoints,
+    knife: knifePoints,
+    best: game.best,
+  });
   byId('mode').textContent = levelLabel(game.level, base);
 }
 
@@ -2673,8 +2779,11 @@ byId('levels').addEventListener('click', () => {
 });
 byId('leave').addEventListener('click', () => {
   game.streetSay = game.walked
-    ? `${hhmm(game.minutes)}. Back out on Kappabashi.`
-    : `${hhmm(game.minutes)}. Back out on Kappabashi. Tsubaya was only the first: two more shops, each with its own hours, its own snob and its own ${game.knife.name.toLowerCase()}. Which is best?`;
+    ? t('{time}. Back out on Kappabashi.', { time: hhmm(game.minutes) })
+    : t(
+        '{time}. Back out on Kappabashi. Tsubaya was only the first: two more shops, each with its own hours, its own snob and its own {knife}. Which is best?',
+        { time: hhmm(game.minutes), knife: game.knife.name.toLowerCase() },
+      );
   game.walked = true;
   goStreet();
 });
@@ -2700,7 +2809,7 @@ byId('confirmBuy').addEventListener('click', () => {
 });
 byId('confirmBack').addEventListener('click', () => {
   pending = null;
-  if (game.shop) showShop(game.shop, 'Take your time. The knives are not going anywhere.');
+  if (game.shop) showShop(game.shop, t('Take your time. The knives are not going anywhere.'));
 });
 byId('doorOk').addEventListener('click', () => {
   goStreet();

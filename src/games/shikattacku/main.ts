@@ -7,6 +7,7 @@ import { beep, initAudio, unlockAudio, muteButton } from '../engine/audio';
 import { pixelPainter, textPainter, clamp, lerp, prefersReducedMotion } from '../engine/draw';
 import { startLoop } from '../engine/loop';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
+import { t } from './i18n';
 import type { Level as ArcadeLevel } from '../engine/arcade';
 import {
   DEER_FRAMES,
@@ -106,9 +107,9 @@ interface Level extends ArcadeLevel {
 
 // difficulty levels: fewer crackers, more deer and more bucks, and a bigger multiplier on the final score
 const LEVELS: readonly [Level, Level, Level] = [
-  { n: 'FAWN', m: 1, senbei: 6, deer: 12, buck: 0.18 },
-  { n: 'DOE', m: 1.5, senbei: 4, deer: 14, buck: 0.28 },
-  { n: 'BUCK', m: 2, senbei: 3, deer: 16, buck: 0.4 },
+  { n: t('FAWN'), m: 1, senbei: 6, deer: 12, buck: 0.18 },
+  { n: t('DOE'), m: 1.5, senbei: 4, deer: 14, buck: 0.28 },
+  { n: t('BUCK'), m: 2, senbei: 3, deer: 16, buck: 0.4 },
 ];
 // how long the game is busy (input ignored) after each kind of turn, in seconds
 const BUSY_FEED = 0.55,
@@ -396,7 +397,7 @@ function say(deer: Deer, text: string, life = 0): void {
 }
 /** The deer's type in capitals, for the coach. */
 function typeLabel(deer: Deer): string {
-  return deer.type.toUpperCase();
+  return t(deer.type.toUpperCase());
 }
 
 function newDeer(type: DeerType, home: number, mom?: Deer): Deer {
@@ -571,12 +572,12 @@ function playerTurn(kind: TurnKind, target?: Deer): void {
   if (kind === 'feed') {
     const fedDeer = target ?? feedTarget();
     if (senbei <= 0) {
-      pop('BAG IS EMPTY', 80, 110, '#ff7a6a', 1.2, 5);
+      pop(t('BAG IS EMPTY'), 80, 110, '#ff7a6a', 1.2, 5);
       sfx.nope();
       return;
     }
     if (fedDeer === null) {
-      pop('NO DEER CLOSE ENOUGH', 80, 110, '#fff3dc', 1.2, 5);
+      pop(t('NO DEER CLOSE ENOUGH'), 80, 110, '#fff3dc', 1.2, 5);
       sfx.nope();
       return;
     }
@@ -601,7 +602,7 @@ function playerTurn(kind: TurnKind, target?: Deer): void {
     fedNow = fedDeer;
   } else if (kind === 'bow') {
     if (followers.length === 0) {
-      pop('NO DEER TO BOW TO', 80, 110, '#fff3dc', 1, 5);
+      pop(t('NO DEER TO BOW TO'), 80, 110, '#fff3dc', 1, 5);
       sfx.nope();
       return; // costs no turn
     }
@@ -620,9 +621,7 @@ function playerTurn(kind: TurnKind, target?: Deer): void {
     if (bowed.length > 0) {
       sfx.bow();
       pop(
-        '+' +
-          String(BOW_PATIENCE) +
-          ' TURNS' +
+        t('+{n} TURNS', { n: BOW_PATIENCE }) +
           (bowed.length > 1 ? ' x' + String(bowed.length) : ''),
         COUPLE_X,
         92,
@@ -642,7 +641,7 @@ function playerTurn(kind: TurnKind, target?: Deer): void {
       ledger.stall += STALL_SENBEI;
       bagFlash = 0.8;
       sfx.stall();
-      pop('SENBEI STALL: +' + String(STALL_SENBEI), 80, 84, '#ffd257', 1.8, 6, true);
+      pop(t('SENBEI STALL: +{n}', { n: STALL_SENBEI }), 80, 84, '#ffd257', 1.8, 6, true);
     }
   }
   turns++;
@@ -669,7 +668,7 @@ function feed(deer: Deer, byHand: boolean): void {
   fedCount++;
   if (byHand) {
     sfx.feed();
-    pop('ARIGATO', screenX(deer.x), GROUND_Y - 44, '#8fd14f', 1.1, 5);
+    pop(t('ARIGATO'), screenX(deer.x), GROUND_Y - 44, '#8fd14f', 1.1, 5);
     for (let crumbIndex = 0; crumbIndex < 6; crumbIndex++)
       crumbs.push({
         x: screenX(deer.x),
@@ -752,7 +751,7 @@ function charge(deer: Deer): void {
   }
   say(deer, 'attacku!', 1.8);
   pop(
-    '-' + String(damage) + (damage > 1 ? ' HEARTS' : ' HEART') + (dropped ? ' -1 SENBEI' : ''),
+    t(damage > 1 ? '-{n} HEARTS' : '-{n} HEART', { n: damage }) + (dropped ? t(' -1 SENBEI') : ''),
     80,
     84,
     '#ff7a6a',
@@ -797,15 +796,13 @@ function win(): void {
   const base = 5000 + senbeiBonus + heartsBonus + paceBonus + cleanBonus + fedCount * 200;
   finish(
     base,
-    'SHRINE +5000<br>SENBEI LEFT +' +
-      String(senbeiBonus) +
-      ' &middot; HEARTS +' +
-      String(heartsBonus) +
-      '<br>PACE +' +
-      String(paceBonus) +
-      (cleanBonus !== 0 ? ' &middot; NO CHARGES +' + String(cleanBonus) : '') +
-      ' &middot; FED +' +
-      String(fedCount * 200),
+    t('SHRINE +5000<br>SENBEI LEFT +{senbei} &middot; HEARTS +{hearts}<br>PACE +{pace}', {
+      senbei: senbeiBonus,
+      hearts: heartsBonus,
+      pace: paceBonus,
+    }) +
+      (cleanBonus !== 0 ? t(' &middot; NO CHARGES +{n}', { n: cleanBonus }) : '') +
+      t(' &middot; FED +{n}', { n: fedCount * 200 }),
   );
 }
 function lose(): void {
@@ -818,51 +815,50 @@ function lose(): void {
   sfx.over();
   finish(
     knockFrom * 150 + fedCount * 100,
-    'GOT TO STONE ' + String(knockFrom) + ' OF ' + String(PATH),
+    t('GOT TO STONE {n} OF {of}', { n: knockFrom, of: PATH }),
   );
 }
 function rank(): string {
   if (won) {
-    if (hits === 0) return senbei > 0 ? 'DEER WHISPERER' : 'GRACIOUS GUEST';
-    return 'BRUISED PILGRIM';
+    if (hits === 0) return senbei > 0 ? t('DEER WHISPERER') : t('GRACIOUS GUEST');
+    return t('BRUISED PILGRIM');
   }
-  if (knockFrom >= PATH * 0.66) return 'SO CLOSE';
-  return knockFrom >= PATH / 3 ? 'DEER CHOW' : 'TRAMPLED AT THE GATE';
+  if (knockFrom >= PATH * 0.66) return t('SO CLOSE');
+  return knockFrom >= PATH / 3 ? t('DEER CHOW') : t('TRAMPLED AT THE GATE');
 }
 /** Where the crackers went and who charged you: the "why" of the game. */
 function story(): string {
   const paragraphs = [
-    'SENBEI: ' +
-      String(ledger.start) +
-      ' IN THE BAG' +
-      (ledger.stall !== 0 ? ' +' + String(ledger.stall) + ' FROM THE STALL' : '') +
+    t('SENBEI: {n} IN THE BAG', { n: ledger.start }) +
+      (ledger.stall !== 0 ? t(' +{n} FROM THE STALL', { n: ledger.stall }) : '') +
       '<br>' +
-      String(ledger.fed) +
-      ' HANDED OUT' +
+      t('{n} HANDED OUT', { n: ledger.fed }) +
       (ledger.moms !== 0
-        ? ' (+' + String(ledger.moms) + (ledger.moms > 1 ? ' MOMS' : ' MOM') + ' FED VIA A FAWN)'
+        ? t(ledger.moms > 1 ? ' (+{n} MOMS FED VIA A FAWN)' : ' (+{n} MOM FED VIA A FAWN)', {
+            n: ledger.moms,
+          })
         : '') +
-      ' &middot; ' +
-      String(ledger.dropped) +
-      ' DROPPED IN CHARGES &middot; ' +
-      String(senbei) +
-      ' LEFT',
+      t(' &middot; {dropped} DROPPED IN CHARGES &middot; {left} LEFT', {
+        dropped: ledger.dropped,
+        left: senbei,
+      }),
   ];
   if (charges.length > 0) {
-    const list = charges.map(
-      (record) =>
-        'A ' +
-        record.type.toUpperCase() +
-        ' NEAR STONE ' +
-        String(record.stone) +
-        ' (-' +
-        String(record.damage) +
-        (record.damage > 1 ? ' HEARTS' : ' HEART') +
-        (record.dropped ? ', -1 SENBEI' : '') +
-        ')',
+    const list = charges.map((record) =>
+      t(
+        record.damage > 1
+          ? 'A {type} NEAR STONE {stone} (-{n} HEARTS{senbei})'
+          : 'A {type} NEAR STONE {stone} (-{n} HEART{senbei})',
+        {
+          type: t(record.type.toUpperCase()),
+          stone: record.stone,
+          n: record.damage,
+          senbei: record.dropped ? t(', -1 SENBEI') : '',
+        },
+      ),
     );
-    paragraphs.push('CHARGED BY:<br>' + list.join('<br>'));
-  } else paragraphs.push('NEVER CHARGED');
+    paragraphs.push(t('CHARGED BY:<br>') + list.join('<br>'));
+  } else paragraphs.push(t('NEVER CHARGED'));
   return paragraphs.join('<br><br>');
 }
 function finish(base: number, bonus: string): void {
@@ -872,17 +868,15 @@ function finish(base: number, bonus: string): void {
     bestSoFar = score;
     bestStore.save(bestSoFar);
   }
-  byId('verdict').innerHTML = won ? 'MADE IT TO<br>THE SHRINE!' : "ATTACKU'D";
+  byId('verdict').innerHTML = won ? t('MADE IT TO<br>THE SHRINE!') : t("ATTACKU'D");
   byId('final').textContent = String(score);
   byId('rank').textContent = rank();
   byId('story').innerHTML = story();
-  byId('stats').innerHTML =
-    'TURNS ' +
-    String(turns) +
-    ' &middot; DEER FED ' +
-    String(fedCount) +
-    ' &middot; BEST ' +
-    String(bestSoFar);
+  byId('stats').innerHTML = t('TURNS {turns} &middot; DEER FED {fed} &middot; BEST {best}', {
+    turns,
+    fed: fedCount,
+    best: bestSoFar,
+  });
   byId('bonus').innerHTML = bonus;
   byId('mode').textContent = levelLabel(level, base);
   showScore();
@@ -893,7 +887,7 @@ function finish(base: number, bonus: string): void {
 function showScore(): void {
   scoreLabel.textContent =
     phase === 'play'
-      ? 'STONE ' + String(stone) + '/' + String(PATH)
+      ? t('STONE {n}/{of}', { n: stone, of: PATH })
       : String(Math.floor(score)).padStart(6, '0');
 }
 function setButton(button: HTMLElement, label: string, subtitle: string, enabled: boolean): void {
@@ -913,46 +907,44 @@ function updateButtons(): void {
     escapes = followers.filter((deer) => Math.abs(stone + 1 - deer.home) > TYPES[deer.type].leash),
     target = feedTarget();
   let bowSubtitle: string;
-  if (followers.length === 0) bowSubtitle = 'no deer to bow to';
-  else if (bowable.length === 0) bowSubtitle = 'no bows left';
-  else if (next?.state === 'rear' && next.bows === 0) bowSubtitle = "won't stop the " + next.type;
+  if (followers.length === 0) bowSubtitle = t('no deer to bow to');
+  else if (bowable.length === 0) bowSubtitle = t('no bows left');
+  else if (next?.state === 'rear' && next.bows === 0)
+    bowSubtitle = t("won't stop the {type}", { type: t(next.type) });
   else
     bowSubtitle =
-      '+' +
-      String(BOW_PATIENCE) +
-      ' turns, ' +
-      (bowable.length === followers.length ? 'all ' : String(bowable.length) + ' of ') +
-      String(followers.length) +
-      (followers.length > 1 ? ' deer' : ' deer');
-  setButton(bowButton, 'BOW', bowSubtitle, bowable.length > 0);
+      bowable.length === followers.length
+        ? t('+{n} turns, all {count} deer', { n: BOW_PATIENCE, count: followers.length })
+        : t('+{n} turns, {some} of {count} deer', {
+            n: BOW_PATIENCE,
+            some: bowable.length,
+            count: followers.length,
+          });
+  setButton(bowButton, t('BOW'), bowSubtitle, bowable.length > 0);
   setButton(
     feedButton,
-    'FEED',
+    t('FEED'),
     senbei <= 0
-      ? 'bag empty'
+      ? t('bag empty')
       : target !== null
-        ? 'the ' + target.type + ', -1 senbei (have ' + String(senbei) + ')'
-        : 'no deer close',
+        ? t('the {type}, -1 senbei (have {n})', { type: t(target.type), n: senbei })
+        : t('no deer close'),
     senbei > 0 && target !== null,
   );
   setButton(
     stepButton,
-    'STEP',
+    t('STEP'),
     escapes.length > 0
-      ? 'lose ' +
-          String(escapes.length) +
-          (escapes.length > 1 ? ' deer' : ' deer') +
-          ', stone ' +
-          String(stone + 1)
+      ? t('lose {n} deer, stone {stone}', { n: escapes.length, stone: stone + 1 })
       : stone + 1 >= PATH
-        ? 'into the torii!'
-        : 'to stone ' + String(stone + 1),
+        ? t('into the torii!')
+        : t('to stone {stone}', { stone: stone + 1 }),
     true,
   );
   coach();
 }
 function plural(count: number, word: string): string {
-  return String(count) + ' ' + word + (count === 1 ? '' : 's');
+  return t(count === 1 ? '{n} ' + word : '{n} ' + word + 's', { n: count });
 }
 /* The coach: one or two plain lines over the buttons saying what matters this turn and what each
    choice would do. It always talks about the deer with the arrow over it: the one that will hurt you
@@ -962,76 +954,76 @@ function coach(): void {
     next = followers[0];
   let line: string;
   if (stone === 0 && turns === 0)
-    line =
-      'Walk to the <b class="r">TORII</b>, ' +
-      String(PATH) +
-      ' stones away. Deer on the path want your <b class="y">SENBEI</b>, and you have ' +
-      String(senbei) +
-      '. Tap <b class="y">STEP</b>.';
+    line = t(
+      'Walk to the <b class="r">TORII</b>, {path} stones away. Deer on the path want your <b class="y">SENBEI</b>, and you have {n}. Tap <b class="y">STEP</b>.',
+      { path: PATH, n: senbei },
+    );
   else if (next?.state === 'rear') {
     const others = followers.filter((deer) => deer !== next && deer.state === 'rear'),
       ways: string[] = [];
-    if (senbei > 0) ways.push('<b class="y">FEED</b> it');
-    if (next.bows > 0) ways.push('<b class="p">BOW</b>');
+    if (senbei > 0) ways.push(t('<b class="y">FEED</b> it'));
+    if (next.bows > 0) ways.push(t('<b class="p">BOW</b>'));
     if (Math.abs(stone + 1 - next.home) > TYPES[next.type].leash)
-      ways.push('<b class="y">STEP</b> away (it gives up)');
+      ways.push(t('<b class="y">STEP</b> away (it gives up)'));
     line =
-      '<b class="r">THE ' +
-      typeLabel(next) +
-      ' WITH THE ARROW CHARGES NEXT TURN</b>: -' +
-      plural(TYPES[next.type].damage, 'heart') +
-      (senbei > 0 ? ' and a senbei' : '') +
-      '. ' +
+      t('<b class="r">THE {type} WITH THE ARROW CHARGES NEXT TURN</b>: -{hearts}{senbei}. ', {
+        type: typeLabel(next),
+        hearts: plural(TYPES[next.type].damage, 'heart'),
+        senbei: senbei > 0 ? t(' and a senbei') : '',
+      }) +
       (ways.length > 0
-        ? 'Stop it: ' + ways.join(', or ') + '.'
-        : 'Nothing can stop it now. Brace!') +
+        ? t('Stop it: {ways}.', { ways: ways.join(t(', or ')) })
+        : t('Nothing can stop it now. Brace!')) +
       (others.length > 0
-        ? ' Then the ' + others.map(typeLabel).join(' and the ') + ' (one charge a turn).'
+        ? t(' Then the {deer} (one charge a turn).', {
+            deer: others.map(typeLabel).join(t(' and the ')),
+          })
         : '');
   } else if (lastDrawn > 0)
-    line =
-      'Your senbei drew <b class="r">' +
-      plural(lastDrawn, 'more deer').replace('deers', 'deer') +
-      '</b> over: deer close by smell it. Feed where few deer are around.';
+    line = t(
+      'Your senbei drew <b class="r">{deer}</b> over: deer close by smell it. Feed where few deer are around.',
+      { deer: plural(lastDrawn, 'more deer').replace('deers', 'deer') },
+    );
   else if (next !== undefined && seen.follow !== true) {
     seen.follow = true;
-    line =
-      'A deer wants senbei and follows you. Its tag counts the <b class="y">turns until it charges</b>; the <b class="p">pink</b> part is how many bows it will still accept.';
+    line = t(
+      'A deer wants senbei and follows you. Its tag counts the <b class="y">turns until it charges</b>; the <b class="p">pink</b> part is how many bows it will still accept.',
+    );
   } else if (next !== undefined) {
     const turnsLeft = turnsToCharge(next),
       stonesLeft = stonesToLose(next);
     line =
-      'The ' +
-      typeLabel(next) +
-      ' with the arrow charges in <b class="r">' +
-      plural(turnsLeft, 'turn') +
-      '</b>. ' +
-      (senbei > 0 ? '<b class="y">FEED</b> it, ' : '') +
-      (next.bows > 0 ? '<b class="p">BOW</b> (+' + String(BOW_PATIENCE) + ' turns), ' : '') +
-      'or walk <b class="y">' +
-      plural(stonesLeft, 'stone') +
-      '</b> and it gives up.';
+      t('The {type} with the arrow charges in <b class="r">{turns}</b>. ', {
+        type: typeLabel(next),
+        turns: plural(turnsLeft, 'turn'),
+      }) +
+      (senbei > 0 ? t('<b class="y">FEED</b> it, ') : '') +
+      (next.bows > 0 ? t('<b class="p">BOW</b> (+{n} turns), ', { n: BOW_PATIENCE }) : '') +
+      t('or walk <b class="y">{stones}</b> and it gives up.', {
+        stones: plural(stonesLeft, 'stone'),
+      });
   } else if (senbei === 0)
-    line =
-      'Bag empty. From here on: <b class="p">BOW</b> to buy time and keep walking to leave deer behind.';
+    line = t(
+      'Bag empty. From here on: <b class="p">BOW</b> to buy time and keep walking to leave deer behind.',
+    );
   else if (!stallUsed && STALL_STONE - stone > 0 && STALL_STONE - stone <= 3)
-    line =
-      'The <b class="y">SENBEI STALL</b> is ' +
-      plural(STALL_STONE - stone, 'stone') +
-      ' ahead: reach it for +' +
-      String(STALL_SENBEI) +
-      ' senbei. Deer hang around it.';
+    line = t(
+      'The <b class="y">SENBEI STALL</b> is {stones} ahead: reach it for +{n} senbei. Deer hang around it.',
+      { stones: plural(STALL_STONE - stone, 'stone'), n: STALL_SENBEI },
+    );
   else {
     const ahead = herd.filter(
       (deer) => deer.state !== 'fed' && deer.home > stone && deer.home <= stone + 3,
     );
     line =
       ahead.length > 0
-        ? plural(ahead.length, 'deer').replace('deers', 'deer') +
-          ' just ahead (dots on the map up top). Bucks hit twice as hard; fawns are patient, and feeding one feeds its mom.'
-        : 'No deer close. <b class="y">STEP</b> on: ' +
-          plural(PATH - stone, 'stone') +
-          ' to the torii.';
+        ? t(
+            '{deer} just ahead (dots on the map up top). Bucks hit twice as hard; fawns are patient, and feeding one feeds its mom.',
+            { deer: plural(ahead.length, 'deer').replace('deers', 'deer') },
+          )
+        : t('No deer close. <b class="y">STEP</b> on: {stones} to the torii.', {
+            stones: plural(PATH - stone, 'stone'),
+          });
   }
   coachLine.innerHTML = '<span>' + line + '</span>';
 }
@@ -1234,8 +1226,8 @@ function draw(): void {
     ctx.globalAlpha = Math.min(1, emptyBannerTimer * 2);
     paint('#000', 22, 70, 116, 22);
     paint('#5a1a14', 23, 71, 114, 20);
-    drawText('BAG EMPTY!', 80, 74, '#ffd257', 6, 'center');
-    drawText('bow and walk on', 80, 83, '#fff3dc', 4, 'center');
+    drawText(t('BAG EMPTY!'), 80, 74, '#ffd257', 6, 'center');
+    drawText(t('bow and walk on'), 80, 83, '#fff3dc', 4, 'center');
     ctx.globalAlpha = 1;
   }
   ctx.restore();
@@ -1293,7 +1285,7 @@ function drawStall(x: number): void {
     paint('#000', left + 3 + stack * 6, top + 14, 5, 4);
     paint(stallUsed ? '#7a5a3a' : '#e0a85a', left + 4 + stack * 6, top + 15, 3, 2);
   }
-  drawText('SENBEI', left + 14, top + 22, '#ffd257', 3, 'center');
+  drawText(t('SENBEI'), left + 14, top + 22, '#ffd257', 3, 'center');
 }
 function drawGate(x: number): void {
   const centre = Math.round(x);
@@ -1458,14 +1450,17 @@ function bubbleBox(text: string, x: number, y: number): BubbleBox {
   const angry = text === SWEAR,
     size = 4,
     maxChars = angry ? 12 : 14,
-    lines: string[] = [];
+    lines: string[] = [],
+    words = t(text),
+    // Japanese and Korean copy comes with narrow spaces (see engine/i18n.ts)
+    gap = words.includes('\u2005') ? '\u2005' : ' ';
   // word-wrap to maxChars per line
   let currentLine = '';
-  text.split(' ').forEach((word) => {
-    if ((currentLine + ' ' + word).trim().length > maxChars) {
+  words.split(gap).forEach((word) => {
+    if ((currentLine + gap + word).trim().length > maxChars) {
       lines.push(currentLine.trim());
       currentLine = word;
-    } else currentLine = (currentLine + ' ' + word).trim();
+    } else currentLine = (currentLine + gap + word).trim();
   });
   if (currentLine) lines.push(currentLine);
   let widestLine = 0;
@@ -1617,7 +1612,7 @@ function drawTop(): void {
   for (let heart = 0; heart < HEARTS; heart++) drawHeart(4 + heart * 9, y, heart < hearts);
   // the bag: SENBEI and how many, then one cracker per senbei; it flashes when the count changes
   const flash = bagFlash > 0 && Math.floor(bagFlash * 10) % 2 === 0;
-  drawText('SENBEI', 46, y + 1, flash ? '#fff3dc' : '#ffd257', 4);
+  drawText(t('SENBEI'), 46, y + 1, flash ? '#fff3dc' : '#ffd257', 4);
   drawText(String(senbei), 72, y, senbei === 0 ? '#ff7a6a' : flash ? '#fff3dc' : '#ffd257', 6);
   for (let cracker = 0; cracker < senbei; cracker++) {
     const crackerX = W - 6 - cracker * 7;
@@ -1709,7 +1704,7 @@ canvas.addEventListener('pointerdown', (event) => {
       y = deerY(deer);
     return deer.state !== 'fed' && Math.abs(worldX - x) < 15 && worldY > y - 32 && worldY < y + 6;
   });
-  if (far && busy <= 0) pop('TOO FAR AWAY', worldX, worldY - 10, '#fff3dc', 0.9, 4);
+  if (far && busy <= 0) pop(t('TOO FAR AWAY'), worldX, worldY - 10, '#fff3dc', 0.9, 4);
 });
 stepButton.addEventListener('click', () => {
   playerTurn('step');

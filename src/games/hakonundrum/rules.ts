@@ -4,6 +4,8 @@
 // 2-3 on the starboard side. Row 0 is the bow (the front, where the wind is), row 3 the stern.
 // Two seats are neighbours when they touch side by side or front to back without crossing the aisle.
 
+import { t } from './i18n';
+
 export const COLS = 4,
   ROWS = 4,
   SEATS = COLS * ROWS;
@@ -82,9 +84,9 @@ function hatClub(hat: 'red' | 'blue' | 'yellow'): Rule {
   const name = hat.toUpperCase();
   return {
     id: 'club-' + hat,
-    log: name + ' HATS SIT NEXT TO ANOTHER ' + name + ' HAT',
-    grumbles: ['WHERE IS MY CLUB?', 'I FEEL SO OUT OF PLACE.', 'NOBODY HERE GETS ME.'],
-    cheers: ['A FELLOW MEMBER!', 'NOW WE MATCH!'],
+    log: t('{hat} HATS SIT NEXT TO ANOTHER {hat} HAT', { hat: t(name) }),
+    grumbles: [t('WHERE IS MY CLUB?'), t('I FEEL SO OUT OF PLACE.'), t('NOBODY HERE GETS ME.')],
+    cheers: [t('A FELLOW MEMBER!'), t('NOW WE MATCH!')],
     judge: (v) => (v.me.hat === hat ? v.next.some((p) => p.hat === hat) : null),
     matters: (load) => count(load, (p) => p.hat === hat) >= 2,
   };
@@ -94,75 +96,79 @@ function hatClub(hat: 'red' | 'blue' | 'yellow'): Rule {
 export const RULES: readonly Rule[] = [
   {
     id: 'tourist-pals',
-    log: 'TOURISTS SIT NEXT TO ANOTHER TOURIST',
-    grumbles: ['WHO WILL TAKE MY PHOTO?', 'SO LONELY...', 'I NEED A SELFIE BUDDY.'],
-    cheers: ['SAY CHEESE!', 'GROUP PHOTO!'],
+    log: t('TOURISTS SIT NEXT TO ANOTHER TOURIST'),
+    grumbles: [t('WHO WILL TAKE MY PHOTO?'), t('SO LONELY...'), t('I NEED A SELFIE BUDDY.')],
+    cheers: [t('SAY CHEESE!'), t('GROUP PHOTO!')],
     judge: (v) => (v.me.kind === 'tourist' ? v.next.some((p) => p.kind === 'tourist') : null),
     matters: (load) => count(load, (p) => p.kind === 'tourist') >= 2,
   },
   {
     id: 'tourist-rail',
-    log: 'TOURISTS WANT A SEAT BY THE RAIL',
-    grumbles: ["I CAN'T SEE THE TORII!", 'THE VIEW! WHERE IS IT?', 'ALL I SEE IS HEADS.'],
-    cheers: ['WHAT A VIEW!', 'THERE IS FUJI!'],
+    log: t('TOURISTS WANT A SEAT BY THE RAIL'),
+    grumbles: [t("I CAN'T SEE THE TORII!"), t('THE VIEW! WHERE IS IT?'), t('ALL I SEE IS HEADS.')],
+    cheers: [t('WHAT A VIEW!'), t('THERE IS FUJI!')],
     judge: (v) => (v.me.kind === 'tourist' ? isRail(v.seat) : null),
     matters: (load) => count(load, (p) => p.kind === 'tourist') >= 1,
   },
   {
     id: 'kid-bow',
-    log: 'KIDS WANT THE FRONT ROW',
-    grumbles: ['ARE WE THERE YET?', 'I CANT SEE ANYTHING!', 'BORING BACK HERE!'],
-    cheers: ['FULL SPEED AHEAD!', "I'M THE CAPTAIN!"],
+    log: t('KIDS WANT THE FRONT ROW'),
+    grumbles: [t('ARE WE THERE YET?'), t('I CANT SEE ANYTHING!'), t('BORING BACK HERE!')],
+    cheers: [t('FULL SPEED AHEAD!'), t("I'M THE CAPTAIN!")],
     judge: (v) => (v.me.kind === 'kid' ? seatRow(v.seat) === 0 : null),
     matters: (load) => count(load, (p) => p.kind === 'kid') >= 1,
   },
   {
     id: 'granny-wind',
-    log: 'GRANNIES STAY OUT OF THE FRONT ROW',
-    grumbles: ['TOO WINDY! MY HAIR!', 'BRR, THIS SPRAY!', 'MY HAT WILL FLY OFF!'],
-    cheers: ['NICE AND SNUG.', 'NO WIND HERE.'],
+    log: t('GRANNIES STAY OUT OF THE FRONT ROW'),
+    grumbles: [t('TOO WINDY! MY HAIR!'), t('BRR, THIS SPRAY!'), t('MY HAT WILL FLY OFF!')],
+    cheers: [t('NICE AND SNUG.'), t('NO WIND HERE.')],
     judge: (v) => (v.me.kind === 'granny' ? seatRow(v.seat) !== 0 : null),
     matters: (load) => count(load, (p) => p.kind === 'granny') >= 1,
   },
   {
     id: 'granny-kid',
-    log: 'GRANNIES SIT NEXT TO A KID',
-    grumbles: ['I MISS MY GRANDKIDS.', 'WHO WILL HAVE MY CANDY?', 'NO ONE TO SPOIL...'],
-    cheers: ['HAVE A CANDY, DEAR.', 'SUCH A SWEET CHILD.'],
+    log: t('GRANNIES SIT NEXT TO A KID'),
+    grumbles: [t('I MISS MY GRANDKIDS.'), t('WHO WILL HAVE MY CANDY?'), t('NO ONE TO SPOIL...')],
+    cheers: [t('HAVE A CANDY, DEAR.'), t('SUCH A SWEET CHILD.')],
     judge: (v) => (v.me.kind === 'granny' ? v.next.some((p) => p.kind === 'kid') : null),
     matters: (load) =>
       count(load, (p) => p.kind === 'granny') >= 1 && count(load, (p) => p.kind === 'kid') >= 1,
   },
   {
     id: 'kids-apart',
-    log: 'KIDS NEVER SIT NEXT TO ANOTHER KID',
-    grumbles: ["HE'S POKING ME!", 'SHE STARTED IT!', 'MUUUM!'],
-    cheers: ['I HAVE MY OWN SPACE!'],
+    log: t('KIDS NEVER SIT NEXT TO ANOTHER KID'),
+    grumbles: [t("HE'S POKING ME!"), t('SHE STARTED IT!'), t('MUUUM!')],
+    cheers: [t('I HAVE MY OWN SPACE!')],
     judge: (v) => (v.me.kind === 'kid' ? !v.next.some((p) => p.kind === 'kid') : null),
     matters: (load) => count(load, (p) => p.kind === 'kid') >= 2,
   },
   {
     id: 'local-quiet',
-    log: 'OFFICE WORKERS NEVER SIT NEXT TO A KID',
-    grumbles: ['SO NOISY... MY HEAD.', 'I NEED QUIET.', 'PLEASE, JUST FIVE MINUTES.'],
-    cheers: ['AH. PEACE AND QUIET.'],
+    log: t('OFFICE WORKERS NEVER SIT NEXT TO A KID'),
+    grumbles: [t('SO NOISY... MY HEAD.'), t('I NEED QUIET.'), t('PLEASE, JUST FIVE MINUTES.')],
+    cheers: [t('AH. PEACE AND QUIET.')],
     judge: (v) => (v.me.kind === 'local' ? !v.next.some((p) => p.kind === 'kid') : null),
     matters: (load) =>
       count(load, (p) => p.kind === 'local') >= 1 && count(load, (p) => p.kind === 'kid') >= 1,
   },
   {
     id: 'local-stern',
-    log: 'OFFICE WORKERS HIDE IN THE BACK ROW',
-    grumbles: ['MY BOSS MIGHT SEE ME!', "I'M MEANT TO BE AT WORK.", 'TOO EXPOSED UP HERE.'],
-    cheers: ['NOBODY SAW ME. GOOD.'],
+    log: t('OFFICE WORKERS HIDE IN THE BACK ROW'),
+    grumbles: [
+      t('MY BOSS MIGHT SEE ME!'),
+      t("I'M MEANT TO BE AT WORK."),
+      t('TOO EXPOSED UP HERE.'),
+    ],
+    cheers: [t('NOBODY SAW ME. GOOD.')],
     judge: (v) => (v.me.kind === 'local' ? seatRow(v.seat) === ROWS - 1 : null),
     matters: (load) => count(load, (p) => p.kind === 'local') >= 1,
   },
   {
     id: 'feud',
-    log: 'RED HATS AND BLUE HATS NEVER SIT SIDE BY SIDE',
-    grumbles: ['UGH. THEIR TEAM.', 'I WILL NOT SIT HERE.', 'NOT NEXT TO THAT COLOUR!'],
-    cheers: ['NO RIVALS IN SIGHT.'],
+    log: t('RED HATS AND BLUE HATS NEVER SIT SIDE BY SIDE'),
+    grumbles: [t('UGH. THEIR TEAM.'), t('I WILL NOT SIT HERE.'), t('NOT NEXT TO THAT COLOUR!')],
+    cheers: [t('NO RIVALS IN SIGHT.')],
     judge: (v) => {
       if (v.me.hat !== 'red' && v.me.hat !== 'blue') return null;
       const rival = v.me.hat === 'red' ? 'blue' : 'red';
@@ -173,9 +179,9 @@ export const RULES: readonly Rule[] = [
   },
   {
     id: 'yellow-aisle',
-    log: 'YELLOW HATS SIT ON THE AISLE, AWAY FROM THE RAIL',
-    grumbles: ['I FEEL SEASICK HERE.', 'TOO CLOSE TO THE WATER!', 'MY TUMMY...'],
-    cheers: ['STEADY AS SHE GOES.'],
+    log: t('YELLOW HATS SIT ON THE AISLE, AWAY FROM THE RAIL'),
+    grumbles: [t('I FEEL SEASICK HERE.'), t('TOO CLOSE TO THE WATER!'), t('MY TUMMY...')],
+    cheers: [t('STEADY AS SHE GOES.')],
     judge: (v) => (v.me.hat === 'yellow' ? !isRail(v.seat) : null),
     matters: (load) => count(load, (p) => p.hat === 'yellow') >= 1,
   },
@@ -193,9 +199,9 @@ export const GUEST_RULES: Readonly<Record<'couple' | 'rabbi' | 'hiro', Rule>> = 
   couple: {
     id: 'guest-couple',
     guest: true,
-    log: 'ARIEL & ARIELLE SIT SIDE BY SIDE',
-    grumbles: ['WHERE DID SHE GO?', 'HAVE YOU SEEN HIM?', 'I LOST HER IN THE CROWD.'],
-    cheers: ['OUR FIRST TIME IN JAPAN!', 'BEST TRIP EVER.'],
+    log: t('ARIEL & ARIELLE SIT SIDE BY SIDE'),
+    grumbles: [t('WHERE DID SHE GO?'), t('HAVE YOU SEEN HIM?'), t('I LOST HER IN THE CROWD.')],
+    cheers: [t('OUR FIRST TIME IN JAPAN!'), t('BEST TRIP EVER.')],
     judge: (v) => {
       if (v.me.kind !== 'him' && v.me.kind !== 'her') return null;
       const other = v.me.kind === 'him' ? 'her' : 'him';
@@ -207,9 +213,9 @@ export const GUEST_RULES: Readonly<Record<'couple' | 'rabbi' | 'hiro', Rule>> = 
   rabbi: {
     id: 'guest-rabbi',
     guest: true,
-    log: 'THE MITZVAH VAN RABBI SITS BY A TOURIST, TO HAND OVER HIS CARD',
-    grumbles: ['NOBODY TO GIVE MY CARD TO.', 'A MITZVAH, ANYONE?', 'SO MANY LOCALS...'],
-    cheers: ['SHALOM! HAVE MY CARD.', 'LIGHT A CANDLE TONIGHT!'],
+    log: t('THE MITZVAH VAN RABBI SITS BY A TOURIST, TO HAND OVER HIS CARD'),
+    grumbles: [t('NOBODY TO GIVE MY CARD TO.'), t('A MITZVAH, ANYONE?'), t('SO MANY LOCALS...')],
+    cheers: [t('SHALOM! HAVE MY CARD.'), t('LIGHT A CANDLE TONIGHT!')],
     judge: (v) => (v.me.kind === 'rabbi' ? v.next.some((p) => p.kind === 'tourist') : null),
     matters: (load) => load.some((p) => p.kind === 'tourist'),
   },
@@ -217,9 +223,13 @@ export const GUEST_RULES: Readonly<Record<'couple' | 'rabbi' | 'hiro', Rule>> = 
   hiro: {
     id: 'guest-hiro',
     guest: true,
-    log: 'HIRO WANTS EVERY SEAT AROUND HIM TAKEN',
-    grumbles: ['EMPTY STOOLS ARE BAD LUCK.', 'WHERE IS EVERYBODY?', 'THIS IS NO WAY TO RUN A BAR.'],
-    cheers: ['FULL HOUSE! YAKITORI?', 'NOW THIS IS GOLDEN GAI.'],
+    log: t('HIRO WANTS EVERY SEAT AROUND HIM TAKEN'),
+    grumbles: [
+      t('EMPTY STOOLS ARE BAD LUCK.'),
+      t('WHERE IS EVERYBODY?'),
+      t('THIS IS NO WAY TO RUN A BAR.'),
+    ],
+    cheers: [t('FULL HOUSE! YAKITORI?'), t('NOW THIS IS GOLDEN GAI.')],
     judge: (v) => (v.me.kind === 'hiro' ? v.next.length === v.around : null),
     matters: () => true,
   },

@@ -9,6 +9,7 @@ import { img, pixelPainter, clamp, lerp, prefersReducedMotion } from '../engine/
 import { startLoop } from '../engine/loop';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import type { Level } from '../engine/arcade';
+import { t } from './i18n';
 
 /* ---------- types ---------- */
 
@@ -145,9 +146,9 @@ const MAX_TIME = 60,
 // Difficulty levels: harder play, bigger multiplier on the final score.
 // n: name, m: score multiplier (the engine's names for them).
 const LEVELS: readonly [KaitenLevel, ...KaitenLevel[]] = [
-  { n: 'MILD', m: 1, rampStart: 0, seconds: 40 },
-  { n: 'SPICY', m: 1.5, rampStart: 0.4, seconds: 35 },
-  { n: 'WASABI', m: 2, rampStart: 0.8, seconds: 30 },
+  { n: t('MILD'), m: 1, rampStart: 0, seconds: 40 },
+  { n: t('SPICY'), m: 1.5, rampStart: 0.4, seconds: 35 },
+  { n: t('WASABI'), m: 2, rampStart: 0.8, seconds: 30 },
 ];
 
 // Like a real kaiten bar, the plate colour is the price. weight: how common, out of 100.
@@ -168,12 +169,12 @@ const EMPTY_CHANCE = 0.06,
 
 // Final score -> title on the results screen.
 const RANKS: readonly Rank[] = [
-  [500, 'TOURIST'],
-  [1100, 'REGULAR'],
-  [1800, 'FOODIE'],
-  [2800, 'SUSHI MASTER'],
+  [500, t('TOURIST')],
+  [1100, t('REGULAR')],
+  [1800, t('FOODIE')],
+  [2800, t('SUSHI MASTER')],
 ];
-const TOP_RANK = 'KAITEN LEGEND';
+const TOP_RANK = t('KAITEN LEGEND');
 
 /* ---------- canvas + page ---------- */
 
@@ -582,7 +583,7 @@ function addFever(points: number): void {
   if (feverMeter >= FEVER_FILL) {
     feverMeter = 0;
     feverLeft = FEVER_TIME;
-    popup(W / 2, 130, 'FEVER!', '#ff8fae');
+    popup(W / 2, 130, t('FEVER!'), '#ff8fae');
   }
 }
 
@@ -606,19 +607,19 @@ function eat(flight: Flight): void {
       sfx.hurt();
       if (!reduceMotion) shakeLeft = 0.25;
       burst(MOUTH_X, MOUTH_Y - 6, ['#fff', '#ffb0a0'], 10, 100);
-      popup(MOUTH_X, popY, food === 'sneak' ? 'SNEAKY! -3s' : 'HOT! -3s', '#8fd14f');
+      popup(MOUTH_X, popY, t(food === 'sneak' ? 'SNEAKY! -3s' : 'HOT! -3s'), '#8fd14f');
     } else {
       // in a fever she shrugs wasabi off
       score += 5;
       startChew(chew);
       sfx.eat(1);
-      popup(MOUTH_X, popY, 'SPICY! +5', '#8fd14f');
+      popup(MOUTH_X, popY, t('SPICY! +5'), '#8fd14f');
     }
   } else if (food === 'tea') {
     teaLeft = TEA_TIME;
     startChew(CHEW_TIME_DRINK);
     sfx.gold();
-    popup(MOUTH_X, popY, 'FAST CHEW', '#8fd14f');
+    popup(MOUTH_X, popY, t('FAST CHEW'), '#8fd14f');
     burst(MOUTH_X, MOUTH_Y, ['#fff', '#8fd14f'], 8, 80);
   } else if (food === 'gold') {
     score += 100 * (feverLeft > 0 ? 2 : 1);
@@ -659,11 +660,11 @@ function eatSushi(sushi: SushiType, plate: Plate, popY: number, chew: number): v
   plateStack.push(plate);
   if (shrimp) {
     sfx.love();
-    popup(MOUTH_X, popY, (craved ? 'SHRIMP YUM! +' : 'SHRIMP! +') + String(points), '#ff4a7a');
+    popup(MOUTH_X, popY, t(craved ? 'SHRIMP YUM! +{n}' : 'SHRIMP! +{n}', { n: points }), '#ff4a7a');
   } else if (craved) {
     sfx.gold();
     burst(MOUTH_X, MOUTH_Y, ['#ff8fae', '#fff6e6'], 10, 80);
-    popup(MOUTH_X, popY, `YUM! +${String(points)}`, '#ff8fae');
+    popup(MOUTH_X, popY, t('YUM! +{n}', { n: points }), '#ff8fae');
   } else {
     sfx.eat(1);
     burst(MOUTH_X, MOUTH_Y, ['#fff6e6', '#ffd84a'], 5, 50);
@@ -686,7 +687,7 @@ function addToTray(sushi: SushiType): void {
     sets++;
     addFever(2);
     trayFlash = 1;
-    popup(W / 2, 118, 'TRIPLE! +100', '#ffd84a');
+    popup(W / 2, 118, t('TRIPLE! +100'), '#ffd84a');
     sfx.gold();
   } else if (allDifferent) {
     score += 40;
@@ -694,7 +695,7 @@ function addToTray(sushi: SushiType): void {
     sets++;
     addFever(1);
     trayFlash = 1;
-    popup(W / 2, 118, 'VARIETY! +40', '#8fd14f');
+    popup(W / 2, 118, t('VARIETY! +40'), '#8fd14f');
     sfx.gold();
   } else {
     trayFlash = -1;
@@ -716,7 +717,7 @@ function updateCraving(deltaSeconds: number, difficultyLevel: number): void {
       craveDelay = CRAVE_DELAY;
       addTime(-2);
       sfx.nope();
-      popup(MOUTH_X + 24, HER_Y - 2, 'HANGRY -2s', '#ff7a8a');
+      popup(MOUTH_X + 24, HER_Y - 2, t('HANGRY -2s'), '#ff7a8a');
     }
   }
 }
@@ -1250,7 +1251,7 @@ function music(deltaSeconds: number, tempo: number): void {
 
 function updateHud(): void {
   scoreElement.textContent = String(score).padStart(6, '0');
-  statusElement.textContent = feverLeft > 0 ? 'FEVER x2' : teaLeft > 0 ? 'TEA' : '';
+  statusElement.textContent = feverLeft > 0 ? t('FEVER x2') : teaLeft > 0 ? t('TEA') : '';
 }
 
 function rankFor(finalScore: number): string {
