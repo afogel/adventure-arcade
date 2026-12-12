@@ -7,10 +7,11 @@
 // luck goes back into the city. The file runs top to bottom as: config, state, the night, input,
 // per-frame animation, drawing, menus.
 //
-// All the art is drawn in code for now (pixel portraits, the bell house, Kyoto); the art prompts
-// for the real sheets are in the project files.
+// The pictures (the monks' faces, the bell house, the log, the spirits, Kyoto) are cut from the
+// art sheets by tools/build_chiongong.py into assets.js. The crew's bodies, the ropes and the
+// cards are still drawn in code.
 import { beep, initAudio, unlockAudio, muteButton } from '../engine/audio';
-import { pixelPainter, textPainter, clamp, lerp, prefersReducedMotion } from '../engine/draw';
+import { img, pixelPainter, textPainter, clamp, lerp, prefersReducedMotion } from '../engine/draw';
 import { startLoop } from '../engine/loop';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import type { Level as ArcadeLevel } from '../engine/arcade';
@@ -22,13 +23,27 @@ import {
   makeTemple,
   pull,
   type LevelSpec,
-  type Look,
+  type MonkBase,
   type Pull,
   type Temple,
   type Trait,
 } from './rules';
 import { t as tr } from './i18n';
-import { INTRO, introPicture } from './intro';
+import { INTRO } from './intro';
+import {
+  FACES_IMG,
+  FACE_W,
+  FACE_H,
+  SCENE_IMG,
+  LOG_IMG,
+  BODIES_IMG,
+  BODY_SIZE,
+  BODY_HEADS,
+  SPIRITS_IMG,
+  SPIRIT_SIZE,
+  BLESSED_IMG,
+  CURSED_IMG,
+} from './assets.js';
 
 /* ---------- config ---------- */
 
@@ -51,7 +66,8 @@ const LEVELS: readonly [Level, Level, Level] = [
     n: tr('NOVICE'),
     m: 1,
     roster: 8,
-    share: 0.12,
+    travellers: 0,
+    share: 0.05,
     whispers: 2,
     head: 1,
     traits: {
@@ -69,7 +85,8 @@ const LEVELS: readonly [Level, Level, Level] = [
     n: tr('MONK'),
     m: 1.5,
     roster: 12,
-    share: 0.025,
+    travellers: 2,
+    share: 0.06,
     whispers: 1,
     head: 0,
     traits: {
@@ -91,7 +108,8 @@ const LEVELS: readonly [Level, Level, Level] = [
     n: tr('ABBOT'),
     m: 2,
     roster: 20,
-    share: 0.006,
+    travellers: 2,
+    share: 0.008,
     whispers: 0,
     head: 0,
     traits: {
@@ -120,15 +138,15 @@ const RANG_ON = [5000, 3000, 1800],
 
 // the scene, in world pixels
 const SCENE_H = 84;
-const BELL_X = 121,
-  BELL_TOP = 28,
-  BELL_W = 30,
-  BELL_H = 40;
-const LOG_Y = 54,
+// where the bell hangs in the picture of the bell house, and where the log swings
+const BELL_X = 105,
+  BELL_TOP = 44,
+  BELL_W = 25,
+  BELL_H = 30;
+const LOG_Y = 61,
   LOG_LEN = 44,
-  LOG_REST = BELL_X - BELL_W / 2 - 2; // where the log's striking end hangs at rest
-const ROOF_Y = 22;
-// the crew on the ropes: the lead first (lying back), then the rest in the order picked
+  LOG_REST = BELL_X - Math.ceil(BELL_W / 2) - 1; // where the log's striking end hangs at rest
+const ROOF_Y = 36; // the beam the log's ropes hang from
 const CREW_X0 = 5,
   CREW_DX = 11,
   CREW_FEET = 82;
@@ -229,89 +247,38 @@ const bestStore = bestScore('chiongong.best');
 
 /* ---------- portraits ---------- */
 
-const OUTLINE = '#1a1018';
+type Mood = 'calm' | 'sleep' | 'cross' | 'joy';
+const MOOD_ROW: Readonly<Record<Mood, number>> = { calm: 0, sleep: 1, cross: 2, joy: 3 };
+const facesImage = img(FACES_IMG),
+  sceneImage = img(SCENE_IMG),
+  logImage = img(LOG_IMG),
+  bodiesImage = img(BODIES_IMG),
+  spiritsImage = img(SPIRITS_IMG),
+  blessedImage = img(BLESSED_IMG),
+  cursedImage = img(CURSED_IMG);
 
-/** A monk's head and shoulders, 14 x 16, drawn once into a little canvas of its own. */
-function portrait(face: Look, mood: 'calm' | 'sleep' | 'cross' | 'joy'): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = 14;
-  c.height = 16;
-  const g = need(c.getContext('2d'), 'portrait context');
-  const px = (colour: string, x: number, y: number, w = 1, h = 1): void => {
-    g.fillStyle = colour;
-    g.fillRect(x, y, w, h);
-  };
-  const left = face.round ? 1 : 2,
-    right = face.round ? 12 : 11;
-  // robe and kesa
-  px(OUTLINE, 0, 11, 14, 5);
-  px(face.robe, 1, 12, 12, 4);
-  px('#c8a03a', 3, 12, 2, 4);
-  px('#e6c25a', 3, 12, 1, 4);
-  // neck
-  px(face.skin, 6, 10, 2, 2);
-  // head: outline, then skin, a little rounder at the corners
-  px(OUTLINE, left, 1, right - left + 1, 10);
-  px(OUTLINE, left + 1, 0, right - left - 1, 1);
-  px(face.skin, left + 1, 1, right - left - 1, 9);
-  px(face.skin, left, 3, right - left + 1, 5);
-  px(OUTLINE, left - 1, 4, 1, 3);
-  px(OUTLINE, right + 1, 4, 1, 3);
-  px(face.skin, left - 1, 5, 1, 1); // ears
-  px(face.skin, right + 1, 5, 1, 1);
-  px('#ffffff99', left + 2, 1, 3, 1); // the shine on a shaved head
-  px('#ffffff66', left + 1, 2, 2, 1);
-  if (face.band) {
-    px('#f4f4f4', left, 3, right - left + 1, 1);
-    px('#d8343c', left + 1, 3, 1, 1);
-  }
-  // brows and eyes
-  const brow = mood === 'cross' ? 1 : 0;
-  px(face.brows, 4, 5 - brow, 2, 1);
-  px(face.brows, 8, 5 - brow, 2, 1);
-  if (mood === 'cross') {
-    px(face.brows, 5, 5, 1, 1);
-    px(face.brows, 8, 5, 1, 1);
-  }
-  if (mood === 'sleep' || mood === 'joy') {
-    px(OUTLINE, 4, 6, 2, 1);
-    px(OUTLINE, 8, 6, 2, 1);
-  } else {
-    px(OUTLINE, 4, 6, 2, 2);
-    px(OUTLINE, 8, 6, 2, 2);
-    px('#ffffff', 4, 6, 1, 1);
-    px('#ffffff', 8, 6, 1, 1);
-  }
-  if (face.glasses) {
-    px('#e8e8f0', 3, 5, 1, 3);
-    px('#e8e8f0', 6, 5, 2, 1);
-    px('#e8e8f0', 10, 5, 1, 3);
-    px('#e8e8f0', 3, 8, 3, 1);
-    px('#e8e8f0', 8, 8, 3, 1);
-  }
-  // cheeks and mouth
-  px('#e88a8a', left + 1, 8, 1, 1);
-  px('#e88a8a', right - 1, 8, 1, 1);
-  if (mood === 'joy') {
-    px(OUTLINE, 6, 8, 2, 1);
-    px('#b03a3a', 6, 9, 2, 1);
-  } else if (mood === 'cross') px(OUTLINE, 6, 9, 2, 1);
-  else if (mood === 'sleep') px(OUTLINE, 6, 9, 1, 1);
-  else px(OUTLINE, 6, 9, 2, 1);
-  if (face.beard) {
-    px(face.brows, 5, 9, 4, 2);
-    px(face.brows, 6, 11, 2, 1);
-    px(OUTLINE, 6, 9, 2, 1);
-  }
-  return c;
+/**
+ * A monk's portrait (head and shoulders on its night-blue card) at `x`, `y`, `w` wide. `share` is
+ * how much of the portrait's height to show, from the top: 1 for all of it, less for just the head.
+ */
+function drawFace(who: number, mood: Mood, x: number, y: number, w: number, share = 1): void {
+  if (!facesImage.complete) return;
+  const h = (w * FACE_H * share) / FACE_W;
+  // the portraits are one screen pixel per pixel at 14 wide; smaller ones are smoothed
+  ctx.imageSmoothingEnabled = w !== FACE_W / SCALE;
+  ctx.drawImage(
+    facesImage,
+    (temple?.monks[who]?.face ?? who) * FACE_W,
+    MOOD_ROW[mood] * FACE_H,
+    FACE_W,
+    FACE_H * share,
+    x,
+    y,
+    w,
+    h,
+  );
+  ctx.imageSmoothingEnabled = false;
 }
-
-const FACES = MONKS.map((monk) => ({
-  calm: portrait(monk.look, 'calm'),
-  sleep: portrait(monk.look, 'sleep'),
-  cross: portrait(monk.look, 'cross'),
-  joy: portrait(monk.look, 'joy'),
-}));
 
 /* ---------- state ---------- */
 
@@ -320,7 +287,6 @@ let phase: Phase = 'title';
 let page = -1; // which page of the opening cutscene is showing, or -1 when it isn't
 let cutAge = 0; // seconds this page has been up
 let cutLeaving = -1; // counts down to the page turn after a tap
-const pictures: string[] = []; // the cutscene pictures, painted the first time each is shown
 let introSeen = false; // the cutscene plays once, before the first night
 let temple: Temple | null = null;
 let attempt = 0; // 1..3 once a night starts
@@ -357,8 +323,18 @@ let pullMarks = new Map<number, Trait[]>();
 
 /* ---------- small helpers ---------- */
 
+/** Who the monk in place `who` of tonight's roster is. */
+function base(who: number): MonkBase | undefined {
+  return MONKS[temple?.monks[who]?.face ?? -1];
+}
+
 function monkName(who: number): string {
-  return MONKS[who]?.name ?? '?';
+  return base(who)?.name ?? '?';
+}
+
+/** A travelling monk's PULL and BEAT are hidden until he has pulled once. */
+function numbersHidden(who: number): boolean {
+  return base(who)?.kind === 'traveller' && !history.some((a) => a.crew.includes(who));
 }
 
 /** The crew in rope order: the lead first, then the others as picked. */
@@ -405,8 +381,7 @@ function showCutscene(index: number): void {
   );
   // a new picture, and its drift and the words' fade start over
   const art = byId('cut-art');
-  const picture = (pictures[index] ??= introPicture(index));
-  art.style.backgroundImage = `url(${picture})`;
+  art.style.backgroundImage = `url(${shown.picture})`;
   art.style.setProperty('--from', `${String(shown.pan[0])}%`);
   art.style.setProperty('--to', `${String(shown.pan[1])}%`);
   cutOverlay.hidden = true;
@@ -468,8 +443,8 @@ function startGame(): void {
 
 function newWisp(i: number): Wisp {
   return {
-    x: 90 + ((i * 23) % 56),
-    y: 26 + ((i * 17) % 38),
+    x: 60 + ((i * 23) % 84),
+    y: 6 + ((i * 17) % 44),
     vx: (i % 2 === 0 ? 1 : -1) * (3 + (i % 3)),
     vy: 0,
     phase: i * 1.7,
@@ -971,7 +946,7 @@ function update(dt: number): void {
       }
     } else {
       w.x += w.vx * dt;
-      if (w.x < 88 || w.x > W - 10) w.vx = -w.vx;
+      if (w.x < 56 || w.x > W - 12) w.vx = -w.vx;
       w.y += Math.sin(w.phase * 2) * dt * 4;
     }
   }
@@ -1059,6 +1034,7 @@ function markTrouble(): void {
       sneezy: tr('ACHOO'),
       shy: '...',
       bossy: tr('HMPH'),
+      buddha: 'OM',
     };
     pop(
       words[trait],
@@ -1124,116 +1100,19 @@ function draw(): void {
   }
 }
 
-/** The night sky, the stars and the snow over the bell house. */
-function drawSky(bottom: number): void {
-  const bands = ['#090b1e', '#0d1026', '#12142e', '#181a38', '#1e1f40'];
-  bands.forEach((c, i) => {
-    paint(c, 0, Math.floor((i * bottom) / bands.length), W, Math.ceil(bottom / bands.length) + 1);
-  });
-  for (let i = 0; i < 26; i++) {
-    const x = (i * 53 + 11) % W,
-      y = (i * 31 + 5) % Math.max(10, bottom - 30);
-    const twinkle = reduceMotion ? 1 : 0.5 + 0.5 * Math.sin(clock * 2 + i);
-    ctx.globalAlpha = 0.4 + 0.6 * twinkle;
-    paint('#fff3dc', x, y, 1, 1);
-  }
-  ctx.globalAlpha = 1;
-  // the moon
-  paint('#fff3dc', 68, 10, 6, 6);
-  paint('#fff3dc', 67, 11, 8, 4);
-  paint('#e8dcc0', 70, 12, 2, 2);
-}
-
 function drawFlakes(): void {
   for (const f of flakes) paint('#f4f4ff', Math.round(f.x), Math.round(f.y), 1, 1);
 }
 
 function drawScene(): void {
-  drawSky(SCENE_H);
-  // the stone floor of the bell house, with snow along the edge
-  paint('#3d3848', 0, CREW_FEET - 2, W, SCENE_H - CREW_FEET + 2);
-  paint('#f4f4ff', 0, CREW_FEET - 2, W, 1);
-  paint('#2b2734', 0, SCENE_H - 1, W, 1);
-  drawBellHouse();
+  paint('#12142e', 0, 0, W, SCENE_H);
+  if (sceneImage.complete) ctx.drawImage(sceneImage, 0, 0, W, SCENE_H);
   drawWisps();
   drawLog();
   drawCrew();
   drawRings(BELL_X, BELL_TOP + BELL_H / 2);
   drawFlakes();
   if (phase === 'pick') drawInfo();
-}
-
-/** The roof and posts of the bell house, and the beam the bell hangs from. */
-function drawBellHouse(): void {
-  // posts
-  paint('#2a120c', 88, ROOF_Y, 5, CREW_FEET - ROOF_Y);
-  paint('#5a2418', 89, ROOF_Y, 3, CREW_FEET - ROOF_Y);
-  paint('#2a120c', 150, ROOF_Y, 5, CREW_FEET - ROOF_Y);
-  paint('#5a2418', 151, ROOF_Y, 3, CREW_FEET - ROOF_Y);
-  // beam
-  paint('#2a120c', 86, BELL_TOP - 6, 72, 4);
-  paint('#6b3020', 86, BELL_TOP - 5, 72, 2);
-  // the roof: sweeping eaves, dark tiles, snow on top
-  for (let row = 0; row < 14; row++) {
-    const y = 6 + row,
-      spread = row < 4 ? 20 + row * 4 : 36 + (row - 4) * 3;
-    const lift = row >= 11 ? (row - 10) * 2 : 0; // the eaves curl up at the ends
-    paint(
-      row === 13 ? '#14121a' : row % 2 === 0 ? '#3a3440' : '#2e2a36',
-      BELL_X - spread,
-      y - lift,
-      spread * 2,
-      1,
-    );
-  }
-  paint('#f4f4ff', BELL_X - 20, 5, 40, 2);
-  paint('#f4f4ff', BELL_X - 30, 9, 6, 1);
-  paint('#f4f4ff', BELL_X + 22, 10, 8, 1);
-  paint('#c8a03a', BELL_X - 2, 3, 4, 3); // the ridge ornament
-  // a lantern on the near post
-  const glow = reduceMotion ? 0.8 : 0.7 + 0.3 * Math.sin(clock * 3);
-  ctx.globalAlpha = glow * 0.35;
-  paint('#ffb347', 78, 30, 12, 14);
-  ctx.globalAlpha = 1;
-  paint('#d8343c', 81, 32, 6, 9);
-  paint('#ff9a4a', 82, 33, 4, 7);
-  paint('#14121a', 81, 31, 6, 1);
-  paint('#14121a', 81, 41, 6, 1);
-  drawBell(BELL_X, BELL_TOP, rang && phase !== 'pick' ? Math.sin(clock * 30) * shake * 2 : 0);
-}
-
-/** The great bell of Chion-in: bronze with a green patina, bands, and rows of bumps. */
-function drawBell(cx: number, top: number, sway: number): void {
-  const x0 = Math.round(cx + sway);
-  // the dragon hanger
-  paint(OUTLINE, x0 - 4, top - 4, 8, 4);
-  paint('#4a5a3e', x0 - 3, top - 3, 6, 3);
-  for (let r = 0; r < BELL_H; r++) {
-    const dome = r < 7 ? Math.sqrt(1 - Math.pow((7 - r) / 7.6, 2)) : 1;
-    let half = Math.round((BELL_W / 2) * dome + (r >= 7 ? ((r - 7) / BELL_H) * 2.5 : 0));
-    if (r >= BELL_H - 2) half += 1;
-    const y = top + r;
-    paint(OUTLINE, x0 - half - 1, y, half * 2 + 2, 1);
-    paint('#5f7a52', x0 - half, y, half * 2, 1);
-    paint('#86a370', x0 - half, y, 3, 1); // light on the left
-    paint('#9ab884', x0 - half + 1, y, 1, 1);
-    paint('#3e5034', x0 + half - 4, y, 4, 1); // shadow on the right
-  }
-  paint(OUTLINE, x0 - BELL_W / 2 - 3, top + BELL_H, BELL_W + 6, 1);
-  // bands
-  for (const r of [9, 22, 30]) paint('#3e5034', x0 - BELL_W / 2, top + r, BELL_W, 1);
-  paint('#3e5034', x0 - 1, top + 9, 2, 13);
-  // the bumps (chi) on the upper panels
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 4; col++) {
-      paint('#9ab884', x0 - 12 + col * 3, top + 11 + row * 3, 2, 2);
-      paint('#9ab884', x0 + 3 + col * 3, top + 11 + row * 3, 2, 2);
-    }
-  }
-  // the lotus striking seat, where the log lands
-  paint('#9ab884', x0 - 12, top + 24, 6, 5);
-  paint('#c8d8a8', x0 - 11, top + 25, 4, 3);
-  paint('#5f7a52', x0 - 10, top + 26, 2, 1);
 }
 
 /** The log (shumoku) on its two ropes from the roof, and the crew's ropes off its tail. */
@@ -1246,12 +1125,7 @@ function drawLog(): void {
     const topX = hang - Math.round(logBack * 0.5);
     line(topX, ROOF_Y + 2, hang, y, '#c8b07a');
   }
-  paint(OUTLINE, back - 1, y - 1, LOG_LEN + 2, 7);
-  paint('#8a5a32', back, y, LOG_LEN, 5);
-  paint('#b07a46', back, y, LOG_LEN, 2);
-  paint('#6a4024', back, y + 4, LOG_LEN, 1);
-  paint('#d8b07a', front - 2, y, 2, 5); // the striking end
-  paint('#5a3a20', back, y, 2, 5);
+  if (logImage.complete) ctx.drawImage(logImage, back, y - 1, LOG_LEN, 6);
   // ropes to each monk's hands
   const order = ropeOrder();
   order.forEach((_, i) => {
@@ -1290,29 +1164,31 @@ function drawCrew(): void {
     const offbeat = phase !== 'pick' && (marks.includes('offbeat') || marks.includes('bossy'));
     const t = heaving ? phaseTime + (offbeat ? 0.3 : 0) : 0;
     const lean = heaving && !asleep ? Math.round(Math.sin((t / 0.6) * Math.PI) * 2) : 0;
-    const face = FACES[who];
-    if (face === undefined) continue;
-    const mood = asleep
-      ? face.sleep
+    const mood: Mood = asleep
+      ? 'sleep'
       : phase === 'pull' && phaseTime > STRIKE_AT
         ? rang
-          ? face.joy
-          : face.cross
-        : face.calm;
-    const look = MONKS[who]?.look;
-    if (i === 0) {
-      // the lead lies flat on his back, head toward the log, holding the main rope
-      paint(OUTLINE, x - 1, CREW_FEET - 6, 12, 5);
-      paint(look?.robe ?? '#333', x, CREW_FEET - 5, 10, 3);
-      paint('#c8a03a', x + 3, CREW_FEET - 5, 2, 3);
-      ctx.drawImage(mood, 0, 0, 14, 11, x + 6 - lean, CREW_FEET - 13, 10, 8);
-      if (phase === 'pick') drawText(tr('LEAD'), x + 5, CREW_FEET - 22, '#ffd257', 4, 'center');
-    } else {
-      paint(OUTLINE, x, CREW_FEET - 10, 9, 9);
-      paint(look?.robe ?? '#333', x + 1, CREW_FEET - 9, 7, 8);
-      paint('#c8a03a', x + 2, CREW_FEET - 9, 1, 8);
-      ctx.drawImage(mood, 0, 0, 14, 11, x - lean, CREW_FEET - 19, 10, 8);
-    }
+          ? 'joy'
+          : 'cross'
+        : 'calm';
+    // a body from the sheet (heaving back, heaving forward, or the lead flat on his back), with
+    // the monk's own face over its head
+    const pose = i === 0 ? 2 : lean > 0 ? 1 : 0;
+    const bx = x - 4,
+      by = CREW_FEET - 16;
+    if (bodiesImage.complete)
+      ctx.drawImage(bodiesImage, pose * BODY_SIZE, 0, BODY_SIZE, BODY_SIZE, bx, by, 16, 16);
+    const head = BODY_HEADS[pose] ?? [0, 0];
+    drawFace(
+      who,
+      mood,
+      bx + (head[0] ?? 0) / SCALE - 3.5,
+      by + (head[1] ?? 0) / SCALE - 3.5,
+      7,
+      0.8,
+    );
+    if (i === 0 && phase === 'pick')
+      drawText(tr('LEAD'), x + 5, CREW_FEET - 22, '#ffd257', 4, 'center');
     if (asleep && !reduceMotion && Math.floor(clock * 2) % 2 === 0)
       drawText('Z', x + 9, CREW_FEET - 24, '#9fd8ff', 4);
     if (who === focus && phase === 'pick') paint('#ffd257', x, CREW_FEET - 1, 9, 1);
@@ -1337,47 +1213,22 @@ function drawRings(cx: number, cy: number): void {
   ctx.globalAlpha = 1;
 }
 
-/** One of the 108 bad-luck spirits: a little purple flame with beady eyes and a grin. */
-const WISP = [
-  '...t...',
-  '..tt...',
-  '.oooo..',
-  '.ooooo.',
-  'ooocooo',
-  'oWPoWPo',
-  'oocccoo',
-  '.oommo.',
-  '..ooo..',
-];
-const WISP_COLOURS: Readonly<Record<string, string>> = {
-  t: '#6a2fd0',
-  o: '#9b5cff',
-  c: '#d8b6ff',
-  W: '#fff3dc',
-  P: '#1a0630',
-  m: '#3a0f6a',
-};
-
+/** One of the 108 bad-luck spirits: a little purple flame with a grin. It bursts when rung away. */
 function drawWisp(w: Wisp): void {
-  const x = Math.round(w.x),
-    y = Math.round(w.y + (reduceMotion ? 0 : Math.sin(w.phase * 3) * 1.5));
-  ctx.globalAlpha = w.fade > 0 ? clamp(1 - w.fade, 0, 1) : 0.92;
-  const sway = reduceMotion ? 0 : Math.floor(w.phase * 6) % 2;
-  WISP.forEach((row, r) => {
-    for (let c = 0; c < row.length; c++) {
-      const colour = WISP_COLOURS[row.charAt(c)];
-      if (colour !== undefined) paint(colour, x + c + (r < 2 ? sway : 0), y + r, 1, 1);
-    }
-  });
-  ctx.globalAlpha = 1;
+  if (!spiritsImage.complete) return;
+  const x = Math.round(w.x) - 3,
+    y = Math.round(w.y + (reduceMotion ? 0 : Math.sin(w.phase * 3) * 1.5)) - 3;
+  const frame =
+    w.fade > 0
+      ? 4 + Math.min(2, Math.floor(w.fade * 3))
+      : reduceMotion
+        ? 0
+        : Math.floor(w.phase * 6) % 4;
+  ctx.drawImage(spiritsImage, frame * SPIRIT_SIZE, 0, SPIRIT_SIZE, SPIRIT_SIZE, x, y, 14, 14);
 }
 
 function drawWisps(): void {
-  for (const w of wisps) {
-    drawWisp(w);
-    if (w.fade > 0 && !reduceMotion && Math.floor(w.fade * 10) % 3 === 0)
-      paint('#fff3dc', Math.round(w.x) + 2, Math.round(w.y) - 2, 1, 1);
-  }
+  for (const w of wisps) drawWisp(w);
 }
 
 /** The open card in the sky: who he is, his numbers, and what he just said. */
@@ -1416,15 +1267,15 @@ function drawInfo(): void {
     });
     return;
   }
-  const monk = MONKS[focus],
-    stats = temple?.monks[focus],
-    face = FACES[focus];
-  if (monk === undefined || stats === undefined || face === undefined) return;
-  ctx.drawImage(face.calm, x + 2, y + 3, 14, 16);
+  const monk = base(focus),
+    stats = temple?.monks[focus];
+  if (monk === undefined || stats === undefined) return;
+  drawFace(focus, 'calm', x + 2, y + 3, 14);
   drawText(monk.name, x + 19, y + 3, '#ffd257', 5);
   drawText(monk.epithet, x + 19, y + 10, '#b8aed0', 4);
-  pips(x + 19, y + 16, stats.str, '#ff9a4a', tr('PULL'));
-  pips(x + 52, y + 16, stats.beat, '#7fd8ff', tr('BEAT'));
+  const hidden = numbersHidden(focus);
+  pips(x + 19, y + 16, hidden ? -1 : stats.str, '#ff9a4a', tr('PULL'));
+  pips(x + 52, y + 16, hidden ? -1 : stats.beat, '#7fd8ff', tr('BEAT'));
   wrap('"' + saying + '"', 19)
     .slice(0, 3)
     .forEach((text, i) => {
@@ -1432,12 +1283,16 @@ function drawInfo(): void {
     });
 }
 
-/** Five little squares, `n` of them lit. */
+/** Five little squares, `n` of them lit; a row of question marks when `n` is below zero. */
 function pips(x: number, y: number, n: number, colour: string, label?: string): void {
   let px = x;
   if (label !== undefined) {
     drawText(label.charAt(0), x, y - 1, colour, 4);
     px += 5;
+  }
+  if (n < 0) {
+    drawText('???', px, y - 1, colour, 4);
+    return;
   }
   for (let i = 0; i < 5; i++) paint(i < n ? colour : '#3a3348', px + i * 4, y, 3, 3);
 }
@@ -1455,10 +1310,9 @@ function drawCard(who: number): void {
     row = Math.floor(who / 4),
     x = col * CARD_W,
     y = cardsTop() + row * CARD_H;
-  const monk = MONKS[who],
-    stats = temple?.monks[who],
-    face = FACES[who];
-  if (monk === undefined || stats === undefined || face === undefined) return;
+  const monk = base(who),
+    stats = temple?.monks[who];
+  if (monk === undefined || stats === undefined) return;
   const picked = crew.includes(who),
     isLead = who === lead;
   const border = isLead ? '#ff7a6a' : picked ? '#ffd257' : who === focus ? '#9b8cc8' : '#3a2d55';
@@ -1466,11 +1320,12 @@ function drawCard(who: number): void {
   paint(picked ? '#3a2a18' : '#251c36', x + 2, y + 2, CARD_W - 4, CARD_H - 4);
   const found = known[who] ?? new Set<Trait>();
   const marked = found.size > 0;
-  const mood = [...found].some((k) => !TRAITS[k].good) ? face.cross : face.calm;
-  ctx.drawImage(marked ? mood : face.calm, x + 3, y + 7, 14, 16);
+  const mood: Mood = marked && [...found].some((k) => !TRAITS[k].good) ? 'cross' : 'calm';
+  drawFace(who, mood, x + 3, y + 7, 14);
   drawText(monk.name, x + 20, y + 2.5, picked ? '#ffd257' : '#fff3dc', 4, 'center');
-  pips(x + 19, y + 9, stats.str, '#ff9a4a');
-  pips(x + 19, y + 14, stats.beat, '#7fd8ff');
+  const hidden = numbersHidden(who);
+  pips(x + 19, y + 9, hidden ? -1 : stats.str, '#ff9a4a');
+  pips(x + 19, y + 14, hidden ? -1 : stats.beat, '#7fd8ff');
   // what's been found out about him: a green or red tag
   let tx = x + 19;
   for (const trait of found) {
@@ -1482,79 +1337,40 @@ function drawCard(who: number): void {
   }
 }
 
-/** The good ending: the bell close up, tolling 108 times, the spirits melting away. */
-function drawBlessing(): void {
-  drawSky(H);
-  // the first light of the year on the horizon
-  const dawn = clamp(phaseTime / ENDING_LEN, 0, 1);
-  ctx.globalAlpha = dawn * 0.6;
-  paint('#ff9a7a', 0, 200, W, 40);
-  paint('#ffd2a0', 0, 220, W, 20);
+/** The count of bad lucks and the lines under it, on a dark band so they read over the picture. */
+function drawBanner(y: number, h: number): void {
+  ctx.globalAlpha = 0.6;
+  paint('#0b0a1a', 0, y, W, h);
   ctx.globalAlpha = 1;
-  drawCity(false);
-  ctx.save();
-  ctx.translate(80 - BELL_X * 2, 18);
-  ctx.scale(2, 2);
-  drawBell(BELL_X, BELL_TOP, reduceMotion ? 0 : Math.sin(clock * 20) * 0.6);
-  ctx.restore();
-  drawRings(80, 90);
+}
+
+/** The good ending: Kyoto at first light, the bell tolling 108 times, the spirits melting away. */
+function drawBlessing(): void {
+  paint('#12142e', 0, 0, W, H);
+  if (blessedImage.complete) ctx.drawImage(blessedImage, 0, 0, W, H);
+  drawRings(80, 34);
   drawWisps();
   drawFlakes();
-  drawText(String(Math.max(tolls, phase === 'over' ? BONNO : 0)), 80, 165, '#ffd257', 12, 'center');
-  drawText(tr('OF 108 BAD LUCKS RUNG AWAY'), 80, 182, '#fff3dc', 4, 'center');
+  drawBanner(18, 36);
+  drawText(String(Math.max(tolls, phase === 'over' ? BONNO : 0)), 80, 22, '#ffd257', 12, 'center');
+  drawText(tr('OF 108 BAD LUCKS RUNG AWAY'), 80, 44, '#fff3dc', 4, 'center');
 }
 
 /** The bad ending: the spirits pour down into Kyoto and the lanterns go purple. */
 function drawCurse(): void {
-  const bands = ['#0c0716', '#130a22', '#1a0e2e', '#22113a'];
-  bands.forEach((c, i) => {
-    paint(c, 0, i * 60, W, 61);
-  });
-  drawCity(true);
+  paint('#130a22', 0, 0, W, H);
+  if (blessedImage.complete) ctx.drawImage(blessedImage, 0, 0, W, H);
+  if (cursedImage.complete) {
+    ctx.globalAlpha = phase === 'over' ? 1 : clamp(phaseTime / (ENDING_LEN - 1.5), 0, 1);
+    ctx.drawImage(cursedImage, 0, 0, W, H);
+    ctx.globalAlpha = 1;
+  }
   for (const w of wisps) drawWisp(w);
   drawFlakes();
-  drawText(tr('THE BELL STAYED SILENT'), 80, 24, '#c9b6ff', 5, 'center');
-  drawText(tr('BAD LUCK FLOODS BACK'), 80, 36, '#ff7a6a', 5, 'center');
-  drawText(tr('INTO KYOTO'), 80, 44, '#ff7a6a', 5, 'center');
-}
-
-/** Higashiyama at night: rooftops, the Yasaka pagoda and a street of lanterns. */
-function drawCity(cursed: boolean): void {
-  const roof = '#0a0810',
-    wall = cursed ? '#1d1428' : '#241c2a';
-  // the pagoda: five roofs, narrowing as they go up, and the spire
-  const px = 112;
-  paint(roof, px - 1, 96, 2, 14);
-  for (let tier = 0; tier < 5; tier++) {
-    const y = 110 + tier * 17,
-      half = 10 + tier * 3;
-    paint(wall, px - half + 4, y + 3, (half - 4) * 2, 14);
-    paint(roof, px - half, y, half * 2, 3);
-    paint(roof, px - half - 2, y - 1, 3, 2);
-    paint(roof, px + half - 1, y - 1, 3, 2);
-  }
-  // rooftops of the old streets
-  for (let i = 0; i < 9; i++) {
-    const x = i * 19 - 6,
-      y = 178 + ((i * 7) % 9);
-    paint(wall, x + 2, y + 4, 18, 40);
-    paint(roof, x, y, 22, 4);
-    paint(roof, x - 1, y - 1, 3, 2);
-    paint(roof, x + 20, y - 1, 3, 2);
-  }
-  paint('#0a0810', 0, 214, W, 26);
-  // lanterns along the street: warm, or purple where the bad luck has landed
-  const lit = cursed ? clamp(phaseTime / (ENDING_LEN - 1), 0, 1) : 0;
-  for (let i = 0; i < 8; i++) {
-    const x = 8 + i * 20,
-      y = 206;
-    const turned = cursed && i / 8 < lit;
-    ctx.globalAlpha = 0.35;
-    paint(turned ? '#9b5cff' : '#ffb347', x - 3, y - 3, 10, 12);
-    ctx.globalAlpha = 1;
-    paint(turned ? '#6a2fd0' : '#d8343c', x, y, 4, 6);
-    paint(turned ? '#c9b6ff' : '#ff9a4a', x + 1, y + 1, 2, 4);
-  }
+  drawBanner(18, 36);
+  drawText(tr('THE BELL STAYED SILENT'), 80, 23, '#c9b6ff', 5, 'center');
+  drawText(tr('BAD LUCK FLOODS BACK'), 80, 34, '#ff7a6a', 5, 'center');
+  drawText(tr('INTO KYOTO'), 80, 43, '#ff7a6a', 5, 'center');
 }
 
 function wrap(text: string, width: number): string[] {
