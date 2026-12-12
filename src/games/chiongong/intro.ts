@@ -24,7 +24,7 @@ export const INTRO: readonly Page[] = [
     step: 'HIGASHIYAMA, KYOTO',
     name: 'GINKAKUJI',
     story:
-      'Kyoto on foot, with Greg for a guide. The Silver Pavilion stands over its pond, pines leaning in, moss on everything. Ariel and Arielle climb the path behind it and look back down over its roof, and over all of Kyoto.',
+      'A walking tour of Kyoto with Greg, our guide. First stop: Ginkakuji, the Silver Pavilion. We saw the pond and the moss garden, and the view over Kyoto from the hill path.',
     sky: ['#5fa8e8', '#cfe6f2'],
     pan: [75, 25],
   },
@@ -32,7 +32,7 @@ export const INTRO: readonly Page[] = [
     step: 'HIGASHIYAMA, KYOTO',
     name: "PHILOSOPHER'S PATH",
     story:
-      "South on foot along the canal, under the bare cherry trees of the Philosopher's Path. Entirely walkable, as promised.",
+      "From there we walked south along the canal on the Philosopher's Path, under the bare cherry trees.",
     sky: ['#8ab8e0', '#dfe8ec'],
     pan: [25, 75],
   },
@@ -40,7 +40,7 @@ export const INTRO: readonly Page[] = [
     step: 'OKAZAKI, KYOTO',
     name: 'HEIAN SHRINE',
     story:
-      'Behind the shrine lie the gardens: a pond as still as a mirror and a covered bridge across it. Arielle crosses on the stepping stones. Two thumbs up.',
+      'Next, Heian Shrine and its gardens. We saw the pond and the covered bridge, and crossed on the stepping stones.',
     sky: ['#9ab8d0', '#e0e6e8'],
     pan: [75, 25],
   },
@@ -48,7 +48,7 @@ export const INTRO: readonly Page[] = [
     step: 'CHION-IN, KYOTO',
     name: 'THE GATE',
     story:
-      'Then Chion-in. Wide stone steps climb to a wooden gate so big that the people under it look like toys.',
+      'Then Chion-in. We climbed the stone steps to the Sanmon, the biggest wooden temple gate in Japan.',
     sky: ['#b8bcc4', '#dcdee2'],
     pan: [75, 25],
   },
@@ -56,7 +56,7 @@ export const INTRO: readonly Page[] = [
     step: 'CHION-IN, KYOTO',
     name: 'THE BELL',
     story:
-      "Up the hill, in a house of its own, hangs the great bell: seventy tonnes of bronze, and a log on ropes to strike it. On New Year's Eve a crew of monks rings it 108 times to send the old year's bad luck away. This is how they pick the crew.",
+      "Up the hill we saw the great bell: seventy tonnes of bronze. On New Year's Eve a crew of monks rings it 108 times. Now pick the crew.",
     sky: ['#b8bcc4', '#dcdee2'],
     pan: [25, 75],
   },

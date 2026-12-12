@@ -2,13 +2,12 @@
 //
 // At Chion-in on New Year's Eve a crew of monks rings the great bell: one LEAD throws himself
 // backwards on the main rope while the rest heave on the side ropes, and the log (the shumoku)
-// swings into the bell. You pick the crew from twenty monks. Their strength (PULL) and timing
+// swings into the bell. You pick the crew from up to twenty monks. Their strength (PULL) and timing
 // (BEAT) are on show, but each game every monk also gets secret traits that help or ruin a pull.
 // A crew rings the bell when its swing reaches the bell's need, which is set so only the best
 // few crews in the temple can do it.
 
-export const ROSTER = 20,
-  MIN_CREW = 5,
+export const MIN_CREW = 5,
   MAX_CREW = 6;
 
 export type Trait =
@@ -227,6 +226,8 @@ const CLASHES: readonly (readonly [Trait, Trait])[] = [
 export interface LevelSpec {
   /** How many of each trait the temple has this game. Pairs (buddies, feud) count pairs. */
   traits: Partial<Record<Trait, number>>;
+  /** How many monks there are to choose from (the first so many of MONKS). */
+  roster: number;
   /** The share of all possible crews (with their lead) that can ring the bell. */
   share: number;
 }
@@ -411,14 +412,14 @@ function canTake(monk: Monk, trait: Trait): boolean {
 }
 
 /** Every crew of five and six with every choice of lead, passed to `visit`. */
-export function eachCrew(visit: (crew: number[], lead: number) => void): void {
+export function eachCrew(roster: number, visit: (crew: number[], lead: number) => void): void {
   const crew: number[] = [];
   const walk = (from: number, size: number): void => {
     if (crew.length === size) {
       for (const lead of crew) visit(crew, lead);
       return;
     }
-    for (let who = from; who <= ROSTER - (size - crew.length); who++) {
+    for (let who = from; who <= roster - (size - crew.length); who++) {
       crew.push(who);
       walk(who + 1, size);
       crew.pop();
@@ -443,7 +444,7 @@ export function obviousCrew(
 
 function rollMonks(spec: LevelSpec, random: () => number): Monk[] {
   const roll = (): number => 1 + Math.floor(random() * 5);
-  const monks: Monk[] = Array.from({ length: ROSTER }, () => {
+  const monks: Monk[] = Array.from({ length: spec.roster }, () => {
     const str = roll();
     // strong ones lean a little clumsy and the nimble a little weak, so no one is simply best
     const beat = Math.max(1, Math.min(5, roll() + (str >= 4 ? -1 : str <= 2 ? 1 : 0)));
@@ -451,7 +452,7 @@ function rollMonks(spec: LevelSpec, random: () => number): Monk[] {
   });
   const order = (): number[] =>
     shuffle(
-      Array.from({ length: ROSTER }, (_, i) => i),
+      Array.from({ length: spec.roster }, (_, i) => i),
       random,
     );
   // pairs first: one per monk at most
@@ -502,7 +503,7 @@ function rollMonks(spec: LevelSpec, random: () => number): Monk[] {
 }
 
 /**
- * A new temple: twenty monks with fresh secrets and a bell that only the best few crews can ring.
+ * A new temple: the level's monks with fresh secrets and a bell that only the best few crews can ring.
  * Thrown back and rolled again when the obvious crew (best numbers) would ring it.
  */
 export function makeTemple(spec: LevelSpec, random: () => number): Temple {
@@ -511,7 +512,7 @@ export function makeTemple(spec: LevelSpec, random: () => number): Temple {
     const monks = rollMonks(spec, random);
     const swings: number[] = [];
     let best = { crew: [] as number[], lead: 0, swing: -1 };
-    eachCrew((crew, lead) => {
+    eachCrew(spec.roster, (crew, lead) => {
       const s = pull(monks, crew, lead).swing;
       swings.push(s);
       if (s > best.swing) best = { crew: crew.slice(), lead, swing: s };
