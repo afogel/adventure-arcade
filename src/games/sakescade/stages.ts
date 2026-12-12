@@ -3,6 +3,7 @@
 // water basin and a wedding procession, then the wall. The stages answer, a line each. Each stage has a board (see Board.setup
 // for the letters), a number of moves, goals, and its line.
 import type { Level as ArcadeLevel } from '../engine/arcade';
+import { t } from './i18n';
 
 /** The label colours. Only the first `colors` of them are on the board (see LEVELS). */
 export const MIZU = 0, // water: blue waves
@@ -11,7 +12,14 @@ export const MIZU = 0, // water: blue waves
   MATSU = 3, // pine: green
   SAKURA = 4, // cherry blossom: pink
   KIKU = 5; // chrysanthemum: violet
-export const COLOR_NAMES = ['WATER', 'RICE', 'CRANE', 'PINE', 'SAKURA', 'KIKU'] as const;
+export const COLOR_NAMES = [
+  t('WATER'),
+  t('RICE'),
+  t('CRANE'),
+  t('PINE'),
+  t('SAKURA'),
+  t('KIKU'),
+] as const;
 
 export type GoalSpec =
   | { type: 'color'; color: number; need: number }
@@ -49,9 +57,9 @@ export interface Level extends ArcadeLevel {
 
 // named for how far the rice is polished: the finer the sake, the less room for error
 export const LEVELS: readonly [Level, Level, Level] = [
-  { n: 'JUNMAI', m: 1, colors: 5, moves: 1.15, goals: 1 },
-  { n: 'GINJO', m: 1.5, colors: 5, moves: 1, goals: 1.15 },
-  { n: 'DAIGINJO', m: 2, colors: 6, moves: 1.25, goals: 1 },
+  { n: t('JUNMAI'), m: 1, colors: 5, moves: 1.15, goals: 1 },
+  { n: t('GINJO'), m: 1.5, colors: 5, moves: 1, goals: 1.15 },
+  { n: t('DAIGINJO'), m: 2, colors: 6, moves: 1.25, goals: 1 },
 ];
 
 const OPEN = [
@@ -67,7 +75,7 @@ const OPEN = [
 
 export const STAGES: readonly [Stage, ...Stage[]] = [
   {
-    name: 'THE WELL',
+    name: t('THE WELL'),
     season: 'AUTUMN',
     layout: OPEN,
     moves: 10,
@@ -75,14 +83,15 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
       { type: 'color', color: MIZU, need: 22 },
       { type: 'color', color: KOME, need: 22 },
     ],
-    story:
+    story: t(
       'Every barrel on the wall began the same way: with cold, soft water and the new autumn rice.',
-    goalText: 'Gather WATER and RICE.',
-    tip: 'Drag a barrel to roll its whole shelf. Line up 3 of a label.',
-    lost: 'The well ran low before the rice was washed.',
+    ),
+    goalText: t('Gather WATER and RICE.'),
+    tip: t('Drag a barrel to roll its whole shelf. Line up 3 of a label.'),
+    lost: t('The well ran low before the rice was washed.'),
   },
   {
-    name: 'POLISHING',
+    name: t('POLISHING'),
     season: 'AUTUMN',
     layout: [
       'hhhhhhhh',
@@ -96,13 +105,13 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
     ],
     moves: 12,
     goals: [{ type: 'husk' }],
-    story: 'The rice is milled down to its white core. The more husk goes, the finer the sake.',
-    goalText: 'Polish away all the HUSK: match on top of it.',
-    tip: 'Match 4 in a line for a HOOP. It clears a whole row or column.',
-    lost: 'The rice went in half polished, and the sake came out rough.',
+    story: t('The rice is milled down to its white core. The more husk goes, the finer the sake.'),
+    goalText: t('Polish away all the HUSK: match on top of it.'),
+    tip: t('Match 4 in a line for a HOOP. It clears a whole row or column.'),
+    lost: t('The rice went in half polished, and the sake came out rough.'),
   },
   {
-    name: 'KOJI ROOM',
+    name: t('KOJI ROOM'),
     season: 'WINTER',
     layout: [
       '........',
@@ -116,13 +125,15 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
     ],
     moves: 11,
     goals: [{ type: 'straw' }, { type: 'color', color: KOME, need: 24 }],
-    story: 'In a hot cedar room the rice rests under straw blankets while the koji turns it sweet.',
-    goalText: 'Lift every STRAW blanket: match beside it. Gather RICE.',
-    tip: 'An L or T of 5 makes a MASU. It blasts everything around it.',
-    lost: 'The koji overheated under its blankets.',
+    story: t(
+      'In a hot cedar room the rice rests under straw blankets while the koji turns it sweet.',
+    ),
+    goalText: t('Lift every STRAW blanket: match beside it. Gather RICE.'),
+    tip: t('An L or T of 5 makes a MASU. It blasts everything around it.'),
+    lost: t('The koji overheated under its blankets.'),
   },
   {
-    name: 'THE STARTER',
+    name: t('THE STARTER'),
     season: 'WINTER',
     layout: [
       '........',
@@ -136,14 +147,15 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
     ],
     moves: 10,
     goals: [{ type: 'yeast' }],
-    story:
+    story: t(
       'Deep winter. The yeast starter bubbles in its little tub, and wild yeast would love to move in.',
-    goalText: 'Clear all the WILD YEAST. Any turn you clear none, it spreads.',
-    tip: 'A square of 4 makes a TOKKURI. It pours on what the goal needs.',
-    lost: 'The wild yeast took the whole starter.',
+    ),
+    goalText: t('Clear all the WILD YEAST. Any turn you clear none, it spreads.'),
+    tip: t('A square of 4 makes a TOKKURI. It pours on what the goal needs.'),
+    lost: t('The wild yeast took the whole starter.'),
   },
   {
-    name: 'THE MASH',
+    name: t('THE MASH'),
     season: 'WINTER',
     layout: [
       '#......#',
@@ -160,13 +172,13 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
       { type: 'specials', need: 10 },
       { type: 'color', color: MIZU, need: 30 },
     ],
-    story: 'Rice, koji, water and starter fizz together in the big tank, stirred night and day.',
-    goalText: 'Stir it up: set off 10 SPECIALS. Gather WATER.',
-    tip: '5 in a line makes the MALLET. Tap it twice to break a whole label.',
-    lost: 'The mash went flat in the night.',
+    story: t('Rice, koji, water and starter fizz together in the big tank, stirred night and day.'),
+    goalText: t('Stir it up: set off 10 SPECIALS. Gather WATER.'),
+    tip: t('5 in a line makes the MALLET. Tap it twice to break a whole label.'),
+    lost: t('The mash went flat in the night.'),
   },
   {
-    name: 'PRESSING',
+    name: t('PRESSING'),
     season: 'SPRING',
     layout: [
       '...b....',
@@ -180,14 +192,15 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
     ],
     moves: 12,
     goals: [{ type: 'barrel', need: 4 }],
-    story:
+    story: t(
       'Spring. The mash is pressed, the new sake runs clear, and the cedar barrels are filled.',
-    goalText: 'Roll 4 full BARRELS to the bottom of the board.',
-    tip: 'Clear the tiles under a barrel and it rolls down.',
-    lost: 'A barrel got stuck on the cellar stairs.',
+    ),
+    goalText: t('Roll 4 full BARRELS to the bottom of the board.'),
+    tip: t('Clear the tiles under a barrel and it rolls down.'),
+    lost: t('A barrel got stuck on the cellar stairs.'),
   },
   {
-    name: 'THE OFFERING',
+    name: t('THE OFFERING'),
     season: 'SPRING',
     layout: [
       '..b..b..',
@@ -204,11 +217,12 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
       { type: 'barrel', need: 3 },
       { type: 'color', color: TSURU, need: 26 },
     ],
-    story:
+    story: t(
       'Wrapped in straw and painted, the best barrels travel to Tokyo for the wall at Meiji Jingu.',
-    goalText: 'Carry 3 BARRELS to the wall. Gather CRANES for luck.',
-    tip: 'Two specials side by side? Tap one twice for the biggest blasts.',
-    lost: 'So close. The barrel waits at the shrine gate.',
+    ),
+    goalText: t('Carry 3 BARRELS to the wall. Gather CRANES for luck.'),
+    tip: t('Two specials side by side? Tap one twice for the biggest blasts.'),
+    lost: t('So close. The barrel waits at the shrine gate.'),
   },
 ];
 
@@ -226,32 +240,35 @@ export interface Page {
 
 export const INTRO: readonly Page[] = [
   {
-    step: 'MEIJI JINGU, TOKYO',
-    name: 'THE WATER',
-    story:
+    step: t('MEIJI JINGU, TOKYO'),
+    name: t('THE WATER'),
+    story: t(
       'Honeymoon, Tokyo. Ariel and Arielle walk through the forest to Meiji Jingu. At the water basin before the shrine, small kids in kimono and obi rinse their hands with their parents.',
+    ),
     art: 'water',
     pan: [15, 80],
   },
   {
-    step: 'MEIJI JINGU, TOKYO',
-    name: 'THE PROCESSION',
-    story:
+    step: t('MEIJI JINGU, TOKYO'),
+    name: t('THE PROCESSION'),
+    story: t(
       'In the courtyard, a traditional wedding procession passes along the wooden walkway: priests, shrine maidens, and a bride and groom under a red umbrella.',
+    ),
     art: 'wedding',
     pan: [0, 54],
   },
   {
-    step: 'MEIJI JINGU, TOKYO',
-    name: 'THE WALL',
-    story:
+    step: t('MEIJI JINGU, TOKYO'),
+    name: t('THE WALL'),
+    story: t(
       'On the path back stands a wall of sake barrels, hundreds of them, offered by breweries from all over Japan. This is how one barrel gets there.',
+    ),
     art: 'wall',
     pan: [0, 70],
   },
 ];
 
-export const WON = 'A new barrel takes its place on the wall at Meiji Jingu. KANPAI!';
+export const WON = t('A new barrel takes its place on the wall at Meiji Jingu. KANPAI!');
 
 /** Added to a stage's `lost` line when there is a spare batch. */
-export const RETELL = ' There is rice enough to brew this step once more.';
+export const RETELL = t(' There is rice enough to brew this step once more.');
