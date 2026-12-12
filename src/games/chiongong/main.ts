@@ -17,7 +17,6 @@ import type { Level as ArcadeLevel } from '../engine/arcade';
 import {
   MONKS,
   TRAITS,
-  ROSTER,
   MIN_CREW,
   MAX_CREW,
   makeTemple,
@@ -41,44 +40,45 @@ const TRIES = 3;
 interface Level extends ArcadeLevel, LevelSpec {
   /** How many times the abbot whispers a secret after a failed try. */
   whispers: number;
+  /** How many secrets are already in the notes when the night starts. */
+  head: number;
 }
 
-// difficulty levels: fewer helpful monks, more troublesome ones, and a bell fewer crews can ring
+// difficulty levels: more monks to choose from, fewer helpful ones, more troublesome ones, and a bell fewer crews can ring
 const LEVELS: readonly [Level, Level, Level] = [
   {
     n: 'NOVICE',
     m: 1,
-    share: 0.06,
+    roster: 8,
+    share: 0.3,
     whispers: 2,
+    head: 2,
     traits: {
-      mighty: 3,
-      chanter: 2,
-      anchor: 2,
+      mighty: 1,
+      chanter: 1,
       buddies: 1,
-      feeble: 2,
-      sleepy: 2,
-      offbeat: 1,
-      badback: 2,
-      feud: 1,
+      feeble: 1,
+      sleepy: 1,
+      badback: 1,
       sneezy: 1,
-      shy: 1,
-      bossy: 1,
     },
   },
   {
     n: 'MONK',
     m: 1.5,
-    share: 0.03,
+    roster: 12,
+    share: 0.05,
     whispers: 1,
+    head: 0,
     traits: {
-      mighty: 2,
+      mighty: 1,
       chanter: 1,
-      anchor: 2,
+      anchor: 1,
       buddies: 1,
-      feeble: 3,
-      sleepy: 2,
-      offbeat: 2,
-      badback: 2,
+      feeble: 2,
+      sleepy: 1,
+      offbeat: 1,
+      badback: 1,
       feud: 1,
       sneezy: 1,
       shy: 1,
@@ -88,8 +88,10 @@ const LEVELS: readonly [Level, Level, Level] = [
   {
     n: 'ABBOT',
     m: 2,
+    roster: 20,
     share: 0.012,
     whispers: 0,
+    head: 0,
     traits: {
       mighty: 2,
       chanter: 1,
@@ -436,13 +438,14 @@ function startGame(): void {
   lead = -1;
   focus = -1;
   saying = '';
-  hintTurn = Array.from({ length: ROSTER }, () => 0);
-  known = Array.from({ length: ROSTER }, () => new Set<Trait>());
+  hintTurn = Array.from({ length: level.roster }, () => 0);
+  known = Array.from({ length: level.roster }, () => new Set<Trait>());
   history = [];
   lastPull = null;
   bestRatio = 0;
   rang = false;
   combos = [];
+  for (let n = 0; n < level.head; n++) whisper();
   whispered = 0;
   score = 0;
   popups = [];
@@ -837,12 +840,18 @@ function worldPoint(event: PointerEvent): { x: number; y: number } {
   };
 }
 
+/** Where the first row of cards starts: a smaller roster sits in the middle of the hall. */
+function cardsTop(): number {
+  return CARD_Y0 + Math.floor(((5 - Math.ceil(level.roster / 4)) * CARD_H) / 2);
+}
+
 function cardAt(x: number, y: number): number {
-  if (y < CARD_Y0 || x < 0 || x >= W) return -1;
+  const top = cardsTop();
+  if (y < top || x < 0 || x >= W) return -1;
   const col = Math.floor(x / CARD_W),
-    row = Math.floor((y - CARD_Y0) / CARD_H);
+    row = Math.floor((y - top) / CARD_H);
   const who = row * 4 + col;
-  return row >= 0 && row < 5 && who < ROSTER ? who : -1;
+  return row >= 0 && who < level.roster ? who : -1;
 }
 
 function crewAt(x: number, y: number): number {
@@ -1405,19 +1414,19 @@ function pips(x: number, y: number, n: number, colour: string, label?: string): 
   for (let i = 0; i < 5; i++) paint(i < n ? colour : '#3a3348', px + i * 4, y, 3, 3);
 }
 
-/** The hall: the twenty monks on their cards. */
+/** The hall: the monks on their cards. */
 function drawHall(): void {
   paint('#1a1426', 0, SCENE_H, W, H - SCENE_H);
   // tatami seams
   for (let y = SCENE_H + 6; y < H; y += 25) paint('#221a30', 0, y, W, 1);
-  for (let who = 0; who < ROSTER; who++) drawCard(who);
+  for (let who = 0; who < level.roster; who++) drawCard(who);
 }
 
 function drawCard(who: number): void {
   const col = who % 4,
     row = Math.floor(who / 4),
     x = col * CARD_W,
-    y = CARD_Y0 + row * CARD_H;
+    y = cardsTop() + row * CARD_H;
   const monk = MONKS[who],
     stats = temple?.monks[who],
     face = FACES[who];
