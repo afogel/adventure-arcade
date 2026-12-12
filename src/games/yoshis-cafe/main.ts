@@ -36,6 +36,7 @@ import {
   type Verdict,
 } from './rules';
 import { INTRO, introPicture } from './intro';
+import { t as tr } from './i18n';
 
 /* ---------- config ---------- */
 
@@ -53,7 +54,7 @@ interface Level extends ArcadeLevel, DaySpec {
 
 const LEVELS: readonly [Level, Level, Level] = [
   {
-    n: 'NEW HIRE',
+    n: tr('NEW HIRE'),
     m: 1,
     cups: 6,
     customers: 8,
@@ -64,7 +65,7 @@ const LEVELS: readonly [Level, Level, Level] = [
     notes: true,
   },
   {
-    n: 'BARISTA',
+    n: tr('BARISTA'),
     m: 1.5,
     cups: 5,
     customers: 8,
@@ -75,7 +76,7 @@ const LEVELS: readonly [Level, Level, Level] = [
     notes: true,
   },
   {
-    n: 'YOSHI',
+    n: tr('YOSHI'),
     m: 2,
     cups: 4,
     customers: 8,
@@ -443,7 +444,7 @@ function nextCustomer(): void {
       c = {
         ...back.customer,
         kind: 'regular',
-        hello: 'Hi again! THE USUAL, please.',
+        hello: tr('Hi again! THE USUAL, please.'),
         tells: [],
       };
       day[at] = c;
@@ -469,13 +470,15 @@ function cupsFor(c: Customer): number {
 
 function hello(c: Customer): string {
   let text = `<b>${c.name}</b>`;
-  if (c.kind === 'shy') text += ' <i>(shy: only nods or shakes)</i>';
-  if (c.kind === 'regular') text += ' <i>(regular)</i>';
+  if (c.kind === 'shy') text += ` <i>${tr('(shy: only nods or shakes)')}</i>`;
+  if (c.kind === 'regular') text += ` <i>${tr('(regular)')}</i>`;
   if (c.kind === 'yoshi')
-    text +=
-      ' <i>steps round the counter.</i><br />"Now. Make MY coffee." <i>He never says "right kind".</i>';
+    text += tr(
+      ' <i>steps round the counter.</i><br />"Now. Make MY coffee." <i>He never says "right kind".</i>',
+    );
   // a chatty customer's clues are their hello (it keeps the bubble short on a phone)
-  else if (c.tells.length < 3) text += `<br />"${c.hello.replace(/"/gu, '')}"`;
+  else if (c.tells.length < 3)
+    text += `<br />${tr('"{said}"', { said: c.hello.replace(/"/gu, '') })}`;
   for (const tell of c.tells) text += `<span class="tell">${tell}</span>`;
   return text;
 }
@@ -512,10 +515,11 @@ function refreshButtons(): void {
   const cup = chosen();
   const repeat = cup !== null && sips.some((s) => sameCup(s.cup, cup));
   brewButton.disabled = phase !== 'order' || cup === null || repeat;
-  brewButton.textContent = repeat && phase === 'order' ? 'TRIED' : 'BREW!';
+  brewButton.textContent = repeat && phase === 'order' ? tr('TRIED') : tr('BREW!');
   if (guest) {
     const left = cupsFor(guest) - sips.length;
-    cupsLeftLabel.textContent = `${String(left)} CUP${left === 1 ? '' : 'S'} LEFT`;
+    cupsLeftLabel.textContent =
+      left === 1 ? tr('1 CUP LEFT') : tr('{n} CUPS LEFT', { n: String(left) });
   }
 }
 
@@ -551,7 +555,7 @@ function sipIt(): void {
     return;
   }
   setSay(`<b>${guest.name}</b> ${reaction(verdict)}`);
-  logLabel.textContent = `Cup ${String(sips.length)}: ${plain(verdict)}`;
+  logLabel.textContent = tr('Cup {n}: {said}', { n: String(sips.length), said: plain(verdict) });
   sfx.verdict(right);
   setPhase('order');
 }
@@ -565,16 +569,16 @@ function served(entry: Served | undefined): void {
   bestStreak = Math.max(bestStreak, streak);
   servedCount++;
   let pts = SERVED + PER_CUP_LEFT * (cupsFor(guest) - n);
-  let shout = 'PERFECT!';
+  let shout = tr('PERFECT!');
   if (n === 1) {
     pts += FIRST_CUP;
     firstCups++;
-    shout = guest.kind === 'regular' ? 'THE USUAL!' : 'MIND READER!';
+    shout = guest.kind === 'regular' ? tr('THE USUAL!') : tr('MIND READER!');
   }
   if (guest.kind === 'yoshi') {
     pts += YOSHI_BONUS;
     yoshiServed = true;
-    shout = 'YOSHI NODS.';
+    shout = tr('YOSHI NODS.');
   }
   const mult = multiplier();
   pts = Math.round(pts * mult);
@@ -585,15 +589,18 @@ function served(entry: Served | undefined): void {
   }
   pop(`+${String(pts)}`, GUEST_X + 14, FACE_Y + 6, '#ffd257');
   pop(shout, 80, COUNTER_Y - 14, '#8fd14f');
-  if (mult > 1) pop(`COMBO x${String(mult)}`, 80, COUNTER_Y - 6, '#ff9a4a');
+  if (mult > 1) pop(tr('COMBO x{n}', { n: String(mult) }), 80, COUNTER_Y - 6, '#ff9a4a');
   hearts_(GUEST_X + 14, FACE_Y + 8);
   flash = 0.25;
   const line =
     guest.kind === 'yoshi'
-      ? '<b>YOSHI</b> sips. Closes his eyes. Sips again.<br />"...Hm. You can stay."'
-      : `<b>${guest.name}</b> "That's IT! How did you know?"`;
+      ? tr('<b>YOSHI</b> sips. Closes his eyes. Sips again.<br />"...Hm. You can stay."')
+      : tr('<b>{name}</b> "That\'s IT! How did you know?"', { name: guest.name });
   setSay(line);
-  logLabel.textContent = `Served in ${String(n)} cup${n === 1 ? '' : 's'}. Plus ${String(pts)}.`;
+  logLabel.textContent =
+    n === 1
+      ? tr('Served in 1 cup. Plus {pts}.', { pts: String(pts) })
+      : tr('Served in {n} cups. Plus {pts}.', { n: String(n), pts: String(pts) });
   sfx.served();
   setPhase('happy');
   updateHud();
@@ -606,14 +613,13 @@ function walkOut(entry: Served | undefined): void {
   if (guest.kind !== 'yoshi') hearts--;
   if (entry) entry.known = true;
   shake = 0.4;
-  const said =
-    guest.kind === 'yoshi'
-      ? '<b>YOSHI</b> sighs and makes it himself:'
-      : `<b>${guest.name}</b> gives up. "I wanted`;
+  const want = `<span class="bad">${describe(guest.want)}</span>`;
   setSay(
-    `${said}<br /><span class="bad">${describe(guest.want)}</span>${guest.kind === 'yoshi' ? '' : '!"'}`,
+    guest.kind === 'yoshi'
+      ? tr('<b>YOSHI</b> sighs and makes it himself:<br />{want}', { want })
+      : tr('<b>{name}</b> gives up. "I wanted<br />{want}!"', { name: guest.name, want }),
   );
-  logLabel.textContent = `Out of cups. They wanted ${describe(guest.want)}.`;
+  logLabel.textContent = tr('Out of cups. They wanted {want}.', { want: describe(guest.want) });
   sfx.walkout();
   setPhase('storm');
   updateHud();
@@ -623,43 +629,46 @@ function walkOut(entry: Served | undefined): void {
 function reaction(v: Verdict): string {
   const bits: string[] = [];
   if (manner.kin || manner.arrows) {
-    if (v.drink === 'yes') bits.push('<span class="ok">Right drink!</span>');
-    else if (v.drink === 'kin') bits.push('<span class="kin">Right KIND, wrong drink.</span>');
-    else bits.push('<span class="bad">Wrong drink.</span>');
-    if (v.size === 'up') bits.push('<span class="bad">BIGGER.</span>');
-    if (v.size === 'down') bits.push('<span class="bad">SMALLER.</span>');
-    if (v.size === 'yes') bits.push('<span class="ok">Size ok.</span>');
+    if (v.drink === 'yes') bits.push(`<span class="ok">${tr('Right drink!')}</span>`);
+    else if (v.drink === 'kin')
+      bits.push(`<span class="kin">${tr('Right KIND, wrong drink.')}</span>`);
+    else bits.push(`<span class="bad">${tr('Wrong drink.')}</span>`);
+    if (v.size === 'up') bits.push(`<span class="bad">${tr('BIGGER.')}</span>`);
+    if (v.size === 'down') bits.push(`<span class="bad">${tr('SMALLER.')}</span>`);
+    if (v.size === 'yes') bits.push(`<span class="ok">${tr('Size ok.')}</span>`);
     bits.push(
       v.temp === 'yes'
-        ? '<span class="ok">Temp ok.</span>'
-        : `<span class="bad">Not ${TEMPS[chosen()?.temp ?? 0] ?? ''}!</span>`,
+        ? `<span class="ok">${tr('Temp ok.')}</span>`
+        : `<span class="bad">${tr('Not {temp}!', { temp: tr(TEMPS[chosen()?.temp ?? 0] ?? '') })}</span>`,
     );
-    if (v.sugar === 'up') bits.push('<span class="bad">SWEETER.</span>');
-    if (v.sugar === 'down') bits.push('<span class="bad">LESS SUGAR.</span>');
-    if (v.sugar === 'yes') bits.push('<span class="ok">Sugar ok.</span>');
-    return `"${bits.join(' ')}"`;
+    if (v.sugar === 'up') bits.push(`<span class="bad">${tr('SWEETER.')}</span>`);
+    if (v.sugar === 'down') bits.push(`<span class="bad">${tr('LESS SUGAR.')}</span>`);
+    if (v.sugar === 'yes') bits.push(`<span class="ok">${tr('Sugar ok.')}</span>`);
+    return tr('"{said}"', { said: bits.join(' ') });
   }
   const word = (m: Mark, what: string): string =>
     m === 'yes'
-      ? `<span class="ok">nods at the ${what}</span>`
-      : `<span class="bad">shakes at the ${what}</span>`;
-  return `<i>${[
-    word(v.drink, 'drink'),
-    word(v.size, 'size'),
-    word(v.temp, 'temp'),
-    word(v.sugar, 'sugar'),
-  ].join(', ')}.</i>`;
+      ? `<span class="ok">${tr('nods at the {what}', { what: tr(what) })}</span>`
+      : `<span class="bad">${tr('shakes at the {what}', { what: tr(what) })}</span>`;
+  return `<i>${tr('{said}.', {
+    said: [
+      word(v.drink, 'drink'),
+      word(v.size, 'size'),
+      word(v.temp, 'temp'),
+      word(v.sugar, 'sugar'),
+    ].join(tr(', ')),
+  })}</i>`;
 }
 
 function plain(v: Verdict): string {
   const say: Record<Mark, string> = {
-    yes: 'right',
-    kin: 'right kind',
-    no: 'wrong',
-    up: 'more',
-    down: 'less',
+    yes: tr('right'),
+    kin: tr('right kind'),
+    no: tr('wrong'),
+    up: tr('more'),
+    down: tr('less'),
   };
-  return SLOTS.map((s) => `${s} ${say[v[s]]}`).join(', ');
+  return SLOTS.map((s) => `${tr(s)} ${say[v[s]]}`).join(tr(', '));
 }
 
 function finish(): void {
@@ -675,13 +684,20 @@ function finish(): void {
     bestStore.save(bestSoFar);
   }
   const closedEarly = hearts <= 0;
-  byId('verdict').textContent = closedEarly ? 'CLOSED EARLY' : 'CLOSING TIME';
+  byId('verdict').textContent = closedEarly ? tr('CLOSED EARLY') : tr('CLOSING TIME');
   byId('final').textContent = String(final);
   byId('rank').textContent = rankName(closedEarly);
   byId('story').innerHTML = story(closedEarly);
-  byId('stats').innerHTML =
-    `SERVED ${String(servedCount)}/${String(book.length)} &middot; FIRST CUP ${String(firstCups)}` +
-    ` &middot; BEST COMBO ${String(bestStreak)} &middot; BEST ${String(bestSoFar)}`;
+  byId('stats').innerHTML = tr(
+    'SERVED {served}/{all} &middot; FIRST CUP {first} &middot; BEST COMBO {combo} &middot; BEST {best}',
+    {
+      served: String(servedCount),
+      all: String(book.length),
+      first: String(firstCups),
+      combo: String(bestStreak),
+      best: String(bestSoFar),
+    },
+  );
   byId('mode').textContent = levelLabel(level, base);
   overOverlay.hidden = false;
   score = base;
@@ -690,20 +706,26 @@ function finish(): void {
 }
 
 function rankName(closedEarly: boolean): string {
-  if (closedEarly) return 'YOSHI FLIPS THE SIGN TO CLOSED';
-  if (yoshiServed && firstCups >= 4) return 'COFFEE MIND READER';
-  if (yoshiServed) return "YOSHI'S APPRENTICE";
-  if (servedCount >= 7) return 'A SOLID BARISTA';
-  if (servedCount >= 4) return 'STILL LEARNING THE MACHINE';
-  return 'MAYBE TRY TEA?';
+  if (closedEarly) return tr('YOSHI FLIPS THE SIGN TO CLOSED');
+  if (yoshiServed && firstCups >= 4) return tr('COFFEE MIND READER');
+  if (yoshiServed) return tr("YOSHI'S APPRENTICE");
+  if (servedCount >= 7) return tr('A SOLID BARISTA');
+  if (servedCount >= 4) return tr('STILL LEARNING THE MACHINE');
+  return tr('MAYBE TRY TEA?');
 }
 
 function story(closedEarly: boolean): string {
   if (closedEarly)
-    return 'Three customers walked out in a huff. Yoshi quietly flipped the sign to CLOSED and made himself a cup of the one with the orange in it.';
+    return tr(
+      'Three customers walked out in a huff. Yoshi quietly flipped the sign to CLOSED and made himself a cup of the one with the orange in it.',
+    );
   if (yoshiServed)
-    return "Last of all, Yoshi tasted the cup you made him, the way he likes it. He didn't say much. He wrote your name on the staff board.";
-  return "Yoshi tasted your last cup, shook his head, and made it himself. He says you'll get there. He says that to everyone.";
+    return tr(
+      "Last of all, Yoshi tasted the cup you made him, the way he likes it. He didn't say much. He wrote your name on the staff board.",
+    );
+  return tr(
+    "Yoshi tasted your last cup, shook his head, and made it himself. He says you'll get there. He says that to everyone.",
+  );
 }
 
 function updateHud(): void {
@@ -712,7 +734,7 @@ function updateHud(): void {
   dayLabel.textContent =
     phase === 'title' ? '' : `${String(Math.min(at + 1, total))}/${String(total)}`;
   comboLabel.textContent = streak >= 2 ? `x${String(multiplier())}` : '';
-  heartsLabel.textContent = `${String(hearts)} of ${String(HEARTS)} lives`;
+  heartsLabel.textContent = tr('{n} of {all} lives', { n: String(hearts), all: String(HEARTS) });
 }
 
 function openNotes(): void {
@@ -725,8 +747,8 @@ function openNotes(): void {
     const li = document.createElement('li');
     const name = `<span class="y">${entry.customer.name}</span>`;
     li.innerHTML = entry.known
-      ? `${name}: ${describe(entry.customer.want)}${entry.served ? ` <span class="g">(${String(entry.cups)} cup${entry.cups === 1 ? '' : 's'})</span>` : ' <span class="r">(walked out)</span>'}`
-      : `${name}: <span class="dim">still ordering...</span>`;
+      ? `${name}: ${describe(entry.customer.want)}${entry.served ? ` <span class="g">${entry.cups === 1 ? tr('(1 cup)') : tr('({n} cups)', { n: String(entry.cups) })}</span>` : ` <span class="r">${tr('(walked out)')}</span>`}`
+      : `${name}: <span class="dim">${tr('still ordering...')}</span>`;
     list.appendChild(li);
   }
   notesOverlay.hidden = false;
@@ -1041,10 +1063,10 @@ function drawLog(): void {
   if (phase === 'title' || phase === 'intro' || guest === null) return;
   const rows = cupsFor(guest);
   paint('#1f140d', 0, LOG_Y - 2, W, 2 + 7 + rows * ROW_H + 2);
-  drawText('DRINK', COL.drink, LOG_Y, '#c9a080', 4);
-  drawText('SIZE', COL.size - 2, LOG_Y, '#c9a080', 4);
-  drawText('TEMP', COL.temp, LOG_Y, '#c9a080', 4);
-  drawText('SUGAR', COL.sugar - 4, LOG_Y, '#c9a080', 4);
+  drawText(tr('DRINK'), COL.drink, LOG_Y, '#c9a080', 4);
+  drawText(tr('SIZE'), COL.size - 2, LOG_Y, '#c9a080', 4);
+  drawText(tr('TEMP'), COL.temp, LOG_Y, '#c9a080', 4);
+  drawText(tr('SUGAR'), COL.sugar - 4, LOG_Y, '#c9a080', 4);
   for (let r = 0; r < rows; r++) {
     const y = LOG_Y + 7 + r * ROW_H;
     const sip = sips[r];
@@ -1056,7 +1078,7 @@ function drawLog(): void {
       drawMark(COL.dmark, y, sip.verdict.drink);
       drawText(SIZES[c.size] ?? '', COL.size, y + 1, '#fff3dc', 5);
       drawMark(COL.smark, y, sip.verdict.size);
-      drawText(TEMPS[c.temp] ?? '', COL.temp, y + 1, '#fff3dc', 5);
+      drawText(tr(TEMPS[c.temp] ?? ''), COL.temp, y + 1, '#fff3dc', 5);
       drawMark(COL.tmark, y, sip.verdict.temp);
       drawText(String(c.sugar), COL.sugar, y + 1, '#fff3dc', 5);
       drawMark(COL.gmark, y, sip.verdict.sugar);
@@ -1070,7 +1092,7 @@ function drawLog(): void {
       paint('#3b2618', 0, y - 1, W, ROW_H);
       drawText(d === undefined ? '?' : (DRINKS[d]?.short ?? ''), COL.drink, y + 1, blink, 5);
       drawText(s === undefined ? '?' : (SIZES[s] ?? ''), COL.size, y + 1, blink, 5);
-      drawText(t === undefined ? '?' : (TEMPS[t] ?? ''), COL.temp, y + 1, blink, 5);
+      drawText(t === undefined ? '?' : tr(TEMPS[t] ?? ''), COL.temp, y + 1, blink, 5);
       drawText(g === undefined ? '?' : String(g), COL.sugar, y + 1, blink, 5);
     } else {
       for (let x = COL.drink; x < W - 6; x += 4) paint('#4a3324', x, y + 4, 2, 1);

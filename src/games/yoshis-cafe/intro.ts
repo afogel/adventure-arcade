@@ -3,6 +3,8 @@
 // and coffee there every morning of the stay. The pictures are painted in code here until the art
 // sheets arrive.
 
+import { t } from './i18n';
+
 const W = 160,
   H = 240,
   PICTURE_SCALE = 4;
@@ -18,22 +20,23 @@ export interface Page {
 
 export const INTRO: readonly Page[] = [
   {
-    step: 'KYOTO',
-    name: "YOSHI'S CAFE",
-    story: 'A small coffee bar in Kyoto, run by Yoshi. Ariel and Arielle met him here.',
+    step: t('KYOTO'),
+    name: t("YOSHI'S CAFE"),
+    story: t('A small coffee bar in Kyoto, run by Yoshi. Ariel and Arielle met him here.'),
     pan: [40, 60],
   },
   {
-    step: 'KYOTO',
-    name: 'EVERY MORNING',
-    story: 'Coffee at the counter with Yoshi, every morning of the stay.',
+    step: t('KYOTO'),
+    name: t('EVERY MORNING'),
+    story: t('Coffee at the counter with Yoshi, every morning of the stay.'),
     pan: [60, 40],
   },
   {
-    step: 'THE MENU',
-    name: 'SEVEN COFFEES',
-    story:
+    step: t('THE MENU'),
+    name: t('SEVEN COFFEES'),
+    story: t(
       'Drip coffee, Ethiopia, Duo, Latte, Dirty Espresso, the coffee that has the orange in it, and a babychino. Yoshi is very particular about every one.',
+    ),
     pan: [40, 60],
   },
 ];

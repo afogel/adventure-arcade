@@ -9,6 +9,8 @@
 // Shy customers only nod or shake their head (no "kind of", no bigger or smaller), regulars come
 // back later for "the usual", and Yoshi himself is the last customer of the day.
 
+import { t } from './i18n';
+
 export type Family = 'black' | 'shot' | 'milky';
 
 export interface Drink {
@@ -20,19 +22,19 @@ export interface Drink {
 }
 
 export const DRINKS: readonly Drink[] = [
-  { name: 'DRIP COFFEE', short: 'DRIP', family: 'black' },
-  { name: 'ETHIOPIA', short: 'ETHIOPIA', family: 'black' },
-  { name: 'DUO', short: 'DUO', family: 'shot' },
-  { name: 'DIRTY ESPRESSO', short: 'DIRTY', family: 'shot' },
-  { name: 'THE COFFEE THAT HAS THE ORANGE IN IT', short: 'ORANGE ONE', family: 'shot' },
-  { name: 'LATTE', short: 'LATTE', family: 'milky' },
-  { name: 'BABYCHINO', short: 'BABYCHINO', family: 'milky' },
+  { name: t('DRIP COFFEE'), short: t('DRIP'), family: 'black' },
+  { name: t('ETHIOPIA'), short: t('ETHIOPIA'), family: 'black' },
+  { name: t('DUO'), short: t('DUO'), family: 'shot' },
+  { name: t('DIRTY ESPRESSO'), short: t('DIRTY'), family: 'shot' },
+  { name: t('THE COFFEE THAT HAS THE ORANGE IN IT'), short: t('ORANGE ONE'), family: 'shot' },
+  { name: t('LATTE'), short: t('LATTE'), family: 'milky' },
+  { name: t('BABYCHINO'), short: t('BABYCHINO'), family: 'milky' },
 ];
 
 export const FAMILY_NAME: Readonly<Record<Family, string>> = {
-  black: 'BLACK',
-  shot: 'ESPRESSO',
-  milky: 'MILKY',
+  black: t('BLACK'),
+  shot: t('ESPRESSO'),
+  milky: t('MILKY'),
 };
 
 export const SIZES = ['S', 'M', 'L'] as const;
@@ -272,39 +274,41 @@ export function tellFor(slot: Slot, want: Cup, rnd: () => number): string {
     case 'drink': {
       const fam = DRINKS[want.drink]?.family ?? 'black';
       const lines: Record<Family, string[]> = {
-        black: ['"Black. No milk, no fuss."', 'They glare at the milk jug.'],
-        shot: ['"I need a SHOT of something."', 'Their eyes are half shut.'],
-        milky: ['"Something soft and creamy?"', 'They sniff the steamed milk.'],
+        black: [t('"Black. No milk, no fuss."'), t('They glare at the milk jug.')],
+        shot: [t('"I need a SHOT of something."'), t('Their eyes are half shut.')],
+        milky: [t('"Something soft and creamy?"'), t('They sniff the steamed milk.')],
       };
       return pick(lines[fam], rnd);
     }
     case 'size':
       return pick(
         [
-          ['"Quick one. My train is in 5."', 'They hold up a tiny thumb and finger.'],
-          ['"Not too big, not too small."', '"A normal one. Medium-ish."'],
-          ['They open a laptop. A long day ahead.', '"The BIGGEST one you have."'],
-        ][want.size] ?? ['"Any size."'],
+          [t('"Quick one. My train is in 5."'), t('They hold up a tiny thumb and finger.')],
+          [t('"Not too big, not too small."'), t('"A normal one. Medium-ish."')],
+          [t('They open a laptop. A long day ahead.'), t('"The BIGGEST one you have."')],
+        ][want.size] ?? [t('"Any size."')],
         rnd,
       );
     case 'temp':
       return want.temp === 0
-        ? pick(['They rub their cold hands.', '"Brr! Is the heater on?"'], rnd)
-        : pick(['They fan themselves with the menu.', '"Phew, the hill was hot!"'], rnd);
+        ? pick([t('They rub their cold hands.'), t('"Brr! Is the heater on?"')], rnd)
+        : pick([t('They fan themselves with the menu.'), t('"Phew, the hill was hot!"')], rnd);
     case 'sugar':
-      if (want.sugar === 0) return pick(['"No sugar. Doctor\'s orders."', 'A dentist badge.'], rnd);
-      if (want.sugar === 1) return pick(['"Just a little sweet."', '"A pinch of sugar?"'], rnd);
-      return pick(['"I have a HUGE sweet tooth."', 'They are eating a donut already.'], rnd);
+      if (want.sugar === 0)
+        return pick([t('"No sugar. Doctor\'s orders."'), t('A dentist badge.')], rnd);
+      if (want.sugar === 1)
+        return pick([t('"Just a little sweet."'), t('"A pinch of sugar?"')], rnd);
+      return pick([t('"I have a HUGE sweet tooth."'), t('They are eating a donut already.')], rnd);
   }
 }
 
 const HELLOS = [
-  'Ohayo! I know exactly what I want.',
-  'Hi! You can guess my order, right?',
-  'Yoshi says you are good. Prove it.',
-  'Surprise me. But not really.',
-  'The usual... oh, you are new?',
-  'Konnichiwa! One coffee. My coffee.',
+  t('Ohayo! I know exactly what I want.'),
+  t('Hi! You can guess my order, right?'),
+  t('Yoshi says you are good. Prove it.'),
+  t('Surprise me. But not really.'),
+  t('The usual... oh, you are new?'),
+  t('Konnichiwa! One coffee. My coffee.'),
 ];
 
 export interface DaySpec {
@@ -337,7 +341,7 @@ export function makeDay(spec: DaySpec, rnd: () => number): Customer[] {
     else if (g === undefined && rnd() < 0.18) kind = 'chatty';
     const name = g?.name ?? names[i % names.length] ?? 'GUEST';
     day.push({
-      name: kid ? `LITTLE ${name}` : name,
+      name: kid ? t('LITTLE {name}', { name: t(name) }) : t(name),
       look: g?.look ?? randomLook(rnd, kid),
       want,
       kind,
@@ -346,11 +350,11 @@ export function makeDay(spec: DaySpec, rnd: () => number): Customer[] {
     });
   }
   day.push({
-    name: 'YOSHI',
+    name: t('YOSHI'),
     look: YOSHI_LOOK,
     want: randomCup(rnd, false),
     kind: 'yoshi',
-    hello: 'Now. Make MY coffee.',
+    hello: t('Now. Make MY coffee.'),
     tells: [],
   });
   for (const c of day) {
@@ -366,10 +370,15 @@ export function makeDay(spec: DaySpec, rnd: () => number): Customer[] {
 
 /** "a LARGE ICED LATTE, 2 SUGARS" */
 export function describe(cup: Cup): string {
-  const size = ['SMALL', 'MEDIUM', 'LARGE'][cup.size] ?? '';
-  const temp = TEMPS[cup.temp] ?? '';
+  const size = t(['SMALL', 'MEDIUM', 'LARGE'][cup.size] ?? '');
+  const temp = t(TEMPS[cup.temp] ?? '');
   const drink = DRINKS[cup.drink]?.name ?? '';
+  const n = String(cup.sugar);
   const sugar =
-    cup.sugar === 0 ? 'NO SUGAR' : `${String(cup.sugar)} SUGAR${cup.sugar > 1 ? 'S' : ''}`;
-  return `${size} ${temp} ${drink}, ${sugar}`;
+    cup.sugar === 0
+      ? t('NO SUGAR')
+      : cup.sugar > 1
+        ? t('{n} SUGARS', { n })
+        : t('{n} SUGAR', { n });
+  return t('{size} {temp} {drink}, {sugar}', { size, temp, drink, sugar });
 }
