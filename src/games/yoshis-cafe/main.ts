@@ -35,6 +35,7 @@ import {
   type Slot,
   type Verdict,
 } from './rules';
+import { INTRO, introPicture } from './intro';
 
 /* ---------- config ---------- */
 
@@ -103,7 +104,8 @@ const COUNTER_Y = 64,
   LOG_Y = 76,
   ROW_H = 9;
 
-type Phase = 'title' | 'walk' | 'order' | 'brew' | 'sip' | 'happy' | 'storm' | 'leave' | 'over';
+type Phase =
+  'title' | 'intro' | 'walk' | 'order' | 'brew' | 'sip' | 'happy' | 'storm' | 'leave' | 'over';
 type Mood = 'calm' | 'joy' | 'meh' | 'cross' | 'sip';
 
 interface Sip {
@@ -170,7 +172,8 @@ const scoreLabel = byId('score'),
   notesOverlay = byId('notes'),
   titleOverlay = byId('title'),
   overOverlay = byId('over'),
-  logLabel = byId('log');
+  logLabel = byId('log'),
+  cutOverlay = byId('cut');
 const optionButtons = [...document.querySelectorAll<HTMLButtonElement>('.opt')];
 const reduceMotion = prefersReducedMotion();
 const paint = pixelPainter(ctx);
@@ -323,6 +326,14 @@ let flash = 0;
 let popups: Popup[] = [];
 let sparks: Spark[] = [];
 let clock = 0;
+let page = -1; // which page of the opening cutscene is showing, or -1 when it isn't
+let cutAge = 0; // seconds this page has been up
+let cutLeaving = -1; // counts down to the page turn after a tap
+const pictures: string[] = []; // the cutscene pictures, painted the first time each is shown
+let introSeen = false; // the cutscene plays once, before the first day
+
+const CUT_WORDS = 8, // seconds a cutscene page's words stay up before they fade
+  CUT_BEAT = 1.1; // and how long the bare picture holds after a tap, before the page turns
 
 /* ---------- the day ---------- */
 
@@ -330,9 +341,65 @@ function multiplier(): number {
   return 1 + 0.5 * Math.min(4, Math.max(0, streak - 1));
 }
 
+/** The cutscene before the first day: Kyoto, Yoshi, coffee every morning. */
+function startIntro(): void {
+  initAudio();
+  unlockAudio();
+  titleOverlay.hidden = true;
+  setPhase('intro');
+  showCutscene(0);
+}
+
+/** A page of the opening cutscene. A tap turns it; the last one opens the cafe. */
+function showCutscene(index: number): void {
+  const shown = INTRO[index];
+  if (shown === undefined) {
+    startGame();
+    return;
+  }
+  page = index;
+  byId('cut-place').textContent = shown.step;
+  byId('cut-name').textContent = shown.name;
+  byId('cut-story').textContent = shown.story;
+  byId('cut-dots').replaceChildren(
+    ...INTRO.map((_, i) => {
+      const dot = document.createElement('span');
+      dot.textContent = i === index ? '\u25a0 ' : '\u25a1 ';
+      if (i === index) dot.className = 'on';
+      return dot;
+    }),
+  );
+  const art = byId('cut-art');
+  const picture = (pictures[index] ??= introPicture(index));
+  art.style.backgroundImage = `url(${picture})`;
+  art.style.setProperty('--from', `${String(shown.pan[0])}%`);
+  art.style.setProperty('--to', `${String(shown.pan[1])}%`);
+  cutOverlay.hidden = true;
+  cutOverlay.classList.remove('clear');
+  cutOverlay.getBoundingClientRect();
+  cutOverlay.hidden = false;
+  cutAge = 0;
+  cutLeaving = -1;
+  sfx.door();
+}
+
+/** A tap on the cutscene: the words fade first, so the whole picture shows, then the page turns. */
+function turnPage(): void {
+  if (phase !== 'intro' || cutLeaving >= 0) return;
+  if (cutOverlay.classList.contains('clear')) showCutscene(page + 1);
+  else {
+    sfx.pick(2);
+    cutOverlay.classList.add('clear');
+    cutLeaving = CUT_BEAT;
+  }
+}
+
 function startGame(): void {
   initAudio();
   unlockAudio();
+  introSeen = true;
+  page = -1;
+  cutOverlay.hidden = true;
   day = makeDay(level, Math.random);
   at = -1;
   hearts = HEARTS;
@@ -356,7 +423,7 @@ function setPhase(next: Phase): void {
   phase = next;
   phaseTime = 0;
   const ordering = next === 'order';
-  bar.hidden = next === 'title' || next === 'over';
+  bar.hidden = next === 'title' || next === 'over' || next === 'intro';
   for (const b of optionButtons) b.disabled = !ordering;
   refreshButtons();
 }
@@ -407,7 +474,8 @@ function hello(c: Customer): string {
   if (c.kind === 'yoshi')
     text +=
       ' <i>steps round the counter.</i><br />"Now. Make MY coffee." <i>He never says "right kind".</i>';
-  else text += `<br />"${c.hello.replace(/"/gu, '')}"`;
+  // a chatty customer's clues are their hello (it keeps the bubble short on a phone)
+  else if (c.tells.length < 3) text += `<br />"${c.hello.replace(/"/gu, '')}"`;
   for (const tell of c.tells) text += `<span class="tell">${tell}</span>`;
   return text;
 }
@@ -731,6 +799,14 @@ function update(dt: number): void {
   sparks = sparks.filter((s) => s.life > 0);
 
   switch (phase) {
+    case 'intro':
+      cutAge += dt;
+      if (cutAge > CUT_WORDS) cutOverlay.classList.add('clear');
+      if (cutLeaving >= 0) {
+        cutLeaving -= dt;
+        if (cutLeaving < 0) showCutscene(page + 1);
+      }
+      break;
     case 'walk':
       walkX = reduceMotion ? GUEST_X : Math.min(GUEST_X, walkX + dt * 70);
       if (walkX >= GUEST_X && guest) {
@@ -962,7 +1038,7 @@ const COL = {
 };
 
 function drawLog(): void {
-  if (phase === 'title' || guest === null) return;
+  if (phase === 'title' || phase === 'intro' || guest === null) return;
   const rows = cupsFor(guest);
   paint('#1f140d', 0, LOG_Y - 2, W, 2 + 7 + rows * ROW_H + 2);
   drawText('DRINK', COL.drink, LOG_Y, '#c9a080', 4);
@@ -1003,7 +1079,7 @@ function drawLog(): void {
 }
 
 function drawHearts(): void {
-  if (phase === 'title') return;
+  if (phase === 'title' || phase === 'intro') return;
   // under the score: lives, which customer of the day this is, and the combo
   drawText(`${String(Math.min(at + 1, day.length))}/${String(day.length)}`, 3, 23, '#fff3dc', 5);
   if (streak >= 2) drawText(`x${String(multiplier())}`, 21, 24, '#ff9a4a', 4);
@@ -1025,7 +1101,8 @@ function drawHearts(): void {
 
 onLevelPick(LEVELS, (picked) => {
   level = picked;
-  startGame();
+  if (introSeen) startGame();
+  else startIntro();
 });
 byId('levels').addEventListener('click', () => {
   setPhase('title');
@@ -1039,6 +1116,7 @@ byId('levels').addEventListener('click', () => {
   updateHud();
 });
 byId('again').addEventListener('click', startGame);
+cutOverlay.addEventListener('click', turnPage);
 notesButton.addEventListener('click', openNotes);
 byId('notesclose').addEventListener('click', closeNotes);
 const toggleMute = muteButton(byId('mute'));
@@ -1070,6 +1148,14 @@ window.addEventListener('keydown', (event) => {
     if (key === 'Escape' || key === 'Enter' || key === 'n' || key === 'N') {
       event.preventDefault();
       closeNotes();
+    }
+    return;
+  }
+  if (phase === 'intro') {
+    if (key === 'Escape') startGame();
+    else if (key === 'Enter' || key === ' ') {
+      event.preventDefault();
+      turnPage();
     }
     return;
   }

@@ -109,7 +109,7 @@
         left: 21cqw;
         right: 20cqw;
         top: 11cqw;
-        max-height: 30cqw;
+        max-height: 32cqw;
         overflow: auto;
         z-index: 1;
         background: var(--ink);
@@ -447,6 +447,91 @@
         clip-path: inset(50%);
         white-space: nowrap;
       }
+      /* the opening cutscene: the picture fills the whole screen and drifts across; words sit low */
+      #cut {
+        position: fixed;
+        inset: 0;
+        z-index: 4;
+        background: #1a110c;
+        cursor: pointer;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+      #cut[hidden] {
+        display: none;
+      }
+      #cut-art {
+        position: absolute;
+        inset: 0;
+        background-size: cover;
+        image-rendering: pixelated;
+        background-repeat: no-repeat;
+        background-position: var(--from, 0%) 50%;
+        animation: cut-pan 11s ease-in-out forwards;
+      }
+      @keyframes cut-pan {
+        from {
+          background-position: var(--from, 0%) 50%;
+        }
+        to {
+          background-position: var(--to, 100%) 50%;
+        }
+      }
+      /* the words sit at the top, over roofs and trees, and fade away to leave the whole picture */
+      #cut-words {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        padding: 4cqw 5cqw 14cqw;
+        background: linear-gradient(#0d1020e6 55%, #0d102000);
+        text-shadow: 0.4cqw 0.4cqw 0 #000;
+        transition: opacity 0.6s ease;
+      }
+      #cut.clear #cut-words {
+        opacity: 0;
+      }
+      #cut-place {
+        margin: 0 0 1em;
+        font-size: 2.4cqw;
+        color: #ffb7a8;
+      }
+      #cut-name {
+        margin: 0 0 0.5em;
+        font-size: 5cqw;
+        color: var(--gold, #ffd257);
+      }
+      #cut-story {
+        margin: 0;
+        font-size: 2.8cqw;
+        line-height: 1.8;
+        color: #fff3dc;
+      }
+      #cut-next {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        display: flex;
+        justify-content: space-between;
+        margin: 0;
+        padding: 3cqw 5cqw;
+        font-size: 2.3cqw;
+        color: #ffe9c9;
+        text-shadow: 0.4cqw 0.4cqw 0 #000;
+      }
+      #cut-dots .on {
+        color: #ffd257;
+      }
+      #cut .blink {
+        animation: cut-blink 1.4s steps(1) infinite;
+      }
+      @keyframes cut-blink {
+        70% {
+          opacity: 0;
+        }
+      }
     </style>
   </head>
   <body>
@@ -579,6 +664,19 @@
         ><button id="brew" type="button" disabled>BREW!</button>
       </div>
       <p class="sr" id="log" aria-live="polite"></p>
+      <div id="cut" hidden>
+        <div
+          id="cut-art"
+          role="img"
+          aria-label="Ariel, Arielle and Yoshi at his cafe in Kyoto"
+        ></div>
+        <div id="cut-words">
+          <p id="cut-place"></p>
+          <h1 id="cut-name"></h1>
+          <p id="cut-story"></p>
+        </div>
+        <p id="cut-next"><span id="cut-dots"></span><span class="blink">TAP TO GO ON</span></p>
+      </div>
       <div class="overlay" id="title">
         <div class="panel">
           <h1>YOSHI'S CAFE</h1>
