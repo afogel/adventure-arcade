@@ -1,9 +1,8 @@
 // chiongong: the opening cutscene, in the manner of Sakescade's: full-screen pictures with the
-// words on top, a tap to turn the page. It tells the day as it went: Ariel and Arielle and Greg,
-// their guide, take a short taxi to Ginkakuji and then walk his itinerary (the Philosopher's Path,
-// Heian Shrine and its gardens, the Museum of Crafts & Design) as far as Chion-in and its great
-// bell. The stops after Chion-in (Nene-no-michi, the Yasaka pagoda, Ninenzaka and Sannenzaka)
-// wait for the ending. The pictures are painted in code here until the art sheets arrive.
+// words on top, a tap to turn the page. It tells the day as it went: Ariel and Arielle walk
+// Kyoto with Greg, their guide, from Ginkakuji along the Philosopher's Path to the gardens of
+// Heian Shrine and on to Chion-in and its great bell. The pictures are painted in code here
+// until the art sheets arrive.
 
 const W = 160,
   H = 240,
@@ -11,7 +10,7 @@ const W = 160,
   PICTURE_SCALE = 4;
 
 export interface Page {
-  /** The small line above the name: where on Greg's tour this is. */
+  /** The small line above the name: where in Kyoto this is. */
   step: string;
   name: string;
   story: string;
@@ -23,17 +22,9 @@ export interface Page {
 export const INTRO: readonly Page[] = [
   {
     step: 'HIGASHIYAMA, KYOTO',
-    name: 'THE TAXI',
-    story:
-      'Kyoto, with Greg for a guide. Ariel and Arielle take a short taxi with him to Ginkakuji to start the tour. The rest, Greg says, is entirely walkable, depending on fitness and on how the two of them want to travel. The fares are theirs.',
-    sky: ['#6fb0e8', '#bfe0f4'],
-    pan: [25, 75],
-  },
-  {
-    step: 'HIGASHIYAMA, KYOTO',
     name: 'GINKAKUJI',
     story:
-      'The Silver Pavilion stands over its pond, pines leaning in, moss on everything. They climb the path behind it and look back down over its roof, and over all of Kyoto.',
+      'Kyoto on foot, with Greg for a guide. The Silver Pavilion stands over its pond, pines leaning in, moss on everything. Ariel and Arielle climb the path behind it and look back down over its roof, and over all of Kyoto.',
     sky: ['#5fa8e8', '#cfe6f2'],
     pan: [75, 25],
   },
@@ -52,14 +43,6 @@ export const INTRO: readonly Page[] = [
       'Behind the shrine lie the gardens: a pond as still as a mirror and a covered bridge across it. Arielle crosses on the stepping stones. Two thumbs up.',
     sky: ['#9ab8d0', '#e0e6e8'],
     pan: [75, 25],
-  },
-  {
-    step: 'OKAZAKI, KYOTO',
-    name: 'CRAFTS & DESIGN',
-    story:
-      'A stop at the Kyoto Museum of Crafts & Design: fans, lacquer and ironwork, all of it made by hand.',
-    sky: ['#a8b8c8', '#e0e4e8'],
-    pan: [25, 75],
   },
   {
     step: 'CHION-IN, KYOTO',
@@ -169,52 +152,7 @@ export function introPicture(index: number): string {
   };
 
   const scenes: readonly ((t: number, clock: number, still: boolean) => void)[] = [
-    // 0: the taxi
-    (_t, clock, still) => {
-      // a row of old townhouses going by
-      const scroll = still ? 0 : Math.floor(clock * 30) % 32;
-      for (let i = -1; i < 6; i++) {
-        const x = i * 32 - scroll;
-        paint('#6a4a34', x + 2, GROUND - 30, 28, 30);
-        paint('#3a2a20', x + 5, GROUND - 16, 8, 16);
-        paint('#f0d8a8', x + 17, GROUND - 22, 9, 8);
-        roof(x + 16, GROUND - 34, 17, '#3a3440');
-      }
-      ground('#4a4a52', '#2e2e36');
-      for (let i = 0; i < 6; i++)
-        paint('#e8e8e8', ((i * 32 - scroll * 2 + 640) % 192) - 16, GROUND + 22, 14, 2);
-      // the taxi, bobbing along
-      const x = 52,
-        y = GROUND - 6 + (still ? 0 : Math.floor(clock * 8) % 2);
-      paint(OUTLINE, x - 1, y + 5, 58, 15);
-      paint('#15151c', x, y + 6, 56, 13);
-      paint(OUTLINE, x + 9, y - 5, 34, 11);
-      paint('#15151c', x + 10, y - 4, 32, 10);
-      paint('#bfe0f4', x + 12, y - 2, 13, 7);
-      paint('#bfe0f4', x + 27, y - 2, 13, 7);
-      paint('#ffd257', x + 22, y - 9, 8, 4); // the roof light
-      paint('#d8343c', x + 24, y - 8, 4, 2);
-      // heads in the windows: her and him in the back, Greg up front
-      paint('#2a1a12', x + 14, y - 2, 4, 2);
-      paint('#f2c49b', x + 14, y, 4, 4);
-      paint('#2a1a12', x + 20, y - 1, 4, 1);
-      paint('#f2c49b', x + 20, y, 4, 4);
-      paint('#2a7a4a', x + 31, y - 1, 5, 2);
-      paint('#e8b890', x + 31, y + 1, 4, 3);
-      paint('#ffd257', x + 54, y + 8, 2, 3);
-      paint('#d8343c', x, y + 8, 1, 3);
-      for (const wx of [x + 8, x + 40]) {
-        paint(OUTLINE, wx, y + 15, 9, 9);
-        paint('#3a3a44', wx + 1, y + 16, 7, 7);
-        paint('#9a9aa8', wx + 3, y + 18, 3, 3);
-      }
-      paint('#0b0a1a', 100, GROUND - 60, 50, 16);
-      paint('#ffd257', 100, GROUND - 60, 50, 1);
-      // the meter never sleeps: a row of green digits
-      for (let i = 0; i < 4; i++) paint('#8fd14f', 105 + i * 10, GROUND - 54, 7, 7);
-      for (let i = 0; i < 4; i++) paint('#0b0a1a', 107 + i * 10, GROUND - 52, 3, 3);
-    },
-    // 1: Ginkakuji, the Silver Pavilion
+    // 0: Ginkakuji, the Silver Pavilion
     (t, clock, still) => {
       for (let i = 0; i < 4; i++) pine(4 + i * 40 + (i % 2) * 6, GROUND - 26 - (i % 2) * 4);
       ground('#b8b08a', '#8a8468');
@@ -240,7 +178,7 @@ export function introPicture(index: number): string {
       paint('#d8d0b8', 62, GROUND - 8, 8, 1);
       walkers(t, clock, still, GROUND + 12);
     },
-    // 2: the Philosopher's Path
+    // 1: the Philosopher's Path
     (t, clock, still) => {
       paint('#5a7a5a', 0, GROUND - 14, W, 14); // the far bank
       for (let i = 0; i < 6; i++) {
@@ -268,7 +206,7 @@ export function introPicture(index: number): string {
       paint('#e8a04a', 137, GROUND + 1 - (still ? 0 : Math.floor(clock * 2) % 2), 1, 5);
       walkers(t, clock, still);
     },
-    // 3: the gardens behind Heian Shrine: the pond, the covered bridge, the stepping stones
+    // 2: the gardens behind Heian Shrine: the pond, the covered bridge, the stepping stones
     () => {
       // far trees and hills
       paint('#3a6a4a', 0, GROUND - 30, W, 30);
@@ -302,34 +240,7 @@ export function introPicture(index: number): string {
       walker('greg', 22, GROUND + 44, 0);
       paint('#5a6a3a', 0, GROUND + 44, 50, H - GROUND - 44);
     },
-    // 4: the Kyoto Museum of Crafts and Design
-    (t, clock, still) => {
-      paint('#8a8a96', 40, GROUND - 46, 116, 46);
-      paint('#6a6a76', 40, GROUND - 46, 116, 3);
-      for (let i = 0; i < 5; i++) {
-        paint('#ffe8a8', 46 + i * 22, GROUND - 38, 16, 30);
-        paint('#c8a868', 46 + i * 22, GROUND - 8, 16, 2);
-      }
-      // in the windows: a fan, a teapot, a lacquer bowl, a doll, a lantern
-      paint('#d8343c', 50, GROUND - 26, 8, 5);
-      paint('#d8343c', 52, GROUND - 21, 4, 3);
-      paint('#4a7a6a', 71, GROUND - 22, 8, 6);
-      paint('#4a7a6a', 79, GROUND - 21, 2, 2);
-      paint('#1a1018', 93, GROUND - 20, 9, 4);
-      paint('#d8343c', 94, GROUND - 19, 7, 2);
-      paint('#f2c49b', 117, GROUND - 28, 4, 4);
-      paint('#7d4bc8', 115, GROUND - 24, 8, 8);
-      paint('#ff9a4a', 138, GROUND - 28, 6, 10);
-      paint('#1a1018', 138, GROUND - 29, 6, 1);
-      ground('#5a5666', '#3a3644');
-      // a stern little sign
-      paint('#f4f0e0', 22, GROUND - 14, 14, 10);
-      paint('#d8343c', 24, GROUND - 12, 10, 2);
-      paint('#d8343c', 24, GROUND - 8, 10, 2);
-      paint('#4a2e1a', 28, GROUND - 4, 2, 6);
-      walkers(t, clock, still);
-    },
-    // 5: Chion-in's great gate, on a grey day
+    // 3: Chion-in's great gate, on a grey day
     (t, clock, still) => {
       const cx = 92;
       // bare trees either side
@@ -372,7 +283,7 @@ export function introPicture(index: number): string {
       for (let i = 0; i < 8; i++) paint('#86868c', i * 22, GROUND + 14, 20, 1);
       walkers(t, clock, still, GROUND + 26);
     },
-    // 6: the bell house up the hill
+    // 4: the bell house up the hill
     (t, clock, still) => {
       // trees all round
       paint('#3a6a4a', 0, GROUND - 60, W, 60);
