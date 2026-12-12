@@ -19,6 +19,7 @@ import {
   seeded,
 } from './world';
 import type { Colour, RGB, Scene, World } from './world';
+import { t } from './i18n';
 
 /** Trees to turn and rings to make: both, and the scene is complete. */
 const TURNS = 5;
@@ -306,7 +307,7 @@ export function pond(world: World): Scene {
   };
 
   return {
-    name: 'The Tidal Pond',
+    name: t('The Tidal Pond'),
     jp: '潮入の池',
     short: 'POND',
     enter: () => {
@@ -403,7 +404,7 @@ export function pond(world: World): Scene {
     up: () => undefined,
     progress: () => (Math.min(turns, TURNS) + Math.min(ringCount, RINGS)) / (TURNS + RINGS),
     points: () => (Math.min(turns, TURNS) + Math.min(ringCount, RINGS)) * 100,
-    hint: () => 'Tap a tree to change its colour. Tap the water for ripples.',
+    hint: () => t('Tap a tree to change its colour. Tap the water for ripples.'),
     tally: () =>
       `TREES ${String(Math.min(turns, TURNS))}/${String(TURNS)}  RINGS ${String(Math.min(ringCount, RINGS))}/${String(RINGS)}`,
     idle: () => !touched,

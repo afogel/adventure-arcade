@@ -18,6 +18,7 @@ import {
   seeded,
 } from './world';
 import type { Colour, Scene, World } from './world';
+import { t } from './i18n';
 
 /** Notes that make a melody. */
 const NOTES = 8;
@@ -148,7 +149,7 @@ export function glassEggs(world: World): Scene {
   };
 
   return {
-    name: 'The Glass Eggs',
+    name: t('The Glass Eggs'),
     jp: '光の結晶',
     short: 'GLASS',
     enter: () => {
@@ -308,7 +309,7 @@ export function glassEggs(world: World): Scene {
     },
     progress: () => melody.length / NOTES,
     points: () => melody.length * 125,
-    hint: () => 'Tap the glass eggs. Each one plays a note.',
+    hint: () => t('Tap the glass eggs. Each one plays a note.'),
     tally: () =>
       melody.length < NOTES ? `NOTES ${String(melody.length)}/${String(NOTES)}` : 'IT SINGS BACK',
     idle: () => !tapped,

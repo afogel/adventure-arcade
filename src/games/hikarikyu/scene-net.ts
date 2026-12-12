@@ -5,6 +5,7 @@ import { BG_NET } from './assets.js';
 import { eggTone } from './music';
 import { WORLD_H, WORLD_W, canvasOf, mix, paintOver, paintWood, rgba } from './world';
 import type { Colour, Scene, World } from './world';
+import { t } from './i18n';
 
 /** Ripples that make the scene complete. */
 const RIPPLES = 10;
@@ -120,7 +121,7 @@ export function netOfLight(world: World): Scene {
   };
 
   return {
-    name: 'The Net of Light',
+    name: t('The Net of Light'),
     jp: '光の網',
     short: 'NET',
     enter: () => {
@@ -168,7 +169,7 @@ export function netOfLight(world: World): Scene {
     up: () => undefined,
     progress: () => count / RIPPLES,
     points: () => Math.min(count, RIPPLES) * 100,
-    hint: () => 'Tap or drag across the net to send ripples.',
+    hint: () => t('Tap or drag across the net to send ripples.'),
     tally: () => `RIPPLES ${String(count)}/${String(RIPPLES)}`,
     idle: () => !touched,
   };

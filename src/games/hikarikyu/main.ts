@@ -29,6 +29,7 @@ import { oldTree } from './scene-flowers';
 import { windPillars } from './scene-pillars';
 import { pond } from './scene-pond';
 import { BEATS, crowd, drawPair, interlude } from './story';
+import { t } from './i18n';
 import { touchLayer } from './touch';
 import { WORLD_H, WORLD_W, breathe, canvasOf, need, seeded } from './world';
 import type { Scene, World } from './world';
@@ -323,8 +324,9 @@ function endWalk(): void {
     best.save(score);
   }
   reportScore(score);
-  byId('story').textContent =
-    'Behind you the lights go on breathing in the rain. You walk out through the gate together, past the tall city lights, both still glowing a little.';
+  byId('story').textContent = t(
+    'Behind you the lights go on breathing in the rain. You walk out through the gate together, past the tall city lights, both still glowing a little.',
+  );
   showOnly('over');
   syncBar();
 }
@@ -463,8 +465,10 @@ function drawWords(): void {
   const nameA = t < 5 ? clamp(Math.min(t / 1.2, (5 - t) / 1.2), 0, 1) : 0;
   if (nameA > 0) {
     ctx.globalAlpha = nameA;
-    centered(scene.name.toUpperCase(), 30, '#ffe6f6', 8);
-    centered(scene.jp, 43, '#c9b8ff', 8);
+    const title = scene.name.toUpperCase();
+    centered(title, 30, '#ffe6f6', 8);
+    // (in Japanese the name already is the sign's)
+    if (!title.includes(scene.jp)) centered(scene.jp, 43, '#c9b8ff', 8);
     ctx.globalAlpha = 1;
   }
 }
@@ -490,10 +494,10 @@ function syncHow(): void {
     // the first scene also says what holding does, and that nothing has to be done at all
     text =
       game.index === 0
-        ? `${scene.hint()}\nHold anywhere to swell the light. Walk on when you like.`
+        ? `${scene.hint()}\n${t('Hold anywhere to swell the light. Walk on when you like.')}`
         : game.index === scenes.length - 1
           ? scene.hint()
-          : `${scene.hint()}\nHold anywhere to swell the light.`;
+          : `${scene.hint()}\n${t('Hold anywhere to swell the light.')}`;
   }
   if (text !== shownHow) {
     shownHow = text;
@@ -635,13 +639,13 @@ function showOnly(which: Overlay | null): void {
 function syncBar(): void {
   const button = byId('walkOn');
   button.hidden = !(game.mode === 'walk' && game.ready && game.going === 0 && !game.cut);
-  button.textContent = game.index >= scenes.length - 1 ? 'GOODNIGHT ›' : 'WALK ON ›';
+  button.textContent = t(game.index >= scenes.length - 1 ? 'GOODNIGHT ›' : 'WALK ON ›');
 }
 
 let shownPlace = '';
 function syncHud(): void {
   const place =
-    game.mode === 'walk' ? `${String(game.index + 1)}/${String(scenes.length)}` : 'HAMA-RIKYU';
+    game.mode === 'walk' ? `${String(game.index + 1)}/${String(scenes.length)}` : t('HAMA-RIKYU');
   if (place !== shownPlace) {
     shownPlace = place;
     byId('clock').textContent = place;

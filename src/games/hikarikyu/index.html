@@ -480,17 +480,25 @@
   </head>
   <body>
     <div id="stage">
-      <canvas id="game" width="640" height="960" aria-label="A night garden of light"></canvas>
+      <canvas
+        id="game"
+        width="640"
+        height="960"
+        aria-label="A night garden of light"
+        data-i18n-attr="aria-label"
+      ></canvas>
       <canvas id="lit" width="640" height="960" aria-hidden="true" hidden></canvas>
       <div id="hud">
         <div class="row">
           <span id="score" hidden></span><span class="mid" id="clock"></span
-          ><button id="mute" type="button" aria-label="Mute the sound">SND</button>
+          ><button id="mute" type="button" aria-label="Mute the sound" data-i18n-attr="aria-label">
+            SND
+          </button>
         </div>
       </div>
       <p id="how" hidden></p>
       <div id="bar">
-        <button id="walkOn" type="button" hidden>WALK ON ›</button>
+        <button id="walkOn" type="button" hidden data-i18n>WALK ON ›</button>
       </div>
       <div id="cut" hidden>
         <div id="cutGlow"></div>
@@ -503,33 +511,41 @@
           <svg class="arrow" viewBox="0 0 9 10" shape-rendering="crispEdges">
             <path d="M4 0h1v1h1v1h1v1h1v1h1v2H6v4H3V6H0V4h1V3h1V2h1V1h1z" />
           </svg>
-          <span class="label">SOUND</span>
+          <span class="label" data-i18n>SOUND</span>
         </div>
         <div class="panel">
           <h1>HIKARIKYU</h1>
           <p class="jp">ヒカリキュウ · 浜離宮の夜</p>
-          <img class="art" id="titleArt" alt="Two people arriving at the garden gate in the rain" />
-          <p class="goal">
+          <img
+            class="art"
+            id="titleArt"
+            alt="Two people arriving at the garden gate in the rain"
+            data-i18n-attr="alt"
+          />
+          <p class="goal" data-i18n>
             Two people, one umbrella, and a rainy night among the lights of Hama-rikyu. Touch the
             light, or just let the walk carry you both through.
           </p>
-          <p class="sound">
+          <p class="sound" data-i18n>
             ♪ SOUND ON
-            <small>Volume up, silent mode off.</small>
+            <small data-i18n>Volume up, silent mode off.</small>
           </p>
-          <button class="btn lvl" data-level="0" id="enter" type="button">ENTER THE GARDEN</button>
+          <button class="btn lvl" data-level="0" id="enter" type="button" data-i18n>
+            ENTER THE GARDEN
+          </button>
         </div>
       </div>
       <div class="overlay" id="over" hidden>
         <div class="panel">
-          <h1 id="verdict">GOODNIGHT</h1>
+          <h1 id="verdict" data-i18n>GOODNIGHT</h1>
           <img
             class="art"
             id="endArt"
             alt="The two of them walking out through the garden gate, arm in arm"
+            data-i18n-attr="alt"
           />
           <p class="say" id="story"></p>
-          <button class="btn" id="again" type="button">AGAIN</button>
+          <button class="btn" id="again" type="button" data-i18n>AGAIN</button>
         </div>
       </div>
     </div>
