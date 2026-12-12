@@ -28,6 +28,7 @@ import {
   type Temple,
   type Trait,
 } from './rules';
+import { INTRO, introPicture } from './intro';
 
 /* ---------- config ---------- */
 
@@ -128,10 +129,12 @@ const CARD_W = 40,
 const HEAVE_END = 1.8,
   STRIKE_AT = 2.1,
   PULL_END = 3.6,
-  ENDING_LEN = 5;
+  ENDING_LEN = 5,
+  CUT_WORDS = 8, // seconds a cutscene page's words stay up before they fade
+  CUT_BEAT = 1.1; // and how long the bare picture holds after a tap, before the page turns
 const BONNO = 108;
 
-type Phase = 'title' | 'pick' | 'pull' | 'report' | 'ending' | 'over';
+type Phase = 'title' | 'intro' | 'pick' | 'pull' | 'report' | 'ending' | 'over';
 
 interface Popup {
   text: string;
@@ -206,7 +209,8 @@ const scoreLabel = byId('score'),
   pad = byId('pad'),
   ringButton = buttonById('ring'),
   notesButton = buttonById('notesbtn'),
-  reportNext = buttonById('reportnext');
+  reportNext = buttonById('reportnext'),
+  cutOverlay = byId('cut');
 const reduceMotion = prefersReducedMotion();
 const paint = pixelPainter(ctx);
 const drawText = textPainter(ctx);
@@ -302,6 +306,11 @@ const FACES = MONKS.map((monk) => ({
 
 let level: Level = LEVELS[0];
 let phase: Phase = 'title';
+let page = -1; // which page of the opening cutscene is showing, or -1 when it isn't
+let cutAge = 0; // seconds this page has been up
+let cutLeaving = -1; // counts down to the page turn after a tap
+const pictures: string[] = []; // the cutscene pictures, painted the first time each is shown
+let introSeen = false; // the cutscene plays once, before the first night
 let temple: Temple | null = null;
 let attempt = 0; // 1..3 once a night starts
 let crew: number[] = []; // picked monks, in the order picked
@@ -353,8 +362,65 @@ function secretsTotal(): number {
 
 /* ---------- the night ---------- */
 
+/** The cutscene before the first night: the taxi, then Greg's tour on foot as far as Chion-in. */
+function startIntro(): void {
+  unlockAudio();
+  titleOverlay.hidden = true;
+  setPhase('intro');
+  updateHud();
+  showCutscene(0);
+}
+
+/** A page of the opening cutscene. A tap turns it; the last one goes on to the hall of monks. */
+function showCutscene(index: number): void {
+  const shown = INTRO[index];
+  if (shown === undefined) {
+    startGame();
+    return;
+  }
+  page = index;
+  byId('cut-place').textContent = shown.step;
+  byId('cut-name').textContent = shown.name;
+  byId('cut-story').textContent = shown.story;
+  byId('cut-dots').replaceChildren(
+    ...INTRO.map((_, at) => {
+      const dot = document.createElement('span');
+      dot.textContent = at === index ? '\u25a0 ' : '\u25a1 ';
+      if (at === index) dot.className = 'on';
+      return dot;
+    }),
+  );
+  // a new picture, and its drift and the words' fade start over
+  const art = byId('cut-art');
+  const picture = (pictures[index] ??= introPicture(index, need(FACES[0], 'monk face').joy));
+  art.style.backgroundImage = `url(${picture})`;
+  art.style.setProperty('--from', `${String(shown.pan[0])}%`);
+  art.style.setProperty('--to', `${String(shown.pan[1])}%`);
+  cutOverlay.hidden = true;
+  cutOverlay.classList.remove('clear');
+  cutOverlay.getBoundingClientRect();
+  cutOverlay.hidden = false;
+  cutAge = 0;
+  cutLeaving = -1;
+  sfx.page();
+}
+
+/** A tap on the cutscene: the words fade first, so the whole picture shows, then the page turns. */
+function turnPage(): void {
+  if (phase !== 'intro' || cutLeaving >= 0) return;
+  if (cutOverlay.classList.contains('clear')) showCutscene(page + 1);
+  else {
+    sfx.pick();
+    cutOverlay.classList.add('clear');
+    cutLeaving = CUT_BEAT;
+  }
+}
+
 function startGame(): void {
   unlockAudio();
+  introSeen = true;
+  page = -1;
+  cutOverlay.hidden = true;
   temple = makeTemple(level, Math.random);
   attempt = 1;
   crew = [];
@@ -606,11 +672,11 @@ function story(): string {
   if (rang && last !== undefined) {
     parts.push('<span class="g">THE CREW THAT RANG IT</span><br>' + crewLine(last.crew, last.lead));
     parts.push(
-      'ALL 108 STROKES RANG OUT OVER HIGASHIYAMA, AND THE BAD LUCK SCATTERED LIKE SNOW. A CLEAN NEW YEAR FOR KYOTO.',
+      'ALL 108 STROKES RANG OUT OVER HIGASHIYAMA, AND THE BAD LUCK SCATTERED LIKE SNOW. A CLEAN NEW YEAR FOR KYOTO. GREG: "ON TO NENE-NO-MICHI, THE YASAKA PAGODA, NINENZAKA AND SANNENZAKA. STILL WALKABLE!"',
     );
   } else {
     parts.push(
-      '<span class="p">THE CURSES AND BAD LUCK WENT BACK INTO KYOTO.</span> EXPECT LOST UMBRELLAS, MISSED BUSES AND COLD TEA ALL YEAR.',
+      '<span class="p">THE CURSES AND BAD LUCK WENT BACK INTO KYOTO.</span> EXPECT LOST UMBRELLAS, MISSED BUSES AND COLD TEA ALL YEAR. GREG: "THE REST OF THE TOUR IS STILL WALKABLE. PROBABLY."',
     );
     const best = [t.best.lead, ...t.best.crew.filter((w) => w !== t.best.lead)];
     parts.push(
@@ -633,7 +699,8 @@ function story(): string {
 
 function updateHud(): void {
   scoreLabel.textContent = String(score).padStart(6, '0');
-  if (phase === 'title' || phase === 'over' || phase === 'ending') clockLabel.textContent = '';
+  if (phase === 'title' || phase === 'intro' || phase === 'over' || phase === 'ending')
+    clockLabel.textContent = '';
   else clockLabel.textContent = 'TRY ' + String(attempt) + '/' + String(TRIES);
   clockLabel.classList.toggle('late', attempt === TRIES && phase === 'pick');
   const small = (button: HTMLButtonElement): HTMLElement =>
@@ -777,7 +844,15 @@ function update(dt: number): void {
   if (overTimer > 0) overTimer -= dt;
   if (shake > 0) shake = Math.max(0, shake - dt);
   if (flash > 0) flash = Math.max(0, flash - dt * 2);
-  if (phase === 'pull') updatePull();
+  if (phase === 'intro') {
+    // the words clear by themselves once there has been time to read them
+    cutAge += dt;
+    if (cutAge > CUT_WORDS) cutOverlay.classList.add('clear');
+    if (cutLeaving >= 0) {
+      cutLeaving -= dt;
+      if (cutLeaving < 0) showCutscene(page + 1);
+    }
+  } else if (phase === 'pull') updatePull();
   else if (phase === 'ending') updateEnding();
   else logBack = lerp(logBack, 0, Math.min(1, dt * 4));
 
@@ -1401,7 +1476,8 @@ function wrap(text: string, width: number): string[] {
 
 onLevelPick(LEVELS, (picked) => {
   level = picked;
-  startGame();
+  if (introSeen) startGame();
+  else startIntro();
 });
 byId('levels').addEventListener('click', () => {
   setPhase('title');
@@ -1417,6 +1493,7 @@ ringButton.addEventListener('click', ring);
 notesButton.addEventListener('click', openNotes);
 byId('notesclose').addEventListener('click', closeNotes);
 reportNext.addEventListener('click', afterReport);
+cutOverlay.addEventListener('click', turnPage);
 const toggleMute = muteButton(byId('mute'));
 window.addEventListener('keydown', (event) => {
   const key = event.key;
@@ -1439,6 +1516,12 @@ window.addEventListener('keydown', (event) => {
     if ((key === 'Enter' || key === ' ') && phaseTime > 0.6) {
       event.preventDefault();
       afterReport();
+    }
+  } else if (phase === 'intro') {
+    if (key === 'Escape') startGame();
+    else if (key === 'Enter' || key === ' ') {
+      event.preventDefault();
+      turnPage();
     }
   } else if (phase === 'ending') {
     if ((key === 'Enter' || key === ' ') && phaseTime > 1.5) {
