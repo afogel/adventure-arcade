@@ -58,6 +58,7 @@ import {
   raceLength,
 } from './data';
 import type { Level, UpgradeId } from './data';
+import { t as tr } from './i18n';
 
 /* ---------- the world ---------- */
 
@@ -724,7 +725,7 @@ function seatAt(r: number, c: number): void {
     game.bestCombo = Math.max(game.bestCombo, game.combo);
     const comboFactor = Math.min(COMBO_MAX, 1 + (game.combo - 1) * COMBO_STEP);
     if (game.combo >= 2) {
-      pop(FRONT.x, FRONT.y - 34, `COMBO x${String(game.combo)}`, '#ffd257', 0.9, 5);
+      pop(FRONT.x, FRONT.y - 34, tr('COMBO x{n}', { n: game.combo }), '#ffd257', 0.9, 5);
       sfx.combo(game.combo);
     }
     for (let i = 0; i < party.size; i++) {
@@ -743,14 +744,14 @@ function seatAt(r: number, c: number): void {
       if (bombed) {
         anyBombed = true;
         coins = party.who === 'bomber' ? 0 : coins;
-        pop(seat.x, seat.y - 14, 'PHOTOBOMB!', '#ff7a6a', 1.2, 4);
+        pop(seat.x, seat.y - 14, tr('PHOTOBOMB!'), '#ff7a6a', 1.2, 4);
       } else if (camera && seat.rail) coins += COIN_RAIL;
       if (party.who === 'rabbi') {
         const company = [row[start - 1], row[start + 1]].some((next) => next?.taken === true);
         if (company) {
           coins += COIN_MITZVAH;
-          pop(seat.x, seat.y - 14, 'MITZVAH!', '#8fd14f', 1.2, 4);
-        } else pop(seat.x, seat.y - 14, 'HAVE A CARD!', '#fff3dc', 1.2, 4);
+          pop(seat.x, seat.y - 14, tr('MITZVAH!'), '#8fd14f', 1.2, 4);
+        } else pop(seat.x, seat.y - 14, tr('HAVE A CARD!'), '#fff3dc', 1.2, 4);
       }
       game.walkers.push({
         seat,
@@ -763,7 +764,7 @@ function seatAt(r: number, c: number): void {
       });
     }
     if (party.camera && !itemAt(row, start).rail && !anyBombed)
-      pop(itemAt(row, start).x, itemAt(row, start).y - 8, 'NO VIEW...', '#9fd8ff', 0.9, 4);
+      pop(itemAt(row, start).x, itemAt(row, start).y - 8, tr('NO VIEW...'), '#9fd8ff', 0.9, 4);
     game.front = null;
     game.stepWait = itemAt(STEP_TIME, game.tiers.plank);
     sfx.board();
@@ -773,7 +774,7 @@ function seatAt(r: number, c: number): void {
   game.lock = REFUSE_LOCK;
   breakCombo();
   const seat = row[c];
-  if (seat) pop(seat.x, seat.y - 8, party.size > 1 ? 'NO ROOM!' : 'TAKEN!', '#ff7a6a', 0.8, 4);
+  if (seat) pop(seat.x, seat.y - 8, tr(party.size > 1 ? 'NO ROOM!' : 'TAKEN!'), '#ff7a6a', 0.8, 4);
   sfx.refuse();
 }
 
@@ -788,13 +789,13 @@ function splitFront(): void {
   game.queue.unshift(...ones.slice(1));
   game.lock = SPLIT_LOCK;
   breakCombo();
-  pop(FRONT.x, FRONT.y - 24, 'AWW...', '#ffb7a8', 1, 4);
+  pop(FRONT.x, FRONT.y - 24, tr('AWW...'), '#ffb7a8', 1, 4);
   sfx.split();
 }
 
 function tapBench(index: number): void {
   if (index >= benchCount()) {
-    pop(itemAt(BENCHES, index).x, itemAt(BENCHES, index).y - 12, 'LOCKED', '#9fb0bd', 0.7, 4);
+    pop(itemAt(BENCHES, index).x, itemAt(BENCHES, index).y - 12, tr('LOCKED'), '#9fb0bd', 0.7, 4);
     sfx.refuse();
     return;
   }
@@ -818,7 +819,7 @@ function callUp(index: number): void {
     pop(
       spot.x,
       spot.y - 12,
-      game.tiers.megaphone > 0 ? 'NO CALLS' : 'NEED HORN',
+      tr(game.tiers.megaphone > 0 ? 'NO CALLS' : 'NEED HORN'),
       '#9fb0bd',
       0.7,
       4,
@@ -833,7 +834,7 @@ function callUp(index: number): void {
   game.frontAt = game.clock;
   game.callUps--;
   topUpQueue();
-  pop(FRONT.x, FRONT.y - 24, 'YOU! UP!', '#ffd257', 0.8, 4);
+  pop(FRONT.x, FRONT.y - 24, tr('YOU! UP!'), '#ffd257', 0.8, 4);
   sfx.megaphone();
 }
 
@@ -870,7 +871,7 @@ function tapLoad(at: Point): void {
 
 /** A refused tap or a split party ends the combo. */
 function breakCombo(): void {
-  if (game.combo >= 3) pop(FRONT.x, FRONT.y - 34, 'COMBO OVER', '#ff7a6a', 0.9, 4);
+  if (game.combo >= 3) pop(FRONT.x, FRONT.y - 34, tr('COMBO OVER'), '#ff7a6a', 0.9, 4);
   game.combo = 0;
   game.comboWait = 0;
 }
@@ -889,11 +890,11 @@ function rowBonus(row: readonly (Seat | undefined)[]): void {
     seats.every((seat) => seat.booked === hat && seat.who === 'tourist');
   if (matching) {
     addCoins(COIN_MATCH);
-    pop(x, first.y - 14, `MATCHING HATS +${String(COIN_MATCH)}`, '#ff8fd0', 1.3, 4);
+    pop(x, first.y - 14, tr('MATCHING HATS +{n}', { n: COIN_MATCH }), '#ff8fd0', 1.3, 4);
     sfx.match();
   } else {
     addCoins(COIN_ROW);
-    pop(x, first.y - 14, `ROW +${String(COIN_ROW)}`, '#8fd14f', 0.9, 4);
+    pop(x, first.y - 14, tr('ROW +{n}', { n: COIN_ROW }), '#8fd14f', 0.9, 4);
   }
 }
 
@@ -929,7 +930,7 @@ function updateLoad(dt: number): void {
   for (const [i, rival] of game.rivals.entries()) {
     const before = game.elapsed - dt;
     if (before < rival.fillTime && game.elapsed >= rival.fillTime)
-      pop(i === 0 ? 20 : 140, 60, 'LEFT!', '#ff7a6a', 1.2, 4);
+      pop(i === 0 ? 20 : 140, 60, tr('LEFT!'), '#ff7a6a', 1.2, 4);
   }
   if (game.walkers.length === 0 && deckFull()) depart(true);
   else if (game.elapsed >= game.loadTime) depart(false);
@@ -943,12 +944,12 @@ function depart(full: boolean): void {
     const spare = Math.max(0, Math.floor(game.loadTime - game.elapsed));
     const coins = COIN_FULL + spare * COIN_SPARE;
     addCoins(coins);
-    pop(80, 70, 'ALL ABOARD!', '#8fd14f', 1.6, 7);
+    pop(80, 70, tr('ALL ABOARD!'), '#8fd14f', 1.6, 7);
     pop(80, 82, `+${String(coins)}`, '#ffd257', 1.6, 5);
   } else {
     const empty = game.rows.reduce((sum, row) => sum + row.filter((s) => !s.taken).length, 0);
-    pop(80, 70, 'HORN!', '#ff7a6a', 1.6, 7);
-    pop(80, 82, `${String(empty)} EMPTY SEATS`, '#ffb7a8', 1.6, 4);
+    pop(80, 70, tr('HORN!'), '#ff7a6a', 1.6, 7);
+    pop(80, 82, tr('{n} EMPTY SEATS', { n: empty }), '#ffb7a8', 1.6, 4);
   }
   sfx.horn();
 }
@@ -1122,7 +1123,7 @@ function updateRace(dt: number): void {
       if (ob.kind === 'gust') {
         game.boost = itemAt(GUST_TIMES, game.tiers.spinnaker);
         streakUp(ob.x, y);
-        pop(ob.x, y - 10, 'WHOOSH!', '#9fd8ff', 0.9, 5);
+        pop(ob.x, y - 10, tr('WHOOSH!'), '#9fd8ff', 0.9, 5);
         burst(ob.x, y, 12, '#bfe6ff', 55, true);
         buzz(15);
         sfx.gust();
@@ -1135,10 +1136,10 @@ function updateRace(dt: number): void {
         game.shake = 0.25;
         burst(ob.x, y, 10, '#e6f6ff', 40, true);
         buzz(40);
-        if (game.streak >= 5) pop(game.x, SHIP_Y - 34, 'STREAK OVER', '#ff7a6a', 0.9, 4);
+        if (game.streak >= 5) pop(game.x, SHIP_Y - 34, tr('STREAK OVER'), '#ff7a6a', 0.9, 4);
         game.streak = 0;
         ob.passed = true;
-        pop(ob.x, y - 10, ob.kind === 'swan' ? 'QUACK!' : 'BONK!', '#ff7a6a', 0.9, 5);
+        pop(ob.x, y - 10, tr(ob.kind === 'swan' ? 'QUACK!' : 'BONK!'), '#ff7a6a', 0.9, 5);
         sfx.bonk();
       }
     }
@@ -1170,7 +1171,7 @@ function updateRace(dt: number): void {
   // passing a rival cheers
   const ahead = game.rivals.filter((rival) => rival.pos > game.pos).length;
   if (ahead < game.ahead && game.modeTime > 0.5) {
-    pop(game.x, SHIP_Y - 44, ahead === 0 ? 'IN THE LEAD!' : 'PASSED!', '#ffd257', 1, 5);
+    pop(game.x, SHIP_Y - 44, tr(ahead === 0 ? 'IN THE LEAD!' : 'PASSED!'), '#ffd257', 1, 5);
     sfx.pass();
     buzz(20);
   }
@@ -1228,12 +1229,12 @@ function finishRace(): void {
   pop(
     80,
     90,
-    ['1ST!', '2ND!', '3RD...'][game.place - 1] ?? '',
+    tr(['1ST!', '2ND!', '3RD...'][game.place - 1] ?? ''),
     game.place === 1 ? '#ffd257' : '#fff3dc',
     2,
     12,
   );
-  pop(80, 110, `PRIZE +${String(game.prize)}`, '#ffd257', 2, 5);
+  pop(80, 110, tr('PRIZE +{n}', { n: game.prize }), '#ffd257', 2, 5);
   if (game.place === 1) {
     sfx.win();
     buzz([40, 40, 80]);
@@ -1261,12 +1262,12 @@ function confetti(): void {
 
 function openShop(): void {
   setMode('shop');
-  const placeText = ['1ST PLACE', '2ND PLACE', '3RD PLACE'][game.place - 1] ?? '';
+  const placeText = tr(['1ST PLACE', '2ND PLACE', '3RD PLACE'][game.place - 1] ?? '');
   setText(
     'shop-result',
-    `VOYAGE ${String(game.voyage + 1)}: ${placeText}${game.full ? ' · FULL DECK' : ''} · +${String(game.voyageCoins)}`,
+    `${tr('VOYAGE {n}', { n: game.voyage + 1 })}: ${placeText}${game.full ? tr(' · FULL DECK') : ''} · +${String(game.voyageCoins)}`,
   );
-  setText('shop-head', `DOCK SHOP`);
+  setText('shop-head', tr('DOCK SHOP'));
   renderShop();
   shopElement.hidden = false;
 }
@@ -1285,7 +1286,7 @@ function renderShop(): void {
     name.textContent = upgrade.name;
     const lines = [itemAt(upgrade.tiers, tier)];
     const next = upgrade.tiers[tier + 1];
-    if (next !== undefined) lines.push(`next: ${next}`);
+    if (next !== undefined) lines.push(tr('next: {what}', { what: next }));
     words.appendChild(name);
     for (const line of lines) {
       words.appendChild(document.createElement('br'));
@@ -1295,10 +1296,10 @@ function renderShop(): void {
     buy.type = 'button';
     buy.className = 'btn buy';
     if (cost === undefined) {
-      buy.textContent = 'MAX';
+      buy.textContent = tr('MAX');
       buy.disabled = true;
     } else {
-      buy.textContent = `BUY ${String(cost)}`;
+      buy.textContent = tr('BUY {n}', { n: cost });
       buy.disabled = cost > game.wallet;
       buy.addEventListener('click', () => {
         if (cost > game.wallet) return;
@@ -1351,7 +1352,7 @@ function endGame(): void {
     game.best = game.score;
     best.save(game.best);
   }
-  setHtml('verdict', game.wins >= 3 ? 'LAKE<br>LEGEND' : 'LAST<br>VOYAGE');
+  setHtml('verdict', tr(game.wins >= 3 ? 'LAKE<br>LEGEND' : 'LAST<br>VOYAGE'));
   setText('final', String(game.score));
   setText('rank', rank());
   setText('wins', String(game.wins));
@@ -1363,10 +1364,10 @@ function endGame(): void {
 }
 
 function rank(): string {
-  if (game.wins === VOYAGES) return 'ADMIRAL OF ASHI';
-  if (game.wins >= 3) return 'CAPTAIN';
-  if (game.wins >= 1) return 'FIRST MATE';
-  return game.fulls >= 3 ? 'BOSUN' : 'DECKHAND';
+  if (game.wins === VOYAGES) return tr('ADMIRAL OF ASHI');
+  if (game.wins >= 3) return tr('CAPTAIN');
+  if (game.wins >= 1) return tr('FIRST MATE');
+  return tr(game.fulls >= 3 ? 'BOSUN' : 'DECKHAND');
 }
 
 /* ---------- update ---------- */
@@ -1693,19 +1694,19 @@ function drawPier(): void {
 function drawLoadHud(): void {
   const left = Math.max(0, game.loadTime - (game.mode === 'banner' ? 0 : game.elapsed));
   const urgent = left < 6 && game.mode === 'load';
-  paintText('HORN', 4, 40, '#fff3dc', 5);
+  paintText(tr('HORN'), 4, 40, '#fff3dc', 5);
   const blink = urgent && Math.floor(game.clock * 4) % 2 === 0;
   paintText(String(Math.ceil(left)), 4, 48, blink ? '#ff5a5a' : '#ffd257', 10);
-  paintText('SEATS', 4, 70, '#fff3dc', 5);
+  paintText(tr('SEATS'), 4, 70, '#fff3dc', 5);
   const taken = game.rows.reduce((sum, row) => sum + row.filter((s) => s.taken).length, 0);
   paintText(`${String(taken)}/${String(game.seats)}`, 4, 78, '#8fd14f', 6);
   if (game.tiers.megaphone > 0) {
-    paintText('CALLS', 4, 96, '#fff3dc', 5);
+    paintText(tr('CALLS'), 4, 96, '#fff3dc', 5);
     paintText(String(game.callUps), 4, 104, '#9fd8ff', 6);
   }
   paintText(`V${String(game.voyage + 1)}`, 4, 124, '#ffb7a8', 6);
   if (game.combo >= 2 && game.comboWait > 0) {
-    paintText('COMBO', 4, 138, '#fff3dc', 5);
+    paintText(tr('COMBO'), 4, 138, '#fff3dc', 5);
     paintText(`x${String(game.combo)}`, 4, 146, '#ffd257', 8);
     const share = game.comboWait / itemAt(COMBO_WINDOW, game.tiers.band);
     paintRect(INK, 4, 156, 28, 3);
@@ -1780,7 +1781,7 @@ function drawLoad(): void {
     const shift = reduceMotion ? 0 : slideIn * -WORLD_WIDTH + slideOut * slideOut * WORLD_WIDTH;
     paintRect('#000a', shift, 84, WORLD_WIDTH, 34);
     paintText(
-      `VOYAGE ${String(game.voyage + 1)}/${String(VOYAGES)}`,
+      tr('VOYAGE {n}/{of}', { n: game.voyage + 1, of: VOYAGES }),
       80 + shift * 1.15,
       90,
       '#ffd257',
@@ -1788,7 +1789,7 @@ function drawLoad(): void {
       'center',
     );
     paintText(
-      `${String(game.seats)} SEATS · ${String(game.loadTime)}s`,
+      tr('{n} SEATS · {s}s', { n: game.seats, s: game.loadTime }),
       80 + shift * 1.3,
       104,
       '#fff3dc',
@@ -1863,7 +1864,7 @@ function drawRace(): void {
     const nudge = reduceMotion ? 0 : Math.round(Math.sin(game.clock * 6) * 2);
     paintText('<', 80 - 40 - nudge, SHIP_Y + 30, '#fff3dc', 6, 'center');
     paintText('>', 80 + 40 + nudge, SHIP_Y + 30, '#fff3dc', 6, 'center');
-    paintText('DRAG TO STEER', 80, SHIP_Y + 31, '#fff3dc', 4, 'center');
+    paintText(tr('DRAG TO STEER'), 80, SHIP_Y + 31, '#fff3dc', 4, 'center');
   }
   // progress strip
   paintRect(INK, 10, 20, 140, 5);
@@ -1875,18 +1876,19 @@ function drawRace(): void {
   mark(game.pos, '#ffd257');
   const ahead = game.rivals.filter((r) => r.pos > game.pos).length;
   paintText(
-    ['1ST', '2ND', '3RD'][game.mode === 'finish' ? game.place - 1 : ahead] ?? '',
+    tr(['1ST', '2ND', '3RD'][game.mode === 'finish' ? game.place - 1 : ahead] ?? ''),
     150,
     30,
     '#ffd257',
     6,
     'right',
   );
-  if (game.streak >= 2) paintText(`STREAK x${String(game.streak)}`, 150, 38, '#9fd8ff', 4, 'right');
+  if (game.streak >= 2)
+    paintText(tr('STREAK x{n}', { n: game.streak }), 150, 38, '#9fd8ff', 4, 'right');
   if (game.mode === 'race' && game.modeTime < 2) {
     const grow = reduceMotion ? 1 : 0.4 + 0.6 * easeOutBack(game.modeTime / 0.35);
     paintText(
-      game.full ? 'FULL SAILS!' : 'SET SAIL!',
+      tr(game.full ? 'FULL SAILS!' : 'SET SAIL!'),
       80,
       103 - 3 * grow,
       '#fff3dc',
