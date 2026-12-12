@@ -27,6 +27,7 @@ import {
   type Temple,
   type Trait,
 } from './rules';
+import { t as tr } from './i18n';
 import { INTRO, introPicture } from './intro';
 
 /* ---------- config ---------- */
@@ -47,7 +48,7 @@ interface Level extends ArcadeLevel, LevelSpec {
 // difficulty levels: more monks to choose from, fewer helpful ones, more troublesome ones, and a bell fewer crews can ring
 const LEVELS: readonly [Level, Level, Level] = [
   {
-    n: 'NOVICE',
+    n: tr('NOVICE'),
     m: 1,
     roster: 8,
     share: 0.3,
@@ -64,7 +65,7 @@ const LEVELS: readonly [Level, Level, Level] = [
     },
   },
   {
-    n: 'MONK',
+    n: tr('MONK'),
     m: 1.5,
     roster: 12,
     share: 0.05,
@@ -86,7 +87,7 @@ const LEVELS: readonly [Level, Level, Level] = [
     },
   },
   {
-    n: 'ABBOT',
+    n: tr('ABBOT'),
     m: 2,
     roster: 20,
     share: 0.012,
@@ -493,7 +494,7 @@ function toggle(who: number): void {
     if (lead === who) lead = crew[0] ?? -1;
     sfx.unpick();
   } else if (crew.length >= MAX_CREW) {
-    pop('CREW IS FULL', W / 2, CARD_Y0 - 10, '#ff7a6a');
+    pop(tr('CREW IS FULL'), W / 2, CARD_Y0 - 10, '#ff7a6a');
     sfx.no();
   } else {
     crew.push(who);
@@ -507,15 +508,15 @@ function makeLead(who: number): void {
   if (!crew.includes(who) || lead === who) return;
   lead = who;
   focus = who;
-  saying = 'I WILL LEAD. LIE BACK AND PULL!';
-  pop('NEW LEAD', 30, 50, '#ffd257');
+  saying = tr('I WILL LEAD. LIE BACK AND PULL!');
+  pop(tr('NEW LEAD'), 30, 50, '#ffd257');
   sfx.lead();
 }
 
 function ring(): void {
   if (phase !== 'pick' || temple === null || notesOpen) return;
   if (crew.length < MIN_CREW) {
-    pop('PICK 5 OR 6 MONKS', W / 2, CARD_Y0 - 10, '#ff7a6a');
+    pop(tr('PICK 5 OR 6 MONKS'), W / 2, CARD_Y0 - 10, '#ff7a6a');
     sfx.no();
     return;
   }
@@ -540,12 +541,12 @@ function ring(): void {
 function combosIn(result: Pull): string[] {
   const found: string[] = [];
   const count = (trait: Trait): number => result.events.filter((e) => e.trait === trait).length;
-  if (result.events.some((e) => e.trait === 'sleepy' && e.text.includes('WOKE')))
-    found.push('WAKE-UP CHANT');
-  if (count('buddies') >= 2) found.push('OLD FRIENDS');
-  if (count('mighty') >= 2) found.push('TWO OXEN');
-  if (result.events.some((e) => e.trait === 'anchor' && e.text.includes('BOULDER'))) {
-    found.push(count('chanter') > 0 ? 'ROCK AND CHANT' : 'BOULDER LEAD');
+  if (result.events.some((e) => e.trait === 'sleepy' && e.said.includes('WOKE')))
+    found.push(tr('WAKE-UP CHANT'));
+  if (count('buddies') >= 2) found.push(tr('OLD FRIENDS'));
+  if (count('mighty') >= 2) found.push(tr('TWO OXEN'));
+  if (result.events.some((e) => e.trait === 'anchor' && e.said.includes('BOULDER'))) {
+    found.push(tr(count('chanter') > 0 ? 'ROCK AND CHANT' : 'BOULDER LEAD'));
   }
   return found;
 }
@@ -569,7 +570,7 @@ function whisper(): string {
     whispered++;
     return (
       monkName(who) +
-      (trait === 'feud' || trait === 'buddies' ? ' AND ' + monkName(partner) : '') +
+      (trait === 'feud' || trait === 'buddies' ? tr(' AND ') + monkName(partner) : '') +
       ': ' +
       TRAITS[trait].tag
     );
@@ -595,15 +596,19 @@ function showReport(): void {
       learn(monk.partner);
   }
   const pct = Math.round(lastRatio * 100);
-  byId('reporttitle').textContent = rang
-    ? 'BONNNG!'
-    : lastRatio >= 0.9
-      ? 'SO CLOSE...'
-      : lastRatio >= 0.6
-        ? 'NOT QUITE'
-        : 'BARELY A WOBBLE';
-  byId('reportswing').textContent =
-    'SWING ' + String(pct) + '% OF WHAT THE BELL NEEDS' + (rang ? '!' : '');
+  byId('reporttitle').textContent = tr(
+    rang
+      ? 'BONNNG!'
+      : lastRatio >= 0.9
+        ? 'SO CLOSE...'
+        : lastRatio >= 0.6
+          ? 'NOT QUITE'
+          : 'BARELY A WOBBLE',
+  );
+  byId('reportswing').textContent = tr(
+    rang ? 'SWING {n}% OF WHAT THE BELL NEEDS!' : 'SWING {n}% OF WHAT THE BELL NEEDS',
+    { n: pct },
+  );
   // the bar runs to 125%; the gold mark is the bell's need
   const bar = byId('meterbar');
   bar.style.width = String(clamp(lastRatio / 1.25, 0, 1) * 100) + '%';
@@ -612,34 +617,41 @@ function showReport(): void {
   const lines: string[] = lastPull.events.map(
     (event) => '<li class="' + (event.good ? 'g' : 'r') + '">&middot; ' + event.text + '</li>',
   );
-  if (lines.length === 0) lines.push('<li>&middot; NOBODY DID ANYTHING SURPRISING.</li>');
+  if (lines.length === 0)
+    lines.push('<li>&middot; ' + tr('NOBODY DID ANYTHING SURPRISING.') + '</li>');
   combos = combosIn(lastPull);
   for (const combo of combos)
-    lines.push('<li class="y">COMBO! ' + combo + (rang ? ' +' + String(PER_COMBO) : '') + '</li>');
+    lines.push(
+      '<li class="y">' + tr('COMBO! ') + combo + (rang ? ' +' + String(PER_COMBO) : '') + '</li>',
+    );
   if (fresh.length > 0)
-    lines.push('<li class="b">NEW IN YOUR NOTES: ' + fresh.join(', ') + '</li>');
+    lines.push('<li class="b">' + tr('NEW IN YOUR NOTES: ') + fresh.join(', ') + '</li>');
   if (!rang && attempt < TRIES && whispered < level.whispers) {
     const secret = whisper();
     if (secret.length > 0)
-      lines.push('<li class="b">THE ABBOT WHISPERS A SECRET: ' + secret + '</li>');
+      lines.push('<li class="b">' + tr('THE ABBOT WHISPERS A SECRET: ') + secret + '</li>');
   }
   if (!rang) {
     const left = TRIES - attempt;
     lines.push(
       left > 0
-        ? '<li class="p">THE BAD LUCK CREEPS CLOSER TO KYOTO. ' +
-            String(left) +
-            (left === 1 ? ' TRY' : ' TRIES') +
-            ' LEFT.</li>'
-        : '<li class="p">THAT WAS THE LAST TRY.</li>',
+        ? '<li class="p">' +
+            tr(
+              left === 1
+                ? 'THE BAD LUCK CREEPS CLOSER TO KYOTO. {n} TRY LEFT.'
+                : 'THE BAD LUCK CREEPS CLOSER TO KYOTO. {n} TRIES LEFT.',
+              { n: left },
+            ) +
+            '</li>'
+        : '<li class="p">' + tr('THAT WAS THE LAST TRY.') + '</li>',
     );
   }
   byId('reportlist').innerHTML = lines.join('');
   reportNext.textContent = rang
-    ? 'RING IN THE NEW YEAR'
+    ? tr('RING IN THE NEW YEAR')
     : attempt < TRIES
-      ? 'TRY AGAIN (' + String(TRIES - attempt) + ' LEFT)'
-      : 'SEE KYOTO';
+      ? tr('TRY AGAIN ({n} LEFT)', { n: TRIES - attempt })
+      : tr('SEE KYOTO');
   reportOverlay.hidden = false;
   setPhase('report');
   updateHud();
@@ -695,19 +707,14 @@ function finish(): void {
     bestSoFar = final;
     bestStore.save(bestSoFar);
   }
-  byId('verdict').textContent = rang ? 'BONNNG!' : 'KYOTO IS CURSED';
+  byId('verdict').textContent = tr(rang ? 'BONNNG!' : 'KYOTO IS CURSED');
   byId('final').textContent = String(final);
   byId('rank').textContent = rankName();
   byId('story').innerHTML = story();
-  byId('stats').innerHTML =
-    'BEST SWING ' +
-    String(Math.round(bestRatio * 100)) +
-    '% &middot; SECRETS FOUND ' +
-    String(found) +
-    '/' +
-    String(secretsTotal()) +
-    ' &middot; BEST ' +
-    String(bestSoFar);
+  byId('stats').innerHTML = tr(
+    'BEST SWING {swing}% &middot; SECRETS FOUND {found}/{all} &middot; BEST {best}',
+    { swing: Math.round(bestRatio * 100), found, all: secretsTotal(), best: bestSoFar },
+  );
   byId('mode').textContent = levelLabel(level, base);
   score = final;
   updateHud();
@@ -715,16 +722,16 @@ function finish(): void {
 }
 
 function rankName(): string {
-  if (rang && attempt === 1) return 'BLESSED BY AMIDA HIMSELF';
-  if (rang && attempt === 2) return 'MASTER OF THE GREAT BELL';
-  if (rang) return 'RANG IT IN THE NICK OF TIME';
-  if (bestRatio >= 0.9) return 'SO CLOSE. KYOTO SIGHS.';
-  if (bestRatio >= 0.6) return 'A BUMPY YEAR FOR KYOTO';
-  return 'THE ONI THANK YOU';
+  if (rang && attempt === 1) return tr('BLESSED BY AMIDA HIMSELF');
+  if (rang && attempt === 2) return tr('MASTER OF THE GREAT BELL');
+  if (rang) return tr('RANG IT IN THE NICK OF TIME');
+  if (bestRatio >= 0.9) return tr('SO CLOSE. KYOTO SIGHS.');
+  if (bestRatio >= 0.6) return tr('A BUMPY YEAR FOR KYOTO');
+  return tr('THE ONI THANK YOU');
 }
 
 function crewLine(order: readonly number[], leader: number): string {
-  return order.map((who) => monkName(who) + (who === leader ? ' (LEAD)' : '')).join(', ');
+  return order.map((who) => monkName(who) + (who === leader ? tr(' (LEAD)') : '')).join(', ');
 }
 
 /** How the night went, and on a bad night, the crew that would have rung it. */
@@ -734,17 +741,28 @@ function story(): string {
   const parts: string[] = [];
   const last = history[history.length - 1];
   if (rang && last !== undefined) {
-    parts.push('<span class="g">THE CREW THAT RANG IT</span><br>' + crewLine(last.crew, last.lead));
     parts.push(
-      'ALL 108 STROKES RANG OUT OVER HIGASHIYAMA, AND THE BAD LUCK SCATTERED LIKE SNOW. A CLEAN NEW YEAR FOR KYOTO.',
+      '<span class="g">' +
+        tr('THE CREW THAT RANG IT') +
+        '</span><br>' +
+        crewLine(last.crew, last.lead),
+    );
+    parts.push(
+      tr(
+        'ALL 108 STROKES RANG OUT OVER HIGASHIYAMA, AND THE BAD LUCK SCATTERED LIKE SNOW. A CLEAN NEW YEAR FOR KYOTO.',
+      ),
     );
   } else {
     parts.push(
-      '<span class="p">THE CURSES AND BAD LUCK WENT BACK INTO KYOTO.</span> EXPECT LOST UMBRELLAS, MISSED BUSES AND COLD TEA ALL YEAR.',
+      tr(
+        '<span class="p">THE CURSES AND BAD LUCK WENT BACK INTO KYOTO.</span> EXPECT LOST UMBRELLAS, MISSED BUSES AND COLD TEA ALL YEAR.',
+      ),
     );
     const best = [t.best.lead, ...t.best.crew.filter((w) => w !== t.best.lead)];
     parts.push(
-      '<span class="y">THE BELL WANTED</span><br>' +
+      '<span class="y">' +
+        tr('THE BELL WANTED') +
+        '</span><br>' +
         crewLine(best, t.best.lead) +
         '<br>' +
         best
@@ -765,32 +783,32 @@ function updateHud(): void {
   scoreLabel.textContent = String(score).padStart(6, '0');
   if (phase === 'title' || phase === 'intro' || phase === 'over' || phase === 'ending')
     clockLabel.textContent = '';
-  else clockLabel.textContent = 'TRY ' + String(attempt) + '/' + String(TRIES);
+  else clockLabel.textContent = tr('TRY {n}/{of}', { n: attempt, of: TRIES });
   clockLabel.classList.toggle('late', attempt === TRIES && phase === 'pick');
   const small = (button: HTMLButtonElement): HTMLElement =>
     need(button.querySelector('small'), 'button caption');
   small(ringButton).textContent =
     crew.length < MIN_CREW
-      ? 'PICK ' + String(MIN_CREW - crew.length) + ' MORE'
-      : String(crew.length) + ' MONKS';
+      ? tr('PICK {n} MORE', { n: MIN_CREW - crew.length })
+      : tr('{n} MONKS', { n: crew.length });
   ringButton.classList.toggle('off', crew.length < MIN_CREW);
-  small(notesButton).textContent = String(secretsFound()) + ' FOUND';
+  small(notesButton).textContent = tr('{n} FOUND', { n: secretsFound() });
 }
 
 function openNotes(): void {
   if (phase !== 'pick' || temple === null) return;
   const t = temple;
   notesOpen = true;
-  byId('notessub').textContent =
-    'SECRETS FOUND ' + String(secretsFound()) + ' OF ' + String(secretsTotal());
+  byId('notessub').textContent = tr('SECRETS FOUND {n} OF {of}', {
+    n: secretsFound(),
+    of: secretsTotal(),
+  });
   const items: string[] = [];
   history.forEach((h, i) => {
     items.push(
-      '<li><span class="y">TRY ' +
-        String(i + 1) +
-        ': ' +
-        String(Math.round(h.ratio * 100)) +
-        '%</span> ' +
+      '<li><span class="y">' +
+        tr('TRY {n}: {pct}%', { n: i + 1, pct: Math.round(h.ratio * 100) }) +
+        '</span> ' +
         crewLine(h.crew, h.lead) +
         '</li>',
     );
@@ -817,7 +835,9 @@ function openNotes(): void {
   });
   if (items.length === 0)
     items.push(
-      '<li>NOTHING YET. TAP MONKS TO HEAR THEM TALK, AND PULL TO SEE WHAT THEY REALLY DO.</li>',
+      '<li>' +
+        tr('NOTHING YET. TAP MONKS TO HEAR THEM TALK, AND PULL TO SEE WHAT THEY REALLY DO.') +
+        '</li>',
     );
   byId('noteslist').innerHTML = items.join('');
   notesOverlay.hidden = false;
@@ -1003,7 +1023,7 @@ function updatePull(): void {
         burst(BELL_X, BELL_TOP + 20, '#ffd257', 14);
       } else {
         sfx.thud(lastRatio);
-        pop(lastRatio >= 0.9 ? 'SO CLOSE!' : 'NOT EVEN CLOSE', 60, 40, '#ff7a6a');
+        pop(tr(lastRatio >= 0.9 ? 'SO CLOSE!' : 'NOT EVEN CLOSE'), 60, 40, '#ff7a6a');
         // the spirits laugh, and a few more turn up
         for (let i = 0; i < 3 && wisps.length < 14; i++)
           wisps.push(newWisp(wisps.length + i * 3 + attempt));
@@ -1026,18 +1046,18 @@ function markTrouble(): void {
     const trait = traits[0];
     if (trait === undefined) return;
     const words: Record<Trait, string> = {
-      mighty: 'HNNG!',
-      chanter: 'NAMU!',
-      anchor: 'THUD',
-      buddies: 'PAL!',
-      feeble: 'OOF',
+      mighty: tr('HNNG!'),
+      chanter: tr('NAMU!'),
+      anchor: tr('THUD'),
+      buddies: tr('PAL!'),
+      feeble: tr('OOF'),
       sleepy: 'ZZZ',
       offbeat: '?!',
-      badback: 'CRICK',
-      feud: 'GRR',
-      sneezy: 'ACHOO',
+      badback: tr('CRICK'),
+      feud: tr('GRR'),
+      sneezy: tr('ACHOO'),
       shy: '...',
-      bossy: 'HMPH',
+      bossy: tr('HMPH'),
     };
     pop(
       words[trait],
@@ -1285,7 +1305,7 @@ function drawCrew(): void {
       paint(look?.robe ?? '#333', x, CREW_FEET - 5, 10, 3);
       paint('#c8a03a', x + 3, CREW_FEET - 5, 2, 3);
       ctx.drawImage(mood, 0, 0, 14, 11, x + 6 - lean, CREW_FEET - 13, 10, 8);
-      if (phase === 'pick') drawText('LEAD', x + 5, CREW_FEET - 22, '#ffd257', 4, 'center');
+      if (phase === 'pick') drawText(tr('LEAD'), x + 5, CREW_FEET - 22, '#ffd257', 4, 'center');
     } else {
       paint(OUTLINE, x, CREW_FEET - 10, 9, 9);
       paint(look?.robe ?? '#333', x + 1, CREW_FEET - 9, 7, 8);
@@ -1374,15 +1394,22 @@ function drawInfo(): void {
     const lines =
       crew.length < MIN_CREW
         ? [
-            'TAP MONKS BELOW',
-            'TO PICK A CREW',
-            'OF 5 OR 6.',
+            tr('TAP MONKS BELOW'),
+            tr('TO PICK A CREW'),
+            tr('OF 5 OR 6.'),
             '',
-            'TAP ONE ON THE',
-            'ROPE TO MAKE',
-            'HIM LEAD.',
+            tr('TAP ONE ON THE'),
+            tr('ROPE TO MAKE'),
+            tr('HIM LEAD.'),
           ]
-        : ['READY? PRESS', 'RING!', '', 'TAP A MONK ON', 'THE ROPE TO', 'CHANGE LEAD.'];
+        : [
+            tr('READY? PRESS'),
+            tr('RING!'),
+            '',
+            tr('TAP A MONK ON'),
+            tr('THE ROPE TO'),
+            tr('CHANGE LEAD.'),
+          ];
     lines.forEach((text, i) => {
       drawText(text, x + 3, y + 3 + i * 5, i === 0 ? '#ffd257' : '#fff3dc', 4);
     });
@@ -1395,8 +1422,8 @@ function drawInfo(): void {
   ctx.drawImage(face.calm, x + 2, y + 3, 14, 16);
   drawText(monk.name, x + 19, y + 3, '#ffd257', 5);
   drawText(monk.epithet, x + 19, y + 10, '#b8aed0', 4);
-  pips(x + 19, y + 16, stats.str, '#ff9a4a', 'PULL');
-  pips(x + 52, y + 16, stats.beat, '#7fd8ff', 'BEAT');
+  pips(x + 19, y + 16, stats.str, '#ff9a4a', tr('PULL'));
+  pips(x + 52, y + 16, stats.beat, '#7fd8ff', tr('BEAT'));
   wrap('"' + saying + '"', 19)
     .slice(0, 3)
     .forEach((text, i) => {
@@ -1473,7 +1500,7 @@ function drawBlessing(): void {
   drawWisps();
   drawFlakes();
   drawText(String(Math.max(tolls, phase === 'over' ? BONNO : 0)), 80, 165, '#ffd257', 12, 'center');
-  drawText('OF 108 BAD LUCKS RUNG AWAY', 80, 182, '#fff3dc', 4, 'center');
+  drawText(tr('OF 108 BAD LUCKS RUNG AWAY'), 80, 182, '#fff3dc', 4, 'center');
 }
 
 /** The bad ending: the spirits pour down into Kyoto and the lanterns go purple. */
@@ -1485,9 +1512,9 @@ function drawCurse(): void {
   drawCity(true);
   for (const w of wisps) drawWisp(w);
   drawFlakes();
-  drawText('THE BELL STAYED SILENT', 80, 24, '#c9b6ff', 5, 'center');
-  drawText('BAD LUCK FLOODS BACK', 80, 36, '#ff7a6a', 5, 'center');
-  drawText('INTO KYOTO', 80, 44, '#ff7a6a', 5, 'center');
+  drawText(tr('THE BELL STAYED SILENT'), 80, 24, '#c9b6ff', 5, 'center');
+  drawText(tr('BAD LUCK FLOODS BACK'), 80, 36, '#ff7a6a', 5, 'center');
+  drawText(tr('INTO KYOTO'), 80, 44, '#ff7a6a', 5, 'center');
 }
 
 /** Higashiyama at night: rooftops, the Yasaka pagoda and a street of lanterns. */
@@ -1532,11 +1559,19 @@ function drawCity(cursed: boolean): void {
 function wrap(text: string, width: number): string[] {
   const lines: string[] = [];
   let line = '';
-  for (const word of text.split(' ')) {
+  // Japanese and Korean copy is spaced with narrow spaces; Japanese runs on with none at all
+  const gap = text.includes('\u2005') ? '\u2005' : ' ';
+  for (let word of text.split(gap)) {
+    while (word.length > width) {
+      if (line.length > 0) lines.push(line);
+      line = '';
+      lines.push(word.slice(0, width));
+      word = word.slice(width);
+    }
     if (line.length > 0 && line.length + 1 + word.length > width) {
       lines.push(line);
       line = word;
-    } else line = line.length > 0 ? line + ' ' + word : word;
+    } else line = line.length > 0 ? line + gap + word : word;
   }
   if (line.length > 0) lines.push(line);
   return lines;

@@ -7,6 +7,8 @@
 // A crew rings the bell when its swing reaches the bell's need, which is set so only the best
 // few crews in the temple can do it.
 
+import { t } from './i18n';
+
 export const MIN_CREW = 5,
   MAX_CREW = 6;
 
@@ -73,26 +75,58 @@ function look(
 }
 
 export const MONKS: readonly MonkBase[] = [
-  { name: 'RYOSEN', epithet: 'SWEEPS THE STEPS', look: look(0, 'black', 'dark') },
-  { name: 'KAIUN', epithet: 'TEMPLE COOK', look: look(1, 'ochre', 'dark', { round: true }) },
-  { name: 'JOKEI', epithet: 'THE OLDEST', look: look(3, 'grey', 'white', { beard: true }) },
-  { name: 'TOKUAN', epithet: 'RINGS EVERY YEAR', look: look(2, 'black', 'grey', { band: true }) },
-  { name: 'MYOHO', epithet: 'COPIES SUTRAS', look: look(0, 'indigo', 'dark', { glasses: true }) },
-  { name: 'GENSAI', epithet: 'EX-SUMO', look: look(1, 'brown', 'dark', { round: true }) },
-  { name: 'HOJUN', epithet: 'THE YOUNGEST', look: look(3, 'ochre', 'dark') },
-  { name: 'SHINEI', epithet: 'KEEPS THE KOI', look: look(0, 'plum', 'dark', { glasses: true }) },
-  { name: 'DAIKU', epithet: 'FIXES THE ROOF', look: look(2, 'brown', 'dark', { band: true }) },
-  { name: 'EKAN', epithet: 'NEW THIS YEAR', look: look(3, 'grey', 'dark') },
-  { name: 'KOZEN', epithet: 'GARDEN MASTER', look: look(1, 'black', 'grey', { beard: true }) },
-  { name: 'SOTAN', epithet: 'MAKES THE TEA', look: look(0, 'indigo', 'grey', { glasses: true }) },
-  { name: 'ZENPO', epithet: 'NEVER SPEAKS', look: look(2, 'grey', 'dark') },
-  { name: 'IKKO', epithet: 'LOVES MOCHI', look: look(3, 'ochre', 'dark', { round: true }) },
-  { name: 'TENYU', epithet: 'FROM HOKKAIDO', look: look(1, 'plum', 'dark', { band: true }) },
-  { name: 'JUNPO', epithet: 'FEEDS THE CATS', look: look(0, 'brown', 'grey') },
-  { name: 'CHONEN', epithet: 'BEATS THE DRUM', look: look(2, 'black', 'dark', { glasses: true }) },
-  { name: 'KANSHO', epithet: 'GATE KEEPER', look: look(3, 'indigo', 'white', { beard: true }) },
-  { name: 'SEIGAN', epithet: 'RUNS AT DAWN', look: look(1, 'grey', 'dark', { band: true }) },
-  { name: 'TAIGEN', epithet: 'THE ABBOT', look: look(0, 'plum', 'white', { glasses: true }) },
+  { name: t('RYOSEN'), epithet: t('SWEEPS THE STEPS'), look: look(0, 'black', 'dark') },
+  { name: t('KAIUN'), epithet: t('TEMPLE COOK'), look: look(1, 'ochre', 'dark', { round: true }) },
+  { name: t('JOKEI'), epithet: t('THE OLDEST'), look: look(3, 'grey', 'white', { beard: true }) },
+  {
+    name: t('TOKUAN'),
+    epithet: t('RINGS EVERY YEAR'),
+    look: look(2, 'black', 'grey', { band: true }),
+  },
+  {
+    name: t('MYOHO'),
+    epithet: t('COPIES SUTRAS'),
+    look: look(0, 'indigo', 'dark', { glasses: true }),
+  },
+  { name: t('GENSAI'), epithet: t('EX-SUMO'), look: look(1, 'brown', 'dark', { round: true }) },
+  { name: t('HOJUN'), epithet: t('THE YOUNGEST'), look: look(3, 'ochre', 'dark') },
+  {
+    name: t('SHINEI'),
+    epithet: t('KEEPS THE KOI'),
+    look: look(0, 'plum', 'dark', { glasses: true }),
+  },
+  {
+    name: t('DAIKU'),
+    epithet: t('FIXES THE ROOF'),
+    look: look(2, 'brown', 'dark', { band: true }),
+  },
+  { name: t('EKAN'), epithet: t('NEW THIS YEAR'), look: look(3, 'grey', 'dark') },
+  {
+    name: t('KOZEN'),
+    epithet: t('GARDEN MASTER'),
+    look: look(1, 'black', 'grey', { beard: true }),
+  },
+  {
+    name: t('SOTAN'),
+    epithet: t('MAKES THE TEA'),
+    look: look(0, 'indigo', 'grey', { glasses: true }),
+  },
+  { name: t('ZENPO'), epithet: t('NEVER SPEAKS'), look: look(2, 'grey', 'dark') },
+  { name: t('IKKO'), epithet: t('LOVES MOCHI'), look: look(3, 'ochre', 'dark', { round: true }) },
+  { name: t('TENYU'), epithet: t('FROM HOKKAIDO'), look: look(1, 'plum', 'dark', { band: true }) },
+  { name: t('JUNPO'), epithet: t('FEEDS THE CATS'), look: look(0, 'brown', 'grey') },
+  {
+    name: t('CHONEN'),
+    epithet: t('BEATS THE DRUM'),
+    look: look(2, 'black', 'dark', { glasses: true }),
+  },
+  {
+    name: t('KANSHO'),
+    epithet: t('GATE KEEPER'),
+    look: look(3, 'indigo', 'white', { beard: true }),
+  },
+  { name: t('SEIGAN'), epithet: t('RUNS AT DAWN'), look: look(1, 'grey', 'dark', { band: true }) },
+  { name: t('TAIGEN'), epithet: t('THE ABBOT'), look: look(0, 'plum', 'white', { glasses: true }) },
 ];
 
 /** One game's monk: what you can see and what you can't. Index matches MONKS. */
@@ -119,98 +153,104 @@ export interface TraitInfo {
 export const TRAITS: Readonly<Record<Trait, TraitInfo>> = {
   mighty: {
     good: true,
-    tag: 'MIGHTY',
-    note: 'MIGHTY: PULLS FAR HARDER THAN HE LOOKS',
+    tag: t('MIGHTY'),
+    note: t('MIGHTY: PULLS FAR HARDER THAN HE LOOKS'),
     hints: [
-      () => 'I CARRIED THE TEMPLE GATE ONCE. ONLY A LITTLE WAY.',
-      () => 'I DO 108 PUSH-UPS EVERY MORNING.',
+      () => t('I CARRIED THE TEMPLE GATE ONCE. ONLY A LITTLE WAY.'),
+      () => t('I DO 108 PUSH-UPS EVERY MORNING.'),
     ],
   },
   chanter: {
     good: true,
-    tag: 'CHANTER',
-    note: 'CHANTER: HIS CHANT KEEPS THE WHOLE CREW IN TIME, AND WAKES THE SLEEPY',
+    tag: t('CHANTER'),
+    note: t('CHANTER: HIS CHANT KEEPS THE WHOLE CREW IN TIME, AND WAKES THE SLEEPY'),
     hints: [
-      () => 'NAMU AMIDA BUTSU!! (VERY, VERY LOUDLY)',
-      () => 'MY CHANTING WAKES THE WHOLE HALL.',
+      () => t('NAMU AMIDA BUTSU!! (VERY, VERY LOUDLY)'),
+      () => t('MY CHANTING WAKES THE WHOLE HALL.'),
     ],
   },
   anchor: {
     good: true,
-    tag: 'ANCHOR',
-    note: 'ANCHOR: AS LEAD HE FALLS BACK LIKE A BOULDER (BIG SWING)',
-    hints: [() => 'I FALL OVER BACKWARDS BEAUTIFULLY.', () => 'NOBODY CAN PULL ME OFF MY FEET.'],
+    tag: t('ANCHOR'),
+    note: t('ANCHOR: AS LEAD HE FALLS BACK LIKE A BOULDER (BIG SWING)'),
+    hints: [
+      () => t('I FALL OVER BACKWARDS BEAUTIFULLY.'),
+      () => t('NOBODY CAN PULL ME OFF MY FEET.'),
+    ],
   },
   buddies: {
     good: true,
-    tag: 'BUDDY',
-    note: 'BUDDIES: PULLS EXTRA HARD BESIDE HIS OLD FRIEND',
+    tag: t('BUDDY'),
+    note: t('BUDDIES: PULLS EXTRA HARD BESIDE HIS OLD FRIEND'),
     hints: [
-      (p) => 'I PULL BEST NEXT TO MY OLD FRIEND ' + p + '...',
-      (p) => 'WHERE IS ' + p + '...? WE TRAINED TOGETHER.',
+      (p) => t('I PULL BEST NEXT TO MY OLD FRIEND {p}...', { p }),
+      (p) => t('WHERE IS {p}...? WE TRAINED TOGETHER.', { p }),
     ],
   },
   feeble: {
     good: false,
-    tag: 'FEEBLE',
-    note: 'FEEBLE: NOT AS STRONG AS HE LOOKS',
-    hints: [() => 'MY ARMS ARE TOFU TODAY.', () => 'I HURT MY WRIST SWEEPING SNOW.'],
+    tag: t('FEEBLE'),
+    note: t('FEEBLE: NOT AS STRONG AS HE LOOKS'),
+    hints: [() => t('MY ARMS ARE TOFU TODAY.'), () => t('I HURT MY WRIST SWEEPING SNOW.')],
   },
   sleepy: {
     good: false,
-    tag: 'SLEEPY',
-    note: 'SLEEPY: DOZES OFF UNLESS SOMEONE CHANTS',
-    hints: [() => '*YAWN* IS IT MIDNIGHT ALREADY?', () => 'I AM USUALLY ASLEEP BY NINE.'],
+    tag: t('SLEEPY'),
+    note: t('SLEEPY: DOZES OFF UNLESS SOMEONE CHANTS'),
+    hints: [() => t('*YAWN* IS IT MIDNIGHT ALREADY?'), () => t('I AM USUALLY ASLEEP BY NINE.')],
   },
   offbeat: {
     good: false,
-    tag: 'OFFBEAT',
-    note: 'OFFBEAT: PULLS TO HIS OWN DRUM AND THROWS THE CREW OFF',
-    hints: [() => 'I HEAR MY OWN DRUM, YOU KNOW.', () => 'ONE, TWO... FIVE? WAIT.'],
+    tag: t('OFFBEAT'),
+    note: t('OFFBEAT: PULLS TO HIS OWN DRUM AND THROWS THE CREW OFF'),
+    hints: [() => t('I HEAR MY OWN DRUM, YOU KNOW.'), () => t('ONE, TWO... FIVE? WAIT.')],
   },
   badback: {
     good: false,
-    tag: 'BAD BACK',
-    note: 'BAD BACK: FINE ON A ROPE, BUT CAN NOT LIE BACK AS LEAD',
+    tag: t('BAD BACK'),
+    note: t('BAD BACK: FINE ON A ROPE, BUT CAN NOT LIE BACK AS LEAD'),
     hints: [
-      () => 'OOF... MY BACK... BUT I CAN STILL PULL.',
-      () => 'DO NOT ASK ME TO LIE DOWN ON THAT COLD FLOOR.',
+      () => t('OOF... MY BACK... BUT I CAN STILL PULL.'),
+      () => t('DO NOT ASK ME TO LIE DOWN ON THAT COLD FLOOR.'),
     ],
   },
   feud: {
     good: false,
-    tag: 'FEUD',
-    note: 'FEUD: WILL NOT PULL ON THE SAME CREW AS HIS RIVAL',
+    tag: t('FEUD'),
+    note: t('FEUD: WILL NOT PULL ON THE SAME CREW AS HIS RIVAL'),
     hints: [
-      (p) => 'SOMEONE CALLED ' + p + '... ATE MY MOCHI.',
-      (p) => 'I WILL NOT PULL WITH ' + p + '... NOT AFTER LAST YEAR.',
+      (p) => t('SOMEONE CALLED {p}... ATE MY MOCHI.', { p }),
+      (p) => t('I WILL NOT PULL WITH {p}... NOT AFTER LAST YEAR.', { p }),
     ],
   },
   sneezy: {
     good: false,
-    tag: 'SNEEZY',
-    note: 'SNEEZY: THE INCENSE MAKES HIM SNEEZE MID-PULL',
-    hints: [() => 'THE INCENSE... AH... AHH...', () => 'MY NOSE HATES NEW YEAR.'],
+    tag: t('SNEEZY'),
+    note: t('SNEEZY: THE INCENSE MAKES HIM SNEEZE MID-PULL'),
+    hints: [() => t('THE INCENSE... AH... AHH...'), () => t('MY NOSE HATES NEW YEAR.')],
   },
   shy: {
     good: false,
-    tag: 'SHY',
-    note: 'SHY: FREEZES ON A FULL CREW OF SIX',
-    hints: [() => 'SO MANY PEOPLE... I LIKE A SMALL CREW.', () => 'CROWDS MAKE MY HANDS SHAKE.'],
+    tag: t('SHY'),
+    note: t('SHY: FREEZES ON A FULL CREW OF SIX'),
+    hints: [
+      () => t('SO MANY PEOPLE... I LIKE A SMALL CREW.'),
+      () => t('CROWDS MAKE MY HANDS SHAKE.'),
+    ],
   },
   bossy: {
     good: false,
-    tag: 'BOSSY',
-    note: 'BOSSY: SULKS AND PULLS OUT OF TIME UNLESS HE IS LEAD',
-    hints: [() => 'I SHOULD REALLY BE IN CHARGE.', () => 'I KNOW BEST. ASK ANYONE.'],
+    tag: t('BOSSY'),
+    note: t('BOSSY: SULKS AND PULLS OUT OF TIME UNLESS HE IS LEAD'),
+    hints: [() => t('I SHOULD REALLY BE IN CHARGE.'), () => t('I KNOW BEST. ASK ANYONE.')],
   },
 };
 
 const NEUTRAL_HINTS = [
-  'I JUST PULL THE ROPE. NOTHING SPECIAL.',
-  'HAPPY NEW YEAR! READY WHEN YOU ARE.',
-  'NAMU AMIDA BUTSU.',
-  'NO SECRETS HERE. HONEST.',
+  t('I JUST PULL THE ROPE. NOTHING SPECIAL.'),
+  t('HAPPY NEW YEAR! READY WHEN YOU ARE.'),
+  t('NAMU AMIDA BUTSU.'),
+  t('NO SECRETS HERE. HONEST.'),
 ];
 
 /** Traits that can't sit on the same monk. */
@@ -237,7 +277,10 @@ export interface Event {
   who: number;
   trait: Trait;
   good: boolean;
+  /** What happened, in the player's language. */
   text: string;
+  /** The same in English, for the game to read (see combosIn in main.ts). */
+  said: string;
 }
 
 export interface Pull {
@@ -264,13 +307,14 @@ export function pull(
   tell = false,
 ): Pull {
   const events: Event[] = [];
-  const say = (who: number, trait: Trait, text: string): void => {
+  const say = (who: number, trait: Trait, text: string, partner = ''): void => {
     if (tell)
       events.push({
         who,
         trait,
         good: TRAITS[trait].good,
-        text: (MONKS[who]?.name ?? '?') + ' ' + text,
+        text: t('{name} ' + text, { name: MONKS[who]?.name ?? '?', partner }),
+        said: text,
       });
   };
   const chant = crew.some((who) => has(monks[who], 'chanter'));
@@ -304,7 +348,7 @@ export function pull(
         case 'buddies':
           if (crew.includes(monk.partner)) {
             p += 2;
-            say(who, trait, 'PULLED HARDER BESIDE ' + (MONKS[monk.partner]?.name ?? '?') + '.');
+            say(who, trait, 'PULLED HARDER BESIDE {partner}.', MONKS[monk.partner]?.name ?? '?');
           }
           break;
         case 'feeble':
@@ -337,7 +381,12 @@ export function pull(
               feuds.add(who);
               feuds.add(monk.partner);
               syncShift -= 0.12;
-              say(who, trait, 'AND ' + (MONKS[monk.partner]?.name ?? '?') + ' ARGUED ABOUT MOCHI.');
+              say(
+                who,
+                trait,
+                'AND {partner} ARGUED ABOUT MOCHI.',
+                MONKS[monk.partner]?.name ?? '?',
+              );
             }
           }
           break;
