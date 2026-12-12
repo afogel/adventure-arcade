@@ -25,6 +25,7 @@ import {
 // The whole module too, for the optional cutscene art that the art pipeline may not have produced yet.
 import * as assets from './assets.js';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
+import { t } from './i18n';
 import { beep, unlockAudio, muteButton } from '../engine/audio';
 import {
   img,
@@ -102,7 +103,7 @@ interface Pool extends Place {
 const PLACES: { hot: Pool; warm: Pool; cold: Pool; deck: Place } = {
   hot: {
     id: 'hot',
-    name: 'HOT',
+    name: t('HOT'),
     x: 112,
     y: 58,
     waterX: 111,
@@ -124,7 +125,7 @@ const PLACES: { hot: Pool; warm: Pool; cold: Pool; deck: Place } = {
   },
   warm: {
     id: 'warm',
-    name: 'WARM',
+    name: t('WARM'),
     x: 30,
     y: 116,
     waterX: 26,
@@ -146,7 +147,7 @@ const PLACES: { hot: Pool; warm: Pool; cold: Pool; deck: Place } = {
   },
   cold: {
     id: 'cold',
-    name: 'COLD',
+    name: t('COLD'),
     x: 132,
     y: 128,
     waterX: 132,
@@ -168,7 +169,7 @@ const PLACES: { hot: Pool; warm: Pool; cold: Pool; deck: Place } = {
   },
   deck: {
     id: 'deck',
-    name: 'DECK',
+    name: t('DECK'),
     x: 64,
     y: 74,
     targetHeat: 32,
@@ -214,9 +215,9 @@ interface CycleStep {
 }
 // The totonou cycle: HOT, then COLD, then REST, each for `need` seconds.
 const CYCLE_STEPS: readonly CycleStep[] = [
-  { place: 'hot', label: '1 HOT', colour: '#ff8a3a', need: 3, tag: [111, 47] },
-  { place: 'cold', label: '2 COLD', colour: '#5aa8ff', need: 2, tag: [124, 86] },
-  { place: 'deck', label: '3 REST', colour: '#8fd14f', need: 3, tag: [46, 55] },
+  { place: 'hot', label: t('1 HOT'), colour: '#ff8a3a', need: 3, tag: [111, 47] },
+  { place: 'cold', label: t('2 COLD'), colour: '#5aa8ff', need: 2, tag: [124, 86] },
+  { place: 'deck', label: t('3 REST'), colour: '#8fd14f', need: 3, tag: [46, 55] },
 ];
 const REST_STEP = 2; // the index of the last step, REST
 
@@ -228,9 +229,9 @@ interface Difficulty {
 }
 type LevelIndex = 0 | 1 | 2;
 const LEVELS: readonly [Difficulty, Difficulty, Difficulty] = [
-  { n: 'WARM', m: 1, headStart: 0 },
-  { n: 'STEAMY', m: 1.5, headStart: 0.35 },
-  { n: 'SCALDING', m: 2, headStart: 0.7 },
+  { n: t('WARM'), m: 1, headStart: 0 },
+  { n: t('STEAMY'), m: 1.5, headStart: 0.35 },
+  { n: t('SCALDING'), m: 2, headStart: 0.7 },
 ];
 
 /* ---------- twists: a snow monkey, the bath attendant, cold milk, sakura and icy stones ----------
@@ -901,10 +902,10 @@ function plan(when: number): PlannedEvent {
   return { type, pool: pick(POOLS), startAt: when, duration: randomBetween(10, 14) };
 }
 const EVENT_NAME: Record<EventType, string> = {
-  snow: 'SNOW',
-  sun: 'SUN',
-  surge: 'SURGE',
-  bus: 'BUS TOUR',
+  snow: t('SNOW'),
+  sun: t('SUN'),
+  surge: t('SURGE'),
+  bus: t('BUS TOUR'),
 };
 function startEvent(planned: PlannedEvent): void {
   const event: ActiveEvent = { ...planned, endAt: playTime + planned.duration };
@@ -925,13 +926,13 @@ function startEvent(planned: PlannedEvent): void {
       });
       splash(pool.x + offsetX, pool.y + offsetY, 5);
     }
-    pop(pool.x, pool.y - 26, 'BUS TOUR!', '#ffd84a', 1.6);
-  } else if (event.type === 'surge') pop(pool.x, pool.y - 26, 'SURGE!', '#ff7a45', 1.6);
+    pop(pool.x, pool.y - 26, t('BUS TOUR!'), '#ffd84a', 1.6);
+  } else if (event.type === 'surge') pop(pool.x, pool.y - 26, t('SURGE!'), '#ff7a45', 1.6);
   else
     pop(
       80,
       40,
-      event.type === 'snow' ? 'SNOW!' : 'SUNNY!',
+      event.type === 'snow' ? t('SNOW!') : t('SUNNY!'),
       event.type === 'snow' ? '#e8fbff' : '#ffd84a',
       1.6,
       8,
@@ -975,7 +976,7 @@ function gameOver(): void {
     const speed = Math.max(0, Math.round((PAR - playTime) * 40));
     const calm = Math.round(zen * 20);
     base += 5000 + speed + calm;
-    bonus = 'TOTONOU +5000<br>SPEED +' + String(speed) + ' &middot; CALM +' + String(calm);
+    bonus = t('TOTONOU +5000<br>SPEED +{speed} &middot; CALM +{calm}', { speed, calm });
   }
   score = Math.min(MAX_SCORE, Math.round(base * curLevel.m));
   reportScore(score);
@@ -1003,7 +1004,7 @@ function updateCooked(cooking: Cooked, deltaSeconds: number): void {
     sfx.poof();
     const top = cooking.y - (cooking.inPool ? 6 : 10);
     poofCloud(cooking.x, top, 22, 1);
-    pop(cooking.x, top - 14, 'POOF!', '#fff6e6', 1.1, 8);
+    pop(cooking.x, top - 14, t('POOF!'), '#fff6e6', 1.1, 8);
   }
 }
 // A ring of sparks bursting out from (x, y); `speed` scales how far they fly.
@@ -1061,7 +1062,7 @@ function dumplePoofIn(): void {
   const top = y - (onFoot ? 10 : 6);
   sfx.poof();
   poofCloud(x, top, 16, 0.8);
-  pop(x, top - 16, dumpledOnce ? 'POOF!' : 'DUMPLING!', '#ffd84a', 1.3, dumpledOnce ? 6 : 8);
+  pop(x, top - 16, dumpledOnce ? t('POOF!') : t('DUMPLING!'), '#ffd84a', 1.3, dumpledOnce ? 6 : 8);
   dumpledOnce = true;
   bodyEffects = bodyEffects.filter((effect) => effect.kind !== 'sweat');
 }
@@ -1070,7 +1071,7 @@ function dumplePoofOut(): void {
   const top = y - (onFoot ? 12 : 7);
   sfx.unpoof();
   poofCloud(x, top, 10, 0.6);
-  pop(x, top - 16, 'UN-DUMPLED!', '#bfe8ff', 1.3);
+  pop(x, top - 16, t('UN-DUMPLED!'), '#bfe8ff', 1.3);
   undumpleTime = 0;
 }
 // How high the dumpling is off the path (0..1 of a hop) while hopping along it.
@@ -1087,12 +1088,12 @@ function goTo(destination: PlaceId): void {
   if (state !== 'play') return;
   if (walk ? walk.destination === destination : spot === destination) return;
   if (destination !== 'deck' && busy(destination)) {
-    pop(PLACES[destination].x, PLACES[destination].y - 20, 'FULL!', '#ff7a8a', 1);
+    pop(PLACES[destination].x, PLACES[destination].y - 20, t('FULL!'), '#ff7a8a', 1);
     sfx.nope();
     return;
   }
   if (destination !== 'deck' && monkey && monkeyIn(destination)) {
-    pop(monkey.x, monkey.y - 30, 'SHOO IT FIRST', '#ffb7c9', 1.2);
+    pop(monkey.x, monkey.y - 30, t('SHOO IT FIRST'), '#ffb7c9', 1.2);
     sfx.nope();
     return;
   }
@@ -1169,13 +1170,13 @@ function arrive(finished: Walk): void {
 function useTowel(): void {
   if (state !== 'play') return;
   if (walk || spot === 'deck') {
-    pop(PLACES.deck.x, PLACES.deck.y - 34, 'SOAK FIRST', '#bfe8ff', 1);
+    pop(PLACES.deck.x, PLACES.deck.y - 34, t('SOAK FIRST'), '#bfe8ff', 1);
     sfx.nope();
     return;
   }
   if (towelTime > 0) return;
   if (towels <= 0) {
-    pop(PLACES[spot].x, PLACES[spot].y - 22, 'NO TOWELS', '#ff7a8a', 1);
+    pop(PLACES[spot].x, PLACES[spot].y - 22, t('NO TOWELS'), '#ff7a8a', 1);
     sfx.nope();
     return;
   }
@@ -1260,7 +1261,7 @@ function spawnMonkey(): void {
       (TWIST_TUNING.monkeyRunTime[levelIndex] / Math.min(1.3, 1 + (difficulty() - 1) * 0.25)),
   };
   sfx.monkey();
-  pop(146, 62, 'MONKEY!', '#ffb7c9', 1.4);
+  pop(146, 62, t('MONKEY!'), '#ffb7c9', 1.4);
 }
 // Sends him back the way he came.
 function monkeyLeave(leaving: Monkey, speed: number, mode: MonkeyMode = 'run'): void {
@@ -1287,7 +1288,7 @@ function updateMonkey(deltaSeconds: number): void {
         if (towels > 0) {
           towels--;
           monkey.holdingTowel = true;
-          pop(TOWEL_SHELF[0] + 8, TOWEL_SHELF[1] + 12, 'TOWEL STOLEN!', '#ff7a8a', 1.4);
+          pop(TOWEL_SHELF[0] + 8, TOWEL_SHELF[1] + 12, t('TOWEL STOLEN!'), '#ff7a8a', 1.4);
           sfx.drop();
         }
         monkeyLeave(monkey, 22);
@@ -1298,7 +1299,7 @@ function updateMonkey(deltaSeconds: number): void {
         monkey.bathTimeLeft = 12;
         splash(monkey.x, monkey.y, 8);
         sfx.splash();
-        pop(monkey.x, monkey.y - 18, 'MONKEY BATH!', '#ffb7c9', 1.4);
+        pop(monkey.x, monkey.y - 18, t('MONKEY BATH!'), '#ffb7c9', 1.4);
       }
     }
   } else if (monkey.mode === 'sit') {
@@ -1324,12 +1325,12 @@ function shoo(): void {
   if (monkey.holdingTowel) {
     towels = Math.min(MAX_TOWELS, towels + 1);
     monkey.holdingTowel = false;
-    pop(monkey.x, monkey.y - 18, 'GOT IT BACK!', '#bfe8ff', 1.3);
+    pop(monkey.x, monkey.y - 18, t('GOT IT BACK!'), '#bfe8ff', 1.3);
     sfx.towel();
   } else {
     const earned = 50 * multiplier;
     points += earned;
-    pop(monkey.x, monkey.y - 18, 'SHOO! +' + String(earned), '#ffd84a', 1.2);
+    pop(monkey.x, monkey.y - 18, t('SHOO! +{n}', { n: earned }), '#ffd84a', 1.2);
     sfx.shoo();
   }
   if (monkey.mode === 'sit') splash(monkey.x, monkey.y, 8);
@@ -1415,12 +1416,12 @@ function etiquette(pool: PoolId): void {
       const earned = 100 * multiplier;
       points += earned;
       watcher.bowTime = 1.4;
-      pop(PLACES[pool].x, PLACES[pool].y - 24, 'MANNERS +' + String(earned), '#8fd14f', 1.4);
+      pop(PLACES[pool].x, PLACES[pool].y - 24, t('MANNERS +{n}', { n: earned }), '#8fd14f', 1.4);
       sfx.pip();
     } else {
       zen = Math.max(4, zen - TWIST_TUNING.attendantPenalty[levelIndex]);
       watcher.madTime = 1.6;
-      pop(PLACES[pool].x, PLACES[pool].y - 24, 'RINSE FIRST!', '#ff7a8a', 1.4);
+      pop(PLACES[pool].x, PLACES[pool].y - 24, t('RINSE FIRST!'), '#ff7a8a', 1.4);
       sfx.nope();
     }
   }
@@ -1436,7 +1437,7 @@ function updateMilk(deltaSeconds: number): void {
         lifetime: TWIST_TUNING.milkLife[levelIndex],
       };
       sfx.news();
-      pop(MILK_CRATE[0], MILK_CRATE[1] - 18, 'COLD MILK!', '#fff6e6', 1.4);
+      pop(MILK_CRATE[0], MILK_CRATE[1] - 18, t('COLD MILK!'), '#fff6e6', 1.4);
     }
     return;
   }
@@ -1465,7 +1466,7 @@ function drinkMilk(): void {
   milk = null;
   milkQueued = false;
   milkAt = playTime + randomBetween(36, 48);
-  pop(PLACES.deck.x, PLACES.deck.y - 36, 'GULP! +' + String(earned), '#fff6e6', 1.4);
+  pop(PLACES.deck.x, PLACES.deck.y - 36, t('GULP! +{n}', { n: earned }), '#fff6e6', 1.4);
   sfx.sake();
   sparkle(PLACES.deck.x, PLACES.deck.y - 24, 10);
 }
@@ -1487,7 +1488,7 @@ function updateSakura(deltaSeconds: number): void {
       else {
         sakura = { endAt: playTime + 10 };
         sfx.chime();
-        pop(80, 34, 'SAKURA! x2', '#ffb7c9', 1.8, 8);
+        pop(80, 34, t('SAKURA! x2'), '#ffb7c9', 1.8, 8);
       }
     }
   } else if (playTime >= sakura.endAt) {
@@ -1524,7 +1525,7 @@ function updateTwists(deltaSeconds: number): void {
     playTime - (curEvent.endAt - curEvent.duration) > 2;
   const wasIcy = iceAlpha > 0.5;
   iceAlpha = clamp(iceAlpha + (glaze ? 0.6 : -0.3) * deltaSeconds, 0, 1);
-  if (!wasIcy && iceAlpha > 0.5) pop(WAYPOINT[0], WAYPOINT[1] - 14, 'ICY PATH!', '#e8fbff', 1.6);
+  if (!wasIcy && iceAlpha > 0.5) pop(WAYPOINT[0], WAYPOINT[1] - 14, t('ICY PATH!'), '#e8fbff', 1.6);
   rinseTime = Math.max(0, rinseTime - deltaSeconds);
   drinkTime = Math.max(0, drinkTime - deltaSeconds);
 }
@@ -1546,10 +1547,10 @@ interface MassagePanel {
   caption: string;
 }
 const MASSAGE_PANELS: readonly MassagePanel[] = [
-  { shot: 'door', seconds: 3.6, caption: 'KNOCK KNOCK...' },
-  { shot: 'bed', seconds: 4.8, caption: 'LOST IN TRANSLATION' },
-  { shot: 'massage', seconds: 4.4, caption: 'MOMI MOMI... BLISS' },
-  { shot: 'card', seconds: 3.2, caption: 'BACK TO THE ONSEN!' },
+  { shot: 'door', seconds: 3.6, caption: t('KNOCK KNOCK...') },
+  { shot: 'bed', seconds: 4.8, caption: t('LOST IN TRANSLATION') },
+  { shot: 'massage', seconds: 4.4, caption: t('MOMI MOMI... BLISS') },
+  { shot: 'card', seconds: 3.2, caption: t('BACK TO THE ONSEN!') },
 ];
 const MASSAGE_BONUS = 1000; // times the multiplier
 function massagePanel(index: number): MassagePanel {
@@ -1621,7 +1622,7 @@ function finishMassage(): void {
   score = Math.min(MAX_SCORE, points);
   hud();
   sfx.toto();
-  pop(100, 50, 'REFRESHED!', '#8fd14f', 1.6, 8);
+  pop(100, 50, t('REFRESHED!'), '#8fd14f', 1.6, 8);
   pop(100, 60, '+' + String(finished.bonus), '#ffd84a', 1.6);
   sparkle(PLACES.deck.x, PLACES.deck.y - 16, 28);
 }
@@ -1681,7 +1682,7 @@ function updatePlay(deltaSeconds: number): void {
   }
   score = Math.min(MAX_SCORE, points);
   hud();
-  elSoak.textContent = 'SOAK ' + clock(playTime);
+  elSoak.textContent = t('SOAK {time}', { time: clock(playTime) });
   updateCycle(deltaSeconds);
   if (state !== 'play') return; // totonou() may have ended the game
   if (!curEvent && nextEvent && playTime >= nextEvent.startAt) startEvent(nextEvent);
@@ -1735,7 +1736,7 @@ function updateBody(deltaSeconds: number): void {
     lowArmed = false;
     if (multiplier > 1) {
       multiplier--;
-      pop(80, 150, 'MULTIPLIER DOWN', '#ff7a8a', 1.4);
+      pop(80, 150, t('MULTIPLIER DOWN'), '#ff7a8a', 1.4);
       sfx.drop();
     }
   }
@@ -1765,8 +1766,8 @@ function updateCycle(deltaSeconds: number): void {
   cycleStep++;
   cycleTime = 0;
   sfx.pip();
-  if (cycleStep === 1) pop(PLACES.hot.x, PLACES.hot.y - 22, 'NOW COLD!', '#7fc8ff', 1.2);
-  else pop(PLACES.cold.x, PLACES.cold.y - 22, 'NOW REST!', '#ffd84a', 1.2);
+  if (cycleStep === 1) pop(PLACES.hot.x, PLACES.hot.y - 22, t('NOW COLD!'), '#7fc8ff', 1.2);
+  else pop(PLACES.cold.x, PLACES.cold.y - 22, t('NOW REST!'), '#ffd84a', 1.2);
 }
 
 // Walking: along the path, slowed (and once tripped up) by icy stones.
@@ -1787,7 +1788,7 @@ function updateWalk(current: Walk, deltaSeconds: number): void {
       current.slipped = true;
       if (TWIST_TUNING.slipPause[levelIndex] > 0) {
         current.pauseTime = TWIST_TUNING.slipPause[levelIndex];
-        pop(current.x, current.y - 34, 'SLIP!', '#e8fbff', 1);
+        pop(current.x, current.y - 34, t('SLIP!'), '#e8fbff', 1);
         sfx.slip();
       }
     }
@@ -2029,20 +2030,20 @@ function clock(seconds: number): string {
   );
 }
 function rankName(): string {
-  if (won) return playTime < 150 ? 'TOTONOU MASTER' : 'ONSEN SENSEI';
-  if (cooked) return 'STEAMED TO PERFECTION';
-  if (totonouCount >= 3) return 'ALMOST ZEN';
-  if (totonouCount >= 1) return 'REGULAR';
-  return score < 1000 ? 'TOURIST' : 'SOAKER';
+  if (won) return playTime < 150 ? t('TOTONOU MASTER') : t('ONSEN SENSEI');
+  if (cooked) return t('STEAMED TO PERFECTION');
+  if (totonouCount >= 3) return t('ALMOST ZEN');
+  if (totonouCount >= 1) return t('REGULAR');
+  return score < 1000 ? t('TOURIST') : t('SOAKER');
 }
 // Fills in the game-over panel (it shows once overTime runs out). `base` is the score before the level multiplier.
 function showResults(base: number, bonus: string): void {
   byId('bonus').innerHTML = bonus;
   byId('verdict').innerHTML = won
-    ? 'TOTONOU!'
+    ? t('TOTONOU!')
     : cooked
-      ? 'YOU&#39;RE<br>COOKED,<br>DUMPLING!'
-      : 'NOT<br>RELAXED!';
+      ? t('YOU&#39;RE<br>COOKED,<br>DUMPLING!')
+      : t('NOT<br>RELAXED!');
   byId('mode').textContent = levelLabel(curLevel, base);
   byId('final').textContent = String(score);
   byId('rank').textContent = rankName();
@@ -2730,15 +2731,15 @@ interface Hint {
   colour: string;
 }
 const HINTS = {
-  scalding: { text: 'TOO HOT!', colour: '#ff5a4a' },
-  freezing: { text: 'FREEZING!', colour: '#9fd8ff' },
-  pruny: { text: 'PRUNY!', colour: '#e0a0ff' },
-  hot: { text: 'HOT!', colour: '#ff9a5a' },
-  afterglow: { text: 'AFTERGLOW', colour: '#8fd14f' },
-  chilly: { text: 'BRRR', colour: '#bfe8ff' },
-  monkey: { text: 'TAP MONKEY', colour: '#ffb7c9' },
-  crowded: { text: 'CROWDED', colour: '#ffb7c9' },
-  wrinkly: { text: 'WRINKLY...', colour: '#e0a0ff' },
+  scalding: { text: t('TOO HOT!'), colour: '#ff5a4a' },
+  freezing: { text: t('FREEZING!'), colour: '#9fd8ff' },
+  pruny: { text: t('PRUNY!'), colour: '#e0a0ff' },
+  hot: { text: t('HOT!'), colour: '#ff9a5a' },
+  afterglow: { text: t('AFTERGLOW'), colour: '#8fd14f' },
+  chilly: { text: t('BRRR'), colour: '#bfe8ff' },
+  monkey: { text: t('TAP MONKEY'), colour: '#ffb7c9' },
+  crowded: { text: t('CROWDED'), colour: '#ffb7c9' },
+  wrinkly: { text: t('WRINKLY...'), colour: '#e0a0ff' },
 } satisfies Record<string, Hint>;
 // The most urgent danger, written over his head, or null.
 function hint(): Hint | null {
@@ -3022,9 +3023,9 @@ function drawThermo(): void {
     drawSprite(SPRITES.towel, towelX, himY - 5);
     smallFont('center');
     ctx.fillStyle = '#1a1020';
-    ctx.fillText('TAP', towelX + 0.5, himY - 14.5);
+    ctx.fillText(t('TAP'), towelX + 0.5, himY - 14.5);
     ctx.fillStyle = '#bfe8ff';
-    ctx.fillText('TAP', towelX, himY - 15);
+    ctx.fillText(t('TAP'), towelX, himY - 15);
   }
 }
 // Five paper lanterns on a string up top; the next one fills a third per totonou step.
@@ -3068,9 +3069,9 @@ function drawForecast(): void {
   if (!event || (!curEvent && soon > 8)) return;
   const label =
     event.type === 'surge'
-      ? 'SURGE ' + PLACES[event.pool].name
+      ? t('SURGE {pool}', { pool: PLACES[event.pool].name })
       : event.type === 'bus'
-        ? 'BUS ' + PLACES[event.pool].name
+        ? t('BUS {pool}', { pool: PLACES[event.pool].name })
         : EVENT_NAME[event.type];
   const colour =
     event.type === 'snow'
@@ -3234,7 +3235,7 @@ function draw(): void {
       'center',
     );
   if (state === 'play' && tapHintTime > 0 && !walk && spot === 'warm' && playTime < 5)
-    txt('TAP A POOL', 80, 150, '#fff6e6', 6, 'center');
+    txt(t('TAP A POOL'), 80, 150, '#fff6e6', 6, 'center');
   for (const popup of popups) {
     ctx.globalAlpha = Math.min(1, (popup.life / popup.maxLife) * 2.5);
     txt(popup.text, popup.x, popup.y, popup.colour, popup.size, 'center');
@@ -3262,25 +3263,25 @@ function drawBanner(shown: Banner): void {
     px('#ffd2b0', 39, y + 24, 3, 8);
   }
   const wobble = reduceMotion ? 0 : Math.round(Math.sin(shown.age * 10) * 1);
-  txt('TOTONOU!', 100, y + 12 + wobble, '#ffd84a', 8, 'center');
+  txt(t('TOTONOU!'), 100, y + 12 + wobble, '#ffd84a', 8, 'center');
   txt('+' + String(shown.points), 100, y + 30, '#fff6e6', 6, 'center');
   if (shown.win) {
-    txt('PERFECT', 100, y + 42, '#8fd14f', 6, 'center');
-    txt('RELAXATION', 100, y + 54, '#8fd14f', 6, 'center');
+    txt(t('PERFECT'), 100, y + 42, '#8fd14f', 6, 'center');
+    txt(t('RELAXATION'), 100, y + 54, '#8fd14f', 6, 'center');
   } else {
     txt(
-      String(totonouCount) +
-        '/' +
-        String(GOAL) +
-        ' NOW x' +
-        String(Math.min(MAX_MULTIPLIER, shown.multiplier + 1)),
+      t('{done}/{goal} NOW x{m}', {
+        done: totonouCount,
+        goal: GOAL,
+        m: Math.min(MAX_MULTIPLIER, shown.multiplier + 1),
+      }),
       100,
       y + 42,
       '#8fd14f',
       6,
       'center',
     );
-    txt('+1 TOWEL', 100, y + 54, '#bfe8ff', 6, 'center');
+    txt(t('+1 TOWEL'), 100, y + 54, '#bfe8ff', 6, 'center');
   }
   ctx.globalAlpha = 1;
 }
@@ -3410,14 +3411,15 @@ function drawTwistMarks(): void {
   const blink = reduceMotion || Math.floor(now * 3) % 2 === 1;
   if (attendant && attendant.mode !== 'out') {
     if (attendant.madTime > 0)
-      bubble(attendant.x, attendant.y - 22, 36, 'RINSE!', '#e03a3a', drawPail);
-    else if (attendant.bowTime > 0) bubble(attendant.x, attendant.y - 22, 26, 'ARIGATO', '#2f7a3a');
+      bubble(attendant.x, attendant.y - 22, 36, t('RINSE!'), '#e03a3a', drawPail);
+    else if (attendant.bowTime > 0)
+      bubble(attendant.x, attendant.y - 22, 26, t('ARIGATO'), '#2f7a3a');
     else
       bubble(
         attendant.x,
         attendant.y - 22,
         36,
-        rinsed ? 'GOOD!' : 'RINSE!',
+        rinsed ? t('GOOD!') : t('RINSE!'),
         rinsed ? '#2f7a3a' : '#3a4ea8',
         drawPail,
       );
@@ -3431,9 +3433,9 @@ function drawTwistMarks(): void {
     if (blink) arrow(targetX, targetY, '#ff7a8a');
     if (monkey.age < 1.6 || blink) txt('!', monkey.x, monkey.y - 18, '#ffd84a', 6, 'center');
   } else if (monkey?.mode === 'sit' && blink)
-    txt('TAP', monkey.x, monkey.y - 19, '#ffb7c9', 4, 'center');
+    txt(t('TAP'), monkey.x, monkey.y - 19, '#ffb7c9', 4, 'center');
   else if (monkey && monkey.holdingTowel && blink)
-    txt('TAP', monkey.x, monkey.y - 15, '#bfe8ff', 4, 'center');
+    txt(t('TAP'), monkey.x, monkey.y - 15, '#bfe8ff', 4, 'center');
   if (milk) {
     px('#1a1020', MILK_CRATE[0] - 6, MILK_CRATE[1] + 2, 12, 2);
     px(
@@ -3986,8 +3988,9 @@ function drawDoorShot(elapsed: number, art: boolean): void {
       }
     }
   }
-  if (elapsed < 1) txt('KON KON!', 80 + (Math.floor(elapsed * 8) % 2), 40, '#e23b4e', 8, 'center');
-  speech(['MASSAAJI?'], 80, 44, 80, 70, '#3a4ea8', elapsed - 1.4);
+  if (elapsed < 1)
+    txt(t('KON KON!'), 80 + (Math.floor(elapsed * 8) % 2), 40, '#e23b4e', 8, 'center');
+  speech([t('MASSAAJI?')], 80, 44, 80, 70, '#3a4ea8', elapsed - 1.4);
   if (bowing && !reduceMotion) {
     twinkle(44, 84, 0.5 + 0.5 * Math.sin(now * 6), '#ffd84a');
     twinkle(118, 90, 0.5 + 0.5 * Math.cos(now * 6), '#ffd84a');
@@ -4002,9 +4005,17 @@ function drawBedShot(elapsed: number, art: boolean): void {
     const jiggle = laughing && !reduceMotion ? Math.floor(now * 10) % 2 : 0;
     drawLady('b', laughing ? 'laugh' : 'stand', LADY_B_X, LADY_FEET - jiggle, 2);
   }
-  speech(['ITAI', 'DESU KA?'], 26, 64, LADY_A_X + 2, 82, '#3a4ea8', elapsed - 0.3);
-  speech(['...YES? NO?', 'ARIGATO?'], 54, 12, HIM_X - 2, PILLOW_Y - 13, '#1b1530', elapsed - 1.5);
-  speech(['HOHOHO'], 134, 66, LADY_B_X - 2, 82, '#e23b4e', elapsed - 2.7);
+  speech([t('ITAI'), t('DESU KA?')], 26, 64, LADY_A_X + 2, 82, '#3a4ea8', elapsed - 0.3);
+  speech(
+    [t('...YES? NO?'), t('ARIGATO?')],
+    54,
+    12,
+    HIM_X - 2,
+    PILLOW_Y - 13,
+    '#1b1530',
+    elapsed - 1.5,
+  );
+  speech([t('HOHOHO')], 134, 66, LADY_B_X - 2, 82, '#e23b4e', elapsed - 2.7);
   if (elapsed > 3.5) {
     speech(['?!'], 118, 26, HER_X + 4, PILLOW_Y - 12, '#e23b4e', elapsed - 3.5, 8);
     px('#7fc8ff', HER_X + 8, PILLOW_Y - 8, 2, 3); // a sweat drop
@@ -4058,9 +4069,9 @@ function drawMassageShot(elapsed: number, art: boolean): void {
     );
   }
   if (elapsed > 1.2) heart(HER_X + 8, PILLOW_Y - 16 - (reduceMotion ? 0 : Math.floor(now * 2) % 2));
-  speech(['MOMI', 'MOMI'], 20, 62, LADY_A_X + 2, 82, '#3a4ea8', elapsed - 0.3);
-  speech(['AAAAH...'], 52, 22, HIM_X - 4, PILLOW_Y - 13, '#2f7a3a', elapsed - 0.9);
-  speech(['HOHO'], 140, 68, LADY_B_X - 2, 82, '#e23b4e', elapsed - 2.2);
+  speech([t('MOMI'), t('MOMI')], 20, 62, LADY_A_X + 2, 82, '#3a4ea8', elapsed - 0.3);
+  speech([t('AAAAH...')], 52, 22, HIM_X - 4, PILLOW_Y - 13, '#2f7a3a', elapsed - 0.9);
+  speech([t('HOHO')], 140, 68, LADY_B_X - 2, 82, '#e23b4e', elapsed - 2.2);
   // his close-up: pure bliss
   if (elapsed > 1.6) {
     inkedBlocks([['#fff6e6', 110, 3, 48, 44]]);
@@ -4080,7 +4091,7 @@ function drawMassageShot(elapsed: number, art: boolean): void {
       px('#1a1020', 137, 19, 5, 1);
       px('#7a4a20', 130, 25, 10, 2);
     }
-    flatText('BLISS', 134, 40, '#e23b4e', 4);
+    flatText(t('BLISS'), 134, 40, '#e23b4e', 4);
   }
 }
 function drawCardShot(elapsed: number, art: boolean, bonus: number): void {
@@ -4092,20 +4103,20 @@ function drawCardShot(elapsed: number, art: boolean, bonus: number): void {
   inkedBlocks([['#fff6e6', 16, top, 128, 128]]);
   px('#ffd84a', 18, top + 2, 124, 1);
   px('#ffd84a', 18, top + 125, 124, 1);
-  flatText('SECRET:', 80, top + 9, '#e23b4e', 6);
-  flatText('TOTALLY', 80, top + 21, '#1b1530', 8);
-  flatText('REFRESHED', 80, top + 33, '#1b1530', 8);
+  flatText(t('SECRET:'), 80, top + 9, '#e23b4e', 6);
+  flatText(t('TOTALLY'), 80, top + 21, '#1b1530', 8);
+  flatText(t('REFRESHED'), 80, top + 33, '#1b1530', 8);
   px('#d8cdb8', 28, top + 47, 104, 1);
   const rows: readonly (readonly [string, string, number])[] = [
-    ['ZEN 100', '#2f8a4a', 0.5],
-    ['PRUNE 0', '#8a40b0', 0.8],
-    ['HEAT 50', '#d06020', 1.1],
+    [t('ZEN 100'), '#2f8a4a', 0.5],
+    [t('PRUNE 0'), '#8a40b0', 0.8],
+    [t('HEAT 50'), '#d06020', 1.1],
   ];
   for (const [index, [label, colour, at]] of rows.entries())
     if (elapsed > at) flatText(label, 80, top + 54 + index * 12, colour, 6);
   if (elapsed > 1.4) {
     flatText('+' + String(bonus), 80, top + 94, '#b07800', 8);
-    flatText('POINTS', 80, top + 106, '#b07800', 4);
+    flatText(t('POINTS'), 80, top + 106, '#b07800', 4);
   }
   if (!reduceMotion)
     for (let star = 0; star < 4; star++)
@@ -4164,11 +4175,11 @@ function drawMassage(playing: Massage): void {
   );
   for (let dot = 0; dot < MASSAGE_PANELS.length; dot++)
     px(dot === playing.panel ? '#ffd84a' : '#4a4266', 4 + dot * 6, MASSAGE_SKIP.y + 3, 4, 4);
-  txt('TAP: NEXT', 30, MASSAGE_SKIP.y + 3, 'rgba(255,246,230,.6)', 4);
+  txt(t('TAP: NEXT'), 30, MASSAGE_SKIP.y + 3, 'rgba(255,246,230,.6)', 4);
   const skip = MASSAGE_SKIP;
   px('#fff6e6', skip.x - 1, skip.y - 1, skip.width + 2, skip.height + 2);
   px('#2a2244', skip.x, skip.y, skip.width, skip.height);
-  flatText('SKIP >>', skip.x + skip.width / 2, skip.y + 3, '#fff6e6', 4);
+  flatText(t('SKIP >>'), skip.x + skip.width / 2, skip.y + 3, '#fff6e6', 4);
   ctx.restore();
 }
 // Ease in and out, 0..1.
@@ -4560,10 +4571,10 @@ const BUTTON_Y = 211;
 const BUTTON_WIDTH = 36;
 const BUTTON_HEIGHT = 25;
 const PLACE_BUTTONS: readonly PlaceButton[] = [
-  { place: 'hot', name: 'HOT', sub: '44°', colour: '#ff8a3a', x: 2 },
-  { place: 'warm', name: 'WARM', sub: '40°', colour: '#ffd84a', x: 42 },
-  { place: 'cold', name: 'COLD', sub: '17°', colour: '#5aa8ff', x: 82 },
-  { place: 'deck', name: 'DECK', sub: 'REST', colour: '#8fd14f', x: 122 },
+  { place: 'hot', name: t('HOT'), sub: '44°', colour: '#ff8a3a', x: 2 },
+  { place: 'warm', name: t('WARM'), sub: '40°', colour: '#ffd84a', x: 42 },
+  { place: 'cold', name: t('COLD'), sub: '17°', colour: '#5aa8ff', x: 82 },
+  { place: 'deck', name: t('DECK'), sub: t('REST'), colour: '#8fd14f', x: 122 },
 ];
 // The button under world (x, y), if any.
 function buttonAt(x: number, y: number): PlaceButton | undefined {
@@ -4572,9 +4583,9 @@ function buttonAt(x: number, y: number): PlaceButton | undefined {
 }
 /** The totonou pips in the panel, one per cycle step. */
 const PIPS = [
-  { label: 'HOT', colour: '#ff7a45', width: 30 },
-  { label: 'COLD', colour: '#4aa3ff', width: 38 },
-  { label: 'REST', colour: '#8fd14f', width: 38 },
+  { label: t('HOT'), colour: '#ff7a45', width: 30 },
+  { label: t('COLD'), colour: '#4aa3ff', width: 38 },
+  { label: t('REST'), colour: '#8fd14f', width: 38 },
 ];
 const PANEL_LEFT = 41; // where the status rows start, right of the close-up
 const TOWEL_ROW_Y = 199;
@@ -4645,8 +4656,8 @@ function flatText(text: string, x: number, y: number, colour: string, size: numb
 // Why a place can't be walked to right now, or null.
 function blockedReason(placeId: PlaceId): string | null {
   if (placeId === 'deck') return null;
-  if (busy(placeId)) return 'FULL';
-  if (monkeyIn(placeId)) return 'MONKEY';
+  if (busy(placeId)) return t('FULL');
+  if (monkeyIn(placeId)) return t('MONKEY');
   return null;
 }
 function drawPlaceButton(button: PlaceButton): void {
@@ -4693,7 +4704,7 @@ function drawPlaceButton(button: PlaceButton): void {
   const shadowed = !here && !heading;
   if (shadowed) txt(button.name, centreX, y + 5, ink, 6, 'center');
   else flatText(button.name, centreX, y + 5, ink, 6);
-  const sub = blocked ?? (next ? 'NEXT' : here ? 'HERE' : button.sub);
+  const sub = blocked ?? (next ? t('NEXT') : here ? t('HERE') : button.sub);
   const subColour =
     blocked !== null
       ? '#ff9aa8'
@@ -4738,7 +4749,7 @@ function drawPanel(): void {
     if (frame === 1) px('#fff6e6', 11, 177, 18, 4);
   }
   // ZEN, his "health"
-  txt('ZEN', PANEL_LEFT, 177, zen < 30 && Math.floor(now * 4) % 2 ? '#ff7a8a' : '#b0a8d0', 6);
+  txt(t('ZEN'), PANEL_LEFT, 177, zen < 30 && Math.floor(now * 4) % 2 ? '#ff7a8a' : '#b0a8d0', 6);
   px('#000', ZEN_BAR_X - 1, 176, ZEN_BAR_WIDTH + 2, 8);
   px('#2a2244', ZEN_BAR_X, 177, ZEN_BAR_WIDTH, 6);
   const zenColour =
@@ -4760,7 +4771,7 @@ function drawPanel(): void {
   txt('x' + String(multiplier), 80, TOWEL_ROW_Y, multiplier > 1 ? '#ffd84a' : '#7a7096', 6);
   // the goal: five totonou (or, blinking, the towel hint)
   if (towelCue() && Math.floor(now * 3) % 2)
-    txt('TAP HIM', 157, TOWEL_ROW_Y, '#bfe8ff', 6, 'right');
+    txt(t('TAP HIM'), 157, TOWEL_ROW_Y, '#bfe8ff', 6, 'right');
   else
     for (let index = 0; index < GOAL; index++) {
       const goalX = 113 + index * 9;
@@ -4841,7 +4852,7 @@ function tap(x: number, y: number): void {
     zen = Math.min(100, zen + 10);
     heat = Math.min(100, heat + 12);
     sipTime = 2.2;
-    pop(tray.x, tray.y - 16, '+' + String(earned) + ' KANPAI!', '#ffd84a', 1.4);
+    pop(tray.x, tray.y - 16, t('+{n} KANPAI!', { n: earned }), '#ffd84a', 1.4);
     sfx.sake();
     sparkle(tray.x, tray.y - 6, 10);
     return;
