@@ -98,51 +98,6 @@ export function allRight(v: Verdict): boolean {
   return SLOTS.every((slot) => v[slot] === 'yes');
 }
 
-export function optionCount(slot: Slot): number {
-  switch (slot) {
-    case 'drink':
-      return DRINKS.length;
-    case 'size':
-      return SIZES.length;
-    case 'temp':
-      return TEMPS.length;
-    case 'sugar':
-      return SUGARS.length;
-  }
-}
-
-/** Could `i` still be the answer for `slot`, after this one sip? */
-function fits(slot: Slot, i: number, cup: Cup, verdict: Verdict, manner: Manner): boolean {
-  const mark = verdict[slot];
-  const guess = cup[slot];
-  if (mark === 'yes') return i === guess;
-  if (i === guess) return false;
-  if (slot === 'drink') {
-    const same = DRINKS[i]?.family === DRINKS[guess]?.family;
-    if (mark === 'kin') return same;
-    return !manner.kin || !same; // a plain "no" from someone who says "kind of" rules out the family
-  }
-  if (mark === 'up') return i > guess;
-  if (mark === 'down') return i < guess;
-  return true;
-}
-
-/**
- * Which options are still possible for each slot, given the cups so far and what was said about
- * them. Used for the crossed-out buttons on the easy level.
- */
-export function stillPossible(
-  log: readonly { cup: Cup; verdict: Verdict }[],
-  manner: Manner,
-): Record<Slot, boolean[]> {
-  const out: Record<Slot, boolean[]> = { drink: [], size: [], temp: [], sugar: [] };
-  for (const slot of SLOTS) {
-    for (let i = 0; i < optionCount(slot); i++)
-      out[slot].push(log.every(({ cup, verdict }) => fits(slot, i, cup, verdict, manner)));
-  }
-  return out;
-}
-
 /* ---------- customers ---------- */
 
 export interface Look {
