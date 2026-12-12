@@ -3,6 +3,8 @@ import { gameTranslator } from '../engine/i18n';
 
 export const t = gameTranslator({
   ja: {
+    'SHE WAS AT THE SUSHI BELT. ONE MORE PLATE.': '彼女は回転寿司にいた。あと一皿だけ。',
+    'SHE WAS SHOWING A LOST TOURIST THE WAY.': '彼女は迷子の観光客に道を教えていた。',
     Uniqlost: 'ユニクロスト',
     'Stage, hearts, shopping list and score': 'ステージ、ハート、買い物リスト、スコア',
     'Uniqlo maze game': 'ユニクロ迷路ゲーム',
@@ -133,6 +135,8 @@ export const t = gameTranslator({
     'Sumimasen! Which way is out?': 'すみません! 出口はどこ?',
   },
   ko: {
+    'SHE WAS AT THE SUSHI BELT. ONE MORE PLATE.': '그녀는 회전초밥집에 있었다. 딱 한 접시만 더.',
+    'SHE WAS SHOWING A LOST TOURIST THE WAY.': '그녀는 길 잃은 관광객에게 길을 알려 주고 있었다.',
     Uniqlost: '유니클로스트',
     'Stage, hearts, shopping list and score': '스테이지, 하트, 쇼핑 목록, 점수',
     'Uniqlo maze game': '유니클로 미로 게임',

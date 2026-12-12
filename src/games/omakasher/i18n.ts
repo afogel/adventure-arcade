@@ -3,6 +3,11 @@ import { gameTranslator } from '../engine/i18n';
 
 export const t = gameTranslator({
   ja: {
+    'THE RABBI!': 'ラビが来た！',
+    'THE RABBI CHECKS!': 'ラビがチェック！',
+    'EVERY LID OFF, EVERY NAME ON': 'ふたは全部オープン、名前も全部表示',
+    'RABBI {n}': 'ラビ {n}',
+    'THE RABBI CHECKED THE TABLE +{n}': 'ラビが食卓をチェック +{n}',
     Omakasher: 'おまカシャー',
     'Kosher kaiseki swipe game': 'コーシャ懐石スワイプゲーム',
     'Kosher at the kaiseki': '懐石でコーシャ',
@@ -173,6 +178,11 @@ export const t = gameTranslator({
     'pork omelette': '豚肉の卵焼き',
   },
   ko: {
+    'THE RABBI!': '랍비 등장!',
+    'THE RABBI CHECKS!': '랍비가 확인 중!',
+    'EVERY LID OFF, EVERY NAME ON': '뚜껑은 전부 열고, 이름은 전부 보이게',
+    'RABBI {n}': '랍비 {n}',
+    'THE RABBI CHECKED THE TABLE +{n}': '랍비가 식탁을 확인 +{n}',
     Omakasher: '오마카셔',
     'Kosher kaiseki swipe game': '코셔 가이세키 스와이프 게임',
     'Kosher at the kaiseki': '가이세키에서 코셔로',

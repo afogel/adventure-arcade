@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-from sprites import data_uri, grown, inked, opened, reached, regions, write_assets
+from sprites import data_uri, frame, grown, inked, opened, reached, regions, sheet_backdrop, write_assets
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "src/games/omakasher/assets.js"
@@ -349,6 +349,29 @@ def hands() -> tuple[Image.Image, int]:
     return reduced, int(top)
 
 
+# --- the rabbi -------------------------------------------------------------------------------
+# Sumimasprint's Chabad rabbi drops in on the meal (it's his kosher kitchen). Cut from that game's
+# sheet at the size he stands at the far end of the table: waving, asking, cheering, side by side.
+RABBI_SHEET = "25-sumimasprint-chabad.png"
+RABBI_LEFTS = [80, 340, 855]  # wave, ask, cheer; every box is 200x210 from y 290
+RABBI_CELL = (144, 152)  # 36x38 world px at 4x
+RABBI_COLOURS = 32
+
+
+def rabbi() -> Image.Image:
+    sheet = Image.open(ROOT / "art/sheets" / RABBI_SHEET).convert("RGB")
+    colours = sheet_backdrop(sheet)
+    cells = [frame(sheet, (left + 100, 395), (200, 210), RABBI_CELL, 0.05, 15, colours) for left in RABBI_LEFTS]
+    packed = Image.new("RGBA", (RABBI_CELL[0] * len(cells), RABBI_CELL[1]))
+    for index, cell in enumerate(cells):
+        packed.paste(cell, (index * RABBI_CELL[0], 0))
+    alpha = packed.getchannel("A")
+    reduced = packed.convert("RGB").quantize(RABBI_COLOURS, method=Image.Quantize.MEDIANCUT,
+                                             dither=Image.Dither.NONE).convert("RGBA")
+    reduced.putalpha(alpha)
+    return reduced
+
+
 # --- output ---------------------------------------------------------------------------------
 
 
@@ -374,11 +397,12 @@ def cover_of(frames: list[Image.Image]) -> Image.Image:
 def main() -> None:
     frames = dish_frames()
     hand_image, hands_top = hands()
-    # export name in assets.js -> image; the preview is art/preview/omakasher-<dish|bg|hands>.png
+    # export name in assets.js -> image; the preview is art/preview/omakasher-<dish|bg|hands|rabbi>.png
     images = {
         "DISH_IMG": grid_of(frames, COLUMNS, DISH_COLOURS),
         "BG_IMG": background(),
         "HANDS_IMG": hand_image,
+        "RABBI_IMG": rabbi(),
     }
     PREVIEW.mkdir(parents=True, exist_ok=True)
     for name, image in images.items():

@@ -3,6 +3,9 @@ import { gameTranslator } from '../engine/i18n';
 
 export const t = gameTranslator({
   ja: {
+    'SNAP!': 'パシャ！',
+    'AT THE TORII: HER PHOTO, AND A DEER OMAMORI FOR HER CHARMS.':
+      '鳥居で：彼女の写真を一枚。お守りコレクションに鹿のお守りも。',
     'Shikattacku!': 'シカタック！',
     'Nara deer cracker strategy game': '奈良の鹿せんべい作戦ゲーム',
     'Nara Park. One bag of shika senbei.': '奈良公園。鹿せんべいがひと袋。',
@@ -127,6 +130,9 @@ export const t = gameTranslator({
     SENBEI: 'せんべい',
   },
   ko: {
+    'SNAP!': '찰칵!',
+    'AT THE TORII: HER PHOTO, AND A DEER OMAMORI FOR HER CHARMS.':
+      '도리이에서: 그녀의 사진 한 장, 그리고 부적 모음에 사슴 오마모리 하나.',
     'Shikattacku!': '시카택쿠!',
     'Nara deer cracker strategy game': '나라 사슴 센베이 전략 게임',
     'Nara Park. One bag of shika senbei.': '나라 공원. 사슴 센베이 한 봉지.',

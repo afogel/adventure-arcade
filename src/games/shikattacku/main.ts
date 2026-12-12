@@ -788,7 +788,10 @@ function win(): void {
   overTimer = 2;
   pad.hidden = true;
   coachLine.hidden = true;
+  sfx.snap();
   sfx.win();
+  // at the torii he takes her photo, the way he does on the Shibuya crossing
+  pop(t('SNAP!'), COUPLE_X + 4, GROUND_Y - 52, '#fff3dc', 1.4, 8, true);
   const senbeiBonus = senbei * 1500,
     heartsBonus = hearts * 1500,
     paceBonus = Math.max(0, 60 - turns) * 80,
@@ -859,6 +862,8 @@ function story(): string {
     );
     paragraphs.push(t('CHARGED BY:<br>') + list.join('<br>'));
   } else paragraphs.push(t('NEVER CHARGED'));
+  // Shibuya Scramble's photo and omamori, at Nara's shrine
+  if (won) paragraphs.push(t('AT THE TORII: HER PHOTO, AND A DEER OMAMORI FOR HER CHARMS.'));
   return paragraphs.join('<br><br>');
 }
 function finish(base: number, bonus: string): void {
@@ -1228,6 +1233,13 @@ function draw(): void {
     paint('#5a1a14', 23, 71, 114, 20);
     drawText(t('BAG EMPTY!'), 80, 74, '#ffd257', 6, 'center');
     drawText(t('bow and walk on'), 80, 83, '#fff3dc', 4, 'center');
+    ctx.globalAlpha = 1;
+  }
+  // the camera's flash as he takes her photo at the torii (softer with reduced motion)
+  const sinceWin = phase === 'over' && won ? 2 - overTimer : 1;
+  if (sinceWin < 0.35) {
+    ctx.globalAlpha = (1 - sinceWin / 0.35) * (reduceMotion ? 0.25 : 0.7);
+    paint('#fff', 0, 0, W, H);
     ctx.globalAlpha = 1;
   }
   ctx.restore();
@@ -1796,6 +1808,11 @@ const sfx = {
   },
   giveup(): void {
     beep(330, 0.1, 'triangle', 0.04, -120);
+  },
+  /** his camera at the torii: the shutter, as in Shibuya */
+  snap(): void {
+    beep(1800, 0.03, 'square', 0.05);
+    beep(900, 0.05, 'square', 0.04, 0, 0.04);
   },
   win(): void {
     [523, 659, 784, 1047, 784, 1047, 1319].forEach((frequency, note) => {
