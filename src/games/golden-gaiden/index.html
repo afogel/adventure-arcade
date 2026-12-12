@@ -479,48 +479,58 @@
   </head>
   <body>
     <div id="stage">
-      <canvas id="game" width="640" height="960" aria-label="Golden Gai bar board game"></canvas>
-      <button id="mute" type="button" aria-label="Toggle sound">SND</button>
+      <canvas
+        id="game"
+        width="640"
+        height="960"
+        aria-label="Golden Gai bar board game"
+        data-i18n-attr="aria-label"
+      ></canvas>
+      <button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+        SND
+      </button>
       <div id="coach" hidden aria-live="polite"></div>
       <div id="pad" hidden></div>
       <div id="card" hidden aria-live="polite"></div>
       <div class="overlay" id="title">
         <div class="panel">
           <h1>GOLDEN GAIDEN</h1>
-          <p class="pinky">You are Hiro. Yakitori, five stools,<br />two hundred neighbours.</p>
-          <p class="goal">
+          <p class="pinky" data-i18n="pinky">
+            You are Hiro. Yakitori, five stools,<br />two hundred neighbours.
+          </p>
+          <p class="goal" data-i18n="goal">
             <span class="y">GOAL</span> make the most <span class="y">yen</span> in 12 months.<br />
             Pay the <span class="c">rent</span> every month.<br />Keep
             <span class="g">ORDER</span> (calm) over 0.
           </p>
-          <p class="rules">
+          <p class="rules" data-i18n="rules">
             <span class="y">EACH MONTH</span><br />
             1 <span class="y">ROLL</span> two dice<br />
             2 <span class="y">MOVE</span> by one die, or both<br />
             3 <span class="y">DEAL</span> with your square<br />
             4 <span class="y">CLOSE</span>: earn and pay rent
           </p>
-          <p class="legend">
+          <p class="legend" data-i18n="legend">
             <span class="b">CASH</span> pays · <span class="d">DRAMA</span> +story ·
             <span class="g">RULES</span> +ORDER · <span class="y">SHOP</span> upgrades ·
             <span class="p">IOUS</span> collect debts
           </p>
-          <p class="pick">PICK A LEVEL</p>
+          <p class="pick" data-i18n>PICK A LEVEL</p>
           <div class="lvls">
-            <button class="btn lvl l0" id="start" data-level="0" type="button">
-              TIPSY <span>x1</span><small>rent 60k</small></button
-            ><button class="btn lvl l1" data-level="1" type="button">
-              SMASHED <span>x1.5</span><small>rent 70k</small></button
-            ><button class="btn lvl l2" data-level="2" type="button">
-              WASTED <span>x2</span><small>rent 85k</small>
+            <button class="btn lvl l0" id="start" data-level="0" type="button" data-i18n>
+              TIPSY <span>x1</span><small data-i18n>rent 60k</small></button
+            ><button class="btn lvl l1" data-level="1" type="button" data-i18n>
+              SMASHED <span>x1.5</span><small data-i18n>rent 70k</small></button
+            ><button class="btn lvl l2" data-level="2" type="button" data-i18n>
+              WASTED <span>x2</span><small data-i18n>rent 85k</small>
             </button>
           </div>
         </div>
       </div>
       <div class="overlay" id="over" hidden>
         <div class="panel">
-          <h1 id="verdict">BAR OF THE YEAR</h1>
-          <p>
+          <h1 id="verdict" data-i18n>BAR OF THE YEAR</h1>
+          <p data-i18n>
             SCORE<br /><span class="big" id="final">0</span><br /><span
               class="pinky"
               id="rank"
@@ -529,8 +539,8 @@
           <p class="story" id="story"></p>
           <p class="dim" id="stats"></p>
           <p class="dim" id="mode"></p>
-          <button class="btn" id="again" type="button">AGAIN</button>
-          <button class="btn ghost" id="levels" type="button">LEVELS</button>
+          <button class="btn" id="again" type="button" data-i18n>AGAIN</button>
+          <button class="btn ghost" id="levels" type="button" data-i18n>LEVELS</button>
         </div>
       </div>
     </div>

@@ -11,6 +11,7 @@ import { beep, initAudio, unlockAudio, muteButton } from '../engine/audio';
 import { img, pixelPainter, textPainter, clamp, lerp, prefersReducedMotion } from '../engine/draw';
 import { startLoop } from '../engine/loop';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
+import { t } from './i18n';
 import {
   BAR_IMG,
   HIRO_IMG,
@@ -45,18 +46,18 @@ const STEP_TIME = 0.17, // the pawn's hop from one square to the next
 // Red is kept for real danger: shortfalls, ORDER WILD, game over.
 const COST_COLOR = '#f0c27a';
 const MONTH_NAMES = [
-  'JAN',
-  'FEB',
-  'MAR',
-  'APR',
-  'MAY',
-  'JUN',
-  'JUL',
-  'AUG',
-  'SEP',
-  'OCT',
-  'NOV',
-  'DEC',
+  t('JAN'),
+  t('FEB'),
+  t('MAR'),
+  t('APR'),
+  t('MAY'),
+  t('JUN'),
+  t('JUL'),
+  t('AUG'),
+  t('SEP'),
+  t('OCT'),
+  t('NOV'),
+  t('DEC'),
 ];
 
 /** The short name of month `index` (0 = January). */
@@ -248,6 +249,10 @@ function formatMoney(amount: number): string {
   const sign = amount < 0 ? '-' : '';
   return sign + '¥' + String(Math.abs(Math.round(amount))) + 'k';
 }
+/** "+2 ORDER", "-1 ORDER". */
+function orderText(amount: number): string {
+  return t('{n} ORDER', { n: (amount > 0 ? '+' : '') + String(amount) });
+}
 function signedMoney(amount: number): string {
   return (amount > 0 ? '+' : amount < 0 ? '-' : '') + '¥' + String(Math.abs(Math.round(amount))) + 'k';
 } // prettier-ignore
@@ -298,27 +303,27 @@ function makeElement<Tag extends keyof HTMLElementTagNameMap>(
 function fxHtml(fx: Fx): string {
   if (fx.chance) {
     const percent = Math.round(fx.chance.probability * 100);
-    const win = fxHtml(fx.chance.win) || 'nothing';
-    const lose = fxHtml(fx.chance.lose) || 'nothing';
+    const win = fxHtml(fx.chance.win) || t('nothing');
+    const lose = fxHtml(fx.chance.lose) || t('nothing');
     return String(percent) + '%: ' + win + '<br>' + String(100 - percent) + '%: ' + lose;
   }
-  if (fx.inspect === true) return 'ORDER 5+: <span class="g">+1 ORDER</span><br>else <span class="c">-¥30k</span>';
+  if (fx.inspect === true) return t('ORDER 5+: <span class="g">+1 ORDER</span><br>else <span class="c">-¥30k</span>');
   const parts: string[] = [];
   if (fx.money !== undefined && fx.money !== 0) parts.push('<span class="' + (fx.money > 0 ? 'g' : 'c') + '">' + signedMoney(fx.money) + '</span>');
-  if (fx.order !== undefined && fx.order !== 0) parts.push('<span class="' + (fx.order > 0 ? 'g' : 'c') + '">' + (fx.order > 0 ? '+' : '') + String(fx.order) + ' ORDER</span>');
-  if (fx.rent !== undefined && fx.rent !== 0) parts.push('<span class="c">RENT +' + String(fx.rent) + 'k/mo</span>');
-  if (fx.rent === 0) parts.push('<span class="g">lease: no rise</span>');
-  if (fx.iou !== undefined && fx.iou !== 0) parts.push('<span class="p">owes you ' + String(fx.iou) + 'k</span>');
+  if (fx.order !== undefined && fx.order !== 0) parts.push('<span class="' + (fx.order > 0 ? 'g' : 'c') + '">' + orderText(fx.order) + '</span>');
+  if (fx.rent !== undefined && fx.rent !== 0) parts.push('<span class="c">' + t('RENT +{n}k/mo', { n: fx.rent }) + '</span>');
+  if (fx.rent === 0) parts.push('<span class="g">' + t('lease: no rise') + '</span>');
+  if (fx.iou !== undefined && fx.iou !== 0) parts.push('<span class="p">' + t('owes you {n}k', { n: fx.iou }) + '</span>');
   return parts.join(' ');
 } // prettier-ignore
 /** A one-line plain description of a resolved fx, for the closing card. */
 function fxText(fx: Fx): string {
   const parts: string[] = [];
   if (fx.money !== undefined && fx.money !== 0) parts.push(signedMoney(fx.money));
-  if (fx.order !== undefined && fx.order !== 0) parts.push((fx.order > 0 ? '+' : '') + String(fx.order) + ' ORDER'); // prettier-ignore
-  if (fx.rent !== undefined && fx.rent !== 0) parts.push('rent +' + String(fx.rent) + 'k');
-  if (fx.iou !== undefined && fx.iou !== 0) parts.push('IOU ' + String(fx.iou) + 'k');
-  return parts.length > 0 ? parts.join(' ') : 'no change';
+  if (fx.order !== undefined && fx.order !== 0) parts.push(orderText(fx.order)); // prettier-ignore
+  if (fx.rent !== undefined && fx.rent !== 0) parts.push(t('rent +{n}k', { n: fx.rent }));
+  if (fx.iou !== undefined && fx.iou !== 0) parts.push(t('IOU {n}k', { n: fx.iou }));
+  return parts.length > 0 ? parts.join(' ') : t('no change');
 }
 /** Floats an fx's numbers up from the HUD. */
 function popFx(fx: Fx): void {
@@ -326,8 +331,8 @@ function popFx(fx: Fx): void {
   if ((fx.order ?? 0) > 0) strict = 1.6;
   const from = pawnAt();
   if (fx.money !== undefined && fx.money !== 0) fly(signedMoney(fx.money), fx.money > 0 ? '#7fe08a' : COST_COLOR, from.x, from.y, MONEY_AT, 0);
-  if (fx.order !== undefined && fx.order !== 0) fly((fx.order > 0 ? '+' : '') + String(fx.order) + ' ORDER', fx.order > 0 ? '#7fe08a' : COST_COLOR, from.x, from.y + 10, ORDER_AT, 0.15);
-  if (fx.rent !== undefined && fx.rent !== 0) popText('RENT +' + String(fx.rent) + 'k', 250, 52, COST_COLOR, 1.8);
+  if (fx.order !== undefined && fx.order !== 0) fly(orderText(fx.order), fx.order > 0 ? '#7fe08a' : COST_COLOR, from.x, from.y + 10, ORDER_AT, 0.15);
+  if (fx.rent !== undefined && fx.rent !== 0) popText(t('RENT +{n}k', { n: fx.rent }), 250, 52, COST_COLOR, 1.8);
 } // prettier-ignore
 
 /* ---------- the month ---------- */
@@ -366,11 +371,10 @@ function startMonth(): void {
     {
       id: 'roll',
       html:
-        'ROLL<small>' +
-        monthName(game.month - 1) +
-        ': month ' +
-        String(game.month) +
-        ' of 12</small>',
+        t('ROLL') +
+        '<small>' +
+        t('{month}: month {n} of 12', { month: monthName(game.month - 1), n: game.month }) +
+        '</small>',
       onPick: roll,
     },
   ]);
@@ -402,7 +406,7 @@ function offerMoves(): void {
         id: 'move' + option.label,
         kind: kind,
         html:
-          '<span style="font-size:3.2cqw">MOVE ' + option.label + '</span><small>to ' + rules.KINDS[kind].name + '<br>' +
+          '<span style="font-size:3.2cqw">' + t('MOVE {label}', { label: option.label }) + '</span><small>' + t('to {square}', { square: rules.KINDS[kind].name }) + '<br>' +
           squarePreview(kind, option) + '</small>',
         onPick: function () {
           move(option);
@@ -416,22 +420,25 @@ function offerMoves(): void {
 /** What a square will do, in a few words, for the move buttons. */
 function squarePreview(kind: Kind, option: MoveOption): string {
   const passes = game.pos + option.steps > rules.SQUARE_COUNT && option.to !== 0;
-  const extra = passes ? '<br>+pass bar' : '';
+  const extra = passes ? t('<br>+pass bar') : '';
   switch (kind) {
     case 'bar':
-      return '+' + String(rules.barPay(game)) + 'k +1 ORDER';
+      return t('+{n}k +1 ORDER', { n: rules.barPay(game) });
     case 'reg':
       return '+' + String(rules.regularsPay(game)) + 'k' + extra;
     case 'trb':
-      return 'trouble, +1 story' + extra;
+      return t('trouble, +1 story') + extra;
     case 'shop':
-      return 'upgrades' + extra;
+      return t('upgrades') + extra;
     case 'assoc':
-      return '+2 ORDER' + extra;
+      return t('+2 ORDER') + extra;
     case 'tab':
-      return (game.ious.length > 0 ? String(game.ious.length) + ' owe you' : 'nobody owes') + extra;
+      return (
+        (game.ious.length > 0 ? t('{n} owe you', { n: game.ious.length }) : t('nobody owes')) +
+        extra
+      );
     case 'luck':
-      return 'a surprise' + extra;
+      return t('a surprise') + extra;
     default:
       return '';
   }
@@ -463,11 +470,11 @@ function hopped(square: number): void {
   if (square === 0 && hopPath.length > 0) {
     // passing your bar (landing on it is handled as its square)
     game.money += rules.barPay(game);
-    monthLog.push(['Passed HOME: bottle fees', '+' + String(rules.barPay(game)) + 'k', 'g']);
+    monthLog.push([t('Passed HOME: bottle fees'), '+' + String(rules.barPay(game)) + 'k', 'g']);
     const homeCentre = squareCentre(0);
     fly('+' + String(rules.barPay(game)) + 'k', '#ffd257', homeCentre.x, homeCentre.y - 14, MONEY_AT, 0);
     sfx.coin();
-    tip('passbar', 'Passed <span class="y">HOME</span>: regulars pay to keep their bottles on your shelf, +' + String(rules.barPay(game)) + 'k. Passing it pays every lap.');
+    tip('passbar', t('Passed <span class="y">HOME</span>: regulars pay to keep their bottles on your shelf, +{n}k. Passing it pays every lap.', { n: rules.barPay(game) }));
   } // prettier-ignore
 }
 
@@ -477,17 +484,17 @@ function arrived(): void {
   burst(centre.x, centre.y, rules.KINDS[kind].color, 8);
   switch (kind) {
     case 'bar':
-      autoSquare('HOME', 'Home. You tidy up, and regulars pay to keep their bottles on your shelf.', { money: rules.barPay(game), order: 1 }, 'bar');
+      autoSquare(t('HOME'), t('Home. You tidy up, and regulars pay to keep their bottles on your shelf.'), { money: rules.barPay(game), order: 1 }, 'bar');
       break;
     case 'reg':
-      autoSquare('CASH: REGULARS', 'Your regulars bring their friends: ' + String(game.seats) + ' stools x 7k, more when ORDER is high.', { money: rules.regularsPay(game) }, 'reg');
+      autoSquare(t('CASH: REGULARS'), t('Your regulars bring their friends: {n} stools x 7k, more when ORDER is high.', { n: game.seats }), { money: rules.regularsPay(game) }, 'reg');
       break;
     case 'assoc':
-      autoSquare('RULES: ALLEY MEETING', 'The bar owners of the alley meet and agree on the rules again. Dues: 5k.', { money: -5, order: 2 }, 'assoc');
+      autoSquare(t('RULES: ALLEY MEETING'), t('The bar owners of the alley meet and agree on the rules again. Dues: 5k.'), { money: -5, order: 2 }, 'assoc');
       break;
     case 'luck': {
       const lucky = need(rules.LUCKY[Math.floor(Math.random() * rules.LUCKY.length)], 'lucky event');
-      autoSquare('LUCKY: ' + lucky.title, lucky.text, lucky.fx, 'luck');
+      autoSquare(t('LUCKY: {title}', { title: lucky.title }), lucky.text, lucky.fx, 'luck');
       break;
     }
     case 'tab':
@@ -517,27 +524,27 @@ function autoSquare(title: string, text: string, fx: Fx, kind: Kind): void {
     color: rules.KINDS[kind].color,
     text: text,
     lines: [['', fxHtml(applied.fx)]],
-    buttons: [{ html: 'OK', go: true, onPick: closeMonth }],
+    buttons: [{ html: t('OK'), go: true, onPick: closeMonth }],
   });
   tip('sq-' + kind, SQUARE_TIPS[kind]);
 }
 
 const SQUARE_TIPS: Readonly<Record<Kind, string>> = {
-  bar: '<span class="y">HOME</span>: your own bar. Regulars pay to keep their bottles here, and you get +1 <span class="g">ORDER</span>.',
-  reg: '<span class="b">CASH</span> pay more the more stools you have and the higher your <span class="g">ORDER</span>.',
-  assoc: 'The green <span class="g">RULES</span> square is how you win back <span class="g">ORDER</span>. Aim for it when ORDER drops.',
-  luck: '<span class="y">LUCKY</span> squares are a surprise, nearly always a good one.',
-  tab: '<span class="p">IOUS</span>: everyone who owes you money (an IOU) pays you back x1.5, or skips town (4 in 10 do).',
-  shop: 'Upgrades last all year: the sooner you buy, the more they pay. Keep enough for the rent!',
-  trb: '<span class="d">DRAMA</span>: pick how to deal with it. Cash now, or <span class="g">ORDER</span> for later? Each choice shows its cost, but every drama becomes an alley <span class="y">story</span> that adds to your sales for the rest of the year. An <span class="p">IOU</span> is money owed to you: collect it on <span class="p">IOUS</span> squares.',
+  bar: t('<span class="y">HOME</span>: your own bar. Regulars pay to keep their bottles here, and you get +1 <span class="g">ORDER</span>.'),
+  reg: t('<span class="b">CASH</span> pay more the more stools you have and the higher your <span class="g">ORDER</span>.'),
+  assoc: t('The green <span class="g">RULES</span> square is how you win back <span class="g">ORDER</span>. Aim for it when ORDER drops.'),
+  luck: t('<span class="y">LUCKY</span> squares are a surprise, nearly always a good one.'),
+  tab: t('<span class="p">IOUS</span>: everyone who owes you money (an IOU) pays you back x1.5, or skips town (4 in 10 do).'),
+  shop: t('Upgrades last all year: the sooner you buy, the more they pay. Keep enough for the rent!'),
+  trb: t('<span class="d">DRAMA</span>: pick how to deal with it. Cash now, or <span class="g">ORDER</span> for later? Each choice shows its cost, but every drama becomes an alley <span class="y">story</span> that adds to your sales for the rest of the year. An <span class="p">IOU</span> is money owed to you: collect it on <span class="p">IOUS</span> squares.'),
 }; // prettier-ignore
 
 function tabSquare(): void {
   phase = 'card';
   if (game.ious.length === 0) {
     autoSquare(
-      'IOUS',
-      'Nobody owes you anything. A regular settles his bill early anyway.',
+      t('IOUS'),
+      t('Nobody owes you anything. A regular settles his bill early anyway.'),
       { money: 10 },
       'tab',
     );
@@ -546,10 +553,10 @@ function tabSquare(): void {
   const results = rules.collectTabs(game, Math.random);
   const lines = results.map(function (tab): CardLine {
     return [
-      'IOU of ' + String(tab.owed) + 'k',
+      t('IOU of {n}k', { n: tab.owed }),
       tab.paid
-        ? '<span class="g">paid +' + String(tab.got) + 'k</span>'
-        : '<span class="c">skipped town</span>',
+        ? '<span class="g">' + t('paid +{n}k', { n: tab.got }) + '</span>'
+        : '<span class="c">' + t('skipped town') + '</span>',
     ];
   });
   const got = results.reduce(function (total, tab) {
@@ -560,16 +567,16 @@ function tabSquare(): void {
     sfx.coin();
   } else sfx.nope();
   monthLog.push([
-    'IOUs collected',
-    got > 0 ? '+' + String(got) + 'k' : 'nothing',
+    t('IOUs collected'),
+    got > 0 ? '+' + String(got) + 'k' : t('nothing'),
     got > 0 ? 'g' : 'c',
   ]);
   showCard({
-    title: 'IOUS',
+    title: t('IOUS'),
     color: rules.KINDS.tab.color,
-    text: 'You go round the alleys collecting what people owe.',
+    text: t('You go round the alleys collecting what people owe.'),
     lines: lines,
-    buttons: [{ html: 'OK', go: true, onPick: closeMonth }],
+    buttons: [{ html: t('OK'), go: true, onPick: closeMonth }],
   });
   tip('sq-tab', SQUARE_TIPS.tab);
 }
@@ -584,16 +591,16 @@ function shopSquare(): void {
       html:
         '<span class="k">' + String(index + 1) + '</span><span class="l">' + upgrade.name + '<br><span style="font-size:2.2cqw">' +
         upgrade.text + '</span></span><span class="fx"><span class="c">-¥' + String(upgrade.cost) + 'k</span>' +
-        (afford && game.money - upgrade.cost < game.rent ? '<br><span class="r">rent!</span>' : '') + '</span>',
+        (afford && game.money - upgrade.cost < game.rent ? '<br><span class="r">' + t('rent!') + '</span>' : '') + '</span>',
       disabled: !afford,
       icon: key,
       onPick: function () {
         if (!rules.buy(game, key)) return;
         sfx.buy();
         popText('-' + String(upgrade.cost) + 'k', MONEY_AT.x + 50, MONEY_AT.y + 4, COST_COLOR);
-        monthLog.push(['Bought: ' + upgrade.name, '-' + String(upgrade.cost) + 'k', 'y']);
+        monthLog.push([t('Bought: {name}', { name: upgrade.name }), '-' + String(upgrade.cost) + 'k', 'y']);
         joy = 1.2;
-        stampThen('BOUGHT!', 'good', closeMonth);
+        stampThen(t('BOUGHT!'), 'good', closeMonth);
       },
     };
   }); // prettier-ignore
@@ -601,21 +608,21 @@ function shopSquare(): void {
     html:
       '<span class="k">' +
       String(buttons.length + 1) +
-      '</span><span class="l">Save my money</span>',
+      '</span><span class="l">' +
+      t('Save my money') +
+      '</span>',
     onPick: function () {
-      monthLog.push(['Shop: bought nothing', '', '']);
+      monthLog.push([t('Shop: bought nothing'), '', '']);
       closeMonth();
     },
   });
   showCard({
-    title: 'SHOP',
+    title: t('SHOP'),
     color: rules.KINDS.shop.color,
-    text:
-      'You have ' +
-      formatMoney(game.money) +
-      '. Rent is ' +
-      String(game.rent) +
-      'k a month. Buy one?',
+    text: t('You have {money}. Rent is {rent}k a month. Buy one?', {
+      money: formatMoney(game.money),
+      rent: game.rent,
+    }),
     buttons: buttons,
   });
   tip('sq-shop', SQUARE_TIPS.shop);
@@ -629,13 +636,13 @@ function troubleSquare(): void {
   sfx.trouble();
   const wild = rules.isWild(game, game.pos);
   let choices: readonly CardOption[] = card.opts;
-  if (card.landlord === true && game.owned.lease === true) choices = [{ label: 'Show him your lease', fx: {} }];
+  if (card.landlord === true && game.owned.lease === true) choices = [{ label: t('Show him your lease'), fx: {} }];
   const buttons = choices.map(function (choice, index): CardButton {
     const fx = rules.adjusted(game, choice.fx, true);
     return {
       html:
         '<span class="k">' + String(index + 1) + '</span><span class="l">' + choice.label + '</span><span class="fx">' +
-        (fxHtml(fx) || 'nothing') + '</span>',
+        (fxHtml(fx) || t('nothing')) + '</span>',
       onPick: function () {
         const applied = rules.apply(game, fx, Math.random);
         popFx(applied.fx);
@@ -643,23 +650,23 @@ function troubleSquare(): void {
         if (applied.won === true) sfx.win1();
         else if (applied.won === false || bad) sfx.nope();
         else sfx.calm();
-        const luck = applied.won === null ? '' : applied.won ? ' (lucky!)' : ' (unlucky)';
+        const luck = applied.won === null ? '' : applied.won ? t(' (lucky!)') : t(' (unlucky)');
         monthLog.push([card.title + ': ' + choice.label + luck, fxText(applied.fx), bad ? 'c' : 'g']);
         stress = 0.6;
-        monthLog.push(['A new alley story', '+' + String(rules.STORY_PAY) + 'k sales/mo', 'y']);
-        fly('+1 STORY', '#ffd257', BAR_LEFT + 105, BAR_TOP + 90, { x: BAR_LEFT + 30, y: BAR_TOP + 8 }, 0.2);
-        stampThen((fxHtml(applied.fx) || 'NO CHANGE') + '<br><span class="y">+1 STORY</span>', 'story', closeMonth);
+        monthLog.push([t('A new alley story'), t('+{n}k sales/mo', { n: rules.STORY_PAY }), 'y']);
+        fly(t('+1 STORY'), '#ffd257', BAR_LEFT + 105, BAR_TOP + 90, { x: BAR_LEFT + 30, y: BAR_TOP + 8 }, 0.2);
+        stampThen((fxHtml(applied.fx) || t('NO CHANGE')) + '<br><span class="y">' + t('+1 STORY') + '</span>', 'story', closeMonth);
       },
     };
   }); // prettier-ignore
   showCard({
-    title: (wild ? 'WILD DRAMA: ' : 'DRAMA: ') + card.title,
+    title: t(wild ? 'WILD DRAMA: {title}' : 'DRAMA: {title}', { title: card.title }),
     portrait: card.who,
     color: rules.KINDS.trb.color,
-    text: card.text + '<br><span class="y">Whatever you pick: +1 story, +' + String(rules.STORY_PAY) + 'k sales every month.</span>',
+    text: card.text + '<br><span class="y">' + t('Whatever you pick: +1 story, +{n}k sales every month.', { n: rules.STORY_PAY }) + '</span>',
     buttons: buttons,
   });
-  if (wild) tip('wild-land', 'That square went <span class="r">wild</span> because <span class="g">ORDER</span> is under 6. Raise ORDER and it turns back.');
+  if (wild) tip('wild-land', t('That square went <span class="r">wild</span> because <span class="g">ORDER</span> is under 6. Raise ORDER and it turns back.'));
   else tip('sq-trb', SQUARE_TIPS.trb);
 } // prettier-ignore
 
@@ -682,29 +689,29 @@ function closeMonth(): void {
   }
   fly('+' + String(ledger.takings) + 'k', '#7fe08a', BAR_LEFT + 105, BAR_TOP + 170, MONEY_AT, 0.35);
   fly('-' + String(ledger.rent) + 'k', COST_COLOR, MONEY_AT.x, MONEY_AT.y + 6, { x: WIDTH + 30, y: MONEY_AT.y - 10 }, 1.0);
-  if (ledger.drift) fly('-' + String(ledger.drift) + ' ORDER', COST_COLOR, BAR_LEFT + 105, BAR_TOP + 120, ORDER_AT, 0.6);
+  if (ledger.drift) fly(orderText(-ledger.drift), COST_COLOR, BAR_LEFT + 105, BAR_TOP + 120, ORDER_AT, 0.6);
   sfx.close();
   const lines = monthLog.map(function (line): CardLine {
     return [line[0], line[2] ? '<span class="' + line[2] + '">' + line[1] + '</span>' : line[1]];
   });
-  lines.push(['Sales: ' + String(game.seats) + ' stools x16k' + (game.stories ? ' + ' + String(game.stories) + (game.stories === 1 ? ' story x' : ' stories x') + String(rules.STORY_PAY) + 'k' : '') + ', ORDER ' + String(orderNow) + ' (x' + factor + ')' + (game.owned.karaoke === true ? ' x1.3' : ''), '<span class="g">+' + String(ledger.takings) + 'k</span>']);
-  lines.push(['Rent', '<span class="c">-' + String(ledger.rent) + 'k</span>']);
-  if (ledger.drift) lines.push([game.owned.karaoke === true && game.owned.rules !== true ? 'ORDER slips (and the karaoke)' : game.owned.karaoke === true ? 'The karaoke wears on ORDER' : 'ORDER slips: the alley never sleeps', '<span class="c">-' + String(ledger.drift) + ' ORDER</span>']);
-  lines.push(['<span class="y">Money</span>', '<span class="y">' + formatMoney(game.money) + '</span>']);
+  lines.push([t('Sales: {n} stools x16k', { n: game.seats }) + (game.stories ? t(game.stories === 1 ? ' + {n} story x{pay}k' : ' + {n} stories x{pay}k', { n: game.stories, pay: rules.STORY_PAY }) : '') + t(', ORDER {n} (x{f})', { n: orderNow, f: factor }) + (game.owned.karaoke === true ? ' x1.3' : ''), '<span class="g">+' + String(ledger.takings) + 'k</span>']);
+  lines.push([t('Rent'), '<span class="c">-' + String(ledger.rent) + 'k</span>']);
+  if (ledger.drift) lines.push([t(game.owned.karaoke === true && game.owned.rules !== true ? 'ORDER slips (and the karaoke)' : game.owned.karaoke === true ? 'The karaoke wears on ORDER' : 'ORDER slips: the alley never sleeps'), '<span class="c">' + orderText(-ledger.drift) + '</span>']);
+  lines.push(['<span class="y">' + t('Money') + '</span>', '<span class="y">' + formatMoney(game.money) + '</span>']);
   // what next month's closing would leave you with, if nothing else happens
   const shortfall = game.money + rules.takings(game) - game.rent;
-  if (game.over === null && shortfall < 0) lines.push(['<span class="r">Next month you are ' + String(-shortfall) + 'k short of rent! Find money.</span>', '']);
+  if (game.over === null && shortfall < 0) lines.push(['<span class="r">' + t('Next month you are {n}k short of rent! Find money.', { n: -shortfall }) + '</span>', '']);
   const last = game.over !== null;
   // the month that just closed (closeMonth has already moved on to the next, unless it was the last)
-  let title = 'CLOSING TIME: ' + monthName(Math.min(11, game.month - (last ? 1 : 2)));
-  if (last && game.over === 'year') title = 'CLOSING TIME: DEC';
+  let title = t('CLOSING TIME: {month}', { month: monthName(Math.min(11, game.month - (last ? 1 : 2))) });
+  if (last && game.over === 'year') title = t('CLOSING TIME: {month}', { month: t('DEC') });
   showCard({
     title: title,
     color: '#ffd257',
     lines: lines,
-    buttons: [{ html: !last ? 'NEXT MONTH' : game.over === 'year' ? 'SEE THE YEAR' : 'GAME OVER', go: true, onPick: last ? endGame : startMonth }],
+    buttons: [{ html: t(!last ? 'NEXT MONTH' : game.over === 'year' ? 'SEE THE YEAR' : 'GAME OVER'), go: true, onPick: last ? endGame : startMonth }],
   });
-  tip('close', 'Every month ends like this: each stool earns about <span class="y">16k</span>, more when <span class="g">ORDER</span> is high, less when low. You pay rent, and ORDER slips by 1 on its own.');
+  tip('close', t('Every month ends like this: each stool earns about <span class="y">16k</span>, more when <span class="g">ORDER</span> is high, less when low. You pay rent, and ORDER slips by 1 on its own.'));
 } // prettier-ignore
 
 function endGame(): void {
@@ -720,29 +727,28 @@ function endGame(): void {
   }
   reportScore(score);
   const verdicts: Readonly<Record<Ending, string>> = {
-    year: game.order >= 8 ? 'BAR OF THE YEAR' : 'MADE IT',
-    shut: 'SHUT DOWN',
-    evicted: 'EVICTED',
+    year: game.order >= 8 ? t('BAR OF THE YEAR') : t('MADE IT'),
+    shut: t('SHUT DOWN'),
+    evicted: t('EVICTED'),
   };
-  byId('verdict').textContent = game.over === null ? 'CLOSED' : verdicts[game.over];
+  byId('verdict').textContent = game.over === null ? t('CLOSED') : verdicts[game.over];
   byId('final').textContent = String(score);
   byId('rank').textContent =
-    score >= bestSoFar && score > 0 ? 'NEW BEST!' : 'BEST ' + String(bestSoFar);
+    score >= bestSoFar && score > 0 ? t('NEW BEST!') : t('BEST {n}', { n: bestSoFar });
   const story: Readonly<Record<Ending, string>> = {
     year:
-      'A whole year in Golden Gai. You finish with ' + formatMoney(game.money) + ' and ORDER ' + String(game.order) +
-      ' (+' + String(game.order * rules.ORDER_BONUS) + 'k bonus).',
+      t('A whole year in Golden Gai. You finish with {money} and ORDER {order} (+{bonus}k bonus).', { money: formatMoney(game.money), order: game.order, bonus: game.order * rules.ORDER_BONUS }),
     shut:
-      'ORDER hit 0: the alley turned into Sodom and Gomorrah and the police padlocked your door in ' +
-      monthName(game.month - 1) + '. They confiscate half your money.',
+      t('ORDER hit 0: the alley turned into Sodom and Gomorrah and the police padlocked your door in {month}. They confiscate half your money.', { month: monthName(game.month - 1) }),
     evicted:
-      'You could not make rent in ' + monthName(game.month - 1) + '. The landlord changes the locks. Keep enough for the rent next time!',
+      t('You could not make rent in {month}. The landlord changes the locks. Keep enough for the rent next time!', { month: monthName(game.month - 1) }),
   }; // prettier-ignore
   byId('story').textContent = game.over === null ? '' : story[game.over];
   byId('stats').textContent =
-    String(game.seats) + ' stools, ' + String(Object.keys(game.owned).length) + ' upgrades, ' +
-    String(game.stats.troubles) + ' troubles, rent ' + String(game.rent) + 'k, sales ' +
-    String(game.stats.takings) + 'k'; // prettier-ignore
+    t('{seats} stools, {upgrades} upgrades, {troubles} troubles, rent {rent}k, sales {sales}k', {
+      seats: game.seats, upgrades: Object.keys(game.owned).length, troubles: game.stats.troubles,
+      rent: game.rent, sales: game.stats.takings,
+    }); // prettier-ignore
   byId('mode').textContent = levelLabel(level, base);
   overDelay = 1.2;
   if (game.over === 'year') sfx.win();
@@ -921,17 +927,17 @@ function tip(key: string, html: string): boolean {
 function coach(): void {
   let now = '';
   if (phase === 'roll') {
-    if (game.month === 1) tip('start', 'You are <span class="y">Hiro</span>. Make money for 12 months, pay rent, keep <span class="g">ORDER</span> above 0.');
-    else if (game.order < rules.ORDER_CALM) tip('wild', '<span class="g">ORDER</span> under 6: cracked squares turned into <span class="d">DRAMA</span>. Raise ORDER to fix.');
-    if (game.order <= 2) tip('danger', '<span class="r">ORDER ' + String(game.order) + '!</span> At 0 the police close you down. Aim for green <span class="g">RULES</span> squares.');
-    if (game.money + rules.takings(game) < game.rent) tip('broke', '<span class="r">Rent danger:</span> aim for blue <span class="b">CASH</span> squares.');
-    now = '<b>TAP ROLL</b> to roll two dice.';
+    if (game.month === 1) tip('start', t('You are <span class="y">Hiro</span>. Make money for 12 months, pay rent, keep <span class="g">ORDER</span> above 0.'));
+    else if (game.order < rules.ORDER_CALM) tip('wild', t('<span class="g">ORDER</span> under 6: cracked squares turned into <span class="d">DRAMA</span>. Raise ORDER to fix.'));
+    if (game.order <= 2) tip('danger', t('<span class="r">ORDER {n}!</span> At 0 the police close you down. Aim for green <span class="g">RULES</span> squares.', { n: game.order }));
+    if (game.money + rules.takings(game) < game.rent) tip('broke', t('<span class="r">Rent danger:</span> aim for blue <span class="b">CASH</span> squares.'));
+    now = t('<b>TAP ROLL</b> to roll two dice.');
   } else if (phase === 'rolling') {
-    now = '<b>ROLLING...</b>';
+    now = t('<b>ROLLING...</b>');
   } else if (phase === 'choose') {
-    now = '<b>PICK A DIE</b> to move Hiro.';
+    now = t('<b>PICK A DIE</b> to move Hiro.');
   } else if (phase === 'moving') {
-    now = '<b>WALKING...</b>';
+    now = t('<b>WALKING...</b>');
   }
   elCoach.innerHTML = '<span class="now">' + now + '</span>' + (coachTip ? '<span class="tipline">' + coachTip + '</span>' : '');
   elCoach.hidden = now === '';
@@ -1099,9 +1105,9 @@ function drawFlyers(): void {
 function drawHud(): void {
   fillBox('#0a0612', -8, -8, WIDTH + 16, BOARD_Y + 4);
   const money = Math.round(moneyShown);
-  drawText('MONEY', 6, 4, '#c8b8d8', 6);
+  drawText(t('MONEY'), 6, 4, '#c8b8d8', 6);
   const owed = game.ious.reduce(function (total, iou) { return total + iou; }, 0);
-  if (owed > 0) drawText('+' + String(owed) + 'k OWED', 46, 4, '#c58bff', 6);
+  if (owed > 0) drawText(t('+{n}k OWED', { n: owed }), 46, 4, '#c58bff', 6);
   if (moneyPulse > 0) fillBox('#ffd25733', 2, 10, 120, 22);
   drawText(formatMoney(money), 6, 13, moneyPulse > 0 ? '#fff3dc' : money < game.rent ? '#ff7a8a' : '#ffd257', 16);
   // the year
@@ -1114,8 +1120,8 @@ function drawHud(): void {
     fillBox(pip < month - 1 ? '#ff6fae' : now ? (Math.floor(clock * 3) % 2 || reduceMotion ? '#ffd257' : '#ff6fae') : '#2a1e30', x + 1, 14, 6, 10);
   }
   // ORDER
-  drawText('ORDER', 6, 38, orderPulse > 0 ? '#fff3dc' : '#c8b8d8', 6);
-  const orderState = game.order >= rules.ORDER_CALM ? { word: 'CALM', color: '#7fe08a' } : game.order > 2 ? { word: 'ROWDY', color: '#ffb03a' } : { word: 'WILD', color: '#ff4a5a' };
+  drawText(t('ORDER'), 6, 38, orderPulse > 0 ? '#fff3dc' : '#c8b8d8', 6);
+  const orderState = game.order >= rules.ORDER_CALM ? { word: t('CALM'), color: '#7fe08a' } : game.order > 2 ? { word: t('ROWDY'), color: '#ffb03a' } : { word: t('WILD'), color: '#ff4a5a' };
   for (let lantern = 0; lantern < rules.ORDER_MAX; lantern++) {
     const x = 40 + lantern * 10,
       lit = lantern < game.order;
@@ -1132,8 +1138,8 @@ function drawHud(): void {
   drawText(orderState.word, 143, 38, orderState.color, 6);
   // this month
   const net = rules.takings(game) - game.rent;
-  drawText('MONTH END ' + (net >= 0 ? '+' : '') + String(net) + 'k', 190, 32, net >= 0 ? '#7fe08a' : COST_COLOR, 6);
-  drawText('sales ' + String(rules.takings(game)) + ' rent ' + String(game.rent), 190, 42, '#c8b8d8', 6);
+  drawText(t('MONTH END {n}k', { n: (net >= 0 ? '+' : '') + String(net) }), 190, 32, net >= 0 ? '#7fe08a' : COST_COLOR, 6);
+  drawText(t('sales {sales} rent {rent}', { sales: rules.takings(game), rent: game.rent }), 190, 42, '#c8b8d8', 6);
 } // prettier-ignore
 
 /** Which of the four steps of a month each phase belongs to. */
@@ -1150,7 +1156,7 @@ const PHASE_STEP: Readonly<Record<Exclude<Phase, 'title' | 'over'>, number>> = {
 function drawSteps(): void {
   if (phase === 'title' || phase === 'over') return;
   const step = PHASE_STEP[phase];
-  ['ROLL', 'MOVE', 'DEAL', 'CLOSE'].forEach(function (name, index) {
+  [t('ROLL'), t('MOVE'), t('DEAL'), t('CLOSE')].forEach(function (name, index) {
     const width = 72,
       x = BOARD_X + index * (width + 2),
       on = index === step;
@@ -1236,7 +1242,7 @@ function drawSquare(square: number, x: number, y: number): void {
     fillBox('#fff3dc', x + 2, y + 2, SQUARE - 4, SQUARE - 4);
     ctx.globalAlpha = 1;
   }
-  const label = wild ? 'WILD!' : kindInfo.short;
+  const label = wild ? t('WILD!') : kindInfo.short;
   ctx.font = '6px "Press Start 2P",monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
@@ -1309,7 +1315,7 @@ function drawBar(): void {
   }
   // every DRAMA dealt with is a story the alley tells: each one adds to the month's sales
   if (game.stories > 0 && phase !== 'title') {
-    const label = 'STORIES ' + String(game.stories) + ' +' + String(game.stories * rules.STORY_PAY) + 'k/mo';
+    const label = t('STORIES {n} +{pay}k/mo', { n: game.stories, pay: game.stories * rules.STORY_PAY });
     fillBox('#000000b0', left + 2, top + 2, label.length * 6 + 6, 11);
     drawText(label, left + 5, top + 4, '#ffd257', 6);
   }
