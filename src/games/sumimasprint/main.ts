@@ -46,6 +46,7 @@ import { clamp, img, orDefault, pixelPainter, textPainter } from '../engine/draw
 import { startLoop } from '../engine/loop';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import type { Level } from '../engine/arcade';
+import { t } from './i18n';
 
 /* ================= config ================= */
 
@@ -165,7 +166,7 @@ interface Stage extends Level {
 
 const LEVELS: readonly Stage[] = [
   {
-    n: 'YANAKA',
+    n: t('YANAKA'),
     m: 1,
     time: 60,
     gap: [16, 30],
@@ -190,7 +191,7 @@ const LEVELS: readonly Stage[] = [
   },
   {
     // Harajuku in the afternoon: tour groups, schoolkids, and the scramble at the end
-    n: 'HARAJUKU',
+    n: t('HARAJUKU'),
     m: 1.5,
     time: 65,
     gap: [13, 26],
@@ -215,7 +216,7 @@ const LEVELS: readonly Stage[] = [
   },
   {
     // Shinjuku at rush hour, in the rain: umbrellas everywhere, salarymen running for trains
-    n: 'SHINJUKU',
+    n: t('SHINJUKU'),
     m: 2,
     time: 70,
     gap: [12, 24],
@@ -952,10 +953,10 @@ function drawHer(y: number): void {
     ctx.fill();
   }
   drawFrame(runnerImg(), frame, HER_WIDTH, HER_HEIGHT, x, y + 1 - bob, false);
-  if (game.drafting) paintText('DRAFT', x, y - HER_HEIGHT - 2, '#4aa3ff', 5, 'center');
+  if (game.drafting) paintText(t('DRAFT'), x, y - HER_HEIGHT - 2, '#4aa3ff', 5, 'center');
   if (game.card) drawSprite('card', x + 9, y - HER_HEIGHT + 6, false);
   if (game.bowWindow > 0 && blink(6))
-    paintText('BOW!', x, y - HER_HEIGHT - 9, '#ffd84a', 6, 'center');
+    paintText(t('BOW!'), x, y - HER_HEIGHT - 9, '#ffd84a', 6, 'center');
 }
 
 function drawCars(): void {
@@ -998,13 +999,19 @@ function drawHud(): void {
   const low = seconds <= 10;
   // (under the score, which the page draws in the top left corner)
   paintRect('rgba(13,10,26,.7)', 2, 15, 60, 10);
-  paintText(`TRAIN ${clockText}`, 4, 17, low && blink(4) ? '#ff4a4a' : '#fff6e6', 6);
+  paintText(
+    t('TRAIN {clock}', { clock: clockText }),
+    4,
+    17,
+    low && blink(4) ? '#ff4a4a' : '#fff6e6',
+    6,
+  );
   // the combo multiplier
   const mult = multiplier();
   if (mult > 1) drawSprite(`x${String(mult)}`, 10, 41, false);
   if (game.combo > 0)
     paintText(
-      `COMBO ${String(game.combo)}`,
+      t('COMBO {n}', { n: game.combo }),
       mult > 1 ? 18 : 4,
       30,
       mult >= 3 ? '#ffd84a' : '#8fd14f',
@@ -1012,13 +1019,13 @@ function drawHud(): void {
     );
   if (game.glow > 0)
     paintText(
-      `GLOW x2 ${String(Math.ceil(game.glow))}`,
+      t('GLOW x2 {n}', { n: Math.ceil(game.glow) }),
       4,
       mult > 1 ? 45 : 38,
       blink(3) ? '#ffd84a' : '#ffb84a',
       5,
     );
-  if (game.freeDash > 0) paintText('FREE DASH!', 4, WORLD_HEIGHT - 18, '#5aff8a', 5);
+  if (game.freeDash > 0) paintText(t('FREE DASH!'), 4, WORLD_HEIGHT - 18, '#5aff8a', 5);
   // dash stamina
   paintRect('rgba(13,10,26,.7)', 3, WORLD_HEIGHT - 8, 34, 5);
   const full = game.freeDash > 0 ? 1 : game.stamina / STAMINA;
@@ -1029,7 +1036,7 @@ function drawHud(): void {
     32 * full,
     3,
   );
-  paintText('DASH', 40, WORLD_HEIGHT - 9, '#fff6e6', 5);
+  paintText(t('DASH'), 40, WORLD_HEIGHT - 9, '#fff6e6', 5);
   // how far to the station
   const share = clamp(game.along / street.finish, 0, 1);
   paintRect('rgba(13,10,26,.7)', WORLD_WIDTH - 6, 30, 4, 150);
@@ -1039,7 +1046,7 @@ function drawHud(): void {
   const crossing = nextCrossing();
   if (crossing !== undefined && game.waiting) {
     const light = lightOf(crossing);
-    paintText(`WAIT ${String(Math.ceil(light.left))}`, 80, 34, '#ff4a4a', 6, 'center');
+    paintText(t('WAIT {n}', { n: Math.ceil(light.left) }), 80, 34, '#ff4a4a', 6, 'center');
     paintText('or DASH', 80, 43, '#ffd84a', 5, 'center');
   }
 }
@@ -1122,8 +1129,8 @@ const CHOICES: readonly {
   label: string;
   pick: Choice;
 }[] = [
-  { x: 12, y: 184, width: 64, height: 18, label: 'LIGHT', pick: 'light' },
-  { x: 84, y: 184, width: 64, height: 18, label: 'KEEP GOING', pick: 'pass' },
+  { x: 12, y: 184, width: 64, height: 18, label: t('LIGHT'), pick: 'light' },
+  { x: 84, y: 184, width: 64, height: 18, label: t('KEEP GOING'), pick: 'pass' },
 ];
 
 /** How many candles are lit `elapsed` seconds into LIGHT (-1 before the menorah shot). */
@@ -1297,13 +1304,13 @@ function drawBusinessCard(centerX: number, centerY: number, elapsed: number): vo
   paintRect('#1b3a8a', left, top + cardHeight - 3, cardWidth, 3);
   drawMenorah(left + 16, top + 30, 0.55, CANDLE_X.length);
   candleGlow(left + 16, top + 10, 10);
-  paintText('THE RABBI', left + 30, top + 8, '#1b1530', 6);
-  paintText('& FAMILY', left + 30, top + 16, '#1b1530', 6);
+  paintText(t('THE RABBI'), left + 30, top + 8, '#1b1530', 6);
+  paintText(t('& FAMILY'), left + 30, top + 16, '#1b1530', 6);
   paintRect('#b8862a', left + 30, top + 25, 80, 1);
-  paintText('SHABBOS MEALS', left + 30, top + 29, '#1b3a8a', 5);
-  paintText('EVERYONE WELCOME', left + 30, top + 37, '#1b3a8a', 5);
+  paintText(t('SHABBOS MEALS'), left + 30, top + 29, '#1b3a8a', 5);
+  paintText(t('EVERYONE WELCOME'), left + 30, top + 37, '#1b3a8a', 5);
   paintText(
-    'CALL US ANYTIME!',
+    t('CALL US ANYTIME!'),
     left + cardWidth / 2,
     top + 50,
     blink(2) || elapsed < 1 ? '#c0392b' : '#1b1530',
@@ -1332,12 +1339,12 @@ function drawScene(): void {
     // his question, in a speech bubble over the shot
     paintRect('#fff6e6', 8, 34, 144, 34);
     paintRect('#fff6e6', 30, 68, 6, 5);
-    paintText(typed('SHALOM! DID YOU', elapsed), 80, 40, '#1b1530', 6, 'center');
-    paintText(typed('LIGHT CANDLES YET?', elapsed - 0.6), 80, 52, '#1b1530', 6, 'center');
+    paintText(typed(t('SHALOM! DID YOU'), elapsed), 80, 40, '#1b1530', 6, 'center');
+    paintText(typed(t('LIGHT CANDLES YET?'), elapsed - 0.6), 80, 52, '#1b1530', 6, 'center');
     if (elapsed > 1.2) {
       paintRect('rgba(13,10,26,.8)', 0, 168, WORLD_WIDTH, 46);
       paintText(
-        `-${String(CANDLE_COST)}s  +${String(POINTS.candles)}  GLOW x2`,
+        t('-{s}s  +{n}  GLOW x2', { s: CANDLE_COST, n: POINTS.candles }),
         80,
         173,
         '#ffd84a',
@@ -1415,8 +1422,8 @@ function drawScene(): void {
     paintRect('#fff6e6', 8, 34, 144, 34);
     paintRect('#fff6e6', 30, 68, 6, 5);
     const [firstLine, secondLine] = bless
-      ? ['TIZKE LEMITZVOS,', 'TZADDIK!']
-      : ['DO YOU HAVE WHERE', 'TO DO SHABBOS?'];
+      ? [t('TIZKE LEMITZVOS,'), t('TZADDIK!')]
+      : [t('DO YOU HAVE WHERE'), t('TO DO SHABBOS?')];
     paintText(typed(firstLine, elapsed), 80, 40, '#1b1530', 6, 'center');
     paintText(typed(secondLine, elapsed - 0.7), 80, 52, bless ? '#b8862a' : '#1b1530', 6, 'center');
   } else if (scene.phase === 'card') {
@@ -1437,7 +1444,7 @@ function drawScene(): void {
   paintRect('#000', 0, WORLD_HEIGHT - bars, WORLD_WIDTH, bars);
   const shotStarts = scene.phase === 'light' ? [0, PASS_SHOT, WICK_SHOT] : [0];
   if (isBeat(scene.phase) || scene.phase === 'bless')
-    paintText('TAP', WORLD_WIDTH - 4, WORLD_HEIGHT - 9, 'rgba(255,246,230,.5)', 4, 'right');
+    paintText(t('TAP'), WORLD_WIDTH - 4, WORLD_HEIGHT - 9, 'rgba(255,246,230,.5)', 4, 'right');
   for (const start of shotStarts) {
     const since = elapsed - start;
     if (since >= 0 && since < 0.25) {
@@ -1447,25 +1454,25 @@ function drawScene(): void {
   }
   // captions sit in the bottom bar
   const captions: Record<ScenePhase, string> = {
-    arrive: 'A MITZVAH VAN!',
+    arrive: t('A MITZVAH VAN!'),
     ask: '',
     light: '',
-    cheer: `MAZAL TOV! +${String(scene.points)}`,
-    together: 'HAPPY CHANUKAH!',
+    cheer: t('MAZAL TOV! +{n}', { n: scene.points }),
+    together: t('HAPPY CHANUKAH!'),
     shabbos: '',
-    card: 'GIVE THEM A CALL!',
+    card: t('GIVE THEM A CALL!'),
     bless: '',
-    sad: 'NEXT TIME!',
+    sad: t('NEXT TIME!'),
   };
   let caption = captions[scene.phase];
   let captionFrom = 0; // when the caption starts typing, in seconds into the phase
   if (scene.phase === 'light') {
-    if (elapsed < PASS_SHOT) caption = 'THE SHAMASH...';
+    if (elapsed < PASS_SHOT) caption = t('THE SHAMASH...');
     else if (elapsed < WICK_SHOT) {
-      caption = 'THE WICK CATCHES';
+      caption = t('THE WICK CATCHES');
       captionFrom = PASS_SHOT;
     } else {
-      caption = 'ONE CANDLE AT A TIME';
+      caption = t('ONE CANDLE AT A TIME');
       captionFrom = WICK_SHOT;
     }
   }
@@ -1818,13 +1825,13 @@ function bump(by: 'car' | 'ped'): void {
   game.safe = SAFE + game.stunned;
   game.savedCombo = Math.floor(game.combo / 2);
   game.bowWindow = game.combo >= 2 && by !== 'car' ? BOW_WINDOW : 0;
-  if (game.combo > 0) pop(game.x, screenY(game.along) - 36, 'COMBO LOST', '#ff7a8a');
+  if (game.combo > 0) pop(game.x, screenY(game.along) - 36, t('COMBO LOST'), '#ff7a8a');
   game.combo = 0;
   if (by === 'car') {
     sfx.honk();
     const road = roadAt(game.along);
     if (road !== undefined) game.along = road.from - 3; // back to the kerb
-    pop(game.x, screenY(game.along) - 44, 'HONK!', '#ff4a4a', 1.1, 8);
+    pop(game.x, screenY(game.along) - 44, t('HONK!'), '#ff4a4a', 1.1, 8);
   } else game.along = Math.max(0, game.along - BUMP_BACK);
   burst(game.x, screenY(game.along) - 14, ['#fff6e6', '#ff7a8a'], 6);
 }
@@ -1838,7 +1845,7 @@ function bow(): void {
   game.bowWindow = 0;
   game.bowPose = 0.35;
   addPoints(POINTS.bow);
-  pop(game.x, screenY(game.along) - 40, 'SUMIMASEN!', '#ffd84a', 1);
+  pop(game.x, screenY(game.along) - 40, t('SUMIMASEN!'), '#ffd84a', 1);
 }
 
 /** Feet boxes overlap: close enough sideways and in depth. */
@@ -1918,7 +1925,7 @@ function updateHer(deltaSeconds: number): void {
     const points = gain(POINTS.help);
     addPoints(points);
     sfx.pickup();
-    pop(game.x, screenY(game.along) - 40, `THIS WAY! +${String(points)}`, '#5aff8a', 1.2, 6);
+    pop(game.x, screenY(game.along) - 40, t('THIS WAY! +{n}', { n: points }), '#5aff8a', 1.2, 6);
   }
 
   // the kerb: on red she waits, unless she dashes across
@@ -1937,7 +1944,7 @@ function updateHer(deltaSeconds: number): void {
         pop(
           game.x,
           screenY(game.along) - 40,
-          `GREEN WAVE! +${String(gain(POINTS.wave))}`,
+          t('GREEN WAVE! +{n}', { n: gain(POINTS.wave) }),
           '#5aff8a',
           1.3,
         );
@@ -1952,7 +1959,7 @@ function updateHer(deltaSeconds: number): void {
       game.whistles++;
       game.combo = 0;
       game.shake = 0.1;
-      pop(game.x, screenY(game.along) - 40, 'PWEEEE! NO JAYWALKING', '#ff4a4a', 1.4);
+      pop(game.x, screenY(game.along) - 40, t('PWEEEE! NO JAYWALKING'), '#ff4a4a', 1.4);
     }
   }
   if (game.waiting) game.dashing = false;
@@ -2009,11 +2016,11 @@ function collect(item: Item): void {
   } else if (item.type === 'card') {
     sfx.pickup();
     game.card = true;
-    pop(item.x, y, 'TRANSIT CARD! TAP AT THE GATES', '#4aa3ff', 1.4, 5);
+    pop(item.x, y, t('TRANSIT CARD! TAP AT THE GATES'), '#4aa3ff', 1.4, 5);
   } else if (item.type === 'onigiri') {
     sfx.pickup();
     game.stamina = STAMINA;
-    pop(item.x, y, 'ONIGIRI! FULL DASH', '#5aff8a', 0.9, 5);
+    pop(item.x, y, t('ONIGIRI! FULL DASH'), '#5aff8a', 0.9, 5);
   } else {
     sfx.pickup();
     game.timeLeft += CLOCK_BONUS;
@@ -2037,8 +2044,8 @@ function updateVending(ahead: Pedestrian | Prop | null, deltaSeconds: number): v
     // the lottery machines in Japan sometimes give you a second drink
     game.freeDash = FREE_DASH;
     sfx.atari();
-    pop(ahead.x + 10, y, 'ATARI! FREE DASH', '#5aff8a', 1.3, 6);
-  } else pop(ahead.x + 10, y, 'GULP! FULL DASH', '#4aa3ff', 1, 5);
+    pop(ahead.x + 10, y, t('ATARI! FREE DASH'), '#5aff8a', 1.3, 6);
+  } else pop(ahead.x + 10, y, t('GULP! FULL DASH'), '#4aa3ff', 1, 5);
 }
 
 /* ---------- the candle-lighting cutscene ---------- */
@@ -2195,7 +2202,7 @@ function updateContacts(): void {
           pop(
             ped.x,
             screenY(ped.along) - 26,
-            close ? `CLOSE +${String(points)}` : `+${String(points)}`,
+            close ? t('CLOSE +{n}', { n: points }) : `+${String(points)}`,
             close ? '#ffd84a' : '#8fd14f',
             0.6,
             5,
@@ -2289,11 +2296,11 @@ function startGame(): void {
 }
 
 function rankFor(won: boolean, score: number): string {
-  if (!won) return 'The doors closed in your face.';
-  if (score >= 3500) return 'Tokyo local. Nobody saw you coming.';
-  if (score >= 2500) return 'Smooth operator.';
-  if (score >= 1600) return 'Made it, a bit sweaty.';
-  return 'Made it. Just.';
+  if (!won) return t('The doors closed in your face.');
+  if (score >= 3500) return t('Tokyo local. Nobody saw you coming.');
+  if (score >= 2500) return t('Smooth operator.');
+  if (score >= 1600) return t('Made it, a bit sweaty.');
+  return t('Made it. Just.');
 }
 
 function endRun(won: boolean): void {
@@ -2310,7 +2317,7 @@ function endRun(won: boolean): void {
   game.score = Math.round(game.score * level.m);
   if (won) {
     sfx.win();
-    pop(game.x, screenY(game.along) - 40, 'MADE IT!', '#ffd84a', 2, 8);
+    pop(game.x, screenY(game.along) - 40, t('MADE IT!'), '#ffd84a', 2, 8);
   } else sfx.lose();
   updateHud();
   reportScore(game.score);
@@ -2318,24 +2325,24 @@ function endRun(won: boolean): void {
     best = game.score;
     bestStore.save(best);
   }
-  byId('verdict').textContent = won ? 'MADE IT!' : 'MISSED IT!';
+  byId('verdict').textContent = t(won ? 'MADE IT!' : 'MISSED IT!');
   byId('final').textContent = String(game.score);
   byId('rank').textContent = rankFor(won, game.score);
   byId('best').textContent = String(best);
   byId('mode').textContent = levelLabel(level, base);
   const lines: [string, string][] = [
-    ['TIME LEFT', won ? `+${String(timeBonus)}${game.card ? ' (CARD x2)' : ''}` : 'none'],
+    [t('TIME LEFT'), won ? `+${String(timeBonus)}${game.card ? t(' (CARD x2)') : ''}` : t('none')],
     [
-      'GOOD DEEDS',
+      t('GOOD DEEDS'),
       String(game.deeds) +
         (deedBonus !== 0 ? ` +${String(deedBonus)}` : '') +
-        (game.deeds >= MENSCH ? ' MENSCH!' : ''),
+        (game.deeds >= MENSCH ? t(' MENSCH!') : ''),
     ],
-    ['PASSES', String(game.passes)],
-    ['BEST COMBO', String(game.bestCombo)],
-    ['GREEN WAVES', String(game.waves)],
-    ['CANDLES LIT', game.candles !== 0 ? 'YES' : game.chabad !== null ? 'NO' : '-'],
-    ['BUMPS', String(game.bumps) + (game.bows !== 0 ? ` (${String(game.bows)} BOWED)` : '')],
+    [t('PASSES'), String(game.passes)],
+    [t('BEST COMBO'), String(game.bestCombo)],
+    [t('GREEN WAVES'), String(game.waves)],
+    [t('CANDLES LIT'), game.candles !== 0 ? t('YES') : game.chabad !== null ? t('NO') : '-'],
+    [t('BUMPS'), String(game.bumps) + (game.bows !== 0 ? t(' ({n} BOWED)', { n: game.bows }) : '')],
   ];
   const tally = byId('tally');
   tally.replaceChildren();

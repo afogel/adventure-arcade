@@ -1,0 +1,775 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Yoshi's Cafe</title>
+    <link rel="stylesheet" href="../engine/font.css" />
+    <style>
+      /* A tiny Japanese coffee bar: dark roast wood, crema gold, steamed-milk cream. One fixed dark theme. */
+      :root {
+        --bg: #1a110c;
+        --ink: #fff3dc;
+        --gold: #ffd257;
+        --crema: #e0a050;
+        --red: #e2574e;
+        --panel: #2c1d14;
+        --black: #5a3a24;
+        --shot: #e0a050;
+        --milky: #f3e3c3;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--ink);
+        overflow: hidden;
+        overscroll-behavior: none;
+      }
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: 'Press Start 2P', ui-monospace, monospace;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+
+      #stage {
+        position: relative;
+        width: min(100vw, calc(100dvh * 2 / 3));
+        aspect-ratio: 2/3;
+        container-type: inline-size;
+        touch-action: manipulation;
+        overflow: hidden;
+      }
+      #game {
+        display: block;
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+        background: #2a1a12;
+      }
+      #hud {
+        position: absolute;
+        inset: 0 0 auto 0;
+        z-index: 2;
+        padding: 2cqw 2.5cqw;
+        font-size: 4.4cqw;
+        line-height: 1;
+        pointer-events: none;
+        text-shadow: 0.2em 0.2em 0 #000;
+      }
+      #hud .row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 2cqw;
+      }
+      #notesbtn {
+        margin-left: auto;
+      }
+      #combo {
+        color: var(--gold);
+      }
+      #mute,
+      #notesbtn {
+        pointer-events: auto;
+        font: inherit;
+        font-size: 3.4cqw;
+        color: var(--ink);
+        background: #000a;
+        border: 0.25em solid var(--ink);
+        padding: 0.5em 0.6em;
+        cursor: pointer;
+      }
+      #notesbtn[hidden] {
+        display: none;
+      }
+      /* what the customer says, in a speech bubble over the wall */
+      #say {
+        position: absolute;
+        left: 21cqw;
+        right: 20cqw;
+        top: 11cqw;
+        max-height: 32cqw;
+        overflow: auto;
+        z-index: 1;
+        background: var(--ink);
+        color: #2a1a12;
+        border: 0.8cqw solid #2a1a12;
+        box-shadow: 0.8cqw 0.8cqw 0 #0008;
+        padding: 1.6cqw 2cqw;
+        font-size: 2.3cqw;
+        line-height: 1.55;
+      }
+      #say[hidden] {
+        display: none;
+      }
+      #say::after {
+        content: '';
+        position: absolute;
+        left: -3.4cqw;
+        top: 14cqw;
+        border: 1.6cqw solid transparent;
+        border-right: 1.8cqw solid #2a1a12;
+      }
+      #say b {
+        color: #b0402a;
+        font-weight: normal;
+      }
+      #say i {
+        font-style: normal;
+        color: #6a4a34;
+      }
+      #say .tell {
+        display: block;
+        color: #3a5a8a;
+      }
+      #say .ok {
+        color: #2e7d32;
+      }
+      #say .kin {
+        color: #a06a00;
+      }
+      #say .bad {
+        color: #b0402a;
+      }
+      /* the brewing bar */
+      #bar {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 1.5cqw;
+        z-index: 1;
+        padding: 0 2.5cqw;
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        gap: 1.6cqw;
+      }
+      #bar[hidden] {
+        display: none;
+      }
+      .opt {
+        font: inherit;
+        font-size: 2.6cqw;
+        line-height: 1.3;
+        color: #1d1208;
+        background: var(--milky);
+        border: 0.7cqw solid #1d1208;
+        box-shadow: 0.7cqw 0.7cqw 0 #000;
+        padding: 0.3em 0.1em;
+        min-height: 10.5cqw;
+        cursor: pointer;
+        touch-action: manipulation;
+        position: relative;
+        word-break: break-word;
+      }
+      .opt small {
+        display: block;
+        font-size: 1.9cqw;
+        opacity: 0.75;
+      }
+      .opt.black {
+        background: var(--black);
+        color: var(--ink);
+      }
+      .opt.shot {
+        background: var(--shot);
+      }
+      .opt.milky {
+        background: var(--milky);
+      }
+      .opt.sz,
+      .opt.tp,
+      .opt.sg {
+        background: #c9b6ff;
+        font-size: 3.4cqw;
+      }
+      .opt.tp {
+        font-size: 2.8cqw;
+      }
+      .opt[aria-pressed='true'] {
+        outline: 1cqw solid var(--gold);
+        outline-offset: -0.2cqw;
+        transform: translate(0.5cqw, 0.5cqw);
+        box-shadow: 0.2cqw 0.2cqw 0 #000;
+        filter: brightness(1.15);
+      }
+      .opt[aria-pressed='true']::after {
+        content: '';
+        position: absolute;
+        right: 0.6cqw;
+        top: 0.6cqw;
+        width: 1.8cqw;
+        height: 1.8cqw;
+        background: var(--gold);
+        border: 0.4cqw solid #1d1208;
+      }
+      /* ruled out (easy level only): crossed through, but still pressable */
+      .opt.out {
+        opacity: 0.38;
+        background-image: linear-gradient(
+          to top right,
+          transparent 46%,
+          #1d1208 46%,
+          #1d1208 54%,
+          transparent 54%
+        );
+      }
+      .d2 {
+        grid-column: span 3;
+      }
+      .d3 {
+        grid-column: span 4;
+      }
+      .s3 {
+        grid-column: span 2;
+      }
+      .t2 {
+        grid-column: span 3;
+      }
+      .g4 {
+        grid-column: span 2;
+      }
+      .lbl {
+        grid-column: span 12;
+        font-size: 2.1cqw;
+        color: #e8d2b0;
+        margin: 0.4cqw 0 -0.6cqw;
+        text-shadow: 0.3cqw 0.3cqw 0 #000;
+        display: flex;
+        justify-content: space-between;
+      }
+      #brew {
+        grid-column: span 4;
+        font: inherit;
+        font-size: 4.4cqw;
+        color: #1d1208;
+        background: var(--gold);
+        border: 1cqw solid var(--ink);
+        box-shadow: 1cqw 1cqw 0 #000;
+        cursor: pointer;
+        touch-action: manipulation;
+        min-height: 10.5cqw;
+      }
+      #brew:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      #brew:active:not(:disabled),
+      .opt:active {
+        transform: translate(0.6cqw, 0.6cqw);
+        box-shadow: 0.3cqw 0.3cqw 0 #000;
+      }
+      .overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 3;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 4cqw;
+        background: #1a110ca8;
+      }
+      .overlay[hidden] {
+        display: none;
+      }
+      .panel {
+        width: 100%;
+        max-height: 100%;
+        overflow: auto;
+        background: var(--panel);
+        border: 1.2cqw solid var(--ink);
+        box-shadow: 1.2cqw 1.2cqw 0 #000;
+        padding: 3cqw;
+        text-align: center;
+        font-size: 3.4cqw;
+        line-height: 1.7;
+      }
+      .panel h1 {
+        margin: 0 0 0.3em;
+        font-size: 7cqw;
+        line-height: 1.3;
+        color: var(--gold);
+        text-shadow: 0.12em 0.12em 0 #8a3a1a;
+      }
+      .panel h2 {
+        margin: 0 0 0.6em;
+        font-size: 5cqw;
+        line-height: 1.3;
+        color: var(--gold);
+        text-shadow: 0.12em 0.12em 0 #8a3a1a;
+      }
+      .panel p {
+        margin: 0 0 0.8em;
+      }
+      .panel .big {
+        font-size: 7cqw;
+        color: var(--gold);
+      }
+      .panel .dim {
+        opacity: 0.8;
+        font-size: 2.8cqw;
+      }
+      .panel .pink {
+        color: #ffb7a8;
+        font-size: 3cqw;
+        line-height: 1.6;
+      }
+      .panel .goal {
+        font-size: 2.9cqw;
+        line-height: 1.7;
+        border: 0.6cqw dashed var(--gold);
+        padding: 0.6em 0.4em;
+        margin: 0 0 0.9em;
+      }
+      .panel .rules {
+        font-size: 2.5cqw;
+        line-height: 1.65;
+        text-align: left;
+        margin: 0 0 0.6em;
+      }
+      .panel .story {
+        font-size: 2.5cqw;
+        line-height: 1.7;
+        border: 0.5cqw dashed #fff3dc66;
+        padding: 0.6em 0.4em;
+        text-align: left;
+      }
+      .panel ul {
+        list-style: none;
+        font-size: 2.5cqw;
+        line-height: 1.6;
+        text-align: left;
+        margin: 0 0 1em;
+        padding: 0;
+      }
+      .panel ul li {
+        margin-bottom: 0.7em;
+      }
+      .btn {
+        font: inherit;
+        font-size: 5.5cqw;
+        color: #1d1208;
+        background: var(--gold);
+        border: 1cqw solid var(--ink);
+        box-shadow: 1cqw 1cqw 0 #000;
+        padding: 0.7em 1.1em;
+        cursor: pointer;
+      }
+      .btn:active {
+        transform: translate(0.6cqw, 0.6cqw);
+        box-shadow: 0.4cqw 0.4cqw 0 #000;
+      }
+      .pick {
+        font-size: 3cqw;
+        color: var(--gold);
+        margin: 0.3em 0 0.5em;
+      }
+      .lvls {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 2cqw;
+      }
+      .lvl {
+        font-size: 2.6cqw;
+        line-height: 1.5;
+        padding: 0.8em 0.1em;
+        border-width: 0.7cqw;
+      }
+      .lvl span {
+        display: block;
+        font-size: 4.6cqw;
+        margin-top: 0.3em;
+      }
+      .lvl small {
+        display: block;
+        font-size: 2cqw;
+        margin-top: 0.4em;
+        opacity: 0.85;
+      }
+      .lvl.l1 {
+        background: #ff9a4a;
+      }
+      .lvl.l2 {
+        background: #ff5a5a;
+      }
+      .btn.ghost {
+        font-size: 3.4cqw;
+        background: #4a3324;
+        color: var(--ink);
+        margin-left: 2cqw;
+      }
+      .g {
+        color: #8fd14f;
+      }
+      .y {
+        color: #ffd257;
+      }
+      .r {
+        color: #ff7a6a;
+      }
+      .b {
+        color: #9fd8ff;
+      }
+      .c {
+        color: var(--crema);
+      }
+      .m {
+        color: var(--milky);
+      }
+      .k {
+        color: #c9a080;
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      /* the opening cutscene: the picture fills the whole screen and drifts across; words sit low */
+      #cut {
+        position: fixed;
+        inset: 0;
+        z-index: 4;
+        background: #1a110c;
+        cursor: pointer;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+      #cut[hidden] {
+        display: none;
+      }
+      #cut-art {
+        position: absolute;
+        inset: 0;
+        background-size: cover;
+        image-rendering: pixelated;
+        background-repeat: no-repeat;
+        background-position: var(--from, 0%) 50%;
+        animation: cut-pan 11s ease-in-out forwards;
+      }
+      @keyframes cut-pan {
+        from {
+          background-position: var(--from, 0%) 50%;
+        }
+        to {
+          background-position: var(--to, 100%) 50%;
+        }
+      }
+      /* the words sit at the top, over roofs and trees, and fade away to leave the whole picture */
+      #cut-words {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        padding: 4cqw 5cqw 14cqw;
+        background: linear-gradient(#0d1020e6 55%, #0d102000);
+        text-shadow: 0.4cqw 0.4cqw 0 #000;
+        transition: opacity 0.6s ease;
+      }
+      #cut.clear #cut-words {
+        opacity: 0;
+      }
+      #cut-place {
+        margin: 0 0 1em;
+        font-size: 2.4cqw;
+        color: #ffb7a8;
+      }
+      #cut-name {
+        margin: 0 0 0.5em;
+        font-size: 5cqw;
+        color: var(--gold, #ffd257);
+      }
+      #cut-story {
+        margin: 0;
+        font-size: 2.8cqw;
+        line-height: 1.8;
+        color: #fff3dc;
+      }
+      #cut-next {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        display: flex;
+        justify-content: space-between;
+        margin: 0;
+        padding: 3cqw 5cqw;
+        font-size: 2.3cqw;
+        color: #ffe9c9;
+        text-shadow: 0.4cqw 0.4cqw 0 #000;
+      }
+      #cut-dots .on {
+        color: #ffd257;
+      }
+      #cut .blink {
+        animation: cut-blink 1.4s steps(1) infinite;
+      }
+      @keyframes cut-blink {
+        70% {
+          opacity: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <canvas
+        id="game"
+        width="640"
+        height="960"
+        aria-label="Yoshi's coffee bar: the customer at the counter and the cups you have brewed for them"
+        data-i18n-attr="aria-label"
+      ></canvas>
+      <div id="hud">
+        <div class="row">
+          <span id="score">000000</span>
+          <span class="sr"
+            ><span id="hearts"></span> <span id="day"></span> <span id="combo"></span></span
+          ><button id="notesbtn" type="button" hidden data-i18n>NOTES</button
+          ><button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+            SND
+          </button>
+        </div>
+      </div>
+      <p id="say" hidden aria-live="polite"></p>
+      <div id="bar" hidden>
+        <div class="lbl"><span data-i18n>DRINK</span><span id="cupsleft"></span></div>
+        <button
+          class="opt black d2"
+          type="button"
+          data-slot="drink"
+          data-i="0"
+          aria-pressed="false"
+          data-i18n
+        >
+          DRIP<small data-i18n>BLACK</small></button
+        ><button
+          class="opt black d2"
+          type="button"
+          data-slot="drink"
+          data-i="1"
+          aria-pressed="false"
+          data-i18n
+        >
+          ETHIOPIA<small data-i18n>BLACK</small></button
+        ><button
+          class="opt milky d2"
+          type="button"
+          data-slot="drink"
+          data-i="5"
+          aria-pressed="false"
+          data-i18n
+        >
+          LATTE<small data-i18n>MILKY</small></button
+        ><button
+          class="opt milky d2"
+          type="button"
+          data-slot="drink"
+          data-i="6"
+          aria-pressed="false"
+          data-i18n
+        >
+          BABY&shy;CHINO<small data-i18n>MILKY</small></button
+        ><button
+          class="opt shot d3"
+          type="button"
+          data-slot="drink"
+          data-i="2"
+          aria-pressed="false"
+          data-i18n
+        >
+          DUO<small data-i18n>ESPRESSO</small></button
+        ><button
+          class="opt shot d3"
+          type="button"
+          data-slot="drink"
+          data-i="3"
+          aria-pressed="false"
+          data-i18n
+        >
+          DIRTY<small data-i18n>ESPRESSO</small></button
+        ><button
+          class="opt shot d3"
+          type="button"
+          data-slot="drink"
+          data-i="4"
+          aria-pressed="false"
+          data-i18n
+          aria-label="The coffee that has the orange in it"
+          data-i18n-attr="aria-label"
+        >
+          THE ORANGE ONE<small data-i18n>ESPRESSO</small>
+        </button>
+        <div class="lbl"><span data-i18n>SIZE</span><span data-i18n>HOT OR ICED</span></div>
+        <button class="opt sz s3" type="button" data-slot="size" data-i="0" aria-pressed="false">
+          S</button
+        ><button class="opt sz s3" type="button" data-slot="size" data-i="1" aria-pressed="false">
+          M</button
+        ><button class="opt sz s3" type="button" data-slot="size" data-i="2" aria-pressed="false">
+          L</button
+        ><button
+          class="opt tp t2"
+          type="button"
+          data-slot="temp"
+          data-i="0"
+          aria-pressed="false"
+          data-i18n
+        >
+          HOT</button
+        ><button
+          class="opt tp t2"
+          type="button"
+          data-slot="temp"
+          data-i="1"
+          aria-pressed="false"
+          data-i18n
+        >
+          ICED
+        </button>
+        <div class="lbl"><span data-i18n>SUGAR</span><span></span></div>
+        <button
+          class="opt sg g4"
+          type="button"
+          data-slot="sugar"
+          data-i="0"
+          aria-pressed="false"
+          aria-label="No sugar"
+          data-i18n-attr="aria-label"
+        >
+          0</button
+        ><button
+          class="opt sg g4"
+          type="button"
+          data-slot="sugar"
+          data-i="1"
+          aria-pressed="false"
+          aria-label="1 sugar"
+          data-i18n-attr="aria-label"
+        >
+          1</button
+        ><button
+          class="opt sg g4"
+          type="button"
+          data-slot="sugar"
+          data-i="2"
+          aria-pressed="false"
+          aria-label="2 sugars"
+          data-i18n-attr="aria-label"
+        >
+          2</button
+        ><button
+          class="opt sg g4"
+          type="button"
+          data-slot="sugar"
+          data-i="3"
+          aria-pressed="false"
+          aria-label="3 sugars"
+          data-i18n-attr="aria-label"
+        >
+          3</button
+        ><button id="brew" type="button" disabled data-i18n>BREW!</button>
+      </div>
+      <p class="sr" id="log" aria-live="polite"></p>
+      <div id="cut" hidden>
+        <div
+          id="cut-art"
+          role="img"
+          aria-label="Ariel, Arielle and Yoshi at his cafe in Kyoto"
+          data-i18n-attr="aria-label"
+        ></div>
+        <div id="cut-words">
+          <p id="cut-place"></p>
+          <h1 id="cut-name"></h1>
+          <p id="cut-story"></p>
+        </div>
+        <p id="cut-next">
+          <span id="cut-dots"></span><span class="blink" data-i18n>TAP TO GO ON</span>
+        </p>
+      </div>
+      <div class="overlay" id="title">
+        <div class="panel">
+          <h1>YOSHI'S CAFE</h1>
+          <p class="pink" data-i18n="pink">
+            Yoshi is a coffee enthusiast<br />with very particular tastes.
+          </p>
+          <p class="goal" data-i18n="goal">
+            Every customer has a <span class="y">SECRET ORDER</span>.<br />Brew it before they give
+            up on you.
+          </p>
+          <p class="rules" data-i18n="rules">
+            <span class="y">PICK</span> a drink, a size, hot or iced and the sugar, then
+            <span class="y">BREW</span>. They sip and tell you how close you got:<br />
+            <span class="g">RIGHT</span> &middot; <span class="y">RIGHT KIND</span> (same colour on
+            the menu: <span class="k">BLACK</span>, <span class="c">ESPRESSO</span>,
+            <span class="m">MILKY</span>) &middot; <span class="r">WRONG</span> &middot;
+            <span class="b">BIGGER / SMALLER</span> &middot; <span class="b">SWEETER / LESS</span>.
+            <br />
+            Watch for <span class="y">CLUES</span> when they walk in. Shy ones only nod or shake
+            their heads. <span class="y">REGULARS</span> come back for "the usual". Nail orders fast
+            in a row for a <span class="y">COMBO</span>. Three walk-outs and Yoshi closes early.
+            Last customer: <span class="y">YOSHI HIMSELF</span>.
+          </p>
+          <p class="pick" data-i18n>PICK A LEVEL</p>
+          <div class="lvls">
+            <button class="btn lvl l0" id="start" data-level="0" type="button" data-i18n>
+              NEW HIRE <span>x1</span
+              ><small data-i18n>6 cups, notes, wrong ones crossed out</small></button
+            ><button class="btn lvl l1" data-level="1" type="button" data-i18n>
+              BARISTA <span>x1.5</span><small data-i18n>5 cups, notes</small></button
+            ><button class="btn lvl l2" data-level="2" type="button" data-i18n>
+              YOSHI <span>x2</span><small data-i18n>4 cups, no notes</small>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="overlay" id="notes" hidden>
+        <div class="panel">
+          <h2 data-i18n>TODAY'S ORDERS</h2>
+          <p class="dim" data-i18n>Regulars come back for "the usual".</p>
+          <ul id="noteslist"></ul>
+          <button class="btn" id="notesclose" type="button" data-i18n>BACK</button>
+        </div>
+      </div>
+      <div class="overlay" id="over" hidden>
+        <div class="panel">
+          <h1 id="verdict" data-i18n>CLOSING TIME</h1>
+          <p data-i18n>
+            SCORE<br /><span class="big" id="final">0</span><br /><span
+              class="pink"
+              id="rank"
+            ></span>
+          </p>
+          <p class="story" id="story"></p>
+          <p class="dim" id="stats"></p>
+          <p class="dim" id="mode"></p>
+          <button class="btn" id="again" type="button" data-i18n>AGAIN</button>
+          <button class="btn ghost" id="levels" type="button" data-i18n>LEVELS</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

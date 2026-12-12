@@ -17,47 +17,53 @@ import {
 } from './assets.js';
 import { WORLD_H, WORLD_W, canvasOf, mix, rgba, seeded } from './world';
 import type { Colour, World } from './world';
+import { t } from './i18n';
 
 /** What's said on the way to each scene, in order; the last is said on the way out. (The crow is
  * the one that flies through his shots in Shibuya Scramble.) */
 export const BEATS: readonly (readonly string[])[] = [
   [
-    '"It\'s raining."',
-    '"It\'s better in the rain."',
-    'One umbrella between you,',
-    'and a crowd at the gate.',
+    t('"It\'s raining."'),
+    t('"It\'s better in the rain."'),
+    t('One umbrella between you,'),
+    t('and a crowd at the gate.'),
   ],
   [
-    '"They changed colour',
-    'when you pushed one."',
-    'A small girl is explaining',
-    'the eggs to her father.',
+    t('"They changed colour'),
+    t('when you pushed one."'),
+    t('A small girl is explaining'),
+    t('the eggs to her father.'),
   ],
   [
-    'Three friends take the same',
-    'photo, one after another.',
-    'You take one of all three,',
-    'no crow in it. They bow.',
+    t('Three friends take the same'),
+    t('photo, one after another.'),
+    t('You take one of all three,'),
+    t('no crow in it. They bow.'),
   ],
   [
-    '"Listen. The tide comes',
-    'in here from the bay."',
-    'An old couple nods, as if',
-    'they had arranged it.',
+    t('"Listen. The tide comes'),
+    t('in here from the bay."'),
+    t('An old couple nods, as if'),
+    t('they had arranged it.'),
   ],
   [
-    '"That one sang back to you."',
-    '"It sang back to us."',
-    "A boy on his father's",
-    'shoulders reaches for it.',
+    t('"That one sang back to you."'),
+    t('"It sang back to us."'),
+    t("A boy on his father's"),
+    t('shoulders reaches for it.'),
   ],
   [
-    'Tourists whisper in four',
-    'languages. It all sounds',
-    'like the same word.',
-    'The rain thins to a mist.',
+    t('Tourists whisper in four'),
+    t('languages. It all sounds'),
+    t('like the same word.'),
+    t('The rain thins to a mist.'),
   ],
-  ['"One more?"', '"One more."', 'Everyone is drifting', 'the same way, toward the lawn.'],
+  [
+    t('"One more?"'),
+    t('"One more."'),
+    t('Everyone is drifting'),
+    t('the same way, toward the lawn.'),
+  ],
 ];
 
 /** The colour of the light waiting at the end of each walk. */

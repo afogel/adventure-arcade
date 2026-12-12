@@ -8,6 +8,7 @@
 // every lid comes off and every name shows for a few seconds.
 // Built into one inline script by tools/build-games.mjs.
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
+import { t } from './i18n';
 import { beep, unlockAudio, muteButton } from '../engine/audio';
 import {
   clamp,
@@ -527,18 +528,18 @@ function eat(tableDish: TableDish): void {
   if (dish.kind === 'tea') {
     game.teaTime = TEA_TIME;
     sfx.tea();
-    pop(x, y - 8, 'CALM: SLOW TIME', '#9fd8ff', 1.4, 5);
+    pop(x, y - 8, t('CALM: SLOW TIME'), '#9fd8ff', 1.4, 5);
   } else if (dish.kind === 'sake') {
     game.sakeTime = SAKE_TIME;
     sfx.sake();
-    pop(x, y - 8, 'KANPAI! x2', '#ffd257', 1.4, 6);
+    pop(x, y - 8, t('KANPAI! x2'), '#ffd257', 1.4, 6);
   } else if (dish.kind === 'kosher') {
     const filled = dish.fills * game.level.fillRate;
     game.fill = Math.min(GOAL, game.fill + filled);
     const added = addPoints(EAT_POINTS_PER_FILL * dish.fills);
     game.combo = Math.min(MAX_COMBO, game.combo + 1);
     sfx.eat();
-    pop(x, y - 8, '+' + String(Math.round(filled)) + '% FULL', '#8fd14f', 1, 5);
+    pop(x, y - 8, t('+{n}% FULL', { n: Math.round(filled) }), '#8fd14f', 1, 5);
     pop(x, y, '+' + String(added), '#fff3dc', 0.9, 5);
     if (game.fill >= GOAL) {
       game.won = true;
@@ -551,7 +552,7 @@ function eat(tableDish: TableDish): void {
     game.shakeTime = 0.35;
     sfx.oy();
     game.misses.push(dish.name + ': ' + dish.why);
-    pop(80, 96, 'OY! TREIF', '#ff5a4a', 1.6, 8);
+    pop(80, 96, t('OY! TREIF'), '#ff5a4a', 1.6, 8);
     pop(80, 108, dish.why.toUpperCase(), '#ffb7a8', 1.8, 5);
     if (game.strikes >= STRIKES) endMeal();
   }
@@ -584,15 +585,15 @@ function pushAway(tableDish: TableDish, swipeX: number, swipeY: number): void {
     const added = addPoints(TREIF_PUSH_POINTS);
     game.combo = Math.min(MAX_COMBO, game.combo + 1);
     sfx.push();
-    pop(x, y - 24 * scale, 'TREIF! +' + String(added), '#ffd257', 0.9, 5);
+    pop(x, y - 24 * scale, t('TREIF! +{n}', { n: added }), '#ffd257', 0.9, 5);
   } else if (dish.kind === 'kosher') {
     game.combo = 1;
     game.rawScore = Math.max(0, game.rawScore - WASTE_PENALTY);
     game.score = Math.min(MAX_SCORE, game.rawScore);
     showScore();
     sfx.waste();
-    pop(x, y - 24 * scale, 'MOTTAINAI!', '#ff7a6a', 1.1, 5);
-    pop(x, y - 16 * scale, dish.name + ' WAS KOSHER', '#ffb7a8', 1.3, 4);
+    pop(x, y - 24 * scale, t('MOTTAINAI!'), '#ff7a6a', 1.1, 5);
+    pop(x, y - 16 * scale, t('{dish} WAS KOSHER', { dish: dish.name }), '#ffb7a8', 1.3, 4);
   } else sfx.swish(); // drinks: no harm done
 }
 
@@ -609,7 +610,11 @@ function endMeal(): void {
     const clean = (STRIKES - game.strikes) * CLEAN_BONUS;
     const spare = secondsLeft * TIME_BONUS;
     base += WIN_BONUS + clean + spare;
-    bonus = `GOCHISOSAMA +${String(WIN_BONUS)}<br>NO-OY +${String(clean)} &middot; TIME +${String(spare)}`;
+    bonus = t('GOCHISOSAMA +{win}<br>NO-OY +{clean} &middot; TIME +{spare}', {
+      win: WIN_BONUS,
+      clean,
+      spare,
+    });
     sfx.win();
   } else sfx.over();
   game.score = Math.min(MAX_SCORE, Math.round(base * game.level.m));
@@ -619,7 +624,7 @@ function endMeal(): void {
     best.save(game.best);
   }
   if (game.rabbi.met)
-    bonus += `${bonus ? '<br>' : ''}THE RABBI CHECKED THE TABLE +${String(RABBI_POINTS)}`;
+    bonus += (bonus ? '<br>' : '') + t('THE RABBI CHECKED THE TABLE +{n}', { n: RABBI_POINTS });
   showResults(base, bonus);
   showScore();
 }
@@ -634,7 +639,7 @@ function updateRabbi(deltaSeconds: number): void {
     rabbi.state = 'here';
     rabbi.time = 0;
     sfx.rabbi();
-    pop(RABBI_X, RABBI_Y + 13, 'THE RABBI!', '#9fd8ff', 1.6, 5);
+    pop(RABBI_X, RABBI_Y + 13, t('THE RABBI!'), '#9fd8ff', 1.6, 5);
   } else if (rabbi.state === 'here' && rabbi.time >= RABBI_WAITS) {
     rabbi.state = 'gone';
     rabbi.time = 0;
@@ -663,8 +668,8 @@ function askRabbi(): void {
   const added = addPoints(RABBI_POINTS);
   sfx.hora();
   burst(RABBI_X, RABBI_Y - 30, 10, ['#ffd257', '#fff3dc', '#9fd8ff']);
-  pop(80, 92, 'THE RABBI CHECKS!', '#9fd8ff', 1.8, 7);
-  pop(80, 102, 'EVERY LID OFF, EVERY NAME ON', '#fff3dc', 2, 4);
+  pop(80, 92, t('THE RABBI CHECKS!'), '#9fd8ff', 1.8, 7);
+  pop(80, 102, t('EVERY LID OFF, EVERY NAME ON'), '#fff3dc', 2, 4);
   pop(RABBI_X, RABBI_Y + 13, '+' + String(added), '#ffd257', 1, 5);
 }
 
@@ -1121,7 +1126,7 @@ function drawHud(): void {
   // the belly: the goal, in quarters
   paintRect('#000', 4, 43, 152, 13);
   paintRect('#2a1710', 5, 44, 150, 11);
-  paintText('FULL', 8, 47, '#e8cfa8', 5);
+  paintText(t('FULL'), 8, 47, '#e8cfa8', 5);
   const barW = 104;
   const barX = 30;
   paintRect('#120b08', barX, 46, barW, 7);
@@ -1149,14 +1154,14 @@ function drawHud(): void {
       paintRect('#fff3dc', boxX + 5, 61, 1, 1);
       paintRect('#fff3dc', boxX + 2, 64, 1, 1);
       paintRect('#fff3dc', boxX + 4, 62, 1, 1);
-    } else paintText('OY', boxX + 1, 61.5, '#7a5a48', 3);
+    } else paintText(t('OY'), boxX + 1, 61.5, '#7a5a48', 3);
   }
   paintText('x' + String(game.combo), 48, 60, game.combo > 1 ? '#ffd257' : '#7a5a48', 6);
   if (game.sakeTime > 0)
     paintText('SAKE x2 ' + String(Math.ceil(game.sakeTime)), 152, 60, '#ffd257', 4, 'right');
   if (game.teaTime > 0)
     paintText(
-      'TEA ' + String(Math.ceil(game.teaTime)),
+      t('TEA {n}', { n: Math.ceil(game.teaTime) }),
       152,
       game.sakeTime > 0 ? 66 : 60,
       '#9fd8ff',
@@ -1164,14 +1169,14 @@ function drawHud(): void {
       'right',
     );
   if (game.checkTime > 0)
-    paintText('RABBI ' + String(Math.ceil(game.checkTime)), 106, 60, '#fff3dc', 4, 'right');
+    paintText(t('RABBI {n}', { n: Math.ceil(game.checkTime) }), 106, 60, '#fff3dc', 4, 'right');
   if (game.bannerTime > 0 && game.mode === 'play') {
     ctx.globalAlpha = Math.min(1, game.bannerTime * 2);
     paintRect('#000', 14, 84, 132, 26);
     paintRect('#8a1c1a', 15, 85, 130, 24);
     paintRect('#d9a640', 15, 85, 130, 1);
     paintRect('#d9a640', 15, 108, 130, 1);
-    paintText('COURSE ' + String(courseIndex + 1), 80, 89, '#ffd257', 6, 'center');
+    paintText(t('COURSE {n}', { n: courseIndex + 1 }), 80, 89, '#ffd257', 6, 'center');
     paintText(course.name + ' · ' + course.sub.toUpperCase(), 80, 99, '#fff3dc', 4, 'center');
     ctx.globalAlpha = 1;
   }
@@ -1328,15 +1333,15 @@ function setHtml(id: string, html: string): void {
 }
 
 function verdict(): string {
-  if (game.won) return 'GOCHISO-<br>SAMA!';
-  return game.strikes >= STRIKES ? 'TOO MUCH<br>TREIF' : 'STILL<br>HUNGRY';
+  if (game.won) return t('GOCHISO-<br>SAMA!');
+  return game.strikes >= STRIKES ? t('TOO MUCH<br>TREIF') : t('STILL<br>HUNGRY');
 }
 
 function rank(): string {
-  if (game.won) return game.strikes === 0 ? 'MASHGIACH' : 'SATISFIED GUEST';
-  if (game.strikes >= STRIKES) return 'OY VEY';
-  if (game.fill >= 75) return 'ALMOST FULL';
-  return game.fill >= 40 ? 'PECKISH' : 'STARVING';
+  if (game.won) return game.strikes === 0 ? t('MASHGIACH') : t('SATISFIED GUEST');
+  if (game.strikes >= STRIKES) return t('OY VEY');
+  if (game.fill >= 75) return t('ALMOST FULL');
+  return game.fill >= 40 ? t('PECKISH') : t('STARVING');
 }
 
 /** Fills in the results panel (it shows once overDelay runs out). */
@@ -1353,7 +1358,7 @@ function showResults(base: number, bonus: string): void {
   const missesElement = byId('misses');
   missesElement.textContent = '';
   if (game.misses.length > 0) {
-    missesElement.append('TREIF YOU ATE:');
+    missesElement.append(t('TREIF YOU ATE:'));
     for (const miss of game.misses) {
       missesElement.appendChild(document.createElement('br'));
       missesElement.append('\u00b7 ' + miss);

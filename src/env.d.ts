@@ -8,3 +8,10 @@ declare module 'virtual:arcade-games' {
   const games: Readonly<Record<string, string>>;
   export default games;
 }
+
+declare namespace App {
+  interface Locals {
+    /** The visitor's language: their pick on the library page, else their browser's. */
+    lang: 'en' | 'ja' | 'ko';
+  }
+}

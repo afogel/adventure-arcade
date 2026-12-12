@@ -224,20 +224,32 @@
   </head>
   <body>
     <div id="stage">
-      <canvas id="game" width="480" height="720" aria-label="Conveyor belt sushi game"></canvas>
+      <canvas
+        id="game"
+        width="480"
+        height="720"
+        aria-label="Conveyor belt sushi game"
+        data-i18n-attr="aria-label"
+      ></canvas>
       <div id="hud">
         <div class="row">
           <span id="score">000000</span
-          ><button id="mute" type="button" aria-label="Toggle sound">SND</button>
+          ><button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+            SND
+          </button>
         </div>
         <div id="status"></div>
       </div>
       <div class="overlay" id="title">
         <div class="panel">
           <h1>KAITEN<br />CHOMP</h1>
-          <p class="pink">For our first time<br />in Japan</p>
-          <p>She eats one bite<br />at a time. Choose!</p>
-          <p class="rules">
+          <p class="pink" data-i18n="For our first time<br />in Japan">
+            For our first time<br />in Japan
+          </p>
+          <p data-i18n="She eats one bite<br />at a time. Choose!">
+            She eats one bite<br />at a time. Choose!
+          </p>
+          <p class="rules" data-i18n="rules">
             <span class="sw" style="background: #f4f4ff"></span>10
             <span class="sw" style="background: #8fd14f"></span>15
             <span class="sw" style="background: #4aa3ff"></span>20
@@ -249,30 +261,34 @@
             wasabi<br /><span class="lv">SHRIMP</span> x2, +1s<br /><span class="y">3 SAME</span>
             +100, +3s<br /><span class="y">3 DIFFERENT</span> +40, +1s
           </p>
-          <p class="pick">PICK A LEVEL</p>
+          <p class="pick" data-i18n>PICK A LEVEL</p>
           <div class="lvls">
-            <button class="btn lvl l0" data-level="0" type="button">MILD <span>x1</span></button
-            ><button class="btn lvl l1" data-level="1" type="button">SPICY <span>x1.5</span></button
-            ><button class="btn lvl l2" data-level="2" type="button">WASABI <span>x2</span></button>
+            <button class="btn lvl l0" data-level="0" type="button" data-i18n>
+              MILD <span>x1</span></button
+            ><button class="btn lvl l1" data-level="1" type="button" data-i18n>
+              SPICY <span>x1.5</span></button
+            ><button class="btn lvl l2" data-level="2" type="button" data-i18n>
+              WASABI <span>x2</span>
+            </button>
           </div>
         </div>
       </div>
       <div class="overlay" id="over" hidden>
         <div class="panel">
-          <h1>TIME'S UP!</h1>
-          <p>
+          <h1 data-i18n>TIME'S UP!</h1>
+          <p data-i18n>
             SCORE<br /><span class="big" id="final">0</span><br /><span
               class="pink"
               id="rank"
             ></span>
           </p>
-          <p class="dim">
+          <p class="dim" data-i18n>
             EATEN <span id="plates">0</span> &middot; SETS <span id="sets">0</span><br />BEST
             <span id="best">0</span>
           </p>
           <p class="dim" id="mode"></p>
-          <button class="btn" id="again" type="button">AGAIN</button>
-          <button class="btn ghost" id="levels" type="button">LEVELS</button>
+          <button class="btn" id="again" type="button" data-i18n>AGAIN</button>
+          <button class="btn ghost" id="levels" type="button" data-i18n>LEVELS</button>
         </div>
       </div>
     </div>

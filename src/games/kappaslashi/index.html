@@ -520,25 +520,41 @@
   </head>
   <body>
     <div id="stage">
-      <canvas id="game" width="640" height="960" aria-label="Knife slicing game"></canvas>
+      <canvas
+        id="game"
+        width="640"
+        height="960"
+        aria-label="Knife slicing game"
+        data-i18n-attr="aria-label"
+      ></canvas>
       <div id="backdrop" hidden><img id="backdropArt" alt="" /></div>
       <div id="hud">
         <div class="row">
           <span id="score">000000</span><span class="mid" id="clock"></span
-          ><button id="peek" type="button" aria-label="Show the artwork" hidden>ART</button
-          ><button id="mute" type="button" aria-label="Toggle sound">SND</button>
+          ><button
+            id="peek"
+            type="button"
+            aria-label="Show the artwork"
+            data-i18n-attr="aria-label"
+            hidden
+            data-i18n
+          >
+            ART</button
+          ><button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+            SND
+          </button>
         </div>
       </div>
       <div class="overlay sheet" id="title">
         <div class="panel">
           <h1>KAPPASLASHI</h1>
-          <p class="goal">
+          <p class="goal" data-i18n="goal">
             <span class="y">GOAL</span> go home with the <span class="g">best knife</span> you can.
             You may buy only <span class="r">one</span>, so shop around: three shops, three
             different knives, and the finest hide in the back rooms.
           </p>
-          <button class="btn" id="begin" type="button">START</button>
-          <p class="rules" style="margin-top: 3cqw">
+          <button class="btn" id="begin" type="button" data-i18n>START</button>
+          <p class="rules" style="margin-top: 3cqw" data-i18n="rules">
             <span class="y">SWIPE</span> straight across to cut into <span class="g">EXACTLY</span>
             the pieces asked. Cut clean and they respect you. Botch it and they show you the door.
             Clean streaks and hidden combos impress them even more.
@@ -547,18 +563,18 @@
       </div>
       <div class="overlay sheet" id="pick" hidden>
         <div class="panel">
-          <p class="pick">PICK YOUR KNIFE</p>
-          <p class="rules">
+          <p class="pick" data-i18n>PICK YOUR KNIFE</p>
+          <p class="rules" data-i18n>
             The knife you hunt for sets the day. Harder knives need more skill, and multiply your
             score.
           </p>
           <div class="lvls">
-            <button class="btn lvl l0" data-level="0" type="button">
-              BUNKA <span>x1</span><small>easy</small></button
-            ><button class="btn lvl l1" data-level="1" type="button">
-              NAKIRI <span>x1.5</span><small>slice or chop</small></button
-            ><button class="btn lvl l2" data-level="2" type="button">
-              GYUTO <span>x2</span><small>long, hard</small>
+            <button class="btn lvl l0" data-level="0" type="button" data-i18n>
+              BUNKA <span>x1</span><small data-i18n>easy</small></button
+            ><button class="btn lvl l1" data-level="1" type="button" data-i18n>
+              NAKIRI <span>x1.5</span><small data-i18n>slice or chop</small></button
+            ><button class="btn lvl l2" data-level="2" type="button" data-i18n>
+              GYUTO <span>x2</span><small data-i18n>long, hard</small>
             </button>
           </div>
         </div>
@@ -568,16 +584,16 @@
           <p class="say caption" id="storyText"></p>
           <div class="sceneFoot">
             <span class="dim" id="storyDots"></span>
-            <button class="btn ghost" id="storySkip" type="button">SKIP</button>
-            <button class="btn" id="storyGo" type="button">NEXT</button>
+            <button class="btn ghost" id="storySkip" type="button" data-i18n>SKIP</button>
+            <button class="btn" id="storyGo" type="button" data-i18n>NEXT</button>
           </div>
         </div>
       </div>
       <div class="overlay" id="street" hidden>
         <div class="panel">
-          <h2>KAPPABASHI</h2>
+          <h2 data-i18n>KAPPABASHI</h2>
           <img class="art" id="streetArt" alt="" hidden />
-          <p class="goal slim">
+          <p class="goal slim" data-i18n="goal slim">
             <span class="y">GOAL</span> buy the best knife. You get only one: compare shops first.
           </p>
           <p class="say" id="streetSay"></p>
@@ -590,7 +606,7 @@
           <h2 id="shopName"></h2>
           <p class="say" id="shopSay"></p>
           <div class="list" id="knives"></div>
-          <button class="btn ghost" id="leave" type="button">BACK TO STREET</button>
+          <button class="btn ghost" id="leave" type="button" data-i18n>BACK TO STREET</button>
         </div>
       </div>
       <div class="overlay" id="result" hidden>
@@ -598,38 +614,38 @@
           <h2 id="resultTitle"></h2>
           <p class="say" id="resultLines"></p>
           <p class="big" id="resultPts"></p>
-          <button class="btn" id="resultOk" type="button">OK</button>
+          <button class="btn" id="resultOk" type="button" data-i18n>OK</button>
         </div>
       </div>
       <div class="overlay" id="confirm" hidden>
         <div class="panel">
-          <h2>HAPPY WITH IT?</h2>
+          <h2 data-i18n>HAPPY WITH IT?</h2>
           <p class="say" id="confirmSay"></p>
           <p class="dim" id="confirmWarn"></p>
-          <button class="btn" id="confirmBuy" type="button">BUY &amp; GO HOME</button>
-          <button class="btn ghost" id="confirmBack" type="button">KEEP LOOKING</button>
+          <button class="btn" id="confirmBuy" type="button" data-i18n>BUY &amp; GO HOME</button>
+          <button class="btn ghost" id="confirmBack" type="button" data-i18n>KEEP LOOKING</button>
         </div>
       </div>
       <div class="overlay" id="door" hidden>
         <div class="panel">
-          <h2>SHOWN THE DOOR</h2>
+          <h2 data-i18n>SHOWN THE DOOR</h2>
           <p class="say" id="doorSay"></p>
-          <button class="btn" id="doorOk" type="button">LEAVE QUIETLY</button>
+          <button class="btn" id="doorOk" type="button" data-i18n>LEAVE QUIETLY</button>
         </div>
       </div>
       <div class="overlay sheet" id="over" hidden>
         <div class="panel">
-          <h1 id="verdict">WRAPPED!</h1>
+          <h1 id="verdict" data-i18n>WRAPPED!</h1>
           <p class="say" id="story"></p>
-          <p>SCORE<br /><span class="big" id="final">0</span></p>
+          <p data-i18n>SCORE<br /><span class="big" id="final">0</span></p>
           <p class="dim" id="stats"></p>
           <p class="dim" id="combos"></p>
           <p class="dim" id="mode"></p>
-          <button class="btn" id="again" type="button">AGAIN</button>
-          <button class="btn ghost" id="levels" type="button">LEVELS</button>
+          <button class="btn" id="again" type="button" data-i18n>AGAIN</button>
+          <button class="btn ghost" id="levels" type="button" data-i18n>LEVELS</button>
         </div>
       </div>
-      <div id="peekHint" hidden>TAP ANYWHERE FOR THE TEXT</div>
+      <div id="peekHint" hidden data-i18n>TAP ANYWHERE FOR THE TEXT</div>
     </div>
     <script type="module" src="./main.ts"></script>
   </body>

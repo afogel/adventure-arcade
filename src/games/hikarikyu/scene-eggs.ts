@@ -16,6 +16,7 @@ import {
   rgba,
 } from './world';
 import type { Colour, RGB, Scene, World } from './world';
+import { t } from './i18n';
 
 const HORIZON = 206;
 /** How fast a colour travels across the field, world px per second. Slow on purpose. */
@@ -402,7 +403,7 @@ export function eggField(world: World): Scene {
   };
 
   return {
-    name: 'The Egg Field',
+    name: t('The Egg Field'),
     jp: '呼応する卵',
     short: 'EGGS',
     enter: reset,
@@ -614,7 +615,7 @@ export function eggField(world: World): Scene {
     },
     progress: () => waves / WAVES,
     points: () => Math.min(waves, WAVES) * 200 + clamp(waves - WAVES, 0, 10) * 20,
-    hint: () => 'Tap an egg to push it. Its light spreads.',
+    hint: () => t('Tap an egg to push it. Its light spreads.'),
     tally: () => `WAVES ${String(waves)}/${String(WAVES)}`,
     idle: () => !pushed,
   };

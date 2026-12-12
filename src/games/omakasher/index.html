@@ -222,22 +222,30 @@
   </head>
   <body>
     <div id="stage">
-      <canvas id="game" width="640" height="960" aria-label="Kosher kaiseki swipe game"></canvas>
+      <canvas
+        id="game"
+        width="640"
+        height="960"
+        aria-label="Kosher kaiseki swipe game"
+        data-i18n-attr="aria-label"
+      ></canvas>
       <div id="hud">
         <div class="row">
           <span id="score">000000</span
-          ><button id="mute" type="button" aria-label="Toggle sound">SND</button>
+          ><button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+            SND
+          </button>
         </div>
       </div>
       <div class="overlay" id="title">
         <div class="panel">
           <h1>OMAKASHER</h1>
-          <p class="pink">Kosher at the kaiseki</p>
-          <p class="goal">
+          <p class="pink" data-i18n>Kosher at the kaiseki</p>
+          <p class="goal" data-i18n="goal">
             <span class="y">GOAL</span> fill your belly<br />to <span class="g">FULL</span> before
             the<br />8 courses run out
           </p>
-          <p class="rules">
+          <p class="rules" data-i18n="rules">
             <span class="r">SWIPE AWAY</span> treif:<br />&nbsp;pork, shellfish, octopus,<br />&nbsp;eel,
             meat+milk, wine<br /><span class="g">LET KOSHER</span> reach you<br />&nbsp;to eat it<br /><span
               class="r"
@@ -249,36 +257,36 @@
             to peek early<br /><span class="b">TEA</span> slows time &middot;
             <span class="y">SAKE</span> x2
           </p>
-          <p class="pick">PICK A LEVEL</p>
+          <p class="pick" data-i18n>PICK A LEVEL</p>
           <div class="lvls">
-            <button class="btn lvl l0" data-level="0" type="button">
-              SHOJIN <span>x1</span><small>names on</small></button
-            ><button class="btn lvl l1" data-level="1" type="button">
-              KAISEKI <span>x1.5</span><small>names late</small></button
-            ><button class="btn lvl l2" data-level="2" type="button">
-              OMAKASE <span>x2</span><small>no names</small>
+            <button class="btn lvl l0" data-level="0" type="button" data-i18n>
+              SHOJIN <span>x1</span><small data-i18n>names on</small></button
+            ><button class="btn lvl l1" data-level="1" type="button" data-i18n>
+              KAISEKI <span>x1.5</span><small data-i18n>names late</small></button
+            ><button class="btn lvl l2" data-level="2" type="button" data-i18n>
+              OMAKASE <span>x2</span><small data-i18n>no names</small>
             </button>
           </div>
         </div>
       </div>
       <div class="overlay" id="over" hidden>
         <div class="panel">
-          <h1 id="verdict">STILL<br />HUNGRY</h1>
-          <p>
+          <h1 id="verdict" data-i18n="STILL<br />HUNGRY">STILL<br />HUNGRY</h1>
+          <p data-i18n>
             SCORE<br /><span class="big" id="final">0</span><br /><span
               class="pink"
               id="rank"
             ></span>
           </p>
-          <p class="dim">
+          <p class="dim" data-i18n>
             FULL <span id="full">0</span>% &middot; COURSE <span id="course">1</span>/8<br />BEST
             <span id="best">0</span>
           </p>
           <p class="dim" id="bonus"></p>
           <p class="miss" id="misses"></p>
           <p class="dim" id="mode"></p>
-          <button class="btn" id="again" type="button">AGAIN</button>
-          <button class="btn ghost" id="levels" type="button">LEVELS</button>
+          <button class="btn" id="again" type="button" data-i18n>AGAIN</button>
+          <button class="btn ghost" id="levels" type="button" data-i18n>LEVELS</button>
         </div>
       </div>
     </div>

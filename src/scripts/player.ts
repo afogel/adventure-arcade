@@ -1,4 +1,5 @@
 import type { BoardEntry, SubmitResult } from '../lib/scores';
+import { pageLang, shellT } from '../i18n/shell';
 
 /** The player saved on this device. There are no accounts: the token is the whole identity. */
 export interface StoredPlayer {
@@ -198,6 +199,11 @@ export async function fetchBoard(slug: string): Promise<BoardEntry[] | null> {
   }
 }
 
+/** The page's words for the arcade's messages (the API answers in English). */
+function t(english: string): string {
+  return shellT(pageLang())(english);
+}
+
 /** Creates the player (first time) or renames them. Returns an error message to show, or null. */
 export async function saveProfile(name: string, avatar: string): Promise<string | null> {
   const existing = getPlayer();
@@ -207,12 +213,12 @@ export async function saveProfile(name: string, avatar: string): Promise<string 
     const body: unknown = await response.json();
     data = asRecord(body);
     if (!response.ok) {
-      return typeof data['error'] === 'string' ? data['error'] : 'Something went wrong.';
+      return t(typeof data['error'] === 'string' ? data['error'] : 'Something went wrong.');
     }
   } catch {
     return navigator.onLine
-      ? 'Could not reach the arcade. Try again?'
-      : "You're offline. Save your name once you're back online; your scores are kept.";
+      ? t('Could not reach the arcade. Try again?')
+      : t("You're offline. Save your name once you're back online; your scores are kept.");
   }
 
   const saved = asRecord(data['player']);
@@ -223,7 +229,7 @@ export async function saveProfile(name: string, avatar: string): Promise<string 
     typeof saved['avatar'] !== 'string' ||
     token === undefined
   ) {
-    return 'Something went wrong.';
+    return t('Something went wrong.');
   }
   write(PLAYER_KEY, { id: saved['id'], name: saved['name'], avatar: saved['avatar'], token });
 

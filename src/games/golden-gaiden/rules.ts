@@ -11,6 +11,7 @@
 //
 // All money is in thousands of yen (k).
 import type { Level } from '../engine/arcade';
+import { t } from './i18n';
 
 export const MONTHS = 12;
 export const ORDER_MAX = 10;
@@ -36,9 +37,9 @@ export interface GameLevel extends Level {
 
 // difficulty: less money, higher rent, lower ORDER, and squares that start out wild
 export const LEVELS: readonly [GameLevel, GameLevel, GameLevel] = [
-  { n: 'TIPSY', m: 1, money: 120, rent: 60, order: 7, wild: 0 },
-  { n: 'SMASHED', m: 1.5, money: 100, rent: 70, order: 6, wild: 2 },
-  { n: 'WASTED', m: 2, money: 90, rent: 85, order: 6, wild: 4 },
+  { n: t('TIPSY'), m: 1, money: 120, rent: 60, order: 7, wild: 0 },
+  { n: t('SMASHED'), m: 1.5, money: 100, rent: 70, order: 6, wild: 2 },
+  { n: t('WASTED'), m: 2, money: 90, rent: 85, order: 6, wild: 4 },
 ];
 
 /* ---------- the board ---------- */
@@ -53,13 +54,13 @@ export interface KindInfo {
 }
 
 export const KINDS: Readonly<Record<Kind, KindInfo>> = {
-  bar: { name: 'HOME', short: 'HOME', color: '#ffd257' },
-  reg: { name: 'CASH', short: 'CASH', color: '#4aa3ff' },
-  trb: { name: 'DRAMA', short: 'DRAMA', color: '#ff4fd8' },
-  shop: { name: 'SHOP', short: 'SHOP', color: '#ffb03a' },
-  assoc: { name: 'RULES', short: 'RULES', color: '#5fd16f' },
-  tab: { name: 'IOUS', short: 'IOUS', color: '#c58bff' },
-  luck: { name: 'LUCKY', short: 'LUCKY', color: '#fff3dc' },
+  bar: { name: t('HOME'), short: t('HOME'), color: '#ffd257' },
+  reg: { name: t('CASH'), short: t('CASH'), color: '#4aa3ff' },
+  trb: { name: t('DRAMA'), short: t('DRAMA'), color: '#ff4fd8' },
+  shop: { name: t('SHOP'), short: t('SHOP'), color: '#ffb03a' },
+  assoc: { name: t('RULES'), short: t('RULES'), color: '#5fd16f' },
+  tab: { name: t('IOUS'), short: t('IOUS'), color: '#c58bff' },
+  luck: { name: t('LUCKY'), short: t('LUCKY'), color: '#fff3dc' },
 };
 // clockwise from the top-left corner: 7 along the top, 5 down the right, 7 back along the
 // bottom, 5 up the left
@@ -134,13 +135,13 @@ export interface Upgrade {
 }
 
 export const UPGRADES: Readonly<Record<UpgradeKey, Upgrade>> = {
-  stool: { name: 'EXTRA STOOL', cost: 50, text: '+1 stool: +16k sales a month' },
-  rules: { name: 'HOUSE RULES SIGN', cost: 60, text: 'ORDER no longer slips each month' },
-  bouncer: { name: 'BOUNCER', cost: 70, text: 'every DRAMA choice costs 1 less ORDER' },
-  karaoke: { name: 'KARAOKE MACHINE', cost: 80, text: 'sales x1.3, but -1 ORDER a month' },
-  ledger: { name: 'DEBT COLLECTOR', cost: 30, text: 'everyone who owes you pays up at IOUS' },
-  lease: { name: 'RENT FREEZE', cost: 90, text: 'the landlord can no longer raise the rent' },
-  shelf: { name: 'BIGGER BOTTLE SHELF', cost: 40, text: '+25k more each time you pass HOME' },
+  stool: { name: t('EXTRA STOOL'), cost: 50, text: t('+1 stool: +16k sales a month') },
+  rules: { name: t('HOUSE RULES SIGN'), cost: 60, text: t('ORDER no longer slips each month') },
+  bouncer: { name: t('BOUNCER'), cost: 70, text: t('every DRAMA choice costs 1 less ORDER') },
+  karaoke: { name: t('KARAOKE MACHINE'), cost: 80, text: t('sales x1.3, but -1 ORDER a month') },
+  ledger: { name: t('DEBT COLLECTOR'), cost: 30, text: t('everyone who owes you pays up at IOUS') },
+  lease: { name: t('RENT FREEZE'), cost: 90, text: t('the landlord can no longer raise the rent') },
+  shelf: { name: t('BIGGER BOTTLE SHELF'), cost: 40, text: t('+25k more each time you pass HOME') },
 };
 
 /* ---------- effects ---------- */
@@ -211,119 +212,119 @@ export const CARDS: readonly Card[] = [
   {
     id: 'sleeper',
     who: 'salaryman',
-    title: 'SLEEPING SALARYMAN',
-    text: 'Asleep on your counter, snoring into the ice bucket.',
+    title: t('SLEEPING SALARYMAN'),
+    text: t('Asleep on your counter, snoring into the ice bucket.'),
     opts: [
-      { label: 'Call him a taxi', fx: { money: -5, order: 1 } },
-      { label: 'Let him sleep', fx: { order: -1 } },
-      { label: 'Wake him, keep pouring', fx: { money: 20, order: -2 } },
+      { label: t('Call him a taxi'), fx: { money: -5, order: 1 } },
+      { label: t('Let him sleep'), fx: { order: -1 } },
+      { label: t('Wake him, keep pouring'), fx: { money: 20, order: -2 } },
     ],
   },
   {
     id: 'wallet',
     who: 'broke',
-    title: 'EMPTY WALLET',
-    text: 'His bill is 30k. His wallet holds one ticket stub.',
+    title: t('EMPTY WALLET'),
+    text: t('His bill is 30k. His wallet holds one ticket stub.'),
     opts: [
-      { label: 'He owes you (IOU)', fx: { iou: 30 } },
-      { label: 'He washes glasses all night', fx: { order: 1 } },
-      { label: 'Call the police', fx: { money: -5, order: 2 } },
+      { label: t('He owes you (IOU)'), fx: { iou: 30 } },
+      { label: t('He washes glasses all night'), fx: { order: 1 } },
+      { label: t('Call the police'), fx: { money: -5, order: 2 } },
     ],
     weight: 2,
   },
   {
     id: 'dash',
     who: 'students',
-    title: 'DINE AND DASH',
-    text: 'Three students ran up 24k and are edging toward the door.',
+    title: t('DINE AND DASH'),
+    text: t('Three students ran up 24k and are edging toward the door.'),
     opts: [
       {
-        label: 'Block the door',
+        label: t('Block the door'),
         fx: { chance: { probability: 0.5, win: { money: 24 }, lose: { order: -1 } } },
       },
-      { label: 'Let them go, ban them', fx: { order: 1 } },
-      { label: 'They owe you (IOU)', fx: { iou: 24 } },
+      { label: t('Let them go, ban them'), fx: { order: 1 } },
+      { label: t('They owe you (IOU)'), fx: { iou: 24 } },
     ],
     weight: 2,
   },
   {
     id: 'landlord',
     who: 'landlord',
-    title: 'THE LANDLORD',
-    text: 'Rent is going up 10k a month. Unless...',
+    title: t('THE LANDLORD'),
+    text: t('Rent is going up 10k a month. Unless...'),
     opts: [
-      { label: 'Fine, pay it', fx: { rent: 10 } },
-      { label: 'Gift him good whisky', fx: { money: -30 } },
-      { label: 'Argue', fx: { chance: { probability: 0.5, win: {}, lose: { rent: 20 } } } },
+      { label: t('Fine, pay it'), fx: { rent: 10 } },
+      { label: t('Gift him good whisky'), fx: { money: -30 } },
+      { label: t('Argue'), fx: { chance: { probability: 0.5, win: {}, lose: { rent: 20 } } } },
     ],
     landlord: true,
   },
   {
     id: 'owner',
     who: 'landlord',
-    title: 'NEW BUILDING OWNER',
-    text: 'The building was sold. The new owner loves "market rates".',
+    title: t('NEW BUILDING OWNER'),
+    text: t('The building was sold. The new owner loves "market rates".'),
     opts: [
-      { label: 'Pay the new rent', fx: { rent: 20 } },
-      { label: 'Pay a year up front', fx: { money: -60 } },
-      { label: 'Argue', fx: { chance: { probability: 0.5, win: {}, lose: { rent: 30 } } } },
+      { label: t('Pay the new rent'), fx: { rent: 20 } },
+      { label: t('Pay a year up front'), fx: { money: -60 } },
+      { label: t('Argue'), fx: { chance: { probability: 0.5, win: {}, lose: { rent: 30 } } } },
     ],
     landlord: true,
   },
   {
     id: 'roof',
     who: 'neighbour',
-    title: 'NEXT DOOR, ON THE ROOF',
-    text: "Next door's staff are singing enka on the roof. Again. At 3am.",
+    title: t('NEXT DOOR, ON THE ROOF'),
+    text: t("Next door's staff are singing enka on the roof. Again. At 3am."),
     opts: [
-      { label: 'Complain to the alley meeting', fx: { money: -5, order: 1 } },
-      { label: 'Join the party', fx: { money: 15, order: -2 } },
-      { label: 'Close the window', fx: { order: -1 } },
+      { label: t('Complain to the alley meeting'), fx: { money: -5, order: 1 } },
+      { label: t('Join the party'), fx: { money: 15, order: -2 } },
+      { label: t('Close the window'), fx: { order: -1 } },
     ],
   },
   {
     id: 'ice',
     who: 'neighbour',
-    title: 'THE ICE THIEF',
-    text: "The bartender next door keeps 'borrowing' your ice. And your limes.",
+    title: t('THE ICE THIEF'),
+    text: t("The bartender next door keeps 'borrowing' your ice. And your limes."),
     opts: [
-      { label: 'Steal it all back', fx: { money: 5, order: -1 } },
-      { label: 'Buy him a drink, set rules', fx: { money: -10, order: 1 } },
-      { label: 'Report him', fx: { money: -15, order: 2 } },
+      { label: t('Steal it all back'), fx: { money: 5, order: -1 } },
+      { label: t('Buy him a drink, set rules'), fx: { money: -10, order: 1 } },
+      { label: t('Report him'), fx: { money: -15, order: 2 } },
     ],
   },
   {
     id: 'mama',
     who: 'mama',
-    title: 'THE MAMA-SAN OPPOSITE',
-    text: 'She is waving your customers into her bar. With a fan. Loudly.',
+    title: t('THE MAMA-SAN OPPOSITE'),
+    text: t('She is waving your customers into her bar. With a fan. Loudly.'),
     opts: [
-      { label: 'Wave back harder', fx: { money: 10, order: -1 } },
-      { label: 'Send her a bottle', fx: { money: -15, order: 1 } },
-      { label: 'Ignore her', fx: { money: -10 } },
+      { label: t('Wave back harder'), fx: { money: 10, order: -1 } },
+      { label: t('Send her a bottle'), fx: { money: -15, order: 1 } },
+      { label: t('Ignore her'), fx: { money: -10 } },
     ],
   },
   {
     id: 'tour',
     who: 'tourist',
-    title: 'TOUR GROUP',
-    text: 'Fourteen tourists want your stools. All of them. At once.',
+    title: t('TOUR GROUP'),
+    text: t('Fourteen tourists want your stools. All of them. At once.'),
     opts: [
-      { label: 'Cram them all in', fx: { money: 45, order: -2 } },
-      { label: 'Seat charge, a few at a time', fx: { money: 20 } },
-      { label: 'Sorry, regulars only', fx: { order: 1 } },
+      { label: t('Cram them all in'), fx: { money: 45, order: -2 } },
+      { label: t('Seat charge, a few at a time'), fx: { money: 20 } },
+      { label: t('Sorry, regulars only'), fx: { order: 1 } },
     ],
   },
   {
     id: 'wrestling',
     who: 'brawler',
-    title: 'THE GREAT DEBATE',
-    text: 'Two regulars are arguing about 80s pro wrestling. Fists are next.',
+    title: t('THE GREAT DEBATE'),
+    text: t('Two regulars are arguing about 80s pro wrestling. Fists are next.'),
     opts: [
-      { label: 'Throw both out', fx: { money: -20, order: 2 } },
-      { label: 'Free round to calm down', fx: { money: -10, order: 1 } },
+      { label: t('Throw both out'), fx: { money: -20, order: 2 } },
+      { label: t('Free round to calm down'), fx: { money: -10, order: 1 } },
       {
-        label: 'Take bets',
+        label: t('Take bets'),
         fx: { chance: { probability: 0.5, win: { money: 30 }, lose: { money: -25, order: -2 } } },
       },
     ],
@@ -331,24 +332,24 @@ export const CARDS: readonly Card[] = [
   {
     id: 'suits',
     who: 'suits',
-    title: 'SHINY SUITS',
-    text: "Two men in shiny suits offer 'protection'. Monthly.",
+    title: t('SHINY SUITS'),
+    text: t("Two men in shiny suits offer 'protection'. Monthly."),
     opts: [
-      { label: 'Refuse', fx: { chance: { probability: 0.5, win: {}, lose: { money: -30 } } } },
-      { label: 'Pay them', fx: { money: -20, order: -2 } },
-      { label: 'Call the police', fx: { money: -25, order: 1 } },
+      { label: t('Refuse'), fx: { chance: { probability: 0.5, win: {}, lose: { money: -30 } } } },
+      { label: t('Pay them'), fx: { money: -20, order: -2 } },
+      { label: t('Call the police'), fx: { money: -25, order: 1 } },
     ],
   },
   {
     id: 'toilet',
     who: 'salaryman',
-    title: 'THE TOILET',
-    text: 'Someone flushed a whole oshibori towel. It is not going well.',
+    title: t('THE TOILET'),
+    text: t('Someone flushed a whole oshibori towel. It is not going well.'),
     opts: [
-      { label: 'Call a plumber', fx: { money: -25 } },
-      { label: "'Out of order' sign", fx: { order: -1 } },
+      { label: t('Call a plumber'), fx: { money: -25 } },
+      { label: t("'Out of order' sign"), fx: { order: -1 } },
       {
-        label: 'Fix it yourself',
+        label: t('Fix it yourself'),
         fx: { chance: { probability: 0.5, win: {}, lose: { money: -40, order: -1 } } },
       },
     ],
@@ -356,34 +357,34 @@ export const CARDS: readonly Card[] = [
   {
     id: 'singer',
     who: 'singer',
-    title: 'THE 3AM SINGER',
-    text: 'A regular insists on singing to the whole alley.',
+    title: t('THE 3AM SINGER'),
+    text: t('A regular insists on singing to the whole alley.'),
     opts: [
-      { label: 'Hand him a microphone', fx: { money: 15, order: -1 } },
-      { label: 'Walk him home', fx: { money: -5, order: 1 } },
-      { label: 'Ignore him', fx: { order: -1 } },
+      { label: t('Hand him a microphone'), fx: { money: 15, order: -1 } },
+      { label: t('Walk him home'), fx: { money: -5, order: 1 } },
+      { label: t('Ignore him'), fx: { order: -1 } },
     ],
   },
   {
     id: 'inspector',
     who: 'inspector',
-    title: 'SURPRISE INSPECTION',
-    text: 'A health inspector at the door, clipboard first.',
+    title: t('SURPRISE INSPECTION'),
+    text: t('A health inspector at the door, clipboard first.'),
     opts: [
-      { label: 'Show him around', fx: { inspect: true } },
-      { label: 'Close early tonight', fx: { money: -15 } },
+      { label: t('Show him around'), fx: { inspect: true } },
+      { label: t('Close early tonight'), fx: { money: -15 } },
     ],
   },
 ];
 
 /* Lucky squares: one of these, at random. */
 export const LUCKY: readonly LuckyEvent[] = [
-  { title: 'TV CREW', text: 'A late-night show films in your bar.', fx: { money: 40, order: -1 } },
-  { title: 'A NOVELIST', text: 'A famous novelist adopts your corner stool.', fx: { money: 20, order: 1 } },
-  { title: 'HANAZONO FESTIVAL', text: 'The shrine festival spills into the alleys.', fx: { money: 35 } },
-  { title: 'OLD REGULAR', text: 'A regular comes back from Osaka and pays for his kept bottle.', fx: { money: 25 } },
-  { title: 'ARIEL & ARIELLE', text: 'Your two favourite travellers order every skewer on the menu. Twice.', fx: { money: 30, order: 1 } },
-  { title: 'QUIET WEEK', text: 'Rain all week. Only the regulars come. Bliss.', fx: { order: 2 } },
+  { title: t('TV CREW'), text: t('A late-night show films in your bar.'), fx: { money: 40, order: -1 } },
+  { title: t('A NOVELIST'), text: t('A famous novelist adopts your corner stool.'), fx: { money: 20, order: 1 } },
+  { title: t('HANAZONO FESTIVAL'), text: t('The shrine festival spills into the alleys.'), fx: { money: 35 } },
+  { title: t('OLD REGULAR'), text: t('A regular comes back from Osaka and pays for his kept bottle.'), fx: { money: 25 } },
+  { title: t('ARIEL & ARIELLE'), text: t('Your two favourite travellers order every skewer on the menu. Twice.'), fx: { money: 30, order: 1 } },
+  { title: t('QUIET WEEK'), text: t('Rain all week. Only the regulars come. Bliss.'), fx: { order: 2 } },
 ]; // prettier-ignore
 
 /* ---------- a game ---------- */

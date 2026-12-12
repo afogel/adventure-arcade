@@ -19,6 +19,7 @@ import {
   schemeColour,
 } from './world';
 import type { RGB, Scene, World } from './world';
+import { t } from './i18n';
 
 /** The light is kept small and drawn back smooth, so it has no edges anywhere. */
 const FIELD_DIV = 4;
@@ -250,7 +251,7 @@ export function forest(world: World): Scene {
   };
 
   return {
-    name: 'The Forest',
+    name: t('The Forest'),
     jp: '呼応する木々',
     short: 'FOREST',
     enter: reset,
@@ -361,7 +362,7 @@ export function forest(world: World): Scene {
     },
     progress: () => strokes / STROKES,
     points: () => Math.min(strokes, STROKES) * 150,
-    hint: () => 'Tap a tree to change its colour. Drag to draw light.',
+    hint: () => t('Tap a tree to change its colour. Drag to draw light.'),
     tally: () => `STROKES ${String(Math.min(strokes, STROKES))}/${String(STROKES)}`,
     idle: () => !drawn,
   };

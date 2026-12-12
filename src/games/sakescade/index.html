@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Sakescade</title>
+    <link rel="stylesheet" href="../engine/font.css" />
+    <style>
+      /* A brewery at night: indigo, straw cream, lacquer red, gold. One fixed dark theme (it's a game screen). */
+      :root {
+        --bg: #0d1020;
+        --ink: #fff3dc;
+        --red: #c8322f;
+        --yellow: #ffd257;
+        --panel: #1b2138;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--ink);
+        overflow: hidden;
+        overscroll-behavior: none;
+      }
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: 'Press Start 2P', ui-monospace, monospace;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+
+      #stage {
+        position: relative;
+        width: min(100vw, calc(100dvh * 2 / 3));
+        aspect-ratio: 2/3;
+        container-type: inline-size;
+        touch-action: none;
+        overflow: hidden;
+      }
+      #game {
+        display: block;
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+        background: #141a30;
+      }
+      #hud {
+        position: absolute;
+        inset: 0 0 auto 0;
+        z-index: 2;
+        padding: 1.6cqw 2.5cqw;
+        font-size: 4.4cqw;
+        line-height: 1;
+        pointer-events: none;
+        text-shadow: 0.2em 0.2em 0 #000;
+      }
+      #hud .row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      #hud small {
+        font-size: 2.2cqw;
+        color: #ffb7a8;
+        margin-right: 1.5cqw;
+      }
+      #mute {
+        pointer-events: auto;
+        font: inherit;
+        font-size: 3.4cqw;
+        color: var(--ink);
+        background: #000a;
+        border: 0.25em solid var(--ink);
+        padding: 0.4em 0.6em;
+        cursor: pointer;
+      }
+      #coach {
+        position: absolute;
+        left: 2.5cqw;
+        right: 2.5cqw;
+        top: 125.5cqw;
+        height: 10cqw;
+        display: grid;
+        align-content: center;
+        text-align: center;
+        font-size: 2.5cqw;
+        line-height: 1.5;
+        color: var(--ink);
+        background: #0d1020d9;
+        border: 0.6cqw solid #fff3dc88;
+        padding: 0 1.6cqw;
+        pointer-events: none;
+      }
+      #coach[hidden],
+      #kanpai[hidden] {
+        display: none;
+      }
+      #kanpai {
+        position: absolute;
+        left: 2.5cqw;
+        right: 2.5cqw;
+        bottom: 2.2cqw;
+        height: 10.5cqw;
+        font: inherit;
+        font-size: 4cqw;
+        line-height: 1;
+        color: #1d1208;
+        background: var(--yellow);
+        border: 1cqw solid var(--ink);
+        box-shadow: 1cqw 1cqw 0 #000;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      #kanpai small {
+        display: block;
+        font-size: 2.2cqw;
+        margin-top: 0.35em;
+      }
+      #kanpai:disabled {
+        color: #fff3dc99;
+        background: #2a3350;
+        border-color: #fff3dc55;
+        box-shadow: none;
+        cursor: default;
+      }
+      #kanpai.ready {
+        animation: ready 0.7s steps(2) infinite;
+      }
+      @keyframes ready {
+        50% {
+          background: #fff1a8;
+        }
+      }
+      #kanpai:not(:disabled):active {
+        transform: translate(0.6cqw, 0.6cqw);
+        box-shadow: 0.4cqw 0.4cqw 0 #000;
+      }
+      /* the opening cutscene: the picture fills the whole screen and drifts across; words sit low */
+      #cut {
+        position: fixed;
+        inset: 0;
+        z-index: 4;
+        background: #0d1020;
+        cursor: pointer;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+      #cut[hidden] {
+        display: none;
+      }
+      #cut-art {
+        position: absolute;
+        inset: 0;
+        background-size: cover;
+        background-repeat: no-repeat;
+        background-position: var(--from, 0%) 50%;
+        animation: cut-pan 11s ease-in-out forwards;
+      }
+      @keyframes cut-pan {
+        from {
+          background-position: var(--from, 0%) 50%;
+        }
+        to {
+          background-position: var(--to, 100%) 50%;
+        }
+      }
+      /* the words sit at the top, over roofs and trees, and fade away to leave the whole picture */
+      #cut-words {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        padding: 4cqw 5cqw 14cqw;
+        background: linear-gradient(#0d1020e6 55%, #0d102000);
+        text-shadow: 0.4cqw 0.4cqw 0 #000;
+        transition: opacity 0.6s ease;
+      }
+      #cut.clear #cut-words {
+        opacity: 0;
+      }
+      #cut-place {
+        margin: 0 0 1em;
+        font-size: 2.4cqw;
+        color: #ffb7a8;
+      }
+      #cut-name {
+        margin: 0 0 0.5em;
+        font-size: 5cqw;
+        color: var(--gold, #ffd257);
+      }
+      #cut-story {
+        margin: 0;
+        font-size: 2.8cqw;
+        line-height: 1.8;
+        color: #fff3dc;
+      }
+      #cut-next {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        display: flex;
+        justify-content: space-between;
+        margin: 0;
+        padding: 3cqw 5cqw;
+        font-size: 2.3cqw;
+        color: #ffe9c9;
+        text-shadow: 0.4cqw 0.4cqw 0 #000;
+      }
+      #cut-dots .on {
+        color: #ffd257;
+      }
+      #cut .blink {
+        animation: cut-blink 1.4s steps(1) infinite;
+      }
+      @keyframes cut-blink {
+        70% {
+          opacity: 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #cut-art {
+          animation: none;
+          background-position: var(--to, 100%) 50%;
+        }
+        #cut-words {
+          transition: none;
+        }
+        #cut .blink {
+          animation: none;
+        }
+      }
+      .overlay {
+        position: fixed; /* the whole screen, not just the 2:3 stage, so the panels fit on a phone */
+        inset: 0;
+        z-index: 3;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 4cqw;
+        background: #0d1020b3;
+      }
+      .overlay[hidden] {
+        display: none;
+      }
+      .panel {
+        width: 100%;
+        max-height: 100%;
+        overflow: auto;
+        background: var(--panel);
+        border: 1.2cqw solid var(--ink);
+        box-shadow: 1.2cqw 1.2cqw 0 #000;
+        padding: 3cqw 3cqw;
+        text-align: center;
+        font-size: 3.6cqw;
+        line-height: 1.7;
+      }
+      .panel h1 {
+        margin: 0 0 0.3em;
+        font-size: 7cqw;
+        line-height: 1.3;
+        color: var(--yellow);
+        text-shadow: 0.12em 0.12em 0 var(--red);
+      }
+      .panel p {
+        margin: 0 0 0.8em;
+      }
+      .panel .big {
+        font-size: 7cqw;
+        color: var(--yellow);
+      }
+      .panel .dim {
+        opacity: 0.8;
+        font-size: 3cqw;
+      }
+      .panel .pink {
+        color: #ffb7a8;
+        font-size: 3cqw;
+        line-height: 1.6;
+      }
+      .panel .goal {
+        font-size: 3cqw;
+        line-height: 1.7;
+        color: var(--ink);
+        border: 0.6cqw dashed var(--yellow);
+        padding: 0.6em 0.4em;
+        margin: 0 0 0.9em;
+      }
+      .panel .story {
+        font-size: 2.5cqw;
+        line-height: 1.7;
+        color: var(--ink);
+        border: 0.5cqw dashed #fff3dc66;
+        padding: 0.6em 0.4em;
+      }
+      .panel .rules {
+        font-size: 2.6cqw;
+        line-height: 1.6;
+        text-align: left;
+        margin: 0 0 0.6em;
+      }
+      .btn {
+        font: inherit;
+        font-size: 5.5cqw;
+        color: #1d1208;
+        background: var(--yellow);
+        border: 1cqw solid var(--ink);
+        box-shadow: 1cqw 1cqw 0 #000;
+        padding: 0.7em 1.1em;
+        cursor: pointer;
+      }
+      .pick {
+        font-size: 3cqw;
+        color: var(--yellow);
+        margin: 0.3em 0 0.5em;
+      }
+      .lvls {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 2cqw;
+      }
+      .lvl {
+        font-size: 2.7cqw;
+        line-height: 1.5;
+        padding: 0.8em 0.1em;
+        border-width: 0.7cqw;
+      }
+      .lvl span {
+        display: block;
+        font-size: 4.6cqw;
+        margin-top: 0.3em;
+      }
+      .lvl.l1 {
+        background: #ff9a4a;
+      }
+      .lvl.l2 {
+        background: #ff5a5a;
+      }
+      .lvl small {
+        display: block;
+        font-size: 2.1cqw;
+        margin-top: 0.4em;
+        opacity: 0.8;
+      }
+      .btn.ghost {
+        font-size: 3.4cqw;
+        background: #33405e;
+        color: var(--ink);
+        margin-left: 2cqw;
+      }
+      .btn:active {
+        transform: translate(0.6cqw, 0.6cqw);
+        box-shadow: 0.4cqw 0.4cqw 0 #000;
+      }
+      .g {
+        color: #8fd14f;
+      }
+      .y {
+        color: #ffd257;
+      }
+      .r {
+        color: #ff7a6a;
+      }
+      .b {
+        color: #9fd8ff;
+      }
+      .panel .step {
+        font-size: 2.6cqw;
+        color: #ffb7a8;
+        margin: 0 0 0.6em;
+      }
+      .panel .tale {
+        font-size: 2.7cqw;
+        line-height: 1.7;
+      }
+      .panel .rules .ico {
+        width: 6cqw;
+        height: 6cqw;
+        vertical-align: middle;
+        image-rendering: pixelated;
+        margin-right: 1cqw;
+      }
+      .panel .specials {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1.2cqw 2cqw;
+      }
+      .panel .specials div {
+        display: flex;
+        align-items: center;
+      }
+      .panel .rules .ico {
+        width: 9cqw;
+        height: 9cqw;
+        flex: none;
+      }
+      #wall {
+        display: block;
+        width: 100%;
+        border: 0.6cqw solid var(--ink);
+        margin: 0 0 1cqw;
+        background: #141a30;
+        image-rendering: pixelated;
+      }
+      #banner {
+        display: block;
+        width: 100%;
+        aspect-ratio: 640/258;
+        object-fit: cover;
+        border: 0.6cqw solid var(--ink);
+        margin: 0 0 2cqw;
+        background: #141a30;
+      }
+      #banner {
+        aspect-ratio: 640/170;
+        margin-bottom: 1.5cqw;
+      }
+      #card-goal-box[hidden] {
+        display: none;
+      }
+      #over .story {
+        font-size: 2.3cqw;
+        line-height: 1.6;
+      }
+      #over .panel p {
+        margin-bottom: 0.5em;
+      }
+      #over .dim {
+        font-size: 2.4cqw;
+        line-height: 1.5;
+      }
+      #over .panel h1 {
+        font-size: 6cqw;
+      }
+      #over .big {
+        font-size: 6cqw;
+      }
+      #over .btn {
+        font-size: 4.4cqw;
+        padding: 0.5em 0.9em;
+      }
+      #over .btn.ghost {
+        font-size: 3cqw;
+      }
+      #card {
+        cursor: pointer;
+      }
+      #card .panel h1 {
+        font-size: 6cqw;
+      }
+      #card .btn {
+        font-size: 4.6cqw;
+        padding: 0.5em 1.1em;
+      }
+      .p {
+        color: #ff9fbf;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <canvas
+        id="game"
+        width="640"
+        height="960"
+        aria-label="Sake barrel matching puzzle"
+        data-i18n-attr="aria-label"
+      ></canvas>
+      <div id="hud">
+        <div class="row">
+          <span><small data-i18n>SCORE</small><span id="score">000000</span></span
+          ><button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+            SND
+          </button>
+        </div>
+      </div>
+      <div id="coach" hidden aria-live="polite"></div>
+      <button id="kanpai" type="button" hidden disabled data-i18n>
+        KANPAI!<small id="kanpai-note"></small>
+      </button>
+      <div class="overlay" id="title">
+        <div class="panel">
+          <img
+            id="banner"
+            alt="Ariel and Arielle in front of the wall of sake barrels"
+            data-i18n-attr="alt"
+          />
+          <h1>SAKESCADE</h1>
+          <p class="pink" id="wall-line" data-i18n>
+            Meiji Jingu. How does a barrel get on that wall?
+          </p>
+          <p class="goal" data-i18n="goal">
+            <span class="y">GOAL</span> clear all <span class="r">7 STAGES</span> before your moves
+            run out
+          </p>
+          <div class="rules specials">
+            <div>
+              <canvas class="ico" data-ico="hoopH" width="72" height="72"></canvas
+              ><span data-i18n><span class="g" data-i18n>HOOP</span><br />4 in a line</span>
+            </div>
+            <div>
+              <canvas class="ico" data-ico="masu" width="72" height="72"></canvas
+              ><span data-i18n><span class="y" data-i18n>MASU</span><br />an L or a T</span>
+            </div>
+            <div>
+              <canvas class="ico" data-ico="tokkuri" width="72" height="72"></canvas
+              ><span data-i18n><span class="b" data-i18n>TOKKURI</span><br />a square</span>
+            </div>
+            <div>
+              <canvas class="ico" data-ico="mallet" width="72" height="72"></canvas
+              ><span data-i18n><span class="p" data-i18n>MALLET</span><br />5 in a line</span>
+            </div>
+          </div>
+          <p class="rules" data-i18n="rules">
+            Drag to roll a whole shelf. Tap a special twice to set it off. Every stage adds a barrel
+            to <span class="y">your wall</span>.
+          </p>
+          <p class="pick" data-i18n>PICK A BREW</p>
+          <div class="lvls">
+            <button class="btn lvl l0" id="start" data-level="0" type="button" data-i18n>
+              JUNMAI <span>x1</span><small data-i18n>5 labels</small></button
+            ><button class="btn lvl l1" data-level="1" type="button" data-i18n>
+              GINJO <span>x1.5</span><small data-i18n>bigger goals</small></button
+            ><button class="btn lvl l2" data-level="2" type="button" data-i18n>
+              DAIGINJO <span>x2</span><small data-i18n>6 labels</small>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div id="cut" hidden>
+        <div
+          id="cut-art"
+          role="img"
+          aria-label="Ariel and Arielle at Meiji Jingu"
+          data-i18n-attr="aria-label"
+        ></div>
+        <div id="cut-words">
+          <p id="cut-place"></p>
+          <h1 id="cut-name"></h1>
+          <p id="cut-story"></p>
+        </div>
+        <p id="cut-next">
+          <span id="cut-dots"></span><span class="blink" data-i18n>TAP TO GO ON</span>
+        </p>
+      </div>
+      <div class="overlay" id="card" hidden>
+        <div class="panel">
+          <p class="step" id="card-step"></p>
+          <h1 id="card-name"></h1>
+          <p class="tale" id="card-story"></p>
+          <p class="goal" id="card-goal-box">
+            <span class="y" data-i18n>GOAL</span> <span id="card-goal"></span>
+          </p>
+          <button class="btn" id="go" type="button" data-i18n>BREW</button>
+        </div>
+      </div>
+      <div class="overlay" id="over" hidden>
+        <div class="panel">
+          <h1 id="verdict" data-i18n>KANPAI!</h1>
+          <canvas id="wall" width="720" height="288"></canvas>
+          <p class="dim" id="wall-count"></p>
+          <p data-i18n>
+            SCORE<br /><span class="big" id="final">0</span><br /><span
+              class="pink"
+              id="rank"
+            ></span>
+          </p>
+          <p class="story" id="story"></p>
+          <p class="dim" id="stats"></p>
+          <p class="dim" id="mode"></p>
+          <button class="btn" id="again" type="button" data-i18n>AGAIN</button>
+          <button class="btn ghost" id="levels" type="button" data-i18n>LEVELS</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

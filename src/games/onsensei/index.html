@@ -128,6 +128,15 @@
       .panel p {
         margin: 0 0 0.8em;
       }
+      .panel .dumpling {
+        display: block;
+        width: 23cqw;
+        margin: 0 auto 1cqw;
+        image-rendering: pixelated;
+      }
+      .panel .dumpling[hidden] {
+        display: none;
+      }
       .panel .big {
         font-size: 7cqw;
         color: var(--yellow);
@@ -214,20 +223,32 @@
   </head>
   <body>
     <div id="stage">
-      <canvas id="game" width="640" height="960" aria-label="Onsen relaxation game"></canvas>
+      <canvas
+        id="game"
+        width="640"
+        height="960"
+        aria-label="Onsen relaxation game"
+        data-i18n-attr="aria-label"
+      ></canvas>
       <div id="hud">
         <div class="row">
           <span id="score">000000</span
-          ><button id="mute" type="button" aria-label="Toggle sound">SND</button>
+          ><button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+            SND
+          </button>
         </div>
         <div id="soak"></div>
       </div>
       <div class="overlay" id="title">
         <div class="panel">
           <h1>ONSENSEI</h1>
-          <p class="pink">For our first time<br />in Japan</p>
-          <p>Tap to walk him.<br />Relax him to TOTONOU!</p>
-          <p class="rules">
+          <p class="pink" data-i18n="For our first time<br />in Japan">
+            For our first time<br />in Japan
+          </p>
+          <p data-i18n="Tap a pool or a button<br />to walk him. TOTONOU!">
+            Tap a pool or a button<br />to walk him. TOTONOU!
+          </p>
+          <p class="rules" data-i18n="rules">
             <span class="g">GREEN HEAT</span> = points<br /><span class="r">HOT</span> 44&deg; big
             pts, prunes<br /><span class="b">COLD</span> 17&deg; chills, no prune<br /><span
               class="y"
@@ -246,12 +267,14 @@
             >
             x2, <span class="b">SNOW</span> = ice
           </p>
-          <p class="pick">PICK A LEVEL</p>
+          <p class="dim" data-i18n>Psst... the noren?</p>
+          <p class="pick" data-i18n>PICK A LEVEL</p>
           <div class="lvls">
-            <button class="btn lvl l0" data-level="0" type="button">WARM <span>x1</span></button
-            ><button class="btn lvl l1" data-level="1" type="button">
+            <button class="btn lvl l0" data-level="0" type="button" data-i18n>
+              WARM <span>x1</span></button
+            ><button class="btn lvl l1" data-level="1" type="button" data-i18n>
               STEAMY <span>x1.5</span></button
-            ><button class="btn lvl l2" data-level="2" type="button">
+            ><button class="btn lvl l2" data-level="2" type="button" data-i18n>
               SCALDING <span>x2</span>
             </button>
           </div>
@@ -259,21 +282,23 @@
       </div>
       <div class="overlay" id="over" hidden>
         <div class="panel">
+          <img class="dumpling" id="dumpling" alt="" hidden />
           <h1 id="verdict">NOT<br />RELAXED!</h1>
-          <p>
+          <p data-i18n>
             SCORE<br /><span class="big" id="final">0</span><br /><span
               class="pink"
               id="rank"
             ></span>
           </p>
-          <p class="dim">
+          <p class="dim" data-i18n>
             SOAKED <span id="soaked">0:00</span> &middot; TOTONOU
             <span id="toto">0</span>/5<br />BEST <span id="best">0</span>
           </p>
           <p class="dim" id="bonus"></p>
+          <p class="pink" id="secret" hidden data-i18n>SECRET MASSAGE FOUND!</p>
           <p class="dim" id="mode"></p>
-          <button class="btn" id="again" type="button">AGAIN</button>
-          <button class="btn ghost" id="levels" type="button">LEVELS</button>
+          <button class="btn" id="again" type="button" data-i18n>AGAIN</button>
+          <button class="btn ghost" id="levels" type="button" data-i18n>LEVELS</button>
         </div>
       </div>
     </div>
