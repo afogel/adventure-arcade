@@ -1,0 +1,545 @@
+// chiongong: the monks, their secret traits and how far a crew swings the log. No drawing here.
+//
+// At Chion-in on New Year's Eve a crew of monks rings the great bell: one LEAD throws himself
+// backwards on the main rope while the rest heave on the side ropes, and the log (the shumoku)
+// swings into the bell. You pick the crew from twenty monks. Their strength (PULL) and timing
+// (BEAT) are on show, but each game every monk also gets secret traits that help or ruin a pull.
+// A crew rings the bell when its swing reaches the bell's need, which is set so only the best
+// few crews in the temple can do it.
+
+export const ROSTER = 20,
+  MIN_CREW = 5,
+  MAX_CREW = 6;
+
+export type Trait =
+  | 'mighty'
+  | 'chanter'
+  | 'anchor'
+  | 'buddies'
+  | 'feeble'
+  | 'sleepy'
+  | 'offbeat'
+  | 'badback'
+  | 'feud'
+  | 'sneezy'
+  | 'shy'
+  | 'bossy';
+
+/** How a monk looks. Fixed: the same twenty faces every game, only their secrets change. */
+export interface Look {
+  skin: string;
+  robe: string;
+  /** Eyebrow (and beard) colour: dark for the young ones, grey and white for the old. */
+  brows: string;
+  glasses: boolean;
+  beard: boolean;
+  /** A round face (the cooks and the heavy ones). */
+  round: boolean;
+  /** A white hachimaki headband. */
+  band: boolean;
+}
+
+export interface MonkBase {
+  name: string;
+  /** A line of flavour on their card. It says nothing about their secrets. */
+  epithet: string;
+  look: Look;
+}
+
+const SKIN = ['#f2c49b', '#e0a878', '#c98b5e', '#f6d2b0'] as const;
+const ROBE = {
+  black: '#2b2b33',
+  grey: '#6a6f7a',
+  ochre: '#c8892c',
+  indigo: '#33407a',
+  brown: '#7a4a2a',
+  plum: '#6d3a5e',
+} as const;
+
+function look(
+  skin: number,
+  robe: keyof typeof ROBE,
+  brows: 'dark' | 'grey' | 'white',
+  extras: Partial<Pick<Look, 'glasses' | 'beard' | 'round' | 'band'>> = {},
+): Look {
+  return {
+    skin: SKIN[skin % SKIN.length] ?? '#f2c49b',
+    robe: ROBE[robe],
+    brows: brows === 'dark' ? '#2a1a12' : brows === 'grey' ? '#8d8d8d' : '#f4f4f4',
+    glasses: extras.glasses ?? false,
+    beard: extras.beard ?? false,
+    round: extras.round ?? false,
+    band: extras.band ?? false,
+  };
+}
+
+export const MONKS: readonly MonkBase[] = [
+  { name: 'RYOSEN', epithet: 'SWEEPS THE STEPS', look: look(0, 'black', 'dark') },
+  { name: 'KAIUN', epithet: 'TEMPLE COOK', look: look(1, 'ochre', 'dark', { round: true }) },
+  { name: 'JOKEI', epithet: 'THE OLDEST', look: look(3, 'grey', 'white', { beard: true }) },
+  { name: 'TOKUAN', epithet: 'RINGS EVERY YEAR', look: look(2, 'black', 'grey', { band: true }) },
+  { name: 'MYOHO', epithet: 'COPIES SUTRAS', look: look(0, 'indigo', 'dark', { glasses: true }) },
+  { name: 'GENSAI', epithet: 'EX-SUMO', look: look(1, 'brown', 'dark', { round: true }) },
+  { name: 'HOJUN', epithet: 'THE YOUNGEST', look: look(3, 'ochre', 'dark') },
+  { name: 'SHINEI', epithet: 'KEEPS THE KOI', look: look(0, 'plum', 'dark', { glasses: true }) },
+  { name: 'DAIKU', epithet: 'FIXES THE ROOF', look: look(2, 'brown', 'dark', { band: true }) },
+  { name: 'EKAN', epithet: 'NEW THIS YEAR', look: look(3, 'grey', 'dark') },
+  { name: 'KOZEN', epithet: 'GARDEN MASTER', look: look(1, 'black', 'grey', { beard: true }) },
+  { name: 'SOTAN', epithet: 'MAKES THE TEA', look: look(0, 'indigo', 'grey', { glasses: true }) },
+  { name: 'ZENPO', epithet: 'NEVER SPEAKS', look: look(2, 'grey', 'dark') },
+  { name: 'IKKO', epithet: 'LOVES MOCHI', look: look(3, 'ochre', 'dark', { round: true }) },
+  { name: 'TENYU', epithet: 'FROM HOKKAIDO', look: look(1, 'plum', 'dark', { band: true }) },
+  { name: 'JUNPO', epithet: 'FEEDS THE CATS', look: look(0, 'brown', 'grey') },
+  { name: 'CHONEN', epithet: 'BEATS THE DRUM', look: look(2, 'black', 'dark', { glasses: true }) },
+  { name: 'KANSHO', epithet: 'GATE KEEPER', look: look(3, 'indigo', 'white', { beard: true }) },
+  { name: 'SEIGAN', epithet: 'RUNS AT DAWN', look: look(1, 'grey', 'dark', { band: true }) },
+  { name: 'TAIGEN', epithet: 'THE ABBOT', look: look(0, 'plum', 'white', { glasses: true }) },
+];
+
+/** One game's monk: what you can see and what you can't. Index matches MONKS. */
+export interface Monk {
+  /** Visible strength, 1-5. */
+  str: number;
+  /** Visible timing, 1-5. */
+  beat: number;
+  traits: Trait[];
+  /** The other half of this monk's feud or friendship, -1 for none. */
+  partner: number;
+}
+
+export interface TraitInfo {
+  good: boolean;
+  /** What the temple notes say once it is found out. */
+  note: string;
+  /** Short name for a card badge. */
+  tag: string;
+  /** What the monk says when tapped: hints, never the answer. `p` is the partner's initial. */
+  hints: readonly ((p: string) => string)[];
+}
+
+export const TRAITS: Readonly<Record<Trait, TraitInfo>> = {
+  mighty: {
+    good: true,
+    tag: 'MIGHTY',
+    note: 'MIGHTY: PULLS FAR HARDER THAN HE LOOKS',
+    hints: [
+      () => 'I CARRIED THE TEMPLE GATE ONCE. ONLY A LITTLE WAY.',
+      () => 'I DO 108 PUSH-UPS EVERY MORNING.',
+    ],
+  },
+  chanter: {
+    good: true,
+    tag: 'CHANTER',
+    note: 'CHANTER: HIS CHANT KEEPS THE WHOLE CREW IN TIME, AND WAKES THE SLEEPY',
+    hints: [
+      () => 'NAMU AMIDA BUTSU!! (VERY, VERY LOUDLY)',
+      () => 'MY CHANTING WAKES THE WHOLE HALL.',
+    ],
+  },
+  anchor: {
+    good: true,
+    tag: 'ANCHOR',
+    note: 'ANCHOR: AS LEAD HE FALLS BACK LIKE A BOULDER (BIG SWING)',
+    hints: [() => 'I FALL OVER BACKWARDS BEAUTIFULLY.', () => 'NOBODY CAN PULL ME OFF MY FEET.'],
+  },
+  buddies: {
+    good: true,
+    tag: 'BUDDY',
+    note: 'BUDDIES: PULLS EXTRA HARD BESIDE HIS OLD FRIEND',
+    hints: [
+      (p) => 'I PULL BEST NEXT TO MY OLD FRIEND ' + p + '...',
+      (p) => 'WHERE IS ' + p + '...? WE TRAINED TOGETHER.',
+    ],
+  },
+  feeble: {
+    good: false,
+    tag: 'FEEBLE',
+    note: 'FEEBLE: NOT AS STRONG AS HE LOOKS',
+    hints: [() => 'MY ARMS ARE TOFU TODAY.', () => 'I HURT MY WRIST SWEEPING SNOW.'],
+  },
+  sleepy: {
+    good: false,
+    tag: 'SLEEPY',
+    note: 'SLEEPY: DOZES OFF UNLESS SOMEONE CHANTS',
+    hints: [() => '*YAWN* IS IT MIDNIGHT ALREADY?', () => 'I AM USUALLY ASLEEP BY NINE.'],
+  },
+  offbeat: {
+    good: false,
+    tag: 'OFFBEAT',
+    note: 'OFFBEAT: PULLS TO HIS OWN DRUM AND THROWS THE CREW OFF',
+    hints: [() => 'I HEAR MY OWN DRUM, YOU KNOW.', () => 'ONE, TWO... FIVE? WAIT.'],
+  },
+  badback: {
+    good: false,
+    tag: 'BAD BACK',
+    note: 'BAD BACK: FINE ON A ROPE, BUT CAN NOT LIE BACK AS LEAD',
+    hints: [
+      () => 'OOF... MY BACK... BUT I CAN STILL PULL.',
+      () => 'DO NOT ASK ME TO LIE DOWN ON THAT COLD FLOOR.',
+    ],
+  },
+  feud: {
+    good: false,
+    tag: 'FEUD',
+    note: 'FEUD: WILL NOT PULL ON THE SAME CREW AS HIS RIVAL',
+    hints: [
+      (p) => 'SOMEONE CALLED ' + p + '... ATE MY MOCHI.',
+      (p) => 'I WILL NOT PULL WITH ' + p + '... NOT AFTER LAST YEAR.',
+    ],
+  },
+  sneezy: {
+    good: false,
+    tag: 'SNEEZY',
+    note: 'SNEEZY: THE INCENSE MAKES HIM SNEEZE MID-PULL',
+    hints: [() => 'THE INCENSE... AH... AHH...', () => 'MY NOSE HATES NEW YEAR.'],
+  },
+  shy: {
+    good: false,
+    tag: 'SHY',
+    note: 'SHY: FREEZES ON A FULL CREW OF SIX',
+    hints: [() => 'SO MANY PEOPLE... I LIKE A SMALL CREW.', () => 'CROWDS MAKE MY HANDS SHAKE.'],
+  },
+  bossy: {
+    good: false,
+    tag: 'BOSSY',
+    note: 'BOSSY: SULKS AND PULLS OUT OF TIME UNLESS HE IS LEAD',
+    hints: [() => 'I SHOULD REALLY BE IN CHARGE.', () => 'I KNOW BEST. ASK ANYONE.'],
+  },
+};
+
+const NEUTRAL_HINTS = [
+  'I JUST PULL THE ROPE. NOTHING SPECIAL.',
+  'HAPPY NEW YEAR! READY WHEN YOU ARE.',
+  'NAMU AMIDA BUTSU.',
+  'NO SECRETS HERE. HONEST.',
+];
+
+/** Traits that can't sit on the same monk. */
+const CLASHES: readonly (readonly [Trait, Trait])[] = [
+  ['mighty', 'feeble'],
+  ['chanter', 'sleepy'],
+  ['chanter', 'offbeat'],
+  ['anchor', 'badback'],
+  ['anchor', 'bossy'],
+  ['shy', 'bossy'],
+];
+
+export interface LevelSpec {
+  /** How many of each trait the temple has this game. Pairs (buddies, feud) count pairs. */
+  traits: Partial<Record<Trait, number>>;
+  /** The share of all possible crews (with their lead) that can ring the bell. */
+  share: number;
+}
+
+/** Something that happened during a pull, told on the report and noted in the temple notes. */
+export interface Event {
+  who: number;
+  trait: Trait;
+  good: boolean;
+  text: string;
+}
+
+export interface Pull {
+  power: number;
+  /** How well the crew pulled together, about 0.2 to 1.25. */
+  sync: number;
+  leadMult: number;
+  swing: number;
+  events: Event[];
+}
+
+function has(monk: Monk | undefined, trait: Trait): boolean {
+  return monk?.traits.includes(trait) === true;
+}
+
+/**
+ * How far `crew` (indexes into `monks`) swings the log with `lead` on the main rope.
+ * With `tell`, also says what each secret did.
+ */
+export function pull(
+  monks: readonly Monk[],
+  crew: readonly number[],
+  lead: number,
+  tell = false,
+): Pull {
+  const events: Event[] = [];
+  const say = (who: number, trait: Trait, text: string): void => {
+    if (tell)
+      events.push({
+        who,
+        trait,
+        good: TRAITS[trait].good,
+        text: (MONKS[who]?.name ?? '?') + ' ' + text,
+      });
+  };
+  const chant = crew.some((who) => has(monks[who], 'chanter'));
+  const full = crew.length >= MAX_CREW;
+  let power = 0,
+    beats = 0,
+    syncShift = 0,
+    leadMult = 1;
+  const feuds = new Set<number>();
+  for (const who of crew) {
+    const monk = monks[who];
+    if (monk === undefined) continue;
+    let p = monk.str,
+      b = monk.beat;
+    const isLead = who === lead;
+    for (const trait of monk.traits) {
+      switch (trait) {
+        case 'mighty':
+          p += 3;
+          say(who, trait, 'PULLED LIKE AN OX!');
+          break;
+        case 'chanter':
+          say(who, trait, 'CHANTED, AND EVERYONE PULLED IN TIME.');
+          break;
+        case 'anchor':
+          if (isLead) {
+            leadMult *= 1.3;
+            say(who, trait, 'FELL BACK LIKE A BOULDER!');
+          }
+          break;
+        case 'buddies':
+          if (crew.includes(monk.partner)) {
+            p += 2;
+            say(who, trait, 'PULLED HARDER BESIDE ' + (MONKS[monk.partner]?.name ?? '?') + '.');
+          }
+          break;
+        case 'feeble':
+          p = Math.max(0.5, p * 0.35);
+          say(who, trait, 'HAD A GRIP LIKE SOFT TOFU.');
+          break;
+        case 'sleepy':
+          if (chant) say(who, trait, 'NODDED OFF, BUT THE CHANT WOKE HIM.');
+          else {
+            p = 0;
+            b = 0;
+            say(who, trait, 'FELL ASLEEP ON THE ROPE.');
+          }
+          break;
+        case 'offbeat':
+          b = 0;
+          syncShift -= 0.12;
+          say(who, trait, 'PULLED TO HIS OWN DRUM.');
+          break;
+        case 'badback':
+          if (isLead) {
+            leadMult *= 0.5;
+            say(who, trait, "LAY BACK AS LEAD AND HIS BACK WENT 'CRICK'.");
+          }
+          break;
+        case 'feud':
+          if (crew.includes(monk.partner)) {
+            p = 0;
+            if (!feuds.has(who)) {
+              feuds.add(who);
+              feuds.add(monk.partner);
+              syncShift -= 0.12;
+              say(who, trait, 'AND ' + (MONKS[monk.partner]?.name ?? '?') + ' ARGUED ABOUT MOCHI.');
+            }
+          }
+          break;
+        case 'sneezy':
+          syncShift -= 0.1;
+          say(who, trait, 'SNEEZED AT THE INCENSE MID-PULL.');
+          break;
+        case 'shy':
+          if (full) {
+            p = 0;
+            say(who, trait, 'FROZE ON A CROWDED CREW OF SIX.');
+          }
+          break;
+        case 'bossy':
+          if (!isLead) {
+            b = 0;
+            syncShift -= 0.1;
+            say(who, trait, 'SULKED BECAUSE HE WAS NOT LEAD.');
+          }
+          break;
+        default: {
+          const never: never = trait;
+          throw new Error(String(never));
+        }
+      }
+    }
+    // the lead lies back with his whole weight; his timing sets everyone's
+    power += isLead ? p * 1.5 : p;
+    beats += isLead ? b * 2 : b;
+  }
+  const avgBeat = beats / (crew.length + 1);
+  const sync = Math.min(
+    1.25,
+    Math.max(0.15, 0.35 + 0.13 * avgBeat + (chant ? 0.12 : 0) + syncShift),
+  );
+  // a feud is told once (by whoever came first); its partner still learns of it below
+  return { power, sync, leadMult, swing: power * sync * leadMult, events };
+}
+
+/* ---------- making a temple ---------- */
+
+export interface Temple {
+  monks: Monk[];
+  /** The swing the bell needs. */
+  need: number;
+  /** The best crew there is, and its lead (for the end screen). */
+  best: { crew: number[]; lead: number; swing: number };
+  /** One saying per monk per trait (or a neutral one), in the order they are said when tapped. */
+  hints: string[][];
+}
+
+function shuffle<T>(items: readonly T[], random: () => number): T[] {
+  const out = items.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    const a = out[i],
+      b = out[j];
+    if (a !== undefined && b !== undefined) {
+      out[i] = b;
+      out[j] = a;
+    }
+  }
+  return out;
+}
+
+function canTake(monk: Monk, trait: Trait): boolean {
+  if (monk.traits.length >= 2 || monk.traits.includes(trait)) return false;
+  return !CLASHES.some(
+    ([a, b]) =>
+      (trait === a && monk.traits.includes(b)) || (trait === b && monk.traits.includes(a)),
+  );
+}
+
+/** Every crew of five and six with every choice of lead, passed to `visit`. */
+export function eachCrew(visit: (crew: number[], lead: number) => void): void {
+  const crew: number[] = [];
+  const walk = (from: number, size: number): void => {
+    if (crew.length === size) {
+      for (const lead of crew) visit(crew, lead);
+      return;
+    }
+    for (let who = from; who <= ROSTER - (size - crew.length); who++) {
+      crew.push(who);
+      walk(who + 1, size);
+      crew.pop();
+    }
+  };
+  for (let size = MIN_CREW; size <= MAX_CREW; size++) walk(0, size);
+}
+
+/** What a player who trusts the numbers alone picks: the six with the best PULL and BEAT. */
+export function obviousCrew(
+  monks: readonly Monk[],
+  size: number,
+): { crew: number[]; lead: number } {
+  const order = monks
+    .map((m, who) => ({ who, score: m.str + m.beat + m.str * 0.01 }))
+    .sort((a, b) => b.score - a.score);
+  const crew = order.slice(0, size).map((o) => o.who);
+  let lead = crew[0] ?? 0;
+  for (const who of crew) if ((monks[who]?.beat ?? 0) > (monks[lead]?.beat ?? 0)) lead = who;
+  return { crew, lead };
+}
+
+function rollMonks(spec: LevelSpec, random: () => number): Monk[] {
+  const roll = (): number => 1 + Math.floor(random() * 5);
+  const monks: Monk[] = Array.from({ length: ROSTER }, () => {
+    const str = roll();
+    // strong ones lean a little clumsy and the nimble a little weak, so no one is simply best
+    const beat = Math.max(1, Math.min(5, roll() + (str >= 4 ? -1 : str <= 2 ? 1 : 0)));
+    return { str, beat, traits: [], partner: -1 };
+  });
+  const order = (): number[] =>
+    shuffle(
+      Array.from({ length: ROSTER }, (_, i) => i),
+      random,
+    );
+  // pairs first: one per monk at most
+  for (const pair of ['buddies', 'feud'] as const) {
+    for (let n = 0; n < (spec.traits[pair] ?? 0); n++) {
+      const free = order().filter((who) => {
+        const m = monks[who];
+        return m !== undefined && m.partner < 0 && canTake(m, pair);
+      });
+      const a = free[0],
+        b = free[1];
+      if (a === undefined || b === undefined) continue;
+      const ma = monks[a],
+        mb = monks[b];
+      if (ma === undefined || mb === undefined) continue;
+      ma.traits.push(pair);
+      mb.traits.push(pair);
+      ma.partner = b;
+      mb.partner = a;
+    }
+  }
+  const singles: Trait[] = [];
+  for (const [trait, count] of Object.entries(spec.traits) as [Trait, number][]) {
+    if (trait === 'buddies' || trait === 'feud') continue;
+    for (let n = 0; n < count; n++) singles.push(trait);
+  }
+  for (const trait of shuffle(singles, random)) {
+    // feeble hides behind big numbers; mighty behind small ones
+    const ranked = order().sort((a, b) => {
+      const sa = monks[a]?.str ?? 0,
+        sb = monks[b]?.str ?? 0;
+      if (trait === 'feeble') return sb - sa;
+      if (trait === 'mighty') return sa - sb;
+      return 0;
+    });
+    const biased = trait === 'feeble' || trait === 'mighty';
+    const candidates = ranked.filter((who) => {
+      const m = monks[who];
+      return m !== undefined && canTake(m, trait);
+    });
+    const pick = biased
+      ? candidates[Math.floor(random() * Math.min(8, candidates.length))]
+      : candidates[0];
+    const monk = pick === undefined ? undefined : monks[pick];
+    if (monk !== undefined) monk.traits.push(trait);
+  }
+  return monks;
+}
+
+/**
+ * A new temple: twenty monks with fresh secrets and a bell that only the best few crews can ring.
+ * Thrown back and rolled again when the obvious crew (best numbers) would ring it.
+ */
+export function makeTemple(spec: LevelSpec, random: () => number): Temple {
+  let temple: Temple | null = null;
+  for (let tries = 0; tries < 12; tries++) {
+    const monks = rollMonks(spec, random);
+    const swings: number[] = [];
+    let best = { crew: [] as number[], lead: 0, swing: -1 };
+    eachCrew((crew, lead) => {
+      const s = pull(monks, crew, lead).swing;
+      swings.push(s);
+      if (s > best.swing) best = { crew: crew.slice(), lead, swing: s };
+    });
+    const sorted = Float64Array.from(swings).sort();
+    const need =
+      sorted[Math.max(0, Math.floor(sorted.length * (1 - spec.share)) - 1)] ?? best.swing;
+    temple = { monks, need: Math.max(need, 0.01) * 1.0001, best, hints: hintsFor(monks, random) };
+    const easy = [MIN_CREW, MAX_CREW].some((size) => {
+      const o = obviousCrew(monks, size);
+      return pull(monks, o.crew, o.lead).swing >= (temple?.need ?? 0);
+    });
+    if (!easy) break;
+  }
+  if (temple === null) throw new Error('chiongong: no temple');
+  return temple;
+}
+
+function hintsFor(monks: readonly Monk[], random: () => number): string[][] {
+  return monks.map((monk) => {
+    const initial = (MONKS[monk.partner]?.name ?? '?').charAt(0);
+    const lines = monk.traits.map((trait) => {
+      const pool = TRAITS[trait].hints;
+      const hint = pool[Math.floor(random() * pool.length)] ?? pool[0];
+      return hint === undefined ? '...' : hint(initial);
+    });
+    if (lines.length === 0)
+      lines.push(NEUTRAL_HINTS[Math.floor(random() * NEUTRAL_HINTS.length)] ?? '...');
+    return shuffle(lines, random);
+  });
+}

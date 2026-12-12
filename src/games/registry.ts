@@ -188,6 +188,19 @@ export const GAMES: readonly GameDef[] = [
     color: '#1b9aaa',
     maxScore: 200_000,
   },
+  {
+    slug: 'chiongong',
+    title: 'Chiongong',
+    localTitle: 'チオンゴン',
+    tagline:
+      "New Year's Eve at Chion-in. Pick the monks who can swing the great bell, or Kyoto keeps its bad luck.",
+    country: 'japan',
+    stop: 'Kyoto',
+    flag: '🇯🇵',
+    emoji: '🔔',
+    color: '#7d4bc8',
+    maxScore: 200_000,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {
