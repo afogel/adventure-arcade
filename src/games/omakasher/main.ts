@@ -1035,7 +1035,7 @@ function drawHud(): void {
     paintRect('#8a1c1a', 15, 85, 130, 24);
     paintRect('#d9a640', 15, 85, 130, 1);
     paintRect('#d9a640', 15, 108, 130, 1);
-    paintText('COURSE ' + String(courseIndex + 1), 80, 89, '#ffd257', 6, 'center');
+    paintText(t('COURSE {n}', { n: courseIndex + 1 }), 80, 89, '#ffd257', 6, 'center');
     paintText(course.name + ' · ' + course.sub.toUpperCase(), 80, 99, '#fff3dc', 4, 'center');
     ctx.globalAlpha = 1;
   }
