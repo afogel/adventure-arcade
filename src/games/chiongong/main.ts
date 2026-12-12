@@ -371,7 +371,7 @@ function secretsTotal(): number {
 
 /* ---------- the night ---------- */
 
-/** The cutscene before the first night: the taxi, then Greg's tour on foot as far as Chion-in. */
+/** The cutscene before the first night: the day's walk across Kyoto as far as Chion-in. */
 function startIntro(): void {
   unlockAudio();
   titleOverlay.hidden = true;
@@ -733,11 +733,11 @@ function story(): string {
   if (rang && last !== undefined) {
     parts.push('<span class="g">THE CREW THAT RANG IT</span><br>' + crewLine(last.crew, last.lead));
     parts.push(
-      'ALL 108 STROKES RANG OUT OVER HIGASHIYAMA, AND THE BAD LUCK SCATTERED LIKE SNOW. A CLEAN NEW YEAR FOR KYOTO. THE TOUR WALKS ON DOWN NENE-NO-MICHI, PAST THE YASAKA PAGODA, TO NINENZAKA AND SANNENZAKA.',
+      'ALL 108 STROKES RANG OUT OVER HIGASHIYAMA, AND THE BAD LUCK SCATTERED LIKE SNOW. A CLEAN NEW YEAR FOR KYOTO.',
     );
   } else {
     parts.push(
-      '<span class="p">THE CURSES AND BAD LUCK WENT BACK INTO KYOTO.</span> EXPECT LOST UMBRELLAS, MISSED BUSES AND COLD TEA ALL YEAR. THE TOUR WALKS ON ANYWAY, DOWN NENE-NO-MICHI TO THE YASAKA PAGODA, NINENZAKA AND SANNENZAKA.',
+      '<span class="p">THE CURSES AND BAD LUCK WENT BACK INTO KYOTO.</span> EXPECT LOST UMBRELLAS, MISSED BUSES AND COLD TEA ALL YEAR.',
     );
     const best = [t.best.lead, ...t.best.crew.filter((w) => w !== t.best.lead)];
     parts.push(
