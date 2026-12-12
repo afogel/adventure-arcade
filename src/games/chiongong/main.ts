@@ -38,7 +38,10 @@ const W = 160,
   MAX_SCORE = 200000;
 const TRIES = 3;
 
-interface Level extends ArcadeLevel, LevelSpec {}
+interface Level extends ArcadeLevel, LevelSpec {
+  /** How many times the abbot whispers a secret after a failed try. */
+  whispers: number;
+}
 
 // difficulty levels: fewer helpful monks, more troublesome ones, and a bell fewer crews can ring
 const LEVELS: readonly [Level, Level, Level] = [
@@ -46,6 +49,7 @@ const LEVELS: readonly [Level, Level, Level] = [
     n: 'NOVICE',
     m: 1,
     share: 0.06,
+    whispers: 2,
     traits: {
       mighty: 3,
       chanter: 2,
@@ -65,6 +69,7 @@ const LEVELS: readonly [Level, Level, Level] = [
     n: 'MONK',
     m: 1.5,
     share: 0.03,
+    whispers: 1,
     traits: {
       mighty: 2,
       chanter: 1,
@@ -84,6 +89,7 @@ const LEVELS: readonly [Level, Level, Level] = [
     n: 'ABBOT',
     m: 2,
     share: 0.012,
+    whispers: 0,
     traits: {
       mighty: 2,
       chanter: 1,
@@ -105,6 +111,7 @@ const LEVELS: readonly [Level, Level, Level] = [
 const RANG_ON = [5000, 3000, 1800],
   PER_OVERSHOOT = 4000, // for each whole bell's need of swing to spare (up to half of one)
   PER_SECRET = 100,
+  PER_COMBO = 400, // for each combo in the pull that rang it
   PER_PERCENT = 10; // of the best swing, when the bell never rings
 
 // the scene, in world pixels
@@ -324,6 +331,8 @@ let lastPull: Pull | null = null;
 let lastRatio = 0;
 let bestRatio = 0;
 let rang = false;
+let combos: string[] = []; // the combos in the last pull
+let whispered = 0; // secrets the abbot has given away this night
 let phaseTime = 0;
 let clock = 0;
 let score = 0;
@@ -392,7 +401,7 @@ function showCutscene(index: number): void {
   );
   // a new picture, and its drift and the words' fade start over
   const art = byId('cut-art');
-  const picture = (pictures[index] ??= introPicture(index, need(FACES[0], 'monk face').joy));
+  const picture = (pictures[index] ??= introPicture(index));
   art.style.backgroundImage = `url(${picture})`;
   art.style.setProperty('--from', `${String(shown.pan[0])}%`);
   art.style.setProperty('--to', `${String(shown.pan[1])}%`);
@@ -433,6 +442,8 @@ function startGame(): void {
   lastPull = null;
   bestRatio = 0;
   rang = false;
+  combos = [];
+  whispered = 0;
   score = 0;
   popups = [];
   sparks = [];
@@ -522,6 +533,47 @@ function ring(): void {
   updateHud();
 }
 
+/** Secrets that work together make a combo: named on the report, and worth points when it rings. */
+function combosIn(result: Pull): string[] {
+  const found: string[] = [];
+  const count = (trait: Trait): number => result.events.filter((e) => e.trait === trait).length;
+  if (result.events.some((e) => e.trait === 'sleepy' && e.text.includes('WOKE')))
+    found.push('WAKE-UP CHANT');
+  if (count('buddies') >= 2) found.push('OLD FRIENDS');
+  if (count('mighty') >= 2) found.push('TWO OXEN');
+  if (result.events.some((e) => e.trait === 'anchor' && e.text.includes('BOULDER'))) {
+    found.push(count('chanter') > 0 ? 'ROCK AND CHANT' : 'BOULDER LEAD');
+  }
+  return found;
+}
+
+/**
+ * The abbot takes pity after a failed try and gives one secret away: a monk the bell wants if he
+ * still has one you don't know, otherwise a troublemaker.
+ */
+function whisper(): string {
+  if (temple === null) return '';
+  const t = temple;
+  const unknown = (who: number): Trait | undefined =>
+    t.monks[who]?.traits.find((trait) => known[who]?.has(trait) !== true);
+  const order = [...t.best.crew, ...t.monks.map((_, who) => who)];
+  for (const who of order) {
+    const trait = unknown(who);
+    if (trait === undefined) continue;
+    known[who]?.add(trait);
+    const partner = t.monks[who]?.partner ?? -1;
+    if ((trait === 'feud' || trait === 'buddies') && partner >= 0) known[partner]?.add(trait);
+    whispered++;
+    return (
+      monkName(who) +
+      (trait === 'feud' || trait === 'buddies' ? ' AND ' + monkName(partner) : '') +
+      ': ' +
+      TRAITS[trait].tag
+    );
+  }
+  return '';
+}
+
 /** After the pull: what happened, and what goes in the notes. */
 function showReport(): void {
   if (lastPull === null || temple === null) return;
@@ -558,8 +610,16 @@ function showReport(): void {
     (event) => '<li class="' + (event.good ? 'g' : 'r') + '">&middot; ' + event.text + '</li>',
   );
   if (lines.length === 0) lines.push('<li>&middot; NOBODY DID ANYTHING SURPRISING.</li>');
+  combos = combosIn(lastPull);
+  for (const combo of combos)
+    lines.push('<li class="y">COMBO! ' + combo + (rang ? ' +' + String(PER_COMBO) : '') + '</li>');
   if (fresh.length > 0)
     lines.push('<li class="b">NEW IN YOUR NOTES: ' + fresh.join(', ') + '</li>');
+  if (!rang && attempt < TRIES && whispered < level.whispers) {
+    const secret = whisper();
+    if (secret.length > 0)
+      lines.push('<li class="b">THE ABBOT WHISPERS A SECRET: ' + secret + '</li>');
+  }
   if (!rang) {
     const left = TRIES - attempt;
     lines.push(
@@ -623,7 +683,8 @@ function finish(): void {
     base =
       (RANG_ON[attempt - 1] ?? 0) +
       Math.round(Math.min(0.5, lastRatio - 1) * PER_OVERSHOOT) +
-      found * PER_SECRET;
+      found * PER_SECRET +
+      combos.length * PER_COMBO;
   } else base = Math.round(bestRatio * 100) * PER_PERCENT + found * PER_SECRET;
   const final = Math.min(MAX_SCORE, Math.round(base * level.m));
   reportScore(final);
@@ -672,11 +733,11 @@ function story(): string {
   if (rang && last !== undefined) {
     parts.push('<span class="g">THE CREW THAT RANG IT</span><br>' + crewLine(last.crew, last.lead));
     parts.push(
-      'ALL 108 STROKES RANG OUT OVER HIGASHIYAMA, AND THE BAD LUCK SCATTERED LIKE SNOW. A CLEAN NEW YEAR FOR KYOTO. GREG: "ON TO NENE-NO-MICHI, THE YASAKA PAGODA, NINENZAKA AND SANNENZAKA. STILL WALKABLE!"',
+      'ALL 108 STROKES RANG OUT OVER HIGASHIYAMA, AND THE BAD LUCK SCATTERED LIKE SNOW. A CLEAN NEW YEAR FOR KYOTO. THE TOUR WALKS ON DOWN NENE-NO-MICHI, PAST THE YASAKA PAGODA, TO NINENZAKA AND SANNENZAKA.',
     );
   } else {
     parts.push(
-      '<span class="p">THE CURSES AND BAD LUCK WENT BACK INTO KYOTO.</span> EXPECT LOST UMBRELLAS, MISSED BUSES AND COLD TEA ALL YEAR. GREG: "THE REST OF THE TOUR IS STILL WALKABLE. PROBABLY."',
+      '<span class="p">THE CURSES AND BAD LUCK WENT BACK INTO KYOTO.</span> EXPECT LOST UMBRELLAS, MISSED BUSES AND COLD TEA ALL YEAR. THE TOUR WALKS ON ANYWAY, DOWN NENE-NO-MICHI TO THE YASAKA PAGODA, NINENZAKA AND SANNENZAKA.',
     );
     const best = [t.best.lead, ...t.best.crew.filter((w) => w !== t.best.lead)];
     parts.push(
