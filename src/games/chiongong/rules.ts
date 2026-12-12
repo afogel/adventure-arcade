@@ -24,113 +24,81 @@ export type Trait =
   | 'feud'
   | 'sneezy'
   | 'shy'
-  | 'bossy';
+  | 'bossy'
+  | 'buddha';
 
-/** How a monk looks. Fixed: the same twenty faces every game, only their secrets change. */
-export interface Look {
-  skin: string;
-  robe: string;
-  /** Eyebrow (and beard) colour: dark for the young ones, grey and white for the old. */
-  brows: string;
-  glasses: boolean;
-  beard: boolean;
-  /** A round face (the cooks and the heavy ones). */
-  round: boolean;
-  /** A white hachimaki headband. */
-  band: boolean;
-}
-
+/** Who someone is. Fixed: the same faces every game, only their secrets change. */
 export interface MonkBase {
   name: string;
   /** A line of flavour on their card. It says nothing about their secrets. */
   epithet: string;
-  look: Look;
-}
-
-const SKIN = ['#f2c49b', '#e0a878', '#c98b5e', '#f6d2b0'] as const;
-const ROBE = {
-  black: '#2b2b33',
-  grey: '#6a6f7a',
-  ochre: '#c8892c',
-  indigo: '#33407a',
-  brown: '#7a4a2a',
-  plum: '#6d3a5e',
-} as const;
-
-function look(
-  skin: number,
-  robe: keyof typeof ROBE,
-  brows: 'dark' | 'grey' | 'white',
-  extras: Partial<Pick<Look, 'glasses' | 'beard' | 'round' | 'band'>> = {},
-): Look {
-  return {
-    skin: SKIN[skin % SKIN.length] ?? '#f2c49b',
-    robe: ROBE[robe],
-    brows: brows === 'dark' ? '#2a1a12' : brows === 'grey' ? '#8d8d8d' : '#f4f4f4',
-    glasses: extras.glasses ?? false,
-    beard: extras.beard ?? false,
-    round: extras.round ?? false,
-    band: extras.band ?? false,
-  };
+  /**
+   * Not one of the temple's own twenty: a travelling monk (his PULL and BEAT are hidden until he
+   * has pulled once) or the living buddha.
+   */
+  kind?: 'traveller' | 'buddha';
 }
 
 export const MONKS: readonly MonkBase[] = [
-  { name: t('RYOSEN'), epithet: t('SWEEPS THE STEPS'), look: look(0, 'black', 'dark') },
-  { name: t('KAIUN'), epithet: t('TEMPLE COOK'), look: look(1, 'ochre', 'dark', { round: true }) },
-  { name: t('JOKEI'), epithet: t('THE OLDEST'), look: look(3, 'grey', 'white', { beard: true }) },
+  { name: t('RYOSEN'), epithet: t('SWEEPS THE STEPS') },
+  { name: t('KAIUN'), epithet: t('TEMPLE COOK') },
+  { name: t('JOKEI'), epithet: t('THE OLDEST') },
   {
     name: t('TOKUAN'),
     epithet: t('RINGS EVERY YEAR'),
-    look: look(2, 'black', 'grey', { band: true }),
   },
   {
     name: t('MYOHO'),
     epithet: t('COPIES SUTRAS'),
-    look: look(0, 'indigo', 'dark', { glasses: true }),
   },
-  { name: t('GENSAI'), epithet: t('EX-SUMO'), look: look(1, 'brown', 'dark', { round: true }) },
-  { name: t('HOJUN'), epithet: t('THE YOUNGEST'), look: look(3, 'ochre', 'dark') },
+  { name: t('GENSAI'), epithet: t('EX-SUMO') },
+  { name: t('HOJUN'), epithet: t('THE YOUNGEST') },
   {
     name: t('SHINEI'),
     epithet: t('KEEPS THE KOI'),
-    look: look(0, 'plum', 'dark', { glasses: true }),
   },
   {
     name: t('DAIKU'),
     epithet: t('FIXES THE ROOF'),
-    look: look(2, 'brown', 'dark', { band: true }),
   },
-  { name: t('EKAN'), epithet: t('NEW THIS YEAR'), look: look(3, 'grey', 'dark') },
+  { name: t('EKAN'), epithet: t('NEW THIS YEAR') },
   {
     name: t('KOZEN'),
     epithet: t('GARDEN MASTER'),
-    look: look(1, 'black', 'grey', { beard: true }),
   },
   {
     name: t('SOTAN'),
     epithet: t('MAKES THE TEA'),
-    look: look(0, 'indigo', 'grey', { glasses: true }),
   },
-  { name: t('ZENPO'), epithet: t('NEVER SPEAKS'), look: look(2, 'grey', 'dark') },
-  { name: t('IKKO'), epithet: t('LOVES MOCHI'), look: look(3, 'ochre', 'dark', { round: true }) },
-  { name: t('TENYU'), epithet: t('FROM HOKKAIDO'), look: look(1, 'plum', 'dark', { band: true }) },
-  { name: t('JUNPO'), epithet: t('FEEDS THE CATS'), look: look(0, 'brown', 'grey') },
+  { name: t('ZENPO'), epithet: t('NEVER SPEAKS') },
+  { name: t('IKKO'), epithet: t('LOVES MOCHI') },
+  { name: t('TENYU'), epithet: t('FROM HOKKAIDO') },
+  { name: t('JUNPO'), epithet: t('FEEDS THE CATS') },
   {
     name: t('CHONEN'),
     epithet: t('BEATS THE DRUM'),
-    look: look(2, 'black', 'dark', { glasses: true }),
   },
   {
     name: t('KANSHO'),
     epithet: t('GATE KEEPER'),
-    look: look(3, 'indigo', 'white', { beard: true }),
   },
-  { name: t('SEIGAN'), epithet: t('RUNS AT DAWN'), look: look(1, 'grey', 'dark', { band: true }) },
-  { name: t('TAIGEN'), epithet: t('THE ABBOT'), look: look(0, 'plum', 'white', { glasses: true }) },
+  { name: t('SEIGAN'), epithet: t('RUNS AT DAWN') },
+  { name: t('TAIGEN'), epithet: t('THE ABBOT') },
+  // the visitors: two travelling monks in straw hats, and the living buddha
+  { name: t('ENKU'), epithet: t('WALKED FROM SHIKOKU'), kind: 'traveller' },
+  { name: t('UNSUI'), epithet: t('PLAYS THE FLUTE'), kind: 'traveller' },
+  { name: t('HOTOKE'), epithet: t('LIVING BUDDHA'), kind: 'buddha' },
 ];
 
-/** One game's monk: what you can see and what you can't. Index matches MONKS. */
+/** How many of MONKS are the temple's own; the visitors come after them. */
+const TEMPLE_MONKS = 20,
+  TRAVELLERS = [20, 21] as const,
+  BUDDHA = 22;
+
+/** One game's monk: what you can see and what you can't. */
 export interface Monk {
+  /** Who he is: an index into MONKS. */
+  face: number;
   /** Visible strength, 1-5. */
   str: number;
   /** Visible timing, 1-5. */
@@ -238,6 +206,17 @@ export const TRAITS: Readonly<Record<Trait, TraitInfo>> = {
       () => t('CROWDS MAKE MY HANDS SHAKE.'),
     ],
   },
+  buddha: {
+    good: true,
+    tag: t('SERENE'),
+    note: t(
+      'LIVING BUDDHA: NEVER TOUCHES THE ROPE, BUT BESIDE HIM NOBODY DOZES, SNEEZES, SULKS, FREEZES OR FEUDS',
+    ),
+    hints: [
+      () => t('THE ROPE PULLS ITSELF, IF YOU LET IT.'),
+      () => t('SIT WITH ME. EVERY QUARREL ENDS.'),
+    ],
+  },
   bossy: {
     good: false,
     tag: t('BOSSY'),
@@ -266,8 +245,10 @@ const CLASHES: readonly (readonly [Trait, Trait])[] = [
 export interface LevelSpec {
   /** How many of each trait the temple has this game. Pairs (buddies, feud) count pairs. */
   traits: Partial<Record<Trait, number>>;
-  /** How many monks there are to choose from (the first so many of MONKS). */
+  /** How many there are to choose from, the visitors included. One of them is the living buddha. */
   roster: number;
+  /** How many of them are travelling monks (0 to 2). */
+  travellers: number;
   /** The share of all possible crews (with their lead) that can ring the bell. */
   share: number;
 }
@@ -292,6 +273,10 @@ export interface Pull {
   events: Event[];
 }
 
+function nameOf(monks: readonly Monk[], who: number): string {
+  return MONKS[monks[who]?.face ?? -1]?.name ?? '?';
+}
+
 function has(monk: Monk | undefined, trait: Trait): boolean {
   return monk?.traits.includes(trait) === true;
 }
@@ -313,12 +298,15 @@ export function pull(
         who,
         trait,
         good: TRAITS[trait].good,
-        text: t('{name} ' + text, { name: MONKS[who]?.name ?? '?', partner }),
+        text: t('{name} ' + text, { name: nameOf(monks, who), partner }),
         said: text,
       });
   };
   const chant = crew.some((who) => has(monks[who], 'chanter'));
   const full = crew.length >= MAX_CREW;
+  // beside the living buddha nobody dozes, sneezes, sulks, freezes or feuds
+  const serene = crew.some((who) => has(monks[who], 'buddha'));
+  const calmed: Trait[] = ['sleepy', 'offbeat', 'feud', 'sneezy', 'shy', 'bossy'];
   let power = 0,
     beats = 0,
     syncShift = 0,
@@ -331,6 +319,7 @@ export function pull(
       b = monk.beat;
     const isLead = who === lead;
     for (const trait of monk.traits) {
+      if (serene && calmed.includes(trait)) continue;
       switch (trait) {
         case 'mighty':
           p += 3;
@@ -348,7 +337,7 @@ export function pull(
         case 'buddies':
           if (crew.includes(monk.partner)) {
             p += 2;
-            say(who, trait, 'PULLED HARDER BESIDE {partner}.', MONKS[monk.partner]?.name ?? '?');
+            say(who, trait, 'PULLED HARDER BESIDE {partner}.', nameOf(monks, monk.partner));
           }
           break;
         case 'feeble':
@@ -381,12 +370,7 @@ export function pull(
               feuds.add(who);
               feuds.add(monk.partner);
               syncShift -= 0.12;
-              say(
-                who,
-                trait,
-                'AND {partner} ARGUED ABOUT MOCHI.',
-                MONKS[monk.partner]?.name ?? '?',
-              );
+              say(who, trait, 'AND {partner} ARGUED ABOUT MOCHI.', nameOf(monks, monk.partner));
             }
           }
           break;
@@ -406,6 +390,10 @@ export function pull(
             syncShift -= 0.1;
             say(who, trait, 'SULKED BECAUSE HE WAS NOT LEAD.');
           }
+          break;
+        case 'buddha':
+          p = 0;
+          say(who, trait, 'NEVER TOUCHED THE ROPE, BUT THE WHOLE CREW WAS AT PEACE.');
           break;
         default: {
           const never: never = trait;
@@ -453,7 +441,8 @@ function shuffle<T>(items: readonly T[], random: () => number): T[] {
 }
 
 function canTake(monk: Monk, trait: Trait): boolean {
-  if (monk.traits.length >= 2 || monk.traits.includes(trait)) return false;
+  if (monk.traits.length >= 2 || monk.traits.includes(trait) || monk.traits.includes('buddha'))
+    return false;
   return !CLASHES.some(
     ([a, b]) =>
       (trait === a && monk.traits.includes(b)) || (trait === b && monk.traits.includes(a)),
@@ -493,11 +482,22 @@ export function obviousCrew(
 
 function rollMonks(spec: LevelSpec, random: () => number): Monk[] {
   const roll = (): number => 1 + Math.floor(random() * 5);
-  const monks: Monk[] = Array.from({ length: spec.roster }, () => {
-    const str = roll();
+  // who is at the temple tonight: some of its own monks, the travellers, and the living buddha
+  const own = shuffle(
+    Array.from({ length: TEMPLE_MONKS }, (_, i) => i),
+    random,
+  )
+    .slice(0, spec.roster - spec.travellers - 1)
+    .sort((a, b) => a - b);
+  const cast = [...own, ...TRAVELLERS.slice(0, spec.travellers), BUDDHA];
+  const monks: Monk[] = cast.map((face) => {
+    const kind = MONKS[face]?.kind;
+    if (kind === 'buddha') return { face, str: 1, beat: 5, traits: ['buddha'], partner: -1 };
+    // a traveller is all or nothing; nobody knows which until he has pulled
+    const str = kind === 'traveller' ? (random() < 0.5 ? 5 : 1) : roll();
     // strong ones lean a little clumsy and the nimble a little weak, so no one is simply best
     const beat = Math.max(1, Math.min(5, roll() + (str >= 4 ? -1 : str <= 2 ? 1 : 0)));
-    return { str, beat, traits: [], partner: -1 };
+    return { face, str, beat, traits: [], partner: -1 };
   });
   const order = (): number[] =>
     shuffle(
@@ -582,7 +582,7 @@ export function makeTemple(spec: LevelSpec, random: () => number): Temple {
 
 function hintsFor(monks: readonly Monk[], random: () => number): string[][] {
   return monks.map((monk) => {
-    const initial = (MONKS[monk.partner]?.name ?? '?').charAt(0);
+    const initial = nameOf(monks, monk.partner).charAt(0);
     const lines = monk.traits.map((trait) => {
       const pool = TRAITS[trait].hints;
       const hint = pool[Math.floor(random() * pool.length)] ?? pool[0];
