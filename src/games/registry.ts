@@ -201,6 +201,19 @@ export const GAMES: readonly GameDef[] = [
     color: '#7d4bc8',
     maxScore: 200_000,
   },
+  {
+    slug: 'yoshis-cafe',
+    title: "Yoshi's Cafe",
+    localTitle: 'ヨシのカフェ',
+    tagline:
+      'Yoshi is very particular about coffee. Every customer has a secret order. Work it out before they walk.',
+    country: 'japan',
+    stop: 'Kyoto',
+    flag: '🇯🇵',
+    emoji: '☕',
+    color: '#8a5a3a',
+    maxScore: 200_000,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {
