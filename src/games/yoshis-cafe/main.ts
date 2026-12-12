@@ -10,7 +10,7 @@
 // All the art is drawn in code for now; the art prompts for the real sheets are in the project
 // files.
 import { beep, initAudio, unlockAudio, muteButton } from '../engine/audio';
-import { pixelPainter, textPainter, clamp, lerp, prefersReducedMotion } from '../engine/draw';
+import { pixelPainter, textPainter, clamp, lerp, prefersReducedMotion, img } from '../engine/draw';
 import { startLoop } from '../engine/loop';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import type { Level as ArcadeLevel } from '../engine/arcade';
@@ -29,6 +29,7 @@ import {
   type Customer,
   type Cup,
   type DaySpec,
+  YOSHI_LOOK,
   type Look,
   type Manner,
   type Mark,
@@ -36,6 +37,7 @@ import {
   type Verdict,
 } from './rules';
 import { INTRO, introPicture } from './intro';
+import { FACES_IMG, CUPS_IMG, BAR_IMG } from './assets';
 import { t as tr } from './i18n';
 
 /* ---------- config ---------- */
@@ -181,119 +183,31 @@ const paint = pixelPainter(ctx);
 const drawText = textPainter(ctx);
 const bestStore = bestScore('yoshis-cafe.best');
 
-/* ---------- portraits ---------- */
+/* ---------- art ---------- */
 
 const OUTLINE = '#1a1018';
+const FACE_W = 32,
+  FACE_H = 37; // one face of the atlas, in world pixels (128 x 148 in the image)
+const CUP_SIZE = 14;
+const facesImage = img(FACES_IMG),
+  cupsImage = img(CUPS_IMG),
+  barImage = img(BAR_IMG);
+const MOOD_COLUMN: Readonly<Record<Mood, number>> = { calm: 0, sip: 1, joy: 2, meh: 3, cross: 4 };
 
-/** Head and shoulders, 14 x 16, drawn once into a little canvas of its own. */
-function portrait(look: Look, mood: Mood, apron: boolean): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = 14;
-  c.height = 16;
-  const g = need(c.getContext('2d'), 'portrait context');
-  const px = (colour: string, x: number, y: number, w = 1, h = 1): void => {
-    g.fillStyle = colour;
-    g.fillRect(x, y, w, h);
-  };
-  const left = 2,
-    right = 11;
-  // shoulders
-  px(OUTLINE, 0, 11, 14, 5);
-  px(look.top, 1, 12, 12, 4);
-  if (apron) {
-    px('#2a2a30', 4, 12, 6, 4);
-    px('#e0a050', 6, 13, 2, 1);
-  }
-  px(look.skin, 6, 10, 2, 2);
-  // head
-  px(OUTLINE, left, 1, right - left + 1, 10);
-  px(OUTLINE, left + 1, 0, right - left - 1, 1);
-  px(look.skin, left + 1, 1, right - left - 1, 9);
-  px(look.skin, left, 3, right - left + 1, 5);
-  px(OUTLINE, left - 1, 4, 1, 3);
-  px(OUTLINE, right + 1, 4, 1, 3);
-  px(look.skin, left - 1, 5, 1, 1);
-  px(look.skin, right + 1, 5, 1, 1);
-  // hair
-  const h = look.hair;
-  switch (look.style) {
-    case 0: // short
-      px(h, left, 0, right - left + 1, 3);
-      px(h, left, 3, 1, 2);
-      px(h, right, 3, 1, 2);
-      break;
-    case 1: // long
-      px(h, left, 0, right - left + 1, 3);
-      px(h, left - 1, 2, 2, 9);
-      px(h, right, 2, 2, 9);
-      break;
-    case 2: // bun
-      px(h, left, 0, right - left + 1, 3);
-      px(OUTLINE, 5, -1, 4, 1);
-      px(h, 5, 0, 4, 1);
-      g.clearRect(0, 0, 14, 0);
-      px(h, 5, 0, 4, 2);
-      break;
-    case 3: // cap (Yoshi's flat cap, or a baseball cap)
-      px(OUTLINE, left - 1, 0, right - left + 3, 3);
-      px(h === '#1d1612' ? '#4a3a2a' : h, left, 0, right - left + 1, 2);
-      px(h === '#1d1612' ? '#4a3a2a' : h, left - 1, 2, right - left + 3, 1);
-      break;
-    case 4: // bald, a shine
-      px('#ffffff88', left + 2, 1, 3, 1);
-      break;
-    default: // pigtails
-      px(h, left, 0, right - left + 1, 3);
-      px(h, left - 2, 3, 2, 3);
-      px(h, right + 1, 3, 2, 3);
-  }
-  // brows and eyes
-  const cross = mood === 'cross';
-  px(OUTLINE, 4, cross ? 4 : 4, 2, 1);
-  px(OUTLINE, 8, 4, 2, 1);
-  if (cross) {
-    px(OUTLINE, 5, 5, 1, 1);
-    px(OUTLINE, 8, 5, 1, 1);
-  }
-  if (mood === 'joy' || mood === 'sip') {
-    px(OUTLINE, 4, 6, 2, 1);
-    px(OUTLINE, 8, 6, 2, 1);
-  } else {
-    px(OUTLINE, 4, 6, 2, 2);
-    px(OUTLINE, 8, 6, 2, 2);
-    px('#ffffff', 4, 6, 1, 1);
-    px('#ffffff', 8, 6, 1, 1);
-  }
-  if (look.glasses) {
-    px('#e8e8f0', 3, 5, 1, 3);
-    px('#e8e8f0', 6, 5, 2, 1);
-    px('#e8e8f0', 10, 5, 1, 3);
-    px('#e8e8f0', 3, 8, 3, 1);
-    px('#e8e8f0', 8, 8, 3, 1);
-  }
-  px('#e88a8a', left + 1, 8, 1, 1);
-  px('#e88a8a', right - 1, 8, 1, 1);
-  if (mood === 'joy') {
-    px(OUTLINE, 5, 8, 4, 1);
-    px('#b03a3a', 6, 9, 2, 1);
-  } else if (mood === 'cross') {
-    px(OUTLINE, 6, 9, 2, 1);
-    px(OUTLINE, 5, 10, 1, 1);
-    px(OUTLINE, 8, 10, 1, 1);
-  } else if (mood === 'meh') px(OUTLINE, 5, 9, 4, 1);
-  else if (mood === 'calm') px(OUTLINE, 6, 9, 2, 1);
-  return c;
-}
-
-const faceCache = new Map<string, HTMLCanvasElement>();
-function face(look: Look, mood: Mood, apron = false): HTMLCanvasElement {
-  const key = `${JSON.stringify(look)}|${mood}|${String(apron)}`;
-  let c = faceCache.get(key);
-  if (!c) {
-    c = portrait(look, mood, apron);
-    faceCache.set(key, c);
-  }
-  return c;
+/** A face from the atlas, its feet (well, its chest) on the counter. */
+function drawFace(look: Look, mood: Mood, x: number, y: number): void {
+  if (!facesImage.complete) return;
+  ctx.drawImage(
+    facesImage,
+    MOOD_COLUMN[mood] * FACE_W * 4,
+    look.sprite * FACE_H * 4,
+    FACE_W * 4,
+    FACE_H * 4,
+    x,
+    y,
+    FACE_W,
+    FACE_H,
+  );
 }
 
 /* ---------- state ---------- */
@@ -438,8 +352,16 @@ function nextCustomer(): void {
   }
   if (c.kind === 'regular') {
     // someone from earlier in the day comes back for the same thing
-    const earlier = book.filter((b) => b.served && b.customer.kind !== 'regular');
-    const back = earlier[Math.floor(Math.random() * earlier.length)];
+    const returned = new Set(
+      book.filter((b) => b.customer.kind === 'regular').map((b) => b.customer.look.sprite),
+    );
+    const earlier = book.filter(
+      (b) => b.served && b.customer.kind !== 'regular' && !returned.has(b.customer.look.sprite),
+    );
+    // Ariel and Arielle first: they're the regulars
+    const back =
+      earlier.find((b) => b.customer.look.sprite === 1 || b.customer.look.sprite === 2) ??
+      earlier[Math.floor(Math.random() * earlier.length)];
     if (back) {
       c = {
         ...back.customer,
@@ -905,96 +827,53 @@ function draw(): void {
 }
 
 function drawRoom(): void {
-  // walls: dark wood panels, a warm lamp glow
   paint('#2a1a12', 0, 0, W, H);
-  paint('#3b2618', 0, 0, W, COUNTER_Y);
-  for (let x = 0; x < W; x += 16) paint('#33200f', x, 0, 1, COUNTER_Y);
-  // a shelf of beans and cups behind Yoshi
-  paint('#5a3a24', 96, 22, 64, 2);
-  for (let i = 0; i < 6; i++) {
-    const x = 100 + i * 10;
-    paint(i % 2 === 0 ? '#c8a070' : '#f3e3c3', x, 15, 6, 7);
-    paint(OUTLINE, x, 14, 6, 1);
-  }
-  // the espresso machine
-  paint('#1a1018', 136, 40, 24, 24);
-  paint('#b8b8c4', 137, 41, 22, 22);
-  paint('#8a8a96', 137, 52, 22, 2);
-  paint('#d8343c', 140, 44, 3, 3);
-  paint('#2a2a30', 146, 54, 6, 4);
+  if (barImage.complete) ctx.drawImage(barImage, 0, 0, W, LOG_Y);
   if (steam > 0 && !reduceMotion) {
+    // steam off the cup Yoshi is making
     for (let i = 0; i < 4; i++) {
-      const y = 38 - ((clock * 18 + i * 5) % 18);
-      ctx.globalAlpha = steam * 0.7;
-      paint('#fff3dc', 146 + Math.round(Math.sin(clock * 6 + i) * 2), y, 2, 2);
+      const y = 30 - ((clock * 18 + i * 5) % 18);
+      ctx.globalAlpha = steam * 0.8;
+      paint('#ffffff', YOSHI_X + 14 + Math.round(Math.sin(clock * 6 + i) * 2), y, 2, 2);
     }
     ctx.globalAlpha = 1;
   }
-  // a lamp
-  paint('#e0a050', 76, 0, 1, 10);
-  paint('#ffd257', 72, 10, 9, 4);
-  ctx.globalAlpha = 0.08;
-  paint('#ffd257', 52, 14, 50, 50);
-  ctx.globalAlpha = 1;
 }
 
 function drawPeople(): void {
+  // people stand behind the counter: nothing of them shows below its top
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, W, COUNTER_Y + 1);
+  ctx.clip();
+  const top = COUNTER_Y + 4 - FACE_H;
   // Yoshi behind the counter, unless he is the customer today
   const yoshiIsGuest = guest?.kind === 'yoshi';
-  if (!yoshiIsGuest || phase === 'walk') {
+  if (!yoshiIsGuest || (phase === 'walk' && walkX < GUEST_X - 10)) {
     const busy = phase === 'brew';
-    const yoshiFace = face(day[day.length - 1]?.look ?? fallbackLook, busy ? 'calm' : 'calm', true);
-    const x = busy && !reduceMotion ? YOSHI_X + 4 : YOSHI_X;
-    if (!(yoshiIsGuest && phase === 'walk' && walkX > GUEST_X + 20))
-      ctx.drawImage(yoshiFace, x, FACE_Y, 28, 32);
+    const yoshiMood: Mood = phase === 'happy' ? 'joy' : phase === 'storm' ? 'meh' : 'calm';
+    const x = busy && !reduceMotion ? YOSHI_X + 3 : YOSHI_X;
+    drawFace(YOSHI_LOOK, yoshiMood, x, top);
   }
   if (guest && phase !== 'title' && phase !== 'over') {
-    const look = guest.look;
     const shown = phase === 'walk' || phase === 'leave' ? 'calm' : mood;
     const bob =
       phase === 'walk' || phase === 'leave' ? Math.round(Math.abs(Math.sin(clock * 12))) : 0;
-    const y = FACE_Y + (look.kid ? 8 : 0) - bob;
-    ctx.drawImage(face(look, shown, guest.kind === 'yoshi'), Math.round(walkX), y, 28, 32);
-    if (phase === 'sip') {
-      // the cup at their mouth
-      drawCup(Math.round(walkX) + 20, y + 16, chosen());
-    }
+    drawFace(guest.look, shown, Math.round(walkX), top - bob);
   }
+  ctx.restore();
 }
-
-const fallbackLook: Look = {
-  skin: '#e8b896',
-  hair: '#1d1612',
-  style: 3,
-  top: '#5a3a24',
-  glasses: true,
-  kid: false,
-};
 
 function drawCounter(): void {
-  paint(OUTLINE, 0, COUNTER_Y - 1, W, 1);
-  paint('#8a5a2a', 0, COUNTER_Y, W, 4);
-  paint('#a86e34', 0, COUNTER_Y, W, 1);
-  paint('#5a3a24', 0, COUNTER_Y + 4, W, 6);
-  paint(OUTLINE, 0, COUNTER_Y + 10, W, 1);
-  if (cupX >= 0) drawCup(Math.round(cupX), COUNTER_Y - 7, chosen());
+  if (cupX >= 0) drawCup(Math.round(cupX), COUNTER_Y + 1 - CUP_SIZE, chosen());
 }
 
+/** The cup on the counter: the drink's own cup, hot (small or large) or iced. */
 function drawCup(x: number, y: number, cup: Cup | null): void {
-  const iced = cup?.temp === 1;
-  const big = cup?.size ?? 1;
-  const h = 5 + big;
-  const top = y + 7 - h;
-  const fam = cup ? DRINKS[cup.drink]?.family : 'black';
-  const liquid = fam === 'milky' ? '#e8d2b0' : fam === 'shot' ? '#a8642a' : '#3a2010';
-  paint(OUTLINE, x - 1, top - 1, 8, h + 2);
-  paint(iced ? '#cfe8f4' : '#f6f0e4', x, top, 6, h);
-  paint(liquid, x + 1, top + 1, 4, 2);
-  if (iced) {
-    paint('#ffffff', x + 1, top + 1, 1, 1);
-    paint('#ffffff', x + 3, top + 2, 1, 1);
-  } else paint(OUTLINE, x + 6, top + 2, 2, 2);
-  if (cup?.drink === 4) paint('#ff9a1a', x + 4, top - 1, 2, 2); // the orange slice
+  if (cup === null || !cupsImage.complete) return;
+  const row = cup.temp === 1 ? 2 : cup.size === 2 ? 1 : 0;
+  const s = CUP_SIZE * 4;
+  ctx.drawImage(cupsImage, cup.drink * s, row * s, s, s, x, y, CUP_SIZE, CUP_SIZE);
 }
 
 /* the cup log: one row per cup, the marks from each sip */
@@ -1103,6 +982,9 @@ function drawLog(): void {
 function drawHearts(): void {
   if (phase === 'title' || phase === 'intro') return;
   // under the score: lives, which customer of the day this is, and the combo
+  ctx.globalAlpha = 0.55;
+  paint('#1a110c', 1, 12, 34, 18);
+  ctx.globalAlpha = 1;
   drawText(`${String(Math.min(at + 1, day.length))}/${String(day.length)}`, 3, 23, '#fff3dc', 5);
   if (streak >= 2) drawText(`x${String(multiplier())}`, 21, 24, '#ff9a4a', 4);
   for (let i = 0; i < HEARTS; i++) {

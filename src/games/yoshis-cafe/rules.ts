@@ -146,13 +146,9 @@ export function stillPossible(
 /* ---------- customers ---------- */
 
 export interface Look {
-  skin: string;
-  hair: string;
-  /** 0 short, 1 long, 2 bun, 3 cap, 4 bald, 5 pigtails */
-  style: number;
-  top: string;
-  glasses: boolean;
-  /** A kid: shorter, and the face sits lower at the counter. */
+  /** Which row of the face atlas (see tools/build_yoshis_cafe.py): 0 Yoshi, 1 Ariel, 2 Arielle,
+   * 3 the kid, 4 and up everyone else. */
+  sprite: number;
   kid: boolean;
 }
 
@@ -168,87 +164,37 @@ export interface Customer {
   tells: string[];
 }
 
-const NAMES = [
-  'HANA',
-  'KENJI',
-  'MEI',
-  'TARO',
-  'SAKURA',
-  'DAICHI',
-  'YUKI',
-  'RIN',
-  'SOTA',
-  'AOI',
-  'HIRO',
-  'EMI',
-  'MARCO',
-  'GRETA',
-  'DEV',
-  'NOOR',
+/** The other customers: each face on the sheets has its own name, so a regular looks and is
+ * called the same when they come back. Row 15 is the shy one, with headphones. */
+const STRANGERS: readonly { name: string; sprite: number }[] = [
+  { name: 'MEI', sprite: 4 },
+  { name: 'SOTA', sprite: 5 },
+  { name: 'HIRO', sprite: 6 },
+  { name: 'GRETA', sprite: 7 },
+  { name: 'SAKURA', sprite: 8 },
+  { name: 'KENJI', sprite: 9 },
+  { name: 'TARO', sprite: 10 },
+  { name: 'HANA', sprite: 11 },
+  { name: 'DAICHI', sprite: 12 },
+  { name: 'RIN', sprite: 13 },
+  { name: 'MARCO', sprite: 14 },
+  { name: 'YUKI', sprite: 15 },
 ];
-const SKINS = ['#f3d2b3', '#e8b896', '#c98e68', '#9a6644', '#f6dcc4', '#d9a37f'];
-const HAIRS = ['#1d1612', '#3a2418', '#6b4226', '#a8a8b0', '#c88a3a', '#2b2b3a', '#d8c070'];
-const TOPS = [
-  '#4aa3ff',
-  '#e23b4e',
-  '#4fbf9f',
-  '#c98a2b',
-  '#9a6bff',
-  '#f2f2f2',
-  '#2f3a4a',
-  '#ff9a4a',
-];
+const SHY_SPRITE = 15;
+const KID = { name: 'AOI', sprite: 3 };
 
-/** Ariel and Arielle drop in once a day. */
+/** Ariel and Arielle drop in once a day, and come back later as the regulars. */
 export const GUESTS: readonly { name: string; look: Look }[] = [
-  {
-    name: 'ARIEL',
-    look: {
-      skin: '#f0cfb0',
-      hair: '#3a2418',
-      style: 0,
-      top: '#2f5a8a',
-      glasses: true,
-      kid: false,
-    },
-  },
-  {
-    name: 'ARIELLE',
-    look: {
-      skin: '#f3d6bd',
-      hair: '#5a3020',
-      style: 1,
-      top: '#c94f7c',
-      glasses: false,
-      kid: false,
-    },
-  },
+  { name: 'ARIEL', look: { sprite: 1, kid: false } },
+  { name: 'ARIELLE', look: { sprite: 2, kid: false } },
 ];
 
-export const YOSHI_LOOK: Look = {
-  skin: '#e8b896',
-  hair: '#1d1612',
-  style: 3,
-  top: '#5a3a24',
-  glasses: true,
-  kid: false,
-};
+export const YOSHI_LOOK: Look = { sprite: 0, kid: false };
 
 function pick<T>(list: readonly T[], rnd: () => number): T {
   const item = list[Math.floor(rnd() * list.length)];
   if (item === undefined) throw new Error('pick from an empty list');
   return item;
-}
-
-export function randomLook(rnd: () => number, kid: boolean): Look {
-  return {
-    skin: pick(SKINS, rnd),
-    hair: pick(HAIRS, rnd),
-    style: Math.floor(rnd() * 6),
-    top: pick(TOPS, rnd),
-    glasses: rnd() < 0.3,
-    kid,
-  };
 }
 
 export function randomCup(rnd: () => number, kid: boolean): Cup {
@@ -320,29 +266,37 @@ export interface DaySpec {
 
 /** The day's line: who comes in and in what order. Regulars are filled in as the day goes. */
 export function makeDay(spec: DaySpec, rnd: () => number): Customer[] {
-  const names = [...NAMES].sort(() => rnd() - 0.5);
+  const strangers = STRANGERS.filter((s) => s.sprite !== SHY_SPRITE).sort(() => rnd() - 0.5);
   const day: Customer[] = [];
-  // where the two of you turn up, and where the regulars come back
-  const guestAt = new Set([1 + Math.floor(rnd() * 2), 4 + Math.floor(rnd() * 2)]);
+  // where the two of you turn up first, and where you come back later as the regulars
+  const guestAt = new Set([1 + Math.floor(rnd() * 2), 3 + Math.floor(rnd() * 2)]);
   const regularAt = new Set<number>();
-  while (regularAt.size < spec.regulars) {
-    const at = 3 + Math.floor(rnd() * (spec.customers - 3));
-    if (!guestAt.has(at)) regularAt.add(at);
-  }
+  for (let i = 0; i < spec.regulars; i++) regularAt.add(spec.customers - 1 - i * 2);
   let guest = 0;
-  const shyAt = spec.shy ? 2 + Math.floor(rnd() * (spec.customers - 2)) : -1;
+  let kids = 0;
+  let shyAt = -1;
+  if (spec.shy)
+    do shyAt = 2 + Math.floor(rnd() * (spec.customers - 2));
+    while (guestAt.has(shyAt) || regularAt.has(shyAt));
   for (let i = 0; i < spec.customers; i++) {
     const g = guestAt.has(i) ? GUESTS[guest++] : undefined;
-    const kid = g === undefined && rnd() < 0.12;
+    const kid = g === undefined && i !== shyAt && kids === 0 && rnd() < 0.15;
+    if (kid) kids++;
     const want = randomCup(rnd, kid);
     let kind: Kind = 'normal';
     if (regularAt.has(i)) kind = 'regular';
     else if (i === shyAt) kind = 'shy';
     else if (g === undefined && rnd() < 0.18) kind = 'chatty';
-    const name = g?.name ?? names[i % names.length] ?? 'GUEST';
+    const who =
+      kind === 'shy'
+        ? { name: 'YUKI', sprite: SHY_SPRITE }
+        : kid
+          ? KID
+          : (strangers.pop() ?? { name: 'GUEST', sprite: 4 });
+    const name = g?.name ?? who.name;
     day.push({
       name: kid ? t('LITTLE {name}', { name: t(name) }) : t(name),
-      look: g?.look ?? randomLook(rnd, kid),
+      look: g?.look ?? { sprite: who.sprite, kid },
       want,
       kind,
       hello: pick(HELLOS, rnd),
