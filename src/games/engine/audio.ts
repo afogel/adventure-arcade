@@ -3,6 +3,7 @@
  * Every game makes its sound effects out of `beep`.
  */
 import { orDefault } from './draw';
+import { engineT } from './i18n';
 
 type AudioCtor = typeof AudioContext;
 
@@ -125,7 +126,7 @@ export function muteButton(el: HTMLElement): () => void {
   const show = (): void => {
     el.textContent = muted ? 'OFF' : 'SND';
     el.classList.toggle('muted', muted);
-    el.setAttribute('aria-label', muted ? 'Turn the sound on' : 'Mute the sound');
+    el.setAttribute('aria-label', engineT(muted ? 'Turn the sound on' : 'Mute the sound'));
   };
   const toggle = (): void => {
     muted = !muted;
