@@ -578,6 +578,24 @@ function crewLine(order: readonly number[], leader: number): string {
   return order.map((who) => monkName(who) + (who === leader ? tr(' (LEAD)') : '')).join(', ');
 }
 
+/** What a year without the bell brings. Three are shown on the fail screen. */
+const CURSES: readonly string[] = [
+  tr('AN ESPECIALLY WILD PLAGUE OF DEER DESCENDS ON NARA.'),
+  tr('THE BEARS COME DOWN FROM THE FUSHIMI INARI HILLS.'),
+  tr('BIKES VANISH MYSTERIOUSLY ALL YEAR.'),
+  tr('EVERY ONIGIRI IS TASTELESS.'),
+  tr('VENDING MACHINES GIVE WARM COLA AND COLD CORN SOUP.'),
+  tr('THE LAST TRAIN LEAVES ONE MINUTE EARLY, EVERY NIGHT.'),
+  tr('EVERY UMBRELLA TURNS INSIDE OUT.'),
+  tr('THE CHERRY BLOSSOMS BLOOM ON MONDAY AND FALL BY TUESDAY.'),
+  tr("EVERY FORTUNE SLIP SAYS 'GREAT CURSE'."),
+  tr('THE MATCHA IS ALWAYS LUKEWARM.'),
+  tr('THE KITES OVER THE KAMO RIVER STEAL EVERY SANDWICH.'),
+  tr('EVERY SHRINE STAMP SMUDGES.'),
+  tr('THE CROWS LEARN TO OPEN BACKPACKS.'),
+  tr('MOCHI STICKS TO EVERY TOOTH.'),
+];
+
 /** How the night went, and on a bad night, the crew that would have rung it. */
 function story(): string {
   if (temple === null) return '';
@@ -597,10 +615,26 @@ function story(): string {
       ),
     );
   } else {
+    // three of the year's curses, drawn fresh each time the bell stays silent
+    const drawn = CURSES.slice();
+    for (let i = drawn.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const a = drawn[i],
+        b = drawn[j];
+      if (a !== undefined && b !== undefined) {
+        drawn[i] = b;
+        drawn[j] = a;
+      }
+    }
     parts.push(
-      tr(
-        '<span class="p">THE CURSES AND BAD LUCK WENT BACK INTO KYOTO.</span> EXPECT LOST UMBRELLAS, MISSED BUSES AND COLD TEA ALL YEAR.',
-      ),
+      tr('<span class="p">THE CURSES AND BAD LUCK WENT BACK INTO KYOTO.</span>') +
+        '<br><span class="y">' +
+        tr("THIS YEAR'S CURSES") +
+        '</span><br>' +
+        drawn
+          .slice(0, 3)
+          .map((curse) => '&middot; ' + curse)
+          .join('<br>'),
     );
     const best = [t.best.lead, ...t.best.crew.filter((w) => w !== t.best.lead)];
     parts.push(
