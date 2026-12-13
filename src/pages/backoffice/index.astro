@@ -3,9 +3,19 @@ import Base from '../../layouts/Base.astro';
 import { signOut } from '../../lib/admin';
 import { points, utcLabel } from '../../lib/format';
 import { STATUSES, isStatus, listGames, saveGame, type Phase, type Status } from '../../lib/games';
-import { deletePlayer, listPlayers } from '../../lib/players';
+import {
+  createLinkCode,
+  deletePlayer,
+  listPlayers,
+  mergePlayers,
+  removeUnusedPlayers,
+} from '../../lib/players';
 import { deleteScore, gameStats, recentScores } from '../../lib/scores';
 import { findGame } from '../../games/registry';
+
+const FLASH = 'backoffice-link-code';
+/** A name that hasn't played in this many days since it was saved is fair game for someone else. */
+const UNUSED_DAYS = 7;
 
 // The middleware has already checked the backoffice cookie.
 if (Astro.request.method === 'POST') {
@@ -45,6 +55,30 @@ if (Astro.request.method === 'POST') {
     }
     case 'delete-player': {
       await deletePlayer(text('id'));
+      back = '/backoffice#players-title';
+      break;
+    }
+    case 'merge-player': {
+      await mergePlayers(text('id'), text('into'));
+      back = '/backoffice#players-title';
+      break;
+    }
+    case 'link-code': {
+      // For someone who lost their name (cleared browser, new phone): read them this code.
+      const { code } = await createLinkCode(text('id'));
+      Astro.cookies.set(FLASH, JSON.stringify({ id: text('id'), code }), {
+        path: '/backoffice',
+        httpOnly: true,
+        secure: import.meta.env.PROD,
+        sameSite: 'lax',
+        maxAge: 60,
+      });
+      back = '/backoffice#players-title';
+      break;
+    }
+    case 'remove-unused': {
+      await removeUnusedPlayers(UNUSED_DAYS);
+      back = '/backoffice#players-title';
       break;
     }
     case 'sign-out': {
@@ -62,6 +96,23 @@ const [games, stats, players, scores] = await Promise.all([
   listPlayers(),
   recentScores(),
 ]);
+
+/** A link code made a moment ago, shown once next to its player. */
+let linkCode: { id: string; code: string } | null = null;
+try {
+  const flash: unknown = JSON.parse(Astro.cookies.get(FLASH)?.value ?? 'null');
+  if (typeof flash === 'object' && flash !== null) {
+    const { id, code } = flash as Record<string, unknown>;
+    if (typeof id === 'string' && typeof code === 'string') {
+      linkCode = { id, code };
+    }
+  }
+} catch {
+  // No code to show.
+}
+Astro.cookies.delete(FLASH, { path: '/backoffice' });
+const unusedCutoff = new Date(Date.now() - UNUSED_DAYS * 86_400_000).toISOString();
+const unused = players.filter((player) => player.plays === 0 && player.createdAt < unusedCutoff);
 
 const STATUS_LABELS: Record<Status, string> = {
   hidden: 'Hidden',
@@ -242,6 +293,21 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
 
     <section aria-labelledby="players-title">
       <h2 id="players-title">PLAYERS ({players.length})</h2>
+      <p class="dim">
+        Same person under two names (say, one per phone)? Merge one into the other: scores and
+        devices move over. Lost their name? Make a link code and read it to them.
+      </p>
+      {unused.length > 0 && (
+        <form
+          method="post"
+          data-confirm={`Remove ${unused.map((player) => player.name).join(', ')}? They never played.`}
+        >
+          <button class="btn ghost" name="intent" value="remove-unused">
+            REMOVE {unused.length} UNUSED {unused.length === 1 ? 'NAME' : 'NAMES'} (NO PLAYS IN{' '}
+            {UNUSED_DAYS} DAYS)
+          </button>
+        </form>
+      )}
       {players.length === 0 ? (
         <p class="empty">Nobody has saved a name yet.</p>
       ) : (
@@ -265,7 +331,35 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
                     <time datetime={player.createdAt}>{utcLabel(player.createdAt)}</time>
                   </td>
                   <td>{player.plays}</td>
-                  <td>
+                  <td class="player-actions">
+                    <form method="post">
+                      <input type="hidden" name="id" value={player.id} />
+                      <button class="btn ghost" name="intent" value="link-code">
+                        LINK CODE
+                      </button>
+                    </form>
+                    {players.length > 1 && (
+                      <form
+                        method="post"
+                        class="merge"
+                        data-confirm={`Move all of ${player.name}'s scores and devices to the player you picked, and remove the name ${player.name}?`}
+                      >
+                        <input type="hidden" name="id" value={player.id} />
+                        <select name="into" required aria-label={`Merge ${player.name} into`}>
+                          <option value="">Merge into…</option>
+                          {players
+                            .filter((other) => other.id !== player.id)
+                            .map((other) => (
+                              <option value={other.id}>
+                                {other.avatar} {other.name}
+                              </option>
+                            ))}
+                        </select>
+                        <button class="btn" name="intent" value="merge-player">
+                          MERGE
+                        </button>
+                      </form>
+                    )}
                     <form
                       method="post"
                       data-confirm={`Remove ${player.name} and all their scores?`}
@@ -275,6 +369,13 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
                         REMOVE
                       </button>
                     </form>
+                    {linkCode?.id === player.id && (
+                      <p class="link-code" role="status">
+                        Code <strong>{linkCode.code}</strong>: on their device, open the name panel,
+                        pick "I play on another device" and type it in. Works once, for the next 10
+                        minutes.
+                      </p>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -680,6 +781,36 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
 
   .scroll {
     overflow-x: auto;
+  }
+
+  .player-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  .merge {
+    display: flex;
+    gap: 0.4rem;
+  }
+
+  .merge select {
+    width: auto;
+    max-width: 12rem;
+  }
+
+  .link-code {
+    flex-basis: 100%;
+    white-space: normal;
+    max-width: 32rem;
+    margin: 0.25rem 0 0;
+  }
+
+  .link-code strong {
+    font-family: var(--pixel);
+    color: var(--yellow);
+    letter-spacing: 0.15em;
   }
 
   table {

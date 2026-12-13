@@ -1,6 +1,6 @@
 ---
 import { AVATARS } from '../lib/avatars';
-import { NAME_MAX } from '../lib/players';
+import { CODE_LENGTH, NAME_MAX } from '../lib/players';
 import { shellT } from '../i18n/shell';
 
 const t = shellT(Astro.locals.lang);
@@ -47,11 +47,71 @@ const t = shellT(Astro.locals.lang);
       </button>
     </div>
   </form>
+
+  <section class="devices" aria-labelledby="devices-title">
+    <h3 id="devices-title">{t('OTHER DEVICES')}</h3>
+    <div id="share-device" hidden>
+      <button class="btn ghost" type="button" id="share-code">
+        {t('📱 PLAY ON ANOTHER DEVICE')}
+      </button>
+      <p id="share-shown" hidden>
+        <strong class="code" id="share-code-text"></strong>
+        <span class="dim">
+          {t(
+            'On the other device, open this panel, pick "I play on another device" and type this code. It works once, for 10 minutes.',
+          )}
+        </span>
+      </p>
+    </div>
+    <details id="join-device">
+      <summary>{t('I play on another device')}</summary>
+      <p class="dim">
+        {t(
+          'On the device you already play on, open this panel and pick "Play on another device". Type the code it shows here.',
+        )}
+      </p>
+      <form id="join-form" class="join">
+        <label for="join-code" class="sr">
+          {t('CODE')}
+        </label>
+        <input
+          id="join-code"
+          name="code"
+          required
+          autocomplete="one-time-code"
+          autocapitalize="characters"
+          spellcheck="false"
+          maxlength={CODE_LENGTH + 2}
+          placeholder="ABC123"
+        />
+        <button class="btn" type="submit" id="join-check">
+          {t('CHECK')}
+        </button>
+      </form>
+      <div id="join-confirm" hidden>
+        <p id="join-who"></p>
+        <p class="dim" id="join-merge" hidden></p>
+        <button class="btn" type="button" id="join-go">
+          {t('JOIN')}
+        </button>
+      </div>
+    </details>
+    <p class="error" id="devices-error" role="alert" hidden></p>
+  </section>
 </dialog>
 
 <script>
   import { pageLang, shellT } from '../i18n/shell';
-  import { OPEN_EVENT, PLAYER_EVENT, getPlayer, saveProfile } from '../scripts/player';
+  import {
+    OPEN_EVENT,
+    PLAYER_EVENT,
+    checkLinkCode,
+    getPlayer,
+    makeLinkCode,
+    refreshPlayer,
+    saveProfile,
+    useLinkCode,
+  } from '../scripts/player';
 
   const t = shellT(pageLang());
 
@@ -70,7 +130,102 @@ const t = shellT(Astro.locals.lang);
     if (badgeName !== null) badgeName.textContent = player?.name ?? t('YOUR NAME?');
   }
 
+  const shareDevice = document.querySelector<HTMLElement>('#share-device');
+  const shareButton = document.querySelector<HTMLButtonElement>('#share-code');
+  const shareShown = document.querySelector<HTMLElement>('#share-shown');
+  const shareText = document.querySelector<HTMLElement>('#share-code-text');
+  const join = document.querySelector<HTMLDetailsElement>('#join-device');
+  const joinForm = document.querySelector<HTMLFormElement>('#join-form');
+  const joinCode = document.querySelector<HTMLInputElement>('#join-code');
+  const joinCheck = document.querySelector<HTMLButtonElement>('#join-check');
+  const joinConfirm = document.querySelector<HTMLElement>('#join-confirm');
+  const joinWho = document.querySelector<HTMLElement>('#join-who');
+  const joinMerge = document.querySelector<HTMLElement>('#join-merge');
+  const joinGo = document.querySelector<HTMLButtonElement>('#join-go');
+  const devicesError = document.querySelector<HTMLElement>('#devices-error');
+
+  function devicesProblem(message: string | null): void {
+    if (devicesError === null) return;
+    devicesError.textContent = message ?? '';
+    devicesError.hidden = message === null;
+  }
+
+  function resetDevices(): void {
+    if (shareDevice !== null) shareDevice.hidden = getPlayer() === null;
+    if (shareShown !== null) shareShown.hidden = true;
+    if (shareButton !== null) shareButton.hidden = false;
+    if (join !== null) join.open = false;
+    if (joinCode !== null) joinCode.value = '';
+    if (joinConfirm !== null) joinConfirm.hidden = true;
+    devicesProblem(null);
+  }
+
+  shareButton?.addEventListener('click', () => {
+    shareButton.disabled = true;
+    void makeLinkCode().then((made) => {
+      shareButton.disabled = false;
+      if (typeof made === 'string') {
+        devicesProblem(made);
+        return;
+      }
+      devicesProblem(null);
+      // Shown in two halves so it's easy to read out: "ABC 123".
+      if (shareText !== null)
+        shareText.textContent = `${made.code.slice(0, 3)} ${made.code.slice(3)}`;
+      if (shareShown !== null) shareShown.hidden = false;
+      shareButton.hidden = true;
+    });
+  });
+
+  let checkedCode = '';
+  joinForm?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const code = joinCode?.value ?? '';
+    if (joinCheck !== null) joinCheck.disabled = true;
+    void checkLinkCode(code).then((target) => {
+      if (joinCheck !== null) joinCheck.disabled = false;
+      if (typeof target === 'string') {
+        devicesProblem(target);
+        if (joinConfirm !== null) joinConfirm.hidden = true;
+        return;
+      }
+      devicesProblem(null);
+      checkedCode = code;
+      const me = getPlayer();
+      if (joinWho !== null) {
+        joinWho.textContent = target.same
+          ? t("That's already you on this device.")
+          : t('Play here as {who}?').replace('{who}', `${target.avatar} ${target.name}`);
+      }
+      if (joinMerge !== null) {
+        joinMerge.hidden = me === null || target.same;
+        if (me !== null) {
+          joinMerge.textContent = t(
+            'Your scores as {me} move over to {who}, and the name {me} goes away.',
+          )
+            .replaceAll('{me}', `${me.avatar} ${me.name}`)
+            .replaceAll('{who}', `${target.avatar} ${target.name}`);
+        }
+      }
+      if (joinGo !== null) joinGo.hidden = target.same;
+      if (joinConfirm !== null) joinConfirm.hidden = false;
+    });
+  });
+
+  joinGo?.addEventListener('click', () => {
+    joinGo.disabled = true;
+    void useLinkCode(checkedCode).then((message) => {
+      joinGo.disabled = false;
+      if (message === null) {
+        dialog?.close();
+      } else {
+        devicesProblem(message);
+      }
+    });
+  });
+
   function open(): void {
+    resetDevices();
     const player = getPlayer();
     if (nameInput !== null) nameInput.value = player?.name ?? '';
     if (player !== null && form !== null) {
@@ -106,6 +261,7 @@ const t = shellT(Astro.locals.lang);
   });
 
   paintBadge();
+  void refreshPlayer();
 </script>
 
 <style>
@@ -213,6 +369,63 @@ const t = shellT(Astro.locals.lang);
   .error {
     color: var(--pink);
     margin: 0 0 1rem;
+  }
+
+  .devices {
+    border-top: 2px dashed #ffffff33;
+    margin-top: 1.25rem;
+    padding-top: 1rem;
+  }
+
+  h3 {
+    font-family: var(--pixel);
+    font-size: 0.6rem;
+    color: var(--pink);
+    margin: 0 0 0.75rem;
+  }
+
+  .devices p {
+    margin: 0.75rem 0;
+  }
+
+  .code {
+    display: block;
+    font-family: var(--pixel);
+    font-size: 1.6rem;
+    letter-spacing: 0.2em;
+    color: var(--yellow);
+    margin-bottom: 0.5rem;
+  }
+
+  summary {
+    cursor: pointer;
+    text-decoration: underline;
+  }
+
+  .join {
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  #join-code {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--pixel);
+    font-size: 1rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    background: var(--bg);
+    border: 3px solid var(--ink);
+    padding: 0.4em 0.5em;
+  }
+
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .actions {
