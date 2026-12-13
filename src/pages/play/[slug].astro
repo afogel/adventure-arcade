@@ -94,6 +94,7 @@ const board = preview ? [] : await getBoard(def.slug);
     renderBoard,
   } from '../../scripts/player';
   import { pageLang, shellT } from '../../i18n/shell';
+  import { trackVisit } from '../../scripts/visit';
 
   const t = shellT(pageLang());
 
@@ -108,6 +109,8 @@ const board = preview ? [] : await getBoard(def.slug);
   const toastText = document.querySelector<HTMLElement>('#toast-text');
   const toastJoin = document.querySelector<HTMLButtonElement>('#toast-join');
   const scores = document.querySelector<HTMLElement>('#scores');
+  // Previews are the organisers testing an unreleased game: they aren't counted.
+  const visit = preview ? null : trackVisit(slug, cabinet);
   let toastTimer = 0;
 
   function say(message: string, offerJoin = false): void {
@@ -175,6 +178,7 @@ const board = preview ? [] : await getBoard(def.slug);
     const { type, score } = asRecord(event.data);
     if (type !== 'arcade:score' || typeof score !== 'number' || !Number.isSafeInteger(score))
       return;
+    visit?.round(score);
     void onScore(score);
   });
 

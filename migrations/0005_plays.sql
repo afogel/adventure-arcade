@@ -1,0 +1,19 @@
+-- One row per visit to a game's cabinet, for the backoffice analytics. Scores only exist when
+-- someone with a saved name finishes a round, so this is what counts everyone else: visits that
+-- never got past the title screen, rounds finished anonymously, and time spent playing.
+-- The device makes the id and sends the row again as the visit goes on; each send can only grow
+-- the numbers, so a retry or an out-of-order send can't undo anything.
+CREATE TABLE plays (
+  id          TEXT PRIMARY KEY,
+  game_slug   TEXT NOT NULL,
+  player_id   TEXT REFERENCES players (id) ON DELETE SET NULL,
+  started_at  TEXT NOT NULL,   -- ISO 8601 UTC, by the server's clock
+  updated_at  TEXT NOT NULL,
+  engaged     INTEGER NOT NULL DEFAULT 0,  -- 1 once the game was touched (a tap or a key)
+  rounds      INTEGER NOT NULL DEFAULT 0,  -- final scores the game reported
+  best        INTEGER,                     -- highest of those, saved name or not
+  seconds     INTEGER NOT NULL DEFAULT 0   -- time with the game on screen
+);
+
+CREATE INDEX plays_by_game ON plays (game_slug, started_at);
+CREATE INDEX plays_by_start ON plays (started_at);
