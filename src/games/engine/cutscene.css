@@ -1,0 +1,104 @@
+/*
+ * The cutscene (engine/cutscene.ts): the picture fills the whole screen and drifts across; the
+ * words sit on top. Link it before the game's own <style>, which can then say its own
+ *   #cut { background: ... }                        the colour behind the picture
+ *   #cut-art { image-rendering: pixelated; }        for pixel-art pictures
+ *   #cut-name { color: ... }                        (it is var(--gold), or #ffd257 without one)
+ * Sizes are in cqw, so #cut must be inside the game's #stage (a size container).
+ */
+#cut {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  background: var(--bg, #0d1020);
+  cursor: pointer;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+#cut[hidden] {
+  display: none;
+}
+#cut-art {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-position: var(--from, 0%) 50%;
+  animation: cut-pan 11s ease-in-out forwards;
+}
+@keyframes cut-pan {
+  from {
+    background-position: var(--from, 0%) 50%;
+  }
+  to {
+    background-position: var(--to, 100%) 50%;
+  }
+}
+/* the words sit at the top, over roofs and trees, and fade away to leave the whole picture */
+#cut-words {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 4cqw 5cqw 14cqw;
+  background: linear-gradient(#0d1020e6 55%, #0d102000);
+  text-shadow: 0.4cqw 0.4cqw 0 #000;
+  transition: opacity 0.6s ease;
+}
+#cut.clear #cut-words {
+  opacity: 0;
+}
+#cut-place {
+  margin: 0 0 1em;
+  font-size: 2.4cqw;
+  color: #ffb7a8;
+}
+#cut-name {
+  margin: 0 0 0.5em;
+  font-size: 5cqw;
+  color: var(--gold, #ffd257);
+}
+#cut-story {
+  margin: 0;
+  font-size: 2.8cqw;
+  line-height: 1.8;
+  color: #fff3dc;
+}
+#cut-next {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 3cqw 5cqw;
+  font-size: 2.3cqw;
+  color: #ffe9c9;
+  text-shadow: 0.4cqw 0.4cqw 0 #000;
+}
+#cut-dots .on {
+  color: #ffd257;
+}
+#cut .blink {
+  animation: cut-blink 1.4s steps(1) infinite;
+}
+@keyframes cut-blink {
+  70% {
+    opacity: 0;
+  }
+}
+/* less motion: the picture rests at one end of its drift (cutscene.ts's `still`), nothing blinks */
+@media (prefers-reduced-motion: reduce) {
+  #cut-art {
+    animation: none;
+    background-position: var(--still, var(--to, 100%)) 50%;
+  }
+  #cut-words {
+    transition: none;
+  }
+  #cut .blink {
+    animation: none;
+  }
+}

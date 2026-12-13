@@ -1,13 +1,17 @@
 // golden-gaiden: game code. Built into one inline script by tools/build-games.mjs.
 //
-// A board game about a year of running a tiny bar in Golden Gai. The rules live in rules.ts;
-// this file is the table: the board and the bar drawn on the canvas, the dice, the pawn walking
-// round the alleys, and the cards and buttons in the DOM. A month goes:
+// A board game about a year of running a tiny bar in Golden Gai. The rules live in rules.ts,
+// the numbers in config.ts and the sounds in sfx.ts; this file is the table: the board and the
+// bar drawn on the canvas, the dice, the pawn walking round the alleys, and the cards and buttons
+// in the DOM. A month goes:
 //   'roll' (ROLL) -> 'rolling' -> 'choose' (one die or both) -> 'moving' -> 'card' (the square)
 //   -> 'close' (closing time: takings and rent) -> the next month's 'roll', or the game-over.
-// The file runs top to bottom as: config, state, helpers, the month, coach tips, update,
-// drawing, input, menus, sound.
-import { beep, initAudio, unlockAudio, muteButton } from '../engine/audio';
+// The file runs top to bottom as: state, helpers, the month, coach tips, update,
+// drawing, input, menus.
+import { initAudio, unlockAudio, muteButton } from '../engine/audio';
+import { need, byId, canvasById, context2d } from '../engine/dom';
+import { worldPoint } from '../engine/input';
+import type { Point } from '../engine/input';
 import { img, pixelPainter, textPainter, clamp, lerp, prefersReducedMotion } from '../engine/draw';
 import { startLoop } from '../engine/loop';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
@@ -25,90 +29,37 @@ import {
 } from './assets.js';
 import * as rules from './rules';
 import type { CardOption, Ending, Fx, GameLevel, Kind, UpgradeKey, Who } from './rules';
-
-/* ---------- config ---------- */
-
-const WIDTH = 320,
-  HEIGHT = 480,
-  SCALE = 2,
-  MAX_SCORE = 200000;
-const SQUARE = 42, // a board square, world px
-  BOARD_X = 13, // the board's top-left corner
-  BOARD_Y = 60,
-  STEPS_Y = BOARD_Y + 7 * SQUARE + 4; // the ROLL / MOVE / DEAL / CLOSE strip under the board
-const BAR_LEFT = BOARD_X + SQUARE, // the bar, inside the ring
-  BAR_TOP = BOARD_Y + SQUARE,
-  BAR_RIGHT = BOARD_X + 6 * SQUARE,
-  BAR_BOTTOM = BOARD_Y + 6 * SQUARE;
-const STEP_TIME = 0.17, // the pawn's hop from one square to the next
-  ROLL_TIME = 0.75;
-// Costs (rent, drift, a drama's price) are routine bookkeeping: soft amber, never alarm red.
-// Red is kept for real danger: shortfalls, ORDER WILD, game over.
-const COST_COLOR = '#f0c27a';
-const MONTH_NAMES = [
-  t('JAN'),
-  t('FEB'),
-  t('MAR'),
-  t('APR'),
-  t('MAY'),
-  t('JUN'),
-  t('JUL'),
-  t('AUG'),
-  t('SEP'),
-  t('OCT'),
-  t('NOV'),
-  t('DEC'),
-];
-
-/** The short name of month `index` (0 = January). */
-function monthName(index: number): string {
-  return MONTH_NAMES[index] ?? '';
-}
-
-/* Who brought each kind of trouble: frames of the cast atlas, drawn side by side. */
-const VISITORS: Readonly<Record<Who, readonly string[]>> = {
-  salaryman: ['salaryman'],
-  broke: ['broke'],
-  students: ['studentA', 'studentB', 'studentC'],
-  landlord: ['landlord'],
-  neighbour: ['punk'],
-  mama: ['mama'],
-  tourist: ['tourist'],
-  brawler: ['argueA', 'argueB'],
-  suits: ['suitA', 'suitB'],
-  singer: ['singer'],
-  inspector: ['inspector'],
-};
-// Where things stand in the bar picture (the inner square of the board), in world px from its
-// top-left corner: the back counter Hiro stands behind, and the two stools the guests sit on.
-const HIRO_AT = { x: 132, y: 128 },
-  HIM_AT = { x: 32, y: 209 },
-  HER_AT = { x: 86, y: 209 };
-// Sprites are stored at the screen size they are drawn at (Hiro and the trouble-makers 2 world
-// px per art pixel, the seated guests 1.5; see tools/build_golden_gaiden.py), so they are drawn
-// one stored pixel per screen pixel: half a world px. Icons are stored at 2x.
-const SPRITE_SCALE = 1 / SCALE;
-// Hiro's pawn on the board is his head at half the size he has in the bar: the top PAWN_HEAD
-// stored rows of his idle frame.
-const PAWN_SCALE = SPRITE_SCALE / 2,
-  PAWN_HEAD = 76;
+import {
+  WIDTH,
+  HEIGHT,
+  SCALE,
+  MAX_SCORE,
+  SQUARE,
+  BOARD_X,
+  BOARD_Y,
+  STEPS_Y,
+  BAR_LEFT,
+  BAR_TOP,
+  BAR_RIGHT,
+  BAR_BOTTOM,
+  STEP_TIME,
+  ROLL_TIME,
+  COST_COLOR,
+  monthName,
+  VISITORS,
+  HIRO_AT,
+  HIM_AT,
+  HER_AT,
+  SPRITE_SCALE,
+  PAWN_SCALE,
+  PAWN_HEAD,
+} from './config';
+import { sfx } from './sfx';
 
 /* ---------- canvas, DOM and drawing helpers ---------- */
 
-function need<T>(value: T | null | undefined, what: string): T {
-  if (value === null || value === undefined) throw new Error(`Golden Gaiden: missing ${what}`);
-  return value;
-}
-
-function byId(id: string): HTMLElement {
-  return need(document.getElementById(id), `#${id}`);
-}
-
-const canvasElement = byId('game');
-if (!(canvasElement instanceof HTMLCanvasElement))
-  throw new Error('Golden Gaiden: #game is not a canvas');
-const canvas = canvasElement,
-  ctx = need(canvas.getContext('2d'), '2d context');
+const canvas = canvasById('game'),
+  ctx = context2d(canvas);
 ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
 ctx.imageSmoothingEnabled = false;
 const elTitle = byId('title'),
@@ -154,11 +105,6 @@ function isLoaded(atlas: HTMLImageElement): boolean {
 
 /** Where the month (or the game) is: see the top of the file. */
 type Phase = 'title' | 'roll' | 'rolling' | 'choose' | 'moving' | 'card' | 'close' | 'over';
-
-interface Point {
-  x: number;
-  y: number;
-}
 
 /** A move you can pick this roll, and the square it lands on. */
 interface MoveOption {
@@ -815,7 +761,7 @@ function framesCanvas(atlas: HTMLImageElement, rects: readonly (Rect | undefined
   const gap = overlap ?? 4;
   strip.width = Math.max(1, list.reduce(function (total, rect) { return total + Math.round(rect[2] * scale) - gap; }, gap));
   strip.height = Math.max(1, Math.max(...list.map(function (rect) { return Math.round(rect[3] * scale); }), 1));
-  const stripCtx = need(strip.getContext('2d'), '2d context');
+  const stripCtx = context2d(strip);
   stripCtx.imageSmoothingEnabled = false;
   let x = 0;
   list.forEach(function (rect) {
@@ -1433,9 +1379,9 @@ function squareAt(worldX: number, worldY: number): number {
   return -1;
 }
 canvas.addEventListener('pointerdown', function (event) {
-  const bounds = canvas.getBoundingClientRect(),
-    worldX = ((event.clientX - bounds.left) / bounds.width) * WIDTH,
-    worldY = ((event.clientY - bounds.top) / bounds.height) * HEIGHT;
+  const at = worldPoint(canvas, event, WIDTH, HEIGHT),
+    worldX = at.x,
+    worldY = at.y;
   if (phase === 'choose') {
     const square = squareAt(worldX, worldY);
     const option = moveOptions.find(function (candidate) {
@@ -1495,74 +1441,6 @@ byId('levels').addEventListener('click', function () {
   elTitle.hidden = false;
 });
 byId('again').addEventListener('click', startGame);
-
-/* ---------- sound effects ---------- */
-
-const sfx = {
-  tap(): void {
-    beep(660, 0.04, 'square', 0.03);
-  },
-  roll(): void {
-    beep(300, 0.05, 'square', 0.04, 200);
-  },
-  rattle(): void {
-    beep(500 + Math.random() * 400, 0.02, 'square', 0.02);
-  },
-  land(): void {
-    beep(220, 0.08, 'triangle', 0.06);
-    beep(330, 0.08, 'triangle', 0.06, 0, 0.07);
-  },
-  step(): void {
-    beep(440, 0.04, 'triangle', 0.04, 60);
-  },
-  thud(): void {
-    beep(110, 0.08, 'square', 0.06, -40);
-  },
-  clink(): void {
-    beep(1568, 0.03, 'square', 0.03);
-  },
-  coin(): void {
-    beep(988, 0.06, 'square', 0.04);
-    beep(1319, 0.12, 'square', 0.04, 0, 0.06);
-  },
-  calm(): void {
-    beep(523, 0.1, 'sine', 0.05);
-    beep(659, 0.16, 'sine', 0.05, 0, 0.1);
-  },
-  nope(): void {
-    beep(180, 0.14, 'square', 0.05, -40);
-  },
-  trouble(): void {
-    beep(160, 0.12, 'sawtooth', 0.06, 40);
-    beep(120, 0.2, 'sawtooth', 0.06, -30, 0.12);
-  },
-  crack(): void {
-    beep(90, 0.18, 'sawtooth', 0.06, -30);
-  },
-  buy(): void {
-    [659, 784, 1047].forEach(function (frequency, index) {
-      beep(frequency, 0.08, 'triangle', 0.05, 0, index * 0.07);
-    });
-  },
-  win1(): void {
-    beep(784, 0.08, 'square', 0.04);
-    beep(1047, 0.14, 'square', 0.04, 0, 0.08);
-  },
-  close(): void {
-    beep(392, 0.12, 'triangle', 0.05);
-    beep(523, 0.18, 'triangle', 0.05, 0, 0.12);
-  },
-  win(): void {
-    [523, 659, 784, 1047, 784, 1047, 1319].forEach(function (frequency, index) {
-      beep(frequency, 0.14, 'square', 0.05, 0, index * 0.09);
-    });
-  },
-  over(): void {
-    [784, 659, 587, 440, 392].forEach(function (frequency, index) {
-      beep(frequency, 0.28, 'triangle', 0.07, 0, index * 0.2);
-    });
-  },
-};
 
 /* ---------- start ---------- */
 

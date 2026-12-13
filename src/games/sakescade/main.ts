@@ -3,16 +3,20 @@
 // A match-3 about one brewing year of sake, played on a rack of little straw barrels like the
 // wall of offering barrels at Meiji Jingu. It opens with a cutscene of Ariel and Arielle on their
 // honeymoon: the water basin, a wedding procession, then that wall. The rules of the board live in
-// rules.ts, the seven stages and their story in stages.ts, the pictures in art.ts; this
+// rules.ts, the seven stages and their story in stages.ts, the pictures in art.ts, the numbers in
+// config.ts, the wall you fill over many runs in wall.ts, the sounds in sfx.ts; this
 // file is the table: it animates what the rules say happened, keeps the goals, moves and score,
 // and runs the menus. A move rolls a whole row or column of barrels (they come back on at the
 // other end), and goes:
 //   'idle' -> 'roll' (a shelf rolled into place) -> 'clear' (bursts, staggered) -> 'fall' -> more matches? 'clear' again
 //   (a chain) -> back to 'idle', or the stage's finale, or the game-over.
-// The file runs top to bottom as: config, state, the stage, a move, effects, update, drawing,
-// input, menus, sound.
-import { beep, initAudio, unlockAudio, muteButton } from '../engine/audio';
-import { pixelPainter, textPainter, clamp, prefersReducedMotion } from '../engine/draw';
+// The file runs top to bottom as: state, the stage, a move, effects, update, drawing,
+// input, menus.
+import { initAudio, unlockAudio, muteButton } from '../engine/audio';
+import { cutscene } from '../engine/cutscene';
+import { byId, buttonById, canvasById, context2d } from '../engine/dom';
+import { pixelPainter, textPainter, prefersReducedMotion } from '../engine/draw';
+import { worldPoint } from '../engine/input';
 import { startLoop } from '../engine/loop';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import { Board, COLS, ROWS, CELLS, cellIndex, cellX, cellY } from './rules';
@@ -34,151 +38,47 @@ import {
   drawRackBackdrop,
   whenArtReady,
 } from './art';
-
-/* ---------- config ---------- */
-
-const WIDTH = 320,
-  HEIGHT = 480,
-  SCALE = 2,
-  MAX_SCORE = 200000;
-const BOARD_X = 16, // the rack's top-left cell
-  BOARD_Y = 86,
-  STRIP_Y = 32, // the stage strip: name, goals, moves
-  METER_Y = BOARD_Y + ROWS * TILE + 8; // the KANPAI! cup's bar
-const KANPAI_FULL = 40, // points of chain and special to fill the cup
-  KANPAI_GIFTS = 3;
-const POINTS = { tile: 5, block: 20, husk: 15, special: 50, barrel: 300, stage: 1000, spare: 150, batch: 1000 }; // prettier-ignore
-const SPARE_BATCHES = 2; // stages that may be spoiled and brewed again
-/** What a chain is called as it grows: the second match of a move, the third, and so on. */
-const CHAIN_NAMES = [
-  t('SPLASH!'),
-  t('BIG POUR!'),
-  t('OVERFLOW!'),
-  t('FLOOD!'),
-  t('SAKESCADE!'),
-] as const;
-const CHAIN_GIFT = 3, // a chain this long drops a bonus special on the rack, and every one after
-  CHAIN_MALLET = 5, // and at this length, the bonus is a mallet
-  BIG_MOVE = 14; // barrels burst in one move to earn the count-up bonus
-const CUT_WORDS = 8, // seconds a cutscene page's words stay up before they fade
-  CUT_BEAT = 1.1; // and how long the bare picture holds after a tap, before the page turns
-const BURST_TIME = 0.26,
-  HINT_AFTER = 6;
-const RANKS = [
-  t('BUCKET CARRIER'),
-  t('RICE WASHER'),
-  t('KOJI SITTER'),
-  t('YEAST WRANGLER'),
-  t('MASH STIRRER'),
-  t('CELLAR HAND'),
-  t('ROAD TO TOKYO'),
-  t('MASTER BREWER'),
-] as const;
-const SEASONS: Readonly<Record<Stage['season'], { sky: string; low: string; fleck: string }>> = {
-  AUTUMN: { sky: '#2a1a24', low: '#3a2220', fleck: '#e8742a' },
-  WINTER: { sky: '#141c34', low: '#1c2a48', fleck: '#e8f0ff' },
-  SPRING: { sky: '#1c2238', low: '#2a2a44', fleck: '#ffb7d0' },
-};
+import {
+  WIDTH,
+  HEIGHT,
+  SCALE,
+  MAX_SCORE,
+  BOARD_X,
+  BOARD_Y,
+  STRIP_Y,
+  METER_Y,
+  KANPAI_FULL,
+  KANPAI_GIFTS,
+  POINTS,
+  SPARE_BATCHES,
+  CHAIN_NAMES,
+  CHAIN_GIFT,
+  CHAIN_MALLET,
+  BIG_MOVE,
+  BURST_TIME,
+  HINT_AFTER,
+  RANKS,
+  SEASONS,
+} from './config';
+import { sfx } from './sfx';
+import { GOLD, addToWall, drawWall, startWallRun, wallLine, wallStarted } from './wall';
 
 /* ---------- state ---------- */
 
-function byId(id: string): HTMLElement {
-  const element = document.getElementById(id);
-  if (!element) throw new Error(`missing #${id}`);
-  return element;
-}
-const canvas = byId('game') as HTMLCanvasElement;
-const context = canvas.getContext('2d');
-if (!context) throw new Error('no canvas');
-const ctx = context;
+const canvas = canvasById('game');
+const ctx = context2d(canvas);
 ctx.imageSmoothingEnabled = false;
 const px = pixelPainter(ctx);
 const txt = textPainter(ctx);
 const reduceMotion = prefersReducedMotion();
-const best = bestScore('sakescade-best');
+const best = bestScore('sakescade.best', ['sakescade-best']);
 
-/* ---------- your wall ---------- */
-
-// Every stage cleared puts a barrel on a wall that is kept on this device and fills up over many
-// runs: the label you burst most in that stage, or the gold-star offering for the last one.
-const WALL_KEY = 'sakescade-wall',
-  WALL_COLS = 10,
-  WALL_ROWS = 4,
-  WALL_FULL = WALL_COLS * WALL_ROWS,
-  GOLD = 6; // the offering barrel, on the wall
-
-function readWall(): number[] {
-  try {
-    const kept: unknown = JSON.parse(localStorage.getItem(WALL_KEY) ?? '[]');
-    return Array.isArray(kept)
-      ? kept.filter(
-          (label): label is number => Number.isInteger(label) && label >= 0 && label <= GOLD,
-        )
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-const wall = readWall();
-let wallNew = 0; // barrels added this run, drawn with a gold frame
-
-function addToWall(label: number): void {
-  wall.push(label);
-  wallNew++;
-  try {
-    localStorage.setItem(WALL_KEY, JSON.stringify(wall));
-  } catch {
-    /* private mode: the wall lasts as long as the page */
-  }
-}
-
-/** How the wall stands, in words: full walls are counted and a new one started. */
-function wallLine(): string {
-  const full = Math.floor(wall.length / WALL_FULL),
-    on = wall.length % WALL_FULL;
-  return (
-    t('YOUR WALL: {on} OF {all} BARRELS', { on, all: WALL_FULL }) +
-    (full > 0 ? t(' ({n} FULL)', { n: full }) : '')
-  );
-}
-
-/** Draws the wall being filled now, stacked from the bottom shelf up. */
-function drawWall(target: HTMLCanvasElement): void {
-  const g = target.getContext('2d');
-  if (!g) return;
-  const size = target.width / WALL_COLS;
-  const start = wall.length - (wall.length % WALL_FULL || (wall.length > 0 ? WALL_FULL : 0));
-  g.imageSmoothingEnabled = false;
-  g.fillStyle = '#241a14';
-  g.fillRect(0, 0, target.width, target.height);
-  for (let slot = 0; slot < WALL_FULL; slot++) {
-    const x = (slot % WALL_COLS) * size,
-      y = (WALL_ROWS - 1 - Math.floor(slot / WALL_COLS)) * size;
-    g.fillStyle = '#3a2a1e';
-    g.fillRect(x, y + size - 4, size, 4); // the shelf
-    const label = wall[start + slot];
-    if (label === undefined) {
-      // an empty place, waiting
-      g.fillStyle = '#2e2219';
-      g.fillRect(x + size * 0.3, y + size * 0.3, size * 0.4, size * 0.4);
-      continue;
-    }
-    drawTile(g, label === GOLD ? -1 : label, 'none', label === GOLD, x, y, size);
-    if (start + slot >= wall.length - wallNew) {
-      g.strokeStyle = '#ffd257';
-      g.lineWidth = 4;
-      g.strokeRect(x + 2, y + 2, size - 4, size - 4);
-    }
-  }
-}
 const elTitle = byId('title'),
   elCard = byId('card'),
-  elCut = byId('cut'),
   elOver = byId('over'),
   elCoach = byId('coach'),
   elScore = byId('score'),
-  elKanpai = byId('kanpai') as HTMLButtonElement,
+  elKanpai = buttonById('kanpai'),
   elKanpaiNote = byId('kanpai-note');
 
 type Phase = 'title' | 'story' | 'play' | 'over';
@@ -210,9 +110,6 @@ let bestChain = 0;
 let specialsFired = 0;
 let yeastCleared = false; // this move
 let playerMove = false; // the step under way came from a move (not a KANPAI! round or a finale)
-let cutAge = 0; // seconds this cutscene page has been up
-let cutLeaving = -1; // counts down the beat between the words fading and the page turning
-let page = -1; // which page of the opening cutscene is showing, or -1 once it is over
 const SCENES: Record<Page['art'], string> = {
   water: WATER_SRC,
   wedding: PROCESSION_SRC,
@@ -320,7 +217,7 @@ function startGame(): void {
   unlockAudio();
   score = 0;
   shownScore = 0;
-  wallNew = 0;
+  startWallRun();
   kanpai = 0;
   bestChain = 0;
   specialsFired = 0;
@@ -328,7 +225,9 @@ function startGame(): void {
   batches = SPARE_BATCHES;
   elTitle.hidden = true;
   elOver.hidden = true;
-  showCutscene();
+  showStory(); // sets the first board up behind the pages
+  elCard.hidden = true;
+  intro.start();
 }
 
 /** The page of the story before a stage. A tap anywhere on it starts the stage. */
@@ -354,55 +253,24 @@ function showStory(spoiled = false): void {
   setupStage();
 }
 
-/** A page of the opening cutscene. A tap turns it; the last one goes on to the first stage. */
-function showCutscene(index = 0): void {
-  const shown = INTRO[index];
-  if (!shown) {
-    page = -1;
-    elCut.hidden = true;
+/** The opening cutscene. A tap turns a page; the last one goes on to the first stage. */
+const intro = cutscene({
+  pages: INTRO.map((p) => ({
+    place: p.step,
+    name: p.name,
+    story: p.story,
+    picture: SCENES[p.art],
+    pan: p.pan,
+  })),
+  label: t('Ariel and Arielle at Meiji Jingu'),
+  taps: false, // a click on it goes through beginStage, like the Enter and Space keys
+  onTap: () => {
+    sfx.pick();
+  },
+  onEnd: () => {
     showStory();
-    return;
-  }
-  if (index === 0) {
-    showStory(); // sets the first board up behind the pages
-    elCard.hidden = true;
-  }
-  page = index;
-  byId('cut-place').textContent = shown.step;
-  byId('cut-name').textContent = shown.name;
-  byId('cut-story').textContent = shown.story;
-  const dots = byId('cut-dots');
-  dots.replaceChildren(
-    ...INTRO.map((_, at) => {
-      const dot = document.createElement('span');
-      dot.textContent = at === index ? '\u25a0 ' : '\u25a1 ';
-      if (at === index) dot.className = 'on';
-      return dot;
-    }),
-  );
-  // a new picture, and its drift and the words' fade start over
-  const art = byId('cut-art');
-  art.style.backgroundImage = `url(${SCENES[shown.art]})`;
-  art.style.setProperty('--from', `${String(shown.pan[0])}%`);
-  art.style.setProperty('--to', `${String(shown.pan[1])}%`);
-  elCut.hidden = true;
-  elCut.classList.remove('clear');
-  elCut.getBoundingClientRect();
-  elCut.hidden = false;
-  cutAge = 0;
-  cutLeaving = -1;
-}
-
-/** A tap on the cutscene: the words fade first, so the whole picture shows, then the page turns. */
-function turnPage(): void {
-  if (cutLeaving >= 0) return;
-  sfx.pick();
-  if (elCut.classList.contains('clear')) showCutscene(page + 1);
-  else {
-    elCut.classList.add('clear');
-    cutLeaving = CUT_BEAT;
-  }
-}
+  },
+});
 
 function counted(need: number): number {
   return Math.round(need * level.goals);
@@ -449,8 +317,8 @@ function setupStage(): void {
 
 function beginStage(): void {
   if (phase !== 'story') return;
-  if (page >= 0) {
-    turnPage();
+  if (intro.showing) {
+    intro.tap();
     return;
   }
   phase = 'play';
@@ -962,7 +830,7 @@ function endGame(won: boolean): void {
     (RANKS[cleared] ?? RANKS[0]) +
     (final >= bestSoFar && final > 0 ? t(' - NEW BEST!') : t(' - BEST {n}', { n: bestSoFar }));
   byId('story').textContent = won ? WON : stage.lost;
-  drawWall(byId('wall') as HTMLCanvasElement);
+  drawWall(canvasById('wall'));
   byId('wall-count').textContent = wallLine();
   byId('stats').textContent =
     t('{cleared} of {all} stages, {specials} specials, best chain x{chain}', {
@@ -1033,15 +901,7 @@ function update(dt: number): void {
   time += dt;
   shownScore += Math.ceil((score - shownScore) * Math.min(1, dt * 10));
   elScore.textContent = String(shownScore).padStart(6, '0');
-  if (page >= 0) {
-    // the words clear by themselves once there has been time to read them
-    cutAge += dt;
-    if (cutAge > CUT_WORDS) elCut.classList.add('clear');
-    if (cutLeaving >= 0) {
-      cutLeaving -= dt;
-      if (cutLeaving < 0) showCutscene(page + 1);
-    }
-  }
+  intro.update(dt);
   if (overDelay > 0) overDelay -= dt;
   if (phase === 'over' && overDelay <= 0) elOver.hidden = false;
   shake = Math.max(0, shake - dt * 18);
@@ -1416,9 +1276,9 @@ function drawMeter(): void {
 /* ---------- input ---------- */
 
 function cellAt(event: PointerEvent): number {
-  const rect = canvas.getBoundingClientRect();
-  const x = ((event.clientX - rect.left) / rect.width) * WIDTH - BOARD_X,
-    y = ((event.clientY - rect.top) / rect.height) * HEIGHT - BOARD_Y;
+  const at = worldPoint(canvas, event, WIDTH, HEIGHT);
+  const x = at.x - BOARD_X,
+    y = at.y - BOARD_Y;
   if (x < 0 || y < 0 || x >= COLS * TILE || y >= ROWS * TILE) return -1;
   return cellIndex(Math.floor(x / TILE), Math.floor(y / TILE));
 }
@@ -1500,7 +1360,7 @@ elKanpai.addEventListener('pointerdown', (event) => {
   event.stopPropagation();
 });
 elCard.addEventListener('click', beginStage);
-elCut.addEventListener('click', beginStage);
+byId('cut').addEventListener('click', beginStage);
 
 const toggleMute = muteButton(byId('mute'));
 window.addEventListener('keydown', (event) => {
@@ -1574,93 +1434,9 @@ for (const icon of document.querySelectorAll<HTMLCanvasElement>('canvas.ico')) {
 }
 (byId('banner') as HTMLImageElement).src = BANNER_SRC;
 function showWallLine(): void {
-  if (wall.length > 0) byId('wall-line').textContent = wallLine();
+  if (wallStarted()) byId('wall-line').textContent = wallLine();
 }
 showWallLine();
-
-/* ---------- sound ---------- */
-
-const sfx = {
-  start(): void {
-    beep(392, 0.1, 'triangle', 0.05);
-    beep(523, 0.16, 'triangle', 0.05, 0, 0.1);
-  },
-  pick(): void {
-    beep(880, 0.03, 'square', 0.03);
-  },
-  swap(): void {
-    beep(440, 0.05, 'triangle', 0.04, 80);
-  },
-  nope(): void {
-    beep(180, 0.12, 'square', 0.05, -40);
-  },
-  /** A clear rings higher the longer the chain. */
-  clear(n: number): void {
-    const base = 523 * Math.pow(1.122, clamp(n - 1, 0, 9) * 2);
-    beep(base, 0.08, 'square', 0.04);
-    beep(base * 1.5, 0.12, 'square', 0.04, 0, 0.06);
-    // a long chain lands with a thump
-    if (n >= 3) beep(90, 0.22, 'sawtooth', 0.07, -40);
-  },
-  made(): void {
-    [784, 988, 1319].forEach((frequency, index) => {
-      beep(frequency, 0.07, 'triangle', 0.05, 0, index * 0.05);
-    });
-  },
-  fire(special: Special): void {
-    if (special === 'masu') {
-      beep(110, 0.3, 'sawtooth', 0.08, -60);
-      beep(70, 0.35, 'square', 0.06, -30, 0.03);
-    } else if (special === 'mallet') {
-      beep(160, 0.1, 'square', 0.08, -80);
-      beep(1047, 0.3, 'triangle', 0.05, 500, 0.06);
-    } else if (special === 'tokkuri') beep(700, 0.22, 'sine', 0.06, -400);
-    else beep(300, 0.18, 'sawtooth', 0.05, 900);
-  },
-  crack(): void {
-    beep(140, 0.08, 'sawtooth', 0.04, -40);
-  },
-  yeast(): void {
-    beep(200, 0.2, 'sawtooth', 0.05, -90);
-  },
-  deliver(): void {
-    [523, 784, 1047].forEach((frequency, index) => {
-      beep(frequency, 0.1, 'square', 0.05, 0, index * 0.07);
-    });
-  },
-  shuffle(): void {
-    beep(330, 0.06, 'triangle', 0.04);
-    beep(294, 0.06, 'triangle', 0.04, 0, 0.06);
-    beep(392, 0.1, 'triangle', 0.04, 0, 0.12);
-  },
-  cupFull(): void {
-    beep(1319, 0.08, 'square', 0.04);
-    beep(1568, 0.16, 'square', 0.04, 0, 0.08);
-  },
-  kanpai(): void {
-    [659, 784, 988, 1319].forEach((frequency, index) => {
-      beep(frequency, 0.1, 'square', 0.05, 0, index * 0.06);
-    });
-  },
-  spare(n: number): void {
-    beep(600 + n * 60, 0.05, 'square', 0.04);
-  },
-  stage(): void {
-    [523, 659, 784, 1047].forEach((frequency, index) => {
-      beep(frequency, 0.12, 'square', 0.05, 0, index * 0.09);
-    });
-  },
-  win(): void {
-    [523, 659, 784, 1047, 784, 1047, 1319].forEach((frequency, index) => {
-      beep(frequency, 0.14, 'square', 0.05, 0, index * 0.09);
-    });
-  },
-  over(): void {
-    [784, 659, 587, 440, 392].forEach((frequency, index) => {
-      beep(frequency, 0.28, 'triangle', 0.07, 0, index * 0.2);
-    });
-  },
-};
 
 /* ---------- start ---------- */
 

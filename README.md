@@ -21,17 +21,17 @@ Open http://localhost:4321. The backoffice is at `/backoffice`.
 
 ## How it fits together
 
-| Path                          | What it is                                                    |
-| ----------------------------- | ------------------------------------------------------------- |
-| `src/games/registry.ts`       | The list of games (title, stop on the trip, cartridge colour) |
-| `src/games/<slug>/`           | Each game: `index.html`, `main.ts`, generated `assets.js`     |
-| `src/games/engine/`           | Shared engine: sound, drawing, frame loop, scores, font       |
-| `src/pages/index.astro`       | The library: shelf, hall of fame, latest news                 |
-| `src/pages/play/[slug].astro` | The cabinet: game in an iframe plus its high scores           |
-| `src/pages/cabinet/[slug].ts` | Serves game HTML; unreleased games only to the backoffice     |
-| `src/pages/backoffice/`       | Release management and moderation, behind a shared passcode   |
-| `src/pages/api/`              | `player`, `scores`, `leaderboard/[slug]`                      |
-| `migrations/`                 | D1 schema                                                     |
+| Path                          | What it is                                                           |
+| ----------------------------- | -------------------------------------------------------------------- |
+| `src/games/registry.ts`       | The list of games (title, stop on the trip, cartridge colour)        |
+| `src/games/<slug>/`           | Each game: `index.html`, `main.ts`, `i18n.ts`, generated `assets.js` |
+| `src/games/engine/`           | Shared engine: see below                                             |
+| `src/pages/index.astro`       | The library: shelf, hall of fame, latest news                        |
+| `src/pages/play/[slug].astro` | The cabinet: game in an iframe plus its high scores                  |
+| `src/pages/cabinet/[slug].ts` | Serves game HTML; unreleased games only to the backoffice            |
+| `src/pages/backoffice/`       | Release management and moderation, behind a shared passcode          |
+| `src/pages/api/`              | `player`, `scores`, `leaderboard/[slug]`                             |
+| `migrations/`                 | D1 schema                                                            |
 
 ### Players and the leaderboard
 
@@ -71,9 +71,27 @@ saved.
    `<link rel="stylesheet" href="../engine/font.css">` and `<script type="module" src="./main.ts"></script>`),
    `main.ts` (the code, in strict TypeScript) and `assets.js` (images as data URIs, written by its tool in `tools/`).
    `tools/build-games.mjs` bundles them into one self-contained file; games make no network requests.
-2. Use the shared engine in `src/games/engine/` for sound, drawing helpers, the frame loop, the
-   level buttons and the best score, and report the final score with `reportScore(score)` from
-   `engine/arcade.ts`.
+2. Use the shared engine in `src/games/engine/` instead of writing these again:
+
+   | Module                         | What it gives a game                                                    |
+   | ------------------------------ | ----------------------------------------------------------------------- |
+   | `base.css`                     | The page reset, stage, HUD, overlays, panels and buttons every game has |
+   | `dom.ts`                       | `byId`, `canvasById`, `buttonById`, `context2d`                         |
+   | `input.ts`                     | `worldPoint`: a tap's place in world pixels                             |
+   | `draw.ts`                      | `img`, `pixelPainter`, `textPainter`, `clamp`, `lerp`                   |
+   | `loop.ts`                      | `startLoop(update, draw)`: the frame loop                               |
+   | `audio.ts`                     | `beep`, the mute button (remembered across games), the shared output    |
+   | `arcade.ts`                    | Level buttons, `bestScore`, `stored`, `reportScore(score)`              |
+   | `i18n.ts`                      | `gameTranslator`: the game's words in Japanese and Korean               |
+   | `cutscene.ts` + `cutscene.css` | The full-screen, tap-to-turn-the-page opening story                     |
+   | `shade.ts`                     | A WebGL lighting pass (Hikarikyu)                                       |
+
+   Link `../engine/base.css` after `font.css` and keep only what differs in the game's own
+   `<style>`. Write the copy in English through `t(...)` from the game's `i18n.ts`, which holds
+   its Japanese and Korean dictionaries. Keep the best score under `<slug>.best`. Once `main.ts`
+   grows past a thousand lines or so, split it the way the larger games do (`rules.ts` or
+   `state.ts`, `config.ts`, `render.ts`, `sfx.ts`).
+
 3. Add an entry to `src/games/registry.ts` (its `country` picks the Japan or Korea shelf) and a
    square cover at `public/covers/<slug>.png`.
 4. Push. It shows up in the backoffice as "Hidden" until you mark it coming soon or release it.
@@ -98,6 +116,7 @@ python3 tools/build_hikarikyu.py      # sheets 80-90: eggs, glass eggs, six back
 python3 tools/build_sakescade.py      # sheets 110-116: barrels, specials (tinted per label), blockers, the three full-screen cutscene pictures (the wall is also title and cover), rack
 python3 tools/build_hakonundrum.py  # sheets 120-127: passengers, hats, ship, lake and pier, seat, guest stars, captains, cover
 python3 tools/build_kaizoom.py       # sheets 100-108: passengers, captains, ship, deck pieces, pier, lake, race, cameos, cover
+python3 tools/build_chiongong.py     # the temple, the monks and the cutscene pictures
 python3 tools/build_yoshis_cafe.py   # sheets 140-147: faces (5 moods each), cups, the bar, the three cutscene pictures, cover
 ```
 
@@ -109,30 +128,30 @@ sheets; the net, pond, wind pillars, rain and haze are still drawn in code.
 ## Checks
 
 ```bash
-npm run check        # binding types, Prettier, ESLint, astro check — the same as CI
+npm run check        # binding types, Prettier, ESLint, astro check
+npm run test:engine  # unit tests for the engine and the language helpers (tests/engine/)
 npm run test:games   # replays every game and compares it with its recording (tests/games/)
 ```
 
+CI runs all three, and the build, on every pull request and before every deploy.
+
 `test:games` plays each game for 90 seconds on each level with seeded randomness, a frozen clock
 and seeded taps, swipes and key presses, and compares the canvas pixels, the page text and the
-scores reported with the recordings. A pure refactor must pass it unchanged; after an intended
-gameplay change, re-record with `npm run test:games:record`. Pixels depend on the machine's text
-rendering, so record and check on the same machine.
+scores reported with the recordings. CSS animations are held still for the run. A pure refactor
+must pass it unchanged; after an intended gameplay change, re-record with
+`npm run test:games:record`.
 
-ESLint runs typescript-eslint's `strictTypeChecked` and `stylisticTypeChecked` presets plus
-Astro's strict accessibility rules, with zero warnings allowed. `astro check` fails on hints.
+Pixels depend on the machine's text rendering and Chromium, so each recording notes the renderer
+it was made with. `--pixels auto` (what CI uses) compares pixels only on a matching machine and
+always checks the scores and page text; `node tools/game-replay.mjs stamp` notes this machine's
+renderer in the recordings that pass here. `--jobs 4` plays four games at once.
 
-## Deploy
+The replay can't see the page's styles. After moving a game's CSS, run
+`node tools/style-check.mjs --base <git ref> <slug>`, which compares every element's computed
+style with the page at that ref.
 
-Two workflows: `ci.yml` checks every pull request, and `deploy.yml` runs on every push to `main`:
-it runs the same checks, then applies D1 migrations and deploys the Worker.
-One-time setup:
+## Build
 
-In the GitHub repository settings, add these Actions secrets:
-
-- `CLOUDFLARE_API_TOKEN` with the permissions **Workers Scripts: Edit** and **D1: Edit**
-- `CLOUDFLARE_ACCOUNT_ID` (optional when the token only covers one account)
-- `ADMIN_PASSCODE`, the backoffice passcode. Each deploy uploads it to Cloudflare as a Worker
-  secret; to change it, update the GitHub secret and re-run the Deploy workflow.
-
-The D1 database (`adventure-arcade`) already exists and is referenced in `wrangler.jsonc`.
+`tools/build-games.mjs` bundles and minifies each game's script and styles into its one HTML
+file. The cabinet serves a released game with an ETag, so a device that already has it gets an
+empty 304 answer instead of the whole game again. Nearly all of a game's size is its pictures.

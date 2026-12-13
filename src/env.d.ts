@@ -7,6 +7,8 @@ declare module 'virtual:arcade-games' {
   /** Each game's served HTML by slug, built by tools/build-games.mjs. */
   const games: Readonly<Record<string, string>>;
   export default games;
+  /** Each built game's ETag by slug: it changes exactly when the game's HTML does. */
+  export const etags: Readonly<Record<string, string>>;
 }
 
 declare namespace App {

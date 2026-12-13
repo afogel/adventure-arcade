@@ -4,17 +4,20 @@
 // LEAD to swing the log into the great bell. Their PULL and BEAT are on their cards, but each game
 // every monk also gets secret traits (see rules.ts) that only come out in a pull or in what they
 // say when tapped. Three tries. Ring it and Kyoto starts the year clean; fail and the year's bad
-// luck goes back into the city. The file runs top to bottom as: config, state, the night, input,
-// per-frame animation, drawing, menus.
+// luck goes back into the city. The numbers are in config.ts, the cutscene's pages in intro.ts, the
+// sounds in sfx.ts. The file runs top to bottom as: state, the night, input, per-frame animation,
+// drawing, menus.
 //
 // The pictures (the monks' faces, the bell house, the log, the spirits, Kyoto) are cut from the
 // art sheets by tools/build_chiongong.py into assets.js. The crew's bodies, the ropes and the
 // cards are still drawn in code.
-import { beep, initAudio, unlockAudio, muteButton } from '../engine/audio';
+import { initAudio, unlockAudio, muteButton } from '../engine/audio';
+import { cutscene } from '../engine/cutscene';
+import { need, byId, buttonById, canvasById, context2d } from '../engine/dom';
+import { worldPoint } from '../engine/input';
 import { img, pixelPainter, textPainter, clamp, lerp, prefersReducedMotion } from '../engine/draw';
 import { startLoop } from '../engine/loop';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
-import type { Level as ArcadeLevel } from '../engine/arcade';
 import {
   MONKS,
   TRAITS,
@@ -22,7 +25,6 @@ import {
   MAX_CREW,
   makeTemple,
   pull,
-  type LevelSpec,
   type MonkBase,
   type Pull,
   type Temple,
@@ -30,6 +32,40 @@ import {
 } from './rules';
 import { t as tr } from './i18n';
 import { INTRO } from './intro';
+import {
+  W,
+  H,
+  SCALE,
+  MAX_SCORE,
+  TRIES,
+  LEVELS,
+  RANG_ON,
+  PER_OVERSHOOT,
+  PER_SECRET,
+  PER_COMBO,
+  PER_PERCENT,
+  SCENE_H,
+  BELL_X,
+  BELL_TOP,
+  BELL_H,
+  LOG_Y,
+  LOG_LEN,
+  LOG_REST,
+  ROOF_Y,
+  CREW_X0,
+  CREW_DX,
+  CREW_FEET,
+  CARD_W,
+  CARD_H,
+  CARD_Y0,
+  HEAVE_END,
+  STRIKE_AT,
+  PULL_END,
+  ENDING_LEN,
+  BONNO,
+  type Level,
+} from './config';
+import { sfx } from './sfx';
 import {
   FACES_IMG,
   FACE_W,
@@ -44,124 +80,6 @@ import {
   BLESSED_IMG,
   CURSED_IMG,
 } from './assets.js';
-
-/* ---------- config ---------- */
-
-const W = 160,
-  H = 240,
-  SCALE = 4,
-  MAX_SCORE = 200000;
-const TRIES = 3;
-
-interface Level extends ArcadeLevel, LevelSpec {
-  /** How many times the abbot whispers a secret after a failed try. */
-  whispers: number;
-  /** How many secrets are already in the notes when the night starts. */
-  head: number;
-}
-
-// difficulty levels: more monks to choose from, fewer helpful ones, more troublesome ones, and a bell fewer crews can ring
-const LEVELS: readonly [Level, Level, Level] = [
-  {
-    n: tr('NOVICE'),
-    m: 1,
-    roster: 8,
-    travellers: 0,
-    share: 0.05,
-    whispers: 2,
-    head: 1,
-    traits: {
-      mighty: 1,
-      chanter: 1,
-      buddies: 1,
-      feeble: 2,
-      sleepy: 1,
-      badback: 1,
-      feud: 1,
-      sneezy: 1,
-    },
-  },
-  {
-    n: tr('MONK'),
-    m: 1.5,
-    roster: 12,
-    travellers: 2,
-    share: 0.06,
-    whispers: 1,
-    head: 0,
-    traits: {
-      mighty: 1,
-      chanter: 1,
-      anchor: 1,
-      buddies: 1,
-      feeble: 2,
-      sleepy: 1,
-      offbeat: 1,
-      badback: 1,
-      feud: 1,
-      sneezy: 1,
-      shy: 1,
-      bossy: 1,
-    },
-  },
-  {
-    n: tr('ABBOT'),
-    m: 2,
-    roster: 20,
-    travellers: 2,
-    share: 0.008,
-    whispers: 0,
-    head: 0,
-    traits: {
-      mighty: 2,
-      chanter: 1,
-      anchor: 1,
-      buddies: 1,
-      feeble: 3,
-      sleepy: 3,
-      offbeat: 2,
-      badback: 2,
-      feud: 2,
-      sneezy: 2,
-      shy: 1,
-      bossy: 1,
-    },
-  },
-];
-
-// points
-const RANG_ON = [5000, 3000, 1800],
-  PER_OVERSHOOT = 4000, // for each whole bell's need of swing to spare (up to half of one)
-  PER_SECRET = 100,
-  PER_COMBO = 400, // for each combo in the pull that rang it
-  PER_PERCENT = 10; // of the best swing, when the bell never rings
-
-// the scene, in world pixels
-const SCENE_H = 84;
-// where the bell hangs in the picture of the bell house, and where the log swings
-const BELL_X = 105,
-  BELL_TOP = 44,
-  BELL_W = 25,
-  BELL_H = 30;
-const LOG_Y = 61,
-  LOG_LEN = 44,
-  LOG_REST = BELL_X - Math.ceil(BELL_W / 2) - 1; // where the log's striking end hangs at rest
-const ROOF_Y = 36; // the beam the log's ropes hang from
-const CREW_X0 = 5,
-  CREW_DX = 11,
-  CREW_FEET = 82;
-// the hall: a 4 x 5 grid of monk cards
-const CARD_W = 40,
-  CARD_H = 25,
-  CARD_Y0 = 86;
-// the pull, in seconds
-const HEAVE_END = 1.8,
-  STRIKE_AT = 2.1,
-  PULL_END = 3.6,
-  ENDING_LEN = 5,
-  CUT_WORDS = 8, // seconds a cutscene page's words stay up before they fade
-  CUT_BEAT = 1.1; // and how long the bare picture holds after a tap, before the page turns
-const BONNO = 108;
 
 type Phase = 'title' | 'intro' | 'pick' | 'pull' | 'report' | 'ending' | 'over';
 
@@ -208,25 +126,8 @@ interface Attempt {
 
 /* ---------- canvas, DOM and drawing helpers ---------- */
 
-function need<T>(value: T | null | undefined, what: string): T {
-  if (value === null || value === undefined) throw new Error(`Chiongong: missing ${what}`);
-  return value;
-}
-function byId(id: string): HTMLElement {
-  return need(document.getElementById(id), `#${id}`);
-}
-function buttonById(id: string): HTMLButtonElement {
-  const element = byId(id);
-  if (!(element instanceof HTMLButtonElement))
-    throw new Error(`Chiongong: #${id} is not a <button>`);
-  return element;
-}
-
-const canvasElement = byId('game');
-if (!(canvasElement instanceof HTMLCanvasElement))
-  throw new Error('Chiongong: #game is not a canvas');
-const canvas = canvasElement;
-const ctx = need(canvas.getContext('2d'), '2d context');
+const canvas = canvasById('game');
+const ctx = context2d(canvas);
 ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
 ctx.imageSmoothingEnabled = false; // 160x240 pixel world at 4x
 const scoreLabel = byId('score'),
@@ -238,8 +139,7 @@ const scoreLabel = byId('score'),
   pad = byId('pad'),
   ringButton = buttonById('ring'),
   notesButton = buttonById('notesbtn'),
-  reportNext = buttonById('reportnext'),
-  cutOverlay = byId('cut');
+  reportNext = buttonById('reportnext');
 const reduceMotion = prefersReducedMotion();
 const paint = pixelPainter(ctx);
 const drawText = textPainter(ctx);
@@ -284,9 +184,6 @@ function drawFace(who: number, mood: Mood, x: number, y: number, w: number, shar
 
 let level: Level = LEVELS[0];
 let phase: Phase = 'title';
-let page = -1; // which page of the opening cutscene is showing, or -1 when it isn't
-let cutAge = 0; // seconds this page has been up
-let cutLeaving = -1; // counts down to the page turn after a tap
 let introSeen = false; // the cutscene plays once, before the first night
 let temple: Temple | null = null;
 let attempt = 0; // 1..3 once a night starts
@@ -357,58 +254,13 @@ function startIntro(): void {
   titleOverlay.hidden = true;
   setPhase('intro');
   updateHud();
-  showCutscene(0);
-}
-
-/** A page of the opening cutscene. A tap turns it; the last one goes on to the hall of monks. */
-function showCutscene(index: number): void {
-  const shown = INTRO[index];
-  if (shown === undefined) {
-    startGame();
-    return;
-  }
-  page = index;
-  byId('cut-place').textContent = shown.step;
-  byId('cut-name').textContent = shown.name;
-  byId('cut-story').textContent = shown.story;
-  byId('cut-dots').replaceChildren(
-    ...INTRO.map((_, at) => {
-      const dot = document.createElement('span');
-      dot.textContent = at === index ? '\u25a0 ' : '\u25a1 ';
-      if (at === index) dot.className = 'on';
-      return dot;
-    }),
-  );
-  // a new picture, and its drift and the words' fade start over
-  const art = byId('cut-art');
-  art.style.backgroundImage = `url(${shown.picture})`;
-  art.style.setProperty('--from', `${String(shown.pan[0])}%`);
-  art.style.setProperty('--to', `${String(shown.pan[1])}%`);
-  cutOverlay.hidden = true;
-  cutOverlay.classList.remove('clear');
-  cutOverlay.getBoundingClientRect();
-  cutOverlay.hidden = false;
-  cutAge = 0;
-  cutLeaving = -1;
-  sfx.page();
-}
-
-/** A tap on the cutscene: the words fade first, so the whole picture shows, then the page turns. */
-function turnPage(): void {
-  if (phase !== 'intro' || cutLeaving >= 0) return;
-  if (cutOverlay.classList.contains('clear')) showCutscene(page + 1);
-  else {
-    sfx.pick();
-    cutOverlay.classList.add('clear');
-    cutLeaving = CUT_BEAT;
-  }
+  intro.start();
 }
 
 function startGame(): void {
   unlockAudio();
   introSeen = true;
-  page = -1;
-  cutOverlay.hidden = true;
+  intro.close();
   temple = makeTemple(level, Math.random);
   attempt = 1;
   crew = [];
@@ -440,6 +292,20 @@ function startGame(): void {
   sfx.start();
   updateHud();
 }
+
+/** The opening cutscene. A tap turns a page; the last one goes on to the hall of monks. */
+const intro = cutscene({
+  pages: INTRO,
+  label: tr('Ariel, Arielle and their guide Greg in Kyoto'),
+  still: 'from',
+  onPage: () => {
+    sfx.page();
+  },
+  onTap: (turning) => {
+    if (!turning) sfx.pick();
+  },
+  onEnd: startGame,
+});
 
 function newWisp(i: number): Wisp {
   return {
@@ -828,14 +694,6 @@ function closeNotes(): void {
 
 /* ---------- input ---------- */
 
-function worldPoint(event: PointerEvent): { x: number; y: number } {
-  const rect = canvas.getBoundingClientRect();
-  return {
-    x: ((event.clientX - rect.left) / rect.width) * W,
-    y: ((event.clientY - rect.top) / rect.height) * H,
-  };
-}
-
 /** Where the first row of cards starts: a smaller roster sits in the middle of the hall. */
 function cardsTop(): number {
   return CARD_Y0 + Math.floor(((5 - Math.ceil(level.roster / 4)) * CARD_H) / 2);
@@ -867,7 +725,7 @@ canvas.addEventListener('pointerdown', (event) => {
     return;
   }
   if (phase !== 'pick' || notesOpen) return;
-  const at = worldPoint(event);
+  const at = worldPoint(canvas, event, W, H);
   const card = cardAt(at.x, at.y);
   if (card >= 0) {
     toggle(card);
@@ -910,15 +768,8 @@ function update(dt: number): void {
   if (overTimer > 0) overTimer -= dt;
   if (shake > 0) shake = Math.max(0, shake - dt);
   if (flash > 0) flash = Math.max(0, flash - dt * 2);
-  if (phase === 'intro') {
-    // the words clear by themselves once there has been time to read them
-    cutAge += dt;
-    if (cutAge > CUT_WORDS) cutOverlay.classList.add('clear');
-    if (cutLeaving >= 0) {
-      cutLeaving -= dt;
-      if (cutLeaving < 0) showCutscene(page + 1);
-    }
-  } else if (phase === 'pull') updatePull();
+  if (phase === 'intro') intro.update(dt);
+  else if (phase === 'pull') updatePull();
   else if (phase === 'ending') updateEnding();
   else logBack = lerp(logBack, 0, Math.min(1, dt * 4));
 
@@ -1415,7 +1266,6 @@ ringButton.addEventListener('click', ring);
 notesButton.addEventListener('click', openNotes);
 byId('notesclose').addEventListener('click', closeNotes);
 reportNext.addEventListener('click', afterReport);
-cutOverlay.addEventListener('click', turnPage);
 const toggleMute = muteButton(byId('mute'));
 window.addEventListener('keydown', (event) => {
   const key = event.key;
@@ -1443,7 +1293,7 @@ window.addEventListener('keydown', (event) => {
     if (key === 'Escape') startGame();
     else if (key === 'Enter' || key === ' ') {
       event.preventDefault();
-      turnPage();
+      intro.tap();
     }
   } else if (phase === 'ending') {
     if ((key === 'Enter' || key === ' ') && phaseTime > 1.5) {
@@ -1457,72 +1307,6 @@ window.addEventListener('keydown', (event) => {
     }
   }
 });
-
-/* ---------- sound effects ---------- */
-
-const sfx = {
-  start(): void {
-    beep(392, 0.5, 'sine', 0.05);
-    beep(587, 0.6, 'sine', 0.04, 0, 0.25);
-  },
-  pick(): void {
-    beep(523, 0.05, 'triangle', 0.045, 80);
-  },
-  unpick(): void {
-    beep(392, 0.05, 'triangle', 0.04, -80);
-  },
-  lead(): void {
-    beep(523, 0.06, 'square', 0.035);
-    beep(784, 0.08, 'square', 0.035, 0, 0.07);
-  },
-  no(): void {
-    beep(150, 0.14, 'sawtooth', 0.04, -30);
-  },
-  page(): void {
-    beep(500, 0.04, 'triangle', 0.03, 200);
-  },
-  heave(n: number): void {
-    // "yoisho!": a grunt on each heave, a little higher each time
-    beep(140 + n * 30, 0.16, 'sawtooth', 0.05, -40);
-    beep(70, 0.2, 'triangle', 0.05, -20);
-  },
-  bong(): void {
-    // the great bell: a deep hum with slow-dying overtones
-    beep(98, 3.2, 'sine', 0.16);
-    beep(196, 2.6, 'sine', 0.07);
-    beep(247, 2.2, 'sine', 0.035);
-    beep(294, 1.8, 'triangle', 0.03);
-    beep(523, 0.9, 'sine', 0.02);
-  },
-  toll(last: boolean): void {
-    beep(98, last ? 3 : 1.2, 'sine', 0.1);
-    beep(196, last ? 2.4 : 1, 'sine', 0.04);
-  },
-  thud(ratio: number): void {
-    if (ratio >= 0.9) {
-      beep(120, 0.25, 'triangle', 0.06, -30);
-      return;
-    }
-    beep(90, 0.3, 'triangle', 0.04, -40);
-  },
-  laugh(): void {
-    // the spirits snicker
-    [660, 620, 680, 600].forEach((f, i) => {
-      beep(f, 0.07, 'square', 0.025, -60, 0.35 + i * 0.09);
-    });
-  },
-  curse(): void {
-    [392, 370, 311, 277, 233, 196].forEach((f, i) => {
-      beep(f, 0.35, 'sawtooth', 0.035, -20, i * 0.22);
-    });
-  },
-  over(good: boolean): void {
-    const notes = good ? [523, 659, 784, 1047, 784, 1047, 1319] : [392, 349, 311, 262, 233];
-    notes.forEach((f, i) => {
-      beep(f, 0.18, 'triangle', 0.06, 0, i * 0.12);
-    });
-  },
-};
 
 /* ---------- start ---------- */
 

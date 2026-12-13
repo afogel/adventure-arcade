@@ -2,6 +2,7 @@
  "slug": "uniqlost",
  "frames": 5400,
  "every": 30,
+ "renderer": "chromium 158.0.8127.88 aa8bde0e",
  "levels": [
   {
    "level": 0,

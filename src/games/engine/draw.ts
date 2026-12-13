@@ -1,6 +1,13 @@
 /** Canvas helpers shared by the games. */
 
-/** `value || fallback` for an optional number: 0, NaN and undefined all mean "use the default". */
+/**
+ * `value || fallback` for an optional number: 0, NaN and undefined all mean "use the default".
+ *
+ * Mind the 0: `orDefault(0, 6)` is 6. That is on purpose. The first games were written in
+ * JavaScript with `size || 6` everywhere, and they lean on it (a length of 0 that must not be
+ * divided by, a bar that is never thinner than a pixel), so this keeps that meaning. When 0 is a
+ * real value that must stay 0, write `value ?? fallback` instead.
+ */
 export function orDefault(value: number | undefined, fallback: number): number {
   return value === undefined || value === 0 || Number.isNaN(value) ? fallback : value;
 }
@@ -12,7 +19,15 @@ export function img(src: string): HTMLImageElement {
   return i;
 }
 
-/** `px(colour, x, y, w = 1, h = 1)`: a solid rectangle in world pixels. */
+/**
+ * `px(colour, x, y, w = 1, h = 1)`: a solid rectangle in world pixels.
+ *
+ * A width or height of 0 also counts as 1 (see `orDefault`), so `px(c, x, y, 0, 3)` draws a
+ * column one pixel wide rather than nothing. Games draw their meters and bars with widths they
+ * work out, and what they look like when empty depends on this: changing it changes the pixels
+ * of sakescade, kaiten-chomp and onsensei (their replay tests say so). To draw nothing for an
+ * empty bar, don't call `px` for it.
+ */
 export function pixelPainter(
   ctx: CanvasRenderingContext2D,
 ): (c: string, x: number, y: number, w?: number, h?: number) => void {
@@ -24,7 +39,7 @@ export function pixelPainter(
 
 /**
  * `txt(text, x, y, colour, size = 6, align = 'left')`: Press Start 2P with a one-pixel shadow,
- * anchored at its top.
+ * anchored at its top. A size of 0 also counts as 6 (see `orDefault`).
  */
 export function textPainter(
   ctx: CanvasRenderingContext2D,

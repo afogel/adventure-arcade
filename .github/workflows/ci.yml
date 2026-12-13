@@ -31,5 +31,42 @@ jobs:
         run: npm run lint
       - name: Astro check (strictest tsconfig, fails on hints)
         run: npm run typecheck
+      - name: Engine unit tests
+        run: npm run test:engine
       - name: Build
         run: npm run build
+
+  # Plays every game against its recording (tests/games/), in step with the checks above.
+  games:
+    name: Game replays
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Chromium is downloaded once per Playwright version; the system libraries and fonts it
+      # needs are not in the cache, so those are installed every time.
+      - name: Find the Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Chromium
+        id: chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install Chromium and its system dependencies
+        if: steps.chromium.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: Install Chromium's system dependencies
+        if: steps.chromium.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      # Scores and page text are checked always. Pixels only for recordings made with this
+      # runner's renderer (same Chromium, same fonts), which the tool works out by itself:
+      # they differ from machine to machine, and would fail here for no fault of the change.
+      - name: Replay every game
+        run: npm run test:games -- --pixels auto --jobs "$(nproc)"

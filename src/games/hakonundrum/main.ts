@@ -7,6 +7,8 @@
 // per-frame animation, drawing, menus.
 import { beep, initAudio, unlockAudio, muteButton } from '../engine/audio';
 import { img, pixelPainter, textPainter, clamp, lerp, prefersReducedMotion } from '../engine/draw';
+import { buttonById, byId, canvasById, context2d, need } from '../engine/dom';
+import { worldPoint } from '../engine/input';
 import { startLoop } from '../engine/loop';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import type { Level as ArcadeLevel } from '../engine/arcade';
@@ -164,25 +166,8 @@ interface Spark {
 
 /* ---------- canvas, DOM and drawing helpers ---------- */
 
-function need<T>(value: T | null | undefined, what: string): T {
-  if (value === null || value === undefined) throw new Error(`Hakonundrum: missing ${what}`);
-  return value;
-}
-function byId(id: string): HTMLElement {
-  return need(document.getElementById(id), `#${id}`);
-}
-function buttonById(id: string): HTMLButtonElement {
-  const element = byId(id);
-  if (!(element instanceof HTMLButtonElement))
-    throw new Error(`Hakonundrum: #${id} is not a <button>`);
-  return element;
-}
-
-const canvasElement = byId('game');
-if (!(canvasElement instanceof HTMLCanvasElement))
-  throw new Error('Hakonundrum: #game is not a canvas');
-const canvas = canvasElement;
-const ctx = need(canvas.getContext('2d'), '2d context');
+const canvas = canvasById('game');
+const ctx = context2d(canvas);
 ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
 ctx.imageSmoothingEnabled = false; // 160x240 pixel world at 4x
 const scoreLabel = byId('score'),
@@ -637,14 +622,6 @@ function riderAt(x: number, y: number): number {
 
 /* ---------- input ---------- */
 
-function worldPoint(event: PointerEvent): { x: number; y: number } {
-  const rect = canvas.getBoundingClientRect();
-  return {
-    x: ((event.clientX - rect.left) / rect.width) * W,
-    y: ((event.clientY - rect.top) / rect.height) * H,
-  };
-}
-
 canvas.addEventListener('pointerdown', (event) => {
   initAudio();
   if (phase === 'tally') {
@@ -652,7 +629,7 @@ canvas.addEventListener('pointerdown', (event) => {
     return;
   }
   if (phase !== 'board' || logOpen) return;
-  const at = worldPoint(event),
+  const at = worldPoint(canvas, event, W, H),
     who = riderAt(at.x, at.y);
   if (who >= 0) {
     held = { who, x: at.x, y: at.y, downX: at.x, downY: at.y, dragging: false };
@@ -674,7 +651,7 @@ canvas.addEventListener('pointerdown', (event) => {
 
 canvas.addEventListener('pointermove', (event) => {
   if (held === null) return;
-  const at = worldPoint(event);
+  const at = worldPoint(canvas, event, W, H);
   held.x = at.x;
   held.y = at.y;
   if (!held.dragging && Math.hypot(at.x - held.downX, at.y - held.downY) > 3) {
@@ -690,7 +667,7 @@ function release(event: PointerEvent): void {
   const grab = held;
   held = null;
   if (phase !== 'board') return;
-  const at = worldPoint(event);
+  const at = worldPoint(canvas, event, W, H);
   if (grab.dragging) {
     const seat = seatAt(at.x, at.y - 6); // the sprite is drawn a little above the finger
     if (seat >= 0) move(grab.who, seat);

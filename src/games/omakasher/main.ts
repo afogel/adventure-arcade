@@ -19,6 +19,9 @@ import {
   prefersReducedMotion,
   textPainter,
 } from '../engine/draw';
+import { byId, canvasById, context2d, itemAt } from '../engine/dom';
+import { worldPoint } from '../engine/input';
+import type { Point } from '../engine/input';
 import { startLoop } from '../engine/loop';
 import { BG_IMG, DISH_IMG, HANDS_IMG, RABBI_IMG } from './assets.js';
 import { COURSES, COURSE_LEN, DISHES, GOAL, LEVELS, SAKES, STRIKES, TEAS } from './menu';
@@ -111,26 +114,8 @@ const TIME_BONUS = 30;
 
 /* ---------- canvas and page ---------- */
 
-/** `value`, or a clear error naming `what` when it is missing. */
-function need<T>(value: T | null | undefined, what: string): T {
-  if (value === null || value === undefined) throw new Error(`Omakasher: missing ${what}`);
-  return value;
-}
-
-function byId(id: string): HTMLElement {
-  return need(document.getElementById(id), `#${id}`);
-}
-
-/** `list[index]`, which must exist. */
-function itemAt<T>(list: readonly T[], index: number): T {
-  return need(list[index], `item ${String(index)}`);
-}
-
-const canvasElement = byId('game');
-if (!(canvasElement instanceof HTMLCanvasElement))
-  throw new Error('Omakasher: #game is not a canvas');
-const canvas = canvasElement;
-const ctx = need(canvas.getContext('2d'), '2d context');
+const canvas = canvasById('game');
+const ctx = context2d(canvas);
 ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
 ctx.imageSmoothingEnabled = false; // a 160x240 pixel world at 4x; sprites are stored at 4x
 const stage = byId('stage');
@@ -145,11 +130,6 @@ const best = bestScore('omakasher.best');
 /* ---------- state ---------- */
 
 type Mode = 'title' | 'play' | 'over';
-
-interface Point {
-  x: number;
-  y: number;
-}
 
 /** A dish travelling down the table. */
 interface TableDish {
@@ -784,14 +764,6 @@ interface Drag {
 
 let drag: Drag | null = null;
 
-function toWorld(event: PointerEvent): Point {
-  const rect = canvas.getBoundingClientRect();
-  return {
-    x: ((event.clientX - rect.left) / rect.width) * WORLD_WIDTH,
-    y: ((event.clientY - rect.top) / rect.height) * WORLD_HEIGHT,
-  };
-}
-
 /** Whether the segment from `start` to `end` passes within `radius` of `centre`. */
 function segmentHits(start: Point, end: Point, centre: Point, radius: number): boolean {
   const deltaX = end.x - start.x;
@@ -809,7 +781,7 @@ function segmentHits(start: Point, end: Point, centre: Point, radius: number): b
 
 stage.addEventListener('pointerdown', (event) => {
   if (game.mode !== 'play') return;
-  const world = toWorld(event);
+  const world = worldPoint(canvas, event, WORLD_WIDTH, WORLD_HEIGHT);
   drag = {
     x: world.x,
     y: world.y,
@@ -828,7 +800,7 @@ stage.addEventListener('pointerdown', (event) => {
 
 stage.addEventListener('pointermove', (event) => {
   if (drag?.pointerId !== event.pointerId || game.mode !== 'play') return;
-  const world = toWorld(event);
+  const world = worldPoint(canvas, event, WORLD_WIDTH, WORLD_HEIGHT);
   const from = { x: drag.x, y: drag.y };
   const deltaX = world.x - from.x;
   const deltaY = world.y - from.y;
