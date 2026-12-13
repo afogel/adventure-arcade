@@ -58,6 +58,7 @@ const rows = games
       rounds: 0,
       seconds: 0,
       players: 0,
+      crashed: 0,
       lastAt: null,
       saved: 0,
       scorers: 0,
@@ -77,8 +78,9 @@ const total = rows.reduce(
     rounds: sum.rounds + row.rounds,
     seconds: sum.seconds + row.seconds,
     saved: sum.saved + row.saved,
+    crashed: sum.crashed + row.crashed,
   }),
-  { visits: 0, engaged: 0, finished: 0, rounds: 0, seconds: 0, saved: 0 },
+  { visits: 0, engaged: 0, finished: 0, rounds: 0, seconds: 0, saved: 0, crashed: 0 },
 );
 const people = new Set(stats.players.map((player) => player.playerId)).size;
 
@@ -247,7 +249,10 @@ const SLICE_NOTES: Partial<Record<Slice, string>> = {
       <div class="tile panel">
         <span class="big">{points(total.engaged)}</span>
         <span class="dim">games played</span>
-        <span class="small dim">{points(total.visits)} opened</span>
+        <span class="small dim">
+          {points(total.visits)} opened
+          {total.crashed > 0 && <> ・ {points(total.crashed)} crashed</>}
+        </span>
       </div>
       <div class="tile panel">
         <span class="big">{points(total.rounds)}</span>
@@ -418,6 +423,9 @@ const SLICE_NOTES: Partial<Record<Slice, string>> = {
                 <th class="n">Players</th>
                 <th class="n">Games</th>
                 <th class="n">Best</th>
+                <th class="n" title="Visits where the game threw an error">
+                  Crashed
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -441,6 +449,7 @@ const SLICE_NOTES: Partial<Record<Slice, string>> = {
                   <td class="n">{points(row.players)}</td>
                   <td class="n">{points(row.games)}</td>
                   <td class="n">{row.best === null ? '–' : points(row.best)}</td>
+                  <td class="n">{row.crashed === 0 ? '–' : percent(row.crashed, row.visits)}</td>
                 </tr>
               ))}
             </tbody>
@@ -489,6 +498,9 @@ const SLICE_NOTES: Partial<Record<Slice, string>> = {
               <th class="n">Players</th>
               <th class="n">Top</th>
               <th class="n">Average</th>
+              <th class="n" title="Visits where the game threw an error">
+                Crashed
+              </th>
               <th>Last played</th>
             </tr>
           </thead>
@@ -509,6 +521,7 @@ const SLICE_NOTES: Partial<Record<Slice, string>> = {
                 <td class="n">{points(row.scorers)}</td>
                 <td class="n">{row.top === null ? '–' : points(row.top)}</td>
                 <td class="n">{row.average === null ? '–' : points(row.average)}</td>
+                <td class="n">{row.crashed === 0 ? '–' : percent(row.crashed, row.visits)}</td>
                 <td>
                   {row.lastAt === null ? (
                     '–'

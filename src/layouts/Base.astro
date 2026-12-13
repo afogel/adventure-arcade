@@ -40,6 +40,10 @@ const { title, offline } = Astro.props;
     <script>
       import { LOCALES, pageLang, shellT } from '../i18n/shell';
       import { SYNC_EVENT, flushQueue, getQueue, highlightMe } from '../scripts/player';
+      import { watchPageErrors } from '../scripts/report';
+
+      // Anything the arcade's own pages throw and nothing catches goes to the logs.
+      watchPageErrors();
 
       const lang = pageLang();
       const t = shellT(lang);

@@ -32,6 +32,7 @@ await test('a report needs a sensible id and a game', () => {
     device: null,
     app: null,
     hour: null,
+    errors: 0,
     lang: null,
   });
 });
@@ -111,4 +112,10 @@ await test('lastDays lists UTC days ending today', () => {
     '2026-03-01',
     '2026-03-02',
   ]);
+});
+
+await test('errors are counted, never negative and capped', () => {
+  assert.equal(cleanPlayReport({ ...visit, errors: 3 }, 100)?.errors, 3);
+  assert.equal(cleanPlayReport({ ...visit, errors: -2 }, 100)?.errors, 0);
+  assert.equal(cleanPlayReport({ ...visit, errors: 5000 }, 100)?.errors, 99);
 });

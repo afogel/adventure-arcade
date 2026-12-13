@@ -5,7 +5,10 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "binding": "ASSETS", "directory": "./dist/client" },
-  "observability": { "enabled": true },
+  // Workers Logs keeps every request and console line; Issues groups the errors (a crash, a
+  // 5xx, a console.error) and alerts on them. See src/lib/log.ts for what the arcade writes.
+  // Source maps are uploaded by the Cloudflare adapter, so stacks point at the real lines.
+  "observability": { "enabled": true, "issues": { "enabled": true } },
   "d1_databases": [
     {
       "binding": "DB",

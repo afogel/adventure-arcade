@@ -21,8 +21,9 @@ export async function recordPlay(
   await env.DB.prepare(
     `INSERT INTO plays (id, game_slug, player_id, started_at, updated_at, engaged, rounds, best,
                         seconds, level, level_name, stage, stages, country, region, city, device,
-                        app, lang, local_hour)
-     VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)
+                        app, lang, local_hour, errors)
+     VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19,
+             ?20)
      ON CONFLICT (id) DO UPDATE SET
        player_id = COALESCE(plays.player_id, excluded.player_id),
        updated_at = excluded.updated_at,
@@ -37,7 +38,8 @@ export async function recordPlay(
        device = COALESCE(plays.device, excluded.device),
        app = COALESCE(plays.app, excluded.app),
        lang = COALESCE(plays.lang, excluded.lang),
-       local_hour = COALESCE(plays.local_hour, excluded.local_hour)
+       local_hour = COALESCE(plays.local_hour, excluded.local_hour),
+       errors = MAX(plays.errors, excluded.errors)
      WHERE plays.game_slug = excluded.game_slug`,
   )
     .bind(
@@ -60,6 +62,7 @@ export async function recordPlay(
       report.app === null ? null : Number(report.app),
       report.lang,
       report.hour,
+      report.errors,
     )
     .run();
 }
@@ -79,6 +82,8 @@ export interface GameUsage {
   seconds: number;
   /** Players with a saved name among the visits. */
   players: number;
+  /** Visits where the game threw an error nothing caught. */
+  crashed: number;
   lastAt: string | null;
   /** From the leaderboard: scores saved, who saved them, the top and the average. */
   saved: number;
@@ -121,6 +126,7 @@ interface PlayRow {
   rounds: number;
   seconds: number;
   players: number;
+  crashed: number;
   lastAt: string | null;
 }
 
@@ -140,7 +146,8 @@ export async function usage(since: string | null): Promise<Usage> {
     env.DB.prepare(
       `SELECT game_slug AS gameSlug, COUNT(*) AS visits, SUM(engaged) AS engaged,
               SUM(rounds > 0) AS finished, SUM(rounds) AS rounds, SUM(seconds) AS seconds,
-              COUNT(DISTINCT player_id) AS players, MAX(updated_at) AS lastAt
+              COUNT(DISTINCT player_id) AS players, SUM(errors > 0) AS crashed,
+              MAX(updated_at) AS lastAt
        FROM plays WHERE started_at >= ?1 GROUP BY game_slug`,
     ).bind(from),
     env.DB.prepare(
@@ -190,6 +197,7 @@ export async function usage(since: string | null): Promise<Usage> {
       rounds: play?.rounds ?? 0,
       seconds: play?.seconds ?? 0,
       players: play?.players ?? 0,
+      crashed: play?.crashed ?? 0,
       lastAt: lastAt ?? null,
       saved: score?.saved ?? 0,
       scorers: score?.scorers ?? 0,
@@ -243,6 +251,8 @@ export interface SliceRow {
   players: number;
   games: number;
   best: number | null;
+  /** Visits where the game threw an error nothing caught. */
+  crashed: number;
 }
 
 /** Visits from `since` on (all time when null), for one game or all (''), split by `slice`. */
@@ -262,7 +272,8 @@ export async function sliceBy(
     `SELECT CAST(${SLICES[slice].key} AS TEXT) AS key, ${name} AS name, COUNT(*) AS visits,
             SUM(p.engaged) AS engaged, SUM(p.rounds > 0) AS finished, SUM(p.rounds) AS rounds,
             SUM(p.seconds) AS seconds, COUNT(DISTINCT p.player_id) AS players,
-            COUNT(DISTINCT p.game_slug) AS games, MAX(p.best) AS best
+            COUNT(DISTINCT p.game_slug) AS games, MAX(p.best) AS best,
+            SUM(p.errors > 0) AS crashed
      FROM plays p LEFT JOIN players pl ON pl.id = p.player_id
      WHERE p.started_at >= ?1 AND (?2 = '' OR p.game_slug = ?2)
      GROUP BY 1 ORDER BY seconds DESC, visits DESC`,

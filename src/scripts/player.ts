@@ -1,5 +1,6 @@
 import type { BoardEntry, SubmitResult } from '../lib/scores';
 import { pageLang, shellT } from '../i18n/shell';
+import { reportError } from './report';
 
 /** The player saved on this device. There are no accounts: the token is the whole identity. */
 export interface StoredPlayer {
@@ -91,18 +92,23 @@ export interface QueuedScore {
   slug: string;
   score: number;
   playedAt: string;
+  /** Times the arcade had a problem (5xx, a garbled answer) with it. Being offline doesn't count. */
+  tries: number;
 }
+
+/** After this many problems on the arcade's side, a queued score is given up on (and reported). */
+const MAX_TRIES = 5;
 
 export function getQueue(): QueuedScore[] {
   const { items } = read(QUEUE_KEY);
   if (!Array.isArray(items)) return [];
   return items.flatMap((item: unknown) => {
-    const { ref, slug, score, playedAt } = asRecord(item);
+    const { ref, slug, score, playedAt, tries } = asRecord(item);
     return typeof ref === 'string' &&
       typeof slug === 'string' &&
       typeof score === 'number' &&
       typeof playedAt === 'string'
-      ? [{ ref, slug, score, playedAt }]
+      ? [{ ref, slug, score, playedAt, tries: typeof tries === 'number' ? tries : 0 }]
       : [];
   });
 }
@@ -117,25 +123,37 @@ function dropFromQueue(ref: string): void {
 
 /** Keeps a score on the device first, so it survives no signal, a closed tab or a flat battery. */
 export function queueScore(slug: string, score: number): QueuedScore {
-  const item = { ref: crypto.randomUUID(), slug, score, playedAt: new Date().toISOString() };
+  const item = {
+    ref: crypto.randomUUID(),
+    slug,
+    score,
+    playedAt: new Date().toISOString(),
+    tries: 0,
+  };
   writeQueue([...getQueue(), item]);
   document.dispatchEvent(new CustomEvent(SYNC_EVENT, { detail: 0 }));
   return item;
 }
 
-/** `offline`: couldn't reach the arcade, try later. `rejected`: the arcade said no for good. */
-type SendResult = SubmitResult | 'offline' | 'rejected';
+/**
+ * `offline`: couldn't reach the arcade, try later. `failed`: reached it, but it had a problem
+ * (a 5xx or a garbled answer), try later. `rejected`: the arcade said no for good.
+ */
+type SendResult = SubmitResult | 'offline' | 'failed' | 'rejected';
 
 async function send(item: QueuedScore, token: string): Promise<SendResult> {
   let response: Response;
+  const { ref, slug, score, playedAt } = item;
   try {
-    response = await post('/api/scores', { game: item.slug, ...item }, token);
+    response = await post('/api/scores', { game: slug, ref, score, playedAt }, token);
   } catch {
     return 'offline';
   }
   // 4xx: unknown game, retired game, bad score or a removed player. Retrying won't help.
+  // (The arcade logs each of these itself.)
   if (response.status >= 400 && response.status < 500) return 'rejected';
-  if (!response.ok) return 'offline';
+  // The arcade logs its own 5xx too; the device only has to keep the score and try later.
+  if (!response.ok) return 'failed';
   try {
     const { kind, rank, best, board } = asRecord(await response.json());
     if (
@@ -144,12 +162,21 @@ async function send(item: QueuedScore, token: string): Promise<SendResult> {
       typeof best !== 'number' ||
       !isBoard(board)
     ) {
-      return 'offline';
+      return garbled('score.save', 'unexpected answer');
     }
     return { kind, rank, best, board };
   } catch {
-    return 'offline';
+    return garbled('score.save', 'answer was not JSON');
   }
+}
+
+/**
+ * The arcade answered OK but not in a way this page understands: the server can't see that, so
+ * it is reported from here. A sent score is safe to send again (its ref is only counted once).
+ */
+function garbled(action: string, what: string): 'failed' {
+  reportError({ kind: 'action', where: action, message: `Garbled answer: ${what}` });
+  return 'failed';
 }
 
 let flushing: Promise<Map<string, SendResult>> | null = null;
@@ -168,6 +195,24 @@ export async function flushQueue(): Promise<Map<string, SendResult>> {
       const result = await send(item, token);
       results.set(item.ref, result);
       if (result === 'offline') break;
+      if (result === 'failed') {
+        // The arcade is having trouble: leave the rest for later rather than pile on.
+        if (item.tries + 1 >= MAX_TRIES) {
+          dropFromQueue(item.ref);
+          reportError({
+            kind: 'action',
+            where: 'score.sync',
+            message: `Gave up on a ${item.slug} score after ${String(MAX_TRIES)} tries`,
+          });
+        } else {
+          writeQueue(
+            getQueue().map((kept) =>
+              kept.ref === item.ref ? { ...kept, tries: kept.tries + 1 } : kept,
+            ),
+          );
+        }
+        break;
+      }
       dropFromQueue(item.ref);
       if (result !== 'rejected') sent += 1;
     }
@@ -184,7 +229,9 @@ export async function postScore(slug: string, score: number): Promise<SendResult
   if (getPlayer() === null) return 'rejected';
   const item = queueScore(slug, score);
   const results = await flushQueue();
-  return results.get(item.ref) ?? 'offline';
+  // Not tried: an earlier score stopped the queue (offline, or the arcade having trouble), and
+  // the same goes for this one.
+  return results.get(item.ref) ?? [...results.values()].at(-1) ?? 'offline';
 }
 
 export async function fetchBoard(slug: string): Promise<BoardEntry[] | null> {
@@ -207,19 +254,17 @@ function t(english: string): string {
 /** Creates the player (first time) or renames them. Returns an error message to show, or null. */
 export async function saveProfile(name: string, avatar: string): Promise<string | null> {
   const existing = getPlayer();
-  let data: Record<string, unknown>;
+  let response: Response;
   try {
-    const response = await post('/api/player', { name, avatar }, existing?.token ?? null);
-    const body: unknown = await response.json();
-    data = asRecord(body);
-    if (!response.ok) {
-      return t(typeof data['error'] === 'string' ? data['error'] : 'Something went wrong.');
-    }
+    response = await post('/api/player', { name, avatar }, existing?.token ?? null);
   } catch {
     return navigator.onLine
       ? t('Could not reach the arcade. Try again?')
       : t("You're offline. Save your name once you're back online; your scores are kept.");
   }
+  if (!response.ok) return problem(response);
+  const data = await readAnswer(response, 'player.save');
+  if (data === null) return t('Something went wrong.');
 
   const saved = asRecord(data['player']);
   const token = typeof data['token'] === 'string' ? data['token'] : existing?.token;
@@ -229,6 +274,7 @@ export async function saveProfile(name: string, avatar: string): Promise<string 
     typeof saved['avatar'] !== 'string' ||
     token === undefined
   ) {
+    garbled('player.save', 'no player in it');
     return t('Something went wrong.');
   }
   write(PLAYER_KEY, { id: saved['id'], name: saved['name'], avatar: saved['avatar'], token });
@@ -307,6 +353,19 @@ async function problem(response: Response | null): Promise<string> {
   }
 }
 
+/** A successful answer's JSON, or null (reported) when it isn't JSON at all. */
+async function readAnswer(
+  response: Response,
+  action: string,
+): Promise<Record<string, unknown> | null> {
+  try {
+    return asRecord(await response.json());
+  } catch {
+    garbled(action, 'answer was not JSON');
+    return null;
+  }
+}
+
 async function tryPost(
   path: string,
   body: unknown,
@@ -325,10 +384,12 @@ export async function makeLinkCode(): Promise<{ code: string; expiresAt: string 
   if (token === undefined) return t('Save your name first.');
   const response = await tryPost('/api/link', {}, token);
   if (response?.ok !== true) return problem(response);
-  const { code, expiresAt } = asRecord(await response.json());
-  return typeof code === 'string' && typeof expiresAt === 'string'
-    ? { code, expiresAt }
-    : t('Something went wrong.');
+  const data = await readAnswer(response, 'link.make');
+  if (data === null) return t('Something went wrong.');
+  const { code, expiresAt } = data;
+  if (typeof code === 'string' && typeof expiresAt === 'string') return { code, expiresAt };
+  garbled('link.make', 'no code in it');
+  return t('Something went wrong.');
 }
 
 export interface LinkTarget {
@@ -342,8 +403,11 @@ export interface LinkTarget {
 export async function checkLinkCode(code: string): Promise<LinkTarget | string> {
   const response = await tryPost('/api/link/check', { code }, null);
   if (response?.ok !== true) return problem(response);
-  const { id, name, avatar } = asRecord(asRecord(await response.json())['player']);
+  const data = await readAnswer(response, 'link.check');
+  if (data === null) return t('Something went wrong.');
+  const { id, name, avatar } = asRecord(data['player']);
   if (typeof id !== 'string' || typeof name !== 'string' || typeof avatar !== 'string') {
+    garbled('link.check', 'no player in it');
     return t('Something went wrong.');
   }
   return { name, avatar, same: getPlayer()?.id === id };
@@ -357,9 +421,11 @@ export async function useLinkCode(code: string): Promise<string | null> {
   const existing = getPlayer();
   const response = await tryPost('/api/link/claim', { code }, existing?.token ?? null);
   if (response?.ok !== true) return problem(response);
-  const data = asRecord(await response.json());
+  const data = await readAnswer(response, 'link.join');
+  if (data === null) return t('Something went wrong.');
   const token = data['token'];
   if (typeof token !== 'string' || savePlayerLocally(asRecord(data['player']), token) === null) {
+    garbled('link.join', 'no player in it');
     return t('Something went wrong.');
   }
   if (existing === null) {

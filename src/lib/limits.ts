@@ -13,6 +13,10 @@ export interface Limit {
 export const WRONG_CODES: Limit = { bucket: 'wrong-code', max: 10, windowMs: 10 * 60_000 };
 /** New names: a whole family on one wifi can join, a script can't fill the board. */
 export const NEW_NAMES: Limit = { bucket: 'new-name', max: 5, windowMs: 60 * 60_000 };
+/** Error reports from devices: plenty for a family's crashes, not enough to flood the logs. */
+export const ERROR_REPORTS: Limit = { bucket: 'error-report', max: 30, windowMs: 10 * 60_000 };
+/** Wrong backoffice passcodes: enough for typos, far too few to guess one. */
+export const WRONG_PASSCODES: Limit = { bucket: 'wrong-passcode', max: 10, windowMs: 15 * 60_000 };
 
 async function keyFor(request: Request): Promise<string> {
   // Cloudflare sets this; locally there is no such header and everyone is "local".

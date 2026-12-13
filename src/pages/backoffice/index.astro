@@ -2,6 +2,7 @@
 import Base from '../../layouts/Base.astro';
 import { signOut } from '../../lib/admin';
 import { points, utcLabel } from '../../lib/format';
+import { describe, logFailed, logRefused } from '../../lib/log';
 import { STATUSES, isStatus, listGames, saveGame, type Phase, type Status } from '../../lib/games';
 import {
   createLinkCode,
@@ -14,6 +15,8 @@ import { deleteScore, gameStats, recentScores } from '../../lib/scores';
 import { findGame } from '../../games/registry';
 
 const FLASH = 'backoffice-link-code';
+/** A line about the last action when it didn't do what was asked, shown once at the top. */
+const NOTICE = 'backoffice-notice';
 /** A name that hasn't played in this many days since it was saved is fair game for someone else. */
 const UNUSED_DAYS = 7;
 
@@ -28,64 +31,92 @@ if (Astro.request.method === 'POST') {
 
   // After a change to a game, come back to that game rather than the top of a long page.
   let back = '/backoffice';
-  switch (text('intent')) {
-    case 'save-game': {
-      const status = text('status');
-      const when = new Date(text('releasedAt'));
-      if (game !== undefined && isStatus(status)) {
-        // No date on a released game means "now". On a coming-soon game it means "no date yet".
-        let releasedAt = Number.isNaN(when.getTime()) ? null : when.toISOString();
-        if (status === 'released') releasedAt ??= new Date().toISOString();
-        await saveGame(game.slug, status, releasedAt);
-        back = `/backoffice#game-${game.slug}`;
+  const intent = text('intent');
+  /** Why the action did nothing, when it did nothing. */
+  let nothing: string | null = null;
+  let broke = false;
+  try {
+    switch (intent) {
+      case 'save-game': {
+        const status = text('status');
+        const when = new Date(text('releasedAt'));
+        if (game === undefined || !isStatus(status)) nothing = 'No such game or status.';
+        else {
+          // No date on a released game means "now". On a coming-soon game it means "no date yet".
+          let releasedAt = Number.isNaN(when.getTime()) ? null : when.toISOString();
+          if (status === 'released') releasedAt ??= new Date().toISOString();
+          await saveGame(game.slug, status, releasedAt);
+          back = `/backoffice#game-${game.slug}`;
+        }
+        break;
       }
-      break;
-    }
-    case 'release-now': {
-      if (game !== undefined) {
-        await saveGame(game.slug, 'released', new Date().toISOString());
-        back = `/backoffice#game-${game.slug}`;
+      case 'release-now': {
+        if (game === undefined) nothing = 'No such game.';
+        else {
+          await saveGame(game.slug, 'released', new Date().toISOString());
+          back = `/backoffice#game-${game.slug}`;
+        }
+        break;
       }
-      break;
+      case 'delete-score': {
+        const id = Number(text('id'));
+        if (!Number.isSafeInteger(id) || !(await deleteScore(id))) {
+          nothing = 'That score was already gone.';
+        }
+        break;
+      }
+      case 'delete-player': {
+        if (!(await deletePlayer(text('id')))) nothing = 'That player was already gone.';
+        back = '/backoffice#players-title';
+        break;
+      }
+      case 'merge-player': {
+        if (!(await mergePlayers(text('id'), text('into')))) {
+          nothing = 'Nothing merged: pick two different players that both still exist.';
+        }
+        back = '/backoffice#players-title';
+        break;
+      }
+      case 'link-code': {
+        // For someone who lost their name (cleared browser, new phone): read them this code.
+        const { code } = await createLinkCode(text('id'));
+        Astro.cookies.set(FLASH, JSON.stringify({ id: text('id'), code }), {
+          path: '/backoffice',
+          httpOnly: true,
+          secure: import.meta.env.PROD,
+          sameSite: 'lax',
+          maxAge: 60,
+        });
+        back = '/backoffice#players-title';
+        break;
+      }
+      case 'remove-unused': {
+        await removeUnusedPlayers(UNUSED_DAYS);
+        back = '/backoffice#players-title';
+        break;
+      }
+      case 'sign-out': {
+        signOut(Astro.cookies);
+        return Astro.redirect('/', 303);
+      }
+      default:
+        nothing = 'Unknown action.';
     }
-    case 'delete-score': {
-      const id = Number(text('id'));
-      if (Number.isSafeInteger(id)) await deleteScore(id);
-      break;
-    }
-    case 'delete-player': {
-      await deletePlayer(text('id'));
-      back = '/backoffice#players-title';
-      break;
-    }
-    case 'merge-player': {
-      await mergePlayers(text('id'), text('into'));
-      back = '/backoffice#players-title';
-      break;
-    }
-    case 'link-code': {
-      // For someone who lost their name (cleared browser, new phone): read them this code.
-      const { code } = await createLinkCode(text('id'));
-      Astro.cookies.set(FLASH, JSON.stringify({ id: text('id'), code }), {
-        path: '/backoffice',
-        httpOnly: true,
-        secure: import.meta.env.PROD,
-        sameSite: 'lax',
-        maxAge: 60,
-      });
-      back = '/backoffice#players-title';
-      break;
-    }
-    case 'remove-unused': {
-      await removeUnusedPlayers(UNUSED_DAYS);
-      back = '/backoffice#players-title';
-      break;
-    }
-    case 'sign-out': {
-      signOut(Astro.cookies);
-      return Astro.redirect('/', 303);
-    }
-    default:
+  } catch (error) {
+    // The database or a bug: say so here rather than on a bare error page, and alert.
+    logFailed('backoffice', { intent }, error);
+    broke = true;
+    nothing = `That didn't work: ${describe(error)}`;
+  }
+  if (nothing !== null) {
+    if (!broke) logRefused('backoffice', { intent, reason: nothing });
+    Astro.cookies.set(NOTICE, nothing, {
+      path: '/backoffice',
+      httpOnly: true,
+      secure: import.meta.env.PROD,
+      sameSite: 'lax',
+      maxAge: 60,
+    });
   }
   return Astro.redirect(back, 303);
 }
@@ -111,6 +142,8 @@ try {
   // No code to show.
 }
 Astro.cookies.delete(FLASH, { path: '/backoffice' });
+const notice = Astro.cookies.get(NOTICE)?.value ?? null;
+Astro.cookies.delete(NOTICE, { path: '/backoffice' });
 const unusedCutoff = new Date(Date.now() - UNUSED_DAYS * 86_400_000).toISOString();
 const unused = players.filter((player) => player.plays === 0 && player.createdAt < unusedCutoff);
 
@@ -171,6 +204,11 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
   </header>
 
   <main>
+    {notice !== null && (
+      <p class="notice panel" role="alert">
+        ⚠️ {notice}
+      </p>
+    )}
     <section aria-labelledby="games-title">
       <h2 id="games-title">GAMES ({games.length})</h2>
       <details class="help">
@@ -540,6 +578,11 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
 </script>
 
 <style>
+  .notice {
+    margin: 0 0 1rem;
+    padding: 0.75rem 1rem;
+    border-color: #ff6b6b;
+  }
   header {
     display: flex;
     flex-wrap: wrap;

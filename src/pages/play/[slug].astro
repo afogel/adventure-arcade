@@ -94,6 +94,7 @@ const board = preview ? [] : await getBoard(def.slug);
     renderBoard,
   } from '../../scripts/player';
   import { pageLang, shellT } from '../../i18n/shell';
+  import { reportError } from '../../scripts/report';
   import { trackVisit } from '../../scripts/visit';
 
   const t = shellT(pageLang());
@@ -156,6 +157,14 @@ const board = preview ? [] : await getBoard(def.slug);
       );
       return;
     }
+    if (result === 'failed') {
+      say(
+        t('⚠️ {score} ・ the arcade had a problem. Saved on this device, it tries again later', {
+          score: shown,
+        }),
+      );
+      return;
+    }
     if (result === 'rejected') {
       say(t("{score} ・ the scoreboard didn't take that one", { score: shown }));
       return;
@@ -176,6 +185,21 @@ const board = preview ? [] : await getBoard(def.slug);
   addEventListener('message', (event: MessageEvent<unknown>) => {
     if (event.origin !== location.origin || event.source !== cabinet?.contentWindow) return;
     const { type, score, level, name, stage, of } = asRecord(event.data);
+    // The game threw something nothing caught (engine/arcade.ts): report it, count it.
+    if (type === 'arcade:error') {
+      const { message, stack, source, line, column } = asRecord(event.data);
+      visit?.crashed();
+      reportError({
+        kind: 'crash',
+        where: slug,
+        message: typeof message === 'string' ? message : 'Unknown error',
+        stack: typeof stack === 'string' ? stack : null,
+        source: typeof source === 'string' ? source : null,
+        line: typeof line === 'number' ? line : null,
+        column: typeof column === 'number' ? column : null,
+      });
+      return;
+    }
     // Difficulty and stages are only for the backoffice analytics.
     if (type === 'arcade:level' && typeof level === 'number' && typeof name === 'string') {
       visit?.level(level, name);

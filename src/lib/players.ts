@@ -113,13 +113,15 @@ export async function listPlayers(): Promise<AdminPlayer[]> {
   return results;
 }
 
-export async function deletePlayer(id: string): Promise<void> {
-  await env.DB.batch([
+/** Removes a player and everything of theirs. False when there was no such player. */
+export async function deletePlayer(id: string): Promise<boolean> {
+  const results = await env.DB.batch([
     env.DB.prepare('DELETE FROM scores WHERE player_id = ?1').bind(id),
     env.DB.prepare('DELETE FROM player_tokens WHERE player_id = ?1').bind(id),
     env.DB.prepare('DELETE FROM link_codes WHERE player_id = ?1').bind(id),
     env.DB.prepare('DELETE FROM players WHERE id = ?1').bind(id),
   ]);
+  return (results.at(-1)?.meta.changes ?? 0) > 0;
 }
 
 async function hasTable(name: string): Promise<boolean> {
