@@ -10,7 +10,7 @@
 // the day (street and shops), the opening cutscene, the test cuts and their combos, the frame
 // (with the easing that makes it feel smooth), input, and what the HTML overlays show.
 // Built into one inline script by tools/build-games.mjs.
-import { reportScore, onLevelPick, levelLabel, stored } from '../engine/arcade';
+import { reportProgress, reportScore, onLevelPick, levelLabel, stored } from '../engine/arcade';
 import { beep, unlockAudio, muteButton } from '../engine/audio';
 import { clamp } from '../engine/draw';
 import { byId, need } from '../engine/dom';
@@ -169,8 +169,12 @@ function maybeBackRoom(shop: Shop): boolean {
 
 /* ---------- the day: street and shops ---------- */
 
+/** Shops walked into today, for the backoffice analytics. */
+const shopsSeen = new Set<string>();
+
 function startDay(level: Level): void {
   unlockAudio();
+  shopsSeen.clear();
   Object.assign(game, {
     level,
     minutes: DAY_START,
@@ -344,6 +348,10 @@ function enterShop(shop: Shop, here = false): void {
     return;
   }
   game.shop = shop;
+  if (!shopsSeen.has(shop.id)) {
+    shopsSeen.add(shop.id);
+    reportProgress(shopsSeen.size, SHOPS.length);
+  }
   game.stock = [{ id: game.level.knife, master: false }];
   game.shownRespect = game.respect[shop.id];
   // they remember you from earlier: if you'd already impressed them, the master's knife is out

@@ -5,7 +5,7 @@
 // drawing (which only reads the state) in render.ts, the sounds in sfx.ts. This module has, in
 // order: the boarding rules, the race rules, the shop, update, input, and the HTML overlays.
 // Built into one inline script by tools/build-games.mjs.
-import { reportScore, onLevelPick, levelLabel } from '../engine/arcade';
+import { reportProgress, reportScore, onLevelPick, levelLabel } from '../engine/arcade';
 import { unlockAudio, muteButton } from '../engine/audio';
 import { clamp } from '../engine/draw';
 import { byId, itemAt } from '../engine/dom';
@@ -934,6 +934,7 @@ function update(dt: number): void {
       for (const rival of game.rivals) rival.pos += rival.speed * dt;
       game.pos += BASE_SPEED * 0.4 * dt;
       if (game.modeTime >= FINISH_TIME) {
+        reportProgress(game.voyage + 1, VOYAGES); // for the backoffice analytics
         if (game.voyage + 1 >= VOYAGES) endGame();
         else openShop();
       }

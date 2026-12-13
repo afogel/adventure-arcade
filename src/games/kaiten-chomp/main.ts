@@ -8,7 +8,7 @@ import { HER_IMG, HIM_IMG } from './assets.js';
 import { beep, unlockAudio, muteButton } from '../engine/audio';
 import { img, pixelPainter, clamp, lerp, prefersReducedMotion } from '../engine/draw';
 import { startLoop } from '../engine/loop';
-import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
+import { reportProgress, reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import type { Level } from '../engine/arcade';
 import { byId, canvasById, context2d } from '../engine/dom';
 import { worldPoint } from '../engine/input';
@@ -195,6 +195,7 @@ let state: Screen = 'title',
   clock = 0, // seconds since the page opened (animations)
   playTime = 0, // seconds into this round (difficulty ramp)
   timeLeft = level.seconds,
+  progressShown = 0, // tenths of the clock reported to the arcade this round
   score = 0,
   bestSoFar = bestStore.read(),
   eaten = 0, // plates eaten this round
@@ -237,6 +238,7 @@ function startGame(): void {
   unlockAudio();
   state = 'play';
   playTime = 0;
+  progressShown = 0;
   timeLeft = level.seconds;
   loveLeft = 0;
   flashLeft = 0;
@@ -622,6 +624,12 @@ function update(deltaSeconds: number): void {
 function updateRound(deltaSeconds: number, difficultyLevel: number): void {
   playTime += deltaSeconds;
   timeLeft -= deltaSeconds;
+  // For the backoffice analytics: how much of the round's clock has been played, in tenths.
+  const tenths = Math.min(10, Math.floor((playTime / level.seconds) * 10));
+  if (tenths > progressShown) {
+    progressShown = tenths;
+    reportProgress(tenths, 10);
+  }
   music(deltaSeconds, difficultyLevel + (feverLeft > 0 ? 0.6 : 0));
   if (feverLeft > 0) {
     feverLeft -= deltaSeconds;

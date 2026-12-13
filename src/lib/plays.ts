@@ -212,7 +212,11 @@ export const SLICES = {
   player: { label: 'Player', key: "COALESCE(p.player_id, '')" },
   // Each game has its own difficulties, so they're kept apart: "kaizoom|1".
   level: { label: 'Difficulty', key: "COALESCE(p.game_slug || '|' || p.level, '')" },
-  stage: { label: 'Furthest stage', key: "COALESCE(p.stage || '/' || p.stages, '')" },
+  // Each game measures progress its own way, so games are kept apart: "kaizoom|3/5".
+  stage: {
+    label: 'Furthest stage',
+    key: "COALESCE(p.game_slug || '|' || p.stage || '/' || p.stages, '')",
+  },
   again: { label: 'Rounds in one visit', key: 'MIN(p.rounds, 5)' },
   country: { label: 'Country', key: "COALESCE(p.country, '')" },
   city: { label: 'City', key: "COALESCE(p.country || '|' || p.city, p.country, '')" },

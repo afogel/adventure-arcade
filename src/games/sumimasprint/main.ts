@@ -28,7 +28,14 @@ import { byId, need } from '../engine/dom';
 import { clamp, orDefault } from '../engine/draw';
 import { worldPoint } from '../engine/input';
 import { startLoop } from '../engine/loop';
-import { reportScore, bestScore, onLevelPick, levelLabel, stored } from '../engine/arcade';
+import {
+  reportProgress,
+  reportScore,
+  bestScore,
+  onLevelPick,
+  levelLabel,
+  stored,
+} from '../engine/arcade';
 import { t } from './i18n';
 import {
   ATARI,
@@ -606,8 +613,12 @@ function updateEffects(deltaSeconds: number): void {
 
 /* ---------- a run ---------- */
 
+/** Tenths of the street reported to the arcade this run, for the backoffice analytics. */
+let progressShown = 0;
+
 function startGame(): void {
   unlockAudio();
+  progressShown = 0;
   game.street = layout(game.level);
   Object.assign(game, {
     screen: 'play',
@@ -737,6 +748,11 @@ function update(deltaSeconds: number): void {
     updateHer(deltaSeconds);
     updateContacts();
     fillCrowd();
+    const tenths = Math.min(10, Math.floor((game.along / game.street.finish) * 10));
+    if (tenths > progressShown) {
+      progressShown = tenths;
+      reportProgress(tenths, 10);
+    }
     if (game.along >= game.street.finish) endRun(true);
     else if (game.timeLeft <= 0) endRun(false);
   } else if (game.screen === 'title') {

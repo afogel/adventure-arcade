@@ -7,7 +7,7 @@
 // kosher kitchen) looks in from the far end of the room. Tap him and he checks the table for you:
 // every lid comes off and every name shows for a few seconds.
 // Built into one inline script by tools/build-games.mjs.
-import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
+import { reportProgress, reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import { t } from './i18n';
 import { beep, unlockAudio, muteButton } from '../engine/audio';
 import {
@@ -481,6 +481,7 @@ function serveDish(): void {
 
 function nextCourse(): void {
   game.course++;
+  reportProgress(Math.min(game.course, COURSES.length), COURSES.length); // for the backoffice analytics
   game.courseTime = 0;
   if (game.course >= COURSES.length) {
     game.course = COURSES.length - 1;

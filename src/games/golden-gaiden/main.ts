@@ -14,7 +14,7 @@ import { worldPoint } from '../engine/input';
 import type { Point } from '../engine/input';
 import { img, pixelPainter, textPainter, clamp, lerp, prefersReducedMotion } from '../engine/draw';
 import { startLoop } from '../engine/loop';
-import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
+import { reportProgress, reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import { t } from './i18n';
 import {
   BAR_IMG,
@@ -627,7 +627,13 @@ function closeMonth(): void {
   visitor = null;
   const factor = rules.orderFactor(game).toFixed(1),
     orderNow = game.order;
+  const monthClosed = game.month;
   const ledger = rules.closeMonth(game);
+  // For the backoffice analytics: months the bar has made it through.
+  reportProgress(
+    game.over === 'evicted' || game.over === 'shut' ? monthClosed - 1 : monthClosed,
+    rules.MONTHS,
+  );
   // the till: a coin off every stool, the takings, then the rent going out
   const stoolXs = [23, 77, 135, 190];
   for (let stool = 0; stool < Math.min(8, game.seats); stool++) {

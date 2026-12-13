@@ -118,6 +118,24 @@ const countryName = (code: string): string => {
     return code;
   }
 };
+/** What each game's progress counts, as reportProgress in its code sends it. */
+const PROGRESS_UNITS: Record<string, string> = {
+  chiongong: 'tries used',
+  'golden-gaiden': 'months survived',
+  hakonundrum: 'voyages sailed',
+  hikarikyu: 'scenes walked',
+  'kaiten-chomp': 'tenths of the clock',
+  kaizoom: 'voyages finished',
+  kappaslashi: 'shops visited',
+  omakasher: 'courses served',
+  onsensei: 'totonou cycles',
+  sakescade: 'stages cleared',
+  'shibuya-scramble': 'shots taken',
+  shikattacku: 'stones up the path',
+  sumimasprint: 'tenths of the street',
+  uniqlost: 'stages cleared',
+  'yoshis-cafe': 'customers served or lost',
+};
 const LANGS: Record<string, string> = { en: 'English', ja: '日本語', ko: '한국어' };
 const DEVICES: Record<string, string> = {
   phone: '📱 Phone',
@@ -143,8 +161,11 @@ function sliceLabel(row: SliceRow): string {
       const level = `${String(Number(index) + 1)} · ${row.name ?? ''}`;
       return focus === '' ? `${titleOf(game)} · ${level}` : level;
     }
-    case 'stage':
-      return `${row.key} cleared`;
+    case 'stage': {
+      const [game = '', progress = ''] = row.key.split('|');
+      const shown = `${progress} ${PROGRESS_UNITS[game] ?? 'stages'}`;
+      return focus === '' ? `${titleOf(game)} · ${shown}` : shown;
+    }
     case 'again':
       return row.key === '5' ? '5 or more' : row.key;
     case 'country':
@@ -169,15 +190,20 @@ const ORDERED: readonly Slice[] = ['level', 'stage', 'again', 'hour'];
 const sliceRows = ORDERED.includes(slice)
   ? sliced.toSorted((a, b) => {
       if (a.key === '' || b.key === '') return a.key === '' ? 1 : -1;
-      // "kaizoom|1" sorts by game, then level; "2/5" and "14" by their number.
-      return slice === 'level' ? a.key.localeCompare(b.key) : parseFloat(a.key) - parseFloat(b.key);
+      // "kaizoom|1" and "kaizoom|3/5" sort by game, then by number; "14" by its number.
+      const [gameA, restA] = a.key.includes('|') ? a.key.split('|') : ['', a.key];
+      const [gameB, restB] = b.key.includes('|') ? b.key.split('|') : ['', b.key];
+      return (
+        (gameA ?? '').localeCompare(gameB ?? '') ||
+        parseFloat(restA ?? '') - parseFloat(restB ?? '')
+      );
     })
   : sliced;
 const mostTime = Math.max(1, ...sliceRows.map((row) => row.seconds));
 const SLICE_NOTES: Partial<Record<Slice, string>> = {
   level: 'Only games with a difficulty menu report this.',
   stage:
-    'Stages cleared in the furthest round of the visit. Reported by Sakescade, Uniqlost and Shibuya Scramble (shots taken) so far.',
+    'The furthest each visit got. Every game measures it its own way (months, voyages, courses…); pick one game above to read it on its own.',
   again: 'How many rounds reached a final score in one visit.',
   city: 'From Cloudflare, by the network the visitor was on. No addresses are stored.',
   country: 'From Cloudflare, by the network the visitor was on. No addresses are stored.',
@@ -357,7 +383,8 @@ const SLICE_NOTES: Partial<Record<Slice, string>> = {
       </ol>
       <p class="dim note">
         Each step is a share of the visits that opened the game. Games without a difficulty menu
-        skip "picked a difficulty". Pick "Furthest stage" below to see stages inside a round.
+        skip "picked a difficulty". Pick "Furthest stage" below to see how far into a round people
+        get.
       </p>
     </section>
 

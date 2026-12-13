@@ -13,7 +13,7 @@
 // This module has, in order: the world, the rain, the walk (state and frame), input, drawing and
 // the HTML around the canvas. Each scene is its own scene-*.ts; what they share is world.ts; the
 // music is music.ts. Built into one inline script by tools/build-games.mjs.
-import { reportScore, bestScore } from '../engine/arcade';
+import { reportProgress, reportScore, bestScore } from '../engine/arcade';
 import { unlockAudio, muteButton } from '../engine/audio';
 import { byId, canvasById, context2d, need } from '../engine/dom';
 import { clamp, prefersReducedMotion, textPainter } from '../engine/draw';
@@ -233,6 +233,8 @@ function enterScene(index: number): void {
   const scene = need(scenes[index], `scene ${String(index)}`);
   game.index = index;
   game.scene = scene;
+  // For the backoffice analytics: the scenes already walked through.
+  if (index > 0) reportProgress(index, scenes.length);
   game.time = 0;
   game.ready = false;
   game.pointer = null;
@@ -320,6 +322,7 @@ function endWalk(): void {
     game.best = score;
     best.save(score);
   }
+  reportProgress(scenes.length, scenes.length);
   reportScore(score);
   byId('story').textContent = t(
     'Behind you the lights go on breathing in the rain. You walk out through the gate together, past the tall city lights, both still glowing a little.',
