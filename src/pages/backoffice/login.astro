@@ -1,14 +1,25 @@
 ---
 import Base from '../../layouts/Base.astro';
 import { isAdmin, isConfigured, signIn } from '../../lib/admin';
+import { WRONG_PASSCODES, countHit, overLimit } from '../../lib/limits';
+import { logRefused } from '../../lib/log';
 
 let wrong = false;
+let locked = false;
 if (Astro.request.method === 'POST') {
-  const attempt = (await Astro.request.formData()).get('passcode');
-  if (typeof attempt === 'string' && (await signIn(Astro.cookies, attempt))) {
-    return Astro.redirect('/backoffice', 303);
+  // Too many wrong tries from one network: stop checking for a while (and say so in the logs).
+  if (await overLimit(Astro.request, WRONG_PASSCODES)) {
+    locked = true;
+    logRefused('backoffice.login', { reason: 'too many wrong passcodes' });
+  } else {
+    const attempt = (await Astro.request.formData()).get('passcode');
+    if (typeof attempt === 'string' && (await signIn(Astro.cookies, attempt))) {
+      return Astro.redirect('/backoffice', 303);
+    }
+    wrong = true;
+    await countHit(Astro.request, WRONG_PASSCODES);
+    logRefused('backoffice.login', { reason: 'wrong passcode' });
   }
-  wrong = true;
 } else if (await isAdmin(Astro.cookies)) {
   return Astro.redirect('/backoffice');
 }
@@ -24,6 +35,7 @@ const configured = isConfigured();
           <label for="passcode">Passcode</label>
           <input id="passcode" name="passcode" type="password" required />
           {wrong && <p role="alert">Nope, that's not it.</p>}
+          {locked && <p role="alert">Too many wrong tries. Wait 15 minutes and try again.</p>}
           <button class="btn" type="submit">
             ENTER
           </button>

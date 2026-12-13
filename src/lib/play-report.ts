@@ -25,6 +25,8 @@ export interface PlayReport {
   app: boolean | null;
   /** 0-23 on the player's own clock when the visit started. */
   hour: number | null;
+  /** Errors the game threw that nothing caught. */
+  errors: number;
   /** The arcade's language for this visitor; filled in by the server. */
   lang: 'en' | 'ja' | 'ko' | null;
 }
@@ -33,6 +35,8 @@ const ID = /^[\w-]{8,64}$/u;
 /** Nobody plays one game for more than six hours in one go: anything longer is a stuck tab. */
 export const MAX_SECONDS = 6 * 60 * 60;
 export const MAX_ROUNDS = 500;
+/** A game only passes on its first few errors (engine/arcade.ts), so more than this is noise. */
+export const MAX_ERRORS = 99;
 
 function count(raw: unknown, max: number): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0) return 0;
@@ -84,6 +88,7 @@ export function cleanPlayReport(
     device: DEVICES.find((device) => device === body?.['device']) ?? null,
     app: typeof body?.['app'] === 'boolean' ? body['app'] : null,
     hour: whole(body?.['hour'], 23),
+    errors: count(body?.['errors'], MAX_ERRORS),
     lang: null,
   };
 }

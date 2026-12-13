@@ -176,8 +176,10 @@ export async function recentScores(limit = 40): Promise<AdminScore[]> {
   return results;
 }
 
-export async function deleteScore(id: number): Promise<void> {
-  await env.DB.prepare('DELETE FROM scores WHERE id = ?1').bind(id).run();
+/** False when there was no such score. */
+export async function deleteScore(id: number): Promise<boolean> {
+  const { meta } = await env.DB.prepare('DELETE FROM scores WHERE id = ?1').bind(id).run();
+  return meta.changes > 0;
 }
 
 export interface GameStats {

@@ -1,5 +1,7 @@
 /** How a game talks to the arcade around it, and the bits of its menus every game shares. */
 
+import { describeFailure } from '../../scripts/report';
+
 /** A difficulty: its name and the multiplier applied to the final score. */
 export interface Level {
   n: string;
@@ -14,6 +16,28 @@ function tellArcade(message: Record<string, unknown>): void {
     /* not in the arcade: nothing to report to */
   }
 }
+
+/** At most this many crashes are passed on from one game load (a broken frame loop throws
+ * sixty times a second). */
+const MAX_CRASHES = 5;
+
+/**
+ * Passes anything the game throws and nothing catches to the arcade shell, which reports it
+ * (scripts/report.ts) and counts it against the visit for the backoffice analytics. Runs as soon
+ * as a game loads this module, so every game is covered without doing anything.
+ */
+function watchCrashes(): void {
+  if (typeof addEventListener !== 'function') return;
+  let passed = 0;
+  const crashed = (event: ErrorEvent | PromiseRejectionEvent): void => {
+    if (passed >= MAX_CRASHES) return;
+    passed += 1;
+    tellArcade({ type: 'arcade:error', ...describeFailure(event) });
+  };
+  addEventListener('error', crashed);
+  addEventListener('unhandledrejection', crashed);
+}
+watchCrashes();
 
 /** Hands the final score to the arcade shell, which puts it on the leaderboard. */
 export function reportScore(score: number): void {

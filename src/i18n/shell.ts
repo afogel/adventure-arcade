@@ -132,6 +132,8 @@ const PAGES: Dicts = {
       '📴 {score} ・ この端末に保存しました。オンラインに戻るとランキングにのります',
     "{score} ・ the scoreboard didn't take that one":
       '{score} ・ このスコアは受け付けられませんでした',
+    '⚠️ {score} ・ the arcade had a problem. Saved on this device, it tries again later':
+      '⚠️ {score} ・ アーケードで問題が起きました。この端末に保存して、あとでもう一度送ります',
     '👑 {score}! NEW CHAMPION!': '👑 {score}！ 新チャンピオン！',
     "{score}! You're on the board at {place}.": '{score}！ {place}でランクイン。',
     '{score}! New personal best ・ {place}': '{score}！ 自己ベスト更新 ・ {place}',
@@ -262,6 +264,8 @@ const PAGES: Dicts = {
     "📴 {score} ・ saved on this device, it goes on the board when you're back online":
       '📴 {score} ・ 이 기기에 저장했어요. 다시 연결되면 순위표에 올라가요',
     "{score} ・ the scoreboard didn't take that one": '{score} ・ 이 점수는 받아들여지지 않았어요',
+    '⚠️ {score} ・ the arcade had a problem. Saved on this device, it tries again later':
+      '⚠️ {score} ・ 오락실에 문제가 생겼어요. 이 기기에 저장했고 나중에 다시 보낼게요',
     '👑 {score}! NEW CHAMPION!': '👑 {score}! 새 챔피언!',
     "{score}! You're on the board at {place}.": '{score}! {place}로 순위표에 올랐어요.',
     '{score}! New personal best ・ {place}': '{score}! 개인 최고 기록 ・ {place}',

@@ -21,6 +21,8 @@ export interface Visit {
   level: (index: number, name: string) => void;
   /** `stage` stages of `of` are cleared. */
   progress: (stage: number, of: number) => void;
+  /** The game threw an error that nothing caught. */
+  crashed: () => void;
 }
 
 /** Phone, tablet or desktop, by the pointer and the size of the screen. */
@@ -48,6 +50,7 @@ export function trackVisit(slug: string, cabinet: HTMLIFrameElement | null): Vis
   let levelName: string | null = null;
   let stage: number | null = null;
   let stages: number | null = null;
+  let errors = 0;
   const device = deviceKind();
   const app = fromApp();
   const hour = new Date().getHours();
@@ -69,6 +72,7 @@ export function trackVisit(slug: string, cabinet: HTMLIFrameElement | null): Vis
       device,
       app,
       hour,
+      errors,
     });
     if (body === sent) return;
     sent = body;
@@ -154,6 +158,10 @@ export function trackVisit(slug: string, cabinet: HTMLIFrameElement | null): Vis
     progress: (cleared, of) => {
       stage = Math.max(stage ?? 0, cleared);
       stages = of;
+      send();
+    },
+    crashed: () => {
+      errors += 1;
       send();
     },
   };
