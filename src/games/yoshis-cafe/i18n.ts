@@ -1,11 +1,11 @@
-/** Yoshi's Cafe in Japanese and Korean (see engine/i18n.ts). */
+/** Neoki Cafe in Japanese and Korean (see engine/i18n.ts). */
 import { gameTranslator } from '../engine/i18n';
 
 export const t = gameTranslator({
   ja: {
-    "Yoshi's Cafe": 'ヨシのカフェ',
-    "Yoshi's coffee bar: the customer at the counter and the cups you have brewed for them":
-      'ヨシのコーヒーバー: カウンターのお客さんと、いれたカップ',
+    'Neoki Cafe': 'ネオキカフェ',
+    "Neoki, Yoshi's coffee bar: the customer at the counter and the cups you have brewed for them":
+      'ネオキ、ヨシのコーヒーバー: カウンターのお客さんと、いれたカップ',
     'Toggle sound': '音のオンオフ',
     NOTES: 'メモ',
     DRINK: 'ドリンク',
@@ -13,22 +13,44 @@ export const t = gameTranslator({
     TEMP: '温度',
     SUGAR: '砂糖',
     'HOT OR ICED': 'ホットかアイス',
+    'HOUSE BLEND': 'ハウスブレンド',
+    'SINGLE ORIGIN': 'シングルオリジン',
+    'DOUBLE ESPRESSO': 'ダブルエスプレッソ',
+    AEROCANO: 'エアロカーノ',
+    CORTADO: 'コルタード',
+    'CAFFÈ LATTE': 'カフェラテ',
+    'DIRTY LATTE': 'ダーティーラテ',
+    OKIBI: 'オキビ',
+    'PEANUT BUTTER LATTE': 'ピーナッツバターラテ',
+    'DUO – DRIP': 'デュオ・ドリップ',
+    'DUO – ESPRESSO': 'デュオ・エスプレッソ',
+    BABYCCINO: 'ベビーチーノ',
+    BLEND: 'ブレンド',
+    ORIGIN: 'オリジン',
+    DOUBLE: 'ダブル',
+    'PB LATTE': 'PBラテ',
+    'DUO DRIP': 'デュオ・ドリップ',
+    'DUO ESP': 'デュオ・エス',
+    'DUO ESPRESSO': 'デュオ エスプレッソ',
+    'BABY­CCINO': 'ベビー­チーノ',
+    SEASONAL: '季節限定',
+    'FOR HERE': '店内限定',
+    'Okibi: roasted mandarin, kuromoji and honey': 'オキビ: 焼きみかん、クロモジ、はちみつ',
+    'Peanut butter latte': 'ピーナッツバターラテ',
+    'Double espresso': 'ダブルエスプレッソ',
+    'Caffè latte': 'カフェラテ',
+    Babyccino: 'ベビーチーノ',
+    '"Something slow, from the kettle."': '「ケトルでゆっくりいれたのを。」',
+    'They watch the drip pour.': 'ドリップをじっと見ている。',
+    '"What is new this season?"': '「今の季節のは何？」',
+    'They read the seasonal board.': '季節のメニューを読んでいる。',
+    '"I am staying a while."': '「しばらくいるつもり。」',
+    'They take the window seat.': '窓ぎわの席に座った。',
+    'DRIP, ESPRESSO, SEASONAL': 'ドリップ、エスプレッソ、季節限定',
     DRIP: 'ドリップ',
-    ETHIOPIA: 'エチオピア',
     LATTE: 'ラテ',
-    'BABY­CHINO': 'ベビー­チーノ',
-    DUO: 'デュオ',
     DIRTY: 'ダーティー',
-    'THE ORANGE ONE': 'オレンジのやつ',
-    'ORANGE ONE': 'オレンジ',
-    BABYCHINO: 'ベビーチーノ',
-    'DRIP COFFEE': 'ドリップコーヒー',
-    'DIRTY ESPRESSO': 'ダーティーエスプレッソ',
-    'THE COFFEE THAT HAS THE ORANGE IN IT': 'オレンジが入ってるあのコーヒー',
-    BLACK: 'ブラック',
     ESPRESSO: 'エスプレッソ',
-    MILKY: 'ミルク',
-    'The coffee that has the orange in it': 'オレンジが入ってるあのコーヒー',
     HOT: 'ホット',
     ICED: 'アイス',
     SMALL: 'Sサイズ',
@@ -47,10 +69,10 @@ export const t = gameTranslator({
     'Ariel, Arielle and Yoshi at his cafe in Kyoto':
       '京都のヨシのカフェにいるアリエルとアリエルとヨシ',
     'TAP TO GO ON': 'タップで次へ',
-    pink: 'ヨシはコーヒーが大好きで、<br />とてもこだわりが強い。',
+    pink: 'ヨシは京都の小さなコーヒーバー、ネオキの店主。<br />とてもこだわりが強い。',
     goal: 'お客さんはみんな<span class="y">ひみつの注文</span>を持っている。<br />あきらめて帰られる前にいれよう。',
     rules:
-      'ドリンク、サイズ、ホットかアイス、砂糖を<span class="y">選んで</span><span class="y">いれる</span>。ひとくち飲んで、どれだけ近いか教えてくれる:<br /><span class="g">正解</span> &middot; <span class="y">系統OK</span>（メニューの色が同じ: <span class="k">ブラック</span>、<span class="c">エスプレッソ</span>、<span class="m">ミルク</span>） &middot; <span class="r">ハズレ</span> &middot; <span class="b">大きく／小さく</span> &middot; <span class="b">甘く／へらす</span>。<br />入ってくるときの<span class="y">ヒント</span>に注目。はずかしがりはうなずくか首をふるだけ。<span class="y">常連</span>は「いつもの」を頼みに戻ってくる。続けてすばやく当てると<span class="y">コンボ</span>。3人に帰られるとヨシは早じまい。最後のお客さんは<span class="y">ヨシ本人</span>。',
+      'ドリンク、サイズ、ホットかアイス、砂糖を<span class="y">選んで</span><span class="y">いれる</span>。ひとくち飲んで、どれだけ近いか教えてくれる:<br /><span class="g">正解</span> &middot; <span class="y">系統OK</span>（メニューの同じ欄: <span class="k">ドリップ</span>、<span class="c">エスプレッソ</span>、<span class="o">季節限定</span>、<span class="m">店内限定</span>） &middot; <span class="r">ハズレ</span> &middot; <span class="b">大きく／小さく</span> &middot; <span class="b">甘く／へらす</span>。<br />ホットだけ、アイスだけのドリンクもある。入ってくるときの<span class="y">ヒント</span>に注目。はずかしがりはうなずくか首をふるだけ。<span class="y">常連</span>は「いつもの」を頼みに戻ってくる。続けてすばやく当てると<span class="y">コンボ</span>。3人に帰られるとヨシは早じまい。最後のお客さんは<span class="y">ヨシ本人</span>。',
     'NEW HIRE': '新人',
     BARISTA: 'バリスタ',
     YOSHI: 'ヨシ',
@@ -65,16 +87,15 @@ export const t = gameTranslator({
 
     // the opening
     KYOTO: '京都',
-    "YOSHI'S CAFE": 'ヨシのカフェ',
-    'A small coffee bar in Kyoto, run by Yoshi. Ariel and Arielle met him here.':
-      'ヨシがやっている京都の小さなコーヒーバー。アリエルとアリエルはここでヨシに出会った。',
+    'NEOKI CAFE': 'ネオキカフェ',
+    'Neoki, a small coffee bar in Kyoto, run by Yoshi. Ariel and Arielle met him here.':
+      'ヨシがやっている京都の小さなコーヒーバー、ネオキ。アリエルとアリエルはここでヨシに出会った。',
     'EVERY MORNING': '毎朝',
     'Coffee at the counter with Yoshi, every morning of the stay.':
       '滞在中は毎朝、カウンターでヨシとコーヒー。',
     'THE MENU': 'メニュー',
-    'SEVEN COFFEES': '七つのコーヒー',
-    'Drip coffee, Ethiopia, Duo, Latte, Dirty Espresso, the coffee that has the orange in it, and a babychino. Yoshi is very particular about every one.':
-      'ドリップコーヒー、エチオピア、デュオ、ラテ、ダーティーエスプレッソ、オレンジが入ってるあのコーヒー、そしてベビーチーノ。ヨシはどれにもこだわりがある。',
+    'House blend and single origin drip. Espresso, aerocano, cortado and lattes. Okibi, with roasted mandarin. Duos and a babyccino for here. Yoshi is very particular about every one.':
+      'ドリップはハウスブレンドとシングルオリジン。エスプレッソ、エアロカーノ、コルタード、ラテ。焼きみかんのオキビ。店内限定のデュオとベビーチーノ。ヨシはどれにもこだわりがある。',
 
     // customers
     HANA: 'ハナ',
@@ -97,12 +118,8 @@ export const t = gameTranslator({
     ARIELLE: 'アリエル',
     GUEST: 'お客さん',
     'LITTLE {name}': 'ちびっこ{name}',
-    '"Black. No milk, no fuss."': '「ブラックで。ミルクも何もいらない。」',
-    'They glare at the milk jug.': 'ミルクピッチャーをにらんでいる。',
     '"I need a SHOT of something."': '「なにか一発、きついのを。」',
     'Their eyes are half shut.': '目が半分閉じている。',
-    '"Something soft and creamy?"': '「やさしくてクリーミーなのある？」',
-    'They sniff the steamed milk.': 'スチームミルクのにおいをかいでいる。',
     '"Quick one. My train is in 5."': '「急いで。電車まであと5分。」',
     'They hold up a tiny thumb and finger.': '親指と人さし指で「ちょっと」の形。',
     '"Not too big, not too small."': '「大きすぎず、小さすぎず。」',
@@ -193,17 +210,17 @@ export const t = gameTranslator({
     'A SOLID BARISTA': '頼れるバリスタ',
     'STILL LEARNING THE MACHINE': 'まだマシンの練習中',
     'MAYBE TRY TEA?': 'お茶にしてみる？',
-    'Three customers walked out in a huff. Yoshi quietly flipped the sign to CLOSED and made himself a cup of the one with the orange in it.':
-      'お客さんが3人、怒って帰ってしまった。ヨシはだまって札を「準備中」にして、オレンジが入ってるあのコーヒーを自分にいれた。',
+    'Three customers walked out in a huff. Yoshi quietly flipped the sign to CLOSED and made himself an Okibi.':
+      'お客さんが3人、怒って帰ってしまった。ヨシはだまって札を「準備中」にして、自分にオキビをいれた。',
     "Last of all, Yoshi tasted the cup you made him, the way he likes it. He didn't say much. He wrote your name on the staff board.":
       '最後に、ヨシはきみがいれた好みどおりの一杯を味わった。多くは語らなかった。でもスタッフボードにきみの名前を書いた。',
     "Yoshi tasted your last cup, shook his head, and made it himself. He says you'll get there. He says that to everyone.":
       'ヨシは最後の一杯を味わって首をふり、自分でいれなおした。「そのうちできるようになるよ」とのこと。みんなにそう言っている。',
   },
   ko: {
-    "Yoshi's Cafe": '요시의 카페',
-    "Yoshi's coffee bar: the customer at the counter and the cups you have brewed for them":
-      '요시의 커피 바: 카운터의 손님과 내린 잔들',
+    'Neoki Cafe': '네오키 카페',
+    "Neoki, Yoshi's coffee bar: the customer at the counter and the cups you have brewed for them":
+      '네오키, 요시의 커피 바: 카운터의 손님과 내린 잔들',
     'Toggle sound': '소리 켜기/끄기',
     NOTES: '메모',
     DRINK: '음료',
@@ -211,22 +228,44 @@ export const t = gameTranslator({
     TEMP: '온도',
     SUGAR: '설탕',
     'HOT OR ICED': '핫 또는 아이스',
+    'HOUSE BLEND': '하우스 블렌드',
+    'SINGLE ORIGIN': '싱글 오리진',
+    'DOUBLE ESPRESSO': '더블 에스프레소',
+    AEROCANO: '에어로카노',
+    CORTADO: '코르타도',
+    'CAFFÈ LATTE': '카페 라테',
+    'DIRTY LATTE': '더티 라테',
+    OKIBI: '오키비',
+    'PEANUT BUTTER LATTE': '피넛버터 라테',
+    'DUO – DRIP': '듀오 드립',
+    'DUO – ESPRESSO': '듀오 에스프레소',
+    BABYCCINO: '베이비치노',
+    BLEND: '블렌드',
+    ORIGIN: '오리진',
+    DOUBLE: '더블',
+    'PB LATTE': 'PB 라테',
+    'DUO DRIP': '듀오 드립',
+    'DUO ESP': '듀오 에스',
+    'DUO ESPRESSO': '듀오 에스프레소',
+    'BABY­CCINO': '베이비­치노',
+    SEASONAL: '시즌',
+    'FOR HERE': '매장 전용',
+    'Okibi: roasted mandarin, kuromoji and honey': '오키비: 구운 귤, 쿠로모지, 꿀',
+    'Peanut butter latte': '피넛버터 라테',
+    'Double espresso': '더블 에스프레소',
+    'Caffè latte': '카페 라테',
+    Babyccino: '베이비치노',
+    '"Something slow, from the kettle."': '"주전자로 천천히 내린 걸로요."',
+    'They watch the drip pour.': '드립 내리는 걸 지켜본다.',
+    '"What is new this season?"': '"이번 시즌 메뉴는 뭐예요?"',
+    'They read the seasonal board.': '시즌 메뉴판을 읽는다.',
+    '"I am staying a while."': '"한동안 있다 갈 거예요."',
+    'They take the window seat.': '창가 자리에 앉는다.',
+    'DRIP, ESPRESSO, SEASONAL': '드립, 에스프레소, 시즌',
     DRIP: '드립',
-    ETHIOPIA: '에티오피아',
     LATTE: '라테',
-    'BABY­CHINO': '베이비­치노',
-    DUO: '듀오',
     DIRTY: '더티',
-    'THE ORANGE ONE': '오렌지 그거',
-    'ORANGE ONE': '오렌지',
-    BABYCHINO: '베이비치노',
-    'DRIP COFFEE': '드립 커피',
-    'DIRTY ESPRESSO': '더티 에스프레소',
-    'THE COFFEE THAT HAS THE ORANGE IN IT': '오렌지가 들어간 그 커피',
-    BLACK: '블랙',
     ESPRESSO: '에스프레소',
-    MILKY: '밀크',
-    'The coffee that has the orange in it': '오렌지가 들어간 그 커피',
     HOT: '핫',
     ICED: '아이스',
     SMALL: 'S 사이즈',
@@ -245,10 +284,10 @@ export const t = gameTranslator({
     'Ariel, Arielle and Yoshi at his cafe in Kyoto':
       '교토의 요시 카페에 있는 아리엘과 아리엘, 요시',
     'TAP TO GO ON': '탭해서 계속',
-    pink: '요시는 커피 애호가.<br />입맛이 아주 까다롭다.',
+    pink: '요시는 교토의 작은 커피 바 네오키의 주인.<br />입맛이 아주 까다롭다.',
     goal: '손님마다 <span class="y">비밀 주문</span>이 있다.<br />손님이 포기하기 전에 맞혀서 내리자.',
     rules:
-      '음료, 사이즈, 핫 또는 아이스, 설탕을 <span class="y">고르고</span> <span class="y">내리기</span>. 손님이 한 모금 마시고 얼마나 가까운지 말해 준다:<br /><span class="g">정답</span> &middot; <span class="y">같은 계열</span> (메뉴 색이 같음: <span class="k">블랙</span>, <span class="c">에스프레소</span>, <span class="m">밀크</span>) &middot; <span class="r">틀림</span> &middot; <span class="b">더 크게 / 작게</span> &middot; <span class="b">더 달게 / 덜</span>.<br />들어올 때 <span class="y">힌트</span>를 잘 봐. 수줍은 손님은 끄덕이거나 고개만 젓는다. <span class="y">단골</span>은 "늘 먹던 걸로" 다시 온다. 연달아 빨리 맞히면 <span class="y">콤보</span>. 세 명이 나가 버리면 요시가 일찍 문을 닫는다. 마지막 손님은 <span class="y">요시 본인</span>.',
+      '음료, 사이즈, 핫 또는 아이스, 설탕을 <span class="y">고르고</span> <span class="y">내리기</span>. 손님이 한 모금 마시고 얼마나 가까운지 말해 준다:<br /><span class="g">정답</span> &middot; <span class="y">같은 계열</span> (메뉴의 같은 칸: <span class="k">드립</span>, <span class="c">에스프레소</span>, <span class="o">시즌</span>, <span class="m">매장 전용</span>) &middot; <span class="r">틀림</span> &middot; <span class="b">더 크게 / 작게</span> &middot; <span class="b">더 달게 / 덜</span>.<br />핫만, 아이스만 되는 음료도 있다. 들어올 때 <span class="y">힌트</span>를 잘 봐. 수줍은 손님은 끄덕이거나 고개만 젓는다. <span class="y">단골</span>은 "늘 먹던 걸로" 다시 온다. 연달아 빨리 맞히면 <span class="y">콤보</span>. 세 명이 나가 버리면 요시가 일찍 문을 닫는다. 마지막 손님은 <span class="y">요시 본인</span>.',
     'NEW HIRE': '신입',
     BARISTA: '바리스타',
     YOSHI: '요시',
@@ -263,16 +302,15 @@ export const t = gameTranslator({
 
     // the opening
     KYOTO: '교토',
-    "YOSHI'S CAFE": '요시의 카페',
-    'A small coffee bar in Kyoto, run by Yoshi. Ariel and Arielle met him here.':
-      '요시가 운영하는 교토의 작은 커피 바. 아리엘과 아리엘은 여기서 요시를 만났다.',
+    'NEOKI CAFE': '네오키 카페',
+    'Neoki, a small coffee bar in Kyoto, run by Yoshi. Ariel and Arielle met him here.':
+      '요시가 운영하는 교토의 작은 커피 바, 네오키. 아리엘과 아리엘은 여기서 요시를 만났다.',
     'EVERY MORNING': '매일 아침',
     'Coffee at the counter with Yoshi, every morning of the stay.':
       '머무는 동안 매일 아침, 카운터에서 요시와 커피.',
     'THE MENU': '메뉴',
-    'SEVEN COFFEES': '일곱 가지 커피',
-    'Drip coffee, Ethiopia, Duo, Latte, Dirty Espresso, the coffee that has the orange in it, and a babychino. Yoshi is very particular about every one.':
-      '드립 커피, 에티오피아, 듀오, 라테, 더티 에스프레소, 오렌지가 들어간 그 커피, 그리고 베이비치노. 요시는 하나하나에 아주 까다롭다.',
+    'House blend and single origin drip. Espresso, aerocano, cortado and lattes. Okibi, with roasted mandarin. Duos and a babyccino for here. Yoshi is very particular about every one.':
+      '드립은 하우스 블렌드와 싱글 오리진. 에스프레소, 에어로카노, 코르타도, 라테. 구운 귤이 든 오키비. 매장 전용 듀오와 베이비치노. 요시는 하나하나에 아주 까다롭다.',
 
     // customers
     HANA: '하나',
@@ -295,12 +333,8 @@ export const t = gameTranslator({
     ARIELLE: '아리엘',
     GUEST: '손님',
     'LITTLE {name}': '꼬마 {name}',
-    '"Black. No milk, no fuss."': '"블랙으로. 우유도 뭐도 필요 없어요."',
-    'They glare at the milk jug.': '우유 피처를 노려본다.',
     '"I need a SHOT of something."': '"뭐든 한 샷 필요해요."',
     'Their eyes are half shut.': '눈이 반쯤 감겨 있다.',
-    '"Something soft and creamy?"': '"부드럽고 크리미한 거 있어요?"',
-    'They sniff the steamed milk.': '스팀 우유 냄새를 맡는다.',
     '"Quick one. My train is in 5."': '"빨리요. 기차가 5분 뒤예요."',
     'They hold up a tiny thumb and finger.': '엄지와 검지로 "조금"을 만든다.',
     '"Not too big, not too small."': '"너무 크지도 작지도 않게."',
@@ -391,8 +425,8 @@ export const t = gameTranslator({
     'A SOLID BARISTA': '든든한 바리스타',
     'STILL LEARNING THE MACHINE': '아직 머신 연습 중',
     'MAYBE TRY TEA?': '차를 해 보는 건 어때?',
-    'Three customers walked out in a huff. Yoshi quietly flipped the sign to CLOSED and made himself a cup of the one with the orange in it.':
-      '손님 세 명이 화가 나서 나가 버렸다. 요시는 조용히 팻말을 "마감"으로 돌리고, 오렌지가 들어간 그 커피를 자기에게 한 잔 내렸다.',
+    'Three customers walked out in a huff. Yoshi quietly flipped the sign to CLOSED and made himself an Okibi.':
+      '손님 세 명이 화가 나서 나가 버렸다. 요시는 조용히 팻말을 "마감"으로 돌리고, 자기에게 오키비를 한 잔 내렸다.',
     "Last of all, Yoshi tasted the cup you made him, the way he likes it. He didn't say much. He wrote your name on the staff board.":
       '마지막으로 요시는 당신이 그의 입맛대로 내린 한 잔을 맛보았다. 말은 별로 없었다. 하지만 직원 게시판에 당신 이름을 적었다.',
     "Yoshi tasted your last cup, shook his head, and made it himself. He says you'll get there. He says that to everyone.":

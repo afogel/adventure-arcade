@@ -1,12 +1,13 @@
-"""Rebuild Yoshi's Cafe's images from the art sheets and embed them in the game.
+"""Rebuild Neoki Cafe's images from the art sheets and embed them in the game.
 
     python3 tools/build_yoshis_cafe.py
 
-Sheets 140-147. The two face sheets (8 characters by 5 moods: calm, sipping, overjoyed, unsure,
+Sheets 140-148. The two face sheets (8 characters by 5 moods: calm, sipping, overjoyed, unsure,
 cross) are cut into one atlas of 128x148 cells, one row per character, one column per mood. The
 cups sheet (7 drinks by hot small, hot large, iced) is cut into an atlas of 56x56 cells. The bar
 is cropped to the strip behind the counter. The street, counter and menu pictures are the
-cutscene, and the picture of Yoshi and Ariel is the cover.
+cutscene, and the picture of Yoshi and Ariel is the cover. Sheet 148 is a photo of the real menu's
+cover: the orange ネオキ logo is lifted off it by colour (the menu text behind it is grey).
 Writes previews to art/preview/, the cover to public/covers/yoshis-cafe.png and the images, as
 data URIs, to src/games/yoshis-cafe/assets.js.
 """
@@ -51,7 +52,7 @@ CHARACTERS = [
 
 
 def load(number: int) -> Image.Image:
-    path = next(SHEETS.glob(f"{number}-*"))
+    path = next(SHEETS.glob(f"{number}-yoshis-cafe-*"))  # other games share the numbers
     return Image.open(path).convert("RGB")
 
 
@@ -135,6 +136,28 @@ def bar() -> Image.Image:
     return sheet.crop(box).resize((640, 304), Image.LANCZOS)
 
 
+LOGO_W = 240
+LOGO_RGB = (230, 85, 45)  # Neoki's vermilion, a little brighter than the photo under cafe light
+
+
+def logo() -> Image.Image:
+    """The orange ネオキ logo, alone on a clear background, in one flat colour."""
+    from PIL import ImageFilter
+
+    photo = np.asarray(load(148)).astype(float)
+    redness = photo[..., 0] - photo[..., 1]  # the paper and the grey type are low, the ink high
+    alpha = Image.fromarray((np.clip((redness - 62) / 30, 0, 1) * 255).astype("uint8"))
+    # drop specks: keep only what sits next to solid ink
+    core = alpha.point(lambda v: 255 if v > 200 else 0)
+    core = core.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(9))
+    alpha = Image.fromarray(np.minimum(np.asarray(alpha), np.asarray(core)))
+    alpha = alpha.crop(alpha.getbbox())
+    alpha = alpha.resize((LOGO_W, round(alpha.height * LOGO_W / alpha.width)), Image.LANCZOS)
+    mark = Image.new("RGBA", alpha.size, (*LOGO_RGB, 255))
+    mark.putalpha(alpha)
+    return mark
+
+
 def main() -> None:
     PREVIEW.mkdir(parents=True, exist_ok=True)
     face_atlas = faces()
@@ -143,6 +166,8 @@ def main() -> None:
     face_atlas.save(PREVIEW / "yoshis-cafe-faces.png")
     cup_atlas.save(PREVIEW / "yoshis-cafe-cups.png")
     backdrop.save(PREVIEW / "yoshis-cafe-bar.png")
+    mark = logo()
+    mark.save(PREVIEW / "yoshis-cafe-logo.png")
     story = [load(n).resize((640, 960), Image.LANCZOS) for n in (144, 145, 146)]
     load(147).resize((320, 320), Image.LANCZOS).save(COVER, optimize=True)
     size = write_assets(
@@ -151,6 +176,7 @@ def main() -> None:
             "FACES_IMG": data_uri(face_atlas),
             "CUPS_IMG": data_uri(cup_atlas),
             "BAR_IMG": data_uri(backdrop, "JPEG", 82),
+            "LOGO_IMG": data_uri(mark),
             "STORY_IMGS": [data_uri(picture, "JPEG", 76) for picture in story],
         },
         "tools/build_yoshis_cafe.py",

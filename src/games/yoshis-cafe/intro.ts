@@ -1,5 +1,5 @@
 // yoshis-cafe: the opening cutscene, in the manner of Sakescade's and Chiongong's: full-screen
-// pictures with the words on top, a tap to turn the page. Just the facts: a cafe in Kyoto, Yoshi,
+// pictures with the words on top, a tap to turn the page. Just the facts: Neoki, a cafe in Kyoto, Yoshi,
 // and coffee there every morning of the stay.
 
 import { t } from './i18n';
@@ -17,8 +17,8 @@ export interface Page {
 export const INTRO: readonly Page[] = [
   {
     step: t('KYOTO'),
-    name: t("YOSHI'S CAFE"),
-    story: t('A small coffee bar in Kyoto, run by Yoshi. Ariel and Arielle met him here.'),
+    name: t('NEOKI CAFE'),
+    story: t('Neoki, a small coffee bar in Kyoto, run by Yoshi. Ariel and Arielle met him here.'),
     pan: [40, 60],
   },
   {
@@ -29,9 +29,9 @@ export const INTRO: readonly Page[] = [
   },
   {
     step: t('THE MENU'),
-    name: t('SEVEN COFFEES'),
+    name: t('DRIP, ESPRESSO, SEASONAL'),
     story: t(
-      'Drip coffee, Ethiopia, Duo, Latte, Dirty Espresso, the coffee that has the orange in it, and a babychino. Yoshi is very particular about every one.',
+      'House blend and single origin drip. Espresso, aerocano, cortado and lattes. Okibi, with roasted mandarin. Duos and a babyccino for here. Yoshi is very particular about every one.',
     ),
     pan: [40, 60],
   },

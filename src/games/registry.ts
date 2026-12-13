@@ -203,10 +203,10 @@ export const GAMES: readonly GameDef[] = [
   },
   {
     slug: 'yoshis-cafe',
-    title: "Yoshi's Cafe",
-    localTitle: 'ヨシのカフェ',
+    title: 'Neoki Cafe',
+    localTitle: 'ネオキカフェ',
     tagline:
-      'Yoshi is very particular about coffee. Every customer has a secret order. Work it out before they walk.',
+      'Yoshi runs Neoki and is very particular about coffee. Every customer has a secret order. Work it out before they walk.',
     country: 'japan',
     stop: 'Kyoto',
     flag: '🇯🇵',

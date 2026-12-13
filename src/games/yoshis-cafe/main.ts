@@ -1,6 +1,6 @@
 // yoshis-cafe: game code. Built into one inline script by tools/build-games.mjs.
 //
-// Yoshi's tiny coffee bar. Customers come in one at a time, each with a secret order (rules.ts).
+// Neoki, Yoshi's tiny coffee bar in Kyoto. Customers come in one at a time, each with a secret order (rules.ts).
 // You pick a drink, a size, hot or iced and the sugar, Yoshi brews it, they sip and say how close
 // it was. Get it before your cups run out or they walk. Regulars come back for "the usual", shy
 // customers only nod or shake their heads, and the last customer of the day is Yoshi himself.
@@ -16,6 +16,8 @@ import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcad
 import type { Level as ArcadeLevel } from '../engine/arcade';
 import {
   DRINKS,
+  fixedTemp,
+  servesTemp,
   SIZES,
   TEMPS,
   SLOTS,
@@ -36,7 +38,7 @@ import {
   type Verdict,
 } from './rules';
 import { INTRO, introPicture } from './intro';
-import { FACES_IMG, CUPS_IMG, BAR_IMG } from './assets';
+import { FACES_IMG, CUPS_IMG, BAR_IMG, LOGO_IMG } from './assets';
 import { t as tr } from './i18n';
 
 /* ---------- config ---------- */
@@ -137,7 +139,7 @@ interface Served {
 }
 
 function need<T>(value: T | null | undefined, what: string): T {
-  if (value === null || value === undefined) throw new Error(`Yoshi's Cafe: missing ${what}`);
+  if (value === null || value === undefined) throw new Error(`Neoki Cafe: missing ${what}`);
   return value;
 }
 function byId(id: string): HTMLElement {
@@ -146,13 +148,13 @@ function byId(id: string): HTMLElement {
 function buttonById(id: string): HTMLButtonElement {
   const element = byId(id);
   if (!(element instanceof HTMLButtonElement))
-    throw new Error(`Yoshi's Cafe: #${id} is not a <button>`);
+    throw new Error(`Neoki Cafe: #${id} is not a <button>`);
   return element;
 }
 
 const canvasElement = byId('game');
 if (!(canvasElement instanceof HTMLCanvasElement))
-  throw new Error("Yoshi's Cafe: #game is not a canvas");
+  throw new Error('Neoki Cafe: #game is not a canvas');
 const canvas = canvasElement;
 const ctx = need(canvas.getContext('2d'), '2d context');
 ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
@@ -186,6 +188,9 @@ const CUP_SIZE = 14;
 const facesImage = img(FACES_IMG),
   cupsImage = img(CUPS_IMG),
   barImage = img(BAR_IMG);
+// Neoki's own logo, lifted off the real menu's cover, on the title
+const logo = byId('logo');
+if (logo instanceof HTMLImageElement) logo.src = LOGO_IMG;
 const MOOD_COLUMN: Readonly<Record<Mood, number>> = { calm: 0, sip: 1, joy: 2, meh: 3, cross: 4 };
 
 /** A face from the atlas, its feet (well, its chest) on the counter. */
@@ -407,7 +412,14 @@ function setSay(html: string): void {
 function pickOption(slot: Slot, i: number): void {
   if (phase !== 'order') return;
   if (choice[slot] === i) return;
+  const drink = slot === 'drink' ? i : choice.drink;
+  // some drinks only come hot, or only iced: picking one sets the temp for you
+  if (slot === 'temp' && drink !== undefined && !servesTemp(drink, i)) return;
   choice = { ...choice, [slot]: i };
+  if (slot === 'drink') {
+    const fixed = fixedTemp(i);
+    if (fixed !== undefined) choice = { ...choice, temp: fixed };
+  }
   sfx.pick(i);
   refreshButtons();
 }
@@ -424,6 +436,7 @@ function refreshButtons(): void {
     const slot = b.dataset['slot'] as Slot;
     const i = Number(b.dataset['i']);
     b.setAttribute('aria-pressed', String(choice[slot] === i));
+    if (slot === 'temp') b.disabled = choice.drink !== undefined && !servesTemp(choice.drink, i);
   }
   const cup = chosen();
   const repeat = cup !== null && sips.some((s) => sameCup(s.cup, cup));
@@ -630,7 +643,7 @@ function rankName(closedEarly: boolean): string {
 function story(closedEarly: boolean): string {
   if (closedEarly)
     return tr(
-      'Three customers walked out in a huff. Yoshi quietly flipped the sign to CLOSED and made himself a cup of the one with the orange in it.',
+      'Three customers walked out in a huff. Yoshi quietly flipped the sign to CLOSED and made himself an Okibi.',
     );
   if (yoshiServed)
     return tr(
@@ -864,7 +877,17 @@ function drawCup(x: number, y: number, cup: Cup | null): void {
   if (cup === null || !cupsImage.complete) return;
   const row = cup.temp === 1 ? 2 : cup.size === 2 ? 1 : 0;
   const s = CUP_SIZE * 4;
-  ctx.drawImage(cupsImage, cup.drink * s, row * s, s, s, x, y, CUP_SIZE, CUP_SIZE);
+  ctx.drawImage(
+    cupsImage,
+    (DRINKS[cup.drink]?.art ?? 0) * s,
+    row * s,
+    s,
+    s,
+    x,
+    y,
+    CUP_SIZE,
+    CUP_SIZE,
+  );
 }
 
 /* the cup log: one row per cup, the marks from each sip */
@@ -1024,6 +1047,11 @@ const KEY_PICKS: Readonly<Record<string, [Slot, number]>> = {
   '5': ['drink', 4],
   '6': ['drink', 5],
   '7': ['drink', 6],
+  '8': ['drink', 7],
+  '9': ['drink', 8],
+  '0': ['drink', 9],
+  '-': ['drink', 10],
+  '=': ['drink', 11],
   s: ['size', 0],
   m: ['size', 1],
   l: ['size', 2],
