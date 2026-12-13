@@ -31,8 +31,8 @@ export const TAGLINES: Dicts = {
       '芦ノ湖の海賊船。汽笛までに甲板をいっぱいにして、湖をレースで横断しよう。',
     "New Year's Eve at Chion-in. Pick the monks who can swing the great bell, or Kyoto keeps its bad luck.":
       '大みそかの知恩院。大鐘をつけるお坊さんをえらぼう。でないと京都に厄が残ったまま。',
-    'Yoshi is very particular about coffee. Every customer has a secret order. Work it out before they walk.':
-      'ヨシはコーヒーにとてもうるさい。お客さんはみんなひみつの注文がある。帰られる前に見抜こう。',
+    'Yoshi runs Neoki and is very particular about coffee. Every customer has a secret order. Work it out before they walk.':
+      'ネオキのヨシはコーヒーにとてもうるさい。お客さんはみんなひみつの注文がある。帰られる前に見抜こう。',
   },
   ko: {
     'Conveyor-belt sushi. She eats one bite at a time. Choose!':
@@ -63,7 +63,7 @@ export const TAGLINES: Dicts = {
       '아시호의 해적선. 뱃고동 전에 갑판을 채우고 호수를 가로질러 경주해요.',
     "New Year's Eve at Chion-in. Pick the monks who can swing the great bell, or Kyoto keeps its bad luck.":
       '지온인의 섣달그믐. 큰 종을 칠 수 있는 스님을 골라요. 안 그러면 교토에 액운이 남아요.',
-    'Yoshi is very particular about coffee. Every customer has a secret order. Work it out before they walk.':
-      '요시는 커피에 아주 깐깐해요. 손님마다 비밀 주문이 있어요. 손님이 떠나기 전에 알아내요.',
+    'Yoshi runs Neoki and is very particular about coffee. Every customer has a secret order. Work it out before they walk.':
+      '네오키의 요시는 커피에 아주 깐깐해요. 손님마다 비밀 주문이 있어요. 손님이 떠나기 전에 알아내요.',
   },
 };

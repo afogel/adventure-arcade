@@ -1,8 +1,8 @@
 // yoshis-cafe: the rules, with no drawing in them.
 //
-// Every customer has a secret order: one drink off Yoshi's menu, a size, hot or iced, and some
+// Every customer has a secret order: one drink off Neoki's menu (Yoshi's cafe in Kyoto), a size, hot or iced, and some
 // sugar. You brew a cup, they sip it, and they tell you how close it was, slot by slot:
-//   drink  right / the right KIND of coffee (same family on the menu board) / wrong
+//   drink  right / the right KIND of coffee (same section of the menu board) / wrong
 //   size   right / bigger / smaller
 //   temp   right / wrong
 //   sugar  right / sweeter / less sweet
@@ -11,7 +11,10 @@
 
 import { t } from './i18n';
 
-export type Family = 'black' | 'shot' | 'milky';
+export type Family = 'drip' | 'espresso' | 'seasonal' | 'forhere';
+
+/** Which temps a drink comes in: some are only ever hot, or only ever iced. */
+export type Temps = 'both' | 'hot' | 'iced';
 
 export interface Drink {
   /** The name on the menu board. */
@@ -19,23 +22,54 @@ export interface Drink {
   /** Short enough for a button and a row of the cup log. */
   short: string;
   family: Family;
+  temps: Temps;
+  /** Which column of the cup atlas draws it (see tools/build_yoshis_cafe.py). */
+  art: number;
 }
 
+/** Neoki's menu board, section by section. */
 export const DRINKS: readonly Drink[] = [
-  { name: t('DRIP COFFEE'), short: t('DRIP'), family: 'black' },
-  { name: t('ETHIOPIA'), short: t('ETHIOPIA'), family: 'black' },
-  { name: t('DUO'), short: t('DUO'), family: 'shot' },
-  { name: t('DIRTY ESPRESSO'), short: t('DIRTY'), family: 'shot' },
-  { name: t('THE COFFEE THAT HAS THE ORANGE IN IT'), short: t('ORANGE ONE'), family: 'shot' },
-  { name: t('LATTE'), short: t('LATTE'), family: 'milky' },
-  { name: t('BABYCHINO'), short: t('BABYCHINO'), family: 'milky' },
+  { name: t('HOUSE BLEND'), short: t('BLEND'), family: 'drip', temps: 'both', art: 0 },
+  { name: t('SINGLE ORIGIN'), short: t('ORIGIN'), family: 'drip', temps: 'both', art: 1 },
+  { name: t('DOUBLE ESPRESSO'), short: t('DOUBLE'), family: 'espresso', temps: 'hot', art: 2 },
+  { name: t('AEROCANO'), short: t('AEROCANO'), family: 'espresso', temps: 'both', art: 0 },
+  { name: t('CORTADO'), short: t('CORTADO'), family: 'espresso', temps: 'hot', art: 3 },
+  { name: t('CAFFÈ LATTE'), short: t('LATTE'), family: 'espresso', temps: 'both', art: 5 },
+  { name: t('DIRTY LATTE'), short: t('DIRTY'), family: 'espresso', temps: 'iced', art: 3 },
+  { name: t('OKIBI'), short: t('OKIBI'), family: 'seasonal', temps: 'hot', art: 4 },
+  {
+    name: t('PEANUT BUTTER LATTE'),
+    short: t('PB LATTE'),
+    family: 'seasonal',
+    temps: 'both',
+    art: 5,
+  },
+  { name: t('DUO – DRIP'), short: t('DUO DRIP'), family: 'forhere', temps: 'both', art: 2 },
+  { name: t('DUO – ESPRESSO'), short: t('DUO ESP'), family: 'forhere', temps: 'hot', art: 2 },
+  { name: t('BABYCCINO'), short: t('BABYCCINO'), family: 'forhere', temps: 'both', art: 6 },
 ];
 
+/** The babyccino: what the kids order. */
+export const BABYCCINO = 11;
+
 export const FAMILY_NAME: Readonly<Record<Family, string>> = {
-  black: t('BLACK'),
-  shot: t('ESPRESSO'),
-  milky: t('MILKY'),
+  drip: t('DRIP'),
+  espresso: t('ESPRESSO'),
+  seasonal: t('SEASONAL'),
+  forhere: t('FOR HERE'),
 };
+
+/** Whether a drink can be served at temp (0 hot, 1 iced). */
+export function servesTemp(drink: number, temp: number): boolean {
+  const temps = DRINKS[drink]?.temps ?? 'both';
+  return temps === 'both' || (temps === 'hot') === (temp === 0);
+}
+
+/** The temp a fixed-temp drink is always served at, or undefined if it comes either way. */
+export function fixedTemp(drink: number): number | undefined {
+  const temps = DRINKS[drink]?.temps ?? 'both';
+  return temps === 'both' ? undefined : temps === 'hot' ? 0 : 1;
+}
 
 export const SIZES = ['S', 'M', 'L'] as const;
 export const TEMPS = ['HOT', 'ICED'] as const;
@@ -153,19 +187,14 @@ function pick<T>(list: readonly T[], rnd: () => number): T {
 }
 
 export function randomCup(rnd: () => number, kid: boolean): Cup {
-  // kids get the babychino (or, now and then, a latte), small, and sweet
-  if (kid)
-    return {
-      drink: rnd() < 0.8 ? 6 : 5,
-      size: rnd() < 0.7 ? 0 : 1,
-      temp: Math.floor(rnd() * 2),
-      sugar: 1 + Math.floor(rnd() * 3),
-    };
+  // kids get the babyccino, small, and sweet; grown-ups never order it
+  const drink = kid ? BABYCCINO : Math.floor(rnd() * BABYCCINO);
+  const temp = Math.floor(rnd() * 2);
   return {
-    drink: Math.floor(rnd() * 6), // grown-ups don't order the babychino... usually
-    size: Math.floor(rnd() * 3),
-    temp: Math.floor(rnd() * 2),
-    sugar: Math.floor(rnd() * 4),
+    drink,
+    size: kid ? (rnd() < 0.7 ? 0 : 1) : Math.floor(rnd() * 3),
+    temp: fixedTemp(drink) ?? temp,
+    sugar: kid ? 1 + Math.floor(rnd() * 3) : Math.floor(rnd() * 4),
   };
 }
 
@@ -173,11 +202,12 @@ export function randomCup(rnd: () => number, kid: boolean): Cup {
 export function tellFor(slot: Slot, want: Cup, rnd: () => number): string {
   switch (slot) {
     case 'drink': {
-      const fam = DRINKS[want.drink]?.family ?? 'black';
+      const fam = DRINKS[want.drink]?.family ?? 'drip';
       const lines: Record<Family, string[]> = {
-        black: [t('"Black. No milk, no fuss."'), t('They glare at the milk jug.')],
-        shot: [t('"I need a SHOT of something."'), t('Their eyes are half shut.')],
-        milky: [t('"Something soft and creamy?"'), t('They sniff the steamed milk.')],
+        drip: [t('"Something slow, from the kettle."'), t('They watch the drip pour.')],
+        espresso: [t('"I need a SHOT of something."'), t('Their eyes are half shut.')],
+        seasonal: [t('"What is new this season?"'), t('They read the seasonal board.')],
+        forhere: [t('"I am staying a while."'), t('They take the window seat.')],
       };
       return pick(lines[fam], rnd);
     }
