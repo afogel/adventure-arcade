@@ -1,7 +1,8 @@
 // Kaiten Chomp: feed her from the conveyor belt before the clock runs out.
 // Built into one inline script by tools/build-games.mjs.
 //
-// Sections: constants, sprites, state, game rules, update, rendering, sound, input + UI.
+// Sections: constants, state, game rules, update, rendering, sound, input + UI.
+// The foods and their sprites are in food.ts.
 // Game rules only change state; rendering only reads it.
 import { HER_IMG, HIM_IMG } from './assets.js';
 import { beep, unlockAudio, muteButton } from '../engine/audio';
@@ -9,18 +10,16 @@ import { img, pixelPainter, clamp, lerp, prefersReducedMotion } from '../engine/
 import { startLoop } from '../engine/loop';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import type { Level } from '../engine/arcade';
+import { byId, canvasById, context2d } from '../engine/dom';
+import { worldPoint } from '../engine/input';
 import { t } from './i18n';
+import { SUSHI, FOOD } from './food';
+import type { FoodType, SushiType } from './food';
 
 /* ---------- types ---------- */
 
 /** Which screen is up: the title (level pick), a round in play, or the results. */
 type Screen = 'title' | 'play' | 'over';
-
-/** The four plain sushi she eats and craves. */
-type SushiType = 'salmon' | 'ebi' | 'tamago' | 'maki';
-
-/** Everything that can ride the belt: plain sushi, gold sushi, wasabi, wasabi hidden in a nigiri, tea. */
-type FoodType = SushiType | 'gold' | 'sneak' | 'wasabi' | 'tea';
 
 /** A difficulty level: the engine's name + multiplier, plus a head start and the round's length. */
 interface KaitenLevel extends Level {
@@ -84,12 +83,6 @@ interface Popup {
 
 /** A final score below `below` earns `title` on the results screen. */
 type Rank = readonly [below: number, title: string];
-
-/** Rows of palette letters, one letter per pixel. */
-type SpriteRows = readonly string[];
-
-/** Palette letter -> colour. */
-type Palette = Readonly<Record<string, string>>;
 
 /* ---------- constants ---------- */
 
@@ -178,21 +171,7 @@ const TOP_RANK = t('KAITEN LEGEND');
 
 /* ---------- canvas + page ---------- */
 
-/** Fails loudly if the page is missing something the game needs. */
-function need<T>(value: T | null | undefined, what: string): T {
-  if (value === null || value === undefined) throw new Error(`Kaiten Chomp: missing ${what}`);
-  return value;
-}
-
-function byId(id: string): HTMLElement {
-  return need(document.getElementById(id), `#${id}`);
-}
-
-const canvasElement = byId('game');
-if (!(canvasElement instanceof HTMLCanvasElement))
-  throw new Error('Kaiten Chomp: #game is not a canvas');
-const canvas = canvasElement;
-const ctx = need(canvas.getContext('2d'), '2d context');
+const ctx = context2d(canvasById('game'));
 ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
 ctx.imageSmoothingEnabled = false;
 /** `paint(colour, x, y, width = 1, height = 1)`: a solid rectangle in world pixels. */
@@ -204,129 +183,6 @@ const titleElement = byId('title'),
   overElement = byId('over');
 const reduceMotion = prefersReducedMotion();
 
-/* ---------- sprites ---------- */
-
-/** A canvas painted from rows of palette letters ('.' or an unknown letter is transparent). */
-function sprite(rows: SpriteRows, palette: Palette): HTMLCanvasElement {
-  const spriteCanvas = document.createElement('canvas');
-  spriteCanvas.width = rows[0]?.length ?? 0;
-  spriteCanvas.height = rows.length;
-  const spriteContext = need(spriteCanvas.getContext('2d'), 'sprite 2d context');
-  for (const [rowIndex, row] of rows.entries())
-    for (let column = 0; column < row.length; column++) {
-      const letter = row.charAt(column);
-      const colour = palette[letter];
-      if (letter === '.' || colour === undefined || colour === '') continue;
-      spriteContext.fillStyle = colour;
-      spriteContext.fillRect(column, rowIndex, 1, 1);
-    }
-  return spriteCanvas;
-}
-
-// Sushi: salmon nigiri, shrimp (ebi) nigiri with its red fan tail, tamago with a nori belt,
-// cut maki roll. SNEAK is salmon with a line of wasabi under the fish.
-const SALMON: SpriteRows = [
-  '....OOOOOOOOO...',
-  '..OOoOOOoOOOoOO.',
-  '.OOoOOOoOOOoOOOO',
-  'OOoOOOoOOOoOOOOd',
-  '.dddddddddddddd.',
-  '.WWWWWWWWWWWWWW.',
-  'WWWwWWWWWwWWWWWW',
-  'WWWWWWwWWWWWwWWW',
-  'wWWWWWWWWWWWWWWw',
-  '.wwwwwwwwwwwwww.',
-];
-const SNEAK: SpriteRows = [
-  '....OOOOOOOOO...',
-  '..OOoOOOoOOOoOO.',
-  '.OOoOOOoOOOoOOOO',
-  'OOoOOOoOOOoOOOOd',
-  '.gGGgGGGgGGGgGg.',
-  '.WWWWWWWWWWWWWW.',
-  'WWWwWWWWWwWWWWWW',
-  'WWWWWWwWWWWWwWWW',
-  'wWWWWWWWWWWWWWWw',
-  '.wwwwwwwwwwwwww.',
-];
-const EBI: SpriteRows = [
-  '..............RR',
-  '...PPPPPPPPP.RRr',
-  '.PPRPPRPPRPPRRR.',
-  'PPRPPRPPRPPRRRr.',
-  'PpRppRppRppRr...',
-  '.WWWWWWWWWWWWW..',
-  'WWWwWWWWWwWWWWW.',
-  'WWWWWWwWWWWWwWW.',
-  'wWWWWWWWWWWWWWw.',
-  '.wwwwwwwwwwwww..',
-];
-const TAMAGO: SpriteRows = [
-  '..YYYYYNNYYYYY..',
-  '.YYYYYYNNYYYYYY.',
-  '.YyyyyyNNyyyyyY.',
-  '.YYYYYYNNYYYYYY.',
-  '.yyyyyyNNyyyyyy.',
-  '.WWWWWWNNWWWWWW.',
-  'WWWwWWWNNWWWwWWW',
-  'WWWWWwWNNWwWWWWW',
-  'wWWWWWWNNWWWWWWw',
-  '.wwwwwwNNwwwwww.',
-];
-const MAKI: SpriteRows = [
-  '....NNNNNN....',
-  '..NNWWWWWWNN..',
-  '.NWWWWWWWWWWN.',
-  '.NWWWwWWWWWWN.',
-  'NWWWWPPPGWWWWN',
-  'NWWWPPPPGGWWWN',
-  'NWWWPPPPGGWwWN',
-  'NWWWWPPGGWWWWN',
-  '.NWWWWWWWWWWN.',
-  '.NWWwWWWWWWWN.',
-  '..NNWWWWWWNN..',
-  '....NNNNNN....',
-];
-const WASABI: SpriteRows = [
-  '....gggg....',
-  '...gGGGGg...',
-  '..gGGGGGGg..',
-  '.gGGEGGEGGg.',
-  '.gGGEGGEGGg.',
-  'gGGGGGGGGGGg',
-  'gGGGddddGGGg',
-  'gGGGGGGGGGGg',
-  '.gggggggggg.',
-];
-const TEA: SpriteRows = [
-  '.s..s...',
-  '..s..s..',
-  'cCCCCCCc',
-  'CTTTTTTC',
-  'CCCCCCCC',
-  'CCCwwCCC',
-  '.CCCCCC.',
-  '..cccc..',
-];
-/** The rice colours every nigiri shares, plus its own. */
-function withRice(colours: Palette): Palette {
-  return { W: '#fff6e6', w: '#d9cdb8', ...colours };
-}
-const FOOD: Readonly<Record<FoodType, HTMLCanvasElement>> = {
-  salmon: sprite(SALMON, withRice({ O: '#ff7a45', o: '#ffd0b0', d: '#d9552a' })),
-  ebi: sprite(EBI, withRice({ P: '#ffe6d6', p: '#f5c0a8', R: '#ff5a3c', r: '#c8321e' })),
-  tamago: sprite(TAMAGO, withRice({ Y: '#ffd84a', y: '#e8a820', N: '#1e2b24' })),
-  maki: sprite(MAKI, withRice({ N: '#1e2b24', G: '#6fc04a', P: '#ff6a70' })),
-  gold: sprite(SALMON, withRice({ O: '#ffd84a', o: '#fff8c0', d: '#c79a20' })),
-  sneak: sprite(
-    SNEAK,
-    withRice({ O: '#ff7a45', o: '#ffd0b0', d: '#d9552a', g: '#4c9a2a', G: '#8fd14f' }),
-  ),
-  wasabi: sprite(WASABI, { g: '#4c9a2a', G: '#8fd14f', E: '#1a1020', d: '#2f6a1a' }),
-  tea: sprite(TEA, { s: '#ffffff', C: '#4aa3ff', c: '#2b6fb8', T: '#8fd14f', w: '#fff6e6' }),
-};
-const SUSHI: readonly [SushiType, ...SushiType[]] = ['salmon', 'ebi', 'tamago', 'maki'];
-
 // The characters: sprite sheets cut from photos by tools/build_kaiten_chomp.py, stored at 3x.
 const herImg = img(HER_IMG),
   chefImg = img(HIM_IMG);
@@ -334,7 +190,7 @@ const herImg = img(HER_IMG),
 /* ---------- state ---------- */
 
 let level: KaitenLevel = LEVELS[0];
-const bestStore = bestScore('kaitenchomp.best');
+const bestStore = bestScore('kaiten-chomp.best', ['kaitenchomp.best']);
 let state: Screen = 'title',
   clock = 0, // seconds since the page opened (animations)
   playTime = 0, // seconds into this round (difficulty ramp)
@@ -1272,11 +1128,8 @@ function showResults(baseScore: number): void {
 /* ---------- input ---------- */
 
 stage.addEventListener('pointerdown', (event) => {
-  const bounds = stage.getBoundingClientRect();
-  grab(
-    ((event.clientX - bounds.left) / bounds.width) * W,
-    ((event.clientY - bounds.top) / bounds.height) * H,
-  );
+  const at = worldPoint(stage, event, W, H);
+  grab(at.x, at.y);
 });
 const toggleMute = muteButton(byId('mute'));
 window.addEventListener('keydown', (event) => {

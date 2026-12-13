@@ -8,7 +8,6 @@ export const t = gameTranslator({
     'Ariel, Arielle and their guide Greg in Kyoto': '京都のアリエルとアリエルとガイドのグレッグ',
     NOTES: '控え',
     'RING!': 'つく！',
-    'TAP TO GO ON': 'タップで次へ',
     pink: '知恩院の大晦日、京都。<br />大きな鐘がひとつ。108の煩悩を払う108の音。',
     goal: '<span class="y">目標</span> <span class="y">5人か6人</span>の僧を選び<br />撞木を強く振って<br /><span class="g">鐘を鳴らす</span>',
     rules:
@@ -249,7 +248,6 @@ export const t = gameTranslator({
     'Ariel, Arielle and their guide Greg in Kyoto': '교토의 아리엘과 아리엘, 가이드 그렉',
     NOTES: '기록',
     'RING!': '타종!',
-    'TAP TO GO ON': '탭해서 계속',
     pink: '지온인의 섣달그믐, 교토.<br />커다란 종 하나. 108번뇌를 쫓는 108번의 종소리.',
     goal: '<span class="y">목표</span> 스님 <span class="y">5명이나 6명</span>을 골라<br />당목을 세게 흔들어<br /><span class="g">종을 울리자</span>',
     rules:

@@ -1,5 +1,6 @@
 // What every Hikarikyu scene shares: the size of the world, the Scene shape, colours and the
 // night sky with its low cloud haze.
+import { context2d } from '../engine/dom';
 import { clamp, lerp } from '../engine/draw';
 
 /** The world is 320x480, drawn at 2x on the 640x960 canvas, with no smoothing: big pixels. */
@@ -58,16 +59,11 @@ export interface Scene {
   idle: () => boolean;
 }
 
-export function need<T>(value: T | null | undefined, what: string): T {
-  if (value === null || value === undefined) throw new Error(`Hikarikyu: missing ${what}`);
-  return value;
-}
-
 export function canvasOf(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  const g = need(c.getContext('2d'), '2d context');
+  const g = context2d(c);
   g.imageSmoothingEnabled = false;
   return [c, g];
 }

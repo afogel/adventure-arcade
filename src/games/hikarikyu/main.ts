@@ -15,7 +15,9 @@
 // music is music.ts. Built into one inline script by tools/build-games.mjs.
 import { reportScore, bestScore } from '../engine/arcade';
 import { unlockAudio, muteButton } from '../engine/audio';
+import { byId, canvasById, context2d, need } from '../engine/dom';
 import { clamp, prefersReducedMotion, textPainter } from '../engine/draw';
+import { worldPoint } from '../engine/input';
 import { startLoop } from '../engine/loop';
 import { lightPass } from '../engine/shade';
 import { CUTS, STORY_ARRIVE, STORY_GATE } from './assets.js';
@@ -31,7 +33,7 @@ import { pond } from './scene-pond';
 import { BEATS, crowd, drawPair, interlude } from './story';
 import { t } from './i18n';
 import { touchLayer } from './touch';
-import { WORLD_H, WORLD_W, breathe, canvasOf, need, seeded } from './world';
+import { WORLD_H, WORLD_W, breathe, canvasOf, seeded } from './world';
 import type { Scene, World } from './world';
 
 /* ---------- the world ---------- */
@@ -50,13 +52,8 @@ const STAY = 42;
 const REST = 9;
 const MAX_SCORE = 200000;
 
-function byId(id: string): HTMLElement {
-  return need(document.getElementById(id), `#${id}`);
-}
-
-const canvasEl = byId('game');
-if (!(canvasEl instanceof HTMLCanvasElement)) throw new Error('Hikarikyu: #game is not a canvas');
-const screen = need(canvasEl.getContext('2d'), '2d context');
+const canvasEl = canvasById('game');
+const screen = context2d(canvasEl);
 const stage = byId('stage');
 /** Everything is drawn here first, at world size, then blown up 2x. */
 const [worldCanvas, ctx] = canvasOf(WORLD_W, WORLD_H);
@@ -387,14 +384,6 @@ function update(dt: number): void {
 
 /* ---------- input ---------- */
 
-function worldPoint(event: PointerEvent): { x: number; y: number } {
-  const rect = canvasEl.getBoundingClientRect();
-  return {
-    x: ((event.clientX - rect.left) / rect.width) * WORLD_W,
-    y: ((event.clientY - rect.top) / rect.height) * WORLD_H,
-  };
-}
-
 function fromButton(event: Event): boolean {
   return event.target instanceof Element && event.target.closest('button') !== null;
 }
@@ -405,7 +394,7 @@ stage.addEventListener('pointerdown', (event) => {
   if (game.mode === 'walk') startMusic();
   if (fromButton(event) || game.mode !== 'walk' || game.going === 1 || game.pointer !== null)
     return;
-  const p = worldPoint(event);
+  const p = worldPoint(canvasEl, event, WORLD_W, WORLD_H);
   if (game.cut) {
     // a touch walks on past the cutscene, once it has had a moment
     if (path.time() > 2.5 && game.dark <= 0) game.going = 1;
@@ -427,7 +416,7 @@ stage.addEventListener('pointermove', (event) => {
   if (game.pointer !== event.pointerId || game.mode !== 'walk') return;
   const many = typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : [];
   for (const e of many.length > 0 ? many : [event]) {
-    const p = worldPoint(e);
+    const p = worldPoint(canvasEl, e, WORLD_W, WORLD_H);
     game.touched = world.clock;
     game.touchX = p.x;
     touch.move(p.x, p.y);

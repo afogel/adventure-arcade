@@ -2,284 +2,74 @@
 //
 // A turn-based walk up a Nara Park path: every step, bow or cracker handed out is one turn, after
 // which every deer near the couple takes its turn (see playerTurn and deerTurn). The file runs
-// top to bottom as: config, state, game rules, per-frame animation, rendering, input, menus.
-import { beep, initAudio, unlockAudio, muteButton } from '../engine/audio';
-import { pixelPainter, textPainter, clamp, lerp, prefersReducedMotion } from '../engine/draw';
+// top to bottom as: state, game rules, per-frame animation, rendering, input, menus. The numbers
+// and types are in data.ts, the canvas in screen.ts, the props drawn in code in art.ts, the
+// sounds in sfx.ts.
+import { initAudio, unlockAudio, muteButton } from '../engine/audio';
+import { clamp, lerp, prefersReducedMotion } from '../engine/draw';
+import { byId, buttonById, itemAt, need } from '../engine/dom';
+import { worldPoint } from '../engine/input';
 import { startLoop } from '../engine/loop';
 import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import { t } from './i18n';
-import type { Level as ArcadeLevel } from '../engine/arcade';
+import { DEER_FRAMES, PERSON_FRAMES, SCENERY_W, SCENERY_H, scenery, loaded } from './sprites';
 import {
-  DEER_FRAMES,
-  PERSON_FRAMES,
-  SCENERY_W,
-  SCENERY_H,
-  scenery,
-  loaded,
-  spriteArtist,
-} from './sprites';
+  BOW_PATIENCE,
+  BUSY_BOW,
+  BUSY_FEED,
+  BUSY_HIT,
+  BUSY_STEP,
+  COUPLE_X,
+  GROUND_Y,
+  H,
+  HEARTS,
+  HIT_TIME,
+  LEVELS,
+  LOOKS,
+  MAX_SCORE,
+  PATH,
+  SLOTS,
+  STALL_SENBEI,
+  STALL_STONE,
+  STONE_PX,
+  SULK_TURNS,
+  SWEAR,
+  TYPES,
+  W,
+} from './data';
+import type {
+  ChargeRecord,
+  Deer,
+  DeerType,
+  Figure,
+  FlyingCracker,
+  Ledger,
+  Level,
+  Particle,
+  Phase,
+  Popup,
+  QueuedTurn,
+  Rect,
+  Slot,
+  Spark,
+  Tag,
+  TurnKind,
+  Who,
+} from './data';
+import { canvas, ctx, drawDeer, drawPerson, drawShadow, drawText, paint } from './screen';
+import {
+  bubbleBox,
+  drawArrow,
+  drawBubble,
+  drawCracker,
+  drawGate,
+  drawHeart,
+  drawStall,
+} from './art';
+import { sfx } from './sfx';
 
-/* ---------- config ---------- */
+/* ---------- DOM ---------- */
 
-const W = 160,
-  H = 240,
-  SCALE = 4,
-  MAX_SCORE = 200000;
-const PATH = 30, // stones to the torii
-  STALL_STONE = 15, // the senbei stall's stone
-  HEARTS = 4,
-  STALL_SENBEI = 3; // crackers the stall sells you
-const GROUND_Y = 160, // the feet line
-  COUPLE_X = 58, // the couple's screen x
-  STONE_PX = 30; // world px per stone
-
-type DeerType = 'fawn' | 'doe' | 'buck';
-
-/** How a deer type behaves (see TYPES). */
-interface DeerTraits {
-  patience: number;
-  bows: number;
-  leash: number;
-  notice: number;
-  damage: number;
-}
-
-/* Deer types.
-   patience: turns of patience (it falls by one each turn the deer is following you).  bows: how many bows it accepts.
-   leash: how many stones from its own patch it will follow you before giving up.  notice: how close you must come.
-   damage: hearts a charge costs.
-   Patience shows in the scene: bowing (polite) -> looking and stamping -> the swear bubble -> rearing -> the charge. */
-const TYPES: Record<DeerType, DeerTraits> = {
-  fawn: { patience: 6, bows: 2, leash: 2, notice: 1, damage: 1 },
-  doe: { patience: 4, bows: 1, leash: 3, notice: 2, damage: 1 },
-  buck: { patience: 3, bows: 1, leash: 4, notice: 2, damage: 2 },
-};
-
-/** How a deer type looks (see LOOKS). */
-interface DeerLooks {
-  bubble: number;
-  ask: number;
-  reach: number;
-  shadow: number;
-  mapColor: string;
-}
-
-/* How each type looks, in world px above its feet: where its speech bubble and its "senbei?" ask
-   sit, how tall a tap on it may land, plus its shadow's half width and its dot on the path map. */
-const LOOKS: Record<DeerType, DeerLooks> = {
-  fawn: { bubble: 30, ask: 28, reach: 28, shadow: 9, mapColor: '#f0c896' },
-  doe: { bubble: 35, ask: 33, reach: 33, shadow: 13, mapColor: '#d9a066' },
-  buck: { bubble: 42, ask: 39, reach: 40, shadow: 13, mapColor: '#c07a3a' },
-};
-const SWEAR = 'fuckin shite give me my crackersu';
-
-/** A place to stand around the couple. */
-interface Slot {
-  x: number;
-  depth: number;
-}
-
-/* Where a following deer stands around the couple: x in stones (positive in front, on his side; negative
-   behind, on hers) and depth (+1 in front of the path, -1 behind it). The first deer to follow you gets the
-   first slot; slots are handed out again every turn, so they close up when a deer leaves. All of them stay
-   on screen, so every deer that can charge can be seen and tapped. */
-const SLOTS: readonly Slot[] = [
-  { x: 1.1, depth: 1 },
-  { x: -1.05, depth: -1 },
-  { x: 1.75, depth: -1 },
-  { x: -1.6, depth: 1 },
-  { x: 2.3, depth: 1 },
-  { x: 2.75, depth: -1 },
-  { x: 3.15, depth: 1 },
-  { x: -0.55, depth: -1 },
-];
-const BOW_PATIENCE = 2; // turns of patience a bow gives back (and a bowed-to deer loses none that turn)
-
-/** A difficulty level: the arcade's name (n) and score multiplier (m), plus this game's settings. */
-interface Level extends ArcadeLevel {
-  /** Crackers in the bag at the start. */
-  senbei: number;
-  /** Deer on the path. */
-  deer: number;
-  /** Share of the deer that are bucks. */
-  buck: number;
-}
-
-// difficulty levels: fewer crackers, more deer and more bucks, and a bigger multiplier on the final score
-const LEVELS: readonly [Level, Level, Level] = [
-  { n: t('FAWN'), m: 1, senbei: 6, deer: 12, buck: 0.18 },
-  { n: t('DOE'), m: 1.5, senbei: 4, deer: 14, buck: 0.28 },
-  { n: t('BUCK'), m: 2, senbei: 3, deer: 16, buck: 0.4 },
-];
-// how long the game is busy (input ignored) after each kind of turn, in seconds
-const BUSY_FEED = 0.55,
-  BUSY_BOW = 0.5,
-  BUSY_STEP = 0.32,
-  BUSY_HIT = 1.45;
-const HIT_TIME = 1.4; // the knock-back animation
-const SULK_TURNS = 3; // turns a deer that gave up (or charged an empty bag) keeps away
-
-/* ---------- types ---------- */
-
-type Phase = 'title' | 'play' | 'over';
-type TurnKind = 'step' | 'bow' | 'feed';
-/** One of the couple: him in front, her behind. */
-type Who = 'him' | 'her';
-type DeerState = 'idle' | 'rest' | 'hungry' | 'rear' | 'fed' | 'sulk';
-
-interface Deer {
-  type: DeerType;
-  /** Its patch, in stones. */
-  home: number;
-  /** Where it stands now, in stones. */
-  x: number;
-  /** In front of (+1) or behind (-1) the path. */
-  lane: number;
-  state: DeerState;
-  patience: number;
-  bows: number;
-  /** A fawn's mother. */
-  mom: Deer | null;
-  /** Index into SLOTS while hungry. */
-  slot: number;
-  /** The order it started following you in. */
-  since: number;
-  /** The turn it started following you on. */
-  engagedOn: number;
-  /** Turns left keeping away. */
-  sulk: number;
-  bubble: string;
-  /** Seconds left on the speech bubble; 0 keeps it up until replaced. */
-  bubbleTime: number;
-  /** Seconds left of its charge. */
-  chargeTime: number;
-  /** Which side of the couple it charged from: +1 his, -1 hers. */
-  chargeFrom: number;
-  /** Seconds left eating. */
-  eatTime: number;
-  /** Fed by hand (eats from the couple's hand). */
-  handFed: boolean;
-  /** Eating a cracker that spilled in its charge. */
-  spilled: boolean;
-  /** Phase of the impatient stamping hop. */
-  stamp: number;
-  /** +1 facing right, -1 facing left. */
-  facing: number;
-  /** Seconds left of bowing back. */
-  bowTime: number;
-  /** Walking this frame. */
-  moving: boolean;
-}
-
-/** Floating text. */
-interface Popup {
-  boxed: boolean;
-  text: string;
-  x: number;
-  y: number;
-  color: string;
-  life: number;
-  maxLife: number;
-  size: number;
-}
-
-/** A bit of flying debris: a charge's spark or a hand-fed cracker's crumb. */
-interface Particle {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  life: number;
-}
-
-interface Spark extends Particle {
-  color: string;
-}
-
-/** A cracker in the air from the bag to a deer. */
-interface FlyingCracker {
-  fromX: number;
-  fromY: number;
-  to: Deer;
-  /** Spilled in a charge (to the ground) rather than handed out (to the mouth). */
-  spill: boolean;
-  /** 0 at the bag to 1 at the deer. */
-  progress: number;
-}
-
-/** A tap that waits for the current animation. */
-interface QueuedTurn {
-  kind: TurnKind;
-  target: Deer | undefined;
-}
-
-/** Where the crackers went, for the game-over panel. */
-interface Ledger {
-  start: number;
-  stall: number;
-  fed: number;
-  dropped: number;
-  moms: number;
-}
-
-/** A charge that hit the couple, for the game-over panel. */
-interface ChargeRecord {
-  type: DeerType;
-  damage: number;
-  stone: number;
-  dropped: boolean;
-}
-
-/** A box on screen, in world px. */
-interface Rect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-/** A speech bubble's wrapped lines and box; `tail` is the y its tail points to. */
-interface BubbleBox extends Rect {
-  lines: string[];
-  tail: number;
-}
-
-/** The tag over a following deer. */
-interface Tag extends Rect {
-  deer: Deer;
-}
-
-/** Something drawn in depth order by its feet line. */
-interface Figure {
-  y: number;
-  draw: () => void;
-}
-
-/* ---------- canvas, DOM and drawing helpers ---------- */
-
-function need<T>(value: T | null | undefined, what: string): T {
-  if (value === null || value === undefined) throw new Error(`Shikattacku: missing ${what}`);
-  return value;
-}
-
-function byId(id: string): HTMLElement {
-  return need(document.getElementById(id), `#${id}`);
-}
-
-function buttonById(id: string): HTMLButtonElement {
-  const element = byId(id);
-  if (!(element instanceof HTMLButtonElement))
-    throw new Error(`Shikattacku: #${id} is not a <button>`);
-  return element;
-}
-
-const canvasElement = byId('game');
-if (!(canvasElement instanceof HTMLCanvasElement))
-  throw new Error('Shikattacku: #game is not a canvas');
-const canvas = canvasElement;
-const ctx = need(canvas.getContext('2d'), '2d context');
-ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
-ctx.imageSmoothingEnabled = false; // 160x240 pixel world at 4x; sprites are stored at 4x
 const scoreLabel = byId('score'),
   titleOverlay = byId('title'),
   overOverlay = byId('over');
@@ -289,9 +79,6 @@ const pad = byId('pad'),
   feedButton = buttonById('feed'),
   coachLine = byId('coach');
 const reduceMotion = prefersReducedMotion();
-const paint = pixelPainter(ctx);
-const drawText = textPainter(ctx);
-const { drawDeer, drawPerson, drawShadow } = spriteArtist(ctx);
 const bestStore = bestScore('shikattacku.best');
 
 function pickRandom<T>(options: readonly T[]): T {
@@ -372,7 +159,7 @@ function packSlots(): void {
 }
 /** The slot a following deer stands in. */
 function slotOf(deer: Deer): Slot {
-  return need(SLOTS[deer.slot], `slot ${String(deer.slot)}`);
+  return itemAt(SLOTS, deer.slot);
 }
 function slotX(deer: Deer): number {
   return stone + slotOf(deer).x;
@@ -1277,53 +1064,20 @@ function drawStones(): void {
     ctx.fill();
     ctx.fillStyle = last ? '#e05a48' : 'rgba(200,200,190,.9)';
     ctx.fillRect(Math.round(x) - 5, GROUND_Y + 2, 9, 1);
-    if (stoneIndex === STALL_STONE) drawStall(x);
+    if (stoneIndex === STALL_STONE) drawStall(x, stallUsed);
     if (last) drawGate(x);
   }
 }
-function drawStall(x: number): void {
-  const left = Math.round(x) + 6, // beside its stone, so the couple standing on it doesn't cover it
-    top = GROUND_Y - 36;
-  paint('#000', left - 1, top + 10, 30, 19);
-  paint('#7a4a28', left, top + 11, 28, 17);
-  paint('#9a6234', left, top + 11, 28, 3); // counter
-  for (let stripe = 0; stripe < 7; stripe++)
-    paint(stripe % 2 ? '#fff3dc' : '#c8322f', left - 2 + stripe * 4.6, top, 5, 7); // awning
-  paint('#000', left - 2, top + 7, 32, 1);
-  paint('#5a3418', left + 1, top + 7, 2, 4);
-  paint('#5a3418', left + 25, top + 7, 2, 4);
-  // senbei stacks, sold out once used
-  for (let stack = 0; stack < 4; stack++) {
-    paint('#000', left + 3 + stack * 6, top + 14, 5, 4);
-    paint(stallUsed ? '#7a5a3a' : '#e0a85a', left + 4 + stack * 6, top + 15, 3, 2);
-  }
-  drawText(t('SENBEI'), left + 14, top + 22, '#ffd257', 3, 'center');
-}
-function drawGate(x: number): void {
-  const centre = Math.round(x);
-  paint('#000', centre - 17, GROUND_Y - 47, 34, 5);
-  paint('#c8322f', centre - 16, GROUND_Y - 46, 32, 3);
-  paint('#000', centre - 14, GROUND_Y - 40, 28, 3);
-  paint('#c8322f', centre - 13, GROUND_Y - 39, 26, 1);
-  paint('#000', centre - 12, GROUND_Y - 43, 4, 46);
-  paint('#c8322f', centre - 11, GROUND_Y - 43, 2, 45);
-  paint('#000', centre + 8, GROUND_Y - 43, 4, 46);
-  paint('#c8322f', centre + 9, GROUND_Y - 43, 2, 45);
-}
-/** One frame out of an animation cycle's list of atlas frames. */
-function frameAt(frames: readonly number[], index: number): number {
-  return need(frames[index], `frame ${String(index)}`);
-}
 function deerFrame(deer: Deer): number {
   const frames = DEER_FRAMES[deer.type];
-  if (deer.chargeTime > 0) return frameAt(frames.charge, Math.floor(clock * 6) % 2);
+  if (deer.chargeTime > 0) return itemAt(frames.charge, Math.floor(clock * 6) % 2);
   if (deer.state === 'fed') {
     if (deer.eatTime > 0)
-      return deer.handFed ? frames.hand : frameAt(frames.eat, Math.floor(clock * 3) % 2);
+      return deer.handFed ? frames.hand : itemAt(frames.eat, Math.floor(clock * 3) % 2);
     return deer.type === 'buck' ? frames.idle : frames.rest;
   }
   if (deer.state === 'rear') return frames.rear;
-  if (deer.moving) return frameAt(frames.walk, Math.floor(clock * 8) % frames.walk.length);
+  if (deer.moving) return itemAt(frames.walk, Math.floor(clock * 8) % frames.walk.length);
   if (deer.state === 'rest') return frames.rest;
   if (deer.bowTime > 0) return frames.bow;
   if (deer.state === 'hungry') {
@@ -1457,68 +1211,6 @@ function drawBubbles(tags: Tag[]): void {
     place(deer, text);
   });
 }
-/** Where a bubble with `text` goes: its lines and its box, centred over x with its tail ending at y. */
-function bubbleBox(text: string, x: number, y: number): BubbleBox {
-  const angry = text === SWEAR,
-    size = 4,
-    maxChars = angry ? 12 : 14,
-    lines: string[] = [],
-    words = t(text),
-    // Japanese and Korean copy comes with narrow spaces (see engine/i18n.ts)
-    gap = words.includes('\u2005') ? '\u2005' : ' ';
-  // word-wrap to maxChars per line
-  let currentLine = '';
-  words.split(gap).forEach((word) => {
-    if ((currentLine + gap + word).trim().length > maxChars) {
-      lines.push(currentLine.trim());
-      currentLine = word;
-    } else currentLine = (currentLine + gap + word).trim();
-  });
-  if (currentLine) lines.push(currentLine);
-  let widestLine = 0;
-  lines.forEach((line) => {
-    widestLine = Math.max(widestLine, line.length * size);
-  });
-  const width = widestLine + 6,
-    height = lines.length * (size + 2) + 4;
-  return {
-    lines: lines,
-    width: width,
-    height: height,
-    x: clamp(Math.round(x - width / 2), 2, W - width - 2),
-    y: Math.round(y - height - 4),
-    tail: y,
-  };
-}
-/** Draws a bubble laid out by bubbleBox, its tail pointing down at x; `angry` ones are red. */
-function drawBubble(x: number, box: BubbleBox, angry: boolean): void {
-  const size = 4,
-    left = box.x,
-    top = box.y,
-    width = box.width,
-    height = box.height;
-  const fill = angry ? '#ffe2dc' : '#fffaf0',
-    ink = angry ? '#b0201c' : '#2a1a10';
-  paint('#000', left - 1, top - 1, width + 2, height + 2);
-  paint(fill, left, top, width, height);
-  // the tail (only when the bubble still sits over its deer)
-  if (box.tail - (top + height) < 8) {
-    const tailX = clamp(Math.round(x), left + 3, left + width - 4);
-    paint('#000', tailX - 2, top + height, 5, 1);
-    paint(fill, tailX - 1, top + height, 3, 1);
-    paint('#000', tailX - 1, top + height + 1, 3, 1);
-    paint(fill, tailX, top + height, 1, 2);
-    paint('#000', tailX, top + height + 2, 1, 1);
-  }
-  // plain text, no shadow (so not drawText())
-  ctx.font = String(size) + 'px "Press Start 2P",monospace';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillStyle = ink;
-  box.lines.forEach((line, lineIndex) => {
-    ctx.fillText(line, left + 3, top + 3 + lineIndex * (size + 2));
-  });
-}
 /* Over every deer that is following you, a tag: a senbei and the turns until it charges (white, yellow
    at 2, red at 1, "!" when it charges next turn), then in pink a bowing figure and the bows it will still
    accept. Tags that would overlap stack upwards; none leaves the screen. */
@@ -1582,23 +1274,13 @@ function drawTags(tags: Tag[]): void {
       ctx.fillStyle = '#2a1a10';
       ctx.fillText(String(deer.bows), tag.x + 21, tag.y + 2);
     }
-    if (deer === marked) drawArrow(tag.x + 7, tag.y - 2);
+    if (deer === marked) drawArrow(tag.x + 7, tag.y - 2, clock);
   });
   // the deer FEED would reach while none is following: just the arrow over it
   if (marked !== null && !hungry(marked)) {
     const x = clamp(Math.round(screenX(marked.x)), 4, W - 4);
-    drawArrow(x, deerY(marked) - LOOKS[marked.type].ask);
+    drawArrow(x, deerY(marked) - LOOKS[marked.type].ask, clock);
   }
-}
-/** The bouncing yellow arrow over the deer the coach is talking about (and FEED would feed), tip at (x, y). */
-function drawArrow(x: number, y: number): void {
-  const bob = Math.floor(clock * 4) % 2;
-  paint('#000', x - 4, y - 6 - bob, 9, 4);
-  paint('#000', x - 2, y - 2 - bob, 5, 2);
-  paint('#ffd257', x - 3, y - 5 - bob, 7, 2);
-  paint('#ffd257', x - 2, y - 3 - bob, 5, 1);
-  paint('#ffd257', x - 1, y - 2 - bob, 3, 1);
-  paint('#ffd257', x, y - 1 - bob, 1, 1);
 }
 /** Crackers in the air: from the bag up top to a deer's mouth (fed), or arcing to the ground (dropped in a charge). */
 function drawFlying(): void {
@@ -1610,11 +1292,6 @@ function drawFlying(): void {
       y = lerp(cracker.fromY, targetY, progress) - Math.sin(progress * Math.PI) * 18;
     drawCracker(Math.round(x), Math.round(y));
   });
-}
-function drawCracker(x: number, y: number): void {
-  paint('#000', x - 2, y - 2, 5, 5);
-  paint('#d99a52', x - 1, y - 1, 3, 3);
-  paint('#8a5a2a', x, y, 1, 1);
 }
 /* Up top: hearts and crackers in the bag, then the whole path at a glance (every deer on it, the stall, the torii),
    so you can plan the next few stones. */
@@ -1632,16 +1309,6 @@ function drawTop(): void {
     drawCracker(crackerX, y + 4);
   }
   drawPathMap(y + 16);
-}
-function drawHeart(x: number, y: number, full: boolean): void {
-  const color = full ? '#e8384a' : '#4a2a2a';
-  paint('#000', x, y + 1, 7, 5);
-  paint('#000', x + 1, y + 6, 5, 1);
-  paint('#000', x + 2, y + 7, 3, 1);
-  paint(color, x + 1, y + 1, 2, 2);
-  paint(color, x + 4, y + 1, 2, 2);
-  paint(color, x + 1, y + 3, 5, 2);
-  paint(color, x + 2, y + 5, 3, 1);
 }
 /** The whole path on one line at height `mapY`: the stall, the torii, every deer by its mood, and you. */
 function drawPathMap(mapY: number): void {
@@ -1702,9 +1369,7 @@ function deerAt(worldX: number, worldY: number): Deer | null {
 }
 canvas.addEventListener('pointerdown', (event) => {
   if (phase !== 'play') return;
-  const rect = canvas.getBoundingClientRect(),
-    worldX = ((event.clientX - rect.left) / rect.width) * W,
-    worldY = ((event.clientY - rect.top) / rect.height) * H;
+  const { x: worldX, y: worldY } = worldPoint(canvas, event, W, H);
   const tapped = deerAt(worldX, worldY);
   if (tapped !== null) {
     playerTurn('feed', tapped);
@@ -1769,63 +1434,6 @@ byId('levels').addEventListener('click', () => {
   titleOverlay.hidden = false;
 });
 byId('again').addEventListener('click', startGame);
-
-/* ---------- sound effects ---------- */
-
-const sfx = {
-  step(): void {
-    beep(220, 0.05, 'triangle', 0.05, -60);
-  },
-  bow(): void {
-    beep(523, 0.1, 'sine', 0.05);
-    beep(392, 0.16, 'sine', 0.05, 0, 0.1);
-  },
-  nope(): void {
-    beep(180, 0.12, 'square', 0.05, -40);
-  },
-  feed(): void {
-    beep(660, 0.05, 'triangle', 0.05);
-    beep(880, 0.05, 'triangle', 0.05, 0, 0.06);
-    beep(1175, 0.08, 'triangle', 0.05, 0, 0.12);
-  },
-  notice(): void {
-    beep(988, 0.04, 'square', 0.03);
-  },
-  angry(): void {
-    beep(140, 0.16, 'sawtooth', 0.05, -30);
-  },
-  rear(): void {
-    beep(300, 0.12, 'sawtooth', 0.06, 300);
-  },
-  hit(): void {
-    beep(110, 0.2, 'square', 0.09, -60);
-    beep(70, 0.3, 'sawtooth', 0.07, -30, 0.08);
-  },
-  stall(): void {
-    [784, 988, 1175].forEach((frequency, note) => {
-      beep(frequency, 0.1, 'triangle', 0.05, 0, note * 0.08);
-    });
-  },
-  giveup(): void {
-    beep(330, 0.1, 'triangle', 0.04, -120);
-  },
-  /** his camera at the torii: the shutter, as in Shibuya */
-  snap(): void {
-    beep(1800, 0.03, 'square', 0.05);
-    beep(900, 0.05, 'square', 0.04, 0, 0.04);
-  },
-  win(): void {
-    [523, 659, 784, 1047, 784, 1047, 1319].forEach((frequency, note) => {
-      beep(frequency, 0.14, 'square', 0.05, 0, note * 0.09);
-    });
-  },
-  over(): void {
-    [784, 659, 587, 440, 392].forEach((frequency, note) => {
-      beep(frequency, 0.28, 'triangle', 0.07, 0, note * 0.2);
-    });
-  },
-};
-
 /* ---------- start ---------- */
 
 showScore();

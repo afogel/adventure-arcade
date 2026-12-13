@@ -8,6 +8,7 @@
     />
     <title>Shibuya Scramble</title>
     <link rel="stylesheet" href="../engine/font.css" />
+    <link rel="stylesheet" href="../engine/base.css" />
     <style>
       /* 8-bit Shibuya crossing at night: indigo sky, neon signs, zebra stripes. One fixed dark theme (it's a game screen). */
       :root {
@@ -17,122 +18,31 @@
         --yellow: #ffd84a;
         --panel: #171030;
       }
-      * {
-        box-sizing: border-box;
-      }
-      html,
-      body {
-        margin: 0;
-        height: 100%;
-        background: var(--bg);
-        color: var(--ink);
-        overflow: hidden;
-        overscroll-behavior: none;
-      }
-      body {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-family: 'Press Start 2P', ui-monospace, monospace;
-        -webkit-user-select: none;
-        user-select: none;
-        -webkit-tap-highlight-color: transparent;
-      }
-      @media (prefers-reduced-motion: reduce) {
-        *,
-        *::before,
-        *::after {
-          animation: none !important;
-          transition: none !important;
-        }
-      }
     </style>
   </head>
   <body>
     <style>
       #stage {
-        position: relative;
-        width: min(100vw, calc(100dvh * 2 / 3));
-        aspect-ratio: 2/3;
-        container-type: inline-size;
-        touch-action: none;
         cursor: pointer;
-        overflow: hidden;
       }
       #game {
-        display: block;
-        width: 100%;
-        height: 100%;
-        image-rendering: pixelated;
-        image-rendering: crisp-edges;
         background: #0d0a1a;
-      }
-      #hud {
-        position: absolute;
-        inset: 0 0 auto 0;
-        padding: 2cqw 2.5cqw;
-        font-size: 5cqw;
-        line-height: 1;
-        pointer-events: none;
-        text-shadow: 0.2em 0.2em 0 #000;
-      }
-      #hud .row {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-      }
-      #mute {
-        pointer-events: auto;
-        font: inherit;
-        font-size: 4cqw;
-        color: var(--ink);
-        background: #000a;
-        border: 0.25em solid var(--ink);
-        padding: 0.5em 0.6em;
-        cursor: pointer;
       }
       .overlay {
         position: absolute;
-        inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
         padding: 5cqw;
         background: #0d0a1a99;
       }
-      .overlay[hidden] {
-        display: none;
-      }
       /* Press Start 2P is a full em wide, so lines stay short and the panel stays inside the stage */
       .panel {
-        width: 100%;
-        max-height: 100%;
-        overflow: auto;
-        background: var(--panel);
-        border: 1.2cqw solid var(--ink);
-        box-shadow: 1.2cqw 1.2cqw 0 #000;
         padding: 4cqw 3cqw;
-        text-align: center;
-        font-size: 3.6cqw;
-        line-height: 1.7;
       }
       .panel h1 {
         margin: 0 0 0.35em;
         font-size: 7.5cqw;
-        line-height: 1.3;
-        color: var(--yellow);
-        text-shadow: 0.12em 0.12em 0 var(--red);
-      }
-      .panel p {
-        margin: 0 0 0.8em;
-      }
-      .panel .big {
-        font-size: 7cqw;
-        color: var(--yellow);
       }
       .panel .dim {
         opacity: 0.75;
-        font-size: 3cqw;
       }
       /* the title card has a lot of rules: tighter paragraphs keep it inside the stage */
       #title p {
@@ -140,8 +50,6 @@
       }
       .panel .pink {
         color: #ffb7c9;
-        font-size: 3cqw;
-        line-height: 1.6;
       }
       .panel .rules {
         font-size: 3cqw;
@@ -151,18 +59,7 @@
         display: inline-block;
       }
       .btn {
-        font: inherit;
-        font-size: 5.5cqw;
         color: #1b1530;
-        background: var(--yellow);
-        border: 1cqw solid var(--ink);
-        box-shadow: 1cqw 1cqw 0 #000;
-        padding: 0.7em 1.1em;
-        cursor: pointer;
-      }
-      .btn:active {
-        transform: translate(0.6cqw, 0.6cqw);
-        box-shadow: 0.4cqw 0.4cqw 0 #000;
       }
       .lv {
         color: #ff4a7a;
@@ -177,9 +74,6 @@
       /* ...and a slightly smaller roll makes room for it */
       #over.banked #roll {
         width: 63cqw;
-      }
-      .g {
-        color: #8fd14f;
       }
       .y {
         color: #ffd84a;
@@ -196,14 +90,7 @@
         image-rendering: crisp-edges;
       }
       .pick {
-        font-size: 3cqw;
         color: #ffd84a;
-        margin: 0.3em 0 0.5em;
-      }
-      .lvls {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 2cqw;
       }
       .lvl {
         font-size: 2.9cqw;
@@ -211,22 +98,11 @@
         padding: 0.8em 0.2em;
         border-width: 0.7cqw;
       }
-      .lvl span {
-        display: block;
-        font-size: 4.6cqw;
-        margin-top: 0.3em;
-      }
-      .lvl.l1 {
-        background: #ff9a4a;
-      }
       .lvl.l2 {
         background: #ff5a6e;
       }
       .btn.ghost {
-        font-size: 3.4cqw;
         background: #3a3160;
-        color: var(--ink);
-        margin-left: 2cqw;
       }
     </style>
     <div id="stage">
