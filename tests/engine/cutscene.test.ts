@@ -260,3 +260,25 @@ await test('a cutscene with no pages ends as soon as it starts', () => {
   assert.deepEqual(log, ['end']);
   assert.equal(root.hidden, true);
 });
+
+await test('a page with water or leaves keeps its still picture where WebGL is not there', () => {
+  setGlobal('window', { matchMedia: () => ({ matches: false }) });
+  setGlobal('navigator', { webdriver: false });
+  setGlobal('location', { hash: '' });
+  const cut = make({
+    pages: [{ ...PAGES[0], water: 'mask.png', leaves: 3 }, { ...PAGES[1] }],
+  });
+  cut.start();
+  cut.update(1);
+  assert.equal(el('cut-art').style.backgroundImage, 'url(gate.png)');
+  assert.equal(page.getElementById('cut-live'), null);
+  assert.deepEqual(log, ['page 0']);
+});
+
+await test('for less motion a page with water or leaves stays still', () => {
+  setGlobal('window', { matchMedia: () => ({ matches: true }) });
+  const cut = make({ pages: [{ ...PAGES[0], leaves: 3 }] });
+  cut.start();
+  cut.update(1);
+  assert.equal(page.getElementById('cut-live'), null);
+});

@@ -18,7 +18,7 @@
  */
 import { byId } from './dom';
 import { prefersReducedMotion } from './draw';
-import { waterPass } from './water';
+import { waterPass, type WaterPass } from './water';
 import { engineT } from './i18n';
 
 /** One page of a cutscene. */
@@ -138,12 +138,24 @@ export function cutscene(options: CutsceneOptions): Cutscene {
   // Pages with water or leaves are redrawn every frame on a canvas over the still picture
   // (engine/water.ts). Not for players who asked for less motion, not without WebGL, and not
   // under automation unless #shade is in the address, so recordings don't depend on a GPU.
-  const liveCanvas = document.createElement('canvas');
-  liveCanvas.id = 'cut-live';
-  liveCanvas.hidden = true;
-  const automated = navigator.webdriver && !location.hash.includes('shade');
-  const live = prefersReducedMotion() || automated ? null : waterPass(liveCanvas);
-  if (live !== null) art.appendChild(liveCanvas);
+  // It is set up the first time a page asks for it, so a cutscene of plain pictures never
+  // touches WebGL.
+  let liveCanvas: HTMLCanvasElement | null = null;
+  let live: WaterPass | null | undefined;
+  const liveLayer = (): WaterPass | null => {
+    if (live !== undefined) return live;
+    const automated = navigator.webdriver && !location.hash.includes('shade');
+    if (prefersReducedMotion() || automated) return (live = null);
+    const canvas = document.createElement('canvas');
+    canvas.id = 'cut-live';
+    canvas.hidden = true;
+    live = waterPass(canvas);
+    if (live !== null) {
+      art.appendChild(canvas);
+      liveCanvas = canvas;
+    }
+    return live;
+  };
   /** Loaded images, by their data URI. */
   const images = new Map<string, HTMLImageElement>();
   const imageOf = (src: string): Promise<HTMLImageElement> => {
@@ -202,20 +214,23 @@ export function cutscene(options: CutsceneOptions): Cutscene {
     art.style.backgroundImage = `url(${picture})`;
     art.style.setProperty('--from', `${String(shown.pan[0])}%`);
     art.style.setProperty('--to', `${String(shown.pan[1])}%`);
-    liveCanvas.hidden = true;
+    if (liveCanvas !== null) liveCanvas.hidden = true;
     liveShowing = false;
-    if (live !== null && (shown.water !== undefined || (shown.leaves ?? 0) > 0)) {
-      void Promise.all([
-        imageOf(picture),
-        shown.water === undefined ? Promise.resolve(null) : imageOf(shown.water),
-      ]).then(([image, mask]) => {
-        if (page !== index) return; // the page was turned while they loaded
-        live.load(image, mask);
-        liveLeaves = shown.leaves ?? 0;
-        live.render(liveTime, liveLeaves);
-        liveCanvas.hidden = false;
-        liveShowing = true;
-      });
+    if (shown.water !== undefined || (shown.leaves ?? 0) > 0) {
+      const layer = liveLayer();
+      const canvas = liveCanvas;
+      if (layer !== null && canvas !== null)
+        void Promise.all([
+          imageOf(picture),
+          shown.water === undefined ? Promise.resolve(null) : imageOf(shown.water),
+        ]).then(([image, mask]) => {
+          if (page !== index) return; // the page was turned while they loaded
+          layer.load(image, mask);
+          liveLeaves = shown.leaves ?? 0;
+          layer.render(liveTime, liveLeaves);
+          canvas.hidden = false;
+          liveShowing = true;
+        });
     }
     root.hidden = true;
     root.classList.remove('clear');
@@ -246,7 +261,7 @@ export function cutscene(options: CutsceneOptions): Cutscene {
     tap,
     update: (dt) => {
       if (page < 0) return;
-      if (live !== null && liveShowing) {
+      if (live && liveShowing) {
         liveTime += dt;
         live.render(liveTime, liveLeaves);
       }
