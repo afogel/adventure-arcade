@@ -18,7 +18,7 @@ import { byId, buttonById, canvasById, context2d } from '../engine/dom';
 import { pixelPainter, textPainter, prefersReducedMotion } from '../engine/draw';
 import { worldPoint } from '../engine/input';
 import { startLoop } from '../engine/loop';
-import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
+import { reportScore, reportProgress, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import { Board, COLS, ROWS, CELLS, cellIndex, cellX, cellY } from './rules';
 import type { Axis, ClearResult, Roll, Special, Tile } from './rules';
 import { STAGES, LEVELS, COLOR_NAMES, INTRO, WON, RETELL } from './stages';
@@ -806,6 +806,7 @@ function stageDone(): void {
   finale = false;
   step = 'idle';
   stageIndex++;
+  reportProgress(stageIndex, STAGES.length);
   if (stageIndex >= STAGES.length) {
     addScore(POINTS.batch * batches);
     endGame(true);

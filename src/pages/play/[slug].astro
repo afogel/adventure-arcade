@@ -94,6 +94,7 @@ const board = preview ? [] : await getBoard(def.slug);
     renderBoard,
   } from '../../scripts/player';
   import { pageLang, shellT } from '../../i18n/shell';
+  import { trackVisit } from '../../scripts/visit';
 
   const t = shellT(pageLang());
 
@@ -108,6 +109,8 @@ const board = preview ? [] : await getBoard(def.slug);
   const toastText = document.querySelector<HTMLElement>('#toast-text');
   const toastJoin = document.querySelector<HTMLButtonElement>('#toast-join');
   const scores = document.querySelector<HTMLElement>('#scores');
+  // Previews are the organisers testing an unreleased game: they aren't counted.
+  const visit = preview ? null : trackVisit(slug, cabinet);
   let toastTimer = 0;
 
   function say(message: string, offerJoin = false): void {
@@ -172,9 +175,19 @@ const board = preview ? [] : await getBoard(def.slug);
   // The game reports its final score from inside the cabinet iframe.
   addEventListener('message', (event: MessageEvent<unknown>) => {
     if (event.origin !== location.origin || event.source !== cabinet?.contentWindow) return;
-    const { type, score } = asRecord(event.data);
+    const { type, score, level, name, stage, of } = asRecord(event.data);
+    // Difficulty and stages are only for the backoffice analytics.
+    if (type === 'arcade:level' && typeof level === 'number' && typeof name === 'string') {
+      visit?.level(level, name);
+      return;
+    }
+    if (type === 'arcade:progress' && typeof stage === 'number' && typeof of === 'number') {
+      visit?.progress(stage, of);
+      return;
+    }
     if (type !== 'arcade:score' || typeof score !== 'number' || !Number.isSafeInteger(score))
       return;
+    visit?.round(score);
     void onScore(score);
   });
 

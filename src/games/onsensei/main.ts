@@ -20,7 +20,7 @@
  */
 import { unlockAudio, muteButton } from '../engine/audio';
 import { t } from './i18n';
-import { reportScore, onLevelPick } from '../engine/arcade';
+import { reportProgress, reportScore, onLevelPick } from '../engine/arcade';
 import { clamp } from '../engine/draw';
 import { need, byId } from '../engine/dom';
 import { worldPoint } from '../engine/input';
@@ -425,6 +425,7 @@ function totonou(): void {
   const earned = 200 * game.multiplier;
   game.points += earned;
   game.totonouCount++;
+  reportProgress(game.totonouCount, GOAL); // for the backoffice analytics
   const shown: Banner = { age: 0, points: earned, multiplier: game.multiplier, win: false };
   game.banner = shown;
   game.multiplier = Math.min(MAX_MULTIPLIER, game.multiplier + 1);

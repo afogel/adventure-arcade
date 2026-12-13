@@ -1,0 +1,886 @@
+---
+import Base from '../../layouts/Base.astro';
+import { points, utcLabel } from '../../lib/format';
+import { listGames } from '../../lib/games';
+import { duration, lastDays, percent } from '../../lib/play-report';
+import {
+  SLICES,
+  funnel,
+  isSlice,
+  sliceBy,
+  usage,
+  type GameUsage,
+  type Slice,
+  type SliceRow,
+} from '../../lib/plays';
+
+// The middleware has already checked the backoffice cookie.
+const PERIODS = [
+  { key: '7', label: '7 days', days: 7 },
+  { key: '30', label: '30 days', days: 30 },
+  { key: 'all', label: 'All time', days: null },
+] as const;
+const asked = Astro.url.searchParams.get('days');
+const period = PERIODS.find((option) => option.key === asked) ?? PERIODS[1];
+const now = new Date();
+const since =
+  period.days === null
+    ? null
+    : `${lastDays(now, period.days)[0] ?? now.toISOString().slice(0, 10)}T00:00:00.000Z`;
+
+const askedSlice = Astro.url.searchParams.get('by');
+const slice: Slice = isSlice(askedSlice) ? askedSlice : 'player';
+const allGames = await listGames();
+const askedGame = Astro.url.searchParams.get('game') ?? '';
+const focus = allGames.find((game) => game.def.slug === askedGame)?.def.slug ?? '';
+const [stats, flow, sliced] = await Promise.all([
+  usage(since),
+  funnel(since, focus),
+  sliceBy(slice, since, focus),
+]);
+const games = allGames;
+
+/** A link to this page with some of its choices changed. */
+function linkWith(change: Record<string, string>): string {
+  const params = new URLSearchParams({ days: period.key, game: focus, by: slice, ...change });
+  for (const [key, value] of [...params]) if (value === '') params.delete(key);
+  return `/backoffice/analytics?${params.toString()}#${change['by'] === undefined ? 'top' : 'slices-title'}`;
+}
+
+/** Every game that is open now or has anything to show, most played first. */
+const rows = games
+  .map(({ def, phase }) => {
+    const stat: GameUsage = stats.games.find((row) => row.gameSlug === def.slug) ?? {
+      gameSlug: def.slug,
+      visits: 0,
+      engaged: 0,
+      finished: 0,
+      rounds: 0,
+      seconds: 0,
+      players: 0,
+      lastAt: null,
+      saved: 0,
+      scorers: 0,
+      top: null,
+      average: null,
+    };
+    return { def, phase, ...stat, leftEarly: stat.engaged - stat.finished };
+  })
+  .filter((row) => row.phase === 'live' || row.visits > 0 || row.saved > 0)
+  .sort((a, b) => b.seconds - a.seconds || b.rounds - a.rounds || b.saved - a.saved);
+
+const total = rows.reduce(
+  (sum, row) => ({
+    visits: sum.visits + row.visits,
+    engaged: sum.engaged + row.engaged,
+    finished: sum.finished + row.finished,
+    rounds: sum.rounds + row.rounds,
+    seconds: sum.seconds + row.seconds,
+    saved: sum.saved + row.saved,
+  }),
+  { visits: 0, engaged: 0, finished: 0, rounds: 0, seconds: 0, saved: 0 },
+);
+const people = new Set(stats.players.map((player) => player.playerId)).size;
+
+// The chart: games played each day (UTC). "All time" shows the last 30 days.
+const chartDays = lastDays(now, period.days ?? 30).map((day) => {
+  const row = stats.days.find((candidate) => candidate.day === day);
+  return { day, engaged: row?.engaged ?? 0, rounds: row?.rounds ?? 0, seconds: row?.seconds ?? 0 };
+});
+const peak = Math.max(1, ...chartDays.map((day) => day.engaged));
+const dayLabel = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'UTC',
+});
+const labelOf = (day: string): string => dayLabel.format(new Date(`${day}T00:00:00Z`));
+/** A few dates along the axis: the first, the last and two between. */
+const ticks = new Set([0, 1, 2, 3].map((part) => Math.round(((chartDays.length - 1) * part) / 3)));
+
+const titleOf = (slug: string): string =>
+  games.find((game) => game.def.slug === slug)?.def.title ?? slug;
+
+// How far visits get, as a share of the visits that opened the game.
+const steps = [
+  { label: 'Opened the game', count: flow.opened },
+  { label: 'Touched it', count: flow.touched },
+  { label: 'Picked a difficulty', count: flow.picked },
+  { label: 'Finished a round', count: flow.finished },
+  { label: 'Played again', count: flow.again },
+];
+const widest = Math.max(1, flow.opened);
+
+const countries = new Intl.DisplayNames(['en'], { type: 'region' });
+const countryName = (code: string): string => {
+  try {
+    return countries.of(code) ?? code;
+  } catch {
+    return code;
+  }
+};
+/** What each game's progress counts, as reportProgress in its code sends it. */
+const PROGRESS_UNITS: Record<string, string> = {
+  chiongong: 'tries used',
+  'golden-gaiden': 'months survived',
+  hakonundrum: 'voyages sailed',
+  hikarikyu: 'scenes walked',
+  'kaiten-chomp': 'tenths of the clock',
+  kaizoom: 'voyages finished',
+  kappaslashi: 'shops visited',
+  omakasher: 'courses served',
+  onsensei: 'totonou cycles',
+  sakescade: 'stages cleared',
+  'shibuya-scramble': 'shots taken',
+  shikattacku: 'stones up the path',
+  sumimasprint: 'tenths of the street',
+  uniqlost: 'stages cleared',
+  'yoshis-cafe': 'customers served or lost',
+};
+const LANGS: Record<string, string> = { en: 'English', ja: '日本語', ko: '한국어' };
+const DEVICES: Record<string, string> = {
+  phone: '📱 Phone',
+  tablet: '📲 Tablet',
+  desktop: '💻 Computer',
+};
+
+/** What a row of the chosen slice is called. */
+function sliceLabel(row: SliceRow): string {
+  if (row.key === '') {
+    if (slice === 'player') return 'No saved name';
+    if (slice === 'level') return 'None picked';
+    if (slice === 'stage') return 'None reported';
+    return 'Not known';
+  }
+  switch (slice) {
+    case 'game':
+      return titleOf(row.key);
+    case 'player':
+      return row.name ?? 'Removed player';
+    case 'level': {
+      const [game = '', index = '0'] = row.key.split('|');
+      const level = `${String(Number(index) + 1)} · ${row.name ?? ''}`;
+      return focus === '' ? `${titleOf(game)} · ${level}` : level;
+    }
+    case 'stage': {
+      const [game = '', progress = ''] = row.key.split('|');
+      const shown = `${progress} ${PROGRESS_UNITS[game] ?? 'stages'}`;
+      return focus === '' ? `${titleOf(game)} · ${shown}` : shown;
+    }
+    case 'again':
+      return row.key === '5' ? '5 or more' : row.key;
+    case 'country':
+      return countryName(row.key);
+    case 'city': {
+      const [country = '', city] = row.key.split('|');
+      return city === undefined ? countryName(country) : `${city}, ${countryName(country)}`;
+    }
+    case 'device':
+      return DEVICES[row.key] ?? row.key;
+    case 'app':
+      return row.key === '1' ? 'Home-screen app' : 'Browser tab';
+    case 'lang':
+      return LANGS[row.key] ?? row.key;
+    case 'hour':
+      return `${row.key.padStart(2, '0')}:00`;
+  }
+}
+
+/** Slices with an order of their own are listed in it; the rest by time played. */
+const ORDERED: readonly Slice[] = ['level', 'stage', 'again', 'hour'];
+const sliceRows = ORDERED.includes(slice)
+  ? sliced.toSorted((a, b) => {
+      if (a.key === '' || b.key === '') return a.key === '' ? 1 : -1;
+      // "kaizoom|1" and "kaizoom|3/5" sort by game, then by number; "14" by its number.
+      const [gameA, restA] = a.key.includes('|') ? a.key.split('|') : ['', a.key];
+      const [gameB, restB] = b.key.includes('|') ? b.key.split('|') : ['', b.key];
+      return (
+        (gameA ?? '').localeCompare(gameB ?? '') ||
+        parseFloat(restA ?? '') - parseFloat(restB ?? '')
+      );
+    })
+  : sliced;
+const mostTime = Math.max(1, ...sliceRows.map((row) => row.seconds));
+const SLICE_NOTES: Partial<Record<Slice, string>> = {
+  level: 'Only games with a difficulty menu report this.',
+  stage:
+    'The furthest each visit got. Every game measures it its own way (months, voyages, courses…); pick one game above to read it on its own.',
+  again: 'How many rounds reached a final score in one visit.',
+  city: 'From Cloudflare, by the network the visitor was on. No addresses are stored.',
+  country: 'From Cloudflare, by the network the visitor was on. No addresses are stored.',
+  hour: "On the player's own clock, when they opened the game.",
+  player: 'Players with a saved name; everyone else is under "No saved name".',
+};
+---
+
+<Base title="Analytics">
+  <header id="top">
+    <h1>ANALYTICS</h1>
+    <a class="btn ghost" href="/backoffice">
+      ◀ BACKOFFICE
+    </a>
+  </header>
+
+  <main>
+    <nav class="tabs" aria-label="Period">
+      {PERIODS.map((option) => (
+        <a
+          href={linkWith({ days: option.key })}
+          aria-current={option.key === period.key ? 'page' : undefined}
+        >
+          {option.label}
+        </a>
+      ))}
+    </nav>
+    <p class="dim note">
+      {stats.trackedSince === null ? (
+        'Visits and play time are counted from the next time someone opens a game. Saved scores go back to the start.'
+      ) : (
+        <>
+          Visits and play time counted since{' '}
+          <time datetime={stats.trackedSince}>{utcLabel(stats.trackedSince)}</time>. Saved scores go
+          back to the start. Previews from here are never counted.
+        </>
+      )}
+    </p>
+
+    <section aria-label="Totals" class="tiles">
+      <div class="tile panel">
+        <span class="big">{points(total.engaged)}</span>
+        <span class="dim">games played</span>
+        <span class="small dim">{points(total.visits)} opened</span>
+      </div>
+      <div class="tile panel">
+        <span class="big">{points(total.rounds)}</span>
+        <span class="dim">rounds finished</span>
+        <span class="small dim">
+          {points(total.saved)} {total.saved === 1 ? 'score' : 'scores'} saved
+        </span>
+      </div>
+      <div class="tile panel">
+        <span class="big">{duration(total.seconds)}</span>
+        <span class="dim">time played</span>
+        <span class="small dim">
+          {total.engaged === 0 ? '–' : duration(total.seconds / total.engaged)} a game
+        </span>
+      </div>
+      <div class="tile panel">
+        <span class="big">{percent(total.engaged - total.finished, total.engaged)}</span>
+        <span class="dim">left before a score</span>
+        <span class="small dim">
+          {points(people)} named {people === 1 ? 'player' : 'players'}
+        </span>
+      </div>
+    </section>
+
+    <section aria-labelledby="days-title">
+      <h2 id="days-title">GAMES PLAYED A DAY</h2>
+      <div class="chart panel">
+        <div
+          class="bars"
+          role="img"
+          aria-label="Games played each day; the table below has the numbers."
+        >
+          {chartDays.map((day) => (
+            <div
+              class="slot"
+              data-tip={`${labelOf(day.day)}: ${String(day.engaged)} played · ${String(day.rounds)} rounds · ${duration(day.seconds)}`}
+            >
+              <span
+                class="bar"
+                style={`height: ${String((day.engaged / peak) * 100)}%`}
+                data-empty={day.engaged === 0 ? '' : undefined}
+              ></span>
+            </div>
+          ))}
+        </div>
+        <div class="axis dim" aria-hidden="true">
+          {chartDays
+            .filter((_, index) => ticks.has(index))
+            .map((day) => (
+              <span>{labelOf(day.day)}</span>
+            ))}
+        </div>
+        <p class="tip" id="tip" hidden></p>
+        <p class="peak dim">Tallest bar: {points(peak)} · days are UTC</p>
+      </div>
+      <details class="help">
+        <summary class="dim">Show as a table</summary>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Day</th>
+                <th>Played</th>
+                <th>Rounds</th>
+                <th>Time</th>
+              </tr>
+            </thead>
+            <tbody>
+              {chartDays.toReversed().map((day) => (
+                <tr>
+                  <td>{labelOf(day.day)}</td>
+                  <td>{day.engaged}</td>
+                  <td>{day.rounds}</td>
+                  <td>{duration(day.seconds)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+
+    <form class="filters" method="get" action="/backoffice/analytics#flow-title" id="filters">
+      <input type="hidden" name="days" value={period.key} />
+      <label>
+        Game
+        <select name="game">
+          <option value="" selected={focus === ''}>
+            All games
+          </option>
+          {games
+            .filter(
+              (game) =>
+                game.phase === 'live' || stats.games.some((row) => row.gameSlug === game.def.slug),
+            )
+            .map((game) => (
+              <option value={game.def.slug} selected={game.def.slug === focus}>
+                {game.def.emoji} {game.def.title}
+              </option>
+            ))}
+        </select>
+      </label>
+      <label>
+        Slice by
+        <select name="by">
+          {Object.entries(SLICES).map(([key, option]) => (
+            <option value={key} selected={key === slice}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button class="btn" type="submit">
+        SHOW
+      </button>
+    </form>
+
+    <section aria-labelledby="flow-title">
+      <h2 id="flow-title">
+        HOW FAR PEOPLE GET{focus !== '' && ` · ${titleOf(focus).toUpperCase()}`}
+      </h2>
+      <ol class="flow panel">
+        {steps.map((step) => (
+          <li>
+            <span class="what">{step.label}</span>
+            <span class="track">
+              <span class="fill" style={`width: ${String((step.count / widest) * 100)}%`}></span>
+            </span>
+            <span class="n">{points(step.count)}</span>
+            <span class="n dim">{percent(step.count, flow.opened)}</span>
+          </li>
+        ))}
+      </ol>
+      <p class="dim note">
+        Each step is a share of the visits that opened the game. Games without a difficulty menu
+        skip "picked a difficulty". Pick "Furthest stage" below to see how far into a round people
+        get.
+      </p>
+    </section>
+
+    <section aria-labelledby="slices-title">
+      <h2 id="slices-title">
+        BY {SLICES[slice].label.toUpperCase()}
+        {focus !== '' && ` · ${titleOf(focus).toUpperCase()}`}
+      </h2>
+      <nav class="chips" aria-label="Slice by">
+        {Object.entries(SLICES).map(([key, option]) => (
+          <a href={linkWith({ by: key })} aria-current={key === slice ? 'page' : undefined}>
+            {option.label}
+          </a>
+        ))}
+      </nav>
+      {SLICE_NOTES[slice] !== undefined && <p class="dim note">{SLICE_NOTES[slice]}</p>}
+      {sliceRows.length === 0 ? (
+        <p class="empty">No visits in this period.</p>
+      ) : (
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>{SLICES[slice].label}</th>
+                <th class="n">Opened</th>
+                <th class="n">Played</th>
+                <th class="n">Rounds</th>
+                <th class="n">Left early</th>
+                <th>Time</th>
+                <th class="n">A game</th>
+                <th class="n">Players</th>
+                <th class="n">Games</th>
+                <th class="n">Best</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sliceRows.map((row) => (
+                <tr>
+                  <th scope="row">{sliceLabel(row)}</th>
+                  <td class="n">{points(row.visits)}</td>
+                  <td class="n">{points(row.engaged)}</td>
+                  <td class="n">{points(row.rounds)}</td>
+                  <td class="n">{percent(row.engaged - row.finished, row.engaged)}</td>
+                  <td class="time">
+                    <span class="track">
+                      <span
+                        class="fill"
+                        style={`width: ${String((row.seconds / mostTime) * 100)}%`}
+                      ></span>
+                    </span>
+                    {duration(row.seconds)}
+                  </td>
+                  <td class="n">{row.engaged === 0 ? '–' : duration(row.seconds / row.engaged)}</td>
+                  <td class="n">{points(row.players)}</td>
+                  <td class="n">{points(row.games)}</td>
+                  <td class="n">{row.best === null ? '–' : points(row.best)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+
+    <section aria-labelledby="games-title">
+      <h2 id="games-title">BY GAME</h2>
+      <details class="help">
+        <summary class="dim">What do the columns mean?</summary>
+        <ul class="dim">
+          <li>
+            <strong>Opened</strong>: the game's page was loaded.
+          </li>
+          <li>
+            <strong>Played</strong>: someone tapped or pressed a key in it.
+          </li>
+          <li>
+            <strong>Rounds</strong>: final scores reached, with a saved name or without.
+          </li>
+          <li>
+            <strong>Left early</strong>: played, but closed before reaching any final score.
+          </li>
+          <li>
+            <strong>Time</strong>: on screen with someone playing (stops after 2 idle minutes).
+          </li>
+          <li>
+            <strong>Scores, Players, Top, Average</strong>: from the leaderboard.
+          </li>
+        </ul>
+      </details>
+      <div class="scroll">
+        <table class="games">
+          <thead>
+            <tr>
+              <th>Game</th>
+              <th class="n">Opened</th>
+              <th class="n">Played</th>
+              <th class="n">Rounds</th>
+              <th class="n">Left early</th>
+              <th class="n">Time</th>
+              <th class="n">A game</th>
+              <th class="n">Scores</th>
+              <th class="n">Players</th>
+              <th class="n">Top</th>
+              <th class="n">Average</th>
+              <th>Last played</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr>
+                <th scope="row">
+                  {row.def.emoji} {row.def.title}
+                  {row.phase !== 'live' && <span class="dim"> (closed)</span>}
+                </th>
+                <td class="n">{points(row.visits)}</td>
+                <td class="n">{points(row.engaged)}</td>
+                <td class="n">{points(row.rounds)}</td>
+                <td class="n">{percent(row.leftEarly, row.engaged)}</td>
+                <td class="n">{duration(row.seconds)}</td>
+                <td class="n">{row.engaged === 0 ? '–' : duration(row.seconds / row.engaged)}</td>
+                <td class="n">{points(row.saved)}</td>
+                <td class="n">{points(row.scorers)}</td>
+                <td class="n">{row.top === null ? '–' : points(row.top)}</td>
+                <td class="n">{row.average === null ? '–' : points(row.average)}</td>
+                <td>
+                  {row.lastAt === null ? (
+                    '–'
+                  ) : (
+                    <time datetime={row.lastAt}>{utcLabel(row.lastAt)}</time>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="who-title">
+      <h2 id="who-title">WHO PLAYS WHAT</h2>
+      {stats.players.length === 0 ? (
+        <p class="empty">Nobody with a saved name has played in this period.</p>
+      ) : (
+        <div class="who">
+          {rows
+            .filter((row) => stats.players.some((player) => player.gameSlug === row.def.slug))
+            .map((row) => (
+              <details class="panel">
+                <summary>
+                  {row.def.emoji} {titleOf(row.def.slug)}
+                </summary>
+                <div class="scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Player</th>
+                        <th class="n">Time</th>
+                        <th class="n">Scores</th>
+                        <th class="n">Best</th>
+                        <th>Last</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {stats.players
+                        .filter((player) => player.gameSlug === row.def.slug)
+                        .map((player) => (
+                          <tr>
+                            <td>
+                              {player.avatar} {player.name}
+                            </td>
+                            <td class="n">{duration(player.seconds)}</td>
+                            <td class="n">{points(player.saved)}</td>
+                            <td class="n">{player.best === null ? '–' : points(player.best)}</td>
+                            <td>
+                              <time datetime={player.lastAt}>{utcLabel(player.lastAt)}</time>
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            ))}
+        </div>
+      )}
+      <p class="dim note">Time here only counts visits made with a saved name.</p>
+    </section>
+  </main>
+</Base>
+
+<script>
+  // Picking a game or a slice shows it straight away (the SHOW button is for no script).
+  const filters = document.querySelector<HTMLFormElement>('#filters');
+  for (const select of filters?.querySelectorAll('select') ?? []) {
+    select.addEventListener('change', () => filters?.submit());
+  }
+  // Hovering a day shows its numbers above the chart.
+  const tip = document.querySelector<HTMLElement>('#tip');
+  for (const slot of document.querySelectorAll<HTMLElement>('.slot[data-tip]')) {
+    const show = (): void => {
+      if (tip === null) return;
+      tip.textContent = slot.dataset['tip'] ?? '';
+      tip.hidden = false;
+    };
+    const hide = (): void => {
+      if (tip !== null) tip.hidden = true;
+    };
+    slot.addEventListener('pointerenter', show);
+    slot.addEventListener('pointerleave', hide);
+  }
+</script>
+
+<style>
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: end;
+    margin-top: 1.25rem;
+  }
+
+  .filters label {
+    display: grid;
+    gap: 0.3rem;
+    font-size: 0.95rem;
+  }
+
+  .filters select {
+    background: var(--bg);
+    border: 3px solid var(--ink);
+    padding: 0.4em 0.5em;
+    min-width: 12rem;
+  }
+
+  .filters .btn {
+    font-size: 0.6rem;
+    box-shadow: 3px 3px 0 #000;
+  }
+
+  .flow {
+    list-style: none;
+    display: grid;
+    gap: 0.6rem;
+    margin: 0;
+    padding: 1rem;
+  }
+
+  .flow li {
+    display: grid;
+    grid-template-columns: minmax(9rem, 12rem) 1fr 4rem 3.5rem;
+    gap: 0.75rem;
+    align-items: center;
+  }
+
+  @media (max-width: 36rem) {
+    .flow li {
+      grid-template-columns: 1fr auto auto;
+      gap: 0.3rem 0.75rem;
+    }
+
+    .flow .track {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+  }
+
+  .track {
+    display: block;
+    height: 0.9rem;
+    background: #ffffff14;
+    border-radius: 0 4px 4px 0;
+  }
+
+  .fill {
+    display: block;
+    height: 100%;
+    min-width: 2px;
+    background: var(--yellow);
+    border-radius: 0 4px 4px 0;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .chips a {
+    padding: 0.2em 0.6em;
+    color: var(--ink);
+    text-decoration: none;
+    border: 2px solid var(--dim);
+  }
+
+  .chips a[aria-current='page'] {
+    color: #1b1530;
+    background: var(--yellow);
+    border-color: var(--yellow);
+  }
+
+  td.time {
+    display: grid;
+    grid-template-columns: 6rem auto;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1rem;
+    background: var(--panel);
+    border-bottom: 4px solid #000;
+  }
+
+  h1 {
+    flex: 1;
+    font-size: 1rem;
+    color: var(--yellow);
+  }
+
+  main {
+    max-width: 72rem;
+    margin: 0 auto;
+    padding: 1rem 1rem 3rem;
+  }
+
+  section {
+    margin-top: 2rem;
+  }
+
+  h2 {
+    font-size: 0.85rem;
+    color: var(--pink);
+    margin-bottom: 0.75rem;
+  }
+
+  .tabs {
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  .tabs a {
+    padding: 0.35em 0.8em;
+    color: var(--ink);
+    text-decoration: none;
+    background: var(--panel-2);
+    border: 3px solid var(--ink);
+    box-shadow: 3px 3px 0 #000;
+  }
+
+  .tabs a[aria-current='page'] {
+    color: #1b1530;
+    background: var(--yellow);
+  }
+
+  .note {
+    font-size: 0.95rem;
+  }
+
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: 1rem;
+  }
+
+  .tile {
+    display: grid;
+    gap: 0.3rem;
+    padding: 0.9rem;
+  }
+
+  .big {
+    font-family: var(--pixel);
+    font-size: 1.2rem;
+    color: var(--yellow);
+  }
+
+  .small {
+    font-size: 0.9rem;
+  }
+
+  .chart {
+    padding: 1rem;
+  }
+
+  .bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 10rem;
+    border-bottom: 1px solid #ffffff30;
+  }
+
+  .slot {
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    height: 100%;
+    cursor: default;
+  }
+
+  .slot:hover .bar {
+    background: var(--ink);
+  }
+
+  .bar {
+    width: 100%;
+    min-height: 2px;
+    background: var(--yellow);
+    border-radius: 4px 4px 0 0;
+  }
+
+  .bar[data-empty] {
+    background: #ffffff20;
+  }
+
+  .axis {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 0.3rem;
+    font-size: 0.8rem;
+  }
+
+  .tip {
+    margin: 0.6rem 0 0;
+  }
+
+  .peak {
+    margin: 0.4rem 0 0;
+    font-size: 0.85rem;
+  }
+
+  .help {
+    margin: 0.75rem 0 1rem;
+    font-size: 0.95rem;
+  }
+
+  .help summary {
+    cursor: pointer;
+  }
+
+  .help ul {
+    margin: 0.5rem 0 0;
+    padding-left: 1.2rem;
+  }
+
+  .scroll {
+    overflow-x: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--panel);
+  }
+
+  th,
+  td {
+    text-align: left;
+    padding: 0.5rem 0.6rem;
+    border-bottom: 2px solid #ffffff18;
+    white-space: nowrap;
+  }
+
+  thead th {
+    color: var(--dim);
+    font-weight: 400;
+  }
+
+  tbody th {
+    font-weight: 400;
+  }
+
+  .n {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .who {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .who details {
+    padding: 0.6rem 0.8rem;
+  }
+
+  .who summary {
+    cursor: pointer;
+  }
+
+  .who table {
+    margin-top: 0.5rem;
+  }
+</style>

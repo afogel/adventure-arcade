@@ -12,7 +12,7 @@
 import { beep, initAudio, unlockAudio, muteButton } from '../engine/audio';
 import { pixelPainter, textPainter, clamp, lerp, prefersReducedMotion, img } from '../engine/draw';
 import { startLoop } from '../engine/loop';
-import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
+import { reportProgress, reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import type { Level as ArcadeLevel } from '../engine/arcade';
 import {
   DRINKS,
@@ -344,6 +344,8 @@ function setPhase(next: Phase): void {
 
 function nextCustomer(): void {
   at++;
+  // For the backoffice analytics: customers the day has got through.
+  if (at > 0) reportProgress(Math.min(at, day.length), day.length);
   let c = day[at];
   if (c === undefined || hearts <= 0) {
     finish();

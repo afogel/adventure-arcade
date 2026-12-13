@@ -10,7 +10,7 @@ import { img, pixelPainter, textPainter, clamp, lerp, prefersReducedMotion } fro
 import { buttonById, byId, canvasById, context2d, need } from '../engine/dom';
 import { worldPoint } from '../engine/input';
 import { startLoop } from '../engine/loop';
-import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
+import { reportProgress, reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import type { Level as ArcadeLevel } from '../engine/arcade';
 import { t as tr } from './i18n';
 import {
@@ -732,6 +732,7 @@ function speak(who: number): void {
 }
 
 function afterTally(): void {
+  reportProgress(voyage, VOYAGES); // for the backoffice analytics: voyages sailed
   if (voyage >= VOYAGES) finish();
   else nextVoyage();
 }

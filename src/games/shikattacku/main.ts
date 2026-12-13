@@ -10,7 +10,7 @@ import { clamp, lerp, prefersReducedMotion } from '../engine/draw';
 import { byId, buttonById, itemAt, need } from '../engine/dom';
 import { worldPoint } from '../engine/input';
 import { startLoop } from '../engine/loop';
-import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
+import { reportProgress, reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import { t } from './i18n';
 import { DEER_FRAMES, PERSON_FRAMES, SCENERY_W, SCENERY_H, scenery, loaded } from './sprites';
 import {
@@ -93,6 +93,7 @@ let phase: Phase = 'title',
   bestSoFar = bestStore.read(),
   score = 0;
 let stone = 0, // the couple's stone (0..PATH)
+  progressShown = 0, // the furthest stone reported to the arcade this game
   camera = 0, // the stone the view is centred on; trails `stone`
   senbei = 0,
   hearts = HEARTS,
@@ -286,6 +287,7 @@ function startGame(): void {
   phase = 'play';
   won = false;
   stone = 0;
+  progressShown = 0;
   camera = 0;
   senbei = level.senbei;
   hearts = HEARTS;
@@ -432,6 +434,11 @@ function playerTurn(kind: TurnKind, target?: Deer): void {
     }
   }
   turns++;
+  if (stone > progressShown) {
+    // For the backoffice analytics: the furthest stone reached on the path.
+    progressShown = stone;
+    reportProgress(stone, PATH);
+  }
   if (stone >= PATH) {
     win();
     return;

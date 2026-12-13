@@ -17,7 +17,7 @@ import { need, byId, buttonById, canvasById, context2d } from '../engine/dom';
 import { worldPoint } from '../engine/input';
 import { img, pixelPainter, textPainter, clamp, lerp, prefersReducedMotion } from '../engine/draw';
 import { startLoop } from '../engine/loop';
-import { reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
+import { reportProgress, reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import {
   MONKS,
   TRAITS,
@@ -423,6 +423,8 @@ function whisper(): string {
 /** After the pull: what happened, and what goes in the notes. */
 function showReport(): void {
   if (lastPull === null || temple === null) return;
+  // For the backoffice analytics: how many of the tries this night has used.
+  reportProgress(attempt, TRIES);
   const fresh: string[] = [];
   for (const event of lastPull.events) {
     const monk = temple.monks[event.who];

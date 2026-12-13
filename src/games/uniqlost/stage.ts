@@ -1,4 +1,5 @@
 // Uniqlost: a stage from its start to its end, and the run from stage to stage.
+import { reportProgress } from '../engine/arcade';
 import { itemAt } from '../engine/dom';
 import { initAudio } from '../engine/audio';
 import { t } from './i18n';
@@ -293,6 +294,8 @@ export function stageClear(): void {
   }
 }
 export function nextStage(): void {
+  // Stages count from 0, so the one just cleared is the (stage + 1)th of LAST_STAGE + 1.
+  reportProgress(game.stage + 1, LAST_STAGE + 1);
   if (game.stage >= LAST_STAGE) {
     gameOver(true);
     return;

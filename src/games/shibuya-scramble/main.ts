@@ -13,7 +13,7 @@
 // render.ts (drawing: they read `game`, never change the rules), scoring.ts (the scoring tables
 // and the shot requests), and this file: the rules, input and menus (the only code that changes
 // `game`, apart from the photo capture).
-import { bestScore, levelLabel, onLevelPick, reportScore } from '../engine/arcade';
+import { bestScore, levelLabel, onLevelPick, reportProgress, reportScore } from '../engine/arcade';
 import { muteButton, unlockAudio } from '../engine/audio';
 import { byId, canvasById, itemAt } from '../engine/dom';
 import { clamp, lerp, prefersReducedMotion } from '../engine/draw';
@@ -593,6 +593,7 @@ function nextRound(): void {
     game.replayImage = shot.image;
   }
   game.round++;
+  reportProgress(game.round, game.shots);
   game.crow = null;
   if (game.round >= game.shots) {
     gameOver();

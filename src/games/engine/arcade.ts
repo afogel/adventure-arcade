@@ -6,13 +6,26 @@ export interface Level {
   m: number;
 }
 
-/** Hands the final score to the arcade shell, which puts it on the leaderboard. */
-export function reportScore(score: number): void {
+/** Sends a message to the arcade shell around the game (nothing, when there isn't one). */
+function tellArcade(message: Record<string, unknown>): void {
   try {
-    window.parent.postMessage({ type: 'arcade:score', score }, location.origin);
+    window.parent.postMessage(message, location.origin);
   } catch {
     /* not in the arcade: nothing to report to */
   }
+}
+
+/** Hands the final score to the arcade shell, which puts it on the leaderboard. */
+export function reportScore(score: number): void {
+  tellArcade({ type: 'arcade:score', score });
+}
+
+/**
+ * Tells the arcade how far this round has got, for the backoffice analytics: `stage` stages
+ * cleared out of `of`. Call it each time a stage is cleared. Nothing a player sees changes.
+ */
+export function reportProgress(stage: number, of: number): void {
+  tellArcade({ type: 'arcade:progress', stage, of });
 }
 
 /**
@@ -101,8 +114,12 @@ export function bestScore(
 export function onLevelPick<L extends Level>(levels: readonly L[], pick: (level: L) => void): void {
   for (const button of document.querySelectorAll<HTMLElement>('.lvl')) {
     button.addEventListener('click', () => {
-      const level = levels[Number(button.dataset['level'])] ?? levels[0];
-      if (level) pick(level);
+      const index = Number(button.dataset['level']);
+      const level = levels[index] ?? levels[0];
+      if (!level) return;
+      // For the backoffice analytics: which difficulty people choose.
+      tellArcade({ type: 'arcade:level', level: levels[index] ? index : 0, name: level.n });
+      pick(level);
     });
   }
 }
