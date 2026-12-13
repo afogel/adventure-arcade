@@ -60,8 +60,26 @@ export const t = gameTranslator({
     'THE CREW THAT RANG IT': '鐘を鳴らした組',
     'ALL 108 STROKES RANG OUT OVER HIGASHIYAMA, AND THE BAD LUCK SCATTERED LIKE SNOW. A CLEAN NEW YEAR FOR KYOTO.':
       '108の音がすべて東山に響き、不運は雪のように散った。京都にすがすがしい新年。',
-    '<span class="p">THE CURSES AND BAD LUCK WENT BACK INTO KYOTO.</span> EXPECT LOST UMBRELLAS, MISSED BUSES AND COLD TEA ALL YEAR.':
-      '<span class="p">厄と不運は京都にもどった。</span>一年じゅう、傘はなくなり、バスに乗りおくれ、お茶は冷めるだろう。',
+    '<span class="p">THE CURSES AND BAD LUCK WENT BACK INTO KYOTO.</span>':
+      '<span class="p">厄と不運が京都にもどってしまった。</span>',
+    "THIS YEAR'S CURSES": '今年のたたり',
+    'AN ESPECIALLY WILD PLAGUE OF DEER DESCENDS ON NARA.':
+      'とびきり荒っぽい鹿の大群が奈良に押しよせる。',
+    'THE BEARS COME DOWN FROM THE FUSHIMI INARI HILLS.': '伏見稲荷の山からクマが下りてくる。',
+    'BIKES VANISH MYSTERIOUSLY ALL YEAR.': '一年じゅう、自転車がなぞの消え方をする。',
+    'EVERY ONIGIRI IS TASTELESS.': 'おにぎりがどれも味なし。',
+    'VENDING MACHINES GIVE WARM COLA AND COLD CORN SOUP.':
+      '自販機からぬるいコーラと冷たいコーンスープが出る。',
+    'THE LAST TRAIN LEAVES ONE MINUTE EARLY, EVERY NIGHT.': '終電が毎晩1分早く出る。',
+    'EVERY UMBRELLA TURNS INSIDE OUT.': '傘がぜんぶ裏返る。',
+    'THE CHERRY BLOSSOMS BLOOM ON MONDAY AND FALL BY TUESDAY.': '桜は月曜に咲いて火曜に散る。',
+    "EVERY FORTUNE SLIP SAYS 'GREAT CURSE'.": 'おみくじがぜんぶ大凶。',
+    'THE MATCHA IS ALWAYS LUKEWARM.': '抹茶がいつもぬるい。',
+    'THE KITES OVER THE KAMO RIVER STEAL EVERY SANDWICH.':
+      '鴨川のトンビがサンドイッチをぜんぶさらう。',
+    'EVERY SHRINE STAMP SMUDGES.': '御朱印がぜんぶにじむ。',
+    'THE CROWS LEARN TO OPEN BACKPACKS.': 'カラスがリュックの開け方をおぼえる。',
+    'MOCHI STICKS TO EVERY TOOTH.': 'もちが歯という歯にくっつく。',
     'THE BELL WANTED': '鐘が望んだ組',
     'TRY {n}/{of}': '{n}/{of}回目',
     'PICK {n} MORE': 'あと{n}人',
@@ -300,8 +318,26 @@ export const t = gameTranslator({
     'THE CREW THAT RANG IT': '종을 울린 조',
     'ALL 108 STROKES RANG OUT OVER HIGASHIYAMA, AND THE BAD LUCK SCATTERED LIKE SNOW. A CLEAN NEW YEAR FOR KYOTO.':
       '108번의 종소리가 모두 히가시야마에 울리고, 불운은 눈처럼 흩어졌다. 교토의 깨끗한 새해.',
-    '<span class="p">THE CURSES AND BAD LUCK WENT BACK INTO KYOTO.</span> EXPECT LOST UMBRELLAS, MISSED BUSES AND COLD TEA ALL YEAR.':
-      '<span class="p">액운과 불운이 교토로 돌아갔다.</span> 일 년 내내 우산은 잃어버리고, 버스는 놓치고, 차는 식을 것이다.',
+    '<span class="p">THE CURSES AND BAD LUCK WENT BACK INTO KYOTO.</span>':
+      '<span class="p">액운과 불운이 교토로 돌아갔다.</span>',
+    "THIS YEAR'S CURSES": '올해의 저주',
+    'AN ESPECIALLY WILD PLAGUE OF DEER DESCENDS ON NARA.': '유난히 사나운 사슴 떼가 나라를 덮친다.',
+    'THE BEARS COME DOWN FROM THE FUSHIMI INARI HILLS.': '후시미 이나리 산에서 곰들이 내려온다.',
+    'BIKES VANISH MYSTERIOUSLY ALL YEAR.': '일 년 내내 자전거가 수수께끼처럼 사라진다.',
+    'EVERY ONIGIRI IS TASTELESS.': '주먹밥이 전부 아무 맛도 안 난다.',
+    'VENDING MACHINES GIVE WARM COLA AND COLD CORN SOUP.':
+      '자판기에서 미지근한 콜라와 차가운 콘수프가 나온다.',
+    'THE LAST TRAIN LEAVES ONE MINUTE EARLY, EVERY NIGHT.': '막차가 매일 밤 1분 일찍 떠난다.',
+    'EVERY UMBRELLA TURNS INSIDE OUT.': '우산이 전부 뒤집힌다.',
+    'THE CHERRY BLOSSOMS BLOOM ON MONDAY AND FALL BY TUESDAY.':
+      '벚꽃이 월요일에 피고 화요일에 진다.',
+    "EVERY FORTUNE SLIP SAYS 'GREAT CURSE'.": '오미쿠지가 전부 대흉.',
+    'THE MATCHA IS ALWAYS LUKEWARM.': '말차가 늘 미지근하다.',
+    'THE KITES OVER THE KAMO RIVER STEAL EVERY SANDWICH.':
+      '가모가와의 솔개가 샌드위치를 몽땅 채 간다.',
+    'EVERY SHRINE STAMP SMUDGES.': '고슈인이 전부 번진다.',
+    'THE CROWS LEARN TO OPEN BACKPACKS.': '까마귀가 배낭 여는 법을 배운다.',
+    'MOCHI STICKS TO EVERY TOOTH.': '떡이 이란 이에 다 들러붙는다.',
     'THE BELL WANTED': '종이 원한 조',
     'TRY {n}/{of}': '{n}/{of}번째',
     'PICK {n} MORE': '{n}명 더',

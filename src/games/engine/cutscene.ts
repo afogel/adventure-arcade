@@ -17,6 +17,8 @@
  *   intro.tap();               // from the game's own Enter and Space keys (clicks are wired here)
  */
 import { byId } from './dom';
+import { prefersReducedMotion } from './draw';
+import { waterPass } from './water';
 import { engineT } from './i18n';
 
 /** One page of a cutscene. */
@@ -33,6 +35,13 @@ export interface CutscenePage {
    * screen.
    */
   pan: readonly [from: number, to: number];
+  /**
+   * Where the picture's water is, for ripples: a mask as a data URI, the same shape as the
+   * picture, white on water and black elsewhere. See engine/water.ts.
+   */
+  water?: string;
+  /** How many leaves drift down across the picture (up to 12). Default none. */
+  leaves?: number;
 }
 
 export interface CutsceneOptions {
@@ -126,6 +135,34 @@ export function cutscene(options: CutsceneOptions): Cutscene {
     art = byId('cut-art');
   art.style.setProperty('--still', `var(--${options.still ?? 'to'})`);
 
+  // Pages with water or leaves are redrawn every frame on a canvas over the still picture
+  // (engine/water.ts). Not for players who asked for less motion, not without WebGL, and not
+  // under automation unless #shade is in the address, so recordings don't depend on a GPU.
+  const liveCanvas = document.createElement('canvas');
+  liveCanvas.id = 'cut-live';
+  liveCanvas.hidden = true;
+  const automated = navigator.webdriver && !location.hash.includes('shade');
+  const live = prefersReducedMotion() || automated ? null : waterPass(liveCanvas);
+  if (live !== null) art.appendChild(liveCanvas);
+  /** Loaded images, by their data URI. */
+  const images = new Map<string, HTMLImageElement>();
+  const imageOf = (src: string): Promise<HTMLImageElement> => {
+    const known = images.get(src);
+    if (known?.complete === true) return Promise.resolve(known);
+    const image = known ?? new Image();
+    images.set(src, image);
+    return new Promise((resolve) => {
+      image.addEventListener('load', () => {
+        resolve(image);
+      });
+      if (known === undefined) image.src = src;
+    });
+  };
+  /** Seconds the live picture has been moving, and how many leaves are in it. */
+  let liveTime = 0,
+    liveLeaves = 0,
+    liveShowing = false;
+
   /** The page that is showing, or -1. */
   let page = -1;
   /** Seconds this page has been up. */
@@ -165,6 +202,21 @@ export function cutscene(options: CutsceneOptions): Cutscene {
     art.style.backgroundImage = `url(${picture})`;
     art.style.setProperty('--from', `${String(shown.pan[0])}%`);
     art.style.setProperty('--to', `${String(shown.pan[1])}%`);
+    liveCanvas.hidden = true;
+    liveShowing = false;
+    if (live !== null && (shown.water !== undefined || (shown.leaves ?? 0) > 0)) {
+      void Promise.all([
+        imageOf(picture),
+        shown.water === undefined ? Promise.resolve(null) : imageOf(shown.water),
+      ]).then(([image, mask]) => {
+        if (page !== index) return; // the page was turned while they loaded
+        live.load(image, mask);
+        liveLeaves = shown.leaves ?? 0;
+        live.render(liveTime, liveLeaves);
+        liveCanvas.hidden = false;
+        liveShowing = true;
+      });
+    }
     root.hidden = true;
     root.classList.remove('clear');
     root.getBoundingClientRect(); // makes the browser notice, so the drift starts from the top
@@ -194,6 +246,10 @@ export function cutscene(options: CutsceneOptions): Cutscene {
     tap,
     update: (dt) => {
       if (page < 0) return;
+      if (live !== null && liveShowing) {
+        liveTime += dt;
+        live.render(liveTime, liveLeaves);
+      }
       // the words clear by themselves once there has been time to read them
       age += dt;
       if (age > wordsSeconds) root.classList.add('clear');
