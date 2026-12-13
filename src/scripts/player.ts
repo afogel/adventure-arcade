@@ -242,6 +242,135 @@ export async function saveProfile(name: string, avatar: string): Promise<string 
   return null;
 }
 
+function savePlayerLocally(player: Record<string, unknown>, token: string): StoredPlayer | null {
+  const { id, name, avatar } = player;
+  if (typeof id !== 'string' || typeof name !== 'string' || typeof avatar !== 'string') return null;
+  const stored = { id, name, avatar, token };
+  write(PLAYER_KEY, stored);
+  return stored;
+}
+
+/**
+ * Checks this device's player with the arcade: picks up a new name if they were merged into
+ * another player elsewhere, and forgets a player that was removed, so the badge asks again
+ * instead of quietly losing every score. Offline, nothing changes.
+ */
+export async function refreshPlayer(): Promise<void> {
+  const existing = getPlayer();
+  if (existing === null) return;
+  let response: Response;
+  try {
+    response = await fetch('/api/player', {
+      headers: { authorization: `Bearer ${existing.token}` },
+    });
+  } catch {
+    return;
+  }
+  if (response.status === 401) {
+    try {
+      localStorage.removeItem(PLAYER_KEY);
+    } catch {
+      /* storage is off: nothing was kept anyway */
+    }
+    document.dispatchEvent(new CustomEvent(PLAYER_EVENT));
+    return;
+  }
+  if (!response.ok) return;
+  try {
+    const player = asRecord(asRecord(await response.json())['player']);
+    if (
+      player['id'] !== existing.id ||
+      player['name'] !== existing.name ||
+      player['avatar'] !== existing.avatar
+    ) {
+      if (savePlayerLocally(player, existing.token) !== null) {
+        document.dispatchEvent(new CustomEvent(PLAYER_EVENT));
+      }
+    }
+  } catch {
+    /* a garbled answer: try again next visit */
+  }
+}
+
+/** The arcade's error message, in the page's words, or a fallback for a lost connection. */
+async function problem(response: Response | null): Promise<string> {
+  if (response === null) {
+    return navigator.onLine
+      ? t('Could not reach the arcade. Try again?')
+      : t("You're offline. Try again once you're back online.");
+  }
+  try {
+    const { error } = asRecord(await response.json());
+    return t(typeof error === 'string' ? error : 'Something went wrong.');
+  } catch {
+    return t('Something went wrong.');
+  }
+}
+
+async function tryPost(
+  path: string,
+  body: unknown,
+  token: string | null,
+): Promise<Response | null> {
+  try {
+    return await post(path, body, token);
+  } catch {
+    return null;
+  }
+}
+
+/** A code to type on another device. */
+export async function makeLinkCode(): Promise<{ code: string; expiresAt: string } | string> {
+  const token = getPlayer()?.token;
+  if (token === undefined) return t('Save your name first.');
+  const response = await tryPost('/api/link', {}, token);
+  if (response?.ok !== true) return problem(response);
+  const { code, expiresAt } = asRecord(await response.json());
+  return typeof code === 'string' && typeof expiresAt === 'string'
+    ? { code, expiresAt }
+    : t('Something went wrong.');
+}
+
+export interface LinkTarget {
+  name: string;
+  avatar: string;
+  /** Already this device's player: nothing to merge. */
+  same: boolean;
+}
+
+/** Whose code it is, before using it. Returns an error message to show if it didn't work. */
+export async function checkLinkCode(code: string): Promise<LinkTarget | string> {
+  const response = await tryPost('/api/link/check', { code }, null);
+  if (response?.ok !== true) return problem(response);
+  const { id, name, avatar } = asRecord(asRecord(await response.json())['player']);
+  if (typeof id !== 'string' || typeof name !== 'string' || typeof avatar !== 'string') {
+    return t('Something went wrong.');
+  }
+  return { name, avatar, same: getPlayer()?.id === id };
+}
+
+/**
+ * Uses a code: this device plays as that player from now on. Whatever this device had (a
+ * different name, or scores made before any name was saved) goes along. Returns an error, or null.
+ */
+export async function useLinkCode(code: string): Promise<string | null> {
+  const existing = getPlayer();
+  const response = await tryPost('/api/link/claim', { code }, existing?.token ?? null);
+  if (response?.ok !== true) return problem(response);
+  const data = asRecord(await response.json());
+  const token = data['token'];
+  if (typeof token !== 'string' || savePlayerLocally(asRecord(data['player']), token) === null) {
+    return t('Something went wrong.');
+  }
+  if (existing === null) {
+    // Scores made here before any name was saved: bring them along, as a first save would.
+    for (const [slug, score] of getBests()) queueScore(slug, score);
+  }
+  await flushQueue();
+  document.dispatchEvent(new CustomEvent(PLAYER_EVENT));
+  return null;
+}
+
 export function openProfile(): void {
   document.dispatchEvent(new CustomEvent(OPEN_EVENT));
 }

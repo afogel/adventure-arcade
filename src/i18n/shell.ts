@@ -92,6 +92,29 @@ const PAGES: Dicts = {
     'That name is taken. Try another!': 'その名前は使われています。別の名前にしてね！',
     'Save your name first.': '先に名前を保存してね。',
     'That game is not open yet.': 'そのゲームはまだ公開されていません。',
+    // Other devices
+    'OTHER DEVICES': 'ほかの端末',
+    '📱 PLAY ON ANOTHER DEVICE': '📱 ほかの端末でもあそぶ',
+    'On the other device, open this panel, pick "I play on another device" and type this code. It works once, for 10 minutes.':
+      'ほかの端末でこの画面をひらき、「ほかの端末であそんでいます」をえらんで、このコードを入力してね。使えるのは1回だけ、10分間です。',
+    'I play on another device': 'ほかの端末であそんでいます',
+    'On the device you already play on, open this panel and pick "Play on another device". Type the code it shows here.':
+      'いつもあそんでいる端末でこの画面をひらき、「ほかの端末でもあそぶ」をえらんでね。表示されたコードをここに入力します。',
+    CODE: 'コード',
+    CHECK: 'たしかめる',
+    JOIN: 'つなぐ',
+    "That's already you on this device.": 'この端末はもうその名前であそんでいます。',
+    'Play here as {who}?': 'この端末で{who}としてあそぶ？',
+    'Your scores as {me} move over to {who}, and the name {me} goes away.':
+      '{me}のスコアは{who}にうつり、{me}という名前はなくなります。',
+    "You're offline. Try again once you're back online.":
+      'オフラインです。オンラインに戻ったらもう一度試してね。',
+    "That code didn't work. Codes last 10 minutes.":
+      'そのコードは使えませんでした。コードは10分で切れます。',
+    'Too many wrong codes. Wait a few minutes and try again.':
+      'まちがいが多すぎます。数分待ってからもう一度試してね。',
+    'Lots of new names from here just now. Try again in a little while.':
+      'ここから新しい名前がたくさん登録されました。少したってから試してね。',
     'That score does not look right.': 'そのスコアはおかしいようです。',
     // Cabinet
     'Back to the library': 'ライブラリーにもどる',
@@ -200,6 +223,29 @@ const PAGES: Dicts = {
     'That name is taken. Try another!': '이미 있는 이름이에요. 다른 이름으로 해 보세요!',
     'Save your name first.': '먼저 이름을 저장하세요.',
     'That game is not open yet.': '아직 공개되지 않은 게임이에요.',
+    // Other devices
+    'OTHER DEVICES': '다른 기기',
+    '📱 PLAY ON ANOTHER DEVICE': '📱 다른 기기에서도 하기',
+    'On the other device, open this panel, pick "I play on another device" and type this code. It works once, for 10 minutes.':
+      '다른 기기에서 이 창을 열고 "다른 기기에서 하고 있어요"를 고른 뒤 이 코드를 입력하세요. 한 번만, 10분 동안 쓸 수 있어요.',
+    'I play on another device': '다른 기기에서 하고 있어요',
+    'On the device you already play on, open this panel and pick "Play on another device". Type the code it shows here.':
+      '평소에 하는 기기에서 이 창을 열고 "다른 기기에서도 하기"를 고르세요. 거기 나온 코드를 여기에 입력하세요.',
+    CODE: '코드',
+    CHECK: '확인',
+    JOIN: '연결',
+    "That's already you on this device.": '이 기기는 이미 그 이름으로 하고 있어요.',
+    'Play here as {who}?': '이 기기에서 {who}(으)로 할까요?',
+    'Your scores as {me} move over to {who}, and the name {me} goes away.':
+      '{me}의 점수는 {who}(으)로 옮겨지고, {me}라는 이름은 사라져요.',
+    "You're offline. Try again once you're back online.":
+      '오프라인이에요. 다시 연결되면 시도해 보세요.',
+    "That code didn't work. Codes last 10 minutes.":
+      '그 코드는 안 돼요. 코드는 10분 동안만 쓸 수 있어요.',
+    'Too many wrong codes. Wait a few minutes and try again.':
+      '틀린 코드가 너무 많아요. 몇 분 뒤에 다시 해 보세요.',
+    'Lots of new names from here just now. Try again in a little while.':
+      '여기서 새 이름이 많이 만들어졌어요. 잠시 뒤에 다시 해 보세요.',
     'That score does not look right.': '점수가 이상해요.',
     // Cabinet
     'Back to the library': '라이브러리로 돌아가기',
