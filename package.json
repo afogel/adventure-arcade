@@ -8,7 +8,7 @@
     "preview": "astro preview",
     "types": "wrangler types && astro sync",
     "typecheck": "astro check --minimumFailingSeverity hint",
-    "lint": "eslint . --max-warnings 0",
+    "lint": "node --max-old-space-size=4096 node_modules/eslint/bin/eslint.js . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "npm run types && npm run format:check && npm run lint && npm run typecheck",
