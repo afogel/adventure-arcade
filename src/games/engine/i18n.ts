@@ -51,6 +51,7 @@ const COMMON: Dicts = {
     NEXT: 'つぎへ',
     SKIP: 'スキップ',
     'TAP TO START': 'タップでスタート',
+    'TAP TO GO ON': 'タップで次へ',
     PAUSED: '一時停止',
   },
   ko: {
@@ -70,6 +71,7 @@ const COMMON: Dicts = {
     NEXT: '다음',
     SKIP: '건너뛰기',
     'TAP TO START': '탭해서 시작',
+    'TAP TO GO ON': '탭해서 계속',
     PAUSED: '일시 정지',
   },
 };

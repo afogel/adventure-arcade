@@ -15,12 +15,74 @@ export function reportScore(score: number): void {
   }
 }
 
-/** The best score on this device, kept in localStorage under `key`. */
-export function bestScore(key: string): { read: () => number; save: (score: number) => void } {
+/**
+ * Something small kept on this device in localStorage under `key`, as JSON. `read` gives back
+ * what was saved, or null when nothing was, when it can't be read (private mode) or when storage
+ * is off. What comes back is `unknown`: it may be from an older version of the game or have been
+ * edited by hand, so check it before using it. A value saved long ago as plain words rather than
+ * JSON (`him`) comes back as that string. `save` quietly does nothing when storage is off.
+ */
+export function stored(key: string): { read: () => unknown; save: (value: unknown) => void } {
+  return {
+    read: () => {
+      let kept: string | null;
+      try {
+        kept = localStorage.getItem(key);
+      } catch {
+        return null;
+      }
+      if (kept === null) return null;
+      try {
+        return JSON.parse(kept) as unknown;
+      } catch {
+        return kept;
+      }
+    },
+    save: (value) => {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch {
+        /* private mode: it lasts as long as the page */
+      }
+    },
+  };
+}
+
+/** What is kept under `key`, as a score: null when nothing is, 0 when it isn't a number. */
+function keptScore(key: string): number | null {
+  const kept = localStorage.getItem(key);
+  return kept === null ? null : Number(kept) || 0;
+}
+
+/**
+ * The best score on this device, kept in localStorage under `key` (by convention
+ * `<slug>.best`).
+ *
+ * `legacyKeys` are names the game used to keep its best under. While nothing is kept under
+ * `key`, `read` looks under each of them in turn, and moves the first score it finds over to
+ * `key`, so a game can be given a new key without anyone losing their best.
+ */
+export function bestScore(
+  key: string,
+  legacyKeys: readonly string[] = [],
+): { read: () => number; save: (score: number) => void } {
   return {
     read: () => {
       try {
-        return Number(localStorage.getItem(key)) || 0;
+        const kept = keptScore(key);
+        if (kept !== null) return kept;
+        for (const old of legacyKeys) {
+          const before = keptScore(old);
+          if (before === null) continue;
+          try {
+            localStorage.setItem(key, String(before));
+            localStorage.removeItem(old);
+          } catch {
+            /* storage is full: the score stays under its old name, and is found there next time */
+          }
+          return before;
+        }
+        return 0;
       } catch {
         return 0;
       }

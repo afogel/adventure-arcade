@@ -172,8 +172,34 @@ function compile(gl: WebGLRenderingContext, kind: number, source: string): WebGL
   if (!shader) return null;
   gl.shaderSource(shader, source);
   gl.compileShader(shader);
-  if (gl.getShaderParameter(shader, gl.COMPILE_STATUS) !== true) return null;
+  if (gl.getShaderParameter(shader, gl.COMPILE_STATUS) !== true) {
+    gl.deleteShader(shader);
+    return null;
+  }
   return shader;
+}
+
+/** The two shaders linked into a program. Null if either doesn't compile or they don't link. */
+function link(gl: WebGLRenderingContext): WebGLProgram | null {
+  const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
+  const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT);
+  if (!vertex || !fragment) {
+    gl.deleteShader(vertex);
+    gl.deleteShader(fragment);
+    return null;
+  }
+  const program = gl.createProgram();
+  gl.attachShader(program, vertex);
+  gl.attachShader(program, fragment);
+  gl.linkProgram(program);
+  // the program keeps what it needs of them; the shaders themselves can go
+  gl.deleteShader(vertex);
+  gl.deleteShader(fragment);
+  if (gl.getProgramParameter(program, gl.LINK_STATUS) !== true) {
+    gl.deleteProgram(program);
+    return null;
+  }
+  return program;
 }
 
 function textureOf(gl: WebGLRenderingContext, smooth: boolean): WebGLTexture | null {
@@ -187,25 +213,25 @@ function textureOf(gl: WebGLRenderingContext, smooth: boolean): WebGLTexture | n
   return texture;
 }
 
-/** Sets the pass up on `canvas` (which must not have a 2D context). Null if WebGL isn't there. */
-export function lightPass(canvas: HTMLCanvasElement): LightPass | null {
-  const open = (): WebGLRenderingContext | null => {
-    try {
-      return canvas.getContext('webgl', { alpha: false, antialias: false, depth: false });
-    } catch {
-      return null;
-    }
-  };
-  const gl = open();
-  if (!gl) return null;
-  const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
-  const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT);
-  const program = gl.createProgram();
-  if (!vertex || !fragment) return null;
-  gl.attachShader(program, vertex);
-  gl.attachShader(program, fragment);
-  gl.linkProgram(program);
-  if (gl.getProgramParameter(program, gl.LINK_STATUS) !== true) return null;
+/** Everything the pass keeps on the GPU. All of it is gone when the browser drops the context. */
+interface Rig {
+  pictureTexture: WebGLTexture | null;
+  lightsTexture: WebGLTexture | null;
+  behindTexture: WebGLTexture | null;
+  layered: WebGLUniformLocation | null;
+  grid: WebGLUniformLocation | null;
+  time: WebGLUniformLocation | null;
+  swell: WebGLUniformLocation | null;
+  dark: WebGLUniformLocation | null;
+  surface: WebGLUniformLocation | null;
+  bloom: WebGLUniformLocation | null;
+  ripple: WebGLUniformLocation | null;
+}
+
+/** Builds the program, the square it draws, the three textures and the uniforms. */
+function rigOf(gl: WebGLRenderingContext): Rig | null {
+  const program = link(gl);
+  if (!program) return null;
   gl.useProgram(program);
 
   const corners = gl.createBuffer();
@@ -218,68 +244,81 @@ export function lightPass(canvas: HTMLCanvasElement): LightPass | null {
   const pictureTexture = textureOf(gl, false);
   const lightsTexture = textureOf(gl, true);
   const behindTexture = textureOf(gl, false);
-  gl.uniform1i(gl.getUniformLocation(program, 'behind'), 2);
-  const layered = gl.getUniformLocation(program, 'layered');
   gl.uniform1i(gl.getUniformLocation(program, 'picture'), 0);
   gl.uniform1i(gl.getUniformLocation(program, 'lights'), 1);
-  const grid = gl.getUniformLocation(program, 'grid');
-  const time = gl.getUniformLocation(program, 'time');
-  const swell = gl.getUniformLocation(program, 'swell');
-  const dark = gl.getUniformLocation(program, 'dark');
-  const surface = gl.getUniformLocation(program, 'surface');
-  const bloom = gl.getUniformLocation(program, 'bloom');
-  const ripple = gl.getUniformLocation(program, 'ripple');
-  const context = gl;
-  let lost = false;
+  gl.uniform1i(gl.getUniformLocation(program, 'behind'), 2);
+  return {
+    pictureTexture,
+    lightsTexture,
+    behindTexture,
+    layered: gl.getUniformLocation(program, 'layered'),
+    grid: gl.getUniformLocation(program, 'grid'),
+    time: gl.getUniformLocation(program, 'time'),
+    swell: gl.getUniformLocation(program, 'swell'),
+    dark: gl.getUniformLocation(program, 'dark'),
+    surface: gl.getUniformLocation(program, 'surface'),
+    bloom: gl.getUniformLocation(program, 'bloom'),
+    ripple: gl.getUniformLocation(program, 'ripple'),
+  };
+}
+
+/**
+ * Sets the pass up on `canvas` (which must not have a 2D context). Null if WebGL isn't there.
+ *
+ * A browser can take the GPU away at any time (a phone short of memory, a tab left in the
+ * background). `render` draws nothing while it is gone, and when the browser gives it back
+ * everything is built again and the next `render` shows the picture as before.
+ */
+export function lightPass(canvas: HTMLCanvasElement): LightPass | null {
+  const open = (): WebGLRenderingContext | null => {
+    try {
+      return canvas.getContext('webgl', { alpha: false, antialias: false, depth: false });
+    } catch {
+      return null;
+    }
+  };
+  const gl = open();
+  if (!gl) return null;
+  let rig = rigOf(gl);
+  if (!rig) return null;
   canvas.addEventListener('webglcontextlost', (event) => {
+    // saying so is what lets the browser give the context back later
     event.preventDefault();
-    lost = true;
+    rig = null;
   });
+  canvas.addEventListener('webglcontextrestored', () => {
+    rig = rigOf(gl);
+  });
+
+  /** Sends `canvas`'s pixels to `texture`, on texture unit `unit`. */
+  const upload = (unit: number, texture: WebGLTexture | null, source: HTMLCanvasElement): void => {
+    gl.activeTexture(unit);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  };
 
   return {
     render: (picture, lights, options = {}, behind) => {
-      if (lost) return;
-      context.viewport(0, 0, canvas.width, canvas.height);
-      context.activeTexture(context.TEXTURE0);
-      context.bindTexture(context.TEXTURE_2D, pictureTexture);
-      context.texImage2D(
-        context.TEXTURE_2D,
-        0,
-        context.RGBA,
-        context.RGBA,
-        context.UNSIGNED_BYTE,
-        picture,
-      );
-      context.activeTexture(context.TEXTURE1);
-      context.bindTexture(context.TEXTURE_2D, lightsTexture);
-      context.texImage2D(
-        context.TEXTURE_2D,
-        0,
-        context.RGBA,
-        context.RGBA,
-        context.UNSIGNED_BYTE,
-        lights,
-      );
-      context.activeTexture(context.TEXTURE2);
-      context.bindTexture(context.TEXTURE_2D, behindTexture);
-      context.texImage2D(
-        context.TEXTURE_2D,
-        0,
-        context.RGBA,
-        context.RGBA,
-        context.UNSIGNED_BYTE,
-        behind ?? picture,
-      );
-      context.uniform1f(layered, behind ? 1 : 0);
-      context.uniform2f(grid, picture.width, picture.height);
-      context.uniform1f(time, (options.time ?? 0) % 3600);
-      context.uniform1f(swell, options.swell ?? 1);
-      context.uniform1f(dark, options.dark ?? 0);
-      context.uniform1f(surface, options.surface ?? 1);
-      context.uniform1f(bloom, options.bloom ?? 1);
+      if (!rig || gl.isContextLost()) return;
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      upload(gl.TEXTURE0, rig.pictureTexture, picture);
+      upload(gl.TEXTURE1, rig.lightsTexture, lights);
+      if (behind) upload(gl.TEXTURE2, rig.behindTexture, behind);
+      else {
+        // nothing stands in front: "behind" is the picture itself, which is already on the GPU
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, rig.pictureTexture);
+      }
+      gl.uniform1f(rig.layered, behind ? 1 : 0);
+      gl.uniform2f(rig.grid, picture.width, picture.height);
+      gl.uniform1f(rig.time, (options.time ?? 0) % 3600);
+      gl.uniform1f(rig.swell, options.swell ?? 1);
+      gl.uniform1f(rig.dark, options.dark ?? 0);
+      gl.uniform1f(rig.surface, options.surface ?? 1);
+      gl.uniform1f(rig.bloom, options.bloom ?? 1);
       const drop = options.ripple;
-      context.uniform3f(ripple, drop?.x ?? 0, drop?.y ?? 0, drop ? drop.age : -1);
-      context.drawArrays(context.TRIANGLE_STRIP, 0, 4);
+      gl.uniform3f(rig.ripple, drop?.x ?? 0, drop?.y ?? 0, drop ? drop.age : -1);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     },
   };
 }
