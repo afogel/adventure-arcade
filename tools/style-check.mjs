@@ -48,7 +48,7 @@ function loadPlaywright() {
       /* try the next one */
     }
   }
-  throw new Error('Playwright not found: npm i -D playwright-core');
+  throw new Error('Playwright not found: npm i -D playwright');
 }
 
 /** A file of the repository, as it is now (`ref` null) or as it was at a git ref. */

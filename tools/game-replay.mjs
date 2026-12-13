@@ -6,6 +6,13 @@
  *   node tools/game-replay.mjs record [slug...]          re-record (after an intended gameplay change)
  *   node tools/game-replay.mjs record --from <dir> ...   record from <dir>/<slug>.html instead
  *   node tools/game-replay.mjs perf [slug...]            CPU time per frame, built game vs --from <dir>
+ *   node tools/game-replay.mjs stamp [slug...]           note this machine's renderer in each recording
+ *                                                        that passes here, pixels included
+ *
+ * Options for check, record and stamp:
+ *   --pixels on|off|auto   on (the default) compares the canvas pixels; off never does; auto does
+ *                          only for a recording made with this machine's renderer (see below)
+ *   --jobs <n>             play n games at once (default 1)
  *
  * Each game is loaded in headless Chromium with Math.random seeded, time frozen and advanced one
  * 60 fps frame at a time, sound stubbed, and a seeded stream of taps, swipes, key presses and
@@ -13,8 +20,17 @@
  * the text of the page, and it records every score the game reports. A refactor that changes
  * nothing a player could see or hear about the game produces the same fingerprints.
  *
+ * CSS animations and transitions run on the browser's own clock, which no page can set, so they
+ * are held at their first frame for the whole run. (A run is one long task, so one that starts
+ * during it never moves either.) Otherwise where an overlay's rising panel had got to when the run
+ * began, and so which buttons the taps hit, would depend on how fast the machine is.
+ *
  * Pixels depend on the machine's text rasteriser, so recordings are only comparable on the same
- * machine and Chromium. The scores and page text are not, and are checked everywhere.
+ * machine and Chromium. The scores and page text are not, and are checked everywhere. `record`
+ * and `stamp` write the renderer the recording was made with into it: the Chromium version and
+ * a fingerprint of a small test picture (text in the system's fonts, curves, gradients, blur).
+ * `check --pixels auto` compares pixels only when that matches this machine's, and says so when
+ * it does not; a recording with no renderer in it is not compared. That is what CI uses.
  */
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -38,7 +54,7 @@ function loadPlaywright() {
       /* try the next one */
     }
   }
-  throw new Error('Playwright not found: npm i -D playwright-core');
+  throw new Error('Playwright not found: npm i -D playwright');
 }
 
 /* Runs inside the page before any game code. */
@@ -254,6 +270,11 @@ function harness() {
         channel.port2.postMessage(0);
       });
     }
+    // Hold every CSS animation and transition at its first frame (see the top of this file).
+    for (const animation of document.getAnimations()) {
+      animation.pause();
+      animation.currentTime = 0;
+    }
     window.__level = level;
     window.__input = prng(424242 + level);
     window.__pending = [];
@@ -360,83 +381,198 @@ async function play(browser, html, level) {
   return { ...result, errors };
 }
 
+/* Runs in an empty page: a small picture of the things that differ from machine to machine. */
+function rendererProbe() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#0b0a18';
+  g.fillRect(0, 0, 256, 128);
+  const glow = g.createRadialGradient(200, 40, 2, 200, 40, 46);
+  glow.addColorStop(0, 'rgba(255,214,244,0.9)');
+  glow.addColorStop(0.45, 'rgba(120,90,255,0.4)');
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = glow;
+  g.fillRect(150, 0, 106, 90);
+  g.fillStyle = '#f4eefc';
+  g.textBaseline = 'alphabetic';
+  [
+    ['16px monospace', 'Garden 0123 ♪ › ·'],
+    ['bold 15px sans-serif', '浜離宮の夜 ヒカリ'],
+    ['15px sans-serif', '한국어 안녕 Tokyo'],
+    ['italic 14px serif', 'Sphinx of black quartz'],
+    ['8px ui-monospace, monospace', 'WALK ON › 12/34'],
+  ].forEach(([font, words], i) => {
+    g.font = font;
+    g.fillText(words, 4.5, 18 + i * 20);
+  });
+  g.strokeStyle = 'rgba(210,215,255,0.6)';
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.ellipse(200, 100, 40.5, 13.25, 0.3, 0, Math.PI * 2);
+  g.moveTo(150.5, 127);
+  g.bezierCurveTo(170, 60, 230, 140, 255.5, 70);
+  g.stroke();
+  g.shadowColor = '#ff7ad9';
+  g.shadowBlur = 6;
+  g.fillStyle = '#ffe6a8';
+  g.beginPath();
+  g.arc(128, 104, 9.5, 0, Math.PI * 2);
+  g.fill();
+  g.shadowBlur = 0;
+  g.imageSmoothingEnabled = true;
+  g.globalAlpha = 0.5;
+  g.drawImage(canvas, 0, 0, 256, 128, 96, 60, 61, 29);
+  let h = 2166136261;
+  for (const b of g.getImageData(0, 0, 256, 128).data) h = Math.imul(h ^ b, 16777619);
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+/** This machine's renderer: recordings made with another one have other pixels. */
+async function rendererOf(browser) {
+  const page = await browser.newPage({
+    viewport: { width: 480, height: 720 },
+    deviceScaleFactor: 1,
+  });
+  const print = await page.evaluate(rendererProbe);
+  await page.close();
+  return `chromium ${browser.version()} ${print}`;
+}
+
 async function sourceFor(slug, from) {
   if (from) return readFile(join(from, `${slug}.html`), 'utf8');
   return buildGame(slug);
 }
 
-async function main() {
-  const args = process.argv.slice(2);
-  const mode = args.shift();
-  let from = null;
-  const fromAt = args.indexOf('--from');
-  if (fromAt !== -1) {
-    from = resolve(args[fromAt + 1]);
-    args.splice(fromAt, 2);
+const USAGE =
+  'usage: game-replay.mjs check|record|perf|stamp [--from dir] [--pixels on|off|auto] [--jobs n] [slug...]';
+
+function options(args) {
+  const opts = { from: null, pixels: 'on', jobs: 1 };
+  const rest = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (!arg.startsWith('--')) {
+      rest.push(arg);
+      continue;
+    }
+    const [name, inline] = arg.slice(2).split('=');
+    const value = inline ?? args[++i];
+    if (name === 'from' && value) opts.from = resolve(value);
+    else if (name === 'pixels' && ['on', 'off', 'auto'].includes(value)) opts.pixels = value;
+    else if (name === 'jobs' && Number(value) >= 1) opts.jobs = Math.floor(Number(value));
+    else {
+      console.error(USAGE);
+      process.exit(2);
+    }
   }
-  const slugs = args.length ? args : await gameSlugs();
-  if (!['check', 'record', 'perf'].includes(mode)) {
-    console.error('usage: game-replay.mjs check|record|perf [--from dir] [slug...]');
+  return { ...opts, mode: rest[0], slugs: rest.slice(1) };
+}
+
+async function perf(browser, slug, from) {
+  const now = await buildGame(slug);
+  const before = from ? await readFile(join(from, `${slug}.html`), 'utf8') : null;
+  for (const [label, html] of [
+    ['before', before],
+    ['after', now],
+  ]) {
+    if (!html) continue;
+    const runs = [];
+    for (const level of [0, 1, 2]) runs.push(await play(browser, html, level));
+    const mean = runs.reduce((a, r) => a + r.cpuMean, 0) / runs.length;
+    const p95 = Math.max(...runs.map((r) => r.cpuP95));
+    console.log(
+      `${slug.padEnd(18)} ${label.padEnd(6)} ${(html.length / 1024).toFixed(0).padStart(5)} KB  mean ${mean.toFixed(3)} ms/frame  p95 ${p95.toFixed(3)} ms`,
+    );
+  }
+}
+
+/** Plays one game and records, checks or stamps it. Gives back the lines to print, and whether it failed. */
+async function replay(browser, slug, { mode, from, pixels }, renderer) {
+  const html = await sourceFor(slug, from);
+  const levels = [];
+  for (const level of [0, 1, 2]) {
+    const r = await play(browser, html, level);
+    levels.push({ level, prints: r.prints, text: r.text, scores: r.scores, errors: r.errors });
+  }
+  const file = join(OUT, `${slug}.json`);
+  const write = (recording) => writeFile(file, `${JSON.stringify(recording, null, 1)}\n`);
+  if (mode === 'record') {
+    await write({ slug, frames: FRAMES, every: EVERY, renderer, levels });
+    const games = levels.map((l) => l.scores.length).join('/');
+    const errs = levels.flatMap((l) => l.errors);
+    return {
+      failed: false,
+      lines: [
+        `recorded ${slug}: games finished per level ${games}${errs.length ? `, ERRORS: ${errs.join('; ')}` : ''}`,
+      ],
+    };
+  }
+  const want = JSON.parse(await readFile(file, 'utf8'));
+  // stamp is a full check, pixels and all: only a recording this machine reproduces gets its name
+  const compare =
+    mode === 'stamp' || pixels === 'on' || (pixels === 'auto' && want.renderer === renderer);
+  const lines = [];
+  let failed = false;
+  if (!compare && pixels === 'auto')
+    lines.push(
+      `note ${slug}: pixels not compared, the recording was made with ${want.renderer ?? 'an unknown renderer'}`,
+    );
+  for (const got of levels) {
+    const exp = want.levels[got.level];
+    const problems = [];
+    if (got.errors.length) problems.push(`page errors: ${got.errors.join('; ')}`);
+    if (JSON.stringify(got.scores) !== JSON.stringify(exp.scores))
+      problems.push(`scores ${JSON.stringify(got.scores)} != ${JSON.stringify(exp.scores)}`);
+    if (got.text !== exp.text) problems.push('page text differs at the end');
+    const firstDiff = compare ? got.prints.findIndex((p, i) => p !== exp.prints[i]) : -1;
+    if (firstDiff !== -1) problems.push(`pixels first differ at frame ${(firstDiff + 1) * EVERY}`);
+    if (problems.length) failed = true;
+    lines.push(
+      `${problems.length ? 'FAIL' : 'ok  '} ${slug} level ${got.level}${problems.length ? `: ${problems.join(' | ')}` : ''}`,
+    );
+  }
+  if (mode === 'stamp' && !failed && want.renderer !== renderer) {
+    // the renderer goes where record puts it, and nothing else in the file changes
+    await write({
+      slug: want.slug,
+      frames: want.frames,
+      every: want.every,
+      renderer,
+      levels: want.levels,
+    });
+    lines.push(`stamped ${slug}: ${renderer}`);
+  }
+  return { failed, lines };
+}
+
+async function main() {
+  const opts = options(process.argv.slice(2));
+  if (!['check', 'record', 'perf', 'stamp'].includes(opts.mode)) {
+    console.error(USAGE);
     process.exit(2);
   }
+  const slugs = opts.slugs.length ? opts.slugs : await gameSlugs();
   const { chromium } = loadPlaywright();
   const browser = await chromium.launch();
   await mkdir(OUT, { recursive: true });
   let failed = false;
-  for (const slug of slugs) {
-    if (mode === 'perf') {
-      const now = await buildGame(slug);
-      const before = from ? await readFile(join(from, `${slug}.html`), 'utf8') : null;
-      for (const [label, html] of [
-        ['before', before],
-        ['after', now],
-      ]) {
-        if (!html) continue;
-        const runs = [];
-        for (const level of [0, 1, 2]) runs.push(await play(browser, html, level));
-        const mean = runs.reduce((a, r) => a + r.cpuMean, 0) / runs.length;
-        const p95 = Math.max(...runs.map((r) => r.cpuP95));
-        console.log(
-          `${slug.padEnd(18)} ${label.padEnd(6)} ${(html.length / 1024).toFixed(0).padStart(5)} KB  mean ${mean.toFixed(3)} ms/frame  p95 ${p95.toFixed(3)} ms`,
-        );
+  if (opts.mode === 'perf') {
+    for (const slug of slugs) await perf(browser, slug, opts.from);
+  } else {
+    const renderer = await rendererOf(browser);
+    if (opts.pixels === 'off') console.log('note: pixels not compared (--pixels off)');
+    if (opts.pixels === 'auto') console.log(`note: this machine's renderer is ${renderer}`);
+    const queue = [...slugs];
+    const worker = async () => {
+      for (let slug = queue.shift(); slug !== undefined; slug = queue.shift()) {
+        const result = await replay(browser, slug, opts, renderer);
+        if (result.failed) failed = true;
+        console.log(result.lines.join('\n'));
       }
-      continue;
-    }
-    const html = await sourceFor(slug, from);
-    const levels = [];
-    for (const level of [0, 1, 2]) {
-      const r = await play(browser, html, level);
-      levels.push({ level, prints: r.prints, text: r.text, scores: r.scores, errors: r.errors });
-    }
-    const file = join(OUT, `${slug}.json`);
-    if (mode === 'record') {
-      await writeFile(
-        file,
-        `${JSON.stringify({ slug, frames: FRAMES, every: EVERY, levels }, null, 1)}\n`,
-      );
-      const games = levels.map((l) => l.scores.length).join('/');
-      const errs = levels.flatMap((l) => l.errors);
-      console.log(
-        `recorded ${slug}: games finished per level ${games}${errs.length ? `, ERRORS: ${errs.join('; ')}` : ''}`,
-      );
-      continue;
-    }
-    const want = JSON.parse(await readFile(file, 'utf8'));
-    for (const got of levels) {
-      const exp = want.levels[got.level];
-      const problems = [];
-      if (got.errors.length) problems.push(`page errors: ${got.errors.join('; ')}`);
-      if (JSON.stringify(got.scores) !== JSON.stringify(exp.scores))
-        problems.push(`scores ${JSON.stringify(got.scores)} != ${JSON.stringify(exp.scores)}`);
-      if (got.text !== exp.text) problems.push('page text differs at the end');
-      const firstDiff = got.prints.findIndex((p, i) => p !== exp.prints[i]);
-      if (firstDiff !== -1)
-        problems.push(`pixels first differ at frame ${(firstDiff + 1) * EVERY}`);
-      if (problems.length) failed = true;
-      console.log(
-        `${problems.length ? 'FAIL' : 'ok  '} ${slug} level ${got.level}${problems.length ? `: ${problems.join(' | ')}` : ''}`,
-      );
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(opts.jobs, slugs.length) }, worker));
   }
   await browser.close();
   if (failed) process.exit(1);
