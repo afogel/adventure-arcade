@@ -14,5 +14,8 @@ export default defineConfig({
     plugins: [arcadeGames()],
     // Tells the offline cache when a new version of the site (games included) is out.
     define: { 'import.meta.env.ARCADE_BUILD': JSON.stringify(new Date().toISOString()) },
+    // Fonts stay files. Vite would otherwise paste every font file under 4 KB (the old-format
+    // copies, the rarely used ranges) into the stylesheet each page waits for, as base64.
+    build: { assetsInlineLimit: (file) => (/\.woff2?$/u.test(file) ? false : undefined) },
   },
 });
