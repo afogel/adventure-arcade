@@ -35,6 +35,27 @@
     background-position: var(--to, 100%) 50%;
   }
 }
+/* the moving picture (engine/water.ts) lies exactly over the still one and drifts with it */
+#cut-live {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--from, 0%) 50%;
+  animation: cut-pan-live 11s ease-in-out forwards;
+}
+#cut-live[hidden] {
+  display: none;
+}
+@keyframes cut-pan-live {
+  from {
+    object-position: var(--from, 0%) 50%;
+  }
+  to {
+    object-position: var(--to, 100%) 50%;
+  }
+}
 /* the words sit at the top, over roofs and trees, and fade away to leave the whole picture */
 #cut-words {
   position: absolute;

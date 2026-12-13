@@ -14,7 +14,7 @@ and the images, as data URIs, to src/games/chiongong/assets.js.
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 from sprites import cutout, data_uri, despeckled, sheet_backdrop, write_assets
 
@@ -137,6 +137,46 @@ def panel(sheet: Image.Image) -> Image.Image:
     return cut
 
 
+# Where the water is in the cutscene pictures, as percentages across and down each picture: the
+# outline of the pond or canal, and the rocks, stepping stones and people standing in it (each
+# an ellipse: centre x, centre y, half width, half height). The game ripples only the water.
+WATER = {
+    "GINKAKUJI": (
+        [(44, 82), (57, 80), (66, 70), (84, 66), (84, 80), (93, 84), (100, 82), (100, 100), (46, 100), (47, 90)],
+        [(49, 97, 5, 6), (59, 76, 2.5, 4), (63, 73, 2, 4)],
+    ),
+    "PATH": ([(0, 80), (14, 79), (33, 78), (33, 85), (22, 92), (15, 100), (0, 100)], []),
+    "HEIAN": (
+        [(0, 52), (26, 51), (52, 50), (62, 57), (70, 61), (80, 63), (100, 65), (100, 100), (38, 100), (30, 88), (22, 84), (21, 62), (14, 60), (8, 56), (0, 57)],
+        [
+            (56.5, 60, 5, 23),  # Arielle
+            (35, 87, 5, 5.5),
+            (44.5, 85, 5, 5.5),
+            (56, 84, 5.5, 6),
+            (52, 75, 3.5, 5),
+            (60, 71, 3, 4),
+            (66, 67.5, 3.5, 3.5),
+            (72, 64, 3.5, 3),
+            (66, 93, 6.5, 8),
+        ],
+    ),
+}
+
+
+def water_mask(name: str, size: tuple[int, int]) -> Image.Image:
+    outline, dry = WATER[name]
+    width, height = size[0] // 4, size[1] // 4
+    mask = Image.new("L", (width, height), 0)
+    draw = ImageDraw.Draw(mask)
+    draw.polygon([(x * width / 100, y * height / 100) for x, y in outline], fill=255)
+    for x, y, half_w, half_h in dry:
+        draw.ellipse(
+            [(x - half_w) * width / 100, (y - half_h) * height / 100, (x + half_w) * width / 100, (y + half_h) * height / 100],
+            fill=0,
+        )
+    return mask.filter(ImageFilter.GaussianBlur(1.2))
+
+
 def main() -> None:
     # the twenty monks, in the order of MONKS in rules.ts
     monks = faces(load("130-chiongong-monks-a.jpg"), True) + faces(load("131-chiongong-monks-b.jpg"), False)
@@ -208,7 +248,11 @@ def main() -> None:
         "CURSED_IMG": data_uri(cursed, "JPEG", 80),
     }
     for name, sheet in panels.items():
-        out[name] = data_uri(panel(load(sheet)), "JPEG", 78)
+        cut = panel(load(sheet))
+        out[name] = data_uri(cut, "JPEG", 78)
+        place = name.removesuffix("_IMG")
+        if place in WATER:
+            out[place + "_WATER"] = data_uri(water_mask(place, cut.size))
     size = write_assets(ASSETS, out, "tools/build_chiongong.py")
     print(f"{len(monks)} faces, assets.js {size // 1024} KB")
 

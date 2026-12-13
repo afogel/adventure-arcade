@@ -6,7 +6,16 @@
 
 import type { CutscenePage } from '../engine/cutscene';
 import { t } from './i18n';
-import { GINKAKUJI_IMG, PATH_IMG, HEIAN_IMG, GATE_IMG, BELL_IMG } from './assets.js';
+import {
+  GINKAKUJI_IMG,
+  GINKAKUJI_WATER,
+  PATH_IMG,
+  PATH_WATER,
+  HEIAN_IMG,
+  HEIAN_WATER,
+  GATE_IMG,
+  BELL_IMG,
+} from './assets.js';
 
 export const INTRO: readonly CutscenePage[] = [
   {
@@ -16,6 +25,8 @@ export const INTRO: readonly CutscenePage[] = [
       'A walking tour of Kyoto with Greg, our guide. First stop: Ginkakuji, the Silver Pavilion. We saw the pond and the moss garden, and the view over Kyoto from the hill path.',
     ),
     picture: GINKAKUJI_IMG,
+    water: GINKAKUJI_WATER,
+    leaves: 3,
     pan: [70, 22],
   },
   {
@@ -25,6 +36,8 @@ export const INTRO: readonly CutscenePage[] = [
       "From there we walked south along the canal on the Philosopher's Path, under the bare cherry trees.",
     ),
     picture: PATH_IMG,
+    water: PATH_WATER,
+    leaves: 10,
     pan: [25, 62],
   },
   {
@@ -34,6 +47,8 @@ export const INTRO: readonly CutscenePage[] = [
       'Next, Heian Shrine and its gardens. We saw the pond and the covered bridge, and crossed on the stepping stones.',
     ),
     picture: HEIAN_IMG,
+    water: HEIAN_WATER,
+    leaves: 3,
     pan: [18, 58],
   },
   {
@@ -43,6 +58,7 @@ export const INTRO: readonly CutscenePage[] = [
       'Then Chion-in. We climbed the stone steps to the Sanmon, the biggest wooden temple gate in Japan.',
     ),
     picture: GATE_IMG,
+    leaves: 6,
     pan: [35, 52],
   },
   {
@@ -52,6 +68,7 @@ export const INTRO: readonly CutscenePage[] = [
       "Up the hill we saw the great bell: seventy tonnes of bronze. On New Year's Eve a crew of monks rings it 108 times. Now pick the crew.",
     ),
     picture: BELL_IMG,
+    leaves: 5,
     pan: [62, 45],
   },
 ];
