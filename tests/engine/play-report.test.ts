@@ -25,7 +25,49 @@ await test('a report needs a sensible id and a game', () => {
     rounds: 0,
     best: null,
     seconds: 0,
+    level: null,
+    levelName: null,
+    stage: null,
+    stages: null,
+    device: null,
+    app: null,
+    hour: null,
+    lang: null,
   });
+});
+
+await test('how and where: only known devices, real hours, short names', () => {
+  const report = cleanPlayReport(
+    {
+      ...visit,
+      device: 'phone',
+      app: true,
+      hour: 23,
+      level: 2,
+      levelName: ' SPICY\u0007 ',
+      stage: 3,
+      stages: 5,
+    },
+    100,
+  );
+  assert.ok(report);
+  assert.equal(report.device, 'phone');
+  assert.equal(report.app, true);
+  assert.equal(report.hour, 23);
+  assert.equal(report.level, 2);
+  assert.equal(report.levelName, 'SPICY');
+  assert.equal(report.stage, 3);
+  assert.equal(report.stages, 5);
+  const odd = cleanPlayReport(
+    { ...visit, device: 'fridge', app: 'yes', hour: 24, level: 1.5, levelName: 'x'.repeat(99) },
+    100,
+  );
+  assert.ok(odd);
+  assert.equal(odd.device, null);
+  assert.equal(odd.app, null);
+  assert.equal(odd.hour, null);
+  assert.equal(odd.level, null);
+  assert.equal(odd.levelName?.length, 24);
 });
 
 await test('numbers are whole, never negative and capped', () => {

@@ -2,7 +2,13 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
-import { bestScore, levelLabel, reportScore, stored } from '../../src/games/engine/arcade';
+import {
+  bestScore,
+  levelLabel,
+  reportProgress,
+  reportScore,
+  stored,
+} from '../../src/games/engine/arcade';
 import { FakeStorage, setGlobal } from './fakes';
 
 let storage = new FakeStorage();
@@ -120,4 +126,18 @@ await test('reportScore outside the arcade does nothing, quietly', () => {
   assert.doesNotThrow(() => {
     reportScore(1);
   });
+});
+
+await test('reportProgress tells the arcade how many stages are cleared', () => {
+  const posted: unknown[] = [];
+  setGlobal('location', { origin: 'http://arcade.test' });
+  setGlobal('window', {
+    parent: {
+      postMessage: (message: unknown): void => {
+        posted.push(message);
+      },
+    },
+  });
+  reportProgress(2, 5);
+  assert.deepEqual(posted, [{ type: 'arcade:progress', stage: 2, of: 5 }]);
 });

@@ -3,7 +3,16 @@ import Base from '../../layouts/Base.astro';
 import { points, utcLabel } from '../../lib/format';
 import { listGames } from '../../lib/games';
 import { duration, lastDays, percent } from '../../lib/play-report';
-import { usage, type GameUsage } from '../../lib/plays';
+import {
+  SLICES,
+  funnel,
+  isSlice,
+  sliceBy,
+  usage,
+  type GameUsage,
+  type Slice,
+  type SliceRow,
+} from '../../lib/plays';
 
 // The middleware has already checked the backoffice cookie.
 const PERIODS = [
@@ -19,7 +28,24 @@ const since =
     ? null
     : `${lastDays(now, period.days)[0] ?? now.toISOString().slice(0, 10)}T00:00:00.000Z`;
 
-const [games, stats] = await Promise.all([listGames(), usage(since)]);
+const askedSlice = Astro.url.searchParams.get('by');
+const slice: Slice = isSlice(askedSlice) ? askedSlice : 'player';
+const allGames = await listGames();
+const askedGame = Astro.url.searchParams.get('game') ?? '';
+const focus = allGames.find((game) => game.def.slug === askedGame)?.def.slug ?? '';
+const [stats, flow, sliced] = await Promise.all([
+  usage(since),
+  funnel(since, focus),
+  sliceBy(slice, since, focus),
+]);
+const games = allGames;
+
+/** A link to this page with some of its choices changed. */
+function linkWith(change: Record<string, string>): string {
+  const params = new URLSearchParams({ days: period.key, game: focus, by: slice, ...change });
+  for (const [key, value] of [...params]) if (value === '') params.delete(key);
+  return `/backoffice/analytics?${params.toString()}#${change['by'] === undefined ? 'top' : 'slices-title'}`;
+}
 
 /** Every game that is open now or has anything to show, most played first. */
 const rows = games
@@ -73,10 +99,95 @@ const ticks = new Set([0, 1, 2, 3].map((part) => Math.round(((chartDays.length -
 
 const titleOf = (slug: string): string =>
   games.find((game) => game.def.slug === slug)?.def.title ?? slug;
+
+// How far visits get, as a share of the visits that opened the game.
+const steps = [
+  { label: 'Opened the game', count: flow.opened },
+  { label: 'Touched it', count: flow.touched },
+  { label: 'Picked a difficulty', count: flow.picked },
+  { label: 'Finished a round', count: flow.finished },
+  { label: 'Played again', count: flow.again },
+];
+const widest = Math.max(1, flow.opened);
+
+const countries = new Intl.DisplayNames(['en'], { type: 'region' });
+const countryName = (code: string): string => {
+  try {
+    return countries.of(code) ?? code;
+  } catch {
+    return code;
+  }
+};
+const LANGS: Record<string, string> = { en: 'English', ja: '日本語', ko: '한국어' };
+const DEVICES: Record<string, string> = {
+  phone: '📱 Phone',
+  tablet: '📲 Tablet',
+  desktop: '💻 Computer',
+};
+
+/** What a row of the chosen slice is called. */
+function sliceLabel(row: SliceRow): string {
+  if (row.key === '') {
+    if (slice === 'player') return 'No saved name';
+    if (slice === 'level') return 'None picked';
+    if (slice === 'stage') return 'None reported';
+    return 'Not known';
+  }
+  switch (slice) {
+    case 'game':
+      return titleOf(row.key);
+    case 'player':
+      return row.name ?? 'Removed player';
+    case 'level': {
+      const [game = '', index = '0'] = row.key.split('|');
+      const level = `${String(Number(index) + 1)} · ${row.name ?? ''}`;
+      return focus === '' ? `${titleOf(game)} · ${level}` : level;
+    }
+    case 'stage':
+      return `${row.key} cleared`;
+    case 'again':
+      return row.key === '5' ? '5 or more' : row.key;
+    case 'country':
+      return countryName(row.key);
+    case 'city': {
+      const [country = '', city] = row.key.split('|');
+      return city === undefined ? countryName(country) : `${city}, ${countryName(country)}`;
+    }
+    case 'device':
+      return DEVICES[row.key] ?? row.key;
+    case 'app':
+      return row.key === '1' ? 'Home-screen app' : 'Browser tab';
+    case 'lang':
+      return LANGS[row.key] ?? row.key;
+    case 'hour':
+      return `${row.key.padStart(2, '0')}:00`;
+  }
+}
+
+/** Slices with an order of their own are listed in it; the rest by time played. */
+const ORDERED: readonly Slice[] = ['level', 'stage', 'again', 'hour'];
+const sliceRows = ORDERED.includes(slice)
+  ? sliced.toSorted((a, b) => {
+      if (a.key === '' || b.key === '') return a.key === '' ? 1 : -1;
+      // "kaizoom|1" sorts by game, then level; "2/5" and "14" by their number.
+      return slice === 'level' ? a.key.localeCompare(b.key) : parseFloat(a.key) - parseFloat(b.key);
+    })
+  : sliced;
+const mostTime = Math.max(1, ...sliceRows.map((row) => row.seconds));
+const SLICE_NOTES: Partial<Record<Slice, string>> = {
+  level: 'Only games with a difficulty menu report this.',
+  stage:
+    'Stages cleared in the furthest round of the visit. Reported by Sakescade, Uniqlost and Shibuya Scramble (shots taken) so far.',
+  again: 'How many rounds reached a final score in one visit.',
+  city: 'From Cloudflare, by the network the visitor was on. No addresses are stored.',
+  country: 'From Cloudflare, by the network the visitor was on. No addresses are stored.',
+  hour: "On the player's own clock, when they opened the game.",
+  player: 'Players with a saved name; everyone else is under "No saved name".',
+};
 ---
 
 <Base title="Analytics">
-  <header>
+  <header id="top">
     <h1>ANALYTICS</h1>
     <a class="btn ghost" href="/backoffice">
       ◀ BACKOFFICE
@@ -87,7 +198,7 @@ const titleOf = (slug: string): string =>
     <nav class="tabs" aria-label="Period">
       {PERIODS.map((option) => (
         <a
-          href={`/backoffice/analytics?days=${option.key}`}
+          href={linkWith({ days: option.key })}
           aria-current={option.key === period.key ? 'page' : undefined}
         >
           {option.label}
@@ -191,6 +302,124 @@ const titleOf = (slug: string): string =>
           </table>
         </div>
       </details>
+    </section>
+
+    <form class="filters" method="get" action="/backoffice/analytics#flow-title" id="filters">
+      <input type="hidden" name="days" value={period.key} />
+      <label>
+        Game
+        <select name="game">
+          <option value="" selected={focus === ''}>
+            All games
+          </option>
+          {games
+            .filter(
+              (game) =>
+                game.phase === 'live' || stats.games.some((row) => row.gameSlug === game.def.slug),
+            )
+            .map((game) => (
+              <option value={game.def.slug} selected={game.def.slug === focus}>
+                {game.def.emoji} {game.def.title}
+              </option>
+            ))}
+        </select>
+      </label>
+      <label>
+        Slice by
+        <select name="by">
+          {Object.entries(SLICES).map(([key, option]) => (
+            <option value={key} selected={key === slice}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button class="btn" type="submit">
+        SHOW
+      </button>
+    </form>
+
+    <section aria-labelledby="flow-title">
+      <h2 id="flow-title">
+        HOW FAR PEOPLE GET{focus !== '' && ` · ${titleOf(focus).toUpperCase()}`}
+      </h2>
+      <ol class="flow panel">
+        {steps.map((step) => (
+          <li>
+            <span class="what">{step.label}</span>
+            <span class="track">
+              <span class="fill" style={`width: ${String((step.count / widest) * 100)}%`}></span>
+            </span>
+            <span class="n">{points(step.count)}</span>
+            <span class="n dim">{percent(step.count, flow.opened)}</span>
+          </li>
+        ))}
+      </ol>
+      <p class="dim note">
+        Each step is a share of the visits that opened the game. Games without a difficulty menu
+        skip "picked a difficulty". Pick "Furthest stage" below to see stages inside a round.
+      </p>
+    </section>
+
+    <section aria-labelledby="slices-title">
+      <h2 id="slices-title">
+        BY {SLICES[slice].label.toUpperCase()}
+        {focus !== '' && ` · ${titleOf(focus).toUpperCase()}`}
+      </h2>
+      <nav class="chips" aria-label="Slice by">
+        {Object.entries(SLICES).map(([key, option]) => (
+          <a href={linkWith({ by: key })} aria-current={key === slice ? 'page' : undefined}>
+            {option.label}
+          </a>
+        ))}
+      </nav>
+      {SLICE_NOTES[slice] !== undefined && <p class="dim note">{SLICE_NOTES[slice]}</p>}
+      {sliceRows.length === 0 ? (
+        <p class="empty">No visits in this period.</p>
+      ) : (
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>{SLICES[slice].label}</th>
+                <th class="n">Opened</th>
+                <th class="n">Played</th>
+                <th class="n">Rounds</th>
+                <th class="n">Left early</th>
+                <th>Time</th>
+                <th class="n">A game</th>
+                <th class="n">Players</th>
+                <th class="n">Games</th>
+                <th class="n">Best</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sliceRows.map((row) => (
+                <tr>
+                  <th scope="row">{sliceLabel(row)}</th>
+                  <td class="n">{points(row.visits)}</td>
+                  <td class="n">{points(row.engaged)}</td>
+                  <td class="n">{points(row.rounds)}</td>
+                  <td class="n">{percent(row.engaged - row.finished, row.engaged)}</td>
+                  <td class="time">
+                    <span class="track">
+                      <span
+                        class="fill"
+                        style={`width: ${String((row.seconds / mostTime) * 100)}%`}
+                      ></span>
+                    </span>
+                    {duration(row.seconds)}
+                  </td>
+                  <td class="n">{row.engaged === 0 ? '–' : duration(row.seconds / row.engaged)}</td>
+                  <td class="n">{points(row.players)}</td>
+                  <td class="n">{points(row.games)}</td>
+                  <td class="n">{row.best === null ? '–' : points(row.best)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
 
     <section aria-labelledby="games-title">
@@ -320,6 +549,11 @@ const titleOf = (slug: string): string =>
 </Base>
 
 <script>
+  // Picking a game or a slice shows it straight away (the SHOW button is for no script).
+  const filters = document.querySelector<HTMLFormElement>('#filters');
+  for (const select of filters?.querySelectorAll('select') ?? []) {
+    select.addEventListener('change', () => filters?.submit());
+  }
   // Hovering a day shows its numbers above the chart.
   const tip = document.querySelector<HTMLElement>('#tip');
   for (const slot of document.querySelectorAll<HTMLElement>('.slot[data-tip]')) {
@@ -337,6 +571,101 @@ const titleOf = (slug: string): string =>
 </script>
 
 <style>
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: end;
+    margin-top: 1.25rem;
+  }
+
+  .filters label {
+    display: grid;
+    gap: 0.3rem;
+    font-size: 0.95rem;
+  }
+
+  .filters select {
+    background: var(--bg);
+    border: 3px solid var(--ink);
+    padding: 0.4em 0.5em;
+    min-width: 12rem;
+  }
+
+  .filters .btn {
+    font-size: 0.6rem;
+    box-shadow: 3px 3px 0 #000;
+  }
+
+  .flow {
+    list-style: none;
+    display: grid;
+    gap: 0.6rem;
+    margin: 0;
+    padding: 1rem;
+  }
+
+  .flow li {
+    display: grid;
+    grid-template-columns: minmax(9rem, 12rem) 1fr 4rem 3.5rem;
+    gap: 0.75rem;
+    align-items: center;
+  }
+
+  @media (max-width: 36rem) {
+    .flow li {
+      grid-template-columns: 1fr auto auto;
+      gap: 0.3rem 0.75rem;
+    }
+
+    .flow .track {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+  }
+
+  .track {
+    display: block;
+    height: 0.9rem;
+    background: #ffffff14;
+    border-radius: 0 4px 4px 0;
+  }
+
+  .fill {
+    display: block;
+    height: 100%;
+    min-width: 2px;
+    background: var(--yellow);
+    border-radius: 0 4px 4px 0;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .chips a {
+    padding: 0.2em 0.6em;
+    color: var(--ink);
+    text-decoration: none;
+    border: 2px solid var(--dim);
+  }
+
+  .chips a[aria-current='page'] {
+    color: #1b1530;
+    background: var(--yellow);
+    border-color: var(--yellow);
+  }
+
+  td.time {
+    display: grid;
+    grid-template-columns: 6rem auto;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
   header {
     display: flex;
     flex-wrap: wrap;

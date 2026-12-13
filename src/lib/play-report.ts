@@ -3,7 +3,10 @@
  * from the database code so the rules can be tested on their own.
  */
 
-/** A visit as the device reports it. Every number only ever grows during a visit. */
+export const DEVICES = ['phone', 'tablet', 'desktop'] as const;
+export type Device = (typeof DEVICES)[number];
+
+/** A visit as the device reports it. Every count only ever grows during a visit. */
 export interface PlayReport {
   id: string;
   game: string;
@@ -11,6 +14,19 @@ export interface PlayReport {
   rounds: number;
   best: number | null;
   seconds: number;
+  /** The difficulty last picked: its place in the game's list, and its (translated) name. */
+  level: number | null;
+  levelName: string | null;
+  /** The furthest stage cleared, out of how many, for games that report stages. */
+  stage: number | null;
+  stages: number | null;
+  device: Device | null;
+  /** Opened from the home-screen app rather than a browser tab. */
+  app: boolean | null;
+  /** 0-23 on the player's own clock when the visit started. */
+  hour: number | null;
+  /** The arcade's language for this visitor; filled in by the server. */
+  lang: 'en' | 'ja' | 'ko' | null;
 }
 
 const ID = /^[\w-]{8,64}$/u;
@@ -21,6 +37,23 @@ export const MAX_ROUNDS = 500;
 function count(raw: unknown, max: number): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0) return 0;
   return Math.min(Math.floor(raw), max);
+}
+
+/** A whole number from 0 to `max`, or null. */
+function whole(raw: unknown, max: number): number | null {
+  return typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0 && raw <= max
+    ? raw
+    : null;
+}
+
+/** A short name with no control characters, or null. */
+function label(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const text = raw
+    .replace(/\p{Cc}/gu, '')
+    .trim()
+    .slice(0, 24);
+  return text === '' ? null : text;
 }
 
 /** Reads a report from a request body; null when it can't be one. `maxScore` caps `best`. */
@@ -44,6 +77,14 @@ export function cleanPlayReport(
         ? best
         : null,
     seconds: count(body?.['seconds'], MAX_SECONDS),
+    level: whole(body?.['level'], 9),
+    levelName: label(body?.['levelName']),
+    stage: whole(body?.['stage'], 999),
+    stages: whole(body?.['stages'], 999),
+    device: DEVICES.find((device) => device === body?.['device']) ?? null,
+    app: typeof body?.['app'] === 'boolean' ? body['app'] : null,
+    hour: whole(body?.['hour'], 23),
+    lang: null,
   };
 }
 

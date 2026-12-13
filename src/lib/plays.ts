@@ -2,21 +2,42 @@ import { env } from 'cloudflare:workers';
 
 import type { PlayReport } from './play-report';
 
+/** Where a visit came from, as Cloudflare places it. */
+export interface Place {
+  country: string | null;
+  region: string | null;
+  city: string | null;
+}
+
 /** Records a visit, or grows the one already recorded under the same id. */
-export async function recordPlay(report: PlayReport, playerId: string | null): Promise<void> {
+export async function recordPlay(
+  report: PlayReport,
+  playerId: string | null,
+  place: Place,
+): Promise<void> {
   const now = new Date().toISOString();
-  // Each number only grows, so a late or repeated send never undoes a newer one. An id can't be
-  // moved to another game.
+  // Counts only grow, so a late or repeated send never undoes a newer one. Where and how the
+  // visit happened is kept from its first send. An id can't be moved to another game.
   await env.DB.prepare(
-    `INSERT INTO plays (id, game_slug, player_id, started_at, updated_at, engaged, rounds, best, seconds)
-     VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?6, ?7, ?8)
+    `INSERT INTO plays (id, game_slug, player_id, started_at, updated_at, engaged, rounds, best,
+                        seconds, level, level_name, stage, stages, country, region, city, device,
+                        app, lang, local_hour)
+     VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)
      ON CONFLICT (id) DO UPDATE SET
        player_id = COALESCE(plays.player_id, excluded.player_id),
        updated_at = excluded.updated_at,
        engaged = MAX(plays.engaged, excluded.engaged),
        rounds = MAX(plays.rounds, excluded.rounds),
        best = NULLIF(MAX(COALESCE(plays.best, -1), COALESCE(excluded.best, -1)), -1),
-       seconds = MAX(plays.seconds, excluded.seconds)
+       seconds = MAX(plays.seconds, excluded.seconds),
+       level = COALESCE(excluded.level, plays.level),
+       level_name = COALESCE(excluded.level_name, plays.level_name),
+       stage = NULLIF(MAX(COALESCE(plays.stage, -1), COALESCE(excluded.stage, -1)), -1),
+       stages = COALESCE(plays.stages, excluded.stages),
+       device = COALESCE(plays.device, excluded.device),
+       app = COALESCE(plays.app, excluded.app),
+       lang = COALESCE(plays.lang, excluded.lang),
+       local_hour = COALESCE(plays.local_hour, excluded.local_hour)
      WHERE plays.game_slug = excluded.game_slug`,
   )
     .bind(
@@ -28,6 +49,17 @@ export async function recordPlay(report: PlayReport, playerId: string | null): P
       report.rounds,
       report.best,
       report.seconds,
+      report.level,
+      report.levelName,
+      report.stage,
+      report.stages,
+      place.country,
+      place.region,
+      place.city,
+      report.device,
+      report.app === null ? null : Number(report.app),
+      report.lang,
+      report.hour,
     )
     .run();
 }
@@ -172,4 +204,87 @@ export async function usage(since: string | null): Promise<Usage> {
     players: (players?.results ?? []) as PlayerUsage[],
     trackedSince: firstRow?.since ?? null,
   };
+}
+
+/** Ways to slice the visits. Each is a fixed SQL expression: nothing from the request is spliced in. */
+export const SLICES = {
+  game: { label: 'Game', key: 'p.game_slug' },
+  player: { label: 'Player', key: "COALESCE(p.player_id, '')" },
+  // Each game has its own difficulties, so they're kept apart: "kaizoom|1".
+  level: { label: 'Difficulty', key: "COALESCE(p.game_slug || '|' || p.level, '')" },
+  stage: { label: 'Furthest stage', key: "COALESCE(p.stage || '/' || p.stages, '')" },
+  again: { label: 'Rounds in one visit', key: 'MIN(p.rounds, 5)' },
+  country: { label: 'Country', key: "COALESCE(p.country, '')" },
+  city: { label: 'City', key: "COALESCE(p.country || '|' || p.city, p.country, '')" },
+  device: { label: 'Device', key: "COALESCE(p.device, '')" },
+  app: { label: 'App or browser', key: "COALESCE(p.app, '')" },
+  lang: { label: 'Language', key: "COALESCE(p.lang, '')" },
+  hour: { label: 'Hour (their clock)', key: "COALESCE(p.local_hour, '')" },
+} as const;
+export type Slice = keyof typeof SLICES;
+
+export function isSlice(value: unknown): value is Slice {
+  return typeof value === 'string' && Object.hasOwn(SLICES, value);
+}
+
+export interface SliceRow {
+  key: string;
+  /** A name to show when the key alone isn't one (a player's name, a difficulty's name). */
+  name: string | null;
+  visits: number;
+  engaged: number;
+  finished: number;
+  rounds: number;
+  seconds: number;
+  players: number;
+  games: number;
+  best: number | null;
+}
+
+/** Visits from `since` on (all time when null), for one game or all (''), split by `slice`. */
+export async function sliceBy(
+  slice: Slice,
+  since: string | null,
+  game: string,
+): Promise<SliceRow[]> {
+  const name =
+    slice === 'player'
+      ? "MAX(pl.avatar || ' ' || pl.name)"
+      : // Names come in the player's language; MIN favours the Latin one.
+        slice === 'level'
+        ? 'MIN(p.level_name)'
+        : 'NULL';
+  const { results } = await env.DB.prepare(
+    `SELECT CAST(${SLICES[slice].key} AS TEXT) AS key, ${name} AS name, COUNT(*) AS visits,
+            SUM(p.engaged) AS engaged, SUM(p.rounds > 0) AS finished, SUM(p.rounds) AS rounds,
+            SUM(p.seconds) AS seconds, COUNT(DISTINCT p.player_id) AS players,
+            COUNT(DISTINCT p.game_slug) AS games, MAX(p.best) AS best
+     FROM plays p LEFT JOIN players pl ON pl.id = p.player_id
+     WHERE p.started_at >= ?1 AND (?2 = '' OR p.game_slug = ?2)
+     GROUP BY 1 ORDER BY seconds DESC, visits DESC`,
+  )
+    .bind(since ?? '', game)
+    .all<SliceRow>();
+  return results;
+}
+
+/** How far visits get: opened, touched, picked a difficulty, finished a round, played again. */
+export interface Funnel {
+  opened: number;
+  touched: number;
+  picked: number;
+  finished: number;
+  again: number;
+}
+
+export async function funnel(since: string | null, game: string): Promise<Funnel> {
+  const row = await env.DB.prepare(
+    `SELECT COUNT(*) AS opened, COALESCE(SUM(engaged), 0) AS touched,
+            COALESCE(SUM(level IS NOT NULL), 0) AS picked,
+            COALESCE(SUM(rounds > 0), 0) AS finished, COALESCE(SUM(rounds > 1), 0) AS again
+     FROM plays WHERE started_at >= ?1 AND (?2 = '' OR game_slug = ?2)`,
+  )
+    .bind(since ?? '', game)
+    .first<Funnel>();
+  return row ?? { opened: 0, touched: 0, picked: 0, finished: 0, again: 0 };
 }

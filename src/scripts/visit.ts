@@ -17,6 +17,25 @@ const INPUTS = ['pointerdown', 'keydown', 'touchstart'] as const;
 export interface Visit {
   /** The game reported a final score. */
   round: (score: number) => void;
+  /** A difficulty was picked: its place in the game's list and its name. */
+  level: (index: number, name: string) => void;
+  /** `stage` stages of `of` are cleared. */
+  progress: (stage: number, of: number) => void;
+}
+
+/** Phone, tablet or desktop, by the pointer and the size of the screen. */
+function deviceKind(): 'phone' | 'tablet' | 'desktop' {
+  const touch = matchMedia('(pointer: coarse)').matches;
+  if (!touch) return 'desktop';
+  return Math.min(screen.width, screen.height) < 600 ? 'phone' : 'tablet';
+}
+
+/** Opened from the home-screen app rather than a browser tab. */
+function fromApp(): boolean {
+  return (
+    matchMedia('(display-mode: standalone)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true
+  );
 }
 
 export function trackVisit(slug: string, cabinet: HTMLIFrameElement | null): Visit {
@@ -25,6 +44,13 @@ export function trackVisit(slug: string, cabinet: HTMLIFrameElement | null): Vis
   let rounds = 0;
   let best: number | null = null;
   let seconds = 0;
+  let level: number | null = null;
+  let levelName: string | null = null;
+  let stage: number | null = null;
+  let stages: number | null = null;
+  const device = deviceKind();
+  const app = fromApp();
+  const hour = new Date().getHours();
   let lastInput = Number.NEGATIVE_INFINITY;
   let sent = '';
 
@@ -36,6 +62,13 @@ export function trackVisit(slug: string, cabinet: HTMLIFrameElement | null): Vis
       rounds,
       best,
       seconds: Math.round(seconds),
+      level,
+      levelName,
+      stage,
+      stages,
+      device,
+      app,
+      hour,
     });
     if (body === sent) return;
     sent = body;
@@ -110,6 +143,17 @@ export function trackVisit(slug: string, cabinet: HTMLIFrameElement | null): Vis
       best = Math.max(best ?? 0, score);
       lastInput = Date.now();
       engaged = true;
+      send();
+    },
+    level: (index, name) => {
+      level = index;
+      levelName = name;
+      touched();
+      send();
+    },
+    progress: (cleared, of) => {
+      stage = Math.max(stage ?? 0, cleared);
+      stages = of;
       send();
     },
   };
