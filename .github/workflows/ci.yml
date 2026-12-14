@@ -36,11 +36,33 @@ jobs:
       - name: Build
         run: npm run build
 
-  # Plays every game against its recording (tests/games/), in step with the checks above.
-  games:
-    name: Game replays
+  # One job per game, so the replays run side by side. The list is read from src/games, so a
+  # new game gets its own job without a change here.
+  list-games:
+    name: List games
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    outputs:
+      slugs: ${{ steps.list.outputs.slugs }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: List the games
+        id: list
+        run: |
+          slugs="$(for f in src/games/*/index.html; do basename "$(dirname "$f")"; done | jq -R . | jq -sc .)"
+          echo "slugs=$slugs" >> "$GITHUB_OUTPUT"
+          echo "$slugs"
+
+  # Plays each game against its recording (tests/games/), in step with the checks above.
+  replay:
+    name: Replay ${{ matrix.game }}
+    needs: list-games
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      # A broken game should not hide what the others say.
+      fail-fast: false
+      matrix:
+        game: ${{ fromJSON(needs.list-games.outputs.slugs) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -68,5 +90,24 @@ jobs:
       # Scores and page text are checked always. Pixels only for recordings made with this
       # runner's renderer (same Chromium, same fonts), which the tool works out by itself:
       # they differ from machine to machine, and would fail here for no fault of the change.
-      - name: Replay every game
-        run: npm run test:games -- --pixels auto --jobs "$(nproc)"
+      - name: Replay the game
+        env:
+          GAME: ${{ matrix.game }}
+        run: npm run test:games -- --pixels auto "$GAME"
+
+  # One check that stands for all the replays, under the name the single job used to have, so
+  # a branch rule (and the deploy) can wait on it without naming every game. It fails unless
+  # every replay passed: a skipped or cancelled one counts as a failure.
+  games:
+    name: Game replays
+    needs: [list-games, replay]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every game replayed
+        env:
+          LIST: ${{ needs.list-games.result }}
+          REPLAY: ${{ needs.replay.result }}
+        run: |
+          echo "list-games: $LIST, replay: $REPLAY"
+          [ "$LIST" = success ] && [ "$REPLAY" = success ]
