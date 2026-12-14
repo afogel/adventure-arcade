@@ -106,10 +106,7 @@ export interface FighterDef {
   name: string;
   /** A deer from Shikattacku's sprite atlas, or a person with a sheet of their own. */
   body: 'fawn' | 'doe' | 'buck' | 'human';
-  mangy?: boolean;
   sheet?: Sheet;
-  /** A deer's own look: a wash of colour over its coat, and how big it is drawn. */
-  coat?: { tint?: string; size?: number };
   /** Walking speed (px/s), the quick hit's damage and reach (px), and energy. */
   speed: number;
   power: number;
@@ -174,7 +171,6 @@ export const DEER: readonly FighterDef[] = [
     id: 'mogu',
     name: 'MOGU-MOGU',
     body: 'doe',
-    coat: { tint: 'rgba(236,150,84,.32)', size: 1.08 },
     speed: 64,
     power: 6,
     reach: 26,
@@ -191,7 +187,6 @@ export const DEER: readonly FighterDef[] = [
     id: 'twins',
     name: t('THE TWINS'),
     body: 'fawn',
-    coat: { size: 1.12 },
     pack: 2,
     speed: 88,
     power: 5,
@@ -216,7 +211,6 @@ export const DEER: readonly FighterDef[] = [
     id: 'boroboro',
     name: 'BOROBORO',
     body: 'doe',
-    mangy: true,
     speed: 70,
     power: 6,
     reach: 26,
@@ -237,7 +231,6 @@ export const DEER: readonly FighterDef[] = [
     id: 'kage',
     name: 'KAGE',
     body: 'doe',
-    coat: { tint: 'rgba(28,30,62,.58)' },
     speed: 84,
     power: 6,
     reach: 24,
@@ -262,7 +255,6 @@ export const DEER: readonly FighterDef[] = [
     id: 'dokanai',
     name: 'DOKANAI',
     body: 'doe',
-    coat: { tint: 'rgba(120,112,104,.36)', size: 1.22 },
     speed: 46,
     power: 8,
     reach: 26,
@@ -279,7 +271,6 @@ export const DEER: readonly FighterDef[] = [
     id: 'gang',
     name: t('THE SENBEI GANG'),
     body: 'doe',
-    coat: { tint: 'rgba(170,64,40,.26)', size: 0.94 },
     pack: 3,
     speed: 74,
     power: 6,
@@ -324,7 +315,6 @@ export const DEER: readonly FighterDef[] = [
     id: 'karikari',
     name: 'KARI-KARI',
     body: 'fawn',
-    coat: { tint: 'rgba(255,214,70,.34)', size: 1.18 },
     speed: 80,
     power: 5,
     reach: 22,
@@ -345,7 +335,6 @@ export const DEER: readonly FighterDef[] = [
     id: 'hakuroku',
     name: t('THE WHITE STAG'),
     body: 'buck',
-    coat: { tint: 'rgba(255,255,255,.62)', size: 1.32 },
     boss: true,
     speed: 66,
     power: 8,

@@ -8,11 +8,12 @@
 // title, fighter select, versus, the fight's picture and its speech bubbles, the tally, the end.
 import { initAudio, unlockAudio, muteButton } from '../engine/audio';
 import { byId, canvasById, context2d } from '../engine/dom';
-import { clamp, lerp, textPainter } from '../engine/draw';
+import { clamp, img, lerp, textPainter } from '../engine/draw';
+import { WATCHING, drawWatching } from './people';
+import { isDeer } from './deer';
 import { cutscene } from '../engine/cutscene';
 import { startLoop } from '../engine/loop';
 import { reportProgress, reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
-import { PERSON_FRAMES } from '../shikattacku/sprites';
 import { INTRO_PAGES, LOSE_PAGE, WIN_PAGE } from '../shikattacku/scenes';
 import {
   DEER,
@@ -49,7 +50,6 @@ import {
   drawPortrait,
   drawRunningDeer,
   drawShadow,
-  drawWatcher,
   headHeight,
   type Stance,
   type View,
@@ -59,6 +59,10 @@ import { t } from './i18n';
 import { drawRunners, resetRunners, updateRunners } from './runners';
 import { sfx } from './sfx';
 import { stageIsPicture, stagePicture } from './stages';
+import { BOARD_BG, VERSUS_BG } from './assets.js';
+
+const BOARD_PICTURE = img(BOARD_BG),
+  VERSUS_PICTURE = img(VERSUS_BG);
 
 const canvas = canvasById('game');
 const ctx = context2d(canvas);
@@ -121,8 +125,7 @@ let snack = -1;
 const SNACK_SECONDS = 0.8;
 const ARIEL_X = 120,
   ARIELLE_X = 152,
-  RINGSIDE_Y = GROUND - 9,
-  WATCHER = 0.8;
+  RINGSIDE_Y = GROUND - 15;
 
 function say(who: Bubble['who'], words: string, seconds = 1.6): void {
   bubbles = bubbles.filter((each) => each.who !== who);
@@ -494,14 +497,15 @@ function drawShot(each: Shot): void {
     case 'mate': {
       // one of the pack, galloping through
       const def = each.owner === 1 ? match?.f[1].def : undefined;
-      const body = def === undefined || def.body === 'human' ? 'doe' : def.body;
-      const size = def === undefined ? 1 : deerSize(def);
       drawShadow(ctx, each.x, GROUND, 13);
-      ctx.save();
-      ctx.translate(Math.round(each.x), GROUND);
-      ctx.scale(size, size);
-      drawRunningDeer(ctx, body, 0, 0, each.face, clock);
-      ctx.restore();
+      drawRunningDeer(
+        ctx,
+        def !== undefined && isDeer(def.id) ? def.id : 'doe',
+        each.x,
+        GROUND,
+        each.face,
+        clock,
+      );
       if (each.t < 0.5 && Math.floor(clock * 10) % 2 === 0)
         drawText('!', each.face === 1 ? 36 : W - 36, GROUND - 44, '#ff7a6a', 8, 'center');
       break;
@@ -520,21 +524,44 @@ function drawShot(each: Shot): void {
 }
 
 function drawRingside(game: Match): void {
-  const hop = cheer > 0 && Math.floor(clock * 10) % 2 === 0 ? 3 : 0;
-  const him = wince > 0 ? PERSON_FRAMES.him.hit : PERSON_FRAMES.him.stand,
-    her = wince > 0 ? PERSON_FRAMES.her.hit : PERSON_FRAMES.her.stand;
-  ctx.save();
-  ctx.translate(0, RINGSIDE_Y);
-  ctx.scale(WATCHER, WATCHER);
-  drawWatcher(ctx, him, ARIEL_X / WATCHER, -hop / WATCHER);
-  drawWatcher(ctx, her, ARIELLE_X / WATCHER, -(cheer > 0 ? 3 - hop : 0) / WATCHER);
-  ctx.restore();
+  const beat = Math.floor(clock * 6) % 2 === 0;
+  const hop = cheer > 0 && beat ? 2 : 0;
+  const woofing = bubbles.some((each) => each.who === 2);
+  let him: number = WATCHING.watch,
+    her: number = WATCHING.watch;
+  if (woofing) {
+    him = WATCHING.woof;
+    her = WATCHING.woof;
+  } else if (wince > 0) {
+    him = WATCHING.wince;
+    her = WATCHING.wince;
+  } else if (cheer > 0) {
+    him = beat ? WATCHING.cheer : WATCHING.clap;
+    her = beat ? WATCHING.clap : WATCHING.cheer;
+  } else if (snack >= 0) her = WATCHING.cheer;
+  else if (game.phase === 'finisher') {
+    him = WATCHING.amazed;
+    her = WATCHING.amazed;
+  }
+  drawWatching(ctx, 0, him, ARIEL_X, RINGSIDE_Y - hop);
+  drawWatching(ctx, 1, her, ARIELLE_X, RINGSIDE_Y - (cheer > 0 ? 2 - hop : 0));
+  // a low fence they lean on, which is also where the picture of them stops
+  const left = ARIEL_X - 26,
+    wide = ARIELLE_X - ARIEL_X + 52;
+  box('#3a2414', left - 1, RINGSIDE_Y - 5, wide + 2, 13);
+  box('#a8703a', left, RINGSIDE_Y - 4, wide, 4);
+  box('#8a5a2c', left, RINGSIDE_Y + 1, wide, 6);
+  box('#c98a48', left, RINGSIDE_Y - 4, wide, 1);
+  for (const post of [left + 2, left + wide / 2 - 2, left + wide - 6]) {
+    box('#3a2414', post - 1, RINGSIDE_Y - 7, 6, 21);
+    box('#a8703a', post, RINGSIDE_Y - 6, 4, 19);
+  }
   if (snack >= 0) {
     const [player] = game.f;
     const along = clamp(snack / SNACK_SECONDS, 0, 1);
     senbei(
       Math.round(lerp(ARIELLE_X, player.x, along)),
-      Math.round(lerp(RINGSIDE_Y - 22, GROUND - 24, along) - Math.sin(along * Math.PI) * 26),
+      Math.round(lerp(RINGSIDE_Y - 30, GROUND - 24, along) - Math.sin(along * Math.PI) * 26),
       true,
     );
   }
@@ -628,6 +655,8 @@ function drawFight(game: Match): void {
         pose: 'idle',
         t: 0,
         clock: clock + each * 0.3,
+        // the gang's other two have a look of their own: the tall one and the round one
+        ...(cpu.def.id === 'gang' ? { look: 9 + each } : {}),
       });
     }
   // whoever is swinging is drawn on top
@@ -679,7 +708,7 @@ function drawFight(game: Match): void {
   drawRunners(ctx);
   drawBars(game);
   for (const each of bubbles) {
-    if (each.who === 2) bubble(each.words, zoomX(ARIEL_X - 4), zoomY(RINGSIDE_Y - 36));
+    if (each.who === 2) bubble(each.words, zoomX(ARIEL_X - 4), zoomY(RINGSIDE_Y - 50));
     else {
       const view = views[each.who];
       if (!hidden[each.who])
@@ -727,33 +756,37 @@ function drawFight(game: Match): void {
   }
 }
 
-function drawBig(def: FighterDef, x: number, face: 1 | -1, pose: Stance): void {
+function drawBig(def: FighterDef, x: number, face: 1 | -1, pose: Stance, look?: number): void {
   ctx.save();
   ctx.translate(x, 140);
   ctx.scale(1.8, 1.8);
   drawShadow(ctx, 0, 0, 14);
-  drawFighter(ctx, { def, x: 0, y: 0, face, pose, t: 0, clock });
+  drawFighter(ctx, {
+    def,
+    x: 0,
+    y: 0,
+    face,
+    pose,
+    t: 0,
+    clock,
+    ...(look === undefined ? {} : { look }),
+  });
   ctx.restore();
 }
 
 function drawVersus(): void {
   const foe = ladder[rung] ?? hero;
-  ctx.fillStyle = '#c8922a';
-  ctx.fillRect(0, 0, W / 2, H);
-  ctx.fillStyle = '#3f7a3a';
-  ctx.fillRect(W / 2, 0, W / 2, H);
-  for (let ray = 0; ray < 9; ray++) {
-    ctx.fillStyle = ray % 2 === 0 ? '#d9a53a' : '#c8922a';
-    ctx.fillRect(0, ray * 20, W / 2, 10);
-    ctx.fillStyle = ray % 2 === 0 ? '#4a8a44' : '#3f7a3a';
-    ctx.fillRect(W / 2, ray * 20 + 10, W / 2, 10);
-  }
-  ctx.fillStyle = INK;
-  ctx.fillRect(W / 2 - 2, 0, 4, H);
+  ctx.drawImage(VERSUS_PICTURE, 0, 0, W, H);
   const slide = clamp(phaseTime / 0.35, 0, 1);
   drawBig(hero, lerp(-40, 66, slide), 1, 'idle');
   for (let each = (foe.pack ?? 1) - 1; each >= 0; each--)
-    drawBig(foe, lerp(W + 40, W - 66, slide) + each * 22 - ((foe.pack ?? 1) - 1) * 8, -1, 'idle');
+    drawBig(
+      foe,
+      lerp(W + 40, W - 66, slide) + each * 22 - ((foe.pack ?? 1) - 1) * 8,
+      -1,
+      'idle',
+      foe.id === 'gang' && each > 0 ? 9 + each : undefined,
+    );
   box('#1c2a14', 0, 0, W, 24);
   drawText(
     rung === ladder.length - 1
@@ -778,10 +811,6 @@ function drawVersus(): void {
   );
   drawText(hero.special.name, 8, 165, '#fff3dc', 5, 'left');
   drawText(foe.crack?.name ?? foe.special.name, W - 8, 165, '#fff3dc', 5, 'right');
-  if (slide >= 1) {
-    box('#c8322f', W / 2 - 17, 70, 34, 22);
-    drawText('VS', W / 2, 75, '#fff3dc', 12, 'center');
-  }
 }
 
 function drawTally(): void {
@@ -856,19 +885,8 @@ function draw(): void {
   else if (match !== null && (phase === 'fight' || phase === 'ending' || phase === 'over'))
     drawFight(match);
   else {
-    // behind the title and the fighter-select screen: the park, and a few of the cast
-    ctx.drawImage(stagePicture('lawn'), 0, 0, W, H);
-    DEER.filter((_, at) => at % 3 === 0).forEach((def, at) => {
-      drawFighter(ctx, {
-        def,
-        x: 40 + at * 62,
-        y: GROUND,
-        face: at % 2 === 0 ? 1 : -1,
-        pose: 'idle',
-        t: 0,
-        clock,
-      });
-    });
+    // behind the title and the fighter-select screen: the tournament board
+    ctx.drawImage(BOARD_PICTURE, 0, 0, W, H);
   }
   if (phase === 'select') drawPortraits();
 }

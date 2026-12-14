@@ -15,6 +15,7 @@ import {
   JUNIOR_IMG,
   MONK_IMG,
   OJI_IMG,
+  RINGSIDE_IMG,
   SENBEIMARU_IMG,
   SVETLANA_IMG,
 } from './assets.js';
@@ -104,4 +105,44 @@ export function drawFrame(
 /** How tall a figure of this size stands, in world pixels. */
 export function standing(size: number): number {
   return 48 * size;
+}
+
+/* ---------- Ariel and Arielle at ringside ---------- */
+
+// Their own atlas: 6 columns by 3 rows of RING_W x RING_H cells, each figure standing on the
+// bottom of its cell. Rows 1 and 2 are Ariel and Arielle from the waist up, in the same six
+// moods: watching, cheering, wincing, woofing (she laughs), clapping, amazed.
+const RINGSIDE = img(RINGSIDE_IMG);
+const RING_W = 176,
+  RING_H = 156;
+/** World pixels per atlas pixel: a little bigger than the fighters, they are the stars. */
+const RING_WORLD = 0.34;
+
+export const WATCHING = { watch: 0, cheer: 1, wince: 2, woof: 3, clap: 4, amazed: 5 } as const;
+
+/** One of the two at ringside: `who` 0 is Ariel, 1 Arielle; `bottom` is where the waist sits. */
+export function drawWatching(
+  ctx: CanvasRenderingContext2D,
+  who: 0 | 1,
+  mood: number,
+  x: number,
+  bottom: number,
+): void {
+  const w = RING_W * RING_WORLD,
+    h = RING_H * RING_WORLD;
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(
+    RINGSIDE,
+    mood * RING_W,
+    who * RING_H,
+    RING_W,
+    RING_H,
+    Math.round(x - w / 2),
+    Math.round(bottom - h),
+    w,
+    h,
+  );
+  ctx.restore();
 }
