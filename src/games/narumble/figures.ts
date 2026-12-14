@@ -4,6 +4,7 @@ import { spriteArtist } from '../shikattacku/sprites';
 import { DEER_FRAME, DEER_SPECIAL, DEER_TALL, drawDeerFrame, isDeer, type DeerId } from './deer';
 import type { CrackKind, FighterDef, Sheet, Special } from './data';
 import { FRAME, drawFrame, standing } from './people';
+import { AURA, FX, HEAD_RING, drawFx } from './effects';
 import type { Pose } from './fight';
 
 /** A pose a fighter can be drawn in: the ones a fight has, plus two for the finishing moves. */
@@ -110,20 +111,6 @@ function deerFrame(id: DeerId, view: View, special: Special): number {
   }
 }
 
-/** What goes round a cracked-up deer's head: a different colour for each kind of cracked. */
-const BUZZ: Record<CrackKind, string> = {
-  zoomies: '#9fd8ff',
-  munchies: '#ffb46a',
-  giggles: '#ffb7c8',
-  itchies: '#d0c4b0',
-  bigeyes: '#c8a0ff',
-  stubborn: '#ff7a6a',
-  frenzy: '#ffd257',
-  rage: '#ff5a4a',
-  always: '#ffe24a',
-  golden: '#fff2a0',
-};
-
 /** How big a deer is next to a plain one, for its shadow and what goes round it. */
 export function deerSize(def: FighterDef): number {
   return DEER_TALL[deerId(def)] / 40;
@@ -148,28 +135,29 @@ function drawDeer(ctx: CanvasRenderingContext2D, view: View): void {
       y -= Math.floor(view.clock * 14) % 2;
     if (cracked === 'golden') y -= 2 + Math.round(Math.sin(view.clock * 5) * 1.5);
   }
-  const size = deerSize(def);
+  const tall = DEER_TALL[id];
+  const shown = cracked !== null && pose !== 'down' && pose !== 'munch';
+  // some crackle while they are cracked up
+  const aura = cracked === null ? undefined : AURA[cracked];
+  if (shown && aura !== undefined && pose !== 'crash')
+    // the golden one is a solid glow, so it is kept small and faint behind the stag
+    drawFx(
+      ctx,
+      aura + (Math.floor(view.clock * 10) % 3),
+      x,
+      y - tall * (cracked === 'golden' ? 0.45 : 0.55),
+      tall * (cracked === 'golden' ? 1.15 : 1.6),
+      cracked === 'golden' ? 0.5 : 0.85,
+    );
   drawDeerFrame(ctx, id, frame, x, y, view.face);
-  if (cracked !== null && pose !== 'down') {
-    const top = y - headHeight(def) + 4;
-    ctx.fillStyle = BUZZ[cracked];
-    if (pose === 'crash') {
-      // the comedown: little puffs of sleep drifting up
-      for (let puff = 0; puff < 3; puff++) {
-        const rise = (view.clock * 14 + puff * 9) % 27;
-        ctx.fillRect(Math.round(x + 8 + puff * 4), Math.round(y - 20 - rise), 3, 2);
-      }
-    } else
-      for (let spark = 0; spark < 5; spark++) {
-        const turn = view.clock * 9 + (spark * Math.PI * 2) / 5;
-        ctx.fillRect(
-          Math.round(x + view.face * 10 * size + Math.cos(turn) * 13),
-          Math.round(top + Math.sin(turn) * 7),
-          2,
-          2,
-        );
-      }
-  }
+  if (shown)
+    drawFx(
+      ctx,
+      pose === 'crash' ? FX.sleep : HEAD_RING[cracked],
+      x + (pose === 'crash' ? 0 : view.face * tall * 0.2),
+      pose === 'crash' ? y - tall * 0.6 : y - tall + 2 + Math.sin(view.clock * 9),
+      24,
+    );
 }
 
 /* ---------- the people ---------- */

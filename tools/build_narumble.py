@@ -37,6 +37,10 @@ no fixed height, with a title in each row's first cell and often a caption under
 Sheet 613 is the marathon: single runners and packs, one pose each, that jog past in the
 foreground (runners.ts).
 
+Sheets 610, 612 and 660 are small things drawn over a fight (hit stars, dust, the senbei round
+a dizzy head, what circles a cracked-up deer, its aura, coins, a rosette); the ones used go in
+one atlas (effects.ts). Sheet 632 is blank ribbons for the words on screen.
+
 Their grid is found by looking for its lines. Titles and captions are small floating marks and
 go the same way speed lines do. Each deer is scaled so its first frame stands DEER[name][1]
 world pixels tall, and gets cells just big enough for its widest and tallest frame.
@@ -104,6 +108,31 @@ DEER = {
 RUNNERS = "613-narumble-runners.png"
 RUNNER_CELLS = [(0, 0), (0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (1, 0), (2, 0), (2, 1), (2, 2)]
 RUNNER_SCALE, RUNNER_W, RUNNER_H, RUNNER_COLUMNS = 0.6, 216, 190, 5
+# Small things drawn over a fight, from three sheets, all put in one atlas of FX_CELL squares
+# in this order (keep in step with src/games/narumble/effects.ts). Each sheet is described by
+# where its rows are (as shares of its height), how many columns it has across which share of
+# its width, and how much of a cell's top and bottom is writing rather than picture.
+FX_SHEETS = {
+    "612": ("612-narumble-effects.png", [(0.224, 0.378), (0.429, 0.584), (0.635, 0.791)], 8, (0, 1), 0, 0),
+    "660": ("660-narumble-effects.png", [(0.159, 0.364), (0.364, 0.569), (0.569, 0.774), (0.774, 0.978)], 6, (0.018, 0.984), 0.2, 0),
+    "610": ("610-narumble-helpers.png", [(0.179, 0.455), (0.458, 0.734), (0.737, 1.0)], 6, (0, 1), 0, 0.36),
+}
+# (sheet, row, column), in atlas order
+FX = (
+    [("612", 0, c) for c in range(7)]  # 0-2 stars, 3-5 puffs (too pale to cut), 6 the shield
+    + [("612", 1, c) for c in range(6)]  # 7-10 senbei circling, 11 a senbei, 12 a bitten one
+    + [("612", 2, 2), ("612", 2, 3)]  # 13, 14 a hoof coin won and not yet won
+    + [("660", 1, c) for c in range(6)]  # 15-20 what circles a cracked-up head
+    + [("660", 2, c) for c in range(6)]  # 21-23 the crackling aura, 24-26 the golden one
+    + [("660", 3, c) for c in range(6)]  # 27 lock, 28 open lock, 29 burst, 30 rosette, 31 bell, 32 halo
+    + [("660", 0, 2), ("660", 0, 4)]  # 33 the golden senbei, 34 crumbs
+    + [("610", 2, 3), ("610", 2, 4)]  # 35 a cloud of fur, 36 hearts
+)
+FX_CELL, FX_COLUMNS = 96, 8
+# Sheet 632: six blank ribbons, 2 across and 3 down. The red and the gold are used.
+RIBBONS = "632-narumble-ribbons.png"
+RIBBON_CELLS = [(0, 0), (0, 1)]
+RIBBON_W, RIBBON_H = 400, 120
 DEER_ROWS = 5
 # World pixels per atlas pixel, as in people.ts.
 WORLD = 0.3
@@ -313,6 +342,82 @@ def runners() -> Image.Image:
     return sheet
 
 
+def piece(
+    rgb: np.ndarray, box: tuple[int, int, int, int], pockets: bool = False
+) -> Image.Image | None:
+    """Whatever is drawn in `box` (left, top, right, bottom), every scrap of it, cut out."""
+    left, top, right, bottom = box
+    cell = cut(rgb[top:bottom, left:right], 0, pockets=pockets)
+    alpha = cell[..., 3] > 0
+    if not alpha.any():
+        return None
+    rows, columns = np.nonzero(alpha)
+    return Image.fromarray(cell, "RGBA").crop(
+        (columns.min(), rows.min(), columns.max() + 1, rows.max() + 1)
+    )
+
+
+def fitted(figure: Image.Image, wide: int, tall: int) -> Image.Image:
+    """`figure` shrunk to fit a wide x tall cell and centred in it."""
+    scale = min((wide - 4) / figure.width, (tall - 4) / figure.height, 1)
+    size = (max(1, round(figure.width * scale)), max(1, round(figure.height * scale)))
+    out = Image.new("RGBA", (wide, tall))
+    out.paste(figure.resize(size, Image.LANCZOS), ((wide - size[0]) // 2, (tall - size[1]) // 2))
+    return out
+
+
+def effects() -> Image.Image:
+    sheets = {}
+    for key, (file, *_) in FX_SHEETS.items():
+        sheets[key] = np.asarray(Image.open(SHEETS / file).convert("RGB"))
+    atlas_rows = -(-len(FX) // FX_COLUMNS)
+    sheet = Image.new("RGBA", (FX_CELL * FX_COLUMNS, FX_CELL * atlas_rows))
+    for at, (key, row, column) in enumerate(FX):
+        _, rows, columns, (start, end), above, below = FX_SHEETS[key]
+        rgb = sheets[key]
+        height, width, _ = rgb.shape
+        top, bottom = rows[row][0] * height, rows[row][1] * height
+        wide = (end - start) * width / columns
+        left = start * width + column * wide
+        figure = piece(
+            rgb,
+            (
+                round(left) + 10,
+                round(top + (bottom - top) * above) + 10,
+                round(left + wide) - 10,
+                round(bottom - (bottom - top) * below) - 10,
+            ),
+            pockets=True,
+        )
+        if figure is None:
+            print(f"  effect {at} is empty")
+            continue
+        sheet.paste(
+            fitted(figure, FX_CELL, FX_CELL),
+            ((at % FX_COLUMNS) * FX_CELL, (at // FX_COLUMNS) * FX_CELL),
+        )
+    return sheet
+
+
+def ribbons() -> Image.Image:
+    rgb = np.asarray(Image.open(SHEETS / RIBBONS).convert("RGB"))
+    height, width, _ = rgb.shape
+    sheet = Image.new("RGBA", (RIBBON_W, RIBBON_H * len(RIBBON_CELLS)))
+    for at, (row, column) in enumerate(RIBBON_CELLS):
+        figure = piece(
+            rgb,
+            (
+                column * width // 2 + 10,
+                row * height // 3 + 10,
+                (column + 1) * width // 2 - 10,
+                (row + 1) * height // 3 - 10,
+            ),
+        )
+        if figure is not None:
+            sheet.paste(fitted(figure, RIBBON_W, RIBBON_H), (0, at * RIBBON_H))
+    return sheet
+
+
 def uri(image: Image.Image) -> str:
     """A PNG of at most 255 colours, alpha kept: a quarter the size of the full-colour one."""
     reduced = image.quantize(255, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
@@ -394,6 +499,12 @@ def main() -> None:
     backed.alpha_composite(marathon)
     backed.convert("RGB").save(PREVIEW / "narumble-runners.png")
     assets["RUNNERS_IMG"] = uri(marathon)
+    for name, made in (("fx", effects()), ("ribbons", ribbons())):
+        backed = Image.new("RGBA", made.size, (60, 90, 70, 255))
+        backed.alpha_composite(made)
+        backed.convert("RGB").save(PREVIEW / f"narumble-{name}.png")
+        assets[f"{name.upper()}_IMG"] = uri(made)
+        print(f"{name}: {len(assets[f'{name.upper()}_IMG']) // 1024} KB")
     watchers = ringside()
     backed = Image.new("RGBA", watchers.size, (60, 90, 70, 255))
     backed.alpha_composite(watchers)

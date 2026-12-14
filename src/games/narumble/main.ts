@@ -11,6 +11,7 @@ import { byId, canvasById, context2d } from '../engine/dom';
 import { clamp, img, lerp, textPainter } from '../engine/draw';
 import { WATCHING, drawWatching } from './people';
 import { isDeer } from './deer';
+import { FX, drawFx, drawRibbon } from './effects';
 import { cutscene } from '../engine/cutscene';
 import { startLoop } from '../engine/loop';
 import { reportProgress, reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
@@ -442,15 +443,7 @@ function box(colour: string, x: number, y: number, w: number, h: number): void {
 }
 
 function senbei(x: number, y: number, full: boolean): void {
-  ctx.fillStyle = INK;
-  ctx.fillRect(x - 2, y - 3, 4, 6);
-  ctx.fillRect(x - 3, y - 2, 6, 4);
-  ctx.fillStyle = full ? '#d9a860' : '#5a4a3a';
-  ctx.fillRect(x - 2, y - 2, 4, 4);
-  if (full) {
-    ctx.fillStyle = '#f0cc90';
-    ctx.fillRect(x - 1, y - 1, 1, 1);
-  }
+  drawFx(ctx, FX.senbei, x, y, 8, full ? 1 : 0.3);
 }
 
 /** Words in a speech bubble, in at most two lines, with its tail at (x, y). */
@@ -519,11 +512,7 @@ function viewOf(me: Fighter): View {
 
 /** Three senbei going round a dizzy head. */
 function dizzyRing(x: number, y: number): void {
-  for (let each = 0; each < 3; each++) {
-    const turn = clock * 5 + (each * Math.PI * 2) / 3;
-    if (Math.sin(turn) < -0.2) continue;
-    senbei(Math.round(x + Math.cos(turn) * 10), Math.round(y + Math.sin(turn) * 3), true);
-  }
+  drawFx(ctx, FX.dizzy + (Math.floor(clock * 8) % 4), x, y, 26);
 }
 
 function drawShot(each: Shot): void {
@@ -533,13 +522,7 @@ function drawShot(each: Shot): void {
       senbei(Math.round(each.x), Math.round(y), true);
       break;
     case 'fur':
-      for (let tuft = 0; tuft < 5; tuft++) {
-        const x = each.x + Math.sin(tuft * 2.1 + each.t * 6) * 7,
-          ty = y + Math.cos(tuft * 1.7 + each.t * 5) * 6;
-        ctx.fillStyle = tuft % 2 === 0 ? '#b8a890' : '#d0c4b0';
-        ctx.fillRect(Math.round(x) - 3, Math.round(ty) - 2, 6, 4);
-        ctx.fillRect(Math.round(x) - 2, Math.round(ty) - 3, 4, 6);
-      }
+      drawFx(ctx, FX.fur, each.x, y + Math.sin(each.t * 6) * 2, 22 + Math.sin(each.t * 9) * 2);
       break;
     case 'ring':
       for (let wave = 0; wave < 3; wave++) {
@@ -645,8 +628,8 @@ function drawBars(game: Match): void {
     for (let each = 0; each < MAX_METER; each++)
       senbei(me.side === 0 ? 11 + each * 8 : W - 11 - each * 8, 30, me.meter >= each + 1);
     for (let each = 0; each < ROUNDS_TO_WIN; each++) {
-      const x = me.side === 0 ? 121 - each * 6 : W - 121 + each * 6;
-      box(me.wins > each ? '#ff7a6a' : '#3a2a20', x - 2, 17, 4, 4);
+      const x = me.side === 0 ? 121 - each * 8 : W - 121 + each * 8;
+      drawFx(ctx, me.wins > each ? FX.coin : FX.coinEmpty, x, 19, 7);
     }
   }
   const [, deer] = game.f;
@@ -726,24 +709,16 @@ function drawFight(game: Match): void {
   for (const spark of game.sparks) {
     const grow = spark.t / 0.4;
     const y = GROUND - spark.y;
-    if (spark.kind === 'star' || spark.kind === 'sneeze') {
+    if (spark.kind === 'star')
+      drawFx(ctx, FX.star + Math.min(2, Math.floor(grow * 3)), spark.x, y, 12 + grow * 12);
+    else if (spark.kind === 'sneeze') {
       const r = 3 + grow * 7;
-      ctx.fillStyle = spark.kind === 'star' ? '#ffd257' : '#ffffff';
+      ctx.fillStyle = '#ffffff';
       ctx.fillRect(Math.round(spark.x - r), Math.round(y) - 1, Math.round(r * 2), 2);
       ctx.fillRect(Math.round(spark.x) - 1, Math.round(y - r), 2, Math.round(r * 2));
-      ctx.fillRect(
-        Math.round(spark.x - r / 2),
-        Math.round(y - r / 2),
-        Math.round(r),
-        Math.round(r),
-      );
-    } else if (spark.kind === 'guard') {
-      ctx.strokeStyle = '#9fd8ff';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(spark.x, y, 5 + grow * 6, 0, Math.PI * 2);
-      ctx.stroke();
-    } else {
+    } else if (spark.kind === 'guard')
+      drawFx(ctx, FX.shield, spark.x, y, 14 + grow * 6, 1 - grow * 0.5);
+    else {
       ctx.fillStyle = '#e8dcc0';
       for (const way of [-1, 1])
         ctx.fillRect(
@@ -777,8 +752,10 @@ function drawFight(game: Match): void {
   const blink = Math.floor(clock * 4) % 2 === 0;
   switch (game.phase) {
     case 'intro':
-      if (game.t < 1.05) banner(t('ROUND {n}', { n: game.round }), 42, '#ffd257', 12);
-      else banner(t('FIGHT!'), 40, '#ff7a6a', 16);
+      if (game.t < 1.05) {
+        drawRibbon(ctx, 0, W / 2, 49, 150);
+        banner(t('ROUND {n}', { n: game.round }), 42, '#ffd257', 12);
+      } else banner(t('FIGHT!'), 40, '#ff7a6a', 16);
       break;
     case 'dizzy':
       banner(t('FINISH IT!'), 54, '#ff7a6a', 12);
@@ -880,6 +857,10 @@ function drawTally(): void {
     drawText(line.label, 52, 66 + at * 12, '#fff3dc', 5, 'left');
     drawText(`+${String(line.points)}`, W - 52, 66 + at * 12, '#ffd257', 5, 'right');
   });
+  if (newcomers.length > 0) {
+    drawFx(ctx, FX.rosette, 30, 126, 22);
+    drawFx(ctx, FX.rosette, W - 30, 126, 22);
+  }
   if (newcomers.length > 0 && Math.floor(clock * 4) % 2 === 0)
     drawText(
       t('NEW FIGHTER: {name}!', { name: newcomers.map((each) => each.name).join(' + ') }),
