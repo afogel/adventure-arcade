@@ -15,6 +15,7 @@ import { FX, drawFx, drawRibbon } from './effects';
 import { cutscene } from '../engine/cutscene';
 import { startLoop } from '../engine/loop';
 import {
+  leaveGame,
   reportPlaying,
   reportProgress,
   reportScore,
@@ -210,8 +211,28 @@ function busy(at: Phase): boolean {
   return at !== 'title' && at !== 'select' && at !== 'over';
 }
 
+/** The game is held still, with the way out showing. */
+let paused = false;
+
+/**
+ * Stops everything where it is, or lets it go on. Paused, the arcade is told no round is on, so
+ * its own buttons come back and one back is enough to leave.
+ */
+function setPaused(now: boolean): void {
+  if (now === paused || (now && !busy(phase))) return;
+  paused = now;
+  byId('paused').hidden = !now;
+  for (const key of ['left', 'right', 'up', 'down', 'a', 'b'] as const) press(key, false);
+  pressedA = false;
+  pressedB = false;
+  pressedGo = false;
+  reportPlaying(!now);
+  if (now) byId('resume').focus();
+}
+
 function setPhase(next: Phase): void {
   if (busy(next) !== busy(phase)) reportPlaying(busy(next));
+  byId('pause').hidden = !busy(next);
   phase = next;
   phaseTime = 0;
   pressedGo = false;
@@ -431,6 +452,7 @@ function afterTally(): void {
 }
 
 function update(dt: number): void {
+  if (paused) return;
   clock += dt;
   phaseTime += dt;
   intro.update(dt);
@@ -1260,6 +1282,11 @@ window.addEventListener('keydown', (event) => {
   // a focused button handles its own Enter and Space (a level button starts that level)
   if ((key === 'Enter' || key === ' ') && event.target instanceof HTMLButtonElement) return;
   if (key === 'm') toggleMute();
+  if (key === 'p' || (key === 'Escape' && paused)) {
+    setPaused(!paused);
+    return;
+  }
+  if (paused) return;
   const scene = [intro, winScene, loseScene].find((each) => each.showing);
   if (scene !== undefined) {
     if (key === 'Escape') {
@@ -1285,6 +1312,21 @@ window.addEventListener('keyup', (event) => {
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   const button = KEYS[key];
   if (button !== undefined) press(button, false);
+});
+// The pause button sits above the joystick. It only stops the game: leaving takes a second,
+// deliberate press on the screen it brings up.
+byId('pause').addEventListener('click', () => {
+  setPaused(true);
+});
+byId('resume').addEventListener('click', () => {
+  setPaused(false);
+});
+byId('leave').addEventListener('click', () => {
+  leaveGame();
+});
+// put down, or another tab or app in front: nobody is at the controls
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) setPaused(true);
 });
 window.addEventListener('blur', () => {
   for (const key of ['left', 'right', 'up', 'down', 'a', 'b'] as const) press(key, false);

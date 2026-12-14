@@ -54,6 +54,14 @@ export function reportPlaying(playing: boolean): void {
 }
 
 /**
+ * Asks the arcade to take the player back to where they came from (the library). Does nothing
+ * when the game is opened on its own.
+ */
+export function leaveGame(): void {
+  tellArcade({ type: 'arcade:leave' });
+}
+
+/**
  * Tells the arcade how far this round has got, for the backoffice analytics: `stage` stages
  * cleared out of `of`. Call it each time a stage is cleared. Nothing a player sees changes.
  */

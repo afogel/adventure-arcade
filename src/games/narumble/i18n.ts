@@ -16,6 +16,10 @@ export const t = gameTranslator({
     'COUNTER!': 'カウンター！',
     'iPhone full screen: Share, Add to Home Screen.':
       'iPhoneで全画面にするには：共有 → ホーム画面に追加。',
+    PAUSED: 'ポーズ',
+    RESUME: 'つづける',
+    LIBRARY: 'ライブラリー',
+    Pause: 'ポーズ',
     'UPPERCUT!': 'アッパー！',
     'SLAM!': 'たたきつけ！',
     Joystick: 'ジョイスティック',
@@ -179,6 +183,10 @@ export const t = gameTranslator({
     'COUNTER!': '카운터!',
     'iPhone full screen: Share, Add to Home Screen.':
       'iPhone에서 전체 화면으로: 공유 → 홈 화면에 추가.',
+    PAUSED: '일시정지',
+    RESUME: '계속하기',
+    LIBRARY: '라이브러리',
+    Pause: '일시정지',
     'UPPERCUT!': '어퍼컷!',
     'SLAM!': '내려찍기!',
     Joystick: '조이스틱',
