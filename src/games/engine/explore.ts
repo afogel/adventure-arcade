@@ -63,10 +63,29 @@ export interface ExploreOptions {
    * after a tap on nothing, `always`, or `never`.
    */
   hints?: 'touch' | 'always' | 'never';
+  /**
+   * Draws the game's own marks over the view, after the engine's: steam over a kettle, a glint
+   * on something not yet found. Only called while standing somewhere, not mid-walk.
+   */
+  onMarks?: (marks: CanvasRenderingContext2D, frame: MarksFrame) => void;
   /** Called with everything that happens, after the engine has shown it. */
   onEvents?: (events: readonly WorldEvent[]) => void;
   /** Called when a save from another device has been taken up before the visit began. */
   onSaveFound?: () => void;
+}
+
+/** What a game's own marks are drawn with. */
+export interface MarksFrame {
+  /** The marks canvas's size in CSS pixels, and a hundredth of its shorter side. */
+  wide: number;
+  high: number;
+  unit: number;
+  /** Seconds since the game was opened. */
+  clock: number;
+  /** 0 while the view is black, 1 when it is clear: multiply every mark's alpha by it. */
+  clear: number;
+  /** True when the player asked for less motion. */
+  still: boolean;
 }
 
 export interface Explore {
@@ -254,9 +273,14 @@ export function explore(options: ExploreOptions): Explore | null {
     }
     const view = world.view;
     if (view !== walk.here && walk.go(view, seconds, how) && moved && how !== 'dark') {
-      // the soft sound of steps on the way
-      for (let step = 0; step < Math.round(seconds / 0.55); step++) {
-        beep(90, 0.09, 'triangle', 0.045, -40, 0.15 + step * 0.55);
+      if (typeof how === 'object' && 'turn' in how) {
+        // a turn on the spot: one shift of the feet
+        beep(70, 0.12, 'triangle', 0.035, -20, 0.1);
+      } else {
+        // the soft sound of steps on the way
+        for (let step = 0; step < Math.round(seconds / 0.55); step++) {
+          beep(90, 0.09, 'triangle', 0.045, -40, 0.15 + step * 0.55);
+        }
       }
     }
     if (moved) {
@@ -271,6 +295,18 @@ export function explore(options: ExploreOptions): Explore | null {
     }
     save();
     options.onEvents?.(events);
+  };
+
+  /** How far past the edge of the picture the player has dragged (the sign says which way). */
+  let pushed = 0;
+  /** Turns on the spot to the view on the right (1) or the left (-1), where the place has one. */
+  const turnTo = (side: 1 | -1): boolean => {
+    if (walk.bound !== null) return false;
+    const events = world.turn(side > 0 ? 'right' : 'left');
+    if (events.length === 0) return false;
+    pushed = 0;
+    show(events);
+    return true;
   };
 
   const touch = (hotspot: Hotspot): void => {
@@ -289,11 +325,23 @@ export function explore(options: ExploreOptions): Explore | null {
   const hotspotAt = (x: number, y: number): Hotspot | null => {
     const at = walk.inPicture(x, y);
     if (!at) return null;
-    return spotAt(
-      world.hotspots().map((one) => ({ reach: one.kind === 'go' ? 0.13 : 0.09, ...one })),
-      at.u,
-      at.v,
-      shapeNow(),
+    // things before ways: a way's reach is wide (a doorway), and whatever stands in one is what
+    // the finger meant
+    const here = world.hotspots();
+    const isWay = (one: Hotspot): boolean => one.kind === 'go' || one.kind === 'back';
+    return (
+      spotAt(
+        here.filter((one) => !isWay(one)),
+        at.u,
+        at.v,
+        shapeNow(),
+      ) ??
+      spotAt(
+        here.filter(isWay).map((one) => ({ reach: 0.13, ...one })),
+        at.u,
+        at.v,
+        shapeNow(),
+      )
     );
   };
 
@@ -339,10 +387,16 @@ export function explore(options: ExploreOptions): Explore | null {
     }
     // the picture follows the finger: drag it right to see what is on the left
     if (finger.moved) {
-      walk.turn(
+      const over = walk.turn(
         (-(event.clientX - finger.x) / box.width) * 2.4,
         ((event.clientY - finger.y) / box.height) * 2.4,
       );
+      // dragging on past the edge of the picture turns to the next view of the place
+      pushed = over === 0 || Math.sign(over) !== Math.sign(pushed) ? over : pushed + over;
+      if (Math.abs(pushed) > 0.5 && turnTo(pushed > 0 ? 1 : -1)) {
+        finger = null;
+        return;
+      }
     }
     finger.x = event.clientX;
     finger.y = event.clientY;
@@ -360,6 +414,11 @@ export function explore(options: ExploreOptions): Explore | null {
     if (hotspot) {
       touch(hotspot);
       return;
+    }
+    // the marks at the sides of the view turn to the place's other views
+    const { turns } = world.place;
+    if (turns && Math.abs(y - 0.5) < 0.12 && (x < 0.14 || x > 0.86)) {
+      if (turnTo(x > 0.5 ? 1 : -1)) return;
     }
     // nothing there: the place answers with its lights, and whatever the touch stirred
     hinting = HINT;
@@ -383,9 +442,11 @@ export function explore(options: ExploreOptions): Explore | null {
   addEventListener('keydown', (event) => {
     if (!exploring) return;
     inside.stir();
-    if (event.key === 'ArrowLeft') walk.turn(-0.25, 0);
-    else if (event.key === 'ArrowRight') walk.turn(0.25, 0);
-    else if (event.key === 'ArrowUp') walk.turn(0, 0.25);
+    if (event.key === 'ArrowLeft') {
+      if (walk.turn(-0.25, 0) !== 0) turnTo(-1);
+    } else if (event.key === 'ArrowRight') {
+      if (walk.turn(0.25, 0) !== 0) turnTo(1);
+    } else if (event.key === 'ArrowUp') walk.turn(0, 0.25);
     else if (event.key === 'ArrowDown') walk.turn(0, -0.25);
     else if (event.key === 'Tab') {
       // Tab goes round the things that can be touched; Enter touches the one chosen
@@ -425,8 +486,8 @@ export function explore(options: ExploreOptions): Explore | null {
       marks.arc(ring.x * wide, ring.y * high, unit * (1 + k * 5), 0, Math.PI * 2);
       marks.stroke();
     }
-    if (walk.bound !== null || hints === 'never') return;
-    const lit = hints === 'always' ? 1 : Math.min(1, hinting / 1.2);
+    if (walk.bound !== null) return;
+    const lit = hints === 'never' ? 0 : hints === 'always' ? 1 : Math.min(1, hinting / 1.2);
     const breath = reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 2.2);
     for (const hotspot of world.hotspots()) {
       const picked = hotspot.id === chosen;
@@ -481,6 +542,23 @@ export function explore(options: ExploreOptions): Explore | null {
         marks.strokeRect(x - unit * 5, y - unit * 5, unit * 10, unit * 10);
       }
     }
+    // where the place has more to see to the left and right, a mark at each side of the view
+    const { turns } = world.place;
+    if (turns && lit > 0.01) {
+      const arm = unit * 2.2;
+      marks.strokeStyle = `rgba(255,240,205,${String((0.4 + breath * 0.25) * lit * clear)})`;
+      marks.lineWidth = unit * 0.5;
+      for (const side of [-1, 1]) {
+        if ((side < 0 ? turns.left : turns.right) === undefined) continue;
+        const x = wide / 2 + side * (wide / 2 - unit * 5 - breath * unit * 0.6);
+        marks.beginPath();
+        marks.moveTo(x - side * arm * 0.5, high / 2 - arm);
+        marks.lineTo(x + side * arm * 0.5, high / 2);
+        marks.lineTo(x - side * arm * 0.5, high / 2 + arm);
+        marks.stroke();
+      }
+    }
+    options.onMarks?.(marks, { wide, high, unit, clock, clear, still: reduceMotion });
   };
 
   /* ---------- another device's save ---------- */

@@ -115,6 +115,12 @@ export interface Place {
   /** The stop of the walk view that shows it, or several to choose from by the state. */
   view: string | readonly ViewChoice[];
   hotspots: readonly Hotspot[];
+  /**
+   * The places that look left and right from where this one stands: the player turns to them
+   * on the spot, by dragging on past the edge of the view. A room seen in two pictures has each
+   * as the other's left and right.
+   */
+  turns?: { left?: string; right?: string };
   /** What happens on arriving (every time: guard it with `when` for once only). */
   enter?: readonly Effect[];
   /** The sound of the place: how loud each layer of the ambience is (ambience.ts). */
@@ -164,6 +170,16 @@ export interface World {
    * nothing. Gives back what happened: nothing if there is no such hotspot there just now.
    */
   touch: (hotspot: string, inHand?: string | null) => WorldEvent[];
+  /**
+   * Turns on the spot to the place on the `left` or `right`, if the place has one. Gives back
+   * what happened (nothing if there is nowhere to turn to).
+   */
+  turn: (side: 'left' | 'right') => WorldEvent[];
+  /**
+   * Sets a fact from outside the world's own rules: something the game keeps count of itself
+   * and wants saved with the rest (the seconds a visit has taken).
+   */
+  set: (name: string, value: Fact) => void;
   /** A copy of the state, to keep. */
   snapshot: () => WorldState;
   /**
@@ -394,6 +410,17 @@ export function createWorld(def: WorldDef, kept?: unknown): World {
       if (events.length > 0) for (const listener of listeners) listener(events);
       return events;
     },
+    turn: (side) => {
+      const to = placeNow().turns?.[side];
+      if (state.ended !== null || to === undefined) return [];
+      const events: WorldEvent[] = [];
+      run([{ go: to, how: side, seconds: 1.1 }], events, undefined, { left: MAX_EFFECTS });
+      if (events.length > 0) for (const listener of listeners) listener(events);
+      return events;
+    },
+    set: (name, value) => {
+      state.facts[name] = value;
+    },
     snapshot: () => structuredClone(state),
     restore: (saved) => {
       const fitted = fitState(def, saved);
@@ -469,6 +496,10 @@ export function checkWorld(def: WorldDef, views?: readonly string[]): string[] {
     const ids = new Set<string>();
     const leads = new Set<string>();
     ways.set(place.id, leads);
+    for (const [side, to] of Object.entries(place.turns ?? {})) {
+      if (def.places.some((one) => one.id === to)) leads.add(to);
+      else problems.push(`${where} turns ${side} to "${to}", which is not a place`);
+    }
     const all: { what: string; effects: Effect[]; conditions: Condition[] }[] = [
       { what: `${where} on entering`, effects: effectsOf(place.enter), conditions: [] },
     ];

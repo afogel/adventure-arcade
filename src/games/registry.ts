@@ -242,19 +242,6 @@ export const GAMES: readonly GameDef[] = [
     color: '#b08a4a',
     maxScore: 1_380_000,
   },
-  {
-    slug: 'zenigma',
-    title: 'Zenigma',
-    localTitle: '禅イグマ',
-    tagline:
-      'Kyoto gardens at dusk, three stone lanterns and a bell that has not spoken in a long time.',
-    country: 'japan',
-    stop: 'Kyoto',
-    flag: '🇯🇵',
-    emoji: '🔔',
-    color: '#3d4a6b',
-    maxScore: 100_000,
-  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {
