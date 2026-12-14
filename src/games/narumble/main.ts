@@ -23,7 +23,7 @@ import {
   onLevelPick,
   levelLabel,
 } from '../engine/arcade';
-import { INTRO_PAGES, LOSE_PAGE, WIN_PAGE } from '../shikattacku/scenes';
+import { INTRO_PAGES, LOSE_PAGE, WIN_PAGE } from './scenes';
 import {
   DEER,
   GROUND,
@@ -1374,7 +1374,7 @@ const winScene = cutscene({
 });
 const loseScene = cutscene({
   pages: [LOSE_PAGE],
-  label: t('Ariel and Arielle at the roadside'),
+  label: t('Ariel and Arielle, out of senbei'),
   onPage: () => {
     sfx.page();
   },
