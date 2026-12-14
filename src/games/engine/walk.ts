@@ -1,0 +1,935 @@
+/**
+ * A place you can walk through, made from pictures.
+ *
+ * The place is a set of stops. Each stop is one picture taken from where you would stand, a
+ * second small picture that says how far away each part of the first one is, and where the
+ * camera was. From those the view rebuilds the room as a real shape and draws it on the GPU:
+ *
+ *  - standing at a stop you can look around, and near things slide in front of far ones;
+ *  - walking to the next stop the camera really travels there, with both stops' pictures
+ *    drawn from wherever it has got to, so posts sweep past and the floor runs under you;
+ *  - the room is lit by its lamps (a paper lantern warms the wall behind it and falls away
+ *    across the tatami), light from a window reaches through the air, and dust drifts in it;
+ *  - the picture keeps its pixels and the light over it is smooth, as in shade.ts.
+ *
+ * Where there is no WebGL2 the same stops are shown flat: you can still look around a picture
+ * and it dissolves into the next. `walkView` picks; the game talks to both the same way.
+ *
+ * The arithmetic is in walk-math.ts and the shaders in walk-shaders.ts.
+ */
+import { clamp, img, lerp } from './draw';
+import type { Point } from './input';
+import {
+  direction,
+  distanceOf,
+  ease,
+  fitView,
+  flatWindow,
+  lensOf,
+  multiply,
+  pointOf,
+  poseBetween,
+  poseMatrix,
+  projection,
+  radians,
+  transform,
+  viewMatrix,
+} from './walk-math';
+import type { Fit, Mat4, Pose, Vec3 } from './walk-math';
+import {
+  BLEND_FRAGMENT,
+  FINISH_FRAGMENT,
+  FULL_VERTEX,
+  MAX_LAMPS,
+  ROOM_FRAGMENT,
+  ROOM_VERTEX,
+} from './walk-shaders';
+
+export type Colour = readonly [number, number, number];
+
+/** A lamp in a stop's picture. The room around it is lit from where the lamp really is. */
+export interface WalkLamp {
+  /** Where the lamp is in the picture, 0..1 across and down. */
+  u: number;
+  v: number;
+  /** Metres to bring the light towards the camera, off the surface it was found on. Default 0.15. */
+  lift?: number;
+  colour: Colour;
+  /** Metres its light carries. */
+  reach: number;
+  /** How bright it is. Default 1. */
+  power?: number;
+  /** 0 = steady, 1 = a candle in a draught. Default 0. */
+  flicker?: number;
+}
+
+export interface WalkStop {
+  id: string;
+  /** The picture, as a data URI. */
+  picture: string;
+  /** How far each part of the picture is: grey, white nearest (see `distanceOf`). */
+  depth: string;
+  /** The picture's angle of view across, in degrees. */
+  fov: number;
+  /** The nearest and farthest things in the picture, in metres. */
+  near: number;
+  far: number;
+  /** Where the camera stood, in metres, and which way it faced, in degrees (yaw turns left). */
+  at: Vec3;
+  yaw: number;
+  pitch?: number;
+  /** The light that is everywhere in the room. Default a dim warm grey. */
+  ambient?: Colour;
+  lamps?: readonly WalkLamp[];
+  /** A window or lamp whose light reaches through the air: where it is, and how strongly. */
+  sun?: { u: number; v: number; strength?: number };
+}
+
+export interface WalkOptions {
+  /** Show the stops flat even where the GPU could do better (the replay test does). */
+  flat?: boolean;
+  /** How many pixels the picture is drawn at along the screen's shorter side. Default 240. */
+  detail?: number;
+  /** Keep the stops' pictures as hard pixels (the default) or smooth them. */
+  smooth?: boolean;
+  /** No swaying and no dust, for players who asked for less motion. */
+  still?: boolean;
+  /** The dark beyond the edge of every picture, and what far things fade into. */
+  haze?: Colour;
+}
+
+/**
+ * How a walk gets from one stop to the next.
+ * - 'step': both stops are drawn from one camera moving through the house between them. For
+ *   stops whose places and facings are known and whose pictures share what they show.
+ * - a spot in the picture being left: the camera pushes in towards that spot as the next stop
+ *   comes up through it, settling into place. For stops drawn one by one, where nobody knows
+ *   quite where each camera stood.
+ * - 'dark': out through darkness and back, for a place with nothing to walk towards.
+ */
+export type WalkHow = 'step' | 'dark' | { u: number; v: number };
+
+/** What can change from frame to frame. */
+export interface WalkFrame {
+  /** 0 = clear, 1 = faded out. */
+  dark?: number;
+  bloom?: number;
+  dust?: number;
+}
+
+export interface Walk {
+  /** True when the stops are shown flat, with no GPU. */
+  readonly flat: boolean;
+  /** Resolves once every stop's pictures are ready to draw. */
+  readonly ready: Promise<void>;
+  /** The stop the player is at (or walking away from). */
+  readonly here: string;
+  /** The stop being walked to, or null when standing still. */
+  readonly bound: string | null;
+  /** Puts the player at a stop at once. */
+  place: (id: string) => void;
+  /**
+   * Starts walking to a stop, over `seconds`, in the way `how` says. False if already walking
+   * or there is no such stop.
+   */
+  go: (id: string, seconds?: number, how?: WalkHow) => boolean;
+  /** Turns the view: 1 is the whole way from the middle to the edge of what can be seen. */
+  turn: (dx: number, dy: number) => void;
+  update: (dt: number) => void;
+  draw: (time: number, frame?: WalkFrame) => void;
+  /** Where a spot in the current stop's picture is on the screen (0..1 across and down). */
+  onScreen: (u: number, v: number) => (Point & { seen: boolean }) | null;
+  /** Which spot in the current stop's picture is under a place on the screen. */
+  inPicture: (x: number, y: number) => { u: number; v: number } | null;
+}
+
+/** A stop with everything worked out from it. */
+interface Loaded {
+  stop: WalkStop;
+  image: HTMLImageElement;
+  depthImage: HTMLImageElement;
+  /** The depth picture's values, 0..255, once it has loaded. */
+  depths: Uint8ClampedArray | null;
+  depthWide: number;
+  depthHigh: number;
+  lens: [number, number];
+  pose: Pose;
+  toWorld: Mat4;
+}
+
+const DEFAULT_AMBIENT: Colour = [0.5, 0.46, 0.42];
+const DEFAULT_HAZE: Colour = [0.03, 0.025, 0.03];
+/** The sheet each picture is drawn on has this many points along each side. */
+const SHEET = 160;
+/** The furthest, in metres, the camera goes in on a spot when pushing in on it. */
+const PUSH = 1.1;
+
+function loadedOf(stop: WalkStop): Loaded {
+  const pose: Pose = { at: stop.at, yaw: radians(stop.yaw), pitch: radians(stop.pitch ?? 0) };
+  return {
+    stop,
+    image: img(stop.picture),
+    depthImage: img(stop.depth),
+    depths: null,
+    depthWide: 1,
+    depthHigh: 1,
+    // until the picture has loaded its shape isn't known: 4:3 is put right by `measure`
+    lens: lensOf(stop.fov, 4, 3),
+    pose,
+    toWorld: poseMatrix(pose),
+  };
+}
+
+/** Reads a loaded stop's shape and depths off its pictures. */
+function measure(loaded: Loaded): void {
+  const { image, depthImage, stop } = loaded;
+  loaded.lens = lensOf(stop.fov, image.naturalWidth || 4, image.naturalHeight || 3);
+  const wide = depthImage.naturalWidth;
+  const high = depthImage.naturalHeight;
+  if (wide === 0 || high === 0) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = wide;
+  canvas.height = high;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.drawImage(depthImage, 0, 0);
+  const pixels = ctx.getImageData(0, 0, wide, high).data;
+  const depths = new Uint8ClampedArray(wide * high);
+  for (let i = 0; i < depths.length; i++) depths[i] = pixels[i * 4] ?? 0;
+  loaded.depths = depths;
+  loaded.depthWide = wide;
+  loaded.depthHigh = high;
+}
+
+/** How far away a spot in a stop's picture is, in metres. */
+function distanceAt(loaded: Loaded, u: number, v: number): number {
+  const { depths, depthWide, depthHigh, stop } = loaded;
+  if (!depths) return (stop.near + stop.far) / 2;
+  const x = clamp(Math.floor(u * depthWide), 0, depthWide - 1);
+  const y = clamp(Math.floor(v * depthHigh), 0, depthHigh - 1);
+  return distanceOf((depths[y * depthWide + x] ?? 0) / 255, stop.near, stop.far);
+}
+
+/** Where a spot in a stop's picture is in the world. */
+function worldOf(loaded: Loaded, u: number, v: number, lift = 0): Vec3 {
+  const far = Math.max(loaded.stop.near * 0.5, distanceAt(loaded, u, v) - lift);
+  const at = transform(loaded.toWorld, pointOf(u, v, far, loaded.lens));
+  return [at.x, at.y, at.z];
+}
+
+/** Waits for an image, however it turns out: a picture that fails to load must not hang the game. */
+function settled(image: HTMLImageElement): Promise<void> {
+  if (image.complete) return Promise.resolve();
+  return new Promise((resolve) => {
+    image.addEventListener('load', () => {
+      resolve();
+    });
+    image.addEventListener('error', () => {
+      resolve();
+    });
+  });
+}
+
+/**
+ * Makes a canvas hold as many pixels as the page shows it at (`ratio` of them to a CSS pixel).
+ * True if that changed its size.
+ */
+function fill(canvas: HTMLCanvasElement, ratio: number): boolean {
+  const wide = Math.max(1, Math.round(canvas.clientWidth * ratio));
+  const high = Math.max(1, Math.round(canvas.clientHeight * ratio));
+  if (canvas.width === wide && canvas.height === high) return false;
+  canvas.width = wide;
+  canvas.height = high;
+  return true;
+}
+
+/** Where the player is among the stops, and where they are looking. Shared by both views. */
+class Walker {
+  readonly stops = new Map<string, Loaded>();
+  from: Loaded;
+  to: Loaded | null = null;
+  /** 0..1 of the way from `from` to `to`. */
+  along = 0;
+  seconds = 1;
+  how: WalkHow = 'step';
+  /** Where the view is turned (-1..1 each way) and where it is turning to. */
+  lookX = 0;
+  lookY = 0;
+  wantX = 0;
+  wantY = 0;
+  readonly ready: Promise<void>;
+
+  constructor(stops: readonly WalkStop[]) {
+    for (const stop of stops) this.stops.set(stop.id, loadedOf(stop));
+    const first = [...this.stops.values()][0];
+    if (!first) throw new Error('a walk needs at least one stop');
+    this.from = first;
+    this.ready = Promise.all(
+      [...this.stops.values()].map(async (loaded) => {
+        await Promise.all([settled(loaded.image), settled(loaded.depthImage)]);
+        measure(loaded);
+      }),
+    ).then(() => undefined);
+  }
+
+  place(id: string): void {
+    const stop = this.stops.get(id);
+    if (!stop) return;
+    this.from = stop;
+    this.to = null;
+    this.along = 0;
+  }
+
+  /** True on a walk through darkness. */
+  get fade(): boolean {
+    return this.how === 'dark';
+  }
+
+  /** The spot being pushed in on, on a walk of that kind. */
+  get toward(): { u: number; v: number } | null {
+    return typeof this.how === 'object' ? this.how : null;
+  }
+
+  go(id: string, seconds: number, how: WalkHow): boolean {
+    const stop = this.stops.get(id);
+    if (!stop || this.to || stop === this.from) return false;
+    this.to = stop;
+    this.along = 0;
+    this.seconds = Math.max(0.05, seconds);
+    this.how = how;
+    return true;
+  }
+
+  turn(dx: number, dy: number): void {
+    this.wantX = clamp(this.wantX + dx, -1, 1);
+    this.wantY = clamp(this.wantY + dy, -1, 1);
+  }
+
+  update(dt: number): void {
+    // the view follows the finger with a little weight, and settles
+    const follow = 1 - Math.exp(-dt * 14);
+    this.lookX += (this.wantX - this.lookX) * follow;
+    this.lookY += (this.wantY - this.lookY) * follow;
+    if (!this.to) return;
+    this.along += dt / this.seconds;
+    // walking on, the eyes come back to the way ahead
+    this.wantX *= Math.exp(-dt * 3);
+    this.wantY *= Math.exp(-dt * 3);
+    if (this.along >= 1) {
+      this.from = this.to;
+      this.to = null;
+      this.along = 0;
+    }
+  }
+
+  /** The stop whose picture fills the view just now. */
+  get showing(): Loaded {
+    return this.to && this.fade && this.along >= 0.5 ? this.to : this.from;
+  }
+
+  /** How dark a walk through darkness has got: 0, up to 1 at its middle, and back. */
+  get dip(): number {
+    return this.to && this.fade ? 1 - Math.abs(this.along * 2 - 1) : 0;
+  }
+}
+
+/* ---------- the flat view ---------- */
+
+function flatView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions): Walk | null {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const haze = options.haze ?? DEFAULT_HAZE;
+  const detail = options.detail ?? 240;
+  const dark = `rgb(${haze.map((c) => String(Math.round(Math.sqrt(c) * 255))).join(',')})`;
+  const windowOf = (loaded: Loaded): { u: number; v: number; w: number; h: number } =>
+    flatWindow(
+      loaded.lens,
+      fitView(loaded.lens, canvas.width / canvas.height),
+      walker.lookX,
+      walker.lookY,
+    );
+  /** Draws a stop's picture over the whole canvas, pushed in by `zoom` (0 = not at all). */
+  const show = (loaded: Loaded, alpha: number, zoom: number): void => {
+    const { image } = loaded;
+    if (!image.complete || image.naturalWidth === 0 || alpha <= 0) return;
+    const win = windowOf(loaded);
+    const w = win.w / (1 + zoom);
+    const h = win.h / (1 + zoom);
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(
+      image,
+      (win.u + (win.w - w) / 2) * image.naturalWidth,
+      (win.v + (win.h - h) / 2) * image.naturalHeight,
+      w * image.naturalWidth,
+      h * image.naturalHeight,
+      0,
+      0,
+      canvas.width,
+      canvas.height,
+    );
+    ctx.globalAlpha = 1;
+  };
+  return {
+    flat: true,
+    ready: walker.ready,
+    get here() {
+      return walker.from.stop.id;
+    },
+    get bound() {
+      return walker.to?.stop.id ?? null;
+    },
+    place: (id) => {
+      walker.place(id);
+    },
+    go: (id, seconds = 1.6, how = 'step') => walker.go(id, seconds, how),
+    turn: (dx, dy) => {
+      walker.turn(dx, dy);
+    },
+    update: (dt) => {
+      walker.update(dt);
+    },
+    draw: (_time, frame = {}) => {
+      // drawn small and shown big, so the picture's pixels stay pixels
+      const shorter = Math.min(canvas.clientWidth, canvas.clientHeight);
+      if (shorter > 0) fill(canvas, Math.min(1, detail / shorter));
+      ctx.imageSmoothingEnabled = options.smooth === true;
+      ctx.fillStyle = dark;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const { to } = walker;
+      if (to && !walker.fade) {
+        // a step with no GPU: push in on the picture being left as the next one comes up under it
+        const e = ease(walker.along);
+        show(to, 1, 0);
+        show(walker.from, 1 - e, e * 0.35);
+      } else show(walker.showing, 1, 0);
+      const veil = Math.max(frame.dark ?? 0, walker.dip);
+      if (veil > 0) {
+        ctx.globalAlpha = clamp(veil, 0, 1);
+        ctx.fillStyle = dark;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.globalAlpha = 1;
+      }
+    },
+    onScreen: (u, v) => {
+      const win = windowOf(walker.showing);
+      const x = (u - win.u) / win.w;
+      const y = (v - win.v) / win.h;
+      return { x, y, seen: x >= 0 && x <= 1 && y >= 0 && y <= 1 };
+    },
+    inPicture: (x, y) => {
+      const win = windowOf(walker.showing);
+      return { u: win.u + x * win.w, v: win.v + y * win.h };
+    },
+  };
+}
+
+/* ---------- the view on the GPU ---------- */
+
+function compile(gl: WebGL2RenderingContext, kind: number, source: string): WebGLShader | null {
+  const shader = gl.createShader(kind);
+  if (!shader) return null;
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (gl.getShaderParameter(shader, gl.COMPILE_STATUS) !== true) {
+    gl.deleteShader(shader);
+    return null;
+  }
+  return shader;
+}
+
+/** A linked program and a way to find its uniforms by name (each looked up once). */
+interface Program {
+  use: () => void;
+  at: (name: string) => WebGLUniformLocation | null;
+}
+
+function programOf(gl: WebGL2RenderingContext, vertex: string, fragment: string): Program | null {
+  const v = compile(gl, gl.VERTEX_SHADER, vertex);
+  const f = compile(gl, gl.FRAGMENT_SHADER, fragment);
+  if (!v || !f) {
+    gl.deleteShader(v);
+    gl.deleteShader(f);
+    return null;
+  }
+  const program = gl.createProgram();
+  gl.attachShader(program, v);
+  gl.attachShader(program, f);
+  gl.linkProgram(program);
+  gl.deleteShader(v);
+  gl.deleteShader(f);
+  if (gl.getProgramParameter(program, gl.LINK_STATUS) !== true) {
+    gl.deleteProgram(program);
+    return null;
+  }
+  const found = new Map<string, WebGLUniformLocation | null>();
+  return {
+    use: () => {
+      gl.useProgram(program);
+    },
+    at: (name) => {
+      if (!found.has(name)) found.set(name, gl.getUniformLocation(program, name));
+      return found.get(name) ?? null;
+    },
+  };
+}
+
+/** Something to draw into: a texture, and a depth buffer when things in it hide each other. */
+interface Target {
+  frame: WebGLFramebuffer | null;
+  texture: WebGLTexture | null;
+  wide: number;
+  high: number;
+}
+
+function targetOf(
+  gl: WebGL2RenderingContext,
+  wide: number,
+  high: number,
+  solid: boolean,
+  blurs: boolean,
+): Target {
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, wide, high, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(
+    gl.TEXTURE_2D,
+    gl.TEXTURE_MIN_FILTER,
+    blurs ? gl.LINEAR_MIPMAP_LINEAR : gl.NEAREST,
+  );
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, blurs ? gl.LINEAR : gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const frame = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+  if (solid) {
+    const depth = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, wide, high);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return { frame, texture, wide, high };
+}
+
+/** Everything kept on the GPU. All of it goes when the browser takes the context away. */
+interface Rig {
+  room: Program;
+  blend: Program;
+  finish: Program;
+  sheet: WebGLVertexArrayObject | null;
+  sheetCount: number;
+  square: WebGLVertexArrayObject | null;
+  /** Each stop's two pictures, sent the first time the stop is drawn. */
+  pictures: Map<Loaded, { picture: WebGLTexture | null; depth: WebGLTexture | null }>;
+  leaving: Target | null;
+  arriving: Target | null;
+  scene: Target | null;
+}
+
+function rigOf(gl: WebGL2RenderingContext): Rig | null {
+  const room = programOf(gl, ROOM_VERTEX, ROOM_FRAGMENT);
+  const blend = programOf(gl, FULL_VERTEX, BLEND_FRAGMENT);
+  const finish = programOf(gl, FULL_VERTEX, FINISH_FRAGMENT);
+  if (!room || !blend || !finish) return null;
+
+  // the sheet: a grid of points over the picture, joined into triangles
+  const side = SHEET + 1;
+  const points = new Float32Array(side * side * 2);
+  for (let y = 0; y < side; y++) {
+    for (let x = 0; x < side; x++) {
+      points[(y * side + x) * 2] = x / SHEET;
+      points[(y * side + x) * 2 + 1] = y / SHEET;
+    }
+  }
+  const joins = new Uint16Array(SHEET * SHEET * 6);
+  let j = 0;
+  for (let y = 0; y < SHEET; y++) {
+    for (let x = 0; x < SHEET; x++) {
+      const a = y * side + x;
+      joins.set([a, a + side, a + 1, a + 1, a + side, a + side + 1], j);
+      j += 6;
+    }
+  }
+  const sheet = gl.createVertexArray();
+  gl.bindVertexArray(sheet);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, points, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, joins, gl.STATIC_DRAW);
+
+  const square = gl.createVertexArray();
+  gl.bindVertexArray(square);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindVertexArray(null);
+
+  return {
+    room,
+    blend,
+    finish,
+    sheet,
+    sheetCount: joins.length,
+    square,
+    pictures: new Map(),
+    leaving: null,
+    arriving: null,
+    scene: null,
+  };
+}
+
+/**
+ * Whether this browser can draw the view on the GPU: tried on a canvas of its own, because a
+ * canvas that has given out one kind of context can never give the flat view the other kind.
+ */
+function gpuWorks(): boolean {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) return false;
+    const works = rigOf(gl) !== null;
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return works;
+  } catch {
+    return false;
+  }
+}
+
+function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions): Walk | null {
+  if (!gpuWorks()) return null;
+  let gl: WebGL2RenderingContext | null;
+  try {
+    gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false });
+  } catch {
+    gl = null;
+  }
+  if (!gl) return null;
+  const g = gl;
+  let rig = rigOf(g);
+  if (!rig) return null;
+  canvas.addEventListener('webglcontextlost', (event) => {
+    // saying so is what lets the browser give the context back later
+    event.preventDefault();
+    rig = null;
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    rig = rigOf(g);
+  });
+
+  const haze = options.haze ?? DEFAULT_HAZE;
+  const detail = options.detail ?? 240;
+  const still = options.still === true;
+  let clock = 0;
+
+  /** The camera just now: where it is, its lens, and how far the view may turn. */
+  const camera = (of?: Loaded): { pose: Pose; fit: Fit; screen: Mat4; view: Mat4 } => {
+    const aspect = canvas.width / Math.max(1, canvas.height);
+    const { from, to } = walker;
+    const spot = walker.toward;
+    let pose = from.pose;
+    let fit = fitView(from.lens, aspect);
+    if (to && spot) {
+      // pushing in: each stop has its own camera. The one being left goes towards the spot;
+      // the one arriving comes up from a little behind where it will stand.
+      const e = ease(walker.along);
+      const stop = of ?? (e < 0.5 ? from : to);
+      const bob = still ? 0 : Math.abs(Math.sin(e * Math.PI * 3)) * Math.sin(e * Math.PI) * 0.02;
+      fit = fitView(stop.lens, aspect);
+      if (stop === from) {
+        const [x, y, z] = worldOf(from, spot.u, spot.v);
+        const [ax, ay, az] = from.pose.at;
+        const far = Math.hypot(x - ax, y - ay, z - az);
+        const reach = (Math.min(PUSH, far * 0.45) * e) / Math.max(0.001, far);
+        pose = {
+          ...from.pose,
+          at: [ax + (x - ax) * reach, ay + (y - ay) * reach * 0.4 + bob, az + (z - az) * reach],
+        };
+      } else {
+        const back = direction(to.toWorld, [0, 0, 1]);
+        const left = Math.min(PUSH * 0.5, to.stop.near * 0.5) * (1 - e);
+        const [ax, ay, az] = to.pose.at;
+        pose = { ...to.pose, at: [ax + back[0] * left, ay + bob, az + back[2] * left] };
+      }
+    } else if (to && !walker.fade) {
+      const e = ease(walker.along);
+      const there = fitView(to.lens, aspect);
+      pose = poseBetween(from.pose, to.pose, e);
+      fit = {
+        tanH: lerp(fit.tanH, there.tanH, e),
+        tanV: lerp(fit.tanV, there.tanV, e),
+        yawRange: lerp(fit.yawRange, there.yawRange, e),
+        pitchRange: lerp(fit.pitchRange, there.pitchRange, e),
+      };
+      // a walker's head rises and falls a little with each of a few steps
+      const bob = still ? 0 : Math.abs(Math.sin(e * Math.PI * 3)) * Math.sin(e * Math.PI) * 0.025;
+      pose = { ...pose, at: [pose.at[0], pose.at[1] + bob, pose.at[2]] };
+    } else if (walker.showing !== from) {
+      pose = walker.showing.pose;
+      fit = fitView(walker.showing.lens, aspect);
+    }
+    // looking round also leans the head a little, and nobody stands perfectly still:
+    // both move the eye, which is what makes near things slide over far ones
+    const sway = still ? 0 : 1;
+    const lean = walker.lookX * 0.07 + Math.sin(clock * 0.47) * 0.012 * sway;
+    const rise = walker.lookY * 0.03 + Math.sin(clock * 0.31 + 1) * 0.008 * sway;
+    const turned: Pose = {
+      at: pose.at,
+      yaw: pose.yaw - walker.lookX * fit.yawRange,
+      pitch: pose.pitch + walker.lookY * fit.pitchRange,
+    };
+    const side = direction(poseMatrix(turned), [1, 0, 0]);
+    const eye: Pose = {
+      ...turned,
+      at: [pose.at[0] + side[0] * lean, pose.at[1] + rise, pose.at[2] + side[2] * lean],
+    };
+    return {
+      pose: eye,
+      fit,
+      screen: projection(fit.tanH, fit.tanV, 0.1, 80),
+      view: viewMatrix(eye),
+    };
+  };
+
+  /** A stop's two pictures on the GPU, sent now if they have not been yet. */
+  const picturesOf = (
+    r: Rig,
+    loaded: Loaded,
+  ): { picture: WebGLTexture | null; depth: WebGLTexture | null } | null => {
+    const have = r.pictures.get(loaded);
+    if (have) return have;
+    const { image, depthImage } = loaded;
+    if (image.naturalWidth === 0 || depthImage.naturalWidth === 0) return null;
+    const send = (source: HTMLImageElement, smooth: boolean): WebGLTexture | null => {
+      const texture = g.createTexture();
+      g.bindTexture(g.TEXTURE_2D, texture);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, source);
+      const filter = smooth ? g.LINEAR : g.NEAREST;
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, filter);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, filter);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+      return texture;
+    };
+    const sent = { picture: send(image, options.smooth === true), depth: send(depthImage, true) };
+    r.pictures.set(loaded, sent);
+    return sent;
+  };
+
+  /** Makes the canvas and the things drawn into match the size the page shows the canvas at. */
+  const fitTargets = (r: Rig): void => {
+    fill(canvas, Math.min(2, window.devicePixelRatio || 1));
+    const wide = canvas.width;
+    const high = canvas.height;
+    const scale = detail / Math.min(wide, high);
+    const w = Math.max(1, Math.round(wide * Math.min(1, scale)));
+    const h = Math.max(1, Math.round(high * Math.min(1, scale)));
+    if (r.scene?.wide === w && r.scene.high === h) return;
+    r.leaving = targetOf(g, w, h, true, false);
+    r.arriving = targetOf(g, w, h, true, false);
+    r.scene = targetOf(g, w, h, false, true);
+  };
+
+  /** The lamps lighting the view: this stop's, and mid-step the next stop's coming up. */
+  const lamps = (only?: Loaded): { at: Float32Array; glow: Float32Array; ambient: Colour } => {
+    const at = new Float32Array(MAX_LAMPS * 4);
+    const glow = new Float32Array(MAX_LAMPS * 4);
+    const { from, to } = walker;
+    const mixed = to !== null && walker.how === 'step' && !only;
+    const e = mixed ? ease(walker.along) : 0;
+    let n = 0;
+    const add = (loaded: Loaded, share: number): void => {
+      for (const lamp of loaded.stop.lamps ?? []) {
+        if (n >= MAX_LAMPS || share <= 0) return;
+        const where = worldOf(loaded, lamp.u, lamp.v, lamp.lift ?? 0.15);
+        // a flame never burns evenly: two slow wobbles and a quick one
+        const wobble =
+          still || lamp.flicker === undefined
+            ? 0
+            : lamp.flicker *
+              (Math.sin(clock * 7.3 + n * 2.1) * 0.05 +
+                Math.sin(clock * 3.1 + n) * 0.07 +
+                Math.sin(clock * 17 + n * 5) * 0.025);
+        at.set([where[0], where[1], where[2], lamp.reach], n * 4);
+        glow.set([...lamp.colour, (lamp.power ?? 1) * share * (1 + wobble)], n * 4);
+        n++;
+      }
+    };
+    const shown = only ?? walker.showing;
+    if (mixed) {
+      add(from, 1 - e);
+      add(to, e);
+    } else add(shown, 1);
+    const a = (mixed ? from : shown).stop.ambient ?? DEFAULT_AMBIENT;
+    const b = (mixed ? to : shown).stop.ambient ?? DEFAULT_AMBIENT;
+    return {
+      at,
+      glow,
+      ambient: [lerp(a[0], b[0], e), lerp(a[1], b[1], e), lerp(a[2], b[2], e)],
+    };
+  };
+
+  /** Draws one stop into `target` as the camera sees it. */
+  const drawRoom = (
+    r: Rig,
+    target: Target,
+    loaded: Loaded,
+    cam: { screen: Mat4; view: Mat4 },
+    light: { at: Float32Array; glow: Float32Array; ambient: Colour },
+  ): void => {
+    g.bindFramebuffer(g.FRAMEBUFFER, target.frame);
+    g.viewport(0, 0, target.wide, target.high);
+    g.clearColor(0, 0, 0, 0);
+    g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT);
+    const sent = picturesOf(r, loaded);
+    if (!sent) return;
+    const { stop, lens } = loaded;
+    r.room.use();
+    g.activeTexture(g.TEXTURE0);
+    g.bindTexture(g.TEXTURE_2D, sent.picture);
+    g.activeTexture(g.TEXTURE1);
+    g.bindTexture(g.TEXTURE_2D, sent.depth);
+    g.uniform1i(r.room.at('picture'), 0);
+    g.uniform1i(r.room.at('depthMap'), 1);
+    g.uniformMatrix4fv(r.room.at('toWorld'), false, loaded.toWorld);
+    g.uniformMatrix4fv(r.room.at('toView'), false, cam.view);
+    g.uniformMatrix4fv(r.room.at('toScreen'), false, cam.screen);
+    g.uniform4f(r.room.at('lens'), lens[0], lens[1], 1 / stop.near, 1 / stop.far);
+    g.uniform2f(r.room.at('step'), 1.5 / loaded.depthWide, 1.5 / loaded.depthHigh);
+    g.uniform3f(r.room.at('ambient'), ...light.ambient);
+    g.uniform4fv(r.room.at('lampAt[0]'), light.at);
+    g.uniform4fv(r.room.at('lampGlow[0]'), light.glow);
+    g.uniform4f(r.room.at('haze'), haze[0], haze[1], haze[2], 0.035);
+    g.enable(g.DEPTH_TEST);
+    g.bindVertexArray(r.sheet);
+    g.drawElements(g.TRIANGLES, r.sheetCount, g.UNSIGNED_SHORT, 0);
+    g.disable(g.DEPTH_TEST);
+  };
+
+  /** Where the shafts of light come from on the screen, and how strong they are. */
+  const sunOf = (cam: { screen: Mat4; view: Mat4 }): [number, number, number] => {
+    const { to } = walker;
+    const e = to && !walker.fade ? ease(walker.along) : 0;
+    const loaded = e > 0.5 && to ? to : walker.showing;
+    const sun = loaded.stop.sun;
+    if (!sun) return [0.5, 0.5, 0];
+    const at = transform(multiply(cam.screen, cam.view), worldOf(loaded, sun.u, sun.v));
+    if (at.w <= 0) return [0.5, 0.5, 0];
+    // mid-step one stop's window hands over to the next's
+    const share = to && !walker.fade ? Math.abs(e * 2 - 1) : 1;
+    return [at.x * 0.5 + 0.5, at.y * 0.5 + 0.5, (sun.strength ?? 1) * share];
+  };
+
+  return {
+    flat: false,
+    ready: walker.ready,
+    get here() {
+      return walker.from.stop.id;
+    },
+    get bound() {
+      return walker.to?.stop.id ?? null;
+    },
+    place: (id) => {
+      walker.place(id);
+    },
+    go: (id, seconds = 1.6, how = 'step') => walker.go(id, seconds, how),
+    turn: (dx, dy) => {
+      walker.turn(dx, dy);
+    },
+    update: (dt) => {
+      walker.update(dt);
+      clock += dt;
+    },
+    draw: (time, frame = {}) => {
+      const r = rig;
+      if (!r || g.isContextLost()) return;
+      fitTargets(r);
+      const { leaving, arriving, scene } = r;
+      if (!leaving || !arriving || !scene) return;
+      const cam = camera();
+      const { to } = walker;
+      const stepping = to !== null && !walker.fade;
+      if (stepping && walker.toward) {
+        drawRoom(r, leaving, walker.from, camera(walker.from), lamps(walker.from));
+        drawRoom(r, arriving, to, camera(to), lamps(to));
+      } else {
+        const light = lamps();
+        drawRoom(r, leaving, stepping ? walker.from : walker.showing, cam, light);
+        if (stepping) drawRoom(r, arriving, to, cam, light);
+      }
+
+      // the two stops laid over each other. Each end of a step shows one clean picture for a
+      // while; they change over in the middle, when the camera is furthest from both.
+      g.bindFramebuffer(g.FRAMEBUFFER, scene.frame);
+      g.viewport(0, 0, scene.wide, scene.high);
+      r.blend.use();
+      g.activeTexture(g.TEXTURE0);
+      g.bindTexture(g.TEXTURE_2D, leaving.texture);
+      g.activeTexture(g.TEXTURE1);
+      g.bindTexture(g.TEXTURE_2D, stepping ? arriving.texture : leaving.texture);
+      g.uniform1i(r.blend.at('leaving'), 0);
+      g.uniform1i(r.blend.at('arriving'), 1);
+      const e = stepping ? ease(walker.along) : 0;
+      g.uniform1f(r.blend.at('along'), clamp((e - 0.3) / 0.4, 0, 1));
+      g.uniform3f(r.blend.at('empty'), ...(haze.map(Math.sqrt) as [number, number, number]));
+      g.bindVertexArray(r.square);
+      g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+
+      g.bindFramebuffer(g.FRAMEBUFFER, null);
+      g.viewport(0, 0, canvas.width, canvas.height);
+      r.finish.use();
+      g.activeTexture(g.TEXTURE0);
+      g.bindTexture(g.TEXTURE_2D, scene.texture);
+      g.generateMipmap(g.TEXTURE_2D);
+      g.uniform1i(r.finish.at('scene'), 0);
+      g.uniform2f(r.finish.at('grid'), scene.wide, scene.high);
+      g.uniform1f(r.finish.at('shape'), canvas.width / Math.max(1, canvas.height));
+      g.uniform1f(r.finish.at('time'), still ? 0 : time % 3600);
+      g.uniform1f(r.finish.at('dark'), clamp(Math.max(frame.dark ?? 0, walker.dip), 0, 1));
+      g.uniform1f(r.finish.at('bloom'), frame.bloom ?? 1);
+      g.uniform1f(r.finish.at('dust'), still ? 0 : (frame.dust ?? 1));
+      g.uniform3f(r.finish.at('sun'), ...sunOf(cam));
+      g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+      g.bindVertexArray(null);
+    },
+    onScreen: (u, v) => {
+      const cam = camera();
+      const at = transform(multiply(cam.screen, cam.view), worldOf(walker.showing, u, v));
+      const x = at.x * 0.5 + 0.5;
+      const y = 0.5 - at.y * 0.5;
+      return { x, y, seen: at.w > 0 && x >= 0 && x <= 1 && y >= 0 && y <= 1 };
+    },
+    inPicture: (x, y) => {
+      const cam = camera();
+      const loaded = walker.showing;
+      // the way the eye looks through that place on the screen, as the stop's own camera sees it
+      const out = direction(poseMatrix(cam.pose), [
+        (x * 2 - 1) * cam.fit.tanH,
+        (1 - y * 2) * cam.fit.tanV,
+        -1,
+      ]);
+      const [dx, dy, dz] = direction(viewMatrix(loaded.pose), out);
+      if (dz >= 0) return null;
+      return {
+        u: (dx / -dz / loaded.lens[0] + 1) / 2,
+        v: (1 - dy / -dz / loaded.lens[1]) / 2,
+      };
+    },
+  };
+}
+
+/**
+ * Sets a walkthrough up on `canvas` (which must have no context yet). Null if the canvas can't
+ * be drawn on at all.
+ */
+export function walkView(
+  canvas: HTMLCanvasElement,
+  stops: readonly WalkStop[],
+  options: WalkOptions = {},
+): Walk | null {
+  const walker = new Walker(stops);
+  const gpu = options.flat === true ? null : gpuView(canvas, walker, options);
+  return gpu ?? flatView(canvas, walker, options);
+}

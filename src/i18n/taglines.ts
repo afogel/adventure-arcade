@@ -21,6 +21,8 @@ export const TAGLINES: Dicts = {
       '東京を歩いて移動。人混みをすり抜けて、電車に間に合わせよう。',
     "Kappabashi knife street. Cut daikon and packing peanuts exactly to earn the master's knife.":
       'かっぱ橋の包丁通り。大根と緩衝材をぴったり切って、親方の包丁を手に入れよう。',
+    'An old merchant house in Nara, quiet in winter light. Walk its rooms and notice the small things.':
+      '冬の光に静まる奈良の古い町家。部屋から部屋へ歩き、小さなものに気づこう。',
     'A slow, rainy night walk through the lights of Hama-rikyu. Nothing to lose.':
       '雨の夜、浜離宮の光の中をゆっくり散歩。失うものは何もない。',
     'A honeymoon stop at the sake barrel wall of Meiji Jingu. Match barrels and brew one fit to join it.':
@@ -53,6 +55,8 @@ export const TAGLINES: Dicts = {
       '걸어서 도쿄 여행. 인파를 헤치고 기차를 잡아요.',
     "Kappabashi knife street. Cut daikon and packing peanuts exactly to earn the master's knife.":
       '갓파바시 칼 거리. 무와 완충재를 정확히 잘라 장인의 칼을 얻어요.',
+    'An old merchant house in Nara, quiet in winter light. Walk its rooms and notice the small things.':
+      '겨울 햇살 속에 고요한 나라의 오래된 상인의 집. 방마다 걸으며 작은 것들을 알아채 보자.',
     'A slow, rainy night walk through the lights of Hama-rikyu. Nothing to lose.':
       '비 오는 밤, 하마리큐의 불빛 사이를 천천히 걸어요. 잃을 건 없어요.',
     'A honeymoon stop at the sake barrel wall of Meiji Jingu. Match barrels and brew one fit to join it.':

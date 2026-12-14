@@ -73,18 +73,19 @@ saved.
    `tools/build-games.mjs` bundles them into one self-contained file; games make no network requests.
 2. Use the shared engine in `src/games/engine/` instead of writing these again:
 
-   | Module                         | What it gives a game                                                    |
-   | ------------------------------ | ----------------------------------------------------------------------- |
-   | `base.css`                     | The page reset, stage, HUD, overlays, panels and buttons every game has |
-   | `dom.ts`                       | `byId`, `canvasById`, `buttonById`, `context2d`                         |
-   | `input.ts`                     | `worldPoint`: a tap's place in world pixels                             |
-   | `draw.ts`                      | `img`, `pixelPainter`, `textPainter`, `clamp`, `lerp`                   |
-   | `loop.ts`                      | `startLoop(update, draw)`: the frame loop                               |
-   | `audio.ts`                     | `beep`, the mute button (remembered across games), the shared output    |
-   | `arcade.ts`                    | Level buttons, `bestScore`, `stored`, `reportScore(score)`              |
-   | `i18n.ts`                      | `gameTranslator`: the game's words in Japanese and Korean               |
-   | `cutscene.ts` + `cutscene.css` | The full-screen, tap-to-turn-the-page opening story                     |
-   | `shade.ts`                     | A WebGL lighting pass (Hikarikyu)                                       |
+   | Module                         | What it gives a game                                                     |
+   | ------------------------------ | ------------------------------------------------------------------------ |
+   | `base.css`                     | The page reset, stage, HUD, overlays, panels and buttons every game has  |
+   | `dom.ts`                       | `byId`, `canvasById`, `buttonById`, `context2d`                          |
+   | `input.ts`                     | `worldPoint`: a tap's place in world pixels                              |
+   | `draw.ts`                      | `img`, `pixelPainter`, `textPainter`, `clamp`, `lerp`                    |
+   | `loop.ts`                      | `startLoop(update, draw)`: the frame loop                                |
+   | `audio.ts`                     | `beep`, the mute button (remembered across games), the shared output     |
+   | `arcade.ts`                    | Level buttons, `bestScore`, `stored`, `reportScore(score)`               |
+   | `i18n.ts`                      | `gameTranslator`: the game's words in Japanese and Korean                |
+   | `cutscene.ts` + `cutscene.css` | The full-screen, tap-to-turn-the-page opening story                      |
+   | `shade.ts`                     | A WebGL lighting pass (Hikarikyu)                                        |
+   | `walk.ts` (+ `walk-math.ts`)   | A first-person walk through pictures with depth, in WebGL2 (Tatamystery) |
 
    Link `../engine/base.css` after `font.css` and keep only what differs in the game's own
    `<style>`. Write the copy in English through `t(...)` from the game's `i18n.ts`, which holds
@@ -113,6 +114,7 @@ python3 tools/build_golden_gaiden.py  # sheets 50-55
 python3 tools/build_sumimasprint.py   # sheets 19-34: streets, her, him, crowd, icons, props, Chabad mobile, cutscene
 python3 tools/build_kappaslashi.py    # sheets 60-71: objects (outlines traced), knives, hands, street, shop, keepers, board, story
 python3 tools/build_hikarikyu.py      # sheets 80-90: eggs, glass eggs, six backgrounds, trees, the old tree's shape, flowers, story, cover
+python3 tools/build_tatamystery.py   # sheets 260-294: one scene per stop, listed in tools/tatamystery_stops.json; works out each scene's depth (tools/walk_depth.py, needs onnxruntime and fetches a depth model on first run)
 python3 tools/build_sakescade.py      # sheets 110-116: barrels, specials (tinted per label), blockers, the three full-screen cutscene pictures (the wall is also title and cover), rack
 python3 tools/build_hakonundrum.py  # sheets 120-127: passengers, hats, ship, lake and pier, seat, guest stars, captains, cover
 python3 tools/build_kaizoom.py       # sheets 100-108: passengers, captains, ship, deck pieces, pier, lake, race, cameos, cover
