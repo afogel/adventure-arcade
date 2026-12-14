@@ -32,6 +32,8 @@ export interface View {
   special?: Special;
   /** One frame of a deer's sheet to draw, whatever the pose. */
   look?: number;
+  /** Which hit of a combo this is. */
+  chain?: number;
 }
 
 const artists = new WeakMap<CanvasRenderingContext2D, ReturnType<typeof spriteArtist>>();
@@ -74,6 +76,8 @@ function deerFrame(id: DeerId, view: View, special: Special): number {
     case 'hit':
       if (t < 0.08) return DEER_FRAME.windup;
       if (t >= 0.24) return DEER_FRAME.ready;
+      // the last hit of a combo is the leaping one
+      if (view.chain === 2) return DEER_FRAME.airHit;
       return cracked === null ? DEER_FRAME.hit : DEER_FRAME.crackedHit;
     case 'hurt':
       return DEER_FRAME.hurt;
@@ -188,6 +192,7 @@ function personFrame(sheet: Sheet, def: FighterDef, view: View): number {
     case 'bow':
       return FRAME.guard;
     case 'hit':
+      if (t >= 0.08 && t < 0.24 && view.chain === 2) return FRAME.airHit;
       return t < 0.08 ? FRAME.windup : t < 0.24 ? FRAME.hit : FRAME.ready;
     case 'hurt':
       return FRAME.hurt;
