@@ -250,6 +250,7 @@ function personFrame(sheet: Sheet, def: FighterDef, view: View): number {
         case 'cloud':
         case 'scatter':
         case 'summon':
+        case 'dazzle':
         case 'wave':
           return FRAME.special + Math.min(last, 1 + Math.floor((t - special.startup) / 0.16));
       }

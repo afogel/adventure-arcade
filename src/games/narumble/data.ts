@@ -35,7 +35,8 @@ export const LEVELS: readonly [FightLevel, FightLevel, FightLevel] = [
 ];
 
 /** What a fighter's special does (see fight.ts). */
-export type SpecialKind = 'dash' | 'cloud' | 'scatter' | 'shield' | 'summon' | 'bounce' | 'wave';
+export type SpecialKind =
+  'dash' | 'cloud' | 'scatter' | 'shield' | 'summon' | 'bounce' | 'wave' | 'dazzle';
 /** How a fighter's finishing move plays (see finish.ts). */
 export type FinishKind =
   | 'hearts'
@@ -462,6 +463,26 @@ export const HEROES: readonly FighterDef[] = [
       hello: t('Is this the Great Buddha?'),
       shout: t('I packed for this!'),
       win: t('Five stars. Would fight again.'),
+    },
+  },
+  {
+    id: 'isabelle',
+    name: 'ISABELLE',
+    body: 'human',
+    sheet: sheet('isabelle', 4, 3, 0.8),
+    speed: 72,
+    power: 6,
+    reach: 30,
+    energy: 95,
+    special: { name: t('RING LIGHT'), kind: 'dazzle', damage: 10, startup: 0.3 },
+    finisher: { name: t('GROUP SELFIE'), kind: 'photo' },
+    stage: 'maples',
+    stageName: t('THE LANTERN PATH'),
+    about: t('Here for the content. A long tripod, and a ring light nobody can look at.'),
+    says: {
+      hello: t('Hi guys, welcome back!'),
+      shout: t('Lights on!'),
+      win: t('Like and subscribe!'),
     },
   },
   {

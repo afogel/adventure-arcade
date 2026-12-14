@@ -81,6 +81,11 @@ export const LINES: Partial<Record<string, Lines>> = {
     win: [t('Got it on video.')],
     taunt: [t('I have a snack for that.'), t('Mind the zip!')],
   },
+  isabelle: {
+    hello: [t('This light is SO good.'), t('Say hi to the stream!'), t('Okay, take two.')],
+    win: [t('That is going in the reel.'), t('No filter needed.')],
+    taunt: [t('Wait, do that again?'), t('Chat, are you seeing this?'), t('Not the phone!')],
+  },
   svetlana: {
     hello: [t('Boris, hold my coat.'), t('This is real leather.')],
     win: [t('Boris. Photo.')],

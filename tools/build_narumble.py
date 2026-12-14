@@ -67,6 +67,7 @@ FIGHTERS = {
     "svetlana": "607-narumble-svetlana.png",
     "senbeimaru": "608-narumble-senbeimaru.png",
     "monk": "609-narumble-monk.png",
+    "isabelle": "677-narumble-isabelle.png",
 }
 # Place id (as in data.ts) -> its picture.
 STAGES = {
@@ -100,6 +101,7 @@ COMBOS = {
     "svetlana": "674-narumble-svetlana-combos.png",
     "senbeimaru": "675-narumble-senbeimaru-combos.png",
     "monk": "676-narumble-monk-combos.png",
+    "isabelle": "678-narumble-isabelle-combos.png",
 }
 COMBO_ROWS = 3
 # The cell measured to match the two sheets' scales: the perfect guard, a plain standing pose.
@@ -320,6 +322,12 @@ def combos(name: str, sheet: Image.Image) -> None:
 
 def atlas(name: str, file: str) -> Image.Image:
     rgb = np.asarray(Image.open(SHEETS / file).convert("RGB"))
+    # a sheet whose grid is drawn as a frame, with empty backdrop round it: keep only the frame
+    across = found_lines(rgb, 0)
+    if len(across) == ROWS + 1 and across[0] > 40:
+        down = found_lines(rgb[across[0] : across[-1]], 1)
+        if len(down) == COLUMNS + 1:
+            rgb = rgb[across[0] : across[-1], down[0] : down[-1]]
     xs = grid_lines(rgb, 1, COLUMNS)
     ys = grid_lines(rgb, 0, ROWS)
     sheet = Image.new("RGBA", (CELL_W * COLUMNS, CELL_H * (ROWS + COMBO_ROWS)))
