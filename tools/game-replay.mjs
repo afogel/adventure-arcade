@@ -335,6 +335,8 @@ function harness() {
 
   window.__run = (frames, every) => {
     const prints = [];
+    // the page's words each time they change, to print when a run ends differently
+    const story = [];
     for (let i = 0; i < frames; i++) {
       window.__frame = i;
       input();
@@ -347,14 +349,18 @@ function harness() {
       raf = [];
       for (const [, cb] of queue) cb(now);
       window.__cpu.push(realNow() - t0);
-      if ((i + 1) % every === 0) prints.push(fingerprint());
+      if ((i + 1) % every === 0) {
+        prints.push(fingerprint());
+        const words = pageText();
+        if (words !== story.at(-1)?.[1]) story.push([i + 1, words]);
+      }
     }
     const cpu = [...window.__cpu].sort((a, b) => a - b);
     return {
       prints,
       text: fnv(2166136261, pageText()).toString(16),
       // the words themselves, to print when they differ: a recording keeps only their fingerprint
-      words: pageText(),
+      words: story.map(([frame, words]) => `${frame}: ${words.slice(0, 140)}`).join('\n  '),
       scores,
       cpuMean: cpu.reduce((a, b) => a + b, 0) / cpu.length,
       cpuP95: cpu[Math.floor(cpu.length * 0.95)],
@@ -548,9 +554,7 @@ async function replay(browser, slug, { mode, from, pixels }, renderer) {
       problems.push(`scores ${JSON.stringify(got.scores)} != ${JSON.stringify(exp.scores)}`);
     if (got.text !== exp.text || process.env.REPLAY_WORDS) {
       if (got.text !== exp.text) problems.push('page text differs at the end');
-      console.log(
-        `note ${slug} level ${got.level}: the page ended saying: ${got.words.slice(0, 600)}`,
-      );
+      console.log(`note ${slug} level ${got.level}: the page said, by frame:\n  ${got.words}`);
     }
     const firstDiff = compare ? got.prints.findIndex((p, i) => p !== exp.prints[i]) : -1;
     if (firstDiff !== -1) problems.push(`pixels first differ at frame ${(firstDiff + 1) * EVERY}`);
