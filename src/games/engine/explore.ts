@@ -138,18 +138,17 @@ export function explore(options: ExploreOptions): Explore | null {
   const rings: { x: number; y: number; age: number }[] = [];
   /** Each view's picture's width over its height, once known. */
   const shapes = new Map<string, number>();
-  void walk.ready.then(() => {
-    for (const stop of options.stops) {
-      const image = new Image();
-      image.src = stop.picture;
-      void image
-        .decode()
-        .then(() => {
-          shapes.set(stop.id, image.naturalWidth / Math.max(1, image.naturalHeight));
-        })
-        .catch(() => undefined);
-    }
-  });
+  // Read off each picture as it loads (not `decode()`, whose moment the replay test can't wait
+  // for: until a shape is known taps are measured against a guess).
+  for (const stop of options.stops) {
+    const image = new Image();
+    const measure = (): void => {
+      if (image.naturalHeight > 0) shapes.set(stop.id, image.naturalWidth / image.naturalHeight);
+    };
+    image.addEventListener('load', measure);
+    image.src = stop.picture;
+    if (image.complete) measure();
+  }
 
   /* ---------- words, the bag and the notebook ---------- */
 
