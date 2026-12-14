@@ -81,6 +81,8 @@ export interface Fighter {
   /** Which hit of a combo this swing is (0, 1, 2), and whether the next is already asked for. */
   chain: number;
   again: boolean;
+  /** This swing is a counter. */
+  riposte: boolean;
   /** The secret move this swing is, if it is one. */
   move: Secret | null;
   /** Seconds of dash left, and seconds since forward was last pressed, back held, down held. */
@@ -138,7 +140,7 @@ export interface Shot {
 }
 
 export interface Spark {
-  kind: 'star' | 'dust' | 'guard' | 'sneeze';
+  kind: 'star' | 'dust' | 'guard' | 'sneeze' | 'flash';
   x: number;
   y: number;
   t: number;
@@ -272,6 +274,7 @@ function fighter(def: FighterDef, side: 0 | 1): Fighter {
     landed: -1,
     chain: 0,
     again: false,
+    riposte: false,
     move: null,
     dash: 0,
     sinceForward: 9,
@@ -306,6 +309,7 @@ function set(me: Fighter, state: Pose): void {
   me.struck = false;
   me.fired = false;
   me.air = -1;
+  me.riposte = false;
   me.move = null;
   me.landed = -1;
   me.ghost = false;
@@ -410,7 +414,10 @@ function strike(match: Match, attacker: Fighter, victim: Fighter, blow: Blow): b
     const perfect = victim.guarded <= PERFECT_GUARD;
     if (!perfect) victim.hp = Math.max(1, victim.hp - damage * 0.15);
     victim.counter = COUNTER_SECONDS;
-    if (perfect) match.events.push({ type: 'perfect', side: victim.side });
+    if (perfect) {
+      match.events.push({ type: 'perfect', side: victim.side });
+      match.sparks.push({ kind: 'flash', x: victim.x - way * 9, y: victim.y + 28, t: 0 });
+    }
     victim.vx = way * 40;
     victim.meter = Math.min(MAX_METER, victim.meter + damage * 0.01);
     match.sparks.push({ kind: 'guard', ...at, t: 0 });
@@ -630,6 +637,7 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
                 ? 'break'
                 : null;
         set(me, 'hit');
+        me.riposte = me.counter > 0 && secret === null;
         me.move = secret;
         me.dash = 0;
         me.chain = 0;
@@ -671,6 +679,7 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
           // A the moment the guard drops is not lost; with up, it is the launcher
           const launch = me.side === 0 && pad.up;
           set(me, 'hit');
+          me.riposte = me.counter > 0 && !launch;
           me.move = launch ? 'launch' : null;
           me.chain = 0;
           me.again = false;
@@ -680,6 +689,7 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
       } else if (pad.a && me.counter > 0) {
         // straight out of a guard that just held: the counter
         set(me, 'hit');
+        me.riposte = true;
         me.chain = 0;
         me.again = false;
         match.events.push({ type: 'swing', side: me.side });

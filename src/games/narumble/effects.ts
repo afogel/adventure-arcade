@@ -28,6 +28,18 @@ export const FX = {
   rosette: 30,
   sleep: 20,
   fur: 35,
+  /** Three frames of dust thinning out, a ring of it for a landing, and a poof. */
+  dust: 37,
+  landing: 40,
+  poof: 42,
+  /** White strokes for the hits nobody is told about, all drawn swinging to the right. */
+  slash: 43,
+  cross: 44,
+  rising: 45,
+  falling: 46,
+  shock: 47,
+  /** The blue flash of a guard put up at the very last moment. */
+  flash: 48,
 } as const;
 
 /** What circles a cracked-up deer's head. */
@@ -55,7 +67,7 @@ export const AURA: Partial<Record<CrackKind, number>> = {
   golden: FX.goldAura,
 };
 
-/** Draws thing `at` centred on (x, y), `size` world pixels across. */
+/** Draws thing `at` centred on (x, y), `size` world pixels across, mirrored when `face` is -1. */
 export function drawFx(
   ctx: CanvasRenderingContext2D,
   at: number,
@@ -63,9 +75,14 @@ export function drawFx(
   y: number,
   size: number,
   alpha = 1,
+  face: 1 | -1 = 1,
 ): void {
   if (!ATLAS.complete || ATLAS.naturalWidth < 2) return;
   ctx.save();
+  if (face < 0) {
+    ctx.translate(x * 2, 0);
+    ctx.scale(-1, 1);
+  }
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.globalAlpha *= alpha;

@@ -61,7 +61,7 @@ import { t } from './i18n';
 import { drawRunners, resetRunners, updateRunners } from './runners';
 import { sfx } from './sfx';
 import { stageIsPicture, stagePicture } from './stages';
-import { BOARD_BG, VERSUS_BG } from './assets.js';
+import { ANNOUNCED_BG, BOARD_BG, PURIFIED_BG, VERSUS_BG } from './assets.js';
 
 const BOARD_PICTURE = img(BOARD_BG),
   VERSUS_PICTURE = img(VERSUS_BG);
@@ -519,10 +519,34 @@ function viewOf(me: Fighter): View {
     air: me.air >= 0 && me.t < me.air + 0.25,
     chain: me.chain,
     move: me.move,
+    riposte: me.riposte,
+    dashing: me.dash > 0,
+    perfect: me.state === 'guard' && me.counter > 0,
     lift: me.y,
     cracked: crackOf(me),
     special: specialOf(me),
   };
+}
+
+/** The white stroke in front of a person's second and third hits, counter and secret moves. */
+function drawStroke(view: View): void {
+  if (view.def.sheet === undefined) return;
+  const { t, face, x, y } = view;
+  const draw = (at: number, from: number, dx: number, dy: number, size: number): void => {
+    const grow = (t - from) / 0.2;
+    if (grow >= 0 && grow < 1) drawFx(ctx, at, x + face * dx, y - dy, size, 1 - grow * grow, face);
+  };
+  if (view.pose === 'jump' && view.move === 'dive') {
+    drawFx(ctx, FX.falling, x - face * 8, y - 30, 30, 0.8, face);
+    return;
+  }
+  if (view.pose !== 'hit') return;
+  if (view.move === 'launch') draw(FX.rising, 0.08, 14, 26, 36);
+  else if (view.move === 'break') draw(FX.shock, 0.22, 22, 20, 30);
+  else if (view.move === 'slide') return;
+  else if (view.riposte === true) draw(FX.cross, 0.08, 20, 22, 30);
+  else if (view.chain === 1) draw(FX.slash, 0.06, 18, 20, 28);
+  else if (view.chain === 2) draw(FX.cross, 0.08, 22, 22, 34);
 }
 
 /** Three senbei going round a dizzy head. */
@@ -733,17 +757,18 @@ function drawFight(game: Match): void {
       ctx.fillRect(Math.round(spark.x) - 1, Math.round(y - r), 2, Math.round(r * 2));
     } else if (spark.kind === 'guard')
       drawFx(ctx, FX.shield, spark.x, y, 14 + grow * 6, 1 - grow * 0.5);
-    else {
-      ctx.fillStyle = '#e8dcc0';
-      for (const way of [-1, 1])
-        ctx.fillRect(
-          Math.round(spark.x + way * (6 + grow * 14)) - 3,
-          Math.round(y - 4 - grow * 4),
-          6,
-          4,
-        );
-    }
+    else if (spark.kind === 'flash') drawFx(ctx, FX.flash, spark.x, y, 20 + grow * 16, 1 - grow);
+    else
+      drawFx(
+        ctx,
+        FX.dust + Math.min(2, Math.floor(grow * 3)),
+        spark.x,
+        y - 5 - grow * 3,
+        22 + grow * 10,
+        1 - grow * 0.6,
+      );
   }
+  for (const side of order) if (!hidden[side]) drawStroke(views[side]);
   if (game.phase === 'finisher')
     drawFinish(ctx, won.def.finisher.kind, game.t, won.x, lost.x, clock, won.def);
   ctx.restore();
@@ -1042,7 +1067,19 @@ function showPanel(won: boolean): void {
 }
 
 const intro = cutscene({
-  pages: INTRO_PAGES,
+  pages: [
+    ...INTRO_PAGES,
+    {
+      place: t('NARA PARK'),
+      name: t('THE TOURNAMENT'),
+      story: t(
+        'On the lawn before Todaiji a bracket board has gone up. On one side, everybody the deer have ever bothered. On the other, the deer, from the smallest fawn to the white stag with the bell. Whoever wins it all gets to walk in to the Great Buddha.',
+      ),
+      picture: ANNOUNCED_BG,
+      pan: [0, 100],
+      leaves: 4,
+    },
+  ],
   label: t('Ariel and Arielle in Nara'),
   onPage: () => {
     sfx.page();
@@ -1056,6 +1093,9 @@ const winScene = cutscene({
   pages: [
     {
       ...WIN_PAGE,
+      picture: PURIFIED_BG,
+      pan: [20, 80],
+      leaves: 0,
       story: t(
         'The tournament is won. At the great incense burner of the Daibutsuden the champion and the two of us waft the smoke over ourselves and come out purified. Nobody wants our crackers any more.',
       ),

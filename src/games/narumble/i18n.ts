@@ -150,6 +150,10 @@ export const t = gameTranslator({
     'SO CLOSE TO THE BUDDHA': '大仏まであと少し',
     'FIGHTS WON {won} OF {of} &middot; FINISHING MOVES {moves} &middot; BEST {best}':
       '勝ち {won}/{of} &middot; フィニッシュ技 {moves} &middot; ベスト {best}',
+    'NARA PARK': '奈良公園',
+    'THE TOURNAMENT': 'トーナメント',
+    'On the lawn before Todaiji a bracket board has gone up. On one side, everybody the deer have ever bothered. On the other, the deer, from the smallest fawn to the white stag with the bell. Whoever wins it all gets to walk in to the Great Buddha.':
+      '東大寺の前の芝生に、トーナメント表が立った。かたほうには、鹿にこまらされてきた人たち。もうかたほうには鹿たち。いちばん小さな子鹿から、鈴をつけた白い牡鹿まで。勝ちぬいた者が、大仏さまのところへ歩いていける。',
     'Ariel and Arielle in Nara': '奈良のアリエルとアリエール',
     'Ariel and Arielle at Todaiji': '東大寺のアリエルとアリエール',
     'Ariel and Arielle at the roadside': '道ばたのアリエルとアリエール',
@@ -306,6 +310,10 @@ export const t = gameTranslator({
     'SO CLOSE TO THE BUDDHA': '대불까지 조금만 더',
     'FIGHTS WON {won} OF {of} &middot; FINISHING MOVES {moves} &middot; BEST {best}':
       '승리 {won}/{of} &middot; 피니시 기술 {moves} &middot; 최고 {best}',
+    'NARA PARK': '나라 공원',
+    'THE TOURNAMENT': '토너먼트',
+    'On the lawn before Todaiji a bracket board has gone up. On one side, everybody the deer have ever bothered. On the other, the deer, from the smallest fawn to the white stag with the bell. Whoever wins it all gets to walk in to the Great Buddha.':
+      '도다이지 앞 잔디밭에 대진표가 세워졌다. 한쪽에는 사슴에게 시달려 온 사람들. 다른 쪽에는 사슴들. 가장 작은 아기 사슴부터 방울을 단 흰 수사슴까지. 끝까지 이긴 자가 대불 앞으로 걸어 들어간다.',
     'Ariel and Arielle in Nara': '나라의 아리엘과 아리엘르',
     'Ariel and Arielle at Todaiji': '도다이지의 아리엘과 아리엘르',
     'Ariel and Arielle at the roadside': '길가의 아리엘과 아리엘르',

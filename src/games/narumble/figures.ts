@@ -37,6 +37,12 @@ export interface View {
   chain?: number;
   /** The secret move being done, if any. */
   move?: Secret | null;
+  /** This swing is a counter. */
+  riposte?: boolean;
+  /** Running, after forward was pressed twice. */
+  dashing?: boolean;
+  /** The guard has just stopped a blow dead. */
+  perfect?: boolean;
 }
 
 const artists = new WeakMap<CanvasRenderingContext2D, ReturnType<typeof spriteArtist>>();
@@ -175,17 +181,25 @@ function personFrame(sheet: Sheet, def: FighterDef, view: View): number {
       return FRAME.ready + (Math.floor(clock * 3) % 2);
     case 'walk':
       if (view.front === true) return FRAME.special + 2 + step;
+      if (view.dashing === true) return FRAME.dash + 1 + (Math.floor(clock * 12) % 2);
       return FRAME.walk + step;
     case 'jump':
+      if (view.move === 'dive') return FRAME.dive;
       return view.air === true ? FRAME.airHit : FRAME.jump;
     case 'guard':
+      return view.perfect === true ? FRAME.perfect : FRAME.guard;
     case 'bow':
       return FRAME.guard;
     case 'hit':
-      if (view.move === 'break') return t < 0.22 ? FRAME.windup : t < 0.4 ? FRAME.hit : FRAME.ready;
-      if (view.move === 'slide' && t < 0.24) return FRAME.airHit;
-      if (view.move === 'launch' && t >= 0.08 && t < 0.24) return FRAME.jump;
-      if (t >= 0.08 && t < 0.24 && view.chain === 2) return FRAME.airHit;
+      if (view.move === 'break')
+        return t < 0.22 ? FRAME.shove : t < 0.4 ? FRAME.shove + 1 : FRAME.shove + 2;
+      if (view.move === 'slide') return t < 0.3 ? FRAME.slide : FRAME.launch;
+      if (view.move === 'launch')
+        return t < 0.08 ? FRAME.launch : t < 0.3 ? FRAME.launch + 1 : FRAME.ready;
+      if (view.riposte === true)
+        return t < 0.08 ? FRAME.counter : t < 0.28 ? FRAME.counter + 1 : FRAME.ready;
+      if (view.chain === 1) return t < 0.06 ? FRAME.windup : t < 0.24 ? FRAME.hit2 : FRAME.ready;
+      if (view.chain === 2) return t < 0.08 ? FRAME.hit3 : t < 0.28 ? FRAME.hit3 + 1 : FRAME.ready;
       return t < 0.08 ? FRAME.windup : t < 0.24 ? FRAME.hit : FRAME.ready;
     case 'hurt':
       return FRAME.hurt;
