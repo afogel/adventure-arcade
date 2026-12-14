@@ -243,6 +243,13 @@ const board = preview ? [] : await getBoard(def.slug);
       visit?.level(level, name);
       return;
     }
+    // The game's own way out, from its pause screen.
+    if (type === 'arcade:leave') {
+      playing = false;
+      const back = document.querySelector<HTMLAnchorElement>('.back');
+      location.assign(back?.href ?? '/');
+      return;
+    }
     if (type === 'arcade:playing') {
       setPlaying(asRecord(event.data)['playing'] === true);
       return;

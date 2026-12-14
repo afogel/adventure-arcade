@@ -87,12 +87,35 @@
         padding: 0.8cqw 0.7cqw;
         border-radius: 0.6cqw;
       }
-      #mute {
+      #tools {
+        display: flex;
+        gap: 1.2cqw;
+      }
+      #mute,
+      #pause {
         font-size: 1.5cqw;
         width: 5cqw;
         height: 4cqw;
         padding: 0;
         border-width: 0.4cqw;
+      }
+      #pause {
+        font-family: inherit;
+        color: var(--ink);
+        background: #000a;
+        border-style: solid;
+        border-color: var(--ink);
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      #paused .btn {
+        display: block;
+        margin: 1.4cqw auto 0;
+        min-width: 22cqw;
+      }
+      /* over the story pages too */
+      #paused {
+        z-index: 6;
       }
       html,
       body {
@@ -369,9 +392,14 @@
   <body>
     <div id="stage">
       <div class="side">
-        <button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
-          SND
-        </button>
+        <div id="tools">
+          <button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+            SND
+          </button>
+          <button id="pause" type="button" aria-label="Pause" data-i18n-attr="aria-label" hidden>
+            II
+          </button>
+        </div>
         <div id="stick" role="group" aria-label="Joystick" data-i18n-attr="aria-label">
           <div id="stick-base">
             <span class="way up">▲<small data-i18n>JUMP</small></span>
@@ -432,6 +460,13 @@
             <h2 data-i18n>PICK YOUR FIGHTER</h2>
             <div id="fighters"></div>
             <p id="about"></p>
+          </div>
+        </div>
+        <div class="overlay" id="paused" hidden>
+          <div class="panel">
+            <h1 data-i18n>PAUSED</h1>
+            <button class="btn" id="resume" type="button" data-i18n>RESUME</button>
+            <button class="btn ghost" id="leave" type="button" data-i18n>LIBRARY</button>
           </div>
         </div>
         <div class="overlay" id="over" hidden>
