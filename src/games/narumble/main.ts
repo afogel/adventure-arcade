@@ -33,6 +33,7 @@ import {
   LEVELS,
   MAX_METER,
   MAX_SCORE,
+  RIGHT,
   ROSTER,
   ROUNDS_TO_WIN,
   SCALE,
@@ -150,8 +151,8 @@ let cheer = 0,
 /** Arielle's senbei on its way to the player's fighter: seconds flown, or -1. */
 let snack = -1;
 const SNACK_SECONDS = 0.8;
-const ARIEL_X = 120,
-  ARIELLE_X = 152,
+const ARIEL_X = W / 2 - 15,
+  ARIELLE_X = W / 2 + 17,
   RINGSIDE_Y = GROUND - 15;
 
 /** How many lines have been said, so the next one is a different one of its list. */
@@ -225,6 +226,11 @@ function busy(at: Phase): boolean {
   return at !== 'title' && at !== 'select' && at !== 'over';
 }
 
+/** The joystick and the buttons float over the screen only while there is somebody to fight. */
+function showControls(at: Phase): void {
+  stage.toggleAttribute('data-fight', at === 'fight' && !paused);
+}
+
 /** The game is held still, with the way out showing. */
 let paused = false;
 
@@ -236,6 +242,7 @@ function setPaused(now: boolean): void {
   if (now === paused || (now && !busy(phase))) return;
   paused = now;
   byId('paused').hidden = !now;
+  showControls(phase);
   for (const key of ['left', 'right', 'up', 'down', 'a', 'b'] as const) press(key, false);
   pressedA = false;
   pressedB = false;
@@ -247,6 +254,7 @@ function setPaused(now: boolean): void {
 function setPhase(next: Phase): void {
   if (busy(next) !== busy(phase)) reportPlaying(busy(next));
   byId('pause').hidden = !busy(next);
+  showControls(next);
   phase = next;
   phaseTime = 0;
   pressedGo = false;
@@ -577,6 +585,22 @@ function bubble(words: string, x: number, y: number): void {
 /** How much bigger the fight is drawn than the world is, and the height that stays put. */
 const ZOOM = 1.25,
   ZOOM_Y = GROUND + 14;
+/** Fills the screen with a picture painted for a narrower one, losing a little top and bottom. */
+function drawCover(picture: HTMLImageElement): void {
+  const tall = (picture.naturalWidth * H) / W;
+  ctx.drawImage(
+    picture,
+    0,
+    (picture.naturalHeight - tall) / 2,
+    picture.naturalWidth,
+    tall,
+    0,
+    0,
+    W,
+    H,
+  );
+}
+
 const zoomX = (x: number): number => (x - W / 2) * ZOOM + W / 2;
 /** How far down the screen the whole fight is moved on a place with a finished picture. */
 const PICTURE_DROP = 12;
@@ -803,7 +827,7 @@ function drawFight(game: Match): void {
   // the rest of a pack waits its turn at the edge, behind
   if (game.phase !== 'finisher')
     for (let each = 1; each < cpu.mates; each++) {
-      const x = 240 - each * 12;
+      const x = RIGHT + 10 - each * 12;
       drawShadow(ctx, x, GROUND - 5, 12);
       drawFighter(ctx, {
         def: cpu.def,
@@ -933,7 +957,7 @@ function drawBig(def: FighterDef, x: number, face: 1 | -1, pose: Stance, look?: 
 
 function drawVersus(): void {
   const foe = ladder[rung] ?? hero;
-  ctx.drawImage(VERSUS_PICTURE, 0, 0, W, H);
+  drawCover(VERSUS_PICTURE);
   const slide = clamp(phaseTime / 0.35, 0, 1);
   drawBig(hero, lerp(-40, 66, slide), 1, 'idle');
   for (let each = (foe.pack ?? 1) - 1; each >= 0; each--)
@@ -1047,7 +1071,7 @@ function draw(): void {
     drawFight(match);
   else {
     // behind the title and the fighter-select screen: the tournament board
-    ctx.drawImage(BOARD_PICTURE, 0, 0, W, H);
+    drawCover(BOARD_PICTURE);
   }
   if (phase === 'select') drawPortraits();
 }
@@ -1251,6 +1275,8 @@ function steer(event: PointerEvent | null): void {
 stick.addEventListener('pointerdown', (event) => {
   event.preventDefault();
   unlockAudio();
+  // the stick lies over the screen now, and a tap on the screen means "go on"
+  pressedGo = true;
   steering = event.pointerId;
   stick.setPointerCapture(event.pointerId);
   steer(event);

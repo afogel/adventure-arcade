@@ -8,6 +8,7 @@ import {
   RIGHT,
   ROUNDS_TO_WIN,
   ROUND_SECONDS,
+  W,
   type CrackKind,
   type FighterDef,
   type Special,
@@ -334,7 +335,7 @@ function fighter(def: FighterDef, side: 0 | 1): Fighter {
   return {
     def,
     side,
-    x: side === 0 ? 95 : 175,
+    x: side === 0 ? W / 2 - 40 : W / 2 + 40,
     y: 0,
     vx: 0,
     vy: 0,
@@ -395,7 +396,7 @@ function set(me: Fighter, state: Pose): void {
 
 function resetRound(match: Match): void {
   for (const me of match.f) {
-    me.x = me.side === 0 ? 95 : 175;
+    me.x = me.side === 0 ? W / 2 - 40 : W / 2 + 40;
     me.y = 0;
     me.vx = 0;
     me.vy = 0;

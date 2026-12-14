@@ -5,13 +5,13 @@ import type { SheetId } from './people';
 
 /** Canvas pixels per world pixel. */
 export const SCALE = 4;
-/** The world: 270x180, three wide by two high. */
-export const W = 270,
+/** The world: 320x180, sixteen wide by nine high, the whole width of a stage's painting. */
+export const W = 320,
   H = 180;
 /** Where feet stand, and how far left and right a fighter can go. */
 export const GROUND = 152,
   LEFT = 40,
-  RIGHT = 230;
+  RIGHT = 280;
 export const MAX_SCORE = 60_000;
 /** Seconds in a round, and rounds needed to win a match. */
 export const ROUND_SECONDS = 40,

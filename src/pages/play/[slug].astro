@@ -499,7 +499,7 @@ const board = preview ? [] : await getBoard(def.slug);
       width: 100%;
       height: auto;
       max-height: 100%;
-      aspect-ratio: 13 / 6;
+      aspect-ratio: 16 / 9;
     }
 
     aside {
@@ -520,8 +520,9 @@ const board = preview ? [] : await getBoard(def.slug);
   }
 
   /* A game played sideways gets the whole of a phone's screen: no bar, only the way back and
-     the scores, small, floating over the empty middle of the console's left-hand side (which
-     is along the top when the phone is upright and the console is turned). */
+     the scores, small, floating in the console's top left corner, above the game's own sound
+     and pause buttons (which is the top right when the phone is upright and the console is
+     turned). */
   @media (max-width: 53.99rem), (max-height: 34rem) {
     .room[data-landscape] {
       grid-template: 'game' minmax(0, 1fr) / minmax(0, 1fr);
@@ -530,7 +531,7 @@ const board = preview ? [] : await getBoard(def.slug);
     .room[data-landscape] header {
       position: fixed;
       z-index: 3;
-      top: 22dvh;
+      top: max(0.4rem, env(safe-area-inset-top));
       left: max(0.4rem, env(safe-area-inset-left));
       flex-direction: column;
       gap: 0.4rem;
@@ -601,7 +602,7 @@ const board = preview ? [] : await getBoard(def.slug);
   @media (orientation: portrait) and (max-width: 53.99rem) {
     .room[data-landscape] header {
       top: max(0.4rem, env(safe-area-inset-top));
-      right: 24vw;
+      right: max(0.4rem, env(safe-area-inset-right));
       left: auto;
       flex-direction: row;
     }

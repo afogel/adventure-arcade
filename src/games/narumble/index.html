@@ -20,55 +20,215 @@
         --panel: #1c2a14;
         --shell: #3a3058;
       }
-      /* The game is always held sideways: the console is 13:6, a 3:2 screen with the buttons
-         either side of it. On an upright screen the whole console is turned a quarter turn, so
-         the player turns the phone. Sizes in the sides are cqw of the console, in the screen
-         cqw of the screen. */
+      /* The game is always held sideways. The screen is 16:9, as tall as the window allows, and
+         the console is the whole width behind it. The controls float over the screen's two
+         ends (and over what shell shows beside it on a long phone), see-through, so the fight
+         has the room. On an upright screen the whole console is turned a quarter turn, so the
+         player turns the phone. Sizes of the controls are cqh of the console; inside a panel
+         they are cqw of the panel's own 3:2 box. */
       #stage {
         flex: none;
-        display: flex;
-        width: min(100vw, calc(100dvh * 13 / 6));
-        aspect-ratio: 13/6;
+        width: min(100vw, calc(100dvh * 2.2));
+        height: min(100dvh, calc(100vw * 9 / 16));
+        aspect-ratio: auto;
+        container-type: size;
         background: var(--shell);
-        border-radius: 2.5cqw;
-        overflow: visible;
+        overflow: hidden;
       }
       @media (orientation: portrait) {
         #stage {
-          width: min(100dvh, calc(100vw * 13 / 6));
+          width: min(100dvh, calc(100vw * 2.2));
+          height: min(100vw, calc(100dvh * 9 / 16));
           transform: rotate(90deg);
         }
       }
       #screen {
-        position: relative;
-        flex: none;
+        position: absolute;
+        inset: 0;
+        margin: auto;
         height: 100%;
-        aspect-ratio: 3/2;
+        aspect-ratio: 16/9;
         container-type: inline-size;
         overflow: hidden;
         background: #000;
         /* its own layer, so the cutscene (fixed) fills the screen and not the whole window */
         transform: translateZ(0);
       }
-      #game {
-        background: #16240f;
+      /* Panels were laid out for a 3:2 screen: each keeps a 3:2 box in the middle of the wider
+         one, and dims everything around it. */
+      .overlay {
+        position: absolute;
+        z-index: 3;
+        inset: 0 auto 0 50%;
+        height: 100%;
+        aspect-ratio: 3/2;
+        translate: -50% 0;
+        container-type: inline-size;
+        padding: 2cqw;
+        box-shadow: 0 0 0 100vmax #030602d0;
       }
+      /* the two ends of the console, over the screen: only what is in them takes a touch */
       .side {
-        flex: 1;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: space-between;
-        padding: 1.4cqw 1cqw;
+        position: absolute;
+        z-index: 5;
+        top: 0;
+        bottom: 0;
+        width: 78cqh;
+        pointer-events: none;
       }
-      /* The outer ends of the console are where a browser keeps its own bars and edge swipes:
-         the controls stand a little in from them. */
       .side:first-child {
-        padding-left: 2.6cqw;
+        left: 0;
       }
       .side:last-child {
-        padding-right: 2.6cqw;
+        right: 0;
+      }
+      .side > * {
+        pointer-events: auto;
+      }
+      /* sound and pause, one above the other, down the left edge above the joystick */
+      #tools {
+        position: absolute;
+        left: max(2.5cqh, env(safe-area-inset-left));
+        top: 24cqh;
+        display: flex;
+        flex-direction: column;
+        gap: 2.5cqh;
+      }
+      #mute,
+      #pause {
+        font-size: 3.2cqh;
+        width: 11cqh;
+        height: 9cqh;
+        padding: 0;
+        border-width: 0.8cqh;
+        opacity: 0.8;
+      }
+      #score {
+        position: absolute;
+        right: max(2.5cqh, env(safe-area-inset-right));
+        top: 24cqh;
+        font-size: 3.2cqh;
+        line-height: 1;
+        color: var(--yellow);
+        background: #0008;
+        padding: 1.6cqh 1.5cqh;
+        border-radius: 1.2cqh;
+        pointer-events: none;
+      }
+      /* with no strips at the sides (a tablet, a desktop window) a panel reaches the score */
+      @container (max-aspect-ratio: 2 / 1) {
+        #stage:not([data-fight]) #score {
+          display: none;
+        }
+      }
+      /* the joystick and the two buttons are only there while there is somebody to fight, and
+         not at all for a mouse, which has the keyboard */
+      #stick,
+      #ab {
+        display: none;
+      }
+      #stage[data-fight] #stick,
+      #stage[data-fight] #ab {
+        display: block;
+      }
+      @media (hover: hover) and (pointer: fine) {
+        #stage[data-fight] #stick,
+        #stage[data-fight] #ab {
+          display: none;
+        }
+      }
+      /* The joystick: the whole of this corner takes the thumb, and the stick answers from
+         wherever it lands, measured from the middle of the base. */
+      #stick {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 47cqh;
+        bottom: 0;
+        touch-action: none;
+        cursor: pointer;
+      }
+      #stick-base {
+        position: absolute;
+        left: max(5cqh, env(safe-area-inset-left));
+        bottom: 4cqh;
+        width: 42cqh;
+        aspect-ratio: 1;
+        border-radius: 50%;
+        background: radial-gradient(circle at 50% 38%, #2c2449b0 0%, #1c163099 60%, #120e2099 100%);
+        border: 0.8cqh solid #0b0814b0;
+        box-shadow:
+          inset 0 1.2cqh 0 #0b081466,
+          0 0 0 0.6cqh #ffffff1f;
+        pointer-events: none;
+      }
+      .way {
+        position: absolute;
+        font-size: 3.6cqh;
+        line-height: 1;
+        text-align: center;
+        opacity: 0.6;
+        translate: -50% -50%;
+        text-shadow: 0 0.4cqh 0 #000a;
+      }
+      .way small {
+        display: block;
+        font-size: 1.6cqh;
+        letter-spacing: -0.08em;
+        margin-top: 0.4em;
+      }
+      #knob {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 44%;
+        aspect-ratio: 1;
+        margin: -22% 0 0 -22%;
+        border-radius: 50%;
+        background: radial-gradient(circle at 40% 30%, #a99bdccc 0%, #6a5c9ccc 55%, #3e3566cc 100%);
+        border: 0.8cqh solid #0b0814cc;
+        box-shadow: 0 1cqh 0 #0b081499;
+        will-change: transform;
+      }
+      #ab {
+        position: absolute;
+        right: max(4cqh, env(safe-area-inset-right));
+        bottom: 5cqh;
+        width: 46cqh;
+        height: 42cqh;
+      }
+      .key {
+        font: inherit;
+        color: #1d1208;
+        border: 0.8cqh solid #0b0814cc;
+        box-shadow: 0 1cqh 0 #0b0814aa;
+        cursor: pointer;
+        touch-action: none;
+        padding: 0;
+        line-height: 1;
+        position: absolute;
+        width: 21cqh;
+        height: 21cqh;
+        border-radius: 50%;
+        font-size: 6.5cqh;
+        opacity: 0.82;
+      }
+      .key small {
+        display: block;
+        font-size: 1.9cqh;
+        letter-spacing: -0.08em;
+        margin-top: 0.4em;
+        opacity: 0.8;
+      }
+      .key.held,
+      .key:active {
+        transform: translateY(0.8cqh);
+        box-shadow: 0 0.2cqh 0 #0b0814aa;
+        filter: brightness(1.3);
+        opacity: 1;
+      }
+      #game {
+        background: #16240f;
       }
       /* with the Home Screen line showing, the tagline makes room for it */
       .panel:has(#home-hint:not([hidden])) .pink {
@@ -78,26 +238,6 @@
         font-size: 1.3cqw;
         margin: 0.6cqw 0;
         color: var(--yellow);
-      }
-      #score {
-        font-size: 1.5cqw;
-        line-height: 1;
-        color: var(--yellow);
-        background: #0006;
-        padding: 0.8cqw 0.7cqw;
-        border-radius: 0.6cqw;
-      }
-      #tools {
-        display: flex;
-        gap: 1.2cqw;
-      }
-      #mute,
-      #pause {
-        font-size: 1.5cqw;
-        width: 5cqw;
-        height: 4cqw;
-        padding: 0;
-        border-width: 0.4cqw;
       }
       #pause {
         font-family: inherit;
@@ -120,65 +260,6 @@
       html,
       body {
         touch-action: none;
-      }
-      .key {
-        font: inherit;
-        color: var(--ink);
-        background: #1c1630;
-        border: 0.4cqw solid #0b0814;
-        box-shadow: 0 0.5cqw 0 #0b0814;
-        cursor: pointer;
-        touch-action: none;
-        padding: 0;
-        line-height: 1;
-      }
-      .key small {
-        display: block;
-        font-size: 0.8cqw;
-        letter-spacing: -0.08em;
-        margin-top: 0.5em;
-        opacity: 0.75;
-      }
-      .key.held,
-      .key:active {
-        transform: translateY(0.4cqw);
-        box-shadow: 0 0.1cqw 0 #0b0814;
-        filter: brightness(1.4);
-      }
-      /* The joystick: the whole left-hand side below the sound button takes the thumb, and the
-         stick answers from wherever it lands, measured from the middle of the base. */
-      #stick {
-        flex: 1;
-        align-self: stretch;
-        display: flex;
-        align-items: flex-end;
-        justify-content: center;
-        touch-action: none;
-        cursor: pointer;
-      }
-      #stick-base {
-        position: relative;
-        width: 17cqw;
-        aspect-ratio: 1;
-        border-radius: 50%;
-        background: #1c1630;
-        border: 0.4cqw solid #0b0814;
-        box-shadow: inset 0 0.6cqw 0 #0b0814;
-        pointer-events: none;
-      }
-      .way {
-        position: absolute;
-        font-size: 1.7cqw;
-        line-height: 1;
-        text-align: center;
-        opacity: 0.5;
-        translate: -50% -50%;
-      }
-      .way small {
-        display: block;
-        font-size: 0.7cqw;
-        letter-spacing: -0.08em;
-        margin-top: 0.4em;
       }
       .way.up {
         left: 50%;
@@ -203,32 +284,6 @@
         opacity: 1;
         color: var(--yellow);
       }
-      #knob {
-        position: absolute;
-        left: 50%;
-        top: 50%;
-        width: 44%;
-        aspect-ratio: 1;
-        margin: -22% 0 0 -22%;
-        border-radius: 50%;
-        background: #4a3f6e;
-        border: 0.4cqw solid #0b0814;
-        box-shadow: 0 0.5cqw 0 #0b0814;
-        will-change: transform;
-      }
-      #ab {
-        position: relative;
-        width: 100%;
-        height: 16cqw;
-      }
-      #ab .key {
-        position: absolute;
-        width: 7.2cqw;
-        height: 7.2cqw;
-        border-radius: 50%;
-        font-size: 2.4cqw;
-        color: #1d1208;
-      }
       #a {
         right: 0;
         bottom: 0;
@@ -238,12 +293,6 @@
         left: 0;
         top: 0;
         background: var(--yellow);
-      }
-      .overlay {
-        position: absolute;
-        z-index: 3;
-        padding: 2.5cqw;
-        background: #0b140899;
       }
       .panel {
         padding: 2cqw 2.5cqw;
@@ -474,23 +523,6 @@
         box-shadow: inset 0 0 1.2cqw #000a;
         filter: saturate(0.5);
       }
-      /* a larger stick: the base takes the whole width of its side */
-      .side:first-child {
-        padding-left: 1.5cqw;
-        padding-right: 0.3cqw;
-      }
-      #stick-base {
-        width: 100%;
-        max-width: 21cqw;
-        background: radial-gradient(circle at 50% 38%, #2c2449 0%, #1c1630 60%, #120e20 100%);
-        box-shadow:
-          inset 0 0.6cqw 0 #0b0814,
-          inset 0 -0.3cqw 0 #ffffff14,
-          0 0 0 0.3cqw #ffffff0f;
-      }
-      #knob {
-        background: radial-gradient(circle at 40% 30%, #7e70b0 0%, #4a3f6e 55%, #2e2749 100%);
-      }
       /* the cutscene's pictures are pixel art; its words are sized for a wide, short screen */
       #cut-art {
         image-rendering: pixelated;
@@ -538,7 +570,7 @@
       <div id="screen">
         <canvas
           id="game"
-          width="1080"
+          width="1280"
           height="720"
           aria-label="Nara tournament fighting game"
           data-i18n-attr="aria-label"
