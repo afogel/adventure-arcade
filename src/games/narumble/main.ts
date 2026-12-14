@@ -83,8 +83,28 @@ const stage = byId('stage'),
   stickBase = byId('stick-base'),
   knob = byId('knob');
 const ctx = context2d(canvas);
-ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
-ctx.imageSmoothingEnabled = false;
+
+/** How much wider than W the picture may get, on the longest of phones. */
+const WIDEST = 404;
+/** What a long screen shows beyond the W of the game, at each side. */
+let pad = 0;
+
+/**
+ * The picture is as wide as the screen it is on: a phone is longer than 16:9, and the game fills
+ * it to both ends as a film would. Everything is still drawn on the same W in the middle; only
+ * the backgrounds reach out over the extra at the sides.
+ */
+function fitView(): void {
+  const shape = stage.clientHeight > 0 ? stage.clientWidth / stage.clientHeight : W / H;
+  const wide = clamp(Math.round((H * shape) / 2) * 2, W, WIDEST);
+  if (canvas.width !== wide * SCALE) canvas.width = wide * SCALE;
+  pad = (wide - W) / 2;
+  ctx.setTransform(SCALE, 0, 0, SCALE, pad * SCALE, 0);
+  ctx.imageSmoothingEnabled = false;
+}
+fitView();
+window.addEventListener('resize', fitView);
+new ResizeObserver(fitView).observe(stage);
 const drawText = textPainter(ctx);
 const INK = '#1a1210';
 
@@ -587,18 +607,29 @@ const ZOOM = 1.25,
   ZOOM_Y = GROUND + 14;
 /** Fills the screen with a picture painted for a narrower one, losing a little top and bottom. */
 function drawCover(picture: HTMLImageElement): void {
-  const tall = (picture.naturalWidth * H) / W;
+  const wide = W + pad * 2;
+  const tall = (picture.naturalWidth * H) / wide;
   ctx.drawImage(
     picture,
     0,
     (picture.naturalHeight - tall) / 2,
     picture.naturalWidth,
     tall,
+    -pad,
     0,
-    0,
-    W,
+    wide,
     H,
   );
+}
+
+/**
+ * A painted place, made to reach both ends of a long screen. It grows about the line the feet
+ * stand on, so the floor stays under them and only some sky is lost.
+ */
+function drawPlace(picture: CanvasImageSource): void {
+  const grow = (W + pad * 2) / W,
+    floor = zoomY(GROUND);
+  ctx.drawImage(picture, -pad, floor - floor * grow, W * grow, H * grow);
 }
 
 const zoomX = (x: number): number => (x - W / 2) * ZOOM + W / 2;
@@ -798,7 +829,7 @@ function drawFight(game: Match): void {
   // a finished background fills the screen as painted, with the fight lower down on its floor
   const painted = stageIsPicture(cpu.def.stage);
   drop = painted ? PICTURE_DROP : 0;
-  if (painted) ctx.drawImage(stagePicture(cpu.def.stage), 0, 0, W, H);
+  if (painted) drawPlace(stagePicture(cpu.def.stage));
   ctx.save();
   ctx.translate(W / 2, ZOOM_Y + drop);
   ctx.scale(ZOOM, ZOOM);
@@ -968,7 +999,7 @@ function drawVersus(): void {
       'idle',
       foe.id === 'gang' && each > 0 ? 9 + each : undefined,
     );
-  box('#1c2a14', 0, 0, W, 24);
+  box('#1c2a14', -pad, 0, W + pad * 2, 24);
   drawText(
     rung === ladder.length - 1
       ? t('THE FINAL BOSS')
@@ -980,7 +1011,7 @@ function drawVersus(): void {
     'center',
   );
   drawText(foe.stageName, W / 2, 14, '#fff3dc', 5, 'center');
-  box('#1c2a14', 0, 146, W, 34);
+  box('#1c2a14', -pad, 146, W + pad * 2, 34);
   drawText(hero.name, 8, 152, '#ffd257', 7, 'left');
   drawText(
     foe.pack === undefined ? foe.name : `${foe.name} x${String(foe.pack)}`,
@@ -1043,7 +1074,7 @@ const CAST: readonly Stance[] = [
 ];
 function drawCast(): void {
   ctx.fillStyle = '#8a94a8';
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(-pad, 0, W + pad * 2, H);
   const page = Number(/\d/.exec(location.hash)?.[0] ?? '1') - 1;
   ROSTER.slice(page * 5, page * 5 + 5).forEach((def, row) => {
     CAST.forEach((pose, column) => {

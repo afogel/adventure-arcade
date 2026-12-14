@@ -359,7 +359,7 @@ export function drawFinish(
       }
       if (t > 1.5 && t < 1.9) {
         ctx.fillStyle = `rgba(255,255,255,${String(clamp(1 - (t - 1.5) / 0.4, 0, 1))})`;
-        ctx.fillRect(0, 0, W, 180);
+        ctx.fillRect(-60, 0, W + 120, 180); // past both ends of the longest screen
       }
       break;
     case 'munch': {
