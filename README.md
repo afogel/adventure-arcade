@@ -122,6 +122,7 @@ python3 tools/build_hakonundrum.py  # sheets 120-127: passengers, hats, ship, la
 python3 tools/build_kaizoom.py       # sheets 100-108: passengers, captains, ship, deck pieces, pier, lake, race, cameos, cover
 python3 tools/build_chiongong.py     # the temple, the monks and the cutscene pictures
 python3 tools/build_yoshis_cafe.py   # sheets 140-147: faces (5 moods each), cups, the bar, the three cutscene pictures, cover
+python3 tools/build_narumble.py       # sheets 603-609: the seven people of Narumble! (vendor, runner, child, backpacker, Svetlana and Boris, mascot, monk), 24 frames each
 ```
 
 Hikarikyu's backgrounds, big eggs, glass eggs, trees, flowers and story pictures come from the
