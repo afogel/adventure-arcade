@@ -1,7 +1,7 @@
 // narumble: the story pages. Each tells something that really happened in Nara, as it happened,
 // over a picture painted for it (sheets 641 to 645, embedded by tools/build_narumble.py).
 import type { CutscenePage } from '../engine/cutscene';
-import { BARK_BG, CROWDED_BG, INCENSE_BG, RACES_BG } from './assets.js';
+import { BARK_BG, CROWDED_BG, INCENSE_BG, RACES_BG, VENDOR_BG } from './assets.js';
 import { t } from './i18n';
 
 export const INTRO_PAGES: readonly CutscenePage[] = [
@@ -33,6 +33,16 @@ export const INTRO_PAGES: readonly CutscenePage[] = [
     picture: CROWDED_BG,
     pan: [30, 75],
     leaves: 4,
+  },
+  {
+    place: t('THE SENBEI STALL'),
+    name: t('THE VENDOR'),
+    story: t(
+      "The senbei vendor sweeps two bucks apart with his broom. 'They've been getting spicy lately,' he says, and sells us a stack of senbei anyway. Get rid of them fast, and get to Todaiji.",
+    ),
+    picture: VENDOR_BG,
+    pan: [25, 70],
+    leaves: 3,
   },
 ];
 
