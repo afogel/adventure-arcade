@@ -1,0 +1,761 @@
+// narumble: one match, as numbers: two fighters, what they throw, and who wins each round.
+// Nothing here draws or makes a sound; main.ts reads `events` for that.
+import { clamp } from '../engine/draw';
+import {
+  LEFT,
+  MAX_METER,
+  RIGHT,
+  ROUNDS_TO_WIN,
+  ROUND_SECONDS,
+  type FighterDef,
+  type SpecialKind,
+} from './data';
+
+export type Pose =
+  | 'idle'
+  | 'walk'
+  | 'jump'
+  | 'guard'
+  | 'hit'
+  | 'hurt'
+  | 'down'
+  | 'getup'
+  | 'dizzy'
+  | 'win'
+  | 'special';
+
+/** What is held down, and what was pressed since the last frame (a and b). */
+export interface Pad {
+  left: boolean;
+  right: boolean;
+  up: boolean;
+  down: boolean;
+  a: boolean;
+  b: boolean;
+}
+export const noPad = (): Pad => ({
+  left: false,
+  right: false,
+  up: false,
+  down: false,
+  a: false,
+  b: false,
+});
+
+interface Brain {
+  wait: number;
+  dir: -1 | 0 | 1;
+  guard: number;
+  /** Just guarded a hit: hit back. */
+  counter: boolean;
+}
+
+export interface Fighter {
+  def: FighterDef;
+  side: 0 | 1;
+  x: number;
+  /** Height of the feet above the ground. */
+  y: number;
+  vx: number;
+  vy: number;
+  face: 1 | -1;
+  hp: number;
+  meter: number;
+  state: Pose;
+  /** Seconds in this state. */
+  t: number;
+  /** This swing or special has landed already. */
+  struck: boolean;
+  /** This special has thrown what it throws. */
+  fired: boolean;
+  /** When the hit in the air began (in `t`), or -1. */
+  air: number;
+  /** When a bounce came down (in `t`), or -1. */
+  landed: number;
+  /** Hits taken in a row: the third knocks you over. */
+  combo: number;
+  comboClock: number;
+  /** Seconds the front pack still shrugs off hits. */
+  armor: number;
+  /** How long this flinch lasts. */
+  stun: number;
+  /** Runs through the other fighter. */
+  ghost: boolean;
+  sneezing: boolean;
+  /** Carried off by a finishing move: not drawn. */
+  gone: boolean;
+  flash: number;
+  wins: number;
+  brain: Brain;
+}
+
+export interface Shot {
+  kind: 'cracker' | 'fur' | 'ring' | 'boris';
+  owner: 0 | 1;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  t: number;
+  life: number;
+  damage: number;
+  face: 1 | -1;
+  hit: boolean;
+  done: boolean;
+}
+
+export interface Spark {
+  kind: 'star' | 'dust' | 'guard' | 'sneeze';
+  x: number;
+  y: number;
+  t: number;
+}
+
+export type FightEvent =
+  | { type: 'hit' | 'guard' | 'special' | 'jump' | 'swing' | 'down' | 'finisher'; side: 0 | 1 }
+  | { type: 'round' | 'fight' | 'time' }
+  | { type: 'ko'; side: 0 | 1 };
+
+export type Phase = 'intro' | 'fight' | 'ko' | 'dizzy' | 'finisher' | 'end';
+
+export interface Match {
+  f: [Fighter, Fighter];
+  shots: Shot[];
+  sparks: Spark[];
+  phase: Phase;
+  /** Seconds in this phase. */
+  t: number;
+  round: number;
+  clock: number;
+  /** Seconds everything holds still after a hit. */
+  freeze: number;
+  roundWinner: 0 | 1 | -1;
+  winner: 0 | 1 | -1;
+  /** The last round ended with a finishing move. */
+  finished: boolean;
+  /** Seconds the `ko` phase lasts this time. */
+  koSeconds: number;
+  skill: number;
+  bite: number;
+  events: FightEvent[];
+}
+
+const GRAVITY = 520,
+  JUMP = 190;
+const HIT_FROM = 0.08,
+  HIT_TO = 0.2,
+  HIT_SECONDS = 0.3;
+export const INTRO_SECONDS = 1.7,
+  DIZZY_SECONDS = 3.4,
+  FINISH_SECONDS = 3.2;
+/** When Boris's hand comes round, in seconds after he appears. */
+export const BORIS_SLAP = 0.55;
+
+function fighter(def: FighterDef, side: 0 | 1): Fighter {
+  return {
+    def,
+    side,
+    x: side === 0 ? 95 : 175,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    face: side === 0 ? 1 : -1,
+    hp: def.energy,
+    meter: 1,
+    state: 'idle',
+    t: 0,
+    struck: false,
+    fired: false,
+    air: -1,
+    landed: -1,
+    combo: 0,
+    comboClock: 0,
+    armor: 0,
+    stun: 0,
+    ghost: false,
+    sneezing: false,
+    gone: false,
+    flash: 0,
+    wins: 0,
+    brain: { wait: 0.4, dir: 0, guard: 0, counter: false },
+  };
+}
+
+function set(me: Fighter, state: Pose): void {
+  me.state = state;
+  me.t = 0;
+  me.struck = false;
+  me.fired = false;
+  me.air = -1;
+  me.landed = -1;
+  me.ghost = false;
+}
+
+function resetRound(match: Match): void {
+  for (const me of match.f) {
+    me.x = me.side === 0 ? 95 : 175;
+    me.y = 0;
+    me.vx = 0;
+    me.vy = 0;
+    me.face = me.side === 0 ? 1 : -1;
+    me.hp = me.def.energy;
+    me.combo = 0;
+    me.armor = 0;
+    me.sneezing = false;
+    me.gone = false;
+    set(me, 'idle');
+  }
+  match.shots = [];
+  match.sparks = [];
+  match.clock = ROUND_SECONDS;
+  match.phase = 'intro';
+  match.t = 0;
+  match.roundWinner = -1;
+  match.events.push({ type: 'round' });
+}
+
+export function newMatch(player: FighterDef, cpu: FighterDef, skill: number, bite: number): Match {
+  const match: Match = {
+    f: [fighter(player, 0), fighter(cpu, 1)],
+    shots: [],
+    sparks: [],
+    phase: 'intro',
+    t: 0,
+    round: 1,
+    clock: ROUND_SECONDS,
+    freeze: 0,
+    roundWinner: -1,
+    winner: -1,
+    finished: false,
+    koSeconds: 2,
+    skill,
+    bite,
+    events: [],
+  };
+  resetRound(match);
+  return match;
+}
+
+const half = (me: Fighter): number => (me.def.body === 'human' ? 9 : 14);
+const canBeHit = (me: Fighter): boolean =>
+  me.state !== 'down' && me.state !== 'getup' && me.state !== 'dizzy' && me.state !== 'win';
+
+/** True when `other` is within `reach` in front of `me`. */
+function inReach(me: Fighter, other: Fighter, reach: number): boolean {
+  const ahead = (other.x - me.x) * me.face;
+  return ahead > -8 && ahead < reach + half(other) && Math.abs(me.y - other.y) < 34;
+}
+
+interface Blow {
+  damage: number;
+  /** Where it comes from: a guard only stops what is in front of it. */
+  from: number;
+  knock?: boolean;
+  stun?: number;
+  sneeze?: boolean;
+  /** Whether the attacker earns special for it (not for specials). */
+  earns?: boolean;
+}
+
+/** Lands a blow on `victim`. False when it passes through (they are down, or already out). */
+function strike(match: Match, attacker: Fighter, victim: Fighter, blow: Blow): boolean {
+  if (!canBeHit(victim)) return false;
+  const way: 1 | -1 = victim.x >= blow.from ? 1 : -1;
+  const damage = blow.damage * (attacker.side === 1 ? match.bite : 1);
+  const at = { x: victim.x - way * 6, y: victim.y + 24 };
+  if (victim.armor > 0) {
+    match.sparks.push({ kind: 'guard', ...at, t: 0 });
+    match.events.push({ type: 'guard', side: victim.side });
+    return true;
+  }
+  if (victim.state === 'guard' && victim.face === -way) {
+    victim.hp = Math.max(1, victim.hp - damage * 0.15);
+    victim.vx = way * 40;
+    victim.meter = Math.min(MAX_METER, victim.meter + damage * 0.01);
+    match.sparks.push({ kind: 'guard', ...at, t: 0 });
+    match.events.push({ type: 'guard', side: victim.side });
+    if (blow.earns === true && attacker.y <= 0) {
+      // a quick hit that is guarded bounces off, and leaves an opening
+      set(attacker, 'hurt');
+      attacker.stun = 0.34;
+      attacker.vx = -way * 50;
+      victim.brain.counter = true;
+      victim.brain.wait = 0;
+    }
+    return true;
+  }
+  victim.hp = Math.max(0, victim.hp - damage);
+  victim.flash = 0.12;
+  victim.combo += 1;
+  victim.comboClock = 0.9;
+  victim.meter = Math.min(MAX_METER, victim.meter + damage * 0.02);
+  if (blow.earns === true) attacker.meter = Math.min(MAX_METER, attacker.meter + damage * 0.04);
+  match.freeze = 0.06;
+  match.sparks.push({ kind: blow.sneeze === true ? 'sneeze' : 'star', ...at, t: 0 });
+  if (blow.knock === true || victim.combo >= 3 || victim.hp <= 0) {
+    set(victim, 'down');
+    victim.vx = way * 90;
+    victim.vy = 120;
+    victim.y = Math.max(victim.y, 0.01);
+    victim.combo = 0;
+    match.events.push({ type: 'down', side: victim.side });
+  } else {
+    set(victim, 'hurt');
+    victim.stun = blow.stun ?? 0.28;
+    victim.sneezing = blow.sneeze === true;
+    victim.vx = way * 70;
+    // they choose what to do the moment the flinch ends, not a beat later
+    victim.brain.wait = victim.stun + 0.001;
+    match.events.push({ type: 'hit', side: victim.side });
+  }
+  return true;
+}
+
+function startSpecial(match: Match, me: Fighter): void {
+  me.meter -= 1;
+  set(me, 'special');
+  me.vx = 0;
+  if (me.def.special.kind === 'shield') me.armor = 1.5;
+  match.events.push({ type: 'special', side: me.side });
+}
+
+function shot(
+  me: Fighter,
+  kind: Shot['kind'],
+  x: number,
+  y: number,
+  vx: number,
+  vy: number,
+  life: number,
+): Shot {
+  return {
+    kind,
+    owner: me.side,
+    x,
+    y,
+    vx,
+    vy,
+    t: 0,
+    life,
+    damage: me.def.special.damage,
+    face: me.face,
+    hit: false,
+    done: false,
+  };
+}
+
+function stepSpecial(match: Match, me: Fighter, other: Fighter): void {
+  const special = me.def.special;
+  const t = me.t;
+  const fire = !me.fired && t >= special.startup;
+  switch (special.kind) {
+    case 'dash': {
+      const seconds = special.seconds ?? 0.4;
+      if (t < special.startup) me.vx = 0;
+      else if (t < special.startup + seconds) {
+        me.vx = me.face * (special.speed ?? 250);
+        me.ghost = special.through === true;
+        if (!me.struck && inReach(me, other, 14)) {
+          me.struck = strike(match, me, other, { damage: special.damage, from: me.x, knock: true });
+          if (me.struck && special.heal !== undefined)
+            me.hp = Math.min(me.def.energy, me.hp + special.heal);
+          // a charge stops where it lands; a runner keeps running
+          if (me.struck && special.through !== true) me.t = special.startup + seconds;
+        }
+      } else if (t < special.startup + seconds + 0.22) {
+        me.vx = 0;
+        me.ghost = false;
+      } else set(me, 'idle');
+      break;
+    }
+    case 'cloud':
+      if (fire) {
+        me.fired = true;
+        match.shots.push(shot(me, 'fur', me.x + me.face * 18, 20, me.face * 78, 0, 2.4));
+      }
+      if (t >= 0.65) set(me, 'idle');
+      break;
+    case 'scatter':
+      if (fire) {
+        me.fired = true;
+        for (let each = 0; each < 6; each++) {
+          const back = each === 0 ? -0.6 : 1;
+          match.shots.push(
+            shot(me, 'cracker', me.x, 32, me.face * back * (28 + each * 30), 215 - each * 24, 3),
+          );
+        }
+      }
+      if (t >= 0.7) set(me, 'idle');
+      break;
+    case 'shield':
+      if (t < special.startup) me.vx = 0;
+      else if (t < 0.75) {
+        me.vx = me.face * 115;
+        if (!me.struck && inReach(me, other, 16))
+          me.struck = strike(match, me, other, { damage: special.damage, from: me.x, knock: true });
+      } else if (t < 0.95) me.vx = 0;
+      else set(me, 'idle');
+      break;
+    case 'summon':
+      if (fire) {
+        me.fired = true;
+        // he turns up just behind them, on the far side from her
+        const behind = clamp(other.x + (other.x >= me.x ? 24 : -24), LEFT - 6, RIGHT + 6);
+        const boris = shot(me, 'boris', behind, 0, 0, 0, 1.15);
+        boris.face = other.x >= behind ? 1 : -1;
+        match.shots.push(boris);
+      }
+      if (t >= 0.6) set(me, 'idle');
+      break;
+    case 'bounce':
+      if (fire) {
+        me.fired = true;
+        me.vy = 185;
+        me.y = 0.01;
+        me.vx = me.face * clamp(Math.abs(other.x - me.x) / 0.71, 40, 175);
+      } else if (me.fired && me.y <= 0 && me.landed < 0) {
+        me.landed = t;
+        me.vx = 0;
+        match.sparks.push({ kind: 'dust', x: me.x, y: 2, t: 0 });
+        if (Math.abs(other.x - me.x) < 38 && other.y < 10)
+          strike(match, me, other, { damage: special.damage, from: me.x, knock: true });
+      } else if (me.landed >= 0 && t >= me.landed + 0.3) set(me, 'idle');
+      break;
+    case 'wave':
+      if (fire) {
+        me.fired = true;
+        match.shots.push(
+          shot(me, 'ring', me.x, 0, 140, 0, 0.85),
+          shot(me, 'ring', me.x, 0, -140, 0, 0.85),
+        );
+      }
+      if (t >= 0.7) set(me, 'idle');
+      break;
+  }
+}
+
+function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: number): void {
+  me.t += dt;
+  me.flash = Math.max(0, me.flash - dt);
+  me.armor = Math.max(0, me.armor - dt);
+  if (me.comboClock > 0) {
+    me.comboClock -= dt;
+    if (me.comboClock <= 0) me.combo = 0;
+  }
+  const facing: 1 | -1 = other.x >= me.x ? 1 : -1;
+  switch (me.state) {
+    case 'idle':
+    case 'walk': {
+      me.face = facing;
+      if (pad.b && me.meter >= 1) startSpecial(match, me);
+      else if (pad.a) {
+        set(me, 'hit');
+        me.vx = 0;
+        match.events.push({ type: 'swing', side: me.side });
+      } else if (pad.up) {
+        const dir = (pad.right ? 1 : 0) - (pad.left ? 1 : 0);
+        set(me, 'jump');
+        me.vy = JUMP;
+        me.y = 0.01;
+        me.vx = dir * me.def.speed;
+        match.events.push({ type: 'jump', side: me.side });
+      } else if (pad.down) {
+        set(me, 'guard');
+        me.vx = 0;
+      } else {
+        const dir = (pad.right ? 1 : 0) - (pad.left ? 1 : 0);
+        me.vx = dir * me.def.speed * (dir === -me.face ? 0.8 : 1);
+        const next = dir === 0 ? 'idle' : 'walk';
+        if (next !== me.state) set(me, next);
+      }
+      break;
+    }
+    case 'guard':
+      me.face = facing;
+      me.vx *= 1 - Math.min(1, dt * 10);
+      if (!pad.down) set(me, 'idle');
+      break;
+    case 'jump':
+      if (pad.a && me.air < 0) {
+        me.air = me.t;
+        match.events.push({ type: 'swing', side: me.side });
+      }
+      if (me.air >= 0 && !me.struck && me.t < me.air + 0.25 && inReach(me, other, me.def.reach))
+        me.struck = strike(match, me, other, {
+          damage: me.def.power + 1,
+          from: me.x,
+          earns: true,
+        });
+      break;
+    case 'hit':
+      me.vx = 0;
+      if (!me.struck && me.t >= HIT_FROM && me.t <= HIT_TO && inReach(me, other, me.def.reach))
+        me.struck = strike(match, me, other, { damage: me.def.power, from: me.x, earns: true });
+      if (me.t >= HIT_SECONDS) set(me, 'idle');
+      break;
+    case 'hurt':
+      me.vx *= 1 - Math.min(1, dt * 7);
+      if (me.t >= me.stun) {
+        me.sneezing = false;
+        set(me, 'idle');
+      }
+      break;
+    case 'down':
+      if (me.y <= 0) me.vx *= 1 - Math.min(1, dt * 8);
+      if (me.t >= 0.95 && me.y <= 0) set(me, 'getup');
+      break;
+    case 'getup':
+      me.vx = 0;
+      if (me.t >= 0.35) set(me, 'idle');
+      break;
+    case 'special':
+      stepSpecial(match, me, other);
+      break;
+    case 'dizzy':
+    case 'win':
+      me.vx = 0;
+      break;
+  }
+  move(me, dt);
+}
+
+/** Speed, gravity and the edges of the arena. */
+function move(me: Fighter, dt: number): void {
+  me.x = clamp(me.x + me.vx * dt, LEFT, RIGHT);
+  if (me.y > 0 || me.vy > 0) {
+    me.y += me.vy * dt;
+    me.vy -= GRAVITY * dt;
+    if (me.y <= 0) {
+      me.y = 0;
+      me.vy = 0;
+      if (me.state === 'jump') set(me, 'idle');
+    }
+  }
+}
+
+function stepShot(match: Match, each: Shot, dt: number): void {
+  each.t += dt;
+  each.x += each.vx * dt;
+  const [first, second] = match.f;
+  const owner = each.owner === 0 ? first : second;
+  const victim = each.owner === 0 ? second : first;
+  const near = Math.abs(victim.x - each.x);
+  const blow = { damage: each.damage, from: each.x };
+  switch (each.kind) {
+    case 'fur':
+      if (near < 16 && victim.y < 40)
+        each.done = strike(match, owner, victim, { ...blow, stun: 0.95, sneeze: true });
+      break;
+    case 'cracker':
+      each.y += each.vy * dt;
+      each.vy -= 380 * dt;
+      if (near < 13 && Math.abs(each.y - (victim.y + 22)) < 24)
+        each.done = strike(match, owner, victim, { ...blow, stun: 0.22 });
+      if (each.y <= 0) each.done = true;
+      break;
+    case 'ring':
+      if (near < 10 && victim.y < 9)
+        each.done = strike(match, owner, victim, { ...blow, knock: true });
+      break;
+    case 'boris':
+      if (!each.hit && each.t >= BORIS_SLAP) {
+        each.hit = true;
+        if (near < 36 && victim.y < 26) strike(match, owner, victim, { ...blow, knock: true });
+      }
+      break;
+  }
+  if (each.t >= each.life || each.x < LEFT - 30 || each.x > RIGHT + 30) each.done = true;
+}
+
+/** Whether the special is worth using from this far away. */
+function fits(kind: SpecialKind, far: number): boolean {
+  switch (kind) {
+    case 'dash':
+      return far > 36 && far < 150;
+    case 'cloud':
+      return far > 50;
+    case 'scatter':
+      return far > 30 && far < 150;
+    case 'shield':
+      return far < 95;
+    case 'summon':
+      return true;
+    case 'bounce':
+      return far > 30 && far < 125;
+    case 'wave':
+      return far < 115;
+  }
+}
+
+/** What the opponent's fighter presses. */
+function think(match: Match, me: Fighter, other: Fighter, dt: number): Pad {
+  const brain = me.brain;
+  const pad = noPad();
+  const skill = match.skill;
+  brain.wait -= dt;
+  brain.guard -= dt;
+  const toward: 1 | -1 = other.x >= me.x ? 1 : -1;
+  const far = Math.abs(other.x - me.x);
+  if (brain.wait <= 0) {
+    brain.wait = 0.46 - 0.3 * skill + Math.random() * 0.16;
+    brain.dir = 0;
+    const roll = Math.random();
+    const incoming = match.shots.find(
+      (each) => each.owner !== me.side && each.kind !== 'boris' && Math.abs(each.x - me.x) < 48,
+    );
+    const swinging = (other.state === 'hit' || other.state === 'special') && far < 72;
+    if (brain.counter) {
+      brain.counter = false;
+      brain.guard = 0;
+      if (far <= me.def.reach + 14) pad.a = true;
+      else brain.dir = toward;
+    } else if ((incoming !== undefined || swinging) && Math.random() < 0.1 + 0.75 * skill) {
+      if (incoming?.kind === 'ring' || Math.random() < 0.25) pad.up = true;
+      else brain.guard = 0.45;
+    } else if (me.meter >= 1 && fits(me.def.special.kind, far) && Math.random() < 0.1 + 0.3 * skill)
+      pad.b = true;
+    else if (far <= me.def.reach + 12) {
+      if (roll < 0.45 + 0.4 * skill) pad.a = true;
+      else if (roll < 0.85) brain.dir = toward === 1 ? -1 : 1;
+    } else if (roll < 0.8) brain.dir = toward;
+    else if (roll < 0.88) pad.up = true;
+  }
+  // close enough to hit: the sharper they are, the less they wait for their next thought
+  if (brain.guard <= 0 && far <= me.def.reach + 10 && Math.random() < dt * (0.5 + 5 * skill))
+    pad.a = true;
+  if (brain.guard > 0) pad.down = true;
+  else if (brain.dir > 0) pad.right = true;
+  else if (brain.dir < 0) pad.left = true;
+  return pad;
+}
+
+function endRound(match: Match, winner: 0 | 1, timeUp: boolean): void {
+  const [first, second] = match.f;
+  const won = winner === 0 ? first : second;
+  const lost = winner === 0 ? second : first;
+  won.wins += 1;
+  match.roundWinner = winner;
+  match.t = 0;
+  match.shots = [];
+  match.koSeconds = 2;
+  won.vx = 0;
+  won.armor = 0;
+  if (!timeUp && won.wins >= ROUNDS_TO_WIN) {
+    // the last round: they sit dizzy and wait for the finishing move
+    set(lost, 'dizzy');
+    lost.vx = 0;
+    set(won, 'idle');
+    match.phase = 'dizzy';
+  } else {
+    if (timeUp) set(lost, 'dizzy');
+    set(won, 'win');
+    match.phase = 'ko';
+  }
+  match.events.push(timeUp ? { type: 'time' } : { type: 'ko', side: lost.side });
+}
+
+/** Moves the match on by `dt` seconds. `pad` is the player's. */
+export function stepMatch(match: Match, pad: Pad, dt: number): void {
+  const [player, cpu] = match.f;
+  for (const each of match.sparks) each.t += dt;
+  match.sparks = match.sparks.filter((each) => each.t < 0.4);
+  if (match.freeze > 0) {
+    match.freeze -= dt;
+    return;
+  }
+  match.t += dt;
+  switch (match.phase) {
+    case 'intro':
+      player.t += dt;
+      cpu.t += dt;
+      if (match.t >= INTRO_SECONDS) {
+        match.phase = 'fight';
+        match.t = 0;
+        match.events.push({ type: 'fight' });
+      }
+      break;
+    case 'fight': {
+      match.clock -= dt;
+      stepFighter(match, player, cpu, pad, dt);
+      stepFighter(match, cpu, player, think(match, cpu, player, dt), dt);
+      // two fighters can't stand in the same place
+      const gap = cpu.x - player.x;
+      const room = half(player) + half(cpu) - 2;
+      if (
+        Math.abs(gap) < room &&
+        player.y < 12 &&
+        cpu.y < 12 &&
+        !player.ghost &&
+        !cpu.ghost &&
+        player.state !== 'down' &&
+        cpu.state !== 'down'
+      ) {
+        const push = ((room - Math.abs(gap)) / 2) * (gap >= 0 ? 1 : -1);
+        player.x = clamp(player.x - push, LEFT, RIGHT);
+        cpu.x = clamp(cpu.x + push, LEFT, RIGHT);
+      }
+      for (const each of match.shots) stepShot(match, each, dt);
+      match.shots = match.shots.filter((each) => !each.done);
+      if (cpu.hp <= 0) endRound(match, 0, false);
+      else if (player.hp <= 0) endRound(match, 1, false);
+      else if (match.clock <= 0) {
+        match.clock = 0;
+        endRound(match, player.hp / player.def.energy >= cpu.hp / cpu.def.energy ? 0 : 1, true);
+      }
+      break;
+    }
+    case 'dizzy': {
+      const won = match.roundWinner === 0 ? player : cpu;
+      const lost = match.roundWinner === 0 ? cpu : player;
+      for (const each of match.f) {
+        each.t += dt;
+        move(each, dt);
+      }
+      const asked = won.side === 0 ? pad.b || pad.a : match.t >= 1.1;
+      if (asked && match.t >= 0.5 && won.y <= 0) {
+        match.phase = 'finisher';
+        match.t = 0;
+        match.events.push({ type: 'finisher', side: won.side });
+      } else if (match.t >= DIZZY_SECONDS) {
+        set(lost, 'down');
+        set(won, 'win');
+        match.phase = 'ko';
+        match.t = 0;
+        match.koSeconds = 1.6;
+      }
+      break;
+    }
+    case 'finisher':
+      if (match.t >= FINISH_SECONDS) {
+        match.finished = true;
+        match.phase = 'ko';
+        match.t = 0;
+        match.koSeconds = 1.4;
+        const won = match.roundWinner === 0 ? player : cpu;
+        const lost = match.roundWinner === 0 ? cpu : player;
+        set(won, 'win');
+        set(lost, 'down');
+        lost.gone = ['fur', 'sweep', 'wail', 'stampede'].includes(won.def.finisher.kind);
+      }
+      break;
+    case 'ko':
+      for (const each of match.f) {
+        each.t += dt;
+        each.vx *= 1 - Math.min(1, dt * 8);
+        move(each, dt);
+      }
+      if (match.t >= match.koSeconds) {
+        const champion = match.f.find((each) => each.wins >= ROUNDS_TO_WIN);
+        if (champion !== undefined) {
+          match.winner = champion.side;
+          match.phase = 'end';
+        } else {
+          match.round += 1;
+          resetRound(match);
+        }
+      }
+      break;
+    case 'end':
+      break;
+  }
+}

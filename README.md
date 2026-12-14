@@ -95,6 +95,8 @@ saved.
 
 3. Add an entry to `src/games/registry.ts` (its `country` picks the Japan or Korea shelf) and a
    square cover at `public/covers/<slug>.png`.
+   A game held sideways (Narumble!) also sets `landscape: true`: the cabinet gives it a wide
+   screen, and on an upright phone the game turns itself a quarter turn.
 4. Push. It shows up in the backoffice as "Hidden" until you mark it coming soon or release it.
 
 ## Character art

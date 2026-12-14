@@ -1,0 +1,978 @@
+// Narumble!: the Nara tournament. A cute one-on-one fighter held sideways like a handheld
+// console: a pad on the left, A and B on the right. It opens with Shikattacku's cutscenes (the
+// two races at the station, Ariel's bark, the vendor and his broom), then you pick a fighter and
+// beat the others one at a time, best of three rounds each, on the way to the Great Buddha.
+//
+// The match itself is in fight.ts, the fighters and their looks in data.ts and figures.ts, the
+// places in stages.ts, the finishing moves in finish.ts. This file is the screens around them:
+// title, fighter select, versus, the fight's picture and its speech bubbles, the tally, the end.
+import { initAudio, unlockAudio, muteButton } from '../engine/audio';
+import { byId, canvasById, context2d } from '../engine/dom';
+import { clamp, lerp, textPainter } from '../engine/draw';
+import { cutscene } from '../engine/cutscene';
+import { startLoop } from '../engine/loop';
+import { reportProgress, reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
+import { PERSON_FRAMES } from '../shikattacku/sprites';
+import { INTRO_PAGES, LOSE_PAGE, WIN_PAGE } from '../shikattacku/scenes';
+import {
+  BORIS,
+  GROUND,
+  H,
+  LEVELS,
+  MAX_METER,
+  MAX_SCORE,
+  ROSTER,
+  ROUNDS_TO_WIN,
+  SCALE,
+  W,
+  type FighterDef,
+  type FightLevel,
+} from './data';
+import {
+  BORIS_SLAP,
+  newMatch,
+  noPad,
+  stepMatch,
+  type Fighter,
+  type Match,
+  type Pad,
+  type Shot,
+} from './fight';
+import {
+  drawFighter,
+  drawLook,
+  drawShadow,
+  drawWatcher,
+  headHeight,
+  type Stance,
+  type View,
+} from './figures';
+import { drawFinish, staging } from './finish';
+import { t } from './i18n';
+import { sfx } from './sfx';
+import { stagePicture } from './stages';
+
+const canvas = canvasById('game');
+const ctx = context2d(canvas);
+ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+ctx.imageSmoothingEnabled = false;
+const drawText = textPainter(ctx);
+const INK = '#1a1210';
+
+const titleOverlay = byId('title'),
+  selectOverlay = byId('select'),
+  overOverlay = byId('over'),
+  scoreLabel = byId('score');
+
+/* ---------- the game's state ---------- */
+
+type Phase = 'title' | 'intro' | 'select' | 'versus' | 'fight' | 'tally' | 'ending' | 'over';
+let phase: Phase = 'title';
+let level: FightLevel = LEVELS[0];
+let introSeen = false;
+/** Seconds since the page loaded, for everything that loops. */
+let clock = 0;
+/** Seconds in this phase. */
+let phaseTime = 0;
+let score = 0;
+const bestStore = bestScore('narumble.best');
+let bestSoFar = bestStore.read();
+
+let hero: FighterDef = ROSTER[0] ?? fail();
+/** Who stands in the way, in order; the last one guards the hall. */
+let ladder: FighterDef[] = [];
+let rung = 0;
+let match: Match | null = null;
+let fightsWon = 0,
+  finishers = 0;
+/** What the last match was worth, line by line, for the tally. */
+let tally: { label: string; points: number }[] = [];
+
+function fail(): never {
+  throw new Error('no fighters');
+}
+
+/* ---------- speech bubbles, ringside and other things on top of a fight ---------- */
+
+interface Bubble {
+  /** 0 and 1 are the fighters, 2 is Ariel at ringside. */
+  who: 0 | 1 | 2;
+  words: string;
+  left: number;
+}
+let bubbles: Bubble[] = [];
+/** Seconds Ariel and Arielle still cheer or wince. */
+let cheer = 0,
+  wince = 0;
+/** Arielle's senbei on its way to the player's fighter: seconds flown, or -1. */
+let snack = -1;
+const SNACK_SECONDS = 0.8;
+const ARIEL_X = 120,
+  ARIELLE_X = 152,
+  RINGSIDE_Y = GROUND - 9,
+  WATCHER = 0.8;
+
+function say(who: Bubble['who'], words: string, seconds = 1.6): void {
+  bubbles = bubbles.filter((each) => each.who !== who);
+  bubbles.push({ who, words, left: seconds });
+}
+
+/* ---------- the pad ---------- */
+
+const held: Pad = noPad();
+/** A and B pressed since the last frame, and "go on" (A, B, Enter or a tap on the screen). */
+let pressedA = false,
+  pressedB = false,
+  pressedGo = false;
+
+function press(key: keyof Pad, down: boolean): void {
+  if (down && (key === 'a' || key === 'b')) {
+    if (!held[key]) {
+      if (key === 'a') pressedA = true;
+      else pressedB = true;
+      pressedGo = true;
+    }
+  }
+  held[key] = down;
+  byId(key).classList.toggle('held', down);
+}
+
+/* ---------- starting things ---------- */
+
+function setPhase(next: Phase): void {
+  phase = next;
+  phaseTime = 0;
+  pressedGo = false;
+  titleOverlay.hidden = next !== 'title';
+  selectOverlay.hidden = next !== 'select';
+  overOverlay.hidden = next !== 'over';
+}
+
+function showScore(): void {
+  scoreLabel.textContent = String(Math.floor(score)).padStart(6, '0');
+}
+
+function shuffled<T>(list: readonly T[]): T[] {
+  const out = [...list];
+  for (let at = out.length - 1; at > 0; at--) {
+    const swap = Math.floor(Math.random() * (at + 1));
+    const a = out[at],
+      b = out[swap];
+    if (a !== undefined && b !== undefined) {
+      out[at] = b;
+      out[swap] = a;
+    }
+  }
+  return out;
+}
+
+function pickFighter(def: FighterDef): void {
+  hero = def;
+  const others = ROSTER.filter((each) => each !== def);
+  const boss = others.pop() ?? def;
+  ladder = [...shuffled(others).slice(0, level.fights - 1), boss];
+  rung = 0;
+  score = 0;
+  fightsWon = 0;
+  finishers = 0;
+  showScore();
+  sfx.pick();
+  setPhase('versus');
+}
+
+function startFight(): void {
+  const foe = ladder[rung] ?? hero;
+  const climb = ladder.length > 1 ? rung / (ladder.length - 1) : 1;
+  match = newMatch(hero, foe, level.skill + climb * 0.3, level.bite);
+  bubbles = [];
+  cheer = 0;
+  wince = 0;
+  snack = -1;
+  setPhase('fight');
+}
+
+/* ---------- a fight, frame by frame ---------- */
+
+function hear(game: Match): void {
+  const [player, cpu] = game.f;
+  for (const event of game.events) {
+    switch (event.type) {
+      case 'round':
+        sfx.round();
+        if (game.round === 1) {
+          say(0, player.def.says.hello, 1.7);
+          say(1, cpu.def.says.hello, 1.7);
+        } else snack = 0; // Arielle tosses the player's fighter a senbei between rounds
+        break;
+      case 'fight':
+        sfx.fight();
+        break;
+      case 'swing':
+        sfx.swing();
+        break;
+      case 'jump':
+        sfx.jump();
+        break;
+      case 'guard':
+        sfx.guard();
+        break;
+      case 'hit':
+      case 'down':
+        if (event.type === 'hit') sfx.hit();
+        else sfx.down();
+        if (event.side === 1) cheer = 0.6;
+        else wince = 0.6;
+        break;
+      case 'special': {
+        sfx.special();
+        const by = event.side === 0 ? player : cpu;
+        say(event.side, by.def.says.shout, 1.1);
+        break;
+      }
+      case 'finisher':
+        sfx.finisher();
+        break;
+      case 'ko':
+      case 'time': {
+        sfx.ko();
+        const won = game.roundWinner === 0 ? player : cpu;
+        say(won.side, won.def.says.win, 2.2);
+        // Ariel's opinion of deer remains unchanged
+        if (won.def.body !== 'human') {
+          say(2, t('WOOF!'), 1.4);
+          sfx.woof();
+        }
+        break;
+      }
+    }
+  }
+  game.events.length = 0;
+}
+
+function endMatch(game: Match): void {
+  const [player, cpu] = game.f;
+  if (game.winner !== 0) {
+    sfx.over();
+    setPhase('ending');
+    loseScene.start();
+    return;
+  }
+  fightsWon += 1;
+  reportProgress(fightsWon, ladder.length);
+  const finished = game.finished;
+  if (finished) finishers += 1;
+  tally = [
+    { label: t('MATCH WON'), points: 250 },
+    {
+      label: t('ENERGY LEFT'),
+      points: Math.round((player.hp / player.def.energy) * 300),
+    },
+    { label: t('TIME LEFT'), points: Math.round(game.clock) * 5 },
+  ];
+  if (cpu.wins === 0) tally.push({ label: t('STRAIGHT ROUNDS'), points: 200 });
+  if (finished) tally.push({ label: player.def.finisher.name, points: 300 });
+  for (const line of tally) score += line.points;
+  showScore();
+  setPhase('tally');
+}
+
+function afterTally(): void {
+  rung += 1;
+  if (rung < ladder.length) setPhase('versus');
+  else {
+    sfx.win();
+    setPhase('ending');
+    winScene.start();
+  }
+}
+
+function update(dt: number): void {
+  clock += dt;
+  phaseTime += dt;
+  intro.update(dt);
+  winScene.update(dt);
+  loseScene.update(dt);
+  for (const each of bubbles) each.left -= dt;
+  bubbles = bubbles.filter((each) => each.left > 0);
+  cheer = Math.max(0, cheer - dt);
+  wince = Math.max(0, wince - dt);
+  if (phase === 'versus') {
+    if ((pressedGo && phaseTime > 0.4) || phaseTime > 3) startFight();
+  } else if (phase === 'fight' && match !== null) {
+    const pad: Pad = { ...held, a: pressedA, b: pressedB };
+    stepMatch(match, pad, dt);
+    hear(match);
+    if (snack >= 0) {
+      snack += dt;
+      if (snack >= SNACK_SECONDS) {
+        snack = -1;
+        const [player] = match.f;
+        player.meter = Math.min(MAX_METER, player.meter + 1);
+        sfx.snack();
+      }
+    }
+    if (match.phase === 'end') endMatch(match);
+  } else if (phase === 'tally') {
+    if ((pressedGo && phaseTime > 0.6) || phaseTime > 3.2) afterTally();
+  }
+  pressedA = false;
+  pressedB = false;
+  pressedGo = false;
+}
+
+/* ---------- drawing ---------- */
+
+function box(colour: string, x: number, y: number, w: number, h: number): void {
+  ctx.fillStyle = INK;
+  ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, Math.round(w) + 2, Math.round(h) + 2);
+  ctx.fillStyle = colour;
+  ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+}
+
+function senbei(x: number, y: number, full: boolean): void {
+  ctx.fillStyle = INK;
+  ctx.fillRect(x - 2, y - 3, 4, 6);
+  ctx.fillRect(x - 3, y - 2, 6, 4);
+  ctx.fillStyle = full ? '#d9a860' : '#5a4a3a';
+  ctx.fillRect(x - 2, y - 2, 4, 4);
+  if (full) {
+    ctx.fillStyle = '#f0cc90';
+    ctx.fillRect(x - 1, y - 1, 1, 1);
+  }
+}
+
+/** Words in a speech bubble, in at most two lines, with its tail at (x, y). */
+function bubble(words: string, x: number, y: number): void {
+  const size = 5;
+  ctx.font = `${String(size)}px "Press Start 2P",monospace`;
+  let lines = [words];
+  if (ctx.measureText(words).width > 96) {
+    const parts = words.split(' ');
+    let best = 1,
+      gap = Infinity;
+    for (let cut = 1; cut < parts.length; cut++) {
+      const lean = Math.abs(
+        parts.slice(0, cut).join(' ').length - parts.slice(cut).join(' ').length,
+      );
+      if (lean < gap) {
+        gap = lean;
+        best = cut;
+      }
+    }
+    if (parts.length > 1) lines = [parts.slice(0, best).join(' '), parts.slice(best).join(' ')];
+  }
+  const wide = Math.ceil(Math.max(...lines.map((line) => ctx.measureText(line).width))) + 8;
+  const tall = lines.length * (size + 3) + 5;
+  const left = clamp(Math.round(x - wide / 2), 2, W - wide - 2);
+  const top = Math.max(30, Math.round(y - tall - 5));
+  box('#fffdf4', left, top, wide, tall);
+  ctx.fillStyle = INK;
+  ctx.fillRect(Math.round(x) - 2, top + tall, 5, 3);
+  ctx.fillStyle = '#fffdf4';
+  ctx.fillRect(Math.round(x) - 1, top + tall - 1, 3, 3);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = INK;
+  lines.forEach((line, at) => {
+    ctx.fillText(line, left + 4, top + 4 + at * (size + 3));
+  });
+}
+
+/** How much bigger the fight is drawn than the world is, and the height that stays put. */
+const ZOOM = 1.25,
+  ZOOM_Y = GROUND + 14;
+const zoomX = (x: number): number => (x - W / 2) * ZOOM + W / 2;
+const zoomY = (y: number): number => (y - ZOOM_Y) * ZOOM + ZOOM_Y;
+
+function viewOf(me: Fighter): View {
+  return {
+    def: me.def,
+    x: me.x,
+    y: GROUND - me.y,
+    face: me.face,
+    pose: me.state,
+    t: me.t,
+    clock,
+    front: me.armor > 0,
+  };
+}
+
+/** Three senbei going round a dizzy head. */
+function dizzyRing(x: number, y: number): void {
+  for (let each = 0; each < 3; each++) {
+    const turn = clock * 5 + (each * Math.PI * 2) / 3;
+    if (Math.sin(turn) < -0.2) continue;
+    senbei(Math.round(x + Math.cos(turn) * 10), Math.round(y + Math.sin(turn) * 3), true);
+  }
+}
+
+function drawShot(each: Shot, victim: Fighter): void {
+  const y = GROUND - each.y;
+  switch (each.kind) {
+    case 'cracker':
+      senbei(Math.round(each.x), Math.round(y), true);
+      break;
+    case 'fur':
+      for (let tuft = 0; tuft < 5; tuft++) {
+        const x = each.x + Math.sin(tuft * 2.1 + each.t * 6) * 7,
+          ty = y + Math.cos(tuft * 1.7 + each.t * 5) * 6;
+        ctx.fillStyle = tuft % 2 === 0 ? '#b8a890' : '#d0c4b0';
+        ctx.fillRect(Math.round(x) - 3, Math.round(ty) - 2, 6, 4);
+        ctx.fillRect(Math.round(x) - 2, Math.round(ty) - 3, 4, 6);
+      }
+      break;
+    case 'ring':
+      for (let wave = 0; wave < 3; wave++) {
+        const x = Math.round(each.x - Math.sign(each.vx) * wave * 5);
+        ctx.fillStyle = wave === 0 ? '#ffd257' : '#ffe9a0';
+        ctx.fillRect(x, GROUND - 12 + wave * 3, 2, 12 - wave * 3);
+      }
+      break;
+    case 'boris': {
+      const slapping = each.t >= BORIS_SLAP - 0.08 && each.t < BORIS_SLAP + 0.3;
+      ctx.globalAlpha = clamp(Math.min(each.t / 0.15, (each.life - each.t) / 0.15), 0, 1);
+      drawShadow(ctx, each.x, GROUND, 12);
+      drawLook(ctx, BORIS, {
+        def: victim.def,
+        x: each.x,
+        y: GROUND,
+        face: each.face,
+        pose: slapping || each.t < BORIS_SLAP ? 'hit' : 'idle',
+        t: slapping ? 0.1 : 0,
+        clock,
+      });
+      ctx.globalAlpha = 1;
+      if (each.t < BORIS_SLAP && Math.floor(clock * 10) % 2 === 0)
+        drawText('!', each.x, GROUND - 78, '#ff7a6a', 8, 'center');
+      break;
+    }
+  }
+}
+
+function drawRingside(game: Match): void {
+  const hop = cheer > 0 && Math.floor(clock * 10) % 2 === 0 ? 3 : 0;
+  const him = wince > 0 ? PERSON_FRAMES.him.hit : PERSON_FRAMES.him.stand,
+    her = wince > 0 ? PERSON_FRAMES.her.hit : PERSON_FRAMES.her.stand;
+  ctx.save();
+  ctx.translate(0, RINGSIDE_Y);
+  ctx.scale(WATCHER, WATCHER);
+  drawWatcher(ctx, him, ARIEL_X / WATCHER, -hop / WATCHER);
+  drawWatcher(ctx, her, ARIELLE_X / WATCHER, -(cheer > 0 ? 3 - hop : 0) / WATCHER);
+  ctx.restore();
+  if (snack >= 0) {
+    const [player] = game.f;
+    const along = clamp(snack / SNACK_SECONDS, 0, 1);
+    senbei(
+      Math.round(lerp(ARIELLE_X, player.x, along)),
+      Math.round(lerp(RINGSIDE_Y - 22, GROUND - 24, along) - Math.sin(along * Math.PI) * 26),
+      true,
+    );
+  }
+}
+
+function drawBars(game: Match): void {
+  const wide = 106;
+  for (const me of game.f) {
+    const part = clamp(me.hp / me.def.energy, 0, 1);
+    const left = me.side === 0 ? 8 : W - 8 - wide;
+    box('#3a2a20', left, 6, wide, 7);
+    const fill = Math.round(wide * part);
+    if (fill > 0) {
+      ctx.fillStyle = part > 0.3 ? '#ffd257' : '#ff7a6a';
+      ctx.fillRect(me.side === 0 ? left : left + wide - fill, 6, fill, 7);
+      ctx.fillStyle = '#ffffff66';
+      ctx.fillRect(me.side === 0 ? left : left + wide - fill, 6, fill, 2);
+    }
+    drawText(
+      me.def.name,
+      me.side === 0 ? 8 : W - 8,
+      16,
+      '#fff3dc',
+      6,
+      me.side === 0 ? 'left' : 'right',
+    );
+    for (let each = 0; each < MAX_METER; each++)
+      senbei(me.side === 0 ? 11 + each * 8 : W - 11 - each * 8, 30, me.meter >= each + 1);
+    for (let each = 0; each < ROUNDS_TO_WIN; each++) {
+      const x = me.side === 0 ? 121 - each * 6 : W - 121 + each * 6;
+      box(me.wins > each ? '#ff7a6a' : '#3a2a20', x - 2, 17, 4, 4);
+    }
+  }
+  drawText(String(Math.ceil(game.clock)).padStart(2, '0'), W / 2, 5, '#fff3dc', 8, 'center');
+}
+
+function banner(words: string, y: number, colour: string, size: number): void {
+  drawText(words, W / 2, y, colour, size, 'center');
+}
+
+function drawFight(game: Match): void {
+  const [player, cpu] = game.f;
+  // the fight is seen from close up: everything in the scene is drawn ZOOM times its size
+  ctx.save();
+  ctx.translate(W / 2, ZOOM_Y);
+  ctx.scale(ZOOM, ZOOM);
+  ctx.translate(-W / 2, -ZOOM_Y);
+  ctx.drawImage(stagePicture(cpu.def.stage), 0, 0, W, H);
+  drawRingside(game);
+
+  let views: [View, View] = [viewOf(player), viewOf(cpu)];
+  let hidden: [boolean, boolean] = [player.gone, cpu.gone];
+  const won = game.roundWinner === 1 ? cpu : player,
+    lost = game.roundWinner === 1 ? player : cpu;
+  if (game.phase === 'finisher') {
+    const s = staging(won.def.finisher.kind, game.t, won.x, lost.x);
+    const a: View = {
+      ...viewOf(won),
+      x: s.ax,
+      pose: s.apose,
+      face: s.aface,
+      t: 0.1 + (game.t % 0.2),
+    };
+    const v: View = {
+      ...viewOf(lost),
+      x: s.vx,
+      y: GROUND - s.vlift,
+      pose: s.vpose,
+      face: s.vface,
+      t: game.t,
+    };
+    views = won.side === 0 ? [a, v] : [v, a];
+    hidden = won.side === 0 ? [false, s.vhidden] : [s.vhidden, false];
+  }
+  // whoever is swinging is drawn on top
+  const order: (0 | 1)[] = cpu.state === 'hit' || cpu.state === 'special' ? [0, 1] : [1, 0];
+  for (const side of order) {
+    const view = views[side];
+    if (hidden[side]) continue;
+    drawShadow(ctx, view.x, GROUND, view.def.body === 'human' ? 10 : 15);
+    drawFighter(ctx, view);
+    if (view.pose === 'dizzy') dizzyRing(view.x, view.y - headHeight(view.def) - 4);
+  }
+  for (const each of game.shots) drawShot(each, each.owner === 0 ? cpu : player);
+  for (const spark of game.sparks) {
+    const grow = spark.t / 0.4;
+    const y = GROUND - spark.y;
+    if (spark.kind === 'star' || spark.kind === 'sneeze') {
+      const r = 3 + grow * 7;
+      ctx.fillStyle = spark.kind === 'star' ? '#ffd257' : '#ffffff';
+      ctx.fillRect(Math.round(spark.x - r), Math.round(y) - 1, Math.round(r * 2), 2);
+      ctx.fillRect(Math.round(spark.x) - 1, Math.round(y - r), 2, Math.round(r * 2));
+      ctx.fillRect(
+        Math.round(spark.x - r / 2),
+        Math.round(y - r / 2),
+        Math.round(r),
+        Math.round(r),
+      );
+    } else if (spark.kind === 'guard') {
+      ctx.strokeStyle = '#9fd8ff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(spark.x, y, 5 + grow * 6, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#e8dcc0';
+      for (const way of [-1, 1])
+        ctx.fillRect(
+          Math.round(spark.x + way * (6 + grow * 14)) - 3,
+          Math.round(y - 4 - grow * 4),
+          6,
+          4,
+        );
+    }
+  }
+  if (game.phase === 'finisher')
+    drawFinish(ctx, won.def.finisher.kind, game.t, won.x, lost.x, clock);
+  ctx.restore();
+
+  drawBars(game);
+  for (const each of bubbles) {
+    if (each.who === 2) bubble(each.words, zoomX(ARIEL_X - 4), zoomY(RINGSIDE_Y - 36));
+    else {
+      const view = views[each.who];
+      if (!hidden[each.who])
+        bubble(
+          each.words,
+          zoomX(view.x),
+          zoomY(view.y - headHeight(view.def)) - (each.who === 1 ? 16 : 2),
+        );
+    }
+  }
+
+  const blink = Math.floor(clock * 4) % 2 === 0;
+  switch (game.phase) {
+    case 'intro':
+      if (game.t < 1.05) banner(t('ROUND {n}', { n: game.round }), 42, '#ffd257', 12);
+      else banner(t('FIGHT!'), 40, '#ff7a6a', 16);
+      break;
+    case 'dizzy':
+      banner(t('FINISH IT!'), 54, '#ff7a6a', 12);
+      if (won.side === 0 && blink) banner(t('PRESS B'), 72, '#ffd257', 8);
+      break;
+    case 'finisher':
+      banner(won.def.finisher.name, 46, '#ffd257', 10);
+      break;
+    case 'ko':
+      if (game.clock <= 0) banner(t('TIME!'), 54, '#ffd257', 14);
+      else if (!game.finished) banner(t('DOWN!'), 54, '#ffd257', 14);
+      banner(
+        won.side === 0
+          ? t('YOU WIN THE ROUND')
+          : t('{name} WINS THE ROUND', { name: won.def.name }),
+        76,
+        '#fff3dc',
+        6,
+      );
+      break;
+    case 'fight':
+    case 'end':
+      break;
+  }
+}
+
+function drawBig(def: FighterDef, x: number, face: 1 | -1, pose: Stance): void {
+  ctx.save();
+  ctx.translate(x, 140);
+  ctx.scale(1.8, 1.8);
+  drawShadow(ctx, 0, 0, 14);
+  drawFighter(ctx, { def, x: 0, y: 0, face, pose, t: 0, clock });
+  ctx.restore();
+}
+
+function drawVersus(): void {
+  const foe = ladder[rung] ?? hero;
+  ctx.fillStyle = '#c8922a';
+  ctx.fillRect(0, 0, W / 2, H);
+  ctx.fillStyle = '#3f7a3a';
+  ctx.fillRect(W / 2, 0, W / 2, H);
+  for (let ray = 0; ray < 9; ray++) {
+    ctx.fillStyle = ray % 2 === 0 ? '#d9a53a' : '#c8922a';
+    ctx.fillRect(0, ray * 20, W / 2, 10);
+    ctx.fillStyle = ray % 2 === 0 ? '#4a8a44' : '#3f7a3a';
+    ctx.fillRect(W / 2, ray * 20 + 10, W / 2, 10);
+  }
+  ctx.fillStyle = INK;
+  ctx.fillRect(W / 2 - 2, 0, 4, H);
+  const slide = clamp(phaseTime / 0.35, 0, 1);
+  drawBig(hero, lerp(-40, 66, slide), 1, 'idle');
+  drawBig(foe, lerp(W + 40, W - 66, slide), -1, 'idle');
+  box('#1c2a14', 0, 0, W, 24);
+  drawText(
+    rung === ladder.length - 1
+      ? t('THE FINAL')
+      : t('FIGHT {n} OF {of}', { n: rung + 1, of: ladder.length }),
+    W / 2,
+    4,
+    '#ffd257',
+    7,
+    'center',
+  );
+  drawText(foe.stageName, W / 2, 14, '#fff3dc', 5, 'center');
+  box('#1c2a14', 0, 146, W, 34);
+  drawText(hero.name, 8, 152, '#ffd257', 7, 'left');
+  drawText(foe.name, W - 8, 152, '#ffd257', 7, 'right');
+  drawText(hero.special.name, 8, 165, '#fff3dc', 5, 'left');
+  drawText(foe.special.name, W - 8, 165, '#fff3dc', 5, 'right');
+  if (slide >= 1) {
+    box('#c8322f', W / 2 - 17, 70, 34, 22);
+    drawText('VS', W / 2, 75, '#fff3dc', 12, 'center');
+  }
+}
+
+function drawTally(): void {
+  if (match !== null) drawFight(match);
+  ctx.fillStyle = '#0b1408cc';
+  ctx.fillRect(40, 36, W - 80, 118);
+  drawText(t('YOU WIN!'), W / 2, 44, '#ffd257', 12, 'center');
+  tally.forEach((line, at) => {
+    if (phaseTime < 0.3 + at * 0.25) return;
+    drawText(line.label, 52, 66 + at * 12, '#fff3dc', 5, 'left');
+    drawText(`+${String(line.points)}`, W - 52, 66 + at * 12, '#ffd257', 5, 'right');
+  });
+  drawText(
+    rung === ladder.length - 1
+      ? t('TO THE GREAT BUDDHA!')
+      : t('NEXT: {name}', { name: (ladder[rung + 1] ?? hero).name }),
+    W / 2,
+    136,
+    '#ffb7a8',
+    6,
+    'center',
+  );
+}
+
+/** Everyone in every pose, at #cast in the address: for checking the drawings. */
+const CAST: readonly Stance[] = [
+  'idle',
+  'walk',
+  'guard',
+  'hit',
+  'hurt',
+  'down',
+  'dizzy',
+  'win',
+  'special',
+];
+function drawCast(): void {
+  ctx.fillStyle = '#8a94a8';
+  ctx.fillRect(0, 0, W, H);
+  const half = location.hash.includes('2') ? 5 : 0;
+  ROSTER.slice(half, half + 5).forEach((def, row) => {
+    CAST.forEach((pose, column) => {
+      drawFighter(ctx, {
+        def,
+        x: 16 + column * 30,
+        y: 34 + row * 36,
+        face: 1,
+        pose,
+        t: 0.12,
+        clock,
+      });
+    });
+  });
+}
+
+function draw(): void {
+  if (location.hash.startsWith('#cast')) {
+    drawCast();
+    return;
+  }
+  if (phase === 'versus') drawVersus();
+  else if (phase === 'tally') drawTally();
+  else if (match !== null && (phase === 'fight' || phase === 'ending' || phase === 'over'))
+    drawFight(match);
+  else {
+    // behind the title and the fighter-select screen: the park, and a few of the cast
+    ctx.drawImage(stagePicture('lawn'), 0, 0, W, H);
+    ROSTER.slice(0, 4).forEach((def, at) => {
+      drawFighter(ctx, {
+        def,
+        x: 40 + at * 62,
+        y: GROUND,
+        face: at % 2 === 0 ? 1 : -1,
+        pose: 'idle',
+        t: 0,
+        clock,
+      });
+    });
+  }
+  if (phase === 'select') drawPortraits();
+}
+
+/* ---------- the fighter-select screen ---------- */
+
+const portraits: { def: FighterDef; ctx: CanvasRenderingContext2D }[] = [];
+const PORTRAIT_W = 64,
+  PORTRAIT_H = 60;
+
+function buildSelect(): void {
+  const grid = byId('fighters'),
+    about = byId('about');
+  for (const def of ROSTER) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'fighter';
+    const picture = document.createElement('canvas');
+    picture.width = PORTRAIT_W * SCALE;
+    picture.height = PORTRAIT_H * SCALE;
+    const pictureCtx = context2d(picture);
+    pictureCtx.imageSmoothingEnabled = false;
+    pictureCtx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+    portraits.push({ def, ctx: pictureCtx });
+    const name = document.createElement('span');
+    name.textContent = def.name;
+    const move = document.createElement('small');
+    move.textContent = def.special.name;
+    for (const piece of [picture, name, move]) button.appendChild(piece);
+    const tell = (): void => {
+      about.textContent = def.about;
+    };
+    button.addEventListener('pointerenter', tell);
+    button.addEventListener('focus', tell);
+    button.addEventListener('click', () => {
+      if (phase === 'select') pickFighter(def);
+    });
+    grid.appendChild(button);
+  }
+  about.textContent = t('Everyone has one special and one silly finishing move.');
+}
+
+function drawPortraits(): void {
+  for (const { def, ctx: pictureCtx } of portraits) {
+    pictureCtx.clearRect(0, 0, PORTRAIT_W, PORTRAIT_H);
+    drawFighter(pictureCtx, {
+      def,
+      x: PORTRAIT_W / 2,
+      y: PORTRAIT_H - 2,
+      face: 1,
+      pose: 'idle',
+      t: 0,
+      clock,
+    });
+  }
+}
+
+/* ---------- the end: the cutscenes and the game-over panel ---------- */
+
+function rank(won: boolean): string {
+  if (won) return finishers === ladder.length ? t('GRAND CHAMPION OF NARA') : t('CHAMPION OF NARA');
+  if (fightsWon === 0) return t('OUT IN THE FIRST ROUND');
+  return t('SO CLOSE TO THE BUDDHA');
+}
+
+function showPanel(won: boolean): void {
+  const base = score;
+  score = Math.min(MAX_SCORE, Math.round(base * level.m));
+  reportScore(score);
+  if (score > bestSoFar) {
+    bestSoFar = score;
+    bestStore.save(bestSoFar);
+  }
+  byId('verdict').innerHTML = won ? t('PURIFIED AT<br>TODAIJI!') : t('KNOCKED OUT!');
+  byId('final').textContent = String(score);
+  byId('rank').textContent = rank(won);
+  byId('stats').innerHTML = t(
+    'FIGHTS WON {won} OF {of} &middot; FINISHING MOVES {moves} &middot; BEST {best}',
+    { won: fightsWon, of: ladder.length, moves: finishers, best: bestSoFar },
+  );
+  byId('mode').textContent = levelLabel(level, base);
+  showScore();
+  setPhase('over');
+}
+
+const intro = cutscene({
+  pages: INTRO_PAGES,
+  label: t('Ariel and Arielle in Nara'),
+  onPage: () => {
+    sfx.page();
+  },
+  onEnd: () => {
+    introSeen = true;
+    setPhase('select');
+  },
+});
+const winScene = cutscene({
+  pages: [
+    {
+      ...WIN_PAGE,
+      story: t(
+        'The tournament is won. At the great incense burner of the Daibutsuden the champion and the two of us waft the smoke over ourselves and come out purified. Nobody wants our crackers any more.',
+      ),
+    },
+  ],
+  label: t('Ariel and Arielle at Todaiji'),
+  onPage: () => {
+    sfx.page();
+  },
+  onEnd: () => {
+    showPanel(true);
+  },
+});
+const loseScene = cutscene({
+  pages: [LOSE_PAGE],
+  label: t('Ariel and Arielle at the roadside'),
+  onPage: () => {
+    sfx.page();
+  },
+  onEnd: () => {
+    showPanel(false);
+  },
+});
+
+/* ---------- input ---------- */
+
+for (const key of ['left', 'right', 'up', 'down', 'a', 'b'] as const) {
+  const button = byId(key);
+  button.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    unlockAudio();
+    press(key, true);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const)
+    button.addEventListener(type, () => {
+      press(key, false);
+    });
+  button.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+  });
+}
+canvas.addEventListener('pointerdown', () => {
+  unlockAudio();
+  pressedGo = true;
+});
+
+const KEYS: Record<string, keyof Pad> = {
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ' ': 'a',
+  z: 'a',
+  j: 'a',
+  x: 'b',
+  b: 'b',
+  k: 'b',
+};
+const toggleMute = muteButton(byId('mute'));
+window.addEventListener('keydown', (event) => {
+  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  // a focused button handles its own Enter and Space (a level button starts that level)
+  if ((key === 'Enter' || key === ' ') && event.target instanceof HTMLButtonElement) return;
+  if (key === 'm') toggleMute();
+  const scene = [intro, winScene, loseScene].find((each) => each.showing);
+  if (scene !== undefined) {
+    if (key === 'Escape') {
+      scene.close();
+      if (scene === intro) {
+        introSeen = true;
+        setPhase('select');
+      } else showPanel(scene === winScene);
+    } else if (key === 'Enter' || key === ' ') {
+      event.preventDefault();
+      scene.tap();
+    }
+    return;
+  }
+  if (key === 'Enter') pressedGo = true;
+  const button = KEYS[key];
+  if (button !== undefined && !event.repeat) {
+    event.preventDefault();
+    press(button, true);
+  }
+});
+window.addEventListener('keyup', (event) => {
+  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  const button = KEYS[key];
+  if (button !== undefined) press(button, false);
+});
+window.addEventListener('blur', () => {
+  for (const key of ['left', 'right', 'up', 'down', 'a', 'b'] as const) press(key, false);
+});
+
+/* ---------- menus ---------- */
+
+onLevelPick(LEVELS, (picked) => {
+  level = picked;
+  initAudio();
+  unlockAudio();
+  if (introSeen) setPhase('select');
+  else {
+    setPhase('intro');
+    intro.start();
+  }
+});
+byId('levels').addEventListener('click', () => {
+  score = 0;
+  match = null;
+  showScore();
+  setPhase('title');
+});
+byId('again').addEventListener('click', () => {
+  match = null;
+  setPhase('select');
+});
+
+/* ---------- start ---------- */
+
+buildSelect();
+showScore();
+startLoop(update, draw);

@@ -27,6 +27,8 @@ export interface GameDef {
   color: string;
   /** Scores above this are rejected as bogus. */
   maxScore: number;
+  /** Played sideways: the cabinet gives it a wide screen instead of a tall one. */
+  landscape?: true;
 }
 
 export const GAMES: readonly GameDef[] = [
@@ -94,13 +96,26 @@ export const GAMES: readonly GameDef[] = [
     slug: 'shikattacku',
     title: 'Shikattacku!',
     localTitle: 'シカッタック',
-    tagline: 'Nara Park. More deer than crackers. Plan every step to the shrine.',
+    tagline: 'Nara Station to Todaiji through the deer. Get rid of your crackers, fast.',
     country: 'japan',
     stop: 'Nara',
     flag: '🇯🇵',
     emoji: '🦌',
     color: '#8a5a2a',
     maxScore: 200_000,
+  },
+  {
+    slug: 'narumble',
+    title: 'Narumble!',
+    localTitle: 'ナランブル',
+    tagline: 'The Nara tournament. Deer, tourists and one broom. Win your way to the Great Buddha.',
+    country: 'japan',
+    stop: 'Nara',
+    flag: '🇯🇵',
+    emoji: '🥊',
+    color: '#c8922a',
+    maxScore: 60_000,
+    landscape: true,
   },
   {
     slug: 'golden-gaiden',

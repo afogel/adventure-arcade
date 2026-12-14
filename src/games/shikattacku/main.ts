@@ -1,59 +1,77 @@
 // shikattacku: game code. Built into one inline script by tools/build-games.mjs.
 //
-// A turn-based walk up a Nara Park path: every step, bow or cracker handed out is one turn, after
-// which every deer near the couple takes its turn (see playerTurn and deerTurn). The file runs
-// top to bottom as: state, game rules, per-frame animation, rendering, input, menus. The numbers
-// and types are in data.ts, the canvas in screen.ts, the props drawn in code in art.ts, the
-// sounds in sfx.ts.
+// A turn-based walk from Nara Station to Todaiji on a grid seen from the side: three lanes (the
+// park, the sidewalk, the road with the Nara Marathon on it) and PATH columns. Each turn the
+// couple either moves one tile or deals with the deer next to them (hand a senbei over, throw two
+// into the park, scatter three at their feet, or shoo), then the runners and the deer take their
+// turn (see playerTurn, runnersTurn and deerTurn). Deer smell the senbei from further away the
+// more the couple holds, so the aim is to be rid of them fast. The file runs top to bottom as:
+// state, game rules, the end, HUD and coach, per-frame animation, rendering, input, menus. The
+// numbers and types are in data.ts, the canvas in screen.ts, the props drawn in code in art.ts,
+// the cutscenes in scenes.ts, the sounds in sfx.ts.
 import { initAudio, unlockAudio, muteButton } from '../engine/audio';
 import { clamp, lerp, prefersReducedMotion } from '../engine/draw';
 import { byId, buttonById, itemAt, need } from '../engine/dom';
+import { cutscene } from '../engine/cutscene';
 import { worldPoint } from '../engine/input';
 import { startLoop } from '../engine/loop';
 import { reportProgress, reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import { t } from './i18n';
-import { DEER_FRAMES, PERSON_FRAMES, SCENERY_W, SCENERY_H, scenery, loaded } from './sprites';
+import { DEER_FRAMES, PERSON_FRAMES } from './sprites';
 import {
-  BOW_PATIENCE,
-  BUSY_BOW,
-  BUSY_FEED,
+  BUMP_BACK,
   BUSY_HIT,
-  BUSY_STEP,
-  COUPLE_X,
-  GROUND_Y,
+  BUSY_TURN,
+  CHARGE_CLOTHES,
+  CHARGE_REACH,
+  CLOTHES,
+  COUPLE_SX,
+  EAT_TURNS,
   H,
-  HEARTS,
-  HIT_TIME,
+  LANE_BOTTOM,
+  LANE_NAMES,
+  LANE_TOP,
+  LANE_Y,
   LEVELS,
+  LOCK_TURNS,
   LOOKS,
   MAX_SCORE,
+  NANDAIMON,
+  PARK,
   PATH,
-  SLOTS,
-  STALL_SENBEI,
-  STALL_STONE,
-  STONE_PX,
-  SULK_TURNS,
+  ROAD,
+  RUSH,
+  SCATTER_COST,
+  SCATTER_PULL,
+  SCENT_PER,
+  SHOO_PUSH,
+  SHOO_TURNS,
+  SIDEWALK,
   SWEAR,
+  THROW_AHEAD,
+  THROW_COST,
+  THROW_RANGE,
+  THROW_REST,
+  TILE,
   TYPES,
   W,
+  WANDER,
 } from './data';
 import type {
-  ChargeRecord,
+  Action,
   Deer,
   DeerType,
   Figure,
   FlyingCracker,
   Ledger,
   Level,
+  LossRecord,
   Particle,
   Phase,
+  Pile,
   Popup,
-  QueuedTurn,
   Rect,
-  Slot,
-  Spark,
-  Tag,
-  TurnKind,
+  Tile,
   Who,
 } from './data';
 import { canvas, ctx, drawDeer, drawPerson, drawShadow, drawText, paint } from './screen';
@@ -61,23 +79,38 @@ import {
   bubbleBox,
   drawArrow,
   drawBubble,
+  drawBurner,
+  drawClothing,
   drawCracker,
-  drawGate,
-  drawHeart,
-  drawStall,
+  drawDaibutsuden,
+  drawLantern,
+  drawNandaimon,
+  drawRunner,
+  drawSmoke,
+  drawStation,
+  drawTree,
 } from './art';
+import { INTRO_PAGES, LOSE_PAGE, WIN_PAGE } from './scenes';
 import { sfx } from './sfx';
 
 /* ---------- DOM ---------- */
 
 const scoreLabel = byId('score'),
   titleOverlay = byId('title'),
-  overOverlay = byId('over');
-const pad = byId('pad'),
-  stepButton = buttonById('step'),
-  bowButton = buttonById('bow'),
-  feedButton = buttonById('feed'),
+  overOverlay = byId('over'),
+  pad = byId('pad'),
   coachLine = byId('coach');
+const buttons: Record<Action, HTMLButtonElement> = {
+  hand: buttonById('hand'),
+  throw: buttonById('throw'),
+  scatter: buttonById('scatter'),
+  shoo: buttonById('shoo'),
+  back: buttonById('back'),
+  up: buttonById('up'),
+  down: buttonById('down'),
+  step: buttonById('step'),
+};
+const ACTIONS = Object.keys(buttons) as Action[];
 const reduceMotion = prefersReducedMotion();
 const bestStore = bestScore('shikattacku.best');
 
@@ -91,573 +124,831 @@ let level: Level = LEVELS[0];
 let phase: Phase = 'title',
   clock = 0, // seconds since load, drives every animation cycle
   bestSoFar = bestStore.read(),
-  score = 0;
-let stone = 0, // the couple's stone (0..PATH)
-  progressShown = 0, // the furthest stone reported to the arcade this game
-  camera = 0, // the stone the view is centred on; trails `stone`
+  score = 0,
+  introSeen = false; // the intro plays once, before the first walk
+let col = 0, // the couple's tile
+  lane = SIDEWALK,
+  furthest = 0, // the furthest column reached, reported to the arcade
+  camera = 0, // the column the view follows; trails `col`
+  coupleX = 0, // where the couple are drawn: x in columns, y in px
+  coupleY = LANE_Y[SIDEWALK],
   senbei = 0,
-  hearts = HEARTS,
+  clothes = 0,
   turns = 0,
+  holding = 0, // turns ended still holding senbei
   fedCount = 0,
-  hits = 0,
-  stallUsed = false,
+  bumps = 0,
+  runIn = 0, // turns until the next pack of runners
+  scentBoost = 0, // extra scent range this turn, after a scatter
+  throwRest = 0, // turns until the arm can throw again
   won = false,
-  overTimer = 0, // countdown until the game-over panel shows
-  loseTimer = 0; // countdown from the last heart going to the game-over
+  endTimer = 0, // seconds until the ending's cutscene
+  loseTimer = 0; // seconds from the last piece of clothing going to the end
 let herd: Deer[] = [],
-  popups: Popup[] = [], // floating text
-  sparks: Spark[] = [], // the burst of a charge
-  crumbs: Particle[] = [], // bits of a hand-fed cracker
-  flying: FlyingCracker[] = []; // crackers flying out of the bag (to a deer's mouth, or to the ground in a charge)
-let busy = 0, // input is ignored while > 0 (one tap is kept for when it ends)
-  queued: QueuedTurn | null = null, // that tap
-  bowTimer = 0, // the couple's bow animation
-  stepTimer = 0, // the couple's walk animation
-  hitTimer = 0, // counts down from HIT_TIME through the knock-back
-  hitWho: Who = 'him', // who the last charge hit
-  knockFrom = 0, // the stone the couple was knocked back from
-  lastHit: Who | '' = '', // who to show dazed now and then once hurt
-  bagFlash = 0, // the senbei count flashes when it changes
-  emptyBannerTimer = 0, // the "bag empty" banner
-  engagedTurn = 0, // turn counter, to keep the order deer started following you
-  lastDrawn = 0; // deer the last cracker handed out drew over
-/* What happened to the crackers and the hearts, for the game-over panel: so a player can see why
-   they ran out. */
-let ledger: Ledger = { start: 0, stall: 0, fed: 0, dropped: 0, moms: 0 },
-  charges: ChargeRecord[] = [];
-let seen: { follow?: boolean } = {}; // coach tips already shown this game
+  piles: Pile[] = [],
+  popups: Popup[] = [],
+  sparks: Particle[] = [],
+  flying: FlyingCracker[] = [];
+let busy = 0, // input waits while > 0 (one tap is kept for when it ends)
+  queued: { action: Action; target: Deer | null } | null = null,
+  stepTimer = 0, // the couple's walk
+  hitTimer = 0, // the couple knocked about by a charge or the runners
+  hitWho: Who = 'him',
+  runnerTime = 0, // a pack of runners crossing the screen
+  runnerSeed = 0,
+  bagFlash = 0,
+  nextId = 0;
+/** What happened to the senbei and the clothes, for the game-over panel: the "why" of the game. */
+let ledger: Ledger = { start: 0, handed: 0, thrown: 0, scattered: 0, charged: 0 },
+  losses: LossRecord[] = [];
+/** Why the last bad thing happened, for the coach; cleared when the next turn starts. */
+let why = '';
 
-/* ---------- game rules ---------- */
+/* ---------- the grid ---------- */
 
-/** How many stones a deer's patch is from the couple. */
-function distanceFromCouple(deer: Deer): number {
-  return Math.abs(deer.home - stone);
+function here(): Tile {
+  return { col, lane };
 }
-/** Following the couple and wanting a cracker (rearing deer charge next turn). */
-function hungry(deer: Deer): boolean {
-  return deer.state === 'hungry' || deer.state === 'rear';
+/** Tiles apart, counting diagonals as one (the eight tiles around you are "next to you"). */
+function apart(a: Tile, b: Tile): number {
+  return Math.max(Math.abs(a.col - b.col), Math.abs(a.lane - b.lane));
 }
-/** Close enough to hand a cracker to: following you, or standing within a stone. */
-function feedable(deer: Deer): boolean {
-  return deer.state !== 'fed' && (hungry(deer) || distanceFromCouple(deer) <= 1);
+function deerOn(tileCol: number, tileLane: number): Deer | undefined {
+  return herd.find((deer) => deer.col === tileCol && deer.lane === tileLane);
 }
-/** Stones you still have to walk before this following deer gives up (leaves its patch behind). */
-function stonesToLose(deer: Deer): number {
-  return Math.max(0, TYPES[deer.type].leash - (stone - deer.home)) + 1;
+/** A tile a deer may move to: on the route, off the road, not taken. */
+function openForDeer(tileCol: number, tileLane: number): boolean {
+  return (
+    tileCol >= 0 &&
+    tileCol < PATH &&
+    (tileLane === PARK || tileLane === SIDEWALK) &&
+    !(tileCol === col && tileLane === lane) &&
+    deerOn(tileCol, tileLane) === undefined
+  );
 }
-/** Turns until this following deer charges if nothing is done: it rears when patience runs out, then charges. */
-function turnsToCharge(deer: Deer): number {
-  return deer.state === 'rear' ? 1 : deer.patience + 1;
+/** How far the deer smell the senbei you hold: further the more you hold, nothing once you hold none. */
+function scent(): number {
+  return senbei <= 0 ? 0 : 1 + Math.ceil(senbei / SCENT_PER);
 }
-/** Hand out the slots around the couple again, in the order the deer started following. */
-function packSlots(): void {
-  herd
-    .filter(hungry)
-    .sort((left, right) => left.since - right.since)
-    .forEach((deer, order) => {
-      deer.slot = Math.min(order, SLOTS.length - 1);
-    });
+function nextTo(deer: Deer): boolean {
+  return apart(deer, here()) === 1;
 }
-/** The slot a following deer stands in. */
-function slotOf(deer: Deer): Slot {
-  return itemAt(SLOTS, deer.slot);
+/** Will take a senbei from you, or be shooed: next to you and not busy eating or fighting. */
+function reachable(deer: Deer): boolean {
+  return (
+    nextTo(deer) &&
+    deer.state !== 'calm' &&
+    deer.state !== 'lured' &&
+    deer.state !== 'locked' &&
+    deer.chargeTime <= 0
+  );
 }
-function slotX(deer: Deer): number {
-  return stone + slotOf(deer).x;
+/** Turns until a hungry deer gets next to you, if nothing is in its way. */
+function turnsToReach(deer: Deer): number {
+  return Math.max(1, Math.ceil((apart(deer, here()) - 1) / RUSH));
 }
-/** A deer starts following the couple, if there is room around them; false if there is not, and
-    it stays where it is until a place frees up. */
-function engage(deer: Deer): boolean {
-  if (herd.filter(hungry).length >= SLOTS.length) return false;
-  deer.state = 'hungry';
-  deer.patience = TYPES[deer.type].patience;
-  deer.since = engagedTurn++;
-  deer.engagedOn = turns; // it loses no patience on the turn it starts following
-  deer.bubble = '';
-  packSlots();
-  sfx.notice();
-  return true;
+/** Next to you, hungry, and counting down to a nibble (or, a buck, to rearing up). */
+function thronging(deer: Deer): boolean {
+  return deer.state === 'hungry' && nextTo(deer);
 }
-/** Speech bubble; `life` 0 (or none) keeps it up until replaced. */
-function say(deer: Deer, text: string, life = 0): void {
-  deer.bubble = text;
-  deer.bubbleTime = life;
+/** It nibbles (or a buck gets angry) at the end of this turn unless something is done. */
+function urgent(deer: Deer): boolean {
+  return thronging(deer) && !deer.angry && deer.close && deer.bite <= 1;
+}
+/** It charges at the end of this turn. */
+function charging(deer: Deer): boolean {
+  return deer.angry && deer.fuse === 0 && apart(deer, here()) <= CHARGE_REACH;
+}
+/** Most dangerous first: about to charge, then about to nibble, then the rest by how soon. */
+function danger(deer: Deer): number {
+  if (charging(deer)) return 0;
+  if (deer.angry) return 1;
+  if (urgent(deer)) return deer.type === 'buck' ? 2 : 3;
+  if (thronging(deer)) return 4 + deer.bite;
+  return 20 + apart(deer, here());
+}
+function byDanger(left: Deer, right: Deer): number {
+  return danger(left) - danger(right) || right.id - left.id;
+}
+/** The deer HAND feeds: the most dangerous one next to you. */
+function handTarget(): Deer | null {
+  return herd.filter(reachable).sort(byDanger)[0] ?? null;
+}
+/** Where thrown senbei land: in the park, a few columns ahead. */
+function throwSpot(): Tile {
+  return { col: Math.min(PATH - 1, col + THROW_AHEAD), lane: PARK };
+}
+/** The deer that would run for thrown senbei: the hungry ones in range, most dangerous first,
+    one for each senbei thrown. */
+function lurable(): Deer[] {
+  const spot = throwSpot();
+  return herd
+    .filter(
+      (deer) => deer.state === 'hungry' && deer.chargeTime <= 0 && apart(deer, spot) <= THROW_RANGE,
+    )
+    .sort(byDanger)
+    .slice(0, Math.min(THROW_COST, senbei));
+}
+/** The tile a move goes to. */
+function moveTarget(action: Action): Tile {
+  if (action === 'step') return { col: col + 1, lane };
+  if (action === 'back') return { col: col - 1, lane };
+  if (action === 'up') return { col, lane: lane - 1 };
+  return { col, lane: lane + 1 };
 }
 /** The deer's type in capitals, for the coach. */
 function typeLabel(deer: Deer): string {
   return t(deer.type.toUpperCase());
 }
-
-function newDeer(type: DeerType, home: number, mom?: Deer): Deer {
-  const traits = TYPES[type],
-    deer: Deer = {
-      type: type,
-      home: home, // its patch, in stones
-      x: home + (Math.random() * 0.5 - 0.25), // where it stands now, in stones
-      lane: Math.random() < 0.5 ? -1 : 1, // in front of (+1) or behind (-1) the path
-      state: 'idle',
-      patience: traits.patience,
-      bows: traits.bows,
-      mom: mom ?? null,
-      slot: 0, // index into SLOTS while hungry
-      since: 0,
-      engagedOn: -1,
-      sulk: 0, // turns left keeping away
-      bubble: '',
-      bubbleTime: 0,
-      chargeTime: 0,
-      chargeFrom: 0,
-      eatTime: 0,
-      handFed: false,
-      spilled: false,
-      stamp: Math.random() * 2, // phase of the impatient stamping hop
-      facing: -1,
-      bowTime: 0,
-      moving: false,
-    };
-  if (type !== 'buck' && Math.random() < 0.28) deer.state = 'rest';
-  return deer;
+/** Speech bubble; `life` 0 keeps it up until replaced. */
+function say(deer: Deer, text: string, life = 1.4): void {
+  deer.bubble = text;
+  deer.bubbleTime = life;
 }
 
-/* The path: groups of one to three deer spread along stones 3..PATH-2, two of them by the stall.
-   A fawn usually stands next to its mother. Some does and fawns are lying down and only wake when you
-   reach their stone, or when they smell a cracker being handed out. */
+/* ---------- the route ---------- */
+
+function newDeer(type: DeerType, tileCol: number, tileLane: number): Deer {
+  return {
+    id: nextId++,
+    type,
+    col: tileCol,
+    lane: tileLane,
+    state: type !== 'buck' && Math.random() < 0.25 ? 'rest' : 'roam',
+    timer: 0,
+    bite: 0,
+    close: false,
+    angry: false,
+    fuse: 0,
+    spot: { col: tileCol, lane: tileLane },
+    partner: null,
+    lockCooldown: 0,
+    sitting: false,
+    handTime: 0,
+    x: tileCol,
+    y: LANE_Y[tileLane === PARK ? PARK : SIDEWALK],
+    bubble: '',
+    bubbleTime: 0,
+    chargeTime: 0,
+    facing: Math.random() < 0.5 ? 1 : -1,
+    moving: false,
+    stamp: Math.random() * 2,
+  };
+}
+
+/* The deer along the route: spread from a few columns past the station to just short of the hall,
+   in the park and on the sidewalk (never on the road), a little thicker by Nandaimon. */
 function layout(): void {
   herd = [];
-  let deerLeft = level.deer;
-  function add(type: DeerType, home: number, mom?: Deer): Deer {
-    const deer = newDeer(type, home, mom);
-    herd.push(deer);
-    return deer;
-  }
-  function randomType(): DeerType {
+  const count = level.deer,
+    first = 4,
+    span = PATH - 2 - first;
+  for (let index = 0; index < count; index++) {
     const roll = Math.random();
-    return roll < level.buck
-      ? 'buck'
-      : roll < level.buck + (1 - level.buck) * 0.55
-        ? 'doe'
-        : 'fawn';
-  }
-  // the stall always draws a crowd of two (added last); the rest come in groups of one to three
-  const groupSizes: number[] = [];
-  while (deerLeft > 2) {
-    const groupSize = Math.min(
-      deerLeft - 2,
-      Math.random() < 0.35 ? 1 : Math.random() < 0.7 ? 2 : 3,
-    );
-    groupSizes.push(groupSize);
-    deerLeft -= groupSize;
-  }
-  const room = PATH - 5 - 3,
-    gap = room / groupSizes.length;
-  const spots: { stone: number; size: number }[] = [];
-  groupSizes.forEach((groupSize, groupIndex) => {
-    let spotStone = Math.round(3 + groupIndex * gap + Math.random() * Math.max(0, gap - groupSize));
-    if (Math.abs(spotStone - STALL_STONE) <= 1) spotStone = STALL_STONE + 2;
-    spots.push({ stone: spotStone, size: groupSize });
-  });
-  spots.forEach((spot) => {
-    let at = spot.stone,
-      count = spot.size;
-    if (count >= 2 && Math.random() < 0.55) {
-      // a doe with her fawn on the other side of the path; when she lies down, so does her fawn
-      const mom = add('doe', at);
-      const kid = add('fawn', at + (Math.random() < 0.5 ? 0 : 1), mom);
-      kid.lane = -mom.lane;
-      if (mom.state === 'rest') kid.state = 'rest';
-      count -= 2;
-      at++;
+    const type: DeerType =
+      roll < level.buck ? 'buck' : roll < level.buck + (1 - level.buck) * 0.6 ? 'doe' : 'fawn';
+    // even spacing with a jitter, bunched a little toward the gate
+    let at = first + ((index + Math.random() * 0.9) * span) / count;
+    if (Math.abs(at - NANDAIMON) < 6) at = lerp(at, NANDAIMON, 0.25);
+    let tileCol = clamp(Math.round(at), first, PATH - 2),
+      tileLane = Math.random() < 0.55 ? PARK : SIDEWALK;
+    for (let tries = 0; tries < 6 && deerOn(tileCol, tileLane) !== undefined; tries++) {
+      if (tries % 2 === 0) tileLane = tileLane === PARK ? SIDEWALK : PARK;
+      else tileCol = clamp(tileCol + 1, first, PATH - 2);
     }
-    while (count-- > 0) {
-      add(randomType(), at);
-      at += Math.random() < 0.5 ? 0 : 1;
-    }
-  });
-  // at the stall: a doe and a buck (or a second doe on the easiest level)
-  add('doe', STALL_STONE - 1).state = 'idle';
-  add(level.buck > 0.2 ? 'buck' : 'doe', STALL_STONE + 1).state = 'idle';
-  herd.forEach((deer) => {
-    deer.home = Math.min(PATH - 2, deer.home);
-    deer.x = deer.home + (deer.x - Math.round(deer.x));
-  });
+    if (deerOn(tileCol, tileLane) === undefined) herd.push(newDeer(type, tileCol, tileLane));
+  }
 }
 
 function startGame(): void {
   unlockAudio();
+  intro.close();
+  winScene.close();
+  loseScene.close();
+  introSeen = true;
   phase = 'play';
   won = false;
-  stone = 0;
-  progressShown = 0;
+  col = 0;
+  lane = SIDEWALK;
+  furthest = 0;
   camera = 0;
+  coupleX = 0;
+  coupleY = LANE_Y[SIDEWALK];
   senbei = level.senbei;
-  hearts = HEARTS;
+  clothes = level.clothes;
   turns = 0;
+  holding = 0;
   fedCount = 0;
-  hits = 0;
-  stallUsed = false;
+  bumps = 0;
+  runIn = level.runners;
+  scentBoost = 0;
+  throwRest = 0;
   score = 0;
+  endTimer = 0;
+  loseTimer = 0;
+  piles = [];
   popups = [];
   sparks = [];
-  crumbs = [];
   flying = [];
   busy = 0;
   queued = null;
-  bowTimer = 0;
   stepTimer = 0;
   hitTimer = 0;
-  loseTimer = 0;
-  lastHit = '';
+  runnerTime = 0;
   bagFlash = 0;
-  emptyBannerTimer = 0;
-  engagedTurn = 0;
-  lastDrawn = 0;
-  ledger = { start: senbei, stall: 0, fed: 0, dropped: 0, moms: 0 };
-  charges = [];
-  seen = {};
+  why = '';
+  ledger = { start: senbei, handed: 0, thrown: 0, scattered: 0, charged: 0 };
+  losses = [];
   layout();
   titleOverlay.hidden = true;
   overOverlay.hidden = true;
   pad.hidden = false;
   coachLine.hidden = false;
-  showScore();
   updateButtons();
-}
-
-/** Which following deer is the bigger danger: the one that charges sooner, then the harder hitter,
-    then the one that has followed longest. Charges, the FEED button and the coach all use this order. */
-function byDanger(left: Deer, right: Deer): number {
-  return (
-    turnsToCharge(left) - turnsToCharge(right) ||
-    TYPES[right.type].damage - TYPES[left.type].damage ||
-    left.since - right.since
-  );
-}
-/** The following deer, most dangerous first. */
-function followersByDanger(): Deer[] {
-  return herd.filter(hungry).sort(byDanger);
-}
-/** The deer the FEED button feeds: the most dangerous one following you, else one standing by you. */
-function feedTarget(): Deer | null {
-  const mostDangerous = followersByDanger()[0];
-  if (mostDangerous !== undefined) return mostDangerous;
-  return herd.find((deer) => feedable(deer)) ?? null;
 }
 
 /* ---------- a turn ----------
-   The player acts (step, bow, or feed one deer), then every deer acts in turn order:
-   a rearing deer charges; a following deer gives up if you have left its patch, or loses a turn of patience;
-   an idle deer notices you if you are close enough. */
-function playerTurn(kind: TurnKind, target?: Deer): void {
+   The player moves or deals with the deer; then the runners pass if it is their turn; then every
+   deer takes its turn (see deerTurn). Something that can't be done costs no turn and says why. */
+
+/** Why `action` can't be done now, or '' when it can. */
+function blockedReason(action: Action): string {
+  switch (action) {
+    case 'hand':
+    case 'scatter':
+      if (senbei <= 0) return t('no senbei left');
+      return herd.some(reachable) ? '' : t('no deer next to you');
+    case 'throw':
+      if (senbei <= 0) return t('no senbei left');
+      if (throwRest > 0) return t('arm resting: {n}', { n: throwRest });
+      return lurable().length > 0 ? '' : t('no hungry deer near');
+    case 'shoo':
+      return herd.some(reachable) ? '' : t('no deer next to you');
+    case 'back':
+    case 'step':
+    case 'up':
+    case 'down': {
+      const target = moveTarget(action);
+      if (target.col < 0) return t("that's the station");
+      if (target.lane < PARK) return t('already in the park');
+      if (target.lane > ROAD) return t('already on the road');
+      return deerOn(target.col, target.lane) !== undefined ? t("a deer's there") : '';
+    }
+  }
+}
+
+function playerTurn(action: Action, target: Deer | null = null): void {
   if (phase !== 'play' || loseTimer > 0) return;
   if (busy > 0) {
-    queued = { kind: kind, target: target }; // one tap waits for the animation instead of being lost
+    queued = { action, target }; // one tap waits for the animation instead of being lost
+    return;
+  }
+  const reason = blockedReason(action);
+  if (reason !== '') {
+    pop(reason.toUpperCase(), W / 2, 66, '#fff3dc', 1.2, 4, true);
+    sfx.nope();
     return;
   }
   initAudio();
-  const followers = herd.filter(hungry);
-  let fedNow: Deer | null = null,
-    drawn = 0;
-  const bowed: Deer[] = [];
-  if (kind === 'feed') {
-    const fedDeer = target ?? feedTarget();
-    if (senbei <= 0) {
-      pop(t('BAG IS EMPTY'), 80, 110, '#ff7a6a', 1.2, 5);
-      sfx.nope();
-      return;
+  why = '';
+  busy = BUSY_TURN;
+  throwRest = Math.max(0, throwRest - 1);
+  switch (action) {
+    case 'step':
+    case 'back':
+    case 'up':
+    case 'down': {
+      const to = moveTarget(action);
+      col = to.col;
+      lane = to.lane;
+      stepTimer = 0.3;
+      sfx.step();
+      break;
     }
-    if (fedDeer === null) {
-      pop(t('NO DEER CLOSE ENOUGH'), 80, 110, '#fff3dc', 1.2, 5);
-      sfx.nope();
-      return;
-    }
-    senbei--;
-    ledger.fed++;
-    bagFlash = 0.6;
-    toss(fedDeer, false);
-    feed(fedDeer, true);
-    // the smell of a cracker: lying and idle deer close by get up and come over (if they'd follow that far)
-    herd.forEach((other) => {
-      if (
-        (other.state === 'idle' || other.state === 'rest') &&
-        other.sulk <= 0 &&
-        distanceFromCouple(other) <= Math.min(3, TYPES[other.type].leash) &&
-        engage(other)
-      ) {
-        say(other, 'senbei?!', 1.2);
-        drawn++;
-      }
-    });
-    busy = BUSY_FEED;
-    fedNow = fedDeer;
-  } else if (kind === 'bow') {
-    if (followers.length === 0) {
-      pop(t('NO DEER TO BOW TO'), 80, 110, '#fff3dc', 1, 5);
-      sfx.nope();
-      return; // costs no turn
-    }
-    bowTimer = 0.7;
-    busy = BUSY_BOW;
-    // every following deer with a bow left bows back and gets patience back; the rest won't have it
-    followers.forEach((deer) => {
-      if (deer.bows > 0) {
-        deer.bows--;
-        deer.patience += BOW_PATIENCE;
-        if (deer.state === 'rear') deer.state = 'hungry';
-        deer.bowTime = 0.8;
-        bowed.push(deer);
-      } else say(deer, 'no more bows', 1.1);
-    });
-    if (bowed.length > 0) {
-      sfx.bow();
-      pop(
-        t('+{n} TURNS', { n: BOW_PATIENCE }) +
-          (bowed.length > 1 ? ' x' + String(bowed.length) : ''),
-        COUPLE_X,
-        92,
-        '#ffb7a8',
-        1.1,
-        5,
-      );
-    } else sfx.nope();
-  } else {
-    stone++;
-    stepTimer = 0.3;
-    busy = BUSY_STEP;
-    sfx.step();
-    if (stone === STALL_STONE && !stallUsed) {
-      stallUsed = true;
-      senbei += STALL_SENBEI;
-      ledger.stall += STALL_SENBEI;
-      bagFlash = 0.8;
-      sfx.stall();
-      pop(t('SENBEI STALL: +{n}', { n: STALL_SENBEI }), 80, 84, '#ffd257', 1.8, 6, true);
-    }
+    case 'hand':
+      hand(target !== null && reachable(target) ? target : need(handTarget(), 'deer to feed'));
+      break;
+    case 'throw':
+      throwSenbei();
+      break;
+    case 'scatter':
+      scatter();
+      break;
+    case 'shoo':
+      shoo();
+      break;
   }
   turns++;
-  if (stone > progressShown) {
-    // For the backoffice analytics: the furthest stone reached on the path.
-    progressShown = stone;
-    reportProgress(stone, PATH);
+  if (col > furthest) {
+    // For the backoffice analytics: the furthest column reached.
+    furthest = col;
+    reportProgress(col, PATH);
   }
-  if (stone >= PATH) {
+  if (col >= PATH) {
     win();
     return;
   }
-  lastDrawn = drawn;
-  deerTurn(fedNow, bowed);
-  if (senbei === 0 && (kind === 'feed' || hitTimer > 0)) emptyBannerTimer = 2.2;
+  runnersTurn();
+  deerTurn();
+  scentBoost = 0;
+  if (senbei > 0) holding++;
+  if (clothes <= 0) {
+    loseTimer = 1.1;
+    pad.hidden = true;
+  }
   updateButtons();
 }
-/** A cracker flies from the bag to a deer's mouth, or (`spill`) out of the bag onto the ground by it. */
-function toss(deer: Deer, spill: boolean): void {
-  flying.push({ fromX: W - 12, fromY: 26, to: deer, spill: spill, progress: 0 });
+
+/** A senbei flies from the couple's hands to (toX columns, toY px), `delay` seconds later. */
+function toss(toX: number, toY: number, delay = 0): void {
+  flying.push({
+    fromX: col,
+    fromY: LANE_Y[lane === PARK ? PARK : lane === SIDEWALK ? SIDEWALK : ROAD] - 22,
+    toX,
+    toY,
+    progress: -delay / 0.45,
+  });
 }
-/** A deer eats: by hand (the player fed it) or a cracker that spilled in a charge. Feeding a fawn feeds its mom too. */
-function feed(deer: Deer, byHand: boolean): void {
-  deer.state = 'fed';
-  deer.eatTime = byHand ? 1.4 : 2.2;
-  deer.handFed = byHand;
-  deer.spilled = !byHand;
+/** A deer eats: `byHand` sits down with it for a while; otherwise it eats where it is. */
+function feed(deer: Deer, turnsCalm: number, byHand: boolean): void {
+  deer.state = 'calm';
+  deer.timer = turnsCalm;
+  deer.sitting = byHand;
+  deer.handTime = byHand ? 0.9 : 0;
+  deer.close = false;
+  deer.angry = false;
+  deer.partner = null;
   deer.bubble = '';
   fedCount++;
-  if (byHand) {
-    sfx.feed();
-    pop(t('ARIGATO'), screenX(deer.x), GROUND_Y - 44, '#8fd14f', 1.1, 5);
-    for (let crumbIndex = 0; crumbIndex < 6; crumbIndex++)
-      crumbs.push({
-        x: screenX(deer.x),
-        y: GROUND_Y - 20,
-        vx: Math.random() * 30 - 15,
-        vy: -Math.random() * 30,
-        life: 0.7,
-      });
-  }
-  if (deer.type === 'fawn' && deer.mom !== null && deer.mom.state !== 'fed') {
-    const mom = deer.mom;
-    mom.state = 'fed';
-    mom.eatTime = 0;
-    say(mom, 'my baby ate! thank you', 1.6);
-    fedCount++;
-    ledger.moms++;
-  }
-  packSlots();
 }
-function deerTurn(justFed: Deer | null, bowed: Deer[]): void {
-  const rearing: Deer[] = [];
-  herd.forEach((deer) => {
-    if (deer === justFed) return;
-    if (deer.sulk > 0) {
-      deer.sulk--;
-      if (deer.sulk === 0 && deer.state === 'sulk') deer.state = 'idle';
-      return;
-    }
-    if (hungry(deer)) {
-      if (distanceFromCouple(deer) > TYPES[deer.type].leash) {
-        deer.state = 'sulk';
-        deer.sulk = SULK_TURNS;
-        say(deer, 'hmph', 1);
-        sfx.giveup();
-        return;
-      }
-      if (deer.state === 'rear') {
-        rearing.push(deer);
-        return;
-      }
-      if (deer.engagedOn === turns || bowed.includes(deer)) return; // just started following, or just bowed to
-      deer.patience--;
-      if (deer.patience <= 0) {
-        deer.state = 'rear';
-        say(deer, SWEAR);
-        sfx.rear();
-      } else if (deer.patience === 1) {
-        say(deer, 'grrr...', 1.2);
-        sfx.angry();
-      }
-      return;
-    }
-    if (deer.state === 'idle' && distanceFromCouple(deer) <= TYPES[deer.type].notice) engage(deer);
-    else if (deer.state === 'rest' && deer.home === stone && engage(deer)) say(deer, 'senbei?', 1);
+function hand(deer: Deer): void {
+  senbei--;
+  ledger.handed++;
+  bagFlash = 0.6;
+  toss(deer.col, deer.y - 14);
+  feed(deer, TYPES[deer.type].calm, true);
+  say(deer, 'arigato', 1.2);
+  sfx.feed();
+}
+function throwSenbei(): void {
+  const spend = Math.min(THROW_COST, senbei),
+    spot = throwSpot();
+  senbei -= spend;
+  ledger.thrown += spend;
+  bagFlash = 0.6;
+  throwRest = THROW_REST;
+  const lured = lurable();
+  piles.push({ col: spot.col, lane: spot.lane, left: spend, timer: EAT_TURNS + 2 });
+  for (let index = 0; index < spend; index++)
+    toss(spot.col + index * 0.3 - 0.15, LANE_Y[PARK] - 1, index * 0.12);
+  lured.forEach((deer) => {
+    deer.state = 'lured';
+    deer.spot = spot;
+    deer.close = false;
+    deer.angry = false;
+    say(deer, 'senbei!', 1);
   });
-  packSlots();
-  // one charge a turn: the hardest hitter goes first, the others keep rearing and go on later turns
-  rearing.sort(byDanger);
-  const charger = rearing[0];
-  if (charger !== undefined) charge(charger);
+  pop(t('-{n} SENBEI', { n: spend }), COUPLE_SX + 10, 70, '#ffd257', 1, 5);
+  sfx.toss();
 }
-/* A charge: "attacku!", a heart or two gone, knocked back two stones, and a cracker spills out of the bag;
-   the charger eats it off the ground and is done with you. With no crackers left it just stomps off for a while. */
+function scatter(): void {
+  const spend = Math.min(SCATTER_COST, senbei);
+  senbei -= spend;
+  ledger.scattered += spend;
+  bagFlash = 0.6;
+  herd.filter(reachable).forEach((deer) => {
+    feed(deer, EAT_TURNS, false);
+  });
+  for (let index = 0; index < spend; index++)
+    toss(col + (index - 1) * 0.35, coupleY + 1, index * 0.07);
+  scentBoost = SCATTER_PULL;
+  pop(t('-{n} SENBEI', { n: spend }), COUPLE_SX + 10, 70, '#ffd257', 1, 5);
+  sfx.scatter();
+}
+/** "woof!": does and fawns next to you back off for a few turns; bucks take it badly. */
+function shoo(): void {
+  pop(t('WOOF!'), COUPLE_SX + 4, coupleY - 40, '#fff3dc', 1, 6, true);
+  sfx.shoo();
+  herd.filter(reachable).forEach((deer) => {
+    if (deer.type === 'buck') {
+      if (!deer.angry) {
+        deer.angry = true;
+        deer.fuse = 1;
+        deer.state = 'hungry';
+        say(deer, SWEAR, 2);
+        sfx.rear();
+      }
+      return;
+    }
+    deer.state = 'scared';
+    deer.timer = SHOO_TURNS;
+    deer.close = false;
+    moveAway(deer, SHOO_PUSH);
+    say(deer, 'eek!', 1);
+  });
+}
+
+/* The marathon: a pack comes along the road every few turns. Anyone on the road then is bumped
+   back a couple of columns; deer keep off the road. */
+function runnersTurn(): void {
+  runIn--;
+  if (runIn > 0) return;
+  runIn = level.runners;
+  runnerTime = 1.5;
+  runnerSeed = Math.floor(Math.random() * 90);
+  if (lane !== ROAD) return;
+  const from = col;
+  col = Math.max(0, col - BUMP_BACK);
+  bumps++;
+  hitTimer = 0.8;
+  hitWho = pickRandom<Who>(['him', 'her']);
+  busy = BUSY_HIT;
+  why = t('<b class="r">RUNNERS</b> bumped you back {n}: you were on the road.', {
+    n: from - col,
+  });
+  pop(t('BUMPED!'), COUPLE_SX + 44, LANE_Y[ROAD] - 14, '#9fd8ff', 1.4, 6, true);
+  sfx.bump();
+}
+
+/** Moves a deer up to `steps` tiles toward `target`, never onto it (when it's the couple's tile). */
+function moveToward(deer: Deer, target: Tile, steps: number): void {
+  for (let step = 0; step < steps; step++) {
+    const cost = (tileCol: number, tileLane: number): number =>
+      apart({ col: tileCol, lane: tileLane }, target) * 10 + Math.abs(tileCol - target.col);
+    let best: Tile | null = null,
+      bestCost = cost(deer.col, deer.lane);
+    for (let dc = -1; dc <= 1; dc++)
+      for (let dl = -1; dl <= 1; dl++) {
+        const tileCol = deer.col + dc,
+          tileLane = deer.lane + dl;
+        if ((dc === 0 && dl === 0) || !openForDeer(tileCol, tileLane)) continue;
+        const tileCost = cost(tileCol, tileLane) + (dl !== 0 ? 0.5 : 0);
+        if (tileCost < bestCost) {
+          best = { col: tileCol, lane: tileLane };
+          bestCost = tileCost;
+        }
+      }
+    if (best === null) return;
+    deer.col = best.col;
+    deer.lane = best.lane;
+  }
+}
+/** Moves a deer up to `steps` tiles away from the couple, into the park if it can. */
+function moveAway(deer: Deer, steps: number): void {
+  for (let step = 0; step < steps; step++) {
+    const gain = (tileCol: number, tileLane: number): number =>
+      apart({ col: tileCol, lane: tileLane }, here()) * 10 +
+      Math.abs(tileCol - col) +
+      (tileLane === PARK ? 0.5 : 0);
+    let best: Tile | null = null,
+      bestGain = gain(deer.col, deer.lane);
+    for (let dc = -1; dc <= 1; dc++)
+      for (let dl = -1; dl <= 1; dl++) {
+        const tileCol = deer.col + dc,
+          tileLane = deer.lane + dl;
+        if ((dc === 0 && dl === 0) || !openForDeer(tileCol, tileLane)) continue;
+        if (gain(tileCol, tileLane) > bestGain) {
+          best = { col: tileCol, lane: tileLane };
+          bestGain = gain(tileCol, tileLane);
+        }
+      }
+    if (best === null) return;
+    deer.col = best.col;
+    deer.lane = best.lane;
+  }
+}
+
+/* The deer's turn, in order:
+   1. an angry buck within reach charges (one a turn);
+   2. every deer moves on its state: calm, scared and locked deer count down; lured deer run for the
+      thrown senbei; deer that smell yours come for you (one tile a turn);
+   3. a hungry deer that has stood next to you since last turn counts down, and nibbles your
+      clothes when it gets to 0 (a buck rears up instead, and charges the turn after);
+   4. two bucks side by side may lock antlers. */
+function deerTurn(): void {
+  const range = scent() + scentBoost,
+    nibbled: Deer[] = [];
+  const charger = herd.filter(charging).sort(byDanger)[0];
+  herd.forEach((deer) => {
+    if (deer.angry && deer.fuse > 0) deer.fuse--;
+  });
+  if (charger !== undefined) charge(charger);
+  const order = [...herd].sort((left, right) => apart(left, here()) - apart(right, here()));
+  order.forEach((deer) => {
+    deer.lockCooldown = Math.max(0, deer.lockCooldown - 1);
+    const distance = apart(deer, here());
+    switch (deer.state) {
+      case 'calm':
+      case 'scared':
+        if (--deer.timer <= 0) {
+          deer.state = 'roam';
+          deer.sitting = false;
+        }
+        break;
+      case 'locked':
+        if (--deer.timer <= 0) {
+          deer.state = 'roam';
+          deer.partner = null;
+          deer.lockCooldown = 10;
+        }
+        break;
+      case 'lured':
+        moveToward(deer, deer.spot, 2);
+        if (apart(deer, deer.spot) <= 1) {
+          feed(deer, EAT_TURNS, false);
+          say(deer, 'nom', 1);
+        }
+        break;
+      case 'rest':
+        if (senbei > 0 && distance <= Math.max(1, scentBoost > 0 ? range : 1)) {
+          deer.state = 'hungry';
+          say(deer, 'senbei?');
+          sfx.notice();
+        }
+        break;
+      case 'roam':
+        if (senbei > 0 && distance <= range) {
+          deer.state = 'hungry';
+          say(deer, 'senbei?!');
+          sfx.notice();
+        } else if (Math.random() < WANDER) {
+          // ambling about, so nothing stays in the way for good
+          const tileCol = deer.col + pickRandom([-1, 0, 1]),
+            tileLane = pickRandom([PARK, SIDEWALK]);
+          if (
+            openForDeer(tileCol, tileLane) &&
+            apart({ col: tileCol, lane: tileLane }, here()) > 1
+          ) {
+            deer.col = tileCol;
+            deer.lane = tileLane;
+          }
+        }
+        break;
+      case 'hungry':
+        // with no senbei left, the deer already at you don't believe it: they give up only once
+        // you're out of reach (an angry buck's charge reaches further)
+        if (senbei <= 0 ? distance > (deer.angry ? CHARGE_REACH : 1) : distance > range + 2) {
+          deer.state = 'roam';
+          deer.angry = false;
+          deer.close = false;
+          say(deer, 'hmph', 1);
+          sfx.giveup();
+        } else if (distance > 1) moveToward(deer, here(), RUSH);
+        break;
+    }
+  });
+  // standing next to you, hungry
+  herd.forEach((deer) => {
+    if (!thronging(deer)) {
+      deer.close = false;
+      return;
+    }
+    if (!deer.close) {
+      // just got here: one turn's warning at least
+      deer.close = true;
+      deer.bite = TYPES[deer.type].grace;
+      return;
+    }
+    if (deer.angry) return;
+    if (--deer.bite > 0) return;
+    deer.bite = TYPES[deer.type].grace;
+    if (deer.type === 'buck') {
+      deer.angry = true;
+      deer.fuse = 0;
+      say(deer, SWEAR, 2.2);
+      sfx.rear();
+    } else nibbled.push(deer);
+  });
+  nibbled.forEach((deer) => {
+    nibble(deer);
+  });
+  if (nibbled.length > 0 && clothes > 0) {
+    const first = itemAt(nibbled, 0);
+    why =
+      (why !== '' ? why + ' ' : '') +
+      (nibbled.length > 1
+        ? t('<b class="r">{n} DEER NIBBLED</b> you: hungry next to you, and unfed.', {
+            n: nibbled.length,
+          })
+        : t('<b class="r">THE {type} ATE</b> your {piece}: hungry next to you, and unfed.', {
+            type: typeLabel(first),
+            piece: lastLoss(),
+          }));
+  }
+  lockAntlers();
+  piles = piles.filter((pile) => --pile.timer > 0);
+}
+function lastLoss(): string {
+  const record = losses[losses.length - 1];
+  return record === undefined ? '' : t(record.piece);
+}
+/** Takes the next piece of clothing; the deer swears about it, as is tradition. */
+function loseClothes(by: Deer, count: number, isCharge: boolean): void {
+  for (let piece = 0; piece < count && clothes > 0; piece++) {
+    const name = itemAt(CLOTHES, level.clothes - clothes);
+    clothes--;
+    losses.push({ piece: name, by: by.type, col, charge: isCharge });
+    pop('-' + t(name), COUPLE_SX + 2, coupleY - 34 - piece * 12, '#ff7a6a', 1.6, 5, true);
+  }
+}
+function nibble(deer: Deer): void {
+  loseClothes(deer, 1, false);
+  say(deer, SWEAR, 2.2);
+  hitWho = deer.x > coupleX ? 'him' : 'her';
+  sfx.munch();
+}
+/* A charge: "attacku!", two pieces of clothing gone and knocked back a tile; a senbei spills out of
+   the stack and the buck eats it off the ground. With none left it just stomps off for a while. */
 function charge(deer: Deer): void {
-  const damage = TYPES[deer.type].damage;
   deer.chargeTime = 0.42;
-  deer.chargeFrom = slotOf(deer).x > 0 ? 1 : -1;
-  hitWho = deer.chargeFrom > 0 ? 'him' : 'her';
-  let dropped = false;
+  deer.angry = false;
+  loseClothes(deer, CHARGE_CLOTHES, true);
+  hitWho = deer.x > coupleX ? 'him' : 'her';
+  if (col > 0 && deerOn(col - 1, lane) === undefined) col--;
   if (senbei > 0) {
     senbei--;
-    ledger.dropped++;
+    ledger.charged++;
     bagFlash = 0.8;
-    dropped = true;
-    toss(deer, true);
-    feed(deer, false);
+    feed(deer, EAT_TURNS, false);
   } else {
-    deer.state = 'sulk';
-    deer.sulk = SULK_TURNS;
+    deer.state = 'scared';
+    deer.timer = SHOO_TURNS;
   }
   say(deer, 'attacku!', 1.8);
-  pop(
-    t(damage > 1 ? '-{n} HEARTS' : '-{n} HEART', { n: damage }) + (dropped ? t(' -1 SENBEI') : ''),
-    80,
-    84,
-    '#ff7a6a',
-    1.8,
-    5,
-    true,
+  why = t(
+    '<b class="r">THE BUCK CHARGED</b> (-{n} clothes): feed angry bucks before they charge.',
+    { n: CHARGE_CLOTHES },
   );
-  hits++;
-  charges.push({ type: deer.type, damage: damage, stone: stone, dropped: dropped });
-  lastHit = hitWho;
-  hearts = Math.max(0, hearts - damage);
-  knockFrom = stone;
-  stone = Math.max(0, stone - 2);
-  hitTimer = HIT_TIME;
+  hitTimer = 1;
   busy = BUSY_HIT;
   sfx.hit();
   for (let sparkIndex = 0; sparkIndex < 10; sparkIndex++)
     sparks.push({
-      x: COUPLE_X + (hitWho === 'him' ? 6 : -6),
-      y: GROUND_Y - 24,
+      x: COUPLE_SX + (hitWho === 'him' ? 6 : -6),
+      y: coupleY - 16,
       vx: Math.random() * 80 - 40,
       vy: -Math.random() * 60 - 10,
       life: 0.6,
       color: pickRandom(['#fff3dc', '#ffd257', '#ff9a4a']),
     });
-  if (hearts <= 0) loseTimer = 0.9;
+}
+/** Two bucks side by side, minding their own business, may lock antlers and block the way. */
+function lockAntlers(): void {
+  for (const deer of herd) {
+    if (deer.type !== 'buck' || deer.state !== 'roam' || deer.lockCooldown > 0) continue;
+    const other = herd.find(
+      (buck) =>
+        buck !== deer &&
+        buck.type === 'buck' &&
+        buck.state === 'roam' &&
+        buck.lockCooldown <= 0 &&
+        buck.lane === deer.lane &&
+        Math.abs(buck.col - deer.col) === 1,
+    );
+    if (other === undefined || apart(deer, here()) > 6) continue;
+    if (Math.random() < 0.6) {
+      for (const [buck, partner] of [
+        [deer, other],
+        [other, deer],
+      ] as const) {
+        buck.state = 'locked';
+        buck.timer = LOCK_TURNS;
+        buck.partner = partner;
+        say(buck, '!!', 1);
+      }
+      sfx.angry();
+    } else {
+      deer.lockCooldown = 3;
+      other.lockCooldown = 3;
+    }
+  }
 }
 
 /* ---------- the end: scoring and the game-over panel ---------- */
 
+const intro = cutscene({
+  pages: INTRO_PAGES,
+  label: t('Ariel and Arielle in Nara'),
+  onPage: () => {
+    sfx.page();
+  },
+  onEnd: startGame,
+});
+const winScene = cutscene({
+  pages: [WIN_PAGE],
+  label: t('Ariel and Arielle at Todaiji'),
+  onPage: () => {
+    sfx.page();
+  },
+  onEnd: showPanel,
+});
+const loseScene = cutscene({
+  pages: [LOSE_PAGE],
+  label: t('Ariel and Arielle at the roadside'),
+  onPage: () => {
+    sfx.page();
+  },
+  onEnd: showPanel,
+});
+function showPanel(): void {
+  if (phase === 'over') overOverlay.hidden = false;
+}
+
 function win(): void {
   won = true;
   phase = 'over';
-  overTimer = 2;
+  endTimer = 2.8;
   pad.hidden = true;
   coachLine.hidden = true;
   sfx.snap();
   sfx.win();
-  // at the torii he takes her photo, the way he does on the Shibuya crossing
-  pop(t('SNAP!'), COUPLE_X + 4, GROUND_Y - 52, '#fff3dc', 1.4, 8, true);
-  const senbeiBonus = senbei * 1500,
-    heartsBonus = hearts * 1500,
-    paceBonus = Math.max(0, 60 - turns) * 80,
-    cleanBonus = hits === 0 ? 3000 : 0;
-  const base = 5000 + senbeiBonus + heartsBonus + paceBonus + cleanBonus + fedCount * 200;
+  // at the incense burner he takes her photo, the way he does on the Shibuya crossing
+  pop(t('SNAP!'), COUPLE_SX + 4, LANE_Y[SIDEWALK] - 52, '#fff3dc', 1.4, 8, true);
+  const clothesBonus = clothes * 1000,
+    quickBonus = Math.max(0, 30 - holding) * 200,
+    // the runners cost you: every bump comes off the pace
+    paceBonus = Math.max(0, (60 - turns) * 60 - bumps * 400),
+    fedBonus = fedCount * 100,
+    leftPenalty = senbei * 500;
   finish(
-    base,
-    t('SHRINE +5000<br>SENBEI LEFT +{senbei} &middot; HEARTS +{hearts}<br>PACE +{pace}', {
-      senbei: senbeiBonus,
-      hearts: heartsBonus,
-      pace: paceBonus,
-    }) +
-      (cleanBonus !== 0 ? t(' &middot; NO CHARGES +{n}', { n: cleanBonus }) : '') +
-      t(' &middot; FED +{n}', { n: fedCount * 200 }),
+    Math.max(0, 5000 + clothesBonus + quickBonus + paceBonus + fedBonus - leftPenalty),
+    t(
+      'TODAIJI +5000<br>CLOTHES +{clothes} &middot; QUICK HANDS +{quick}<br>PACE +{pace} &middot; DEER FED +{fed}',
+      { clothes: clothesBonus, quick: quickBonus, pace: paceBonus, fed: fedBonus },
+    ) + (leftPenalty > 0 ? t(' &middot; SENBEI LEFT -{n}', { n: leftPenalty }) : ''),
   );
 }
 function lose(): void {
   if (phase !== 'play') return;
   won = false;
   phase = 'over';
-  overTimer = 1.6;
+  endTimer = 1.8;
   pad.hidden = true;
   coachLine.hidden = true;
   sfx.over();
+  // the deer close in on what's left
+  herd
+    .filter((deer) => apart(deer, here()) <= 3 && deer.state !== 'locked')
+    .forEach((deer) => {
+      moveToward(deer, here(), 3);
+    });
   finish(
-    knockFrom * 150 + fedCount * 100,
-    t('GOT TO STONE {n} OF {of}', { n: knockFrom, of: PATH }),
+    furthest * 120 + fedCount * 100,
+    t('GOT {n} OF {of} STEPS TO TODAIJI', { n: furthest, of: PATH }),
   );
 }
 function rank(): string {
   if (won) {
-    if (hits === 0) return senbei > 0 ? t('DEER WHISPERER') : t('GRACIOUS GUEST');
-    return t('BRUISED PILGRIM');
+    if (senbei > 0) return t('STILL HOLDING SENBEI');
+    if (clothes === level.clothes) return t('DEER WHISPERER');
+    return clothes >= level.clothes - 2 ? t('GRACIOUS GUEST') : t('BRUISED PILGRIM');
   }
-  if (knockFrom >= PATH * 0.66) return t('SO CLOSE');
-  return knockFrom >= PATH / 3 ? t('DEER CHOW') : t('TRAMPLED AT THE GATE');
+  if (furthest >= NANDAIMON) return t('SO CLOSE');
+  return furthest >= PATH / 3 ? t('DEER CHOW') : t('MUNCHED BY THE STATION');
 }
-/** Where the crackers went and who charged you: the "why" of the game. */
+/** Where the senbei and the clothes went: the "why" of the game. */
 function story(): string {
   const paragraphs = [
-    t('SENBEI: {n} IN THE BAG', { n: ledger.start }) +
-      (ledger.stall !== 0 ? t(' +{n} FROM THE STALL', { n: ledger.stall }) : '') +
+    t('SENBEI: {n} IN THE STACK', { n: ledger.start }) +
       '<br>' +
-      t('{n} HANDED OUT', { n: ledger.fed }) +
-      (ledger.moms !== 0
-        ? t(ledger.moms > 1 ? ' (+{n} MOMS FED VIA A FAWN)' : ' (+{n} MOM FED VIA A FAWN)', {
-            n: ledger.moms,
-          })
-        : '') +
-      t(' &middot; {dropped} DROPPED IN CHARGES &middot; {left} LEFT', {
-        dropped: ledger.dropped,
-        left: senbei,
-      }),
-  ];
-  if (charges.length > 0) {
-    const list = charges.map((record) =>
       t(
-        record.damage > 1
-          ? 'A {type} NEAR STONE {stone} (-{n} HEARTS{senbei})'
-          : 'A {type} NEAR STONE {stone} (-{n} HEART{senbei})',
+        '{handed} HANDED &middot; {thrown} THROWN &middot; {scattered} SCATTERED &middot; {charged} LOST IN CHARGES &middot; {left} LEFT',
         {
-          type: t(record.type.toUpperCase()),
-          stone: record.stone,
-          n: record.damage,
-          senbei: record.dropped ? t(', -1 SENBEI') : '',
+          handed: ledger.handed,
+          thrown: ledger.thrown,
+          scattered: ledger.scattered,
+          charged: ledger.charged,
+          left: senbei,
         },
       ),
+  ];
+  if (losses.length > 0)
+    paragraphs.push(
+      t('EATEN OFF YOU:<br>') +
+        losses
+          .map((record) =>
+            t(
+              record.charge
+                ? '{piece}: A {type} CHARGE AT STEP {at}'
+                : '{piece}: A {type} AT STEP {at}',
+              {
+                piece: t(record.piece),
+                type: t(record.by.toUpperCase()),
+                at: record.col,
+              },
+            ),
+          )
+          .join('<br>'),
     );
-    paragraphs.push(t('CHARGED BY:<br>') + list.join('<br>'));
-  } else paragraphs.push(t('NEVER CHARGED'));
-  // Shibuya Scramble's photo and omamori, at Nara's shrine
-  if (won) paragraphs.push(t('AT THE TORII: HER PHOTO, AND A DEER OMAMORI FOR HER CHARMS.'));
+  else paragraphs.push(t('NOT A THREAD LOST'));
+  if (bumps > 0)
+    paragraphs.push(
+      t(bumps > 1 ? 'THE RUNNERS BUMPED YOU {n} TIMES' : 'THE RUNNERS BUMPED YOU ONCE', {
+        n: bumps,
+      }),
+    );
+  // Shibuya Scramble's photo and omamori, at Nara's temple
+  if (won) paragraphs.push(t('AT TODAIJI: HER PHOTO, AND A DEER OMAMORI FOR HER CHARMS.'));
   return paragraphs.join('<br><br>');
 }
 function finish(base: number, bonus: string): void {
@@ -667,164 +958,201 @@ function finish(base: number, bonus: string): void {
     bestSoFar = score;
     bestStore.save(bestSoFar);
   }
-  byId('verdict').innerHTML = won ? t('MADE IT TO<br>THE SHRINE!') : t("ATTACKU'D");
+  byId('verdict').innerHTML = won ? t('PURIFIED AT<br>TODAIJI!') : t('MUNCHED!');
   byId('final').textContent = String(score);
   byId('rank').textContent = rank();
   byId('story').innerHTML = story();
-  byId('stats').innerHTML = t('TURNS {turns} &middot; DEER FED {fed} &middot; BEST {best}', {
-    turns,
-    fed: fedCount,
-    best: bestSoFar,
-  });
+  byId('stats').innerHTML = t(
+    'TURNS {turns} &middot; HOLDING SENBEI {holding} &middot; BEST {best}',
+    {
+      turns,
+      holding,
+      best: bestSoFar,
+    },
+  );
   byId('bonus').innerHTML = bonus;
   byId('mode').textContent = levelLabel(level, base);
   showScore();
 }
 
-/* ---------- HUD: the stone counter, the three buttons and the coach line ---------- */
+/* ---------- HUD: the step counter, the buttons and the coach line ---------- */
 
 function showScore(): void {
   scoreLabel.textContent =
     phase === 'play'
-      ? t('STONE {n}/{of}', { n: stone, of: PATH })
+      ? t('TODAIJI {n}', { n: Math.max(0, PATH - col) })
       : String(Math.floor(score)).padStart(6, '0');
 }
-function setButton(button: HTMLElement, label: string, subtitle: string, enabled: boolean): void {
+function setButton(action: Action, label: string, subtitle: string): void {
+  const button = buttons[action],
+    enabled = blockedReason(action) === '';
   button.innerHTML = label + '<small>' + subtitle + '</small>';
   button.classList.toggle('off', !enabled);
   button.setAttribute('aria-disabled', enabled ? 'false' : 'true');
 }
-/** Each button says what it will do this turn, and what it costs. */
+/** Each button says what it will do this turn and what it costs, or why it can't. */
 function updateButtons(): void {
   const playing = phase === 'play';
-  stepButton.disabled = bowButton.disabled = feedButton.disabled = !playing;
+  for (const action of ACTIONS) buttons[action].disabled = !playing;
   showScore();
   if (!playing) return;
-  const followers = followersByDanger(),
-    next = followers[0],
-    bowable = followers.filter((deer) => deer.bows > 0),
-    escapes = followers.filter((deer) => Math.abs(stone + 1 - deer.home) > TYPES[deer.type].leash),
-    target = feedTarget();
-  let bowSubtitle: string;
-  if (followers.length === 0) bowSubtitle = t('no deer to bow to');
-  else if (bowable.length === 0) bowSubtitle = t('no bows left');
-  else if (next?.state === 'rear' && next.bows === 0)
-    bowSubtitle = t("won't stop the {type}", { type: t(next.type) });
-  else
-    bowSubtitle =
-      bowable.length === followers.length
-        ? t('+{n} turns, all {count} deer', { n: BOW_PATIENCE, count: followers.length })
-        : t('+{n} turns, {some} of {count} deer', {
-            n: BOW_PATIENCE,
-            some: bowable.length,
-            count: followers.length,
-          });
-  setButton(bowButton, t('BOW'), bowSubtitle, bowable.length > 0);
+  const reasonOr = (action: Action, ok: string): string => blockedReason(action) || ok;
+  setButton('hand', t('HAND'), reasonOr('hand', t('-1 to one deer')));
   setButton(
-    feedButton,
-    t('FEED'),
-    senbei <= 0
-      ? t('bag empty')
-      : target !== null
-        ? t('the {type}, -1 senbei (have {n})', { type: t(target.type), n: senbei })
-        : t('no deer close'),
-    senbei > 0 && target !== null,
+    'throw',
+    t('THROW'),
+    reasonOr(
+      'throw',
+      t('-{n}, lures {d}', { n: Math.min(THROW_COST, senbei), d: lurable().length }),
+    ),
   );
   setButton(
-    stepButton,
-    t('STEP'),
-    escapes.length > 0
-      ? t('lose {n} deer, stone {stone}', { n: escapes.length, stone: stone + 1 })
-      : stone + 1 >= PATH
-        ? t('into the torii!')
-        : t('to stone {stone}', { stone: stone + 1 }),
-    true,
+    'scatter',
+    t('SCATTER'),
+    reasonOr(
+      'scatter',
+      t('-{n}, feeds {d}', {
+        n: Math.min(SCATTER_COST, senbei),
+        d: herd.filter(reachable).length,
+      }),
+    ),
+  );
+  setButton('shoo', t('SHOO'), reasonOr('shoo', t('free; bucks get mad')));
+  setButton('back', '&#9664; ' + t('BACK'), reasonOr('back', t('one step')));
+  const laneWords = (to: number): string =>
+    to === ROAD
+      ? t('road, runners in {n}', { n: runIn })
+      : to === PARK
+        ? t('to the park')
+        : t('to the sidewalk');
+  setButton('up', '&#9650; ' + t('UP'), reasonOr('up', laneWords(lane - 1)));
+  setButton('down', '&#9660; ' + t('DOWN'), reasonOr('down', laneWords(lane + 1)));
+  setButton(
+    'step',
+    t('STEP') + ' &#9654;',
+    reasonOr('step', col + 1 >= PATH ? t('into Todaiji!') : t('to Todaiji')),
   );
   coach();
 }
 function plural(count: number, word: string): string {
   return t(count === 1 ? '{n} ' + word : '{n} ' + word + 's', { n: count });
 }
-/* The coach: one or two plain lines over the buttons saying what matters this turn and what each
-   choice would do. It always talks about the deer with the arrow over it: the one that will hurt you
-   first. Tips about how things work are shown the first time they come up. */
+/** A move that ends at least `gap` tiles from `deer`, if there is one. */
+function escapeFrom(deer: Deer, gap: number): Action | null {
+  return (
+    (['step', 'up', 'down', 'back'] as const).find(
+      (move) => blockedReason(move) === '' && apart(moveTarget(move), deer) >= gap,
+    ) ?? null
+  );
+}
+/** The ways to deal with `deer` right now, as button names for the coach. */
+function waysWith(deer: Deer, gap: number): string[] {
+  const ways: string[] = [];
+  if (senbei > 0 && reachable(deer)) ways.push(t('<b class="y">HAND</b> it one'));
+  if (senbei > 0 && reachable(deer) && herd.filter(reachable).length > 1)
+    ways.push(t('<b class="y">SCATTER</b>'));
+  if (senbei > 0 && lurable().includes(deer)) ways.push(t('<b class="y">THROW</b>'));
+  if (deer.type !== 'buck' && reachable(deer)) ways.push(t('<b class="p">SHOO</b> it (woof!)'));
+  // a deer after your senbei keeps up with you: stepping away only works once you hold none, or
+  // to get out of an angry buck's reach
+  const away = senbei <= 0 || deer.angry ? escapeFrom(deer, gap) : null;
+  if (away !== null)
+    ways.push(
+      t('step away (<b class="g">{move}</b>)', {
+        move: t(away === 'step' ? 'STEP' : away.toUpperCase()),
+      }),
+    );
+  return ways;
+}
+function orList(ways: string[]): string {
+  return ways.length === 0 ? t('nothing stops it now. Brace!') : ways.join(t(', or '));
+}
+/* The coach: what just went wrong and why (in red), then the most useful thing to do now, in
+   plain words, naming the buttons. It talks about the deer with the arrow over it. */
 function coach(): void {
-  const followers = followersByDanger(),
-    next = followers[0];
+  const first = [...herd].sort(byDanger)[0],
+    urgentOnes = herd.filter(urgent),
+    thronged = herd.filter(thronging),
+    coming = herd.filter((deer) => deer.state === 'hungry' && !nextTo(deer)),
+    steps = PATH - col;
   let line: string;
-  if (stone === 0 && turns === 0)
+  if (turns === 0)
     line = t(
-      'Walk to the <b class="r">TORII</b>, {path} stones away. Deer on the path want your <b class="y">SENBEI</b>, and you have {n}. Tap <b class="y">STEP</b>.',
-      { path: PATH, n: senbei },
+      'Walk to <b class="r">TODAIJI</b>, {steps} steps. Deer smell your {n} <b class="y">SENBEI</b>, further the more you hold: hand, throw or scatter them to deer, fast.',
+      { steps, n: senbei },
     );
-  else if (next?.state === 'rear') {
-    const others = followers.filter((deer) => deer !== next && deer.state === 'rear'),
-      ways: string[] = [];
-    if (senbei > 0) ways.push(t('<b class="y">FEED</b> it'));
-    if (next.bows > 0) ways.push(t('<b class="p">BOW</b>'));
-    if (Math.abs(stone + 1 - next.home) > TYPES[next.type].leash)
-      ways.push(t('<b class="y">STEP</b> away (it gives up)'));
+  else if (first !== undefined && charging(first))
     line =
-      t('<b class="r">THE {type} WITH THE ARROW CHARGES NEXT TURN</b>: -{hearts}{senbei}. ', {
-        type: typeLabel(next),
-        hearts: plural(TYPES[next.type].damage, 'heart'),
-        senbei: senbei > 0 ? t(' and a senbei') : '',
-      }) +
-      (ways.length > 0
-        ? t('Stop it: {ways}.', { ways: ways.join(t(', or ')) })
-        : t('Nothing can stop it now. Brace!')) +
-      (others.length > 0
-        ? t(' Then the {deer} (one charge a turn).', {
-            deer: others.map(typeLabel).join(t(' and the ')),
-          })
+      t('<b class="r">THE BUCK CHARGES</b> this turn (-{n} clothes)! ', { n: CHARGE_CLOTHES }) +
+      orList(waysWith(first, CHARGE_REACH + 1).filter((way) => !way.includes('SHOO'))) +
+      '.';
+  else if (first?.angry === true)
+    line = t(
+      'A <b class="r">BUCK IS ANGRY</b> and charges from {n} tiles: feed it before it gets that close, or keep away.',
+      { n: CHARGE_REACH },
+    );
+  else if (runIn === 1 && lane === ROAD)
+    line = t(
+      '<b class="r">RUNNERS IN 1</b>: get off the road (<b class="g">UP</b>) or they bump you back {n}.',
+      { n: BUMP_BACK },
+    );
+  else if (urgentOnes.length >= 2)
+    line =
+      t('<b class="r">{n} DEER NIBBLE</b> your clothes this turn. ', { n: urgentOnes.length }) +
+      (senbei > 0
+        ? t('<b class="y">SCATTER</b> feeds them all.')
+        : t('No senbei left for them: step away, or <b class="p">SHOO</b> the does and fawns.')) +
+      (senbei > 0 && urgentOnes.every((deer) => deer.type !== 'buck')
+        ? t(' Or <b class="p">SHOO</b> them (woof!).')
         : '');
-  } else if (lastDrawn > 0)
-    line = t(
-      'Your senbei drew <b class="r">{deer}</b> over: deer close by smell it. Feed where few deer are around.',
-      { deer: plural(lastDrawn, 'more deer').replace('deers', 'deer') },
-    );
-  else if (next !== undefined && seen.follow !== true) {
-    seen.follow = true;
-    line = t(
-      'A deer wants senbei and follows you. Its tag counts the <b class="y">turns until it charges</b>; the <b class="p">pink</b> part is how many bows it will still accept.',
-    );
-  } else if (next !== undefined) {
-    const turnsLeft = turnsToCharge(next),
-      stonesLeft = stonesToLose(next);
+  else if (first !== undefined && urgent(first))
     line =
-      t('The {type} with the arrow charges in <b class="r">{turns}</b>. ', {
-        type: typeLabel(next),
-        turns: plural(turnsLeft, 'turn'),
-      }) +
-      (senbei > 0 ? t('<b class="y">FEED</b> it, ') : '') +
-      (next.bows > 0 ? t('<b class="p">BOW</b> (+{n} turns), ', { n: BOW_PATIENCE }) : '') +
-      t('or walk <b class="y">{stones}</b> and it gives up.', {
-        stones: plural(stonesLeft, 'stone'),
-      });
-  } else if (senbei === 0)
-    line = t(
-      'Bag empty. From here on: <b class="p">BOW</b> to buy time and keep walking to leave deer behind.',
-    );
-  else if (!stallUsed && STALL_STONE - stone > 0 && STALL_STONE - stone <= 3)
-    line = t(
-      'The <b class="y">SENBEI STALL</b> is {stones} ahead: reach it for +{n} senbei. Deer hang around it.',
-      { stones: plural(STALL_STONE - stone, 'stone'), n: STALL_SENBEI },
-    );
-  else {
-    const ahead = herd.filter(
-      (deer) => deer.state !== 'fed' && deer.home > stone && deer.home <= stone + 3,
-    );
+      (first.type === 'buck'
+        ? t('The <b class="r">BUCK</b> next to you gets angry this turn: ')
+        : t('The {type} next to you <b class="r">NIBBLES</b> this turn: ', {
+            type: typeLabel(first),
+          })) +
+      orList(waysWith(first, 2)) +
+      '.' +
+      (first.type === 'buck' ? t(' Shooing a buck makes it charge.') : '');
+  else if (first !== undefined && thronged.includes(first))
     line =
-      ahead.length > 0
+      senbei > 0
         ? t(
-            '{deer} just ahead (dots on the map up top). Bucks hit twice as hard; fawns are patient, and feeding one feeds its mom.',
-            { deer: plural(ahead.length, 'deer').replace('deers', 'deer') },
+            'A {type} is next to you: it nibbles in {n}. Feed it now: you want rid of the senbei anyway.',
+            { type: typeLabel(first), n: plural(first.bite, 'turn') },
           )
-        : t('No deer close. <b class="y">STEP</b> on: {stones} to the torii.', {
-            stones: plural(PATH - stone, 'stone'),
+        : t('A {type} next to you wants senbei you no longer have: step away or SHOO it.', {
+            type: typeLabel(first),
           });
-  }
-  coachLine.innerHTML = '<span>' + line + '</span>';
+  else if (senbei <= 0)
+    line =
+      t('No senbei left: new deer leave you alone. Walk on to <b class="r">TODAIJI</b>, {n}.', {
+        n: plural(steps, 'step'),
+      }) + (blockedReason('step') !== '' ? t(' A deer is in the way: go round it.') : '');
+  else if (coming.length > 0)
+    line =
+      (coming.length === 1
+        ? t('A deer smells your senbei and is coming (the number: turns to reach you). ')
+        : t('{n} smell your senbei and are coming (the number: turns to reach you). ', {
+            n: t('{n} deer', { n: coming.length }),
+          })) +
+      (blockedReason('throw') === ''
+        ? t('<b class="y">THROW</b> to lure them into the park, or let them come and feed them.')
+        : t('Let them come and feed them, or keep walking.'));
+  else if (blockedReason('step') !== '')
+    line = t(
+      'A deer is in the way: go round it (<b class="g">UP</b>/<b class="g">DOWN</b>), or wait and feed it.',
+    );
+  else if (lane === ROAD)
+    line = t('No deer on the road, but <b class="r">RUNNERS IN {n}</b>.', { n: runIn });
+  else
+    line = t(
+      '{n} senbei left: deer smell them {r} tiles away. <b class="g">STEP</b> on and feed the deer that come.',
+      { n: senbei, r: scent() },
+    );
+  coachLine.innerHTML =
+    '<span>' + (why !== '' ? '<span class="why">' + why + '</span> ' : '') + line + '</span>';
 }
 /** Floating text at a screen position that drifts up and fades over `life` seconds. */
 function pop(
@@ -836,87 +1164,67 @@ function pop(
   size: number,
   boxed?: boolean,
 ): void {
-  popups.push({
-    boxed: boxed === true,
-    text: text,
-    x: x,
-    y: y,
-    color: color,
-    life: life,
-    maxLife: life,
-    size: size,
-  });
+  popups.push({ boxed: boxed === true, text, x, y, color, life, maxLife: life, size });
 }
 
 /* ---------- per-frame animation ---------- */
 
-/** A position in stones to a screen x, relative to the camera. */
+/** A column to a screen x, relative to the camera. */
 function screenX(at: number): number {
-  return COUPLE_X + (at - camera) * STONE_PX;
+  return COUPLE_SX + (at - camera) * TILE;
 }
 function update(deltaSeconds: number): void {
   clock += deltaSeconds;
+  intro.update(deltaSeconds);
+  winScene.update(deltaSeconds);
+  loseScene.update(deltaSeconds);
   for (let index = popups.length - 1; index >= 0; index--) {
-    const popup = popups[index];
-    if (popup === undefined) continue;
+    const popup = itemAt(popups, index);
     popup.life -= deltaSeconds;
     popup.y -= 8 * deltaSeconds;
     if (popup.life <= 0) popups.splice(index, 1);
   }
   for (let index = sparks.length - 1; index >= 0; index--) {
-    const spark = sparks[index];
-    if (spark === undefined) continue;
+    const spark = itemAt(sparks, index);
     spark.life -= deltaSeconds;
     spark.x += spark.vx * deltaSeconds;
     spark.y += spark.vy * deltaSeconds;
     spark.vy += 160 * deltaSeconds;
     if (spark.life <= 0) sparks.splice(index, 1);
   }
-  for (let index = crumbs.length - 1; index >= 0; index--) {
-    const crumb = crumbs[index];
-    if (crumb === undefined) continue;
-    crumb.life -= deltaSeconds;
-    crumb.x += crumb.vx * deltaSeconds;
-    crumb.y += crumb.vy * deltaSeconds;
-    crumb.vy += 120 * deltaSeconds;
-    if (crumb.life <= 0) crumbs.splice(index, 1);
+  for (let index = flying.length - 1; index >= 0; index--) {
+    const cracker = itemAt(flying, index);
+    cracker.progress += deltaSeconds / 0.45;
+    if (cracker.progress >= 1) flying.splice(index, 1);
   }
   if (busy > 0) {
     busy -= deltaSeconds;
-    if (busy <= 0) {
-      busy = 0;
-      updateButtons();
-      if (queued !== null) {
-        const waiting = queued;
-        queued = null;
-        playerTurn(waiting.kind, waiting.target);
-      }
+    if (busy <= 0 && queued !== null) {
+      const { action, target } = queued;
+      queued = null;
+      playerTurn(action, target);
     }
   }
+  bagFlash = Math.max(0, bagFlash - deltaSeconds);
+  stepTimer = Math.max(0, stepTimer - deltaSeconds);
+  hitTimer = Math.max(0, hitTimer - deltaSeconds);
+  runnerTime = Math.max(0, runnerTime - deltaSeconds);
+  // the couple and the camera follow the grid; having won, they walk up to the burner
+  const goalX = phase === 'over' && won ? PATH + 0.55 : col,
+    goalY = phase === 'over' && won ? LANE_Y[SIDEWALK] : laneY(lane);
+  coupleX += (goalX - coupleX) * Math.min(1, deltaSeconds * (phase === 'over' ? 2 : 10));
+  coupleY += (goalY - coupleY) * Math.min(1, deltaSeconds * 10);
+  const cameraGoal = phase === 'over' && won ? PATH + 0.4 : col;
+  camera += (cameraGoal - camera) * Math.min(1, deltaSeconds * 6);
+  if (Math.abs(cameraGoal - camera) < 0.002) camera = cameraGoal;
+  herd.forEach(updateDeer);
   if (loseTimer > 0) {
     loseTimer -= deltaSeconds;
     if (loseTimer <= 0) lose();
   }
-  bagFlash = Math.max(0, bagFlash - deltaSeconds);
-  emptyBannerTimer = Math.max(0, emptyBannerTimer - deltaSeconds);
-  for (let index = flying.length - 1; index >= 0; index--) {
-    const cracker = flying[index];
-    if (cracker === undefined) continue;
-    cracker.progress += deltaSeconds / 0.45;
-    if (cracker.progress >= 1) flying.splice(index, 1);
-  }
-  bowTimer = Math.max(0, bowTimer - deltaSeconds);
-  stepTimer = Math.max(0, stepTimer - deltaSeconds);
-  if (hitTimer > 0) hitTimer = Math.max(0, hitTimer - deltaSeconds);
-  // the camera follows the couple; during a hit it waits for the impact, then flies back with them
-  const cameraTarget = hitTimer > 1.15 ? knockFrom : stone;
-  const rate = hitTimer > 0 ? 5 : 9;
-  camera += (cameraTarget - camera) * Math.min(1, deltaSeconds * rate);
-  if (Math.abs(cameraTarget - camera) < 0.002) camera = cameraTarget;
-  herd.forEach(updateDeer);
-  if (phase === 'over') {
-    overTimer -= deltaSeconds;
-    if (overTimer <= 0 && overOverlay.hidden !== false) overOverlay.hidden = false;
+  if (phase === 'over' && endTimer > 0) {
+    endTimer -= deltaSeconds;
+    if (endTimer <= 0) (won ? winScene : loseScene).start();
   }
 
   function updateDeer(deer: Deer): void {
@@ -924,113 +1232,96 @@ function update(deltaSeconds: number): void {
       deer.bubbleTime -= deltaSeconds;
       if (deer.bubbleTime <= 0) {
         deer.bubbleTime = 0;
-        deer.bubble = hungry(deer) && deer.patience <= 1 ? SWEAR : '';
+        deer.bubble = '';
       }
     }
-    deer.bowTime = Math.max(0, deer.bowTime - deltaSeconds);
-    deer.eatTime = Math.max(0, deer.eatTime - deltaSeconds);
+    deer.handTime = Math.max(0, deer.handTime - deltaSeconds);
     deer.stamp += deltaSeconds;
-    // where it walks to: its patch, its slot by the couple, the couple (charging, or eating from a hand)
-    let targetX = deer.home + (deer.lane > 0 ? 0.12 : -0.12),
-      speed = 3;
-    if (hungry(deer)) targetX = slotX(deer);
+    let targetX = deer.col,
+      speed = 7;
     if (deer.chargeTime > 0) {
       deer.chargeTime -= deltaSeconds;
-      targetX = knockFrom + deer.chargeFrom * 0.45;
+      targetX = coupleX + (deer.col > col ? 0.4 : -0.4);
       speed = 16;
-    } else if (deer.state === 'fed' && deer.eatTime > 0) targetX = deer.x;
-    if (deer.state === 'fed' && deer.handFed && deer.eatTime > 0)
-      targetX = stone + (deer.x > stone ? 0.7 : -0.7);
+    }
     deer.moving = Math.abs(targetX - deer.x) > 0.06;
     deer.x += (targetX - deer.x) * Math.min(1, deltaSeconds * speed);
-    const watching =
-      hungry(deer) ||
-      deer.chargeTime > 0 ||
-      (deer.state === 'idle' && Math.abs(deer.home - stone) <= 3);
+    deer.y += (laneY(deer.lane) - deer.y) * Math.min(1, deltaSeconds * speed);
     if (deer.moving) deer.facing = targetX > deer.x ? 1 : -1;
-    else if (watching) deer.facing = camera > deer.x ? 1 : -1;
+    else if (deer.state === 'locked' && deer.partner !== null)
+      deer.facing = deer.partner.col > deer.col ? 1 : -1;
+    else if (deer.state === 'hungry' || deer.state === 'lured')
+      deer.facing = (deer.state === 'lured' ? deer.spot.col : coupleX) >= deer.x ? 1 : -1;
   }
+}
+function laneY(at: number): number {
+  return LANE_Y[at === PARK ? PARK : at === SIDEWALK ? SIDEWALK : ROAD];
 }
 
 /* ---------- rendering ---------- */
 
 function draw(): void {
   ctx.save();
-  if (hitTimer > 1.1 && !reduceMotion)
+  if (hitTimer > 0.6 && !reduceMotion)
     ctx.translate(Math.round(Math.random() * 2 - 1), Math.round(Math.random() * 2 - 1)); // screen shake
-  drawBackground();
-  if (phase === 'title') {
+  drawBackdrop();
+  if (phase === 'title' || phase === 'intro') {
     ctx.restore();
     return;
   }
-  drawStones();
-  // figures back to front by their feet line
+  drawLanes();
+  drawLaneLabels();
+  drawPiles();
   const figures = coupleFigures();
   herd.forEach((deer) => {
     const x = screenX(deer.x);
     if (x < -30 || x > W + 30) return;
-    const y = deerY(deer),
+    const y = Math.round(deer.y),
       frame = deerFrame(deer),
-      hop = stampHop(deer),
-      rearing = deer.state === 'rear';
+      hop = urgent(deer) && Math.floor(deer.stamp * 6) % 3 === 0 ? -1 : 0,
+      rearing = deer.angry;
     figures.push({
-      y: y,
+      y: y + x / 1000,
       draw: function (): void {
         drawShadow(x, y, LOOKS[deer.type].shadow);
-        const trembleX = rearing ? x + Math.sin(clock * 30) * 0.6 : x; // a rearing deer trembles
-        drawDeer(frame, trembleX, y + hop, deer.facing < 0);
-        if (deer.spilled && deer.eatTime > 0)
-          drawCracker(Math.round(x + (deer.facing < 0 ? -12 : 12)), y - 1);
+        drawDeer(frame, rearing ? x + Math.sin(clock * 30) * 0.6 : x, y + hop, deer.facing < 0);
       },
     });
+  });
+  figures.push({
+    y: LANE_Y[SIDEWALK] + 0.5,
+    draw: () => {
+      drawBurner(screenX(PATH + 1.05), LANE_Y[SIDEWALK]);
+    },
   });
   figures.sort((left, right) => left.y - right.y);
   figures.forEach((figure) => {
     figure.draw();
   });
-  for (const crumb of crumbs) paint('#d99a52', Math.round(crumb.x), Math.round(crumb.y), 1, 1);
+  drawSmoke(screenX(PATH + 1.05), LANE_Y[SIDEWALK], clock, phase === 'over' && won ? 1 : 0.4);
+  drawRunners();
   for (const spark of sparks) {
     ctx.globalAlpha = Math.min(1, spark.life * 2);
     paint(spark.color, Math.round(spark.x), Math.round(spark.y), 2, 2);
   }
   ctx.globalAlpha = 1;
-  const tags = layoutTags();
-  drawBubbles(tags);
-  drawTags(tags);
   drawFlying();
+  drawRunnerWarning();
+  const tags = drawTags();
+  drawBubbles(tags);
   for (const popup of popups) {
     ctx.globalAlpha = Math.min(1, (popup.life / popup.maxLife) * 2);
     if (popup.boxed) {
-      // the ones that matter (a charge, the stall) on a dark plate so they read over the forest
       const plateWidth = popup.text.length * popup.size + 8;
-      paint(
-        '#000',
-        Math.round(popup.x - plateWidth / 2) - 1,
-        Math.round(popup.y) - 4,
-        plateWidth + 2,
-        popup.size + 8,
-      );
-      paint(
-        '#3a120e',
-        Math.round(popup.x - plateWidth / 2),
-        Math.round(popup.y) - 3,
-        plateWidth,
-        popup.size + 6,
-      );
-    }
-    drawText(popup.text, popup.x, popup.y, popup.color, popup.size, 'center');
+      const left = clamp(Math.round(popup.x - plateWidth / 2), 1, W - plateWidth - 1);
+      paint('#000', left - 1, Math.round(popup.y) - 4, plateWidth + 2, popup.size + 8);
+      paint('#3a120e', left, Math.round(popup.y) - 3, plateWidth, popup.size + 6);
+      drawText(popup.text, left + plateWidth / 2, popup.y, popup.color, popup.size, 'center');
+    } else drawText(popup.text, popup.x, popup.y, popup.color, popup.size, 'center');
   }
   ctx.globalAlpha = 1;
-  if (emptyBannerTimer > 0 && phase === 'play') {
-    ctx.globalAlpha = Math.min(1, emptyBannerTimer * 2);
-    paint('#000', 22, 70, 116, 22);
-    paint('#5a1a14', 23, 71, 114, 20);
-    drawText(t('BAG EMPTY!'), 80, 74, '#ffd257', 6, 'center');
-    drawText(t('bow and walk on'), 80, 83, '#fff3dc', 4, 'center');
-    ctx.globalAlpha = 1;
-  }
-  // the camera's flash as he takes her photo at the torii (softer with reduced motion)
-  const sinceWin = phase === 'over' && won ? 2 - overTimer : 1;
+  // his camera's flash as he takes her photo at the burner (softer with reduced motion)
+  const sinceWin = phase === 'over' && won ? 2.8 - endTimer : 1;
   if (sinceWin < 0.35) {
     ctx.globalAlpha = (1 - sinceWin / 0.35) * (reduceMotion ? 0.25 : 0.7);
     paint('#fff', 0, 0, W, H);
@@ -1040,203 +1331,217 @@ function draw(): void {
   drawTop();
 }
 
-function drawBackground(): void {
-  // the torii sits at about (480,300) in the scenery; walking the path zooms in on it
-  let zoom = clamp(camera / PATH, 0, 1);
-  zoom = zoom * zoom * (3 - 2 * zoom); // smoothstep
-  if (!loaded(scenery)) {
-    paint('#24361a', 0, 0, W, H);
-    return;
+/** Sky, the town by the station, the park's trees, Nandaimon and the great hall. */
+function drawBackdrop(): void {
+  paint('#16240f', 0, 0, W, H);
+  paint('#9ccfe4', 0, 40, W, 36);
+  paint('#c4e4f0', 0, 54, W, 10);
+  const firstCol = Math.floor(camera) - 3,
+    lastCol = Math.ceil(camera) + 6;
+  for (let tileCol = firstCol; tileCol <= lastCol; tileCol++) {
+    const x = screenX(tileCol);
+    if (tileCol < 5) {
+      // shops along Sanjo-dori
+      const tall = 18 + ((tileCol * 7 + 20) % 3) * 5;
+      paint('#000', Math.round(x) - 13, 76 - tall - 1, 27, tall + 1);
+      paint(tileCol % 2 === 0 ? '#d8c8a8' : '#c8b898', Math.round(x) - 12, 76 - tall, 25, tall);
+      paint('#5a6a7a', Math.round(x) - 9, 76 - tall + 4, 7, 5);
+      paint('#5a6a7a', Math.round(x) + 2, 76 - tall + 4, 7, 5);
+    } else if (tileCol <= PATH + 4) {
+      drawTree(x - 6, 76, 9 + ((tileCol * 5) % 3), tileCol);
+      drawTree(x + 8, 74, 7 + ((tileCol * 3) % 3), tileCol + 1);
+    }
   }
-  const sourceHeight = lerp(SCENERY_H, 360, zoom),
-    sourceWidth = (sourceHeight * W) / H,
-    centreX = lerp(470, 482, zoom),
-    centreY = lerp(384, 318, zoom);
-  const sourceLeft = clamp(centreX - sourceWidth / 2, 0, SCENERY_W - sourceWidth),
-    sourceTop = clamp(centreY - sourceHeight / 2, 0, SCENERY_H - sourceHeight);
-  ctx.drawImage(scenery, sourceLeft, sourceTop, sourceWidth, sourceHeight, 0, 0, W, H);
-  // a soft band of path for the stones and figures
-  ctx.fillStyle = 'rgba(30,20,10,.18)';
-  ctx.fillRect(0, GROUND_Y - 14, W, 26);
+  drawStation(screenX(0.2), 76);
+  drawNandaimon(screenX(NANDAIMON), 78);
+  drawDaibutsuden(screenX(PATH + 2.3), 76);
 }
-function drawStones(): void {
-  for (let stoneIndex = Math.floor(camera) - 3; stoneIndex <= Math.ceil(camera) + 6; stoneIndex++) {
-    if (stoneIndex < 0 || stoneIndex > PATH) continue;
-    const x = screenX(stoneIndex);
-    if (x < -12 || x > W + 12) continue;
-    const last = stoneIndex === PATH;
-    ctx.fillStyle = last ? '#b8302a' : 'rgba(150,150,140,.85)';
-    ctx.beginPath();
-    ctx.ellipse(Math.round(x), GROUND_Y + 4, 8, 2.4, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = last ? '#e05a48' : 'rgba(200,200,190,.9)';
-    ctx.fillRect(Math.round(x) - 5, GROUND_Y + 2, 9, 1);
-    if (stoneIndex === STALL_STONE) drawStall(x, stallUsed);
-    if (last) drawGate(x);
+/** The three lanes: grass, paving, and the marathon road; the tile seams show the grid. */
+function drawLanes(): void {
+  paint('#6fa04a', 0, LANE_TOP[PARK], W, LANE_BOTTOM[PARK] - LANE_TOP[PARK]);
+  paint('#5f8f3c', 0, LANE_TOP[PARK], W, 2);
+  paint('#c9c2b0', 0, LANE_TOP[SIDEWALK], W, LANE_BOTTOM[SIDEWALK] - LANE_TOP[SIDEWALK]);
+  paint('#8a8478', 0, LANE_BOTTOM[SIDEWALK] - 2, W, 2); // the kerb
+  paint('#55555c', 0, LANE_TOP[ROAD], W, LANE_BOTTOM[ROAD] - LANE_TOP[ROAD]);
+  paint('#3a5aa8', 0, LANE_BOTTOM[ROAD] - 3, W, 1); // the marathon's blue line
+  const firstCol = Math.floor(camera) - 3,
+    lastCol = Math.ceil(camera) + 6;
+  for (let tileCol = firstCol; tileCol <= lastCol; tileCol++) {
+    const x = Math.round(screenX(tileCol));
+    // grass tufts, paving seams and the road's dashes, one set per tile
+    paint('#4f8034', x - 6, LANE_Y[PARK] - 3, 2, 2);
+    paint('#4f8034', x + 7, LANE_Y[PARK] + 2, 2, 2);
+    paint(
+      '#aaa392',
+      x - TILE / 2,
+      LANE_TOP[SIDEWALK],
+      1,
+      LANE_BOTTOM[SIDEWALK] - LANE_TOP[SIDEWALK] - 2,
+    );
+    paint('#e8e4d8', x - 6, LANE_Y[ROAD] - 8, 12, 1);
+    if (tileCol % 4 === 2 && tileCol > 4 && tileCol < PATH) drawLantern(x + 12, LANE_TOP[PARK] + 3);
+  }
+  // the tiles you can step to, faintly marked
+  if (phase === 'play' && loseTimer <= 0)
+    for (const action of ['step', 'back', 'up', 'down'] as const) {
+      if (blockedReason(action) !== '') continue;
+      const to = moveTarget(action),
+        x = Math.round(screenX(to.col));
+      ctx.globalAlpha = 0.45;
+      paint('#fff3dc', x - 5, laneY(to.lane) + 1, 11, 1);
+      ctx.globalAlpha = 1;
+    }
+}
+/** Each lane's name, painted on the ground at its left (under the figures). */
+function drawLaneLabels(): void {
+  [PARK, SIDEWALK, ROAD].forEach((at) => {
+    const text = t(itemAt(LANE_NAMES, at)),
+      top = itemAt(LANE_BOTTOM, at) - 9;
+    ctx.globalAlpha = 0.55;
+    paint('#000', 0, top, text.length * 4 + 3, 7);
+    ctx.globalAlpha = 1;
+    drawText(text, 2, top + 1, at === PARK ? '#bfe89a' : at === ROAD ? '#9fd8ff' : '#fff3dc', 4);
+  });
+}
+/** When the next pack of runners comes, at the far end of the road (over everything). */
+function drawRunnerWarning(): void {
+  if (phase !== 'play') return;
+  const text = runIn <= 1 ? t('RUNNERS IN 1!') : t('RUNNERS IN {n}', { n: runIn }),
+    width = text.length * 4 + 3,
+    top = LANE_TOP[ROAD] + 1;
+  const color =
+    runIn <= 1
+      ? Math.floor(clock * 4) % 2
+        ? '#ff7a6a'
+        : '#fff3dc'
+      : runIn === 2
+        ? '#ffd257'
+        : '#9fd8ff';
+  paint('#000', W - width - 1, top, width + 1, 7);
+  drawText(text, W - 2, top + 1, color, 4, 'right');
+}
+function drawPiles(): void {
+  piles.forEach((pile) => {
+    const x = Math.round(screenX(pile.col));
+    for (let index = 0; index < pile.left; index++)
+      drawCracker(x - 3 + index * 5, LANE_Y[PARK] + 1);
+  });
+}
+/** A pack of runners sweeping along the road, right to left. */
+function drawRunners(): void {
+  if (runnerTime <= 0) return;
+  const progress = 1 - runnerTime / 1.5,
+    lead = lerp(W + 20, -120, progress);
+  for (let runner = 0; runner < 6; runner++) {
+    const x = lead + runner * 17 + (runner % 2) * 4,
+      y = LANE_Y[ROAD] + (runner % 3) * 2 - 2;
+    if (x < -10 || x > W + 10) continue;
+    drawShadow(x, y, 6);
+    drawRunner(
+      x,
+      y,
+      runner + runnerSeed,
+      runnerSeed * 7 + runner * 13 + 1,
+      Math.floor(clock * 10 + runner) % 2 === 0,
+    );
   }
 }
 function deerFrame(deer: Deer): number {
   const frames = DEER_FRAMES[deer.type];
   if (deer.chargeTime > 0) return itemAt(frames.charge, Math.floor(clock * 6) % 2);
-  if (deer.state === 'fed') {
-    if (deer.eatTime > 0)
-      return deer.handFed ? frames.hand : itemAt(frames.eat, Math.floor(clock * 3) % 2);
-    return deer.type === 'buck' ? frames.idle : frames.rest;
-  }
-  if (deer.state === 'rear') return frames.rear;
+  if (deer.handTime > 0) return frames.hand;
+  if (deer.state === 'calm')
+    return deer.sitting ? frames.rest : itemAt(frames.eat, Math.floor(clock * 3 + deer.id) % 2);
+  if (deer.angry) return frames.rear;
   if (deer.moving) return itemAt(frames.walk, Math.floor(clock * 8) % frames.walk.length);
+  if (deer.state === 'locked') return frames.bow;
   if (deer.state === 'rest') return frames.rest;
-  if (deer.bowTime > 0) return frames.bow;
-  if (deer.state === 'hungry') {
-    const calm = deer.patience / TYPES[deer.type].patience;
-    // bowing politely for a cracker
-    if (calm > 0.55)
-      return frames.bow2 !== undefined && Math.floor(clock * 1.5) % 2 ? frames.bow2 : frames.bow;
-    return frames.look; // staring at you, stamping
-  }
-  return Math.floor(clock / 3 + deer.home) % 2 ? frames.idle2 : frames.idle;
+  if (deer.state === 'hungry')
+    return nextTo(deer)
+      ? frames.look
+      : frames.bow2 !== undefined && Math.floor(clock * 1.5) % 2
+        ? frames.bow2
+        : frames.bow;
+  return Math.floor(clock / 3 + deer.id) % 2 ? frames.idle2 : frames.idle;
 }
-/** The deer's feet line: by the couple it stands on its slot's side, otherwise in its lane. */
-function deerY(deer: Deer): number {
-  if (hungry(deer)) return GROUND_Y + (slotOf(deer).depth > 0 ? 6 : -5);
-  if (deer.chargeTime > 0) return GROUND_Y + (deer.chargeFrom > 0 ? 6 : -5);
-  return GROUND_Y + deer.lane * 6;
-}
-/** The top of a deer's speech bubble's tail. */
-function bubbleTop(deer: Deer): number {
-  if (hungry(deer) && deer.chargeTime <= 0) return deerY(deer) - LOOKS[deer.type].ask - 17; // over its tag
-  return deerY(deer) - LOOKS[deer.type].bubble - (deer.state === 'rear' ? 6 : 0);
-}
-/** An impatient deer stamps: a little hop, faster when it is about to blow. */
-function stampHop(deer: Deer): number {
-  if (deer.state !== 'hungry' || deer.moving || deer.chargeTime > 0) return 0;
-  const calm = deer.patience / TYPES[deer.type].patience;
-  if (calm > 0.55) return 0;
-  const rate = deer.patience <= 1 ? 7 : 4;
-  return Math.floor(deer.stamp * rate) % 3 === 0 ? -1.5 : 0;
-}
-/** The couple as two depth-sorted figures, her a little behind him; their posture is their health. */
+/** The couple as two figures in their tile, her a little behind him; how they stand shows how it's going. */
 function coupleFigures(): Figure[] {
   const figures: Figure[] = [];
-  const dazed = hearts <= 1,
-    hurt = hearts <= HEARTS - 2;
+  const bare = clothes <= 1;
   const drawOrder: Who[] = ['her', 'him'];
   drawOrder.forEach((who) => {
     const frames = PERSON_FRAMES[who],
-      x = COUPLE_X + (who === 'him' ? 7 : -8),
-      y = GROUND_Y + (who === 'him' ? 1 : -1);
+      x = screenX(coupleX) + (who === 'him' ? 5 : -6),
+      y = Math.round(coupleY) + (who === 'him' ? 1 : -1);
     let frame = frames.stand,
-      rotation = 0,
       lift = 0;
-    if (phase === 'over' && !won && hearts <= 0) frame = frames.down;
-    else if (hitTimer > 0) {
-      // the knock-back: hit, flung through the air (the other one runs after), tumble, dazed
-      const elapsed = HIT_TIME - hitTimer,
-        isHit = who === hitWho;
-      if (elapsed < 0.25) frame = isHit ? frames.hit : frames.stand;
-      else if (elapsed < 0.85) {
-        frame = isHit ? frames.knock : frames.run;
-        lift = isHit ? -Math.sin(((elapsed - 0.25) / 0.6) * Math.PI) * 14 : 0;
-      } else if (elapsed < 1.1) frame = isHit ? frames.tumble : frames.stand;
-      else frame = isHit ? frames.dazed : frames.stand;
-    } else if (stepTimer > 0 || (phase === 'over' && won))
+    if ((phase === 'over' && !won) || loseTimer > 0)
+      frame = loseTimer > 0.6 ? frames.tumble : frames.down;
+    else if (hitTimer > 0 && who === hitWho) {
+      const elapsed = 1 - hitTimer;
+      frame = elapsed < 0.2 ? frames.hit : elapsed < 0.6 ? frames.knock : frames.dazed;
+      lift = elapsed > 0.2 && elapsed < 0.6 ? -Math.sin(((elapsed - 0.2) / 0.4) * Math.PI) * 8 : 0;
+    } else if (
+      stepTimer > 0 ||
+      (phase === 'over' && won && Math.abs(coupleX - (PATH + 0.55)) > 0.05)
+    )
       frame = Math.floor(clock * 8) % 2 ? frames.run : frames.stand;
-    else if (dazed) frame = Math.floor(clock * 2) % 2 ? frames.dizzy : frames.dazed;
-    else if (hurt && who === lastHit && Math.floor(clock / 2.5) % 3 === 0) frame = frames.dazed;
-    if (bowTimer > 0 && hitTimer <= 0) {
-      // tip forward over 0.2 s, hold, straighten up over the last 0.2 s
-      rotation =
-        Math.sin((Math.min(1, (0.7 - bowTimer) / 0.2) * Math.PI) / 2) *
-        0.38 *
-        (bowTimer < 0.2 ? bowTimer / 0.2 : 1);
-    }
-    // having won, they walk off to the right
-    const walkX = phase === 'over' && won ? x + Math.min(80, (2 - overTimer) * 40) : x;
+    else if (bare) frame = Math.floor(clock * 2) % 2 ? frames.dizzy : frames.dazed;
     figures.push({
-      y: y,
+      y: y + 0.2,
       draw: function (): void {
-        drawShadow(walkX, y, 9);
-        drawPerson(frame, walkX, y + lift, rotation);
+        drawShadow(x, y, 8);
+        drawPerson(frame, x, y + lift, 0);
       },
     });
   });
   return figures;
 }
-/** Speech bubbles on top of everything; the swearing ones last so they read. */
-function drawBubbles(tags: Tag[]): void {
-  const talkers = herd.filter((deer) => {
-    const x = screenX(deer.x);
-    return deer.bubble !== '' && x > -20 && x < W + 20;
-  });
-  talkers.sort((left, right) => (left.bubble === SWEAR ? 1 : 0) - (right.bubble === SWEAR ? 1 : 0));
-  // several deer swearing at once would bury the scene in text: they take turns saying it in full,
-  // and the rest show a short red "!!!" or "grr" until it's their turn
-  const swearing = talkers.filter((deer) => deer.bubble === SWEAR);
-  let speaker: Deer | null = null;
-  if (swearing.length > 1) {
-    const first = swearing[0],
-      second = swearing[1];
-    const apart =
-      swearing.length === 2 &&
-      first !== undefined &&
-      second !== undefined &&
-      Math.abs(screenX(first.x) - screenX(second.x)) > 64;
-    if (!apart) speaker = swearing[Math.floor(clock / 1.8) % swearing.length] ?? null;
-  }
-  // lay them out first, then nudge any that would overlap upwards so every one reads
-  const placed: Rect[] = tags.map((tag) => ({
-    x: tag.x,
-    y: tag.y - 7,
-    width: tag.width,
-    height: tag.height + 7,
-  })); // a tag and the arrow over it
-  function place(deer: Deer, text: string): void {
-    const box = bubbleBox(text, screenX(deer.x), bubbleTop(deer));
-    for (let pass = 0; pass < 6; pass++) {
-      const overlapping = placed.find(
-        (other) =>
-          box.x < other.x + other.width + 2 &&
-          other.x < box.x + box.width + 2 &&
-          box.y < other.y + other.height + 3 &&
-          other.y < box.y + box.height + 3,
-      );
-      if (overlapping === undefined) break;
-      box.y = overlapping.y - box.height - 4;
-    }
-    placed.push(box);
-    drawBubble(
-      screenX(deer.x),
-      box,
-      text === SWEAR || text === 'attacku!' || text === '!!!' || text === 'grrr...',
-    );
-  }
-  if (speaker !== null) place(speaker, SWEAR);
-  talkers.forEach((deer) => {
-    if (deer === speaker) return;
-    let text = deer.bubble;
-    if (speaker !== null && text === SWEAR) text = '!!!';
-    place(deer, text);
-  });
+
+/** A tag over a deer: what it will do and when. */
+interface DeerTag extends Rect {
+  deer: Deer;
+  text: string;
+  color: string;
 }
-/* Over every deer that is following you, a tag: a senbei and the turns until it charges (white, yellow
-   at 2, red at 1, "!" when it charges next turn), then in pink a bowing figure and the bows it will still
-   accept. Tags that would overlap stack upwards; none leaves the screen. */
-function layoutTags(): Tag[] {
-  const tags: Tag[] = [];
-  herd
-    .filter((deer) => hungry(deer) && deer.chargeTime <= 0)
+/* Tags over the deer that matter: a hungry deer on its way shows the turns until it reaches you;
+   one next to you shows NOM and the turns until it nibbles (red NOM! this turn); a buck shows CHG,
+   red CHG! when it charges this turn; locked bucks show LOCK. Overlapping tags stack upwards. */
+function drawTags(): DeerTag[] {
+  const tags: DeerTag[] = [];
+  const me = here();
+  [...herd]
     .sort((left, right) => left.x - right.x)
     .forEach((deer) => {
-      const width = deer.bows > 0 ? 27 : 16,
-        height = 9;
+      let text = '',
+        color = '#fffaf0';
+      if (deer.angry) {
+        text = deer.fuse === 0 && apart(deer, me) <= CHARGE_REACH ? t('CHG!') : t('CHG');
+        color = '#ff4a3a';
+      } else if (deer.state === 'locked') {
+        text = t('LOCK') + String(deer.timer);
+        color = '#c8c0b0';
+      } else if (thronging(deer)) {
+        const soon = deer.close ? deer.bite : TYPES[deer.type].grace;
+        text = (deer.type === 'buck' ? t('MAD') : t('NOM')) + (soon <= 1 ? '!' : String(soon));
+        color = soon <= 1 ? '#ff4a3a' : '#ffd257';
+      } else if (deer.state === 'hungry') {
+        text = '>' + String(turnsToReach(deer));
+        color = '#fffaf0';
+      }
+      if (text === '' || phase !== 'play') return;
       const centreX = Math.round(screenX(deer.x));
       if (centreX < -12 || centreX > W + 12) return;
-      const tag: Tag = {
-        deer: deer,
-        width: width,
-        height: height,
-        x: clamp(centreX - 8, 1, W - width - 1),
-        y: deerY(deer) - LOOKS[deer.type].ask - 9,
+      const width = text.length * 4 + 3,
+        height = 7;
+      const tag: DeerTag = {
+        deer,
+        text,
+        color,
+        width,
+        height,
+        x: clamp(centreX - Math.floor(width / 2), 1, W - width - 1),
+        y: Math.round(deer.y) - LOOKS[deer.type].head - 9,
       };
       for (let pass = 0; pass < 6; pass++) {
         const overlapping = tags.find(
@@ -1251,121 +1556,134 @@ function layoutTags(): Tag[] {
       }
       tags.push(tag);
     });
-  return tags;
-}
-function drawTags(tags: Tag[]): void {
-  const marked =
-    phase === 'play' ? (followersByDanger()[0] ?? (senbei > 0 ? feedTarget() : null)) : null;
+  const marked = phase === 'play' ? handTarget() : null;
   tags.forEach((tag) => {
-    const deer = tag.deer,
-      turnsLeft = turnsToCharge(deer),
-      color = turnsLeft <= 1 ? '#ff4a3a' : turnsLeft === 2 ? '#ffd257' : '#fffaf0';
     paint('#000', tag.x - 1, tag.y - 1, tag.width + 2, tag.height + 2);
-    paint(color, tag.x, tag.y, 15, tag.height);
-    drawCracker(tag.x + 4, tag.y + 4);
-    ctx.font = '5px "Press Start 2P",monospace';
+    paint(tag.color, tag.x, tag.y, tag.width, tag.height);
+    ctx.font = '4px "Press Start 2P",monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillStyle = '#2a1a10';
-    ctx.fillText(
-      deer.state === 'rear' ? '!' : String(Math.min(9, turnsLeft)),
-      tag.x + 9,
-      tag.y + 2,
-    );
-    if (deer.bows > 0) {
-      // pink: a little bowing figure and the bows left
-      paint('#ff9fbf', tag.x + 15, tag.y, 12, tag.height);
-      paint('#2a1a10', tag.x + 16, tag.y + 2, 2, 2); // head
-      paint('#2a1a10', tag.x + 18, tag.y + 3, 2, 1); // back, bent over
-      paint('#2a1a10', tag.x + 19, tag.y + 4, 1, 4); // legs
-      ctx.fillStyle = '#2a1a10';
-      ctx.fillText(String(deer.bows), tag.x + 21, tag.y + 2);
-    }
-    if (deer === marked) drawArrow(tag.x + 7, tag.y - 2, clock);
+    ctx.fillText(tag.text, tag.x + 2, tag.y + 2);
+    if (tag.deer === marked) drawArrow(tag.x + Math.floor(tag.width / 2), tag.y - 2, clock);
   });
-  // the deer FEED would reach while none is following: just the arrow over it
-  if (marked !== null && !hungry(marked)) {
-    const x = clamp(Math.round(screenX(marked.x)), 4, W - 4);
-    drawArrow(x, deerY(marked) - LOOKS[marked.type].ask, clock);
-  }
+  return tags;
 }
-/** Crackers in the air: from the bag up top to a deer's mouth (fed), or arcing to the ground (dropped in a charge). */
+/** Speech bubbles on top of everything; when several deer swear at once they take turns. */
+function drawBubbles(tags: DeerTag[]): void {
+  const talkers = herd.filter((deer) => {
+    const x = screenX(deer.x);
+    return deer.bubble !== '' && x > -20 && x < W + 20;
+  });
+  const swearing = talkers.filter((deer) => deer.bubble === SWEAR);
+  const speaker =
+    swearing.length > 1 ? (swearing[Math.floor(clock / 1.2) % swearing.length] ?? null) : null;
+  const placed: Rect[] = tags.map((tag) => ({
+    x: tag.x,
+    y: tag.y - 7,
+    width: tag.width,
+    height: tag.height + 7,
+  }));
+  // bubbles keep off the couple, so you can always see what is happening to them
+  placed.push({ x: screenX(coupleX) - 20, y: coupleY - 36, width: 40, height: 36 });
+  function place(deer: Deer, text: string): void {
+    const box = bubbleBox(text, screenX(deer.x), Math.round(deer.y) - LOOKS[deer.type].head - 2);
+    for (let pass = 0; pass < 6; pass++) {
+      const overlapping = placed.find(
+        (other) =>
+          box.x < other.x + other.width + 2 &&
+          other.x < box.x + box.width + 2 &&
+          box.y < other.y + other.height + 3 &&
+          other.y < box.y + box.height + 3,
+      );
+      if (overlapping === undefined) break;
+      box.y = overlapping.y - box.height - 4;
+    }
+    box.y = Math.max(40, box.y);
+    placed.push(box);
+    drawBubble(screenX(deer.x), box, text === SWEAR || text === 'attacku!' || text === '!!!');
+  }
+  talkers
+    .filter((deer) => deer !== speaker)
+    .sort((left, right) => (left.bubble === SWEAR ? 1 : 0) - (right.bubble === SWEAR ? 1 : 0))
+    .forEach((deer) => {
+      place(deer, speaker !== null && deer.bubble === SWEAR ? '!!!' : deer.bubble);
+    });
+  if (speaker !== null) place(speaker, SWEAR);
+}
+/** Senbei in the air: from the couple's hands to a deer's mouth, the park or their feet. */
 function drawFlying(): void {
   flying.forEach((cracker) => {
-    const targetX = screenX(cracker.to.x),
-      targetY = cracker.spill ? deerY(cracker.to) - 2 : deerY(cracker.to) - 24,
-      progress = cracker.progress;
-    const x = lerp(cracker.fromX, targetX, progress),
-      y = lerp(cracker.fromY, targetY, progress) - Math.sin(progress * Math.PI) * 18;
+    if (cracker.progress < 0) return;
+    const progress = cracker.progress;
+    const x = lerp(screenX(cracker.fromX), screenX(cracker.toX), progress),
+      y = lerp(cracker.fromY, cracker.toY, progress) - Math.sin(progress * Math.PI) * 16;
     drawCracker(Math.round(x), Math.round(y));
   });
 }
-/* Up top: hearts and crackers in the bag, then the whole path at a glance (every deer on it, the stall, the torii),
-   so you can plan the next few stones. */
+/* Up top: the clothes still on, the senbei in the stack, then the whole route at a glance. */
 function drawTop(): void {
-  const y = 22;
-  paint('rgba(0,0,0,.55)', 0, y - 2, W, 26);
-  for (let heart = 0; heart < HEARTS; heart++) drawHeart(4 + heart * 9, y, heart < hearts);
-  // the bag: SENBEI and how many, then one cracker per senbei; it flashes when the count changes
-  const flash = bagFlash > 0 && Math.floor(bagFlash * 10) % 2 === 0;
-  drawText(t('SENBEI'), 46, y + 1, flash ? '#fff3dc' : '#ffd257', 4);
-  drawText(String(senbei), 72, y, senbei === 0 ? '#ff7a6a' : flash ? '#fff3dc' : '#ffd257', 6);
+  if (phase === 'title' || phase === 'intro') return;
+  const y = 21;
+  paint('rgba(0,0,0,.6)', 0, y - 1, W, 19);
+  for (let piece = 0; piece < level.clothes; piece++)
+    drawClothing(itemAt(CLOTHES, piece), 3 + piece * 10, y + 1, piece >= level.clothes - clothes);
+  const flash = bagFlash > 0 && Math.floor(bagFlash * 10) % 2 === 0,
+    left = 6 + level.clothes * 10;
+  drawText(t('SENBEI'), left, y + 2, flash ? '#fff3dc' : '#ffd257', 4);
+  drawText(
+    String(senbei),
+    left + 26,
+    y + 1,
+    senbei === 0 ? '#8fd14f' : flash ? '#fff3dc' : '#ffd257',
+    6,
+  );
   for (let cracker = 0; cracker < senbei; cracker++) {
-    const crackerX = W - 6 - cracker * 7;
-    if (crackerX < 86) break;
+    const crackerX = left + 40 + cracker * 5;
+    if (crackerX > W - 3) break;
     drawCracker(crackerX, y + 4);
   }
-  drawPathMap(y + 16);
+  drawRouteMap(y + 12);
 }
-/** The whole path on one line at height `mapY`: the stall, the torii, every deer by its mood, and you. */
-function drawPathMap(mapY: number): void {
-  const mapLeft = 8,
-    mapRight = 150;
-  /** A stone to its x on the map. */
-  function mapX(at: number): number {
-    return Math.round(mapLeft + ((mapRight - mapLeft) * at) / PATH);
-  }
-  paint('#5a4a30', mapLeft, mapY, mapRight - mapLeft, 1);
-  paint('#000', mapX(STALL_STONE) - 2, mapY - 3, 5, 4);
-  paint('#c8322f', mapX(STALL_STONE) - 1, mapY - 2, 3, 2);
-  paint('#c8322f', mapRight - 2, mapY - 5, 6, 1);
-  paint('#c8322f', mapRight - 1, mapY - 4, 1, 5);
-  paint('#c8322f', mapRight + 2, mapY - 4, 1, 5);
+/** The whole route on three thin rows at height `mapY`: the station, the gate, the hall, every deer, and you. */
+function drawRouteMap(mapY: number): void {
+  const mapLeft = 6,
+    mapRight = 152;
+  const mapX = (at: number): number => Math.round(mapLeft + ((mapRight - mapLeft) * at) / PATH);
+  paint('#4f7f34', mapLeft, mapY, mapRight - mapLeft, 2);
+  paint('#a8a294', mapLeft, mapY + 2, mapRight - mapLeft, 2);
+  paint(runIn <= 1 ? '#c8322f' : '#55555c', mapLeft, mapY + 4, mapRight - mapLeft, 2);
+  paint('#d8d0c0', mapLeft - 3, mapY - 1, 3, 7);
+  paint('#a8502e', mapX(NANDAIMON) - 1, mapY - 2, 3, 2);
+  paint('#e8b830', mapRight, mapY - 2, 4, 8);
   herd.forEach((deer) => {
-    let color: string;
-    if (deer.state === 'fed') color = '#5f8f3a';
-    else if (hungry(deer))
-      color = deer.state === 'rear' || deer.patience <= 1 ? '#ff4a3a' : '#ffd257';
-    else color = LOOKS[deer.type].mapColor;
-    const dotX = mapX(deer.home),
-      dotY = mapY - 1 - (deer.lane > 0 ? 0 : 2);
-    if (deer.type === 'fawn') paint(color, dotX, dotY + 1, 1, 1);
-    else paint(color, dotX, dotY, 2, 2);
-    if (deer.type === 'buck' && deer.state !== 'fed') {
-      // antlers
-      paint(color, dotX - 1, dotY - 2, 1, 2);
-      paint(color, dotX + 2, dotY - 2, 1, 2);
-    }
-    if (deer.state === 'rest') paint('#9fd8ff', dotX + 1, dotY - 2, 1, 1); // asleep
+    const color =
+      deer.angry || urgent(deer)
+        ? '#ff4a3a'
+        : deer.state === 'hungry'
+          ? '#ffd257'
+          : deer.state === 'calm' || deer.state === 'lured'
+            ? '#8fd14f'
+            : LOOKS[deer.type].mapColor;
+    paint(color, mapX(deer.col), mapY + deer.lane * 2, deer.type === 'fawn' ? 1 : 2, 2);
   });
-  const you = mapX(camera);
-  paint('#000', you - 2, mapY - 2, 5, 5);
-  paint('#fff3dc', you - 1, mapY - 1, 3, 3);
+  const you = mapX(col);
+  paint('#000', you - 2, mapY + lane * 2 - 2, 5, 5);
+  paint('#fff3dc', you - 1, mapY + lane * 2 - 1, 3, 3);
 }
 
 /* ---------- input ---------- */
 
-/** The feedable deer under a tap at world (worldX, worldY), nearest its body centre. */
+/** The deer you could hand a senbei to under a tap at world (worldX, worldY). */
 function deerAt(worldX: number, worldY: number): Deer | null {
   let found: Deer | null = null,
     nearest = 1e9;
   for (const deer of herd) {
-    if (!feedable(deer)) continue;
+    if (!reachable(deer)) continue;
     const x = screenX(deer.x),
-      y = deerY(deer),
-      reach = LOOKS[deer.type].reach;
-    if (worldX < x - 18 || worldX > x + 18 || worldY < y - reach - 4 || worldY > y + 6) continue;
-    // distance to the middle of its body, counting height half as much as width
+      y = deer.y,
+      reach = LOOKS[deer.type].head;
+    if (worldX < x - 14 || worldX > x + 14 || worldY < y - reach - 4 || worldY > y + 4) continue;
     const distance = Math.abs(worldX - x) + Math.abs(worldY - (y - reach / 2)) * 0.5;
     if (distance < nearest) {
       nearest = distance;
@@ -1379,57 +1697,81 @@ canvas.addEventListener('pointerdown', (event) => {
   const { x: worldX, y: worldY } = worldPoint(canvas, event, W, H);
   const tapped = deerAt(worldX, worldY);
   if (tapped !== null) {
-    playerTurn('feed', tapped);
+    if (senbei > 0) playerTurn('hand', tapped);
+    else pop(t('NO SENBEI LEFT'), worldX, worldY - 10, '#fff3dc', 0.9, 4);
     return;
   }
-  // a deer further off: say why nothing happened
-  const far = herd.some((deer) => {
-    const x = screenX(deer.x),
-      y = deerY(deer);
-    return deer.state !== 'fed' && Math.abs(worldX - x) < 15 && worldY > y - 32 && worldY < y + 6;
+  // a tap on a tile next to you walks there
+  const tileCol = Math.round((worldX - COUPLE_SX) / TILE + camera),
+    tileLane = [PARK, SIDEWALK, ROAD].find(
+      (at) => worldY >= itemAt(LANE_TOP, at) - 10 && worldY < itemAt(LANE_BOTTOM, at) - 4,
+    );
+  if (tileLane === undefined) return;
+  const action = (['step', 'back', 'up', 'down'] as const).find((move) => {
+    const to = moveTarget(move);
+    return to.col === tileCol && to.lane === tileLane;
   });
-  if (far && busy <= 0) pop(t('TOO FAR AWAY'), worldX, worldY - 10, '#fff3dc', 0.9, 4);
+  if (action !== undefined) playerTurn(action);
 });
-stepButton.addEventListener('click', () => {
-  playerTurn('step');
-});
-bowButton.addEventListener('click', () => {
-  playerTurn('bow');
-});
-feedButton.addEventListener('click', () => {
-  playerTurn('feed');
-});
+for (const action of ACTIONS)
+  buttons[action].addEventListener('click', () => {
+    playerTurn(action);
+  });
+const KEYS: Record<string, Action> = {
+  ArrowRight: 'step',
+  ArrowLeft: 'back',
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  h: 'hand',
+  t: 'throw',
+  s: 'scatter',
+  w: 'shoo',
+  b: 'shoo',
+};
 const toggleMute = muteButton(byId('mute'));
 window.addEventListener('keydown', (event) => {
   const key = event.key;
   // a focused button handles its own Enter and Space (a level button starts that level)
   if ((key === 'Enter' || key === ' ') && event.target instanceof HTMLButtonElement) return;
-  if (phase === 'play') {
-    if (key === 'ArrowRight' || key === ' ') {
-      event.preventDefault();
-      playerTurn('step');
-    } else if (key === 'ArrowDown' || key === 'b' || key === 'B') {
-      event.preventDefault();
-      playerTurn('bow');
-    } else if (key === 'f' || key === 'F' || key === 'ArrowUp') {
-      event.preventDefault();
-      playerTurn('feed');
-    }
-  } else if (key === 'Enter' || key === ' ') {
-    // on the title, or on the game-over panel once it is up
-    if (phase === 'title' || overTimer <= 0) {
-      event.preventDefault();
-      startGame();
-    }
-  }
   if (key === 'm' || key === 'M') toggleMute();
+  const scene = [intro, winScene, loseScene].find((each) => each.showing);
+  if (scene !== undefined) {
+    if (key === 'Escape') {
+      scene.close();
+      if (scene === intro) startGame();
+      else showPanel();
+    } else if (key === 'Enter' || key === ' ') {
+      event.preventDefault();
+      scene.tap();
+    }
+    return;
+  }
+  if (phase === 'play') {
+    const action = KEYS[key.length === 1 ? key.toLowerCase() : key];
+    if (action !== undefined) {
+      event.preventDefault();
+      playerTurn(action);
+    }
+  } else if (
+    (key === 'Enter' || key === ' ') &&
+    (phase === 'title' || overOverlay.hidden === false)
+  ) {
+    event.preventDefault();
+    startGame();
+  }
 });
 
 /* ---------- menus ---------- */
 
 onLevelPick(LEVELS, (picked) => {
   level = picked;
-  startGame();
+  if (introSeen) startGame();
+  else {
+    unlockAudio();
+    phase = 'intro';
+    titleOverlay.hidden = true;
+    intro.start();
+  }
 });
 byId('levels').addEventListener('click', () => {
   phase = 'title';
@@ -1441,6 +1783,7 @@ byId('levels').addEventListener('click', () => {
   titleOverlay.hidden = false;
 });
 byId('again').addEventListener('click', startGame);
+
 /* ---------- start ---------- */
 
 showScore();
