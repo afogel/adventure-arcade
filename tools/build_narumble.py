@@ -34,6 +34,9 @@ no fixed height, with a title in each row's first cell and often a caption under
                the cracked-up hit, the comedown
     row 5      the finishing move (3), winning (2), a portrait (not used)
 
+Sheet 613 is the marathon: single runners and packs, one pose each, that jog past in the
+foreground (runners.ts).
+
 Their grid is found by looking for its lines. Titles and captions are small floating marks and
 go the same way speed lines do. Each deer is scaled so its first frame stands DEER[name][1]
 world pixels tall, and gets cells just big enough for its widest and tallest frame.
@@ -96,6 +99,11 @@ DEER = {
     "karikari": ("658-narumble-karikari.png", 38, 4),
     "hakuroku": ("659-narumble-hakuroku.png", 58, 3),
 }
+# Sheet 613: the marathon. (row, column) of the cells that go past in the foreground: the six
+# single runners, the sprinter, and three packs.
+RUNNERS = "613-narumble-runners.png"
+RUNNER_CELLS = [(0, 0), (0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (1, 0), (2, 0), (2, 1), (2, 2)]
+RUNNER_SCALE, RUNNER_W, RUNNER_H, RUNNER_COLUMNS = 0.6, 216, 190, 5
 DEER_ROWS = 5
 # World pixels per atlas pixel, as in people.ts.
 WORLD = 0.3
@@ -140,7 +148,7 @@ def grid_lines(rgb: np.ndarray, axis: int, count: int) -> list[int]:
     return edges + [size]
 
 
-def cut(rgb: np.ndarray, share: float) -> np.ndarray:
+def cut(rgb: np.ndarray, share: float, pockets: bool = True) -> np.ndarray:
     """One cell as RGBA with its backdrop, grid, shadow and floating marks gone."""
     pixels = rgb.astype(int)
     height, width, _ = pixels.shape
@@ -159,8 +167,10 @@ def cut(rgb: np.ndarray, share: float) -> np.ndarray:
     solid = ~outside
     # pockets of plain backdrop closed in by the outline
     plain = (np.abs(pixels - backdrop).max(axis=-1) < 6) & solid
-    labels, sizes = regions(plain)
-    solid &= ~np.isin(labels, np.nonzero(sizes >= 40)[0])
+    # (not where the figure has pale things of its own, like a runner's bib)
+    if pockets:
+        labels, sizes = regions(plain)
+        solid &= ~np.isin(labels, np.nonzero(sizes >= 40)[0])
     # the pale fringe where outline meets backdrop
     for _ in range(2):
         edge = solid & grown(~solid)
@@ -277,6 +287,32 @@ def deer_atlas(name: str) -> tuple[Image.Image, list[int]]:
     return sheet, [cell_w, cell_h]
 
 
+def runners() -> Image.Image:
+    """The marathon's runners, each standing on the bottom of a cell and centred in it."""
+    rgb = np.asarray(Image.open(SHEETS / RUNNERS).convert("RGB"))
+    ys, xs = found_lines(rgb, 0), found_lines(rgb, 1)
+    rows = -(-len(RUNNER_CELLS) // RUNNER_COLUMNS)
+    sheet = Image.new("RGBA", (RUNNER_W * RUNNER_COLUMNS, RUNNER_H * rows))
+    for at, (row, column) in enumerate(RUNNER_CELLS):
+        # each row of the sheet is a box of its own, with a title between it and the next
+        box = rgb[ys[row * 2] + 8 : ys[row * 2 + 1] - 7, xs[column] + 8 : xs[column + 1] - 7]
+        cell = cut(box, 0.12, pockets=False)
+        alpha = cell[..., 3] > 0
+        filled_rows, filled_columns = np.nonzero(alpha)
+        figure = Image.fromarray(cell, "RGBA").crop(
+            (filled_columns.min(), filled_rows.min(), filled_columns.max() + 1, filled_rows.max() + 1)
+        )
+        size = (round(figure.width * RUNNER_SCALE), round(figure.height * RUNNER_SCALE))
+        sheet.paste(
+            figure.resize(size, Image.LANCZOS),
+            (
+                (at % RUNNER_COLUMNS) * RUNNER_W + (RUNNER_W - size[0]) // 2,
+                (at // RUNNER_COLUMNS + 1) * RUNNER_H - 2 - size[1],
+            ),
+        )
+    return sheet
+
+
 def uri(image: Image.Image) -> str:
     """A PNG of at most 255 colours, alpha kept: a quarter the size of the full-colour one."""
     reduced = image.quantize(255, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
@@ -353,6 +389,11 @@ def main() -> None:
         assets[f"DEER_{name.upper()}_IMG"] = uri(sheet)
         print(f"{name}: {cells[name]} {len(assets[f'DEER_{name.upper()}_IMG']) // 1024} KB")
     assets["DEER_CELLS"] = cells
+    marathon = runners()
+    backed = Image.new("RGBA", marathon.size, (60, 90, 70, 255))
+    backed.alpha_composite(marathon)
+    backed.convert("RGB").save(PREVIEW / "narumble-runners.png")
+    assets["RUNNERS_IMG"] = uri(marathon)
     watchers = ringside()
     backed = Image.new("RGBA", watchers.size, (60, 90, 70, 255))
     backed.alpha_composite(watchers)

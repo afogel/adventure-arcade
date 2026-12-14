@@ -162,6 +162,15 @@
         line-height: 1.7;
         margin: 0 0 0.6em;
       }
+      .panel .keys {
+        font-size: 1.6cqw;
+        line-height: 1.4;
+      }
+      @media (pointer: coarse) {
+        .panel .keys {
+          display: none;
+        }
+      }
       .panel .big {
         font-size: 5cqw;
       }
@@ -330,9 +339,14 @@
               Beat every deer on the way to <span class="r">TODAIJI</span>. Best of three rounds.
               Win to unlock new fighters.<br />
               <span class="g">◀ ▶</span> move &middot; <span class="g">▲</span> jump &middot;
-              <span class="g">▼</span> guard &middot; <span class="r">A</span> hit &middot;
-              <span class="y">B</span> special (costs one senbei)<br />
-              Win the last round, then press <span class="y">B</span> for your finishing move.
+              <span class="g">▼</span> guard &middot; <span class="r">A A A</span> combo &middot;
+              <span class="y">B</span> special (one senbei)<br />
+              Jump then <span class="r">A</span>. Guard just in time, then
+              <span class="r">A</span> to counter. Win, then <span class="y">B</span> to finish.
+            </p>
+            <p class="rules keys" data-i18n="keys">
+              KEYS: arrows or WASD &middot; <span class="r">Z</span> hit &middot;
+              <span class="y">X</span> special
             </p>
             <p class="pick" data-i18n>PICK A LEVEL</p>
             <div class="lvls">

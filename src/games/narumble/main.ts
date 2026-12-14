@@ -101,6 +101,10 @@ let fightsWon = 0,
 let newcomers: FighterDef[] = [];
 /** Seconds the cracked-up banner still shows. */
 let crackBanner = 0;
+/** The player's hits in a row and how long the count still shows, and a word that pops up. */
+let streak = 0,
+  streakClock = 0;
+let pop: { words: string; left: number } | null = null;
 /** What the last match was worth, line by line, for the tally. */
 let tally: { label: string; points: number }[] = [];
 
@@ -150,6 +154,32 @@ function press(key: keyof Pad, down: boolean): void {
   }
   held[key] = down;
   byId(key).classList.toggle('held', down);
+}
+
+/* ---------- haptics ---------- */
+
+// Android browsers can buzz the phone. iOS cannot, but toggling a switch checkbox through its
+// label gives the system's own light tick, which is all a web page can ask of an iPhone.
+let ticker: HTMLLabelElement | null = null;
+function tick(): void {
+  if (ticker === null) {
+    ticker = document.createElement('label');
+    ticker.ariaHidden = 'true';
+    ticker.style.display = 'none';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.setAttribute('switch', '');
+    ticker.appendChild(box);
+    document.head.appendChild(ticker);
+  }
+  ticker.click();
+}
+const touch = matchMedia('(pointer: coarse)').matches;
+/** A short buzz. `pressed` says a finger is going down right now, which the iOS tick needs. */
+function buzz(ms: number, pressed: boolean): void {
+  if (!touch) return;
+  if ('vibrate' in navigator) navigator.vibrate(ms);
+  else if (pressed) tick();
 }
 
 /* ---------- starting things ---------- */
@@ -226,6 +256,9 @@ function startFight(): void {
   wince = 0;
   snack = -1;
   crackBanner = 0;
+  streak = 0;
+  streakClock = 0;
+  pop = null;
   resetRunners();
   setPhase('fight');
 }
@@ -259,8 +292,22 @@ function hear(game: Match): void {
       case 'down':
         if (event.type === 'hit') sfx.hit();
         else sfx.down();
-        if (event.side === 1) cheer = 0.6;
-        else wince = 0.6;
+        if (event.side === 1) {
+          cheer = 0.6;
+          streak += 1;
+          streakClock = 1.2;
+        } else {
+          wince = 0.6;
+          streak = 0;
+          // the player feels the ones that land on them
+          buzz(event.type === 'down' ? 60 : 25, false);
+        }
+        break;
+      case 'perfect':
+        if (event.side === 0) pop = { words: t('PERFECT GUARD!'), left: 0.9 };
+        break;
+      case 'counter':
+        if (event.side === 0) pop = { words: t('COUNTER!'), left: 0.9 };
         break;
       case 'special': {
         sfx.special();
@@ -352,6 +399,12 @@ function update(dt: number): void {
   bubbles = bubbles.filter((each) => each.left > 0);
   cheer = Math.max(0, cheer - dt);
   crackBanner = Math.max(0, crackBanner - dt);
+  streakClock = Math.max(0, streakClock - dt);
+  if (streakClock <= 0) streak = 0;
+  if (pop !== null) {
+    pop.left -= dt;
+    if (pop.left <= 0) pop = null;
+  }
   updateRunners(dt, phase === 'fight' && match !== null && match.phase === 'fight');
   wince = Math.max(0, wince - dt);
   if (phase === 'versus') {
@@ -457,6 +510,7 @@ function viewOf(me: Fighter): View {
     clock,
     front: me.armor > 0,
     air: me.air >= 0 && me.t < me.air + 0.25,
+    chain: me.chain,
     lift: me.y,
     cracked: crackOf(me),
     special: specialOf(me),
@@ -746,6 +800,9 @@ function drawFight(game: Match): void {
       );
       break;
     case 'fight':
+      if (streak >= 2) drawText(t('{n} HITS!', { n: streak }), 8, 46, '#ffd257', 8, 'left');
+      if (pop !== null && Math.floor(clock * 14) % 3 !== 0)
+        drawText(pop.words, W / 2, 62, '#9fe07a', 8, 'center');
       if (crackBanner > 0 && cpu.def.crack !== undefined) {
         banner(t('CRACKED UP!'), 46, '#ff7a6a', 10);
         banner(cpu.def.crack.name, 62, '#ffd257', 8);
@@ -1034,6 +1091,7 @@ for (const key of ['left', 'right', 'up', 'down', 'a', 'b'] as const) {
   button.addEventListener('pointerdown', (event) => {
     event.preventDefault();
     unlockAudio();
+    if (key === 'a' || key === 'b') buzz(key === 'a' ? 12 : 22, true);
     press(key, true);
   });
   for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const)
@@ -1054,6 +1112,10 @@ const KEYS: Record<string, keyof Pad> = {
   ArrowRight: 'right',
   ArrowUp: 'up',
   ArrowDown: 'down',
+  a: 'left',
+  d: 'right',
+  w: 'up',
+  s: 'down',
   ' ': 'a',
   z: 'a',
   j: 'a',

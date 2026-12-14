@@ -78,6 +78,12 @@ export interface Fighter {
   air: number;
   /** When a bounce came down (in `t`), or -1. */
   landed: number;
+  /** Which hit of a combo this swing is (0, 1, 2), and whether the next is already asked for. */
+  chain: number;
+  again: boolean;
+  /** Seconds since the guard went up, and seconds a hit back is still a counter. */
+  guarded: number;
+  counter: number;
   /** Hits taken in a row: the third knocks you over. */
   combo: number;
   comboClock: number;
@@ -142,7 +148,9 @@ export type FightEvent =
         | 'finisher'
         | 'crack'
         | 'crash'
-        | 'tag';
+        | 'tag'
+        | 'perfect'
+        | 'counter';
       side: 0 | 1;
     }
   | { type: 'round' | 'fight' | 'time' }
@@ -174,6 +182,12 @@ export interface Match {
 
 const GRAVITY = 520,
   JUMP = 190;
+/** A guard put up this close to the blow stops all of it, and opens a counter this long. */
+const PERFECT_GUARD = 0.2,
+  COUNTER_SECONDS = 0.6;
+/** What the second and third hits of a combo, and a counter, do next to a plain hit. */
+const CHAIN_POWER = [1, 1.1, 1.6] as const,
+  COUNTER_POWER = 1.5;
 const HIT_FROM = 0.08,
   HIT_TO = 0.2,
   HIT_SECONDS = 0.3;
@@ -234,6 +248,10 @@ function fighter(def: FighterDef, side: 0 | 1): Fighter {
     fired: false,
     air: -1,
     landed: -1,
+    chain: 0,
+    again: false,
+    guarded: 0,
+    counter: 0,
     combo: 0,
     comboClock: 0,
     armor: 0,
@@ -356,7 +374,10 @@ function strike(match: Match, attacker: Fighter, victim: Fighter, blow: Blow): b
     return true;
   }
   if (victim.state === 'guard' && victim.face === -way) {
-    victim.hp = Math.max(1, victim.hp - damage * 0.15);
+    const perfect = victim.guarded <= PERFECT_GUARD;
+    if (!perfect) victim.hp = Math.max(1, victim.hp - damage * 0.15);
+    victim.counter = COUNTER_SECONDS;
+    if (perfect) match.events.push({ type: 'perfect', side: victim.side });
     victim.vx = way * 40;
     victim.meter = Math.min(MAX_METER, victim.meter + damage * 0.01);
     match.sparks.push({ kind: 'guard', ...at, t: 0 });
@@ -364,7 +385,7 @@ function strike(match: Match, attacker: Fighter, victim: Fighter, blow: Blow): b
     if (blow.earns === true && attacker.y <= 0) {
       // a quick hit that is guarded bounces off, and leaves an opening
       set(attacker, 'hurt');
-      attacker.stun = 0.34;
+      attacker.stun = perfect ? 0.55 : 0.34;
       attacker.vx = -way * 50;
       victim.brain.counter = true;
       victim.brain.wait = 0;
@@ -532,6 +553,7 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
   me.t += dt;
   me.flash = Math.max(0, me.flash - dt);
   me.armor = Math.max(0, me.armor - dt);
+  me.counter = Math.max(0, me.counter - dt);
   if (me.comboClock > 0) {
     me.comboClock -= dt;
     if (me.comboClock <= 0) me.combo = 0;
@@ -550,6 +572,8 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
         );
       else if (pad.a) {
         set(me, 'hit');
+        me.chain = 0;
+        me.again = false;
         me.vx = 0;
         match.events.push({ type: 'swing', side: me.side });
       } else if (pad.up) {
@@ -561,6 +585,7 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
         match.events.push({ type: 'jump', side: me.side });
       } else if (pad.down) {
         set(me, 'guard');
+        me.guarded = 0;
         me.vx = 0;
       } else {
         const dir = (pad.right ? 1 : 0) - (pad.left ? 1 : 0);
@@ -572,8 +597,16 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
     }
     case 'guard':
       me.face = facing;
+      me.guarded += dt;
       me.vx *= 1 - Math.min(1, dt * 10);
       if (!pad.down) set(me, 'idle');
+      else if (pad.a && me.counter > 0) {
+        // straight out of a guard that just held: the counter
+        set(me, 'hit');
+        me.chain = 0;
+        me.again = false;
+        match.events.push({ type: 'swing', side: me.side });
+      }
       break;
     case 'jump':
       if (pad.a && me.air < 0) {
@@ -587,12 +620,42 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
           earns: true,
         });
       break;
-    case 'hit':
+    case 'hit': {
       me.vx = 0;
-      if (!me.struck && me.t >= HIT_FROM && me.t <= HIT_TO && inReach(me, other, me.def.reach))
-        me.struck = strike(match, me, other, { damage: me.def.power, from: me.x, earns: true });
+      if (pad.a && me.t > 0.02) me.again = true;
+      if (!me.struck && me.t >= HIT_FROM && me.t <= HIT_TO && inReach(me, other, me.def.reach)) {
+        const countering = me.counter > 0 && me.chain === 0;
+        const last = me.chain === 2;
+        me.struck = strike(match, me, other, {
+          damage: me.def.power * (CHAIN_POWER[me.chain] ?? 1) * (countering ? COUNTER_POWER : 1),
+          from: me.x,
+          earns: true,
+          ...(last ? { knock: true } : { stun: 0.36 }),
+        });
+        if (countering && me.struck) {
+          me.counter = 0;
+          match.events.push({ type: 'counter', side: me.side });
+        }
+      }
+      // a hit that landed can go straight into the next one, or into the special
+      if (me.struck && me.t >= HIT_TO) {
+        if (pad.b && me.meter >= 1) {
+          startSpecial(match, me);
+          break;
+        }
+        if (me.again && me.chain < 2) {
+          const next = me.chain + 1;
+          set(me, 'hit');
+          me.chain = next;
+          me.again = false;
+          me.x += me.face * 4;
+          match.events.push({ type: 'swing', side: me.side });
+          break;
+        }
+      }
       if (me.t >= HIT_SECONDS) set(me, 'idle');
       break;
+    }
     case 'hurt':
       me.vx *= 1 - Math.min(1, dt * 7);
       if (me.t >= me.stun) {

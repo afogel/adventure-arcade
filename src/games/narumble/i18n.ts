@@ -9,7 +9,11 @@ export const t = gameTranslator({
     'Nara. The deer want your crackers. Fight your way to the Great Buddha.':
       '奈良。鹿たちがせんべいをねらっている。戦って大仏さまのもとへ。',
     rules:
-      '<span class="r">東大寺</span>までの鹿をぜんぶ倒そう。3ラウンド、2本先取。勝つと新しいファイターが使える。<br /><span class="g">◀ ▶</span> 移動 &middot; <span class="g">▲</span> ジャンプ &middot; <span class="g">▼</span> ガード &middot; <span class="r">A</span> こうげき &middot; <span class="y">B</span> ひっさつ（せんべい1枚）<br />最後のラウンドに勝ったら <span class="y">B</span> でフィニッシュ技。',
+      '<span class="r">東大寺</span>までの鹿をぜんぶ倒そう。3ラウンド、2本先取。勝つと新しいファイターが使える。<br /><span class="g">◀ ▶</span> 移動 &middot; <span class="g">▲</span> ジャンプ &middot; <span class="g">▼</span> ガード &middot; <span class="r">A A A</span> コンボ &middot; <span class="y">B</span> ひっさつ（せんべい1枚）<br />ジャンプして <span class="r">A</span>。ぎりぎりでガードして <span class="r">A</span> でカウンター。勝ったら <span class="y">B</span> でフィニッシュ。',
+    keys: 'キー: 矢印か WASD &middot; <span class="r">Z</span> こうげき &middot; <span class="y">X</span> ひっさつ',
+    '{n} HITS!': '{n} ヒット！',
+    'PERFECT GUARD!': 'ジャストガード！',
+    'COUNTER!': 'カウンター！',
     FAWN: '子鹿',
     DOE: '雌鹿',
     BUCK: '雄鹿',
@@ -155,7 +159,11 @@ export const t = gameTranslator({
     'Nara. The deer want your crackers. Fight your way to the Great Buddha.':
       '나라. 사슴들이 센베이를 노린다. 싸워서 대불님께 가자.',
     rules:
-      '토너먼트에서 이겨 <span class="r">도다이지</span>로. 경기는 3라운드, 2선승.<br /><span class="g">◀ ▶</span> 이동 &middot; <span class="g">▲</span> 점프 &middot; <span class="g">▼</span> 가드 &middot; <span class="r">A</span> 공격 &middot; <span class="y">B</span> 필살기 (센베 1장)<br />마지막 라운드를 이기면 <span class="y">B</span>로 피니시 기술.',
+      '토너먼트에서 이겨 <span class="r">도다이지</span>로. 경기는 3라운드, 2선승.<br /><span class="g">◀ ▶</span> 이동 &middot; <span class="g">▲</span> 점프 &middot; <span class="g">▼</span> 가드 &middot; <span class="r">A A A</span> 콤보 &middot; <span class="y">B</span> 필살기 (센베 1장)<br />점프 후 <span class="r">A</span>. 딱 맞춰 가드한 뒤 <span class="r">A</span>로 카운터. 이기면 <span class="y">B</span>로 피니시.',
+    keys: '키: 방향키 또는 WASD &middot; <span class="r">Z</span> 공격 &middot; <span class="y">X</span> 필살기',
+    '{n} HITS!': '{n} 히트!',
+    'PERFECT GUARD!': '퍼펙트 가드!',
+    'COUNTER!': '카운터!',
     FAWN: '아기 사슴',
     DOE: '암사슴',
     BUCK: '수사슴',
