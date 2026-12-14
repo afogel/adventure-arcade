@@ -100,6 +100,7 @@ const board = preview ? [] : await getBoard(def.slug);
   } from '../../scripts/player';
   import { pageLang, shellT } from '../../i18n/shell';
   import { reportError } from '../../scripts/report';
+  import { flushSaves, pullSave, pushSave } from '../../scripts/saves';
   import { trackVisit } from '../../scripts/visit';
 
   const t = shellT(pageLang());
@@ -254,6 +255,19 @@ const board = preview ? [] : await getBoard(def.slug);
       setPlaying(asRecord(event.data)['playing'] === true);
       return;
     }
+    // A long game's progress (engine/save.ts): kept with the player's name for their other
+    // devices, and given back when the game asks. A preview's stays on the device it is on.
+    if (type === 'arcade:save') {
+      if (!preview) pushSave(slug, asRecord(event.data)['save']);
+      return;
+    }
+    if (type === 'arcade:load') {
+      const { ask } = asRecord(event.data);
+      void (preview ? Promise.resolve(null) : pullSave(slug)).then((save) => {
+        cabinet.contentWindow?.postMessage({ type: 'arcade:saved', ask, save }, location.origin);
+      });
+      return;
+    }
     if (type === 'arcade:progress' && typeof stage === 'number' && typeof of === 'number') {
       visit?.progress(stage, of);
       return;
@@ -266,6 +280,7 @@ const board = preview ? [] : await getBoard(def.slug);
 
   document.addEventListener(PLAYER_EVENT, () => {
     paintJoin();
+    void flushSaves();
     if (toast !== null) toast.hidden = true;
     if (!preview) {
       void fetchBoard(slug).then((board) => {
@@ -294,6 +309,10 @@ const board = preview ? [] : await getBoard(def.slug);
   });
 
   paintJoin();
+  addEventListener('online', () => {
+    void flushSaves();
+  });
+  void flushSaves();
   cabinet?.addEventListener('load', () => {
     cabinet.focus();
   });

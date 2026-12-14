@@ -73,19 +73,25 @@ saved.
    `tools/build-games.mjs` bundles them into one self-contained file; games make no network requests.
 2. Use the shared engine in `src/games/engine/` instead of writing these again:
 
-   | Module                         | What it gives a game                                                     |
-   | ------------------------------ | ------------------------------------------------------------------------ |
-   | `base.css`                     | The page reset, stage, HUD, overlays, panels and buttons every game has  |
-   | `dom.ts`                       | `byId`, `canvasById`, `buttonById`, `context2d`                          |
-   | `input.ts`                     | `worldPoint`: a tap's place in world pixels                              |
-   | `draw.ts`                      | `img`, `pixelPainter`, `textPainter`, `clamp`, `lerp`                    |
-   | `loop.ts`                      | `startLoop(update, draw)`: the frame loop                                |
-   | `audio.ts`                     | `beep`, the mute button (remembered across games), the shared output     |
-   | `arcade.ts`                    | Level buttons, `bestScore`, `stored`, `reportScore(score)`               |
-   | `i18n.ts`                      | `gameTranslator`: the game's words in Japanese and Korean                |
-   | `cutscene.ts` + `cutscene.css` | The full-screen, tap-to-turn-the-page opening story                      |
-   | `shade.ts`                     | A WebGL lighting pass (Hikarikyu)                                        |
-   | `walk.ts` (+ `walk-math.ts`)   | A first-person walk through pictures with depth, in WebGL2 (Tatamystery) |
+   | Module                          | What it gives a game                                                     |
+   | ------------------------------- | ------------------------------------------------------------------------ |
+   | `base.css`                      | The page reset, stage, HUD, overlays, panels and buttons every game has  |
+   | `dom.ts`                        | `byId`, `canvasById`, `buttonById`, `context2d`                          |
+   | `input.ts`                      | `worldPoint`: a tap's place in world pixels                              |
+   | `draw.ts`                       | `img`, `pixelPainter`, `textPainter`, `clamp`, `lerp`                    |
+   | `loop.ts`                       | `startLoop(update, draw)`: the frame loop                                |
+   | `audio.ts`                      | `beep`, the mute button (remembered across games), the shared output     |
+   | `arcade.ts`                     | Level buttons, `bestScore`, `stored`, `reportScore(score)`               |
+   | `i18n.ts`                       | `gameTranslator`: the game's words in Japanese and Korean                |
+   | `cutscene.ts` + `cutscene.css`  | The full-screen, tap-to-turn-the-page opening story                      |
+   | `shade.ts`                      | A WebGL lighting pass (Hikarikyu)                                        |
+   | `walk.ts` (+ `walk-math.ts`)    | A first-person walk through pictures with depth, in WebGL2 (Tatamystery) |
+   | `world.ts`                      | A world to explore: places, hotspots, what is carried, facts that stay   |
+   | `explore.ts`                    | Joins a world to the walk view, touch, sound, the save and full screen   |
+   | `save.ts`                       | A long game's save: on the device, and on the player's other devices     |
+   | `ambience.ts`                   | A place's sound in layers (wind, water, leaves, birds...), cross-fading  |
+   | `music.ts` (+ `music-score.ts`) | A score that writes itself in Japanese scales: pad, flute, koto, bell    |
+   | `immerse.ts`                    | Full screen, screen kept awake, buttons that go when nothing is touched  |
 
    Link `../engine/base.css` after `font.css` and keep only what differs in the game's own
    `<style>`. Write the copy in English through `t(...)` from the game's `i18n.ts`, which holds
@@ -98,6 +104,39 @@ saved.
    A game held sideways (Narumble!) also sets `landscape: true`: the cabinet gives it a wide
    screen, and on an upright phone the game turns itself a quarter turn.
 4. Push. It shows up in the backoffice as "Hidden" until you mark it coming soon or release it.
+
+## Exploring games
+
+A game to wander in and work out (first person, from photographs or painted views, with things
+to pick up and puzzles whose state stays) is mostly data. Zenigma (`src/games/zenigma/`) is the
+small one that shows how, and the place to copy from:
+
+- **The views** are stops of the walk view (`engine/walk.ts`): a picture, its depth picture, its
+  lens and the lamps that light it. `tools/build_zenigma.py` makes them from photographs in
+  `art/sheets/zenigma/`, graded to dusk. A place that can look two ways (a lantern lit or not)
+  has a stop for each.
+- **The world** (`world.ts`, read by `engine/world.ts`) lists the places and, in each, the
+  hotspots: where in the picture, what kind (`go`, `back`, `look`, `take`, `use`), when it is
+  there (`when`), what it needs in hand (`needs`) and what it does (`act`): set a fact, give an
+  item, go somewhere, say a line, write a clue in the notebook, play a sound, end the visit.
+  A place also names its sound (`air`: how loud each layer of the ambience is there) and its
+  music (`mood`).
+- **`explore(...)`** (`engine/explore.ts`) does the rest: dragging to look, tapping to walk and
+  touch, the item in hand, the marks that come up on arriving and after a tap on nothing, the
+  walk between views, the ambience and music crossing over, the save after every change, the
+  full screen, and the arcade's bar put away.
+
+The save goes to the device at once and, through the cabinet page, to the arcade
+(`/api/saves/<slug>`, the `saves` table), kept with the player's name. Another device signed in
+as the same player (a link code) picks it up when it opens the game: whichever copy was saved
+last is carried on from. With no name saved or no signal it waits on the device and is sent later.
+
+Write the game's test with `checkWorld` (ways to places that don't exist, items nothing gives,
+places nothing leads to) and `walkthrough` (the solution really finishes the game): see
+`tests/engine/zenigma.test.ts`.
+
+An iPhone gives a web page no full screen; the arcade has one only when opened from the Home
+Screen, and the game's title says so to the players that is true for.
 
 ## Character art
 
@@ -122,6 +161,7 @@ python3 tools/build_hakonundrum.py  # sheets 120-127: passengers, hats, ship, la
 python3 tools/build_kaizoom.py       # sheets 100-108: passengers, captains, ship, deck pieces, pier, lake, race, cameos, cover
 python3 tools/build_chiongong.py     # the temple, the monks and the cutscene pictures
 python3 tools/build_yoshis_cafe.py   # sheets 140-147: faces (5 moods each), cups, the bar, the three cutscene pictures, cover
+python3 tools/build_zenigma.py      # the photographs in art/sheets/zenigma/, graded to dusk, and their depth (needs onnxruntime)
 python3 tools/build_narumble.py       # sheets 603-609: the seven people of Narumble! (vendor, runner, child, backpacker, Svetlana and Boris, mascot, monk), 24 frames each; sheets 620-629: the ten places
 ```
 

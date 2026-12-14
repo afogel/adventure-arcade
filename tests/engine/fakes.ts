@@ -56,6 +56,10 @@ export class FakeElement {
       this.classes.delete(name);
     },
     contains: (name: string): boolean => this.classes.has(name),
+    toggle: (name: string, on?: boolean): void => {
+      if (on ?? !this.classes.has(name)) this.classes.add(name);
+      else this.classes.delete(name);
+    },
   };
   readonly style = {
     backgroundImage: '',

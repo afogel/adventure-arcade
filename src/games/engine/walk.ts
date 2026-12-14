@@ -114,8 +114,11 @@ export interface WalkOptions {
  * - `turn` 1 or -1: a turn on the spot, to the right or the left, to a stop that looks another
  *   way from the same place.
  * - 'dark': out through darkness and back, for a place with nothing to walk towards.
+ * - 'change': the place itself changing where the player stands (a lamp lit, a door opened):
+ *   drawn as a step is, to a stop that shows the same place, but the eyes stay where they were
+ *   looking instead of coming back to the way ahead.
  */
-export type WalkHow = 'step' | 'dark' | { u: number; v: number } | { turn: 1 | -1 };
+export type WalkHow = 'step' | 'dark' | 'change' | { u: number; v: number } | { turn: 1 | -1 };
 
 /** What can change from frame to frame. */
 export interface WalkFrame {
@@ -367,8 +370,10 @@ class Walker {
     if (!this.to) return;
     this.along += dt / this.seconds;
     // walking on, the eyes come back to the way ahead
-    this.wantX *= Math.exp(-dt * 3);
-    this.wantY *= Math.exp(-dt * 3);
+    if (this.how !== 'change') {
+      this.wantX *= Math.exp(-dt * 3);
+      this.wantY *= Math.exp(-dt * 3);
+    }
     if (this.along >= 1) {
       this.from = this.to;
       this.to = null;
@@ -804,7 +809,7 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
     const at = new Float32Array(MAX_LAMPS * 4);
     const glow = new Float32Array(MAX_LAMPS * 4);
     const { from, to } = walker;
-    const mixed = to !== null && walker.how === 'step' && !only;
+    const mixed = to !== null && (walker.how === 'step' || walker.how === 'change') && !only;
     const e = mixed ? ease(walker.along) : 0;
     let n = 0;
     const add = (loaded: Loaded, share: number): void => {
