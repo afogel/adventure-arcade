@@ -16,7 +16,8 @@
  *
  * Each game is loaded in headless Chromium with Math.random seeded, time frozen and advanced one
  * 60 fps frame at a time, sound stubbed, and a seeded stream of taps, swipes, key presses and
- * level/again button presses fed in. Every 30 frames it fingerprints every canvas's pixels and
+ * level/again button presses fed in (a game with no levels marks its begin button with
+ * data-replay-start). Every 30 frames it fingerprints every canvas's pixels and
  * the text of the page, and it records every score the game reports. A refactor that changes
  * nothing a player could see or hear about the game produces the same fingerprints.
  *
@@ -289,7 +290,13 @@ function harness() {
     window.__pending = window.__pending.filter((p) => p.frame > f);
     for (const p of due) p.run();
 
-    const lvl = document.querySelector(`.lvl[data-level="${window.__level}"]`);
+    // A game with no levels marks the button that begins it with data-replay-start. Like a level
+    // button it is pressed outright, not left for a stray tap to find: where a button sits among
+    // wrapped words differs by a pixel from one Chromium to the next, and a run must not turn on
+    // that.
+    const lvl =
+      document.querySelector(`.lvl[data-level="${window.__level}"]`) ||
+      document.querySelector('[data-replay-start]');
     if (visible(lvl)) {
       if (rnd() < 0.05) lvl.click();
       return;
