@@ -9,7 +9,7 @@ export const t = gameTranslator({
     'Nara. The deer want your crackers. Fight your way to the Great Buddha.':
       '奈良。鹿たちがせんべいをねらっている。戦って大仏さまのもとへ。',
     rules:
-      '<span class="r">東大寺</span>までの鹿をぜんぶ倒そう。3ラウンド、2本先取。勝つと新しいファイターが使える。<br /><span class="g">◀ ▶</span> 移動 &middot; <span class="g">▲</span> ジャンプ &middot; <span class="g">▼</span> ガード &middot; <span class="r">A A A</span> か <span class="r">A</span> <span class="y">B</span> <span class="r">A</span> <span class="y">B</span> でコンボ &middot; <span class="y">B</span> ひっさつ &middot; <span class="y">▲B</span> つきあげ &middot; <span class="y">▼B</span> あしばらい<br />ジャンプして <span class="r">A</span>。ぎりぎりでガードして <span class="r">A</span> でカウンター。勝ったら <span class="y">B</span> でフィニッシュ。',
+      '<span class="r">東大寺</span>までの鹿をぜんぶ倒そう。勝つと新しいファイターが使える。<span class="r">A</span>連打だけではガードされる。<br /><span class="g">◀ ▶</span> 移動 &middot; <span class="g">▲</span> ジャンプ &middot; <span class="g">▼</span> ガード &middot; <span class="r">A A A</span> か <span class="r">A</span> <span class="y">B</span> <span class="r">A</span> <span class="y">B</span> でコンボ &middot; <span class="y">B</span> ひっさつ &middot; <span class="y">▲B</span> つきあげ &middot; <span class="y">▼B</span> あしばらい<br />ジャンプして <span class="r">A</span>。ぎりぎりでガードして <span class="r">A</span> でカウンター。勝ったら <span class="y">B</span> でフィニッシュ。',
     keys: 'キー: 矢印か WASD &middot; <span class="r">Z</span> こうげき &middot; <span class="y">X</span> ひっさつ',
     '{n} HITS!': '{n} ヒット！',
     'PERFECT GUARD!': 'ジャストガード！',
@@ -144,6 +144,9 @@ export const t = gameTranslator({
     'THE VENDOR': 'せんべい屋さん',
     "The senbei vendor sweeps two bucks apart with his broom. 'They've been getting spicy lately,' he says, and sells us a stack of senbei anyway. Get rid of them fast, and get to Todaiji.":
       'せんべい屋さんが、ほうきで雄鹿2頭を引きはなす。「最近あいつら気が荒くてね」と言いつつ、それでも鹿せんべいをひと束売ってくれた。早く配りきって、東大寺へ。',
+    'MIX IT UP!': '技をまぜよう！',
+    '1 ROUND': '1ラウンド',
+    'BEST OF 3': '3本勝負',
     'UPPERCUT!': 'アッパー！',
     'SLAM!': 'たたきつけ！',
     Joystick: 'ジョイスティック',
@@ -308,7 +311,7 @@ export const t = gameTranslator({
     'Nara. The deer want your crackers. Fight your way to the Great Buddha.':
       '나라. 사슴들이 센베이를 노린다. 싸워서 대불님께 가자.',
     rules:
-      '토너먼트에서 이겨 <span class="r">도다이지</span>로. 경기는 3라운드, 2선승.<br /><span class="g">◀ ▶</span> 이동 &middot; <span class="g">▲</span> 점프 &middot; <span class="g">▼</span> 가드 &middot; <span class="r">A A A</span> 또는 <span class="r">A</span> <span class="y">B</span> <span class="r">A</span> <span class="y">B</span> 콤보 &middot; <span class="y">B</span> 필살기 &middot; <span class="y">▲B</span> 올려치기 &middot; <span class="y">▼B</span> 쓸어차기<br />점프 후 <span class="r">A</span>. 딱 맞춰 가드한 뒤 <span class="r">A</span>로 카운터. 이기면 <span class="y">B</span>로 피니시.',
+      '토너먼트에서 이겨 <span class="r">도다이지</span>로. <span class="r">A</span>만 연타하면 막힌다.<br /><span class="g">◀ ▶</span> 이동 &middot; <span class="g">▲</span> 점프 &middot; <span class="g">▼</span> 가드 &middot; <span class="r">A A A</span> 또는 <span class="r">A</span> <span class="y">B</span> <span class="r">A</span> <span class="y">B</span> 콤보 &middot; <span class="y">B</span> 필살기 &middot; <span class="y">▲B</span> 올려치기 &middot; <span class="y">▼B</span> 쓸어차기<br />점프 후 <span class="r">A</span>. 딱 맞춰 가드한 뒤 <span class="r">A</span>로 카운터. 이기면 <span class="y">B</span>로 피니시.',
     keys: '키: 방향키 또는 WASD &middot; <span class="r">Z</span> 공격 &middot; <span class="y">X</span> 필살기',
     '{n} HITS!': '{n} 히트!',
     'PERFECT GUARD!': '퍼펙트 가드!',
@@ -443,6 +446,9 @@ export const t = gameTranslator({
     'THE VENDOR': '센베이 장수',
     "The senbei vendor sweeps two bucks apart with his broom. 'They've been getting spicy lately,' he says, and sells us a stack of senbei anyway. Get rid of them fast, and get to Todaiji.":
       "센베이 장수가 빗자루로 수사슴 두 마리를 떼어 놓는다. '요즘 녀석들이 좀 사나워졌어'라면서도 사슴 센베이 한 묶음을 팔아 준다. 빨리 털어 버리고 도다이지로 가자.",
+    'MIX IT UP!': '기술을 섞어 봐!',
+    '1 ROUND': '1라운드',
+    'BEST OF 3': '3판 2선승',
     'UPPERCUT!': '어퍼컷!',
     'SLAM!': '내려찍기!',
     Joystick: '조이스틱',

@@ -342,6 +342,13 @@
       .pick {
         font-size: 2cqw;
       }
+      /* one round a fight, or best of three */
+      .btn.rounds {
+        font-size: 1.6cqw;
+        padding: 0.5cqw 1.2cqw;
+        margin-left: 1.5cqw;
+        vertical-align: middle;
+      }
       .btn {
         color: #1d1208;
         font-size: 3cqw;
@@ -595,8 +602,8 @@
               Nara. The deer want your crackers. Fight your way to the Great Buddha.
             </p>
             <p class="rules" data-i18n="rules">
-              Beat every deer on the way to <span class="r">TODAIJI</span>. Best of three. Win to
-              unlock fighters.<br />
+              Beat every deer on the way to <span class="r">TODAIJI</span>. Win to unlock fighters.
+              Mashing <span class="r">A</span> alone gets guarded.<br />
               <span class="g">◀ ▶</span> move &middot; <span class="g">▲</span> jump &middot;
               <span class="g">▼</span> guard &middot; <span class="r">A A A</span>,
               <span class="r">A</span><span class="y">B</span><span class="r">A</span
@@ -612,7 +619,10 @@
             <p class="rules home" id="home-hint" hidden data-i18n>
               iPhone full screen: Share, Add to Home Screen.
             </p>
-            <p class="pick" data-i18n>PICK A LEVEL</p>
+            <p class="pick">
+              <span data-i18n>PICK A LEVEL</span>
+              <button class="btn ghost rounds" id="rounds" type="button">1 ROUND</button>
+            </p>
             <div class="lvls">
               <button class="btn lvl l0" id="start" data-level="0" type="button" data-i18n>
                 FAWN <span>x1</span><small data-i18n>4 fights</small></button
