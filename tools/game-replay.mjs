@@ -353,6 +353,8 @@ function harness() {
     return {
       prints,
       text: fnv(2166136261, pageText()).toString(16),
+      // the words themselves, to print when they differ: a recording keeps only their fingerprint
+      words: pageText(),
       scores,
       cpuMean: cpu.reduce((a, b) => a + b, 0) / cpu.length,
       cpuP95: cpu[Math.floor(cpu.length * 0.95)],
@@ -494,12 +496,31 @@ async function replay(browser, slug, { mode, from, pixels }, renderer) {
   const levels = [];
   for (const level of [0, 1, 2]) {
     const r = await play(browser, html, level);
-    levels.push({ level, prints: r.prints, text: r.text, scores: r.scores, errors: r.errors });
+    levels.push({
+      level,
+      prints: r.prints,
+      text: r.text,
+      scores: r.scores,
+      errors: r.errors,
+      words: r.words,
+    });
   }
   const file = join(OUT, `${slug}.json`);
   const write = (recording) => writeFile(file, `${JSON.stringify(recording, null, 1)}\n`);
   if (mode === 'record') {
-    await write({ slug, frames: FRAMES, every: EVERY, renderer, levels });
+    await write({
+      slug,
+      frames: FRAMES,
+      every: EVERY,
+      renderer,
+      levels: levels.map(({ level, prints, text, scores, errors }) => ({
+        level,
+        prints,
+        text,
+        scores,
+        errors,
+      })),
+    });
     const games = levels.map((l) => l.scores.length).join('/');
     const errs = levels.flatMap((l) => l.errors);
     return {
@@ -525,7 +546,12 @@ async function replay(browser, slug, { mode, from, pixels }, renderer) {
     if (got.errors.length) problems.push(`page errors: ${got.errors.join('; ')}`);
     if (JSON.stringify(got.scores) !== JSON.stringify(exp.scores))
       problems.push(`scores ${JSON.stringify(got.scores)} != ${JSON.stringify(exp.scores)}`);
-    if (got.text !== exp.text) problems.push('page text differs at the end');
+    if (got.text !== exp.text || process.env.REPLAY_WORDS) {
+      if (got.text !== exp.text) problems.push('page text differs at the end');
+      console.log(
+        `note ${slug} level ${got.level}: the page ended saying: ${got.words.slice(0, 600)}`,
+      );
+    }
     const firstDiff = compare ? got.prints.findIndex((p, i) => p !== exp.prints[i]) : -1;
     if (firstDiff !== -1) problems.push(`pixels first differ at frame ${(firstDiff + 1) * EVERY}`);
     if (problems.length) failed = true;
