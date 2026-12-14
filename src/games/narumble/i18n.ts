@@ -9,11 +9,16 @@ export const t = gameTranslator({
     'Nara. The deer want your crackers. Fight your way to the Great Buddha.':
       '奈良。鹿たちがせんべいをねらっている。戦って大仏さまのもとへ。',
     rules:
-      '<span class="r">東大寺</span>までの鹿をぜんぶ倒そう。3ラウンド、2本先取。勝つと新しいファイターが使える。<br /><span class="g">◀ ▶</span> 移動 &middot; <span class="g">▲</span> ジャンプ &middot; <span class="g">▼</span> ガード &middot; <span class="r">A A A</span> コンボ &middot; <span class="y">B</span> ひっさつ（せんべい1枚）<br />ジャンプして <span class="r">A</span>。ぎりぎりでガードして <span class="r">A</span> でカウンター。勝ったら <span class="y">B</span> でフィニッシュ。',
+      '<span class="r">東大寺</span>までの鹿をぜんぶ倒そう。3ラウンド、2本先取。勝つと新しいファイターが使える。<br /><span class="g">◀ ▶</span> 移動 &middot; <span class="g">▲</span> ジャンプ &middot; <span class="g">▼</span> ガード &middot; <span class="r">A A A</span> か <span class="r">A</span> <span class="y">B</span> <span class="r">A</span> <span class="y">B</span> でコンボ &middot; <span class="y">B</span> ひっさつ（せんべい1枚）<br />ジャンプして <span class="r">A</span>。ぎりぎりでガードして <span class="r">A</span> でカウンター。勝ったら <span class="y">B</span> でフィニッシュ。',
     keys: 'キー: 矢印か WASD &middot; <span class="r">Z</span> こうげき &middot; <span class="y">X</span> ひっさつ',
     '{n} HITS!': '{n} ヒット！',
     'PERFECT GUARD!': 'ジャストガード！',
     'COUNTER!': 'カウンター！',
+    'iPhone full screen: Share, Add to Home Screen.':
+      'iPhoneで全画面にするには：共有 → ホーム画面に追加。',
+    'UPPERCUT!': 'アッパー！',
+    'SLAM!': 'たたきつけ！',
+    Joystick: 'ジョイスティック',
     'SLIDE!': 'スライディング！',
     'LAUNCHER!': 'うちあげ！',
     'GUARD BREAK!': 'ガードくずし！',
@@ -167,11 +172,16 @@ export const t = gameTranslator({
     'Nara. The deer want your crackers. Fight your way to the Great Buddha.':
       '나라. 사슴들이 센베이를 노린다. 싸워서 대불님께 가자.',
     rules:
-      '토너먼트에서 이겨 <span class="r">도다이지</span>로. 경기는 3라운드, 2선승.<br /><span class="g">◀ ▶</span> 이동 &middot; <span class="g">▲</span> 점프 &middot; <span class="g">▼</span> 가드 &middot; <span class="r">A A A</span> 콤보 &middot; <span class="y">B</span> 필살기 (센베 1장)<br />점프 후 <span class="r">A</span>. 딱 맞춰 가드한 뒤 <span class="r">A</span>로 카운터. 이기면 <span class="y">B</span>로 피니시.',
+      '토너먼트에서 이겨 <span class="r">도다이지</span>로. 경기는 3라운드, 2선승.<br /><span class="g">◀ ▶</span> 이동 &middot; <span class="g">▲</span> 점프 &middot; <span class="g">▼</span> 가드 &middot; <span class="r">A A A</span> 또는 <span class="r">A</span> <span class="y">B</span> <span class="r">A</span> <span class="y">B</span> 콤보 &middot; <span class="y">B</span> 필살기 (센베 1장)<br />점프 후 <span class="r">A</span>. 딱 맞춰 가드한 뒤 <span class="r">A</span>로 카운터. 이기면 <span class="y">B</span>로 피니시.',
     keys: '키: 방향키 또는 WASD &middot; <span class="r">Z</span> 공격 &middot; <span class="y">X</span> 필살기',
     '{n} HITS!': '{n} 히트!',
     'PERFECT GUARD!': '퍼펙트 가드!',
     'COUNTER!': '카운터!',
+    'iPhone full screen: Share, Add to Home Screen.':
+      'iPhone에서 전체 화면으로: 공유 → 홈 화면에 추가.',
+    'UPPERCUT!': '어퍼컷!',
+    'SLAM!': '내려찍기!',
+    Joystick: '조이스틱',
     'SLIDE!': '슬라이딩!',
     'LAUNCHER!': '띄우기!',
     'GUARD BREAK!': '가드 브레이크!',

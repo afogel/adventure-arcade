@@ -81,6 +81,10 @@ export interface Fighter {
   /** Which hit of a combo this swing is (0, 1, 2), and whether the next is already asked for. */
   chain: number;
   again: boolean;
+  /** The player's buttons pressed during a hit and not yet used, oldest first: 'A', 'BA'. */
+  queue: string;
+  /** The buttons of the string so far: 'A', 'AB', 'ABA'. */
+  seq: string;
   /** This swing is a counter. */
   riposte: boolean;
   /** The secret move this swing is, if it is one. */
@@ -146,6 +150,9 @@ export interface Spark {
   t: number;
 }
 
+/** The hits of a string that get their name called. */
+export type LinkName = 'heavy' | 'upper' | 'slam';
+
 /** The moves nobody is told about: a slide out of a dash, a launcher, a guard breaker, a dive. */
 export type Secret = 'slide' | 'launch' | 'break' | 'dive';
 
@@ -167,6 +174,7 @@ export type FightEvent =
       side: 0 | 1;
     }
   | { type: 'secret'; side: 0 | 1; move: Secret }
+  | { type: 'link'; side: 0 | 1; name: LinkName }
   | { type: 'round' | 'fight' | 'time' }
   | { type: 'ko'; side: 0 | 1 };
 
@@ -200,8 +208,32 @@ const GRAVITY = 520,
 const PERFECT_GUARD = 0.2,
   COUNTER_SECONDS = 0.6;
 /** What the second and third hits of a combo, and a counter, do next to a plain hit. */
-const CHAIN_POWER = [1, 1.1, 1.6] as const,
-  COUNTER_POWER = 1.5;
+/**
+ * The strings: which buttons, in order, go into which hit, as long as each one lands. Three As
+ * are anyone's. The ones that alternate A and B are the player's: B is a slower, heavier shove.
+ */
+interface Link {
+  /** How hard it hits next to a plain hit. */
+  power: number;
+  heavy?: boolean;
+  knock?: boolean;
+  launch?: boolean;
+  stun?: number;
+  name?: LinkName;
+}
+const LINKS: Partial<Record<string, Link>> = {
+  A: { power: 1 },
+  AA: { power: 1.1 },
+  AAA: { power: 1.6, knock: true },
+  AAB: { power: 1.8, heavy: true, knock: true, name: 'heavy' },
+  AB: { power: 1.3, heavy: true, stun: 0.55, name: 'heavy' },
+  ABA: { power: 1.1, launch: true, name: 'upper' },
+  ABAB: { power: 1.7, heavy: true, knock: true, name: 'slam' },
+};
+const HEAVY_FROM = 0.12,
+  HEAVY_TO = 0.26,
+  HEAVY_SECONDS = 0.42;
+const COUNTER_POWER = 1.5;
 /** The secret moves: how hard each hits next to a plain hit, and what a dash is. */
 const SECRET_POWER: Record<Secret, number> = { slide: 1.3, launch: 1.2, break: 1.6, dive: 1.5 };
 const DOUBLE_TAP = 0.28,
@@ -274,6 +306,8 @@ function fighter(def: FighterDef, side: 0 | 1): Fighter {
     landed: -1,
     chain: 0,
     again: false,
+    queue: '',
+    seq: '',
     riposte: false,
     move: null,
     dash: 0,
@@ -370,10 +404,48 @@ const half = (me: Fighter): number => (me.def.body === 'human' ? 9 : 14);
 const canBeHit = (me: Fighter): boolean =>
   me.state !== 'down' && me.state !== 'getup' && me.state !== 'dizzy' && me.state !== 'win';
 
-/** True when `other` is within `reach` in front of `me`. */
-function inReach(me: Fighter, other: Fighter, reach: number): boolean {
+/** How tall a fighter is just now, from the feet up: what a blow has to cross to land. */
+export function tall(me: Fighter): number {
+  const { body } = me.def;
+  const full = body === 'human' ? 46 : body === 'buck' ? 40 : body === 'doe' ? 34 : 26;
+  if (me.state === 'down') return full * 0.35;
+  return me.state === 'guard' || me.state === 'dizzy' || me.state === 'crash' ? full * 0.85 : full;
+}
+
+/**
+ * Where a blow is: from `back` behind the attacker's middle out to its reach in front, and from
+ * `lo` to `hi` above the attacker's feet.
+ */
+interface Box {
+  back: number;
+  lo: number;
+  hi: number;
+}
+const BOX = {
+  /** A hit from standing: chest high. */
+  ground: { back: 2, lo: 6, hi: 36 },
+  /** A slide: along the floor, under nothing. */
+  low: { back: 2, lo: 0, hi: 18 },
+  /** A launcher or a slam: from the floor to over the head, so it finds them in the air. */
+  rising: { back: 2, lo: 0, hi: 70 },
+  /** A hit in the air: in front of the feet and below them. */
+  air: { back: 2, lo: -18, hi: 28 },
+  /** A dive: everything underneath. */
+  dive: { back: -8, lo: -34, hi: 18 },
+} as const satisfies Record<string, Box>;
+
+/** Keeps the player's presses made during a hit, in order, for the hits that follow it. */
+function queueUp(me: Fighter, pad: Pad): void {
+  if (pad.a) me.queue += 'A';
+  if (pad.b) me.queue += 'B';
+  if (me.queue.length > 3) me.queue = me.queue.slice(0, 3);
+}
+
+/** True when the blow `box`, reaching `reach` in front of `me`, overlaps `other`'s body. */
+function inReach(me: Fighter, other: Fighter, reach: number, box: Box = BOX.ground): boolean {
   const ahead = (other.x - me.x) * me.face;
-  return ahead > -8 && ahead < reach + half(other) && Math.abs(me.y - other.y) < 34;
+  if (ahead <= box.back - half(other) || ahead >= reach + half(other)) return false;
+  return me.y + box.hi > other.y && me.y + box.lo < other.y + tall(other);
 }
 
 interface Blow {
@@ -404,7 +476,11 @@ function strike(match: Match, attacker: Fighter, victim: Fighter, blow: Blow): b
     (held === 'stubborn' ? 0.4 : 1);
   // the munchies: every bite that lands goes straight back into her
   if (up === 'munchies') attacker.hp = Math.min(attacker.def.energy, attacker.hp + 3);
-  const at = { x: victim.x - way * 6, y: victim.y + 24 };
+  // the star lands on the side of the body the blow came from, not over a small deer's head
+  const at = {
+    x: victim.x - way * half(victim) * 0.5,
+    y: victim.y + Math.min(26, tall(victim) * 0.62),
+  };
   if (victim.armor > 0) {
     match.sparks.push({ kind: 'guard', ...at, t: 0 });
     match.events.push({ type: 'guard', side: victim.side });
@@ -446,7 +522,9 @@ function strike(match: Match, attacker: Fighter, victim: Fighter, blow: Blow): b
     match.events.push({ type: 'hit', side: victim.side });
     return true;
   }
-  if (blow.knock === true || victim.combo >= 3 || victim.hp <= 0) {
+  // a launch pops them up whatever hit of the string it is, so the next one can find them
+  const floored = blow.launch === true ? false : blow.knock === true || victim.combo >= 3;
+  if (floored || victim.hp <= 0) {
     set(victim, 'down');
     victim.vx = way * 90;
     victim.vy = 120;
@@ -617,6 +695,7 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
   me.sinceDown = me.side === 0 && pad.down ? 0 : me.sinceDown + dt;
   me.dash = Math.max(0, me.dash - dt);
   stepCrack(match, me, other, dt);
+  if (me.state !== 'hit') me.queue = '';
   switch (me.state) {
     case 'idle':
     case 'walk': {
@@ -641,6 +720,7 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
         me.move = secret;
         me.dash = 0;
         me.chain = 0;
+        me.seq = 'A';
         me.again = false;
         me.vx = 0;
         match.events.push({ type: 'swing', side: me.side });
@@ -682,6 +762,7 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
           me.riposte = me.counter > 0 && !launch;
           me.move = launch ? 'launch' : null;
           me.chain = 0;
+          me.seq = 'A';
           me.again = false;
           match.events.push({ type: 'swing', side: me.side });
           if (launch) match.events.push({ type: 'secret', side: me.side, move: 'launch' });
@@ -691,6 +772,7 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
         set(me, 'hit');
         me.riposte = true;
         me.chain = 0;
+        me.seq = 'A';
         me.again = false;
         match.events.push({ type: 'swing', side: me.side });
       }
@@ -703,6 +785,7 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
         set(me, 'hit');
         me.move = 'launch';
         me.chain = 0;
+        me.seq = 'A';
         me.again = false;
         match.events.push({ type: 'swing', side: me.side });
         match.events.push({ type: 'secret', side: me.side, move: 'launch' });
@@ -723,7 +806,7 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
         me.air >= 0 &&
         !me.struck &&
         (me.move === 'dive' || me.t < me.air + 0.25) &&
-        inReach(me, other, me.def.reach)
+        inReach(me, other, me.def.reach, me.move === 'dive' ? BOX.dive : BOX.air)
       )
         me.struck = strike(match, me, other, {
           damage: me.move === 'dive' ? me.def.power * SECRET_POWER.dive : me.def.power + 1,
@@ -734,25 +817,35 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
       break;
     case 'hit': {
       const secret = me.move;
-      const from = secret === 'break' ? BREAK_FROM : HIT_FROM,
-        to = secret === 'break' ? BREAK_TO : HIT_TO;
+      const link = secret === null ? LINKS[me.seq] : undefined;
+      const heavy = link?.heavy === true;
+      const from = secret === 'break' ? BREAK_FROM : heavy ? HEAVY_FROM : HIT_FROM,
+        to = secret === 'break' ? BREAK_TO : heavy ? HEAVY_TO : HIT_TO;
+      const box =
+        secret === 'slide'
+          ? BOX.low
+          : secret === 'launch' || link?.launch === true || link?.name === 'slam'
+            ? BOX.rising
+            : BOX.ground;
       // the slide keeps going along the ground while it hits
       me.vx = secret === 'slide' && me.t < HIT_TO ? me.face * 150 : 0;
-      if (pad.a && me.t > 0.02) me.again = true;
-      if (!me.struck && me.t >= from && me.t <= to && inReach(me, other, me.def.reach)) {
-        const countering = me.counter > 0 && me.chain === 0;
-        const last = me.chain === 2;
+      if (me.side === 0) queueUp(me, pad);
+      else if (pad.a && me.t > 0.02) me.again = true;
+      if (!me.struck && me.t >= from && me.t <= to && inReach(me, other, me.def.reach, box)) {
+        const countering = me.counter > 0 && me.seq === 'A';
         me.struck = strike(match, me, other, {
           damage:
             me.def.power *
-            (CHAIN_POWER[me.chain] ?? 1) *
+            (link?.power ?? 1) *
             (countering ? COUNTER_POWER : 1) *
             (secret === null ? 1 : SECRET_POWER[secret]),
           from: me.x,
           earns: true,
-          ...(last || secret === 'slide' ? { knock: true } : { stun: 0.36 }),
+          ...(link?.knock === true || secret === 'slide'
+            ? { knock: true }
+            : { stun: link?.stun ?? 0.36 }),
           ...(secret === 'break' ? { breaks: true, stun: 0.6 } : {}),
-          ...(secret === 'launch' ? { launch: true } : {}),
+          ...(secret === 'launch' || link?.launch === true ? { launch: true } : {}),
         });
         if (countering && me.struck) {
           me.counter = 0;
@@ -761,21 +854,32 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
       }
       // a hit that landed can go straight into the next one, or into the special
       if (me.struck && me.t >= to) {
-        if (pad.b && me.meter >= 1) {
-          startSpecial(match, me);
-          break;
-        }
-        if (me.again && me.chain < 2) {
-          const next = me.chain + 1;
+        // the player's next button is the oldest one waiting; a deer has only what it holds now
+        const asked = me.side === 0 ? me.queue.charAt(0) : pad.b ? 'B' : me.again ? 'A' : '';
+        if (me.side === 0) me.queue = me.queue.slice(1);
+        const wantsB = asked === 'B';
+        const next = secret === null ? me.seq + asked : '';
+        const then = asked === '' ? undefined : LINKS[next];
+        if (then !== undefined && (me.side === 0 || !wantsB)) {
           set(me, 'hit');
-          me.chain = next;
+          me.seq = next;
+          // how many plain hits in a row this is, for which frame is drawn
+          me.chain = /^A+$/.test(next) ? next.length - 1 : 0;
           me.again = false;
           me.x += me.face * 4;
           match.events.push({ type: 'swing', side: me.side });
+          if (then.name !== undefined)
+            match.events.push({ type: 'link', side: me.side, name: then.name });
+          break;
+        }
+        // a B that is no part of a string spends a senbei on the special
+        if (wantsB && me.meter >= 1) {
+          startSpecial(match, me);
           break;
         }
       }
-      if (me.t >= (secret === 'break' ? BREAK_SECONDS : HIT_SECONDS)) set(me, 'idle');
+      if (me.t >= (secret === 'break' ? BREAK_SECONDS : heavy ? HEAVY_SECONDS : HIT_SECONDS))
+        set(me, 'idle');
       break;
     }
     case 'hurt':
@@ -1059,6 +1163,8 @@ export function stepMatch(match: Match, pad: Pad, dt: number): void {
   match.sparks = match.sparks.filter((each) => each.t < 0.4);
   if (match.freeze > 0) {
     match.freeze -= dt;
+    // a button pressed while a hit holds everything still is kept for when it lets go
+    if (player.state === 'hit') queueUp(player, pad);
     return;
   }
   match.t += dt;
@@ -1079,18 +1185,28 @@ export function stepMatch(match: Match, pad: Pad, dt: number): void {
       // two fighters can't stand in the same place
       const gap = cpu.x - player.x;
       const room = half(player) + half(cpu) - 2;
+      const grounded = player.y < 12 && cpu.y < 12;
+      // one coming down onto the other slides off to the side instead of landing inside them
+      const landing =
+        player.y < cpu.y + tall(cpu) &&
+        cpu.y < player.y + tall(player) &&
+        (player.y > cpu.y ? player.vy : cpu.vy) < 0;
       if (
         Math.abs(gap) < room &&
-        player.y < 12 &&
-        cpu.y < 12 &&
+        (grounded || landing) &&
         !player.ghost &&
         !cpu.ghost &&
         player.state !== 'down' &&
         cpu.state !== 'down'
       ) {
-        const push = ((room - Math.abs(gap)) / 2) * (gap >= 0 ? 1 : -1);
-        player.x = clamp(player.x - push, LEFT, RIGHT);
-        cpu.x = clamp(cpu.x + push, LEFT, RIGHT);
+        const way = gap >= 0 ? 1 : -1;
+        const apart = grounded ? room - Math.abs(gap) : Math.min(room - Math.abs(gap), 170 * dt);
+        const was = player.x;
+        player.x = clamp(player.x - (way * apart) / 2, LEFT, RIGHT);
+        // against a wall, the one with room takes what the other could not
+        cpu.x = clamp(cpu.x + way * (apart - Math.abs(player.x - was)), LEFT, RIGHT);
+        const short = room - Math.abs(cpu.x - player.x);
+        if (grounded && short > 0) player.x = clamp(player.x - way * short, LEFT, RIGHT);
       }
       stepPack(match, cpu, player, dt);
       for (const each of match.shots) stepShot(match, each, dt);

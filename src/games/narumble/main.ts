@@ -74,6 +74,10 @@ const BOARD_PICTURE = img(BOARD_BG),
   VERSUS_PICTURE = img(VERSUS_BG);
 
 const canvas = canvasById('game');
+const stage = byId('stage'),
+  stick = byId('stick'),
+  stickBase = byId('stick-base'),
+  knob = byId('knob');
 const ctx = context2d(canvas);
 ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
 ctx.imageSmoothingEnabled = false;
@@ -169,7 +173,8 @@ function press(key: keyof Pad, down: boolean): void {
     }
   }
   held[key] = down;
-  byId(key).classList.toggle('held', down);
+  if (key === 'a' || key === 'b') byId(key).classList.toggle('held', down);
+  else stick.toggleAttribute(`data-${key}`, down);
 }
 
 /* ---------- haptics ---------- */
@@ -257,6 +262,7 @@ function prizesFor(beaten: FighterDef): FighterDef[] {
 }
 
 function pickFighter(def: FighterDef): void {
+  fillScreen();
   hero = def;
   const stops = LADDERS[LEVELS.indexOf(level)] ?? LADDERS[0] ?? [];
   ladder = DEER.filter((each) => stops.includes(each.id));
@@ -330,6 +336,13 @@ function hear(game: Match): void {
         break;
       case 'counter':
         if (event.side === 0) pop = { words: t('COUNTER!'), left: 0.9 };
+        break;
+      case 'link':
+        if (event.side === 0) {
+          if (event.name === 'upper') pop = { words: t('UPPERCUT!'), left: 0.9 };
+          else if (event.name === 'slam') pop = { words: t('SLAM!'), left: 1.1 };
+          buzz(event.name === 'slam' ? 40 : 24, false);
+        }
         break;
       case 'secret':
         if (event.side === 0) {
@@ -533,6 +546,7 @@ function viewOf(me: Fighter): View {
     chain: me.chain,
     move: me.move,
     riposte: me.riposte,
+    seq: me.seq,
     dashing: me.dash > 0,
     perfect: me.state === 'guard' && me.counter > 0,
     lift: me.y,
@@ -558,6 +572,9 @@ function drawStroke(view: View): void {
   else if (view.move === 'break') draw(FX.shock, 0.22, 22, 20, 30);
   else if (view.move === 'slide') return;
   else if (view.riposte === true) draw(FX.cross, 0.08, 20, 22, 30);
+  else if (view.seq === 'AB' || view.seq === 'AAB') draw(FX.shock, 0.12, 22, 20, 30);
+  else if (view.seq === 'ABA') draw(FX.rising, 0.08, 14, 26, 36);
+  else if (view.seq === 'ABAB') draw(FX.cross, 0.12, 22, 26, 40);
   else if (view.chain === 1) draw(FX.slash, 0.06, 18, 20, 28);
   else if (view.chain === 2) draw(FX.cross, 0.08, 22, 22, 34);
 }
@@ -1149,22 +1166,73 @@ document.addEventListener(
   { passive: false },
 );
 
-for (const key of ['left', 'right', 'up', 'down', 'a', 'b'] as const) {
+for (const key of ['a', 'b'] as const) {
   const button = byId(key);
   button.addEventListener('pointerdown', (event) => {
     event.preventDefault();
     unlockAudio();
-    if (key === 'a' || key === 'b') buzz(key === 'a' ? 12 : 22, true);
+    buzz(key === 'a' ? 12 : 22, true);
     press(key, true);
   });
   for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const)
     button.addEventListener(type, () => {
       press(key, false);
     });
-  button.addEventListener('contextmenu', (event) => {
-    event.preventDefault();
-  });
 }
+
+// The joystick. A thumb anywhere on the left-hand side steers at once, by where it is from the
+// middle of the base: no drag is needed to start moving, and the smallest lean past the dead
+// middle counts. It is read on every pointer event, not once a frame, and left or right also
+// answers a little off the straight line, so a diagonal is both at once.
+/** How far from the middle nothing happens, as a share of the base's radius, and how far the
+ * knob travels, as a percentage of its own width. */
+const STICK_DEAD = 0.16,
+  STICK_THROW = 68;
+let steering: number | null = null;
+
+function steer(event: PointerEvent | null): void {
+  let x = 0,
+    y = 0;
+  if (event !== null) {
+    const base = stickBase.getBoundingClientRect();
+    const radius = Math.max(1, Math.min(base.width, base.height) / 2);
+    const dx = (event.clientX - (base.left + base.width / 2)) / radius,
+      dy = (event.clientY - (base.top + base.height / 2)) / radius;
+    // an upright phone has the console turned a quarter turn (index.html)
+    const frame = stage.getBoundingClientRect();
+    const turned = frame.height > frame.width;
+    x = turned ? dy : dx;
+    y = turned ? -dx : dy;
+  }
+  const far = Math.hypot(x, y);
+  const live = far > STICK_DEAD;
+  // sideways counts within 68 degrees of level, up and down within 50 of upright
+  press('left', live && x / far < -0.37);
+  press('right', live && x / far > 0.37);
+  press('up', live && y / far < -0.64);
+  press('down', live && y / far > 0.64);
+  const lean = far > 1 ? 1 / far : 1;
+  knob.style.transform =
+    event === null
+      ? ''
+      : `translate(${String(x * lean * STICK_THROW)}%, ${String(y * lean * STICK_THROW)}%)`;
+}
+stick.addEventListener('pointerdown', (event) => {
+  event.preventDefault();
+  unlockAudio();
+  steering = event.pointerId;
+  stick.setPointerCapture(event.pointerId);
+  steer(event);
+});
+stick.addEventListener('pointermove', (event) => {
+  if (event.pointerId === steering) steer(event);
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+  stick.addEventListener(type, (event) => {
+    if (event.pointerId !== steering) return;
+    steering = null;
+    steer(null);
+  });
 canvas.addEventListener('pointerdown', () => {
   unlockAudio();
   pressedGo = true;
@@ -1232,13 +1300,25 @@ window.addEventListener('blur', () => {
 function fillScreen(): void {
   if (!matchMedia('(pointer: coarse)').matches || document.fullscreenElement !== null) return;
   const root = document.documentElement;
-  // an iPhone has neither of these
-  if (!('requestFullscreen' in root) || !('lock' in screen.orientation)) return;
-  const turn = screen.orientation as unknown as { lock: (way: string) => Promise<void> };
+  // an iPhone has no full screen for a page: only the Home Screen app gives it one
+  if (!('requestFullscreen' in root)) return;
+  const turn = screen.orientation as unknown as { lock?: (way: string) => Promise<void> };
   root
     .requestFullscreen({ navigationUI: 'hide' })
-    .then(() => turn.lock('landscape'))
+    .then(() => turn.lock?.('landscape'))
     .catch(() => undefined);
+}
+
+// An iPhone's browser keeps its bars, where a thumb finds the tabs. Opened from the Home Screen
+// there are none, so say so on the title, to the players it is true for.
+{
+  const installed =
+    matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches ||
+    (navigator as unknown as { standalone?: boolean }).standalone === true;
+  byId('home-hint').hidden =
+    installed ||
+    !matchMedia('(pointer: coarse)').matches ||
+    'requestFullscreen' in document.documentElement;
 }
 
 onLevelPick(LEVELS, (picked) => {
