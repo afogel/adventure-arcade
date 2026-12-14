@@ -12,6 +12,8 @@
 
 /** How many lamps a room can be lit by at once (the stop's own, and the next stop's mid-step). */
 export const MAX_LAMPS = 8;
+/** How many patches of a picture can sway at once. */
+export const MAX_SWAYS = 4;
 
 const HEAD = `#version 300 es
 precision highp float;
@@ -56,6 +58,9 @@ uniform vec3 ambient;
 uniform vec4 lampAt[${String(MAX_LAMPS)}];
 uniform vec4 lampGlow[${String(MAX_LAMPS)}];
 uniform vec4 haze;
+// what moves in a breath of air: where in the picture (xy), how far round (z), how much (w)
+uniform vec4 sway[${String(MAX_SWAYS)}];
+uniform float time;
 out vec4 colour;
 
 vec3 placeOf(vec2 p) {
@@ -64,7 +69,16 @@ vec3 placeOf(vec2 p) {
 }
 
 void main() {
-  vec3 paint = texture(picture, uv).rgb;
+  // leaves and flowers shift by a pixel or so, each part in its own time
+  vec2 drift = vec2(0.0);
+  for (int i = 0; i < ${String(MAX_SWAYS)}; i++) {
+    float near = 1.0 - smoothstep(0.35, 1.0, distance(uv, sway[i].xy) / max(sway[i].z, 0.001));
+    float beat = time * 1.3 + float(i) * 1.7;
+    drift += near * sway[i].w * vec2(
+      sin(beat + uv.y * 17.0) * 0.004 + sin(beat * 2.1 + uv.x * 23.0) * 0.002,
+      sin(beat * 0.8 + uv.x * 13.0) * 0.0015);
+  }
+  vec3 paint = texture(picture, uv + drift).rgb;
   paint *= paint;
 
   // which way the surface here faces, from how the room's depth changes around it
@@ -107,13 +121,29 @@ in vec2 uv;
 uniform sampler2D leaving;
 uniform sampler2D arriving;
 uniform float along;
+// 0: the two change over evenly. 1: the next opens out from 'door'. 2: it wipes in from 'side'.
+uniform float kind;
+uniform vec2 door;
+uniform float side;
+uniform float shape;
 uniform vec3 empty;
 out vec4 colour;
 void main() {
   vec4 a = texture(leaving, uv);
   vec4 b = texture(arriving, uv);
-  float wa = a.a * (1.0 - along);
-  float wb = b.a * along;
+  float t = along;
+  if (kind > 1.5) {
+    float x = side > 0.0 ? uv.x : 1.0 - uv.x;
+    float edge = 1.0 - along * 1.25;
+    t = smoothstep(edge, edge + 0.25, x);
+  } else if (kind > 0.5) {
+    // the doorway is taller than it is wide, and has grown to fill the view by the end
+    float away = length((uv - door) * vec2(shape * 1.5, 1.0));
+    float open = pow(smoothstep(0.12, 1.0, along), 1.6) * 2.6;
+    t = 1.0 - smoothstep(open - 0.4, open, away);
+  }
+  float wa = a.a * (1.0 - t);
+  float wb = b.a * t;
   float both = wa + wb;
   // where neither stop has anything to show (past the edge of both pictures), the dark of the house
   vec3 seen = both > 0.0 ? (a.rgb * wa + b.rgb * wb) / both : empty;

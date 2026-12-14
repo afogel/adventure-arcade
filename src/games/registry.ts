@@ -225,7 +225,7 @@ export const GAMES: readonly GameDef[] = [
     flag: '🇯🇵',
     emoji: '🏮',
     color: '#b08a4a',
-    maxScore: 560_000,
+    maxScore: 760_000,
   },
 ];
 

@@ -23,6 +23,15 @@ import { t } from './i18n';
 /** A way on from a stop: where it is in the picture, and where it leads. */
 interface Way extends Spot {
   to: string;
+  /** True for the way back to where the player came from, rather than on through a doorway. */
+  back?: boolean;
+}
+/** Something in a picture that moves a little: leaves in the air, steam, a leaf coming down. */
+interface Alive {
+  kind: string;
+  u: number;
+  v: number;
+  r: number;
 }
 /** A thing to notice in a stop's picture. */
 interface Find extends Spot {
@@ -56,6 +65,16 @@ const ROOMS: Readonly<Record<string, string>> = {
   garden: 'The back garden',
   wellcourt: 'The well court',
   kitchen: 'The kitchen passage',
+  middle: 'The middle room',
+  stove: 'The cooking stoves',
+  bath: 'The bath closet',
+  detached: 'The garden room',
+  tearoom: 'The hearth room',
+  loft: 'The storehouse loft',
+  sidepath: 'The side path',
+  gate: 'The back gate',
+  mirror: 'The mirror corner',
+  covered: 'The covered passage',
 };
 const NOTICED: Readonly<Record<string, string>> = {
   sign: 'A blank wooden signboard by the door.',
@@ -81,14 +100,29 @@ const NOTICED: Readonly<Record<string, string>> = {
   gardenhouse: 'A garden house among the pines.',
   well: 'An old stone well.',
   range: 'The black cooking range and its pots.',
+  pots: 'Iron pots, lids on, over a cold fire.',
+  tub: 'A cedar bathtub, bound with hoops.',
+  bamboo: 'Young bamboo by the veranda.',
+  hearth: 'A kettle on a sunken hearth.',
+  twigs: 'Bare twigs in a dark jar.',
+  wall: 'An earthen wall, worn by rain.',
+  moss: 'Moss on the roof of the gate.',
+  glass: 'A round mirror on a red stand.',
+  cushions: 'Black cushions set out on a bench.',
+  beam: 'A beam still shaped like its tree.',
 };
 
 const ways = new Map<string, readonly Way[]>();
 const finds = new Map<string, readonly Find[]>();
 const shapes = new Map<string, number>();
+const turns = new Map<string, { left: string; right: string }>();
+const alive = new Map<string, readonly Alive[]>();
 const stops: WalkStop[] = STOPS.map((stop) => {
   ways.set(stop.id, stop.ways);
   finds.set(stop.id, stop.finds);
+  if ('turns' in stop) turns.set(stop.id, stop.turns);
+  const moving: readonly Alive[] = 'alive' in stop ? stop.alive : [];
+  alive.set(stop.id, moving);
   const lamps: WalkLamp[] = stop.lamps.map((lamp) => ({ ...lamp, colour: three(lamp.colour) }));
   const pictures: Readonly<Record<string, string>> = PICTURES;
   const depths: Readonly<Record<string, string>> = DEPTHS;
@@ -105,6 +139,7 @@ const stops: WalkStop[] = STOPS.map((stop) => {
     ambient,
     lamps,
     ...('sun' in stop ? { sun: stop.sun } : {}),
+    sways: moving.filter((one) => one.kind === 'sway'),
   };
 });
 const FIRST = need(stops[0], 'a first stop').id;
@@ -187,11 +222,26 @@ function footfall(delay: number): void {
 }
 
 function goTo(way: Way): void {
-  // a way at the foot of the picture turns round and goes back: a shorter walk
-  const seconds = way.v > 0.9 ? 1.5 : STEP;
-  if (!walk.go(way.to, seconds, { u: way.u, v: way.v })) return;
+  // going back is a plain change of view and a shorter walk; going on walks in through the way
+  const seconds = way.back === true ? 1.3 : STEP;
+  if (!walk.go(way.to, seconds, way.back === true ? 'step' : { u: way.u, v: way.v })) return;
   for (let step = 0; step < Math.round(seconds / 0.55); step++) footfall(0.15 + step * 0.55);
 }
+
+/** Turns on the spot to the view on the right (1) or the left (-1), where the room has one. */
+function turnTo(side: 1 | -1): boolean {
+  const round = turns.get(walk.here);
+  if (!round || walk.bound !== null) return false;
+  if (!walk.go(side > 0 ? round.right : round.left, 1.1, { turn: side })) return false;
+  beep(70, 0.12, 'triangle', 0.035, -20, 0.1);
+  pushed = 0;
+  return true;
+}
+/** How far past the edge of the picture the player has dragged (the sign says which way). */
+let pushed = 0;
+
+/** The small things drawn over the view that come and go: rings where a finger touched. */
+const rings: { x: number; y: number; age: number }[] = [];
 
 function notice(find: Find): void {
   game.noticed.add(find.id);
@@ -208,6 +258,8 @@ let finishSoon = 0;
 function update(dt: number): void {
   game.clock += dt;
   walk.update(dt);
+  for (const ring of rings) ring.age += dt;
+  while (rings[0] && rings[0].age > 0.7) rings.shift();
   if (game.saying > 0) {
     game.saying -= dt;
     if (game.saying <= 0) sayEl.classList.remove('on');
@@ -260,10 +312,16 @@ canvasEl.addEventListener('pointermove', (event) => {
   if (Math.hypot(event.clientX - held.startX, event.clientY - held.startY) > 8) held.moved = true;
   // the picture follows the finger: drag it right to see what is on the left
   if (held.moved) {
-    walk.turn(
+    const over = walk.turn(
       (-(event.clientX - held.x) / box.width) * 2.4,
       ((event.clientY - held.y) / box.height) * 2.4,
     );
+    // dragging on past the edge of the picture turns to the next view of the room
+    pushed = over === 0 || Math.sign(over) !== Math.sign(pushed) ? over : pushed + over;
+    if (Math.abs(pushed) > 0.5 && turnTo(pushed > 0 ? 1 : -1)) {
+      held = null;
+      return;
+    }
   }
   held.x = event.clientX;
   held.y = event.clientY;
@@ -277,8 +335,16 @@ function tap(clientX: number, clientY: number): void {
   const shape = shapes.get(walk.here) ?? 1.33;
   const waiting = (finds.get(walk.here) ?? []).filter((find) => !game.noticed.has(find.id));
   const find = spotAt(waiting, at.u, at.v, shape);
+  const x = (clientX - box.left) / box.width;
+  const y = (clientY - box.top) / box.height;
   if (find) {
     notice(find);
+    rings.push({ x, y, age: 0 });
+    return;
+  }
+  // the lights at the sides of the view turn to the room's other views
+  if (turns.has(walk.here) && Math.abs(y - 0.5) < 0.12 && (x < 0.14 || x > 0.86)) {
+    turnTo(x > 0.5 ? 1 : -1);
     return;
   }
   const way = spotAt(
@@ -287,7 +353,17 @@ function tap(clientX: number, clientY: number): void {
     at.v,
     shape,
   );
-  if (way) goTo(way);
+  if (way) {
+    goTo(way);
+    return;
+  }
+  // nothing to find or walk to there, but the house still answers a touch
+  rings.push({ x, y, age: 0 });
+  const touched = walk.touch(at.u, at.v);
+  if (touched === 'lamp') beep(1320, 0.7, 'sine', 0.03, -30);
+  else if (touched === 'leaves') {
+    for (let i = 0; i < 4; i++) beep(2400 + i * 310, 0.05, 'triangle', 0.012, -600, i * 0.045);
+  } else beep(180, 0.05, 'triangle', 0.02, -40);
 }
 
 const release = (event: PointerEvent): void => {
@@ -304,9 +380,11 @@ addEventListener('keydown', (event) => {
     if (event.key === 'Enter' || event.key === ' ') begin();
     return;
   }
-  if (event.key === 'ArrowLeft') walk.turn(-0.25, 0);
-  else if (event.key === 'ArrowRight') walk.turn(0.25, 0);
-  else if (event.key === 'ArrowUp') {
+  if (event.key === 'ArrowLeft') {
+    if (walk.turn(-0.25, 0) !== 0) turnTo(-1);
+  } else if (event.key === 'ArrowRight') {
+    if (walk.turn(0.25, 0) !== 0) turnTo(1);
+  } else if (event.key === 'ArrowUp') {
     const way = (ways.get(walk.here) ?? [])[0];
     if (way && walk.bound === null) goTo(way);
   } else if (event.key === 'ArrowDown') {
@@ -337,6 +415,18 @@ function drawMarks(): void {
     if (at?.seen !== true) continue;
     const x = at.x * wide;
     const y = at.y * high;
+    if (way.back === true) {
+      // the way back: a small mark pointing down, out of the picture
+      const arm = unit * 2.2;
+      marks.strokeStyle = `rgba(255,240,205,${String((0.4 + breath * 0.2) * show)})`;
+      marks.lineWidth = unit * 0.5;
+      marks.beginPath();
+      marks.moveTo(x - arm, y - arm * 0.5);
+      marks.lineTo(x, y + arm * 0.5);
+      marks.lineTo(x + arm, y - arm * 0.5);
+      marks.stroke();
+      continue;
+    }
     const size = unit * (3.2 + breath * 0.8);
     const glow = marks.createRadialGradient(x, y, 0, x, y, size * 2.4);
     glow.addColorStop(0, `rgba(255,236,190,${String(0.5 * show)})`);
@@ -352,6 +442,21 @@ function drawMarks(): void {
     marks.arc(x, y, size, 0, Math.PI * 2);
     marks.stroke();
   }
+  // where the room has more to see to the left and right, a mark at each side of the view
+  if (turns.has(walk.here)) {
+    const arm = unit * 2.2;
+    marks.strokeStyle = `rgba(255,240,205,${String((0.4 + breath * 0.25) * show)})`;
+    marks.lineWidth = unit * 0.5;
+    for (const side of [-1, 1]) {
+      const x = wide / 2 + side * (wide / 2 - unit * 5 - breath * unit * 0.6);
+      marks.beginPath();
+      marks.moveTo(x - side * arm * 0.5, high / 2 - arm);
+      marks.lineTo(x + side * arm * 0.5, high / 2);
+      marks.lineTo(x - side * arm * 0.5, high / 2 + arm);
+      marks.stroke();
+    }
+  }
+  drawLife(wide, high, unit, show);
   // something in the room catches the light now and then
   for (const find of finds.get(walk.here) ?? []) {
     if (game.noticed.has(find.id)) continue;
@@ -370,6 +475,56 @@ function drawMarks(): void {
     marks.moveTo(x, y - arm);
     marks.lineTo(x, y + arm);
     marks.stroke();
+  }
+}
+
+/** Steam over what is hot, the odd leaf coming down, and a ring wherever a finger touched. */
+function drawLife(wide: number, high: number, unit: number, show: number): void {
+  for (const ring of rings) {
+    const k = ring.age / 0.7;
+    marks.strokeStyle = `rgba(255,244,214,${String(0.5 * (1 - k) * show)})`;
+    marks.lineWidth = unit * 0.4;
+    marks.beginPath();
+    marks.arc(ring.x * wide, ring.y * high, unit * (1 + k * 5), 0, Math.PI * 2);
+    marks.stroke();
+  }
+  if (reduceMotion) return;
+  for (const [n, one] of (alive.get(walk.here) ?? []).entries()) {
+    if (one.kind === 'steam') {
+      const at = walk.onScreen(one.u, one.v);
+      if (at?.seen !== true) continue;
+      // a few wisps, each rising, widening and thinning out, one after another
+      for (let wisp = 0; wisp < 5; wisp++) {
+        const k = (game.clock * 0.22 + wisp / 5 + n * 0.37) % 1;
+        const x =
+          at.x * wide + Math.sin(k * 5 + wisp * 2.4 + game.clock * 0.6) * unit * (1 + k * 3);
+        const y = at.y * high - k * unit * 16;
+        const size = unit * (1.2 + k * 3.2);
+        const mist = marks.createRadialGradient(x, y, 0, x, y, size);
+        mist.addColorStop(0, `rgba(255,250,240,${String(0.16 * Math.sin(k * Math.PI) * show)})`);
+        mist.addColorStop(1, 'rgba(255,250,240,0)');
+        marks.fillStyle = mist;
+        marks.beginPath();
+        marks.arc(x, y, size, 0, Math.PI * 2);
+        marks.fill();
+      }
+    } else if (one.kind === 'leaves') {
+      // one or two leaves at a time, rocking as they fall the height of the view
+      for (let leaf = 0; leaf < 2; leaf++) {
+        const turn = game.clock * 0.085 + leaf * 0.53 + n * 0.21;
+        const k = turn % 1;
+        const seed = Math.floor(turn) * 7.13 + leaf * 3.7;
+        const x = (((Math.sin(seed) + 1) / 2) * 0.8 + 0.1 + Math.sin(k * 9 + seed) * 0.05) * wide;
+        const y = (k * 1.2 - 0.1) * high;
+        const size = unit * 1.1;
+        marks.save();
+        marks.translate(Math.round(x), Math.round(y));
+        marks.rotate(Math.sin(k * 14 + seed) * 0.9);
+        marks.fillStyle = `rgba(${leaf === 0 ? '178,74,44' : '196,150,60'},${String(0.85 * show)})`;
+        marks.fillRect(-size, -size * 0.45, size * 2, size * 0.9);
+        marks.restore();
+      }
+    }
   }
 }
 

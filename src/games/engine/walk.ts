@@ -41,6 +41,7 @@ import {
   FINISH_FRAGMENT,
   FULL_VERTEX,
   MAX_LAMPS,
+  MAX_SWAYS,
   ROOM_FRAGMENT,
   ROOM_VERTEX,
 } from './walk-shaders';
@@ -83,6 +84,11 @@ export interface WalkStop {
   lamps?: readonly WalkLamp[];
   /** A window or lamp whose light reaches through the air: where it is, and how strongly. */
   sun?: { u: number; v: number; strength?: number };
+  /**
+   * Patches of the picture that move a little in a breath of air (leaves, flowers): where each
+   * is, and how far round it reaches as a share of the picture. The first few are used.
+   */
+  sways?: readonly { u: number; v: number; r: number }[];
 }
 
 export interface WalkOptions {
@@ -103,11 +109,13 @@ export interface WalkOptions {
  * - 'step': both stops are drawn from one camera moving through the house between them. For
  *   stops whose places and facings are known and whose pictures share what they show.
  * - a spot in the picture being left: the camera pushes in towards that spot as the next stop
- *   comes up through it, settling into place. For stops drawn one by one, where nobody knows
- *   quite where each camera stood.
+ *   comes up through it, opening out from that spot. For stops drawn one by one, where nobody
+ *   knows quite where each camera stood: a doorway is the usual spot.
+ * - `turn` 1 or -1: a turn on the spot, to the right or the left, to a stop that looks another
+ *   way from the same place.
  * - 'dark': out through darkness and back, for a place with nothing to walk towards.
  */
-export type WalkHow = 'step' | 'dark' | { u: number; v: number };
+export type WalkHow = 'step' | 'dark' | { u: number; v: number } | { turn: 1 | -1 };
 
 /** What can change from frame to frame. */
 export interface WalkFrame {
@@ -133,10 +141,18 @@ export interface Walk {
    * or there is no such stop.
    */
   go: (id: string, seconds?: number, how?: WalkHow) => boolean;
-  /** Turns the view: 1 is the whole way from the middle to the edge of what can be seen. */
-  turn: (dx: number, dy: number) => void;
+  /**
+   * Turns the view: 1 is the whole way from the middle to the edge of what can be seen. Gives
+   * back how much of `dx` was left over because the view was already at its edge.
+   */
+  turn: (dx: number, dy: number) => number;
   update: (dt: number) => void;
   draw: (time: number, frame?: WalkFrame) => void;
+  /**
+   * Touches the current stop's picture at (u, v): a lamp there flares and gutters, leaves there
+   * are stirred. Says which it was, or null if there was nothing to touch.
+   */
+  touch: (u: number, v: number) => 'lamp' | 'leaves' | null;
   /** Where a spot in the current stop's picture is on the screen (0..1 across and down). */
   onScreen: (u: number, v: number) => (Point & { seen: boolean }) | null;
   /** Which spot in the current stop's picture is under a place on the screen. */
@@ -162,7 +178,9 @@ const DEFAULT_HAZE: Colour = [0.03, 0.025, 0.03];
 /** The sheet each picture is drawn on has this many points along each side. */
 const SHEET = 160;
 /** The furthest, in metres, the camera goes in on a spot when pushing in on it. */
-const PUSH = 1.1;
+const PUSH = 2.4;
+/** How far, in radians, each of the two views swings in a turn on the spot. */
+const TURN = radians(64);
 
 function loadedOf(stop: WalkStop): Loaded {
   const pose: Pose = { at: stop.at, yaw: radians(stop.yaw), pitch: radians(stop.pitch ?? 0) };
@@ -258,6 +276,31 @@ class Walker {
   wantX = 0;
   wantY = 0;
   readonly ready: Promise<void>;
+  /** The lamp or leaves last touched, and how many seconds ago. */
+  touched: { stop: Loaded; kind: 'lamp' | 'leaves'; index: number; age: number } | null = null;
+
+  touch(u: number, v: number): 'lamp' | 'leaves' | null {
+    if (this.to) return null;
+    const stop = this.from;
+    const lamp = (stop.stop.lamps ?? []).findIndex((l) => Math.hypot(l.u - u, l.v - v) < 0.09);
+    if (lamp >= 0) {
+      this.touched = { stop, kind: 'lamp', index: lamp, age: 0 };
+      return 'lamp';
+    }
+    const leaves = (stop.stop.sways ?? []).findIndex((s) => Math.hypot(s.u - u, s.v - v) < s.r);
+    if (leaves >= 0 && leaves < MAX_SWAYS) {
+      this.touched = { stop, kind: 'leaves', index: leaves, age: 0 };
+      return 'leaves';
+    }
+    return null;
+  }
+
+  /** How much more than usual lamp or sway `index` of a stop is doing, having been touched. */
+  stirred(stop: Loaded, kind: 'lamp' | 'leaves', index: number): number {
+    const t = this.touched;
+    if (t?.stop !== stop || t.kind !== kind || t.index !== index) return 0;
+    return Math.exp(-t.age * 1.6) * (0.65 + 0.35 * Math.cos(t.age * 15));
+  }
 
   constructor(stops: readonly WalkStop[]) {
     for (const stop of stops) this.stops.set(stop.id, loadedOf(stop));
@@ -287,7 +330,12 @@ class Walker {
 
   /** The spot being pushed in on, on a walk of that kind. */
   get toward(): { u: number; v: number } | null {
-    return typeof this.how === 'object' ? this.how : null;
+    return typeof this.how === 'object' && 'u' in this.how ? this.how : null;
+  }
+
+  /** Which way the view is turning on the spot (1 right, -1 left), or 0 when it is not. */
+  get turning(): number {
+    return typeof this.how === 'object' && 'turn' in this.how ? this.how.turn : 0;
   }
 
   go(id: string, seconds: number, how: WalkHow): boolean {
@@ -300,9 +348,11 @@ class Walker {
     return true;
   }
 
-  turn(dx: number, dy: number): void {
-    this.wantX = clamp(this.wantX + dx, -1, 1);
+  turn(dx: number, dy: number): number {
+    const asked = this.wantX + dx;
+    this.wantX = clamp(asked, -1, 1);
     this.wantY = clamp(this.wantY + dy, -1, 1);
+    return asked - this.wantX;
   }
 
   update(dt: number): void {
@@ -310,6 +360,10 @@ class Walker {
     const follow = 1 - Math.exp(-dt * 14);
     this.lookX += (this.wantX - this.lookX) * follow;
     this.lookY += (this.wantY - this.lookY) * follow;
+    if (this.touched) {
+      this.touched.age += dt;
+      if (this.touched.age > 4) this.touched = null;
+    }
     if (!this.to) return;
     this.along += dt / this.seconds;
     // walking on, the eyes come back to the way ahead
@@ -382,9 +436,8 @@ function flatView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOption
       walker.place(id);
     },
     go: (id, seconds = 1.6, how = 'step') => walker.go(id, seconds, how),
-    turn: (dx, dy) => {
-      walker.turn(dx, dy);
-    },
+    turn: (dx, dy) => walker.turn(dx, dy),
+    touch: (u, v) => walker.touch(u, v),
     update: (dt) => {
       walker.update(dt);
     },
@@ -642,7 +695,7 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
         const [x, y, z] = worldOf(from, spot.u, spot.v);
         const [ax, ay, az] = from.pose.at;
         const far = Math.hypot(x - ax, y - ay, z - az);
-        const reach = (Math.min(PUSH, far * 0.45) * e) / Math.max(0.001, far);
+        const reach = (Math.min(PUSH, far * 0.6) * e) / Math.max(0.001, far);
         pose = {
           ...from.pose,
           at: [ax + (x - ax) * reach, ay + (y - ay) * reach * 0.4 + bob, az + (z - az) * reach],
@@ -653,6 +706,13 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
         const [ax, ay, az] = to.pose.at;
         pose = { ...to.pose, at: [ax + back[0] * left, ay + bob, az + back[2] * left] };
       }
+    } else if (to && walker.turning !== 0) {
+      // turning on the spot: the view being left swings away as the next swings in beside it
+      const e = ease(walker.along);
+      const stop = of ?? (e < 0.5 ? from : to);
+      const swing = walker.turning * TURN * (stop === from ? -e : 1 - e);
+      fit = fitView(stop.lens, aspect);
+      pose = { ...stop.pose, yaw: stop.pose.yaw + swing };
     } else if (to && !walker.fade) {
       const e = ease(walker.along);
       const there = fitView(to.lens, aspect);
@@ -691,6 +751,13 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
       screen: projection(fit.tanH, fit.tanV, 0.1, 80),
       view: viewMatrix(eye),
     };
+  };
+
+  /** Where a spot of a stop's picture is in the view just now, as the blend pass counts it. */
+  const spotOnScreen = (loaded: Loaded, spot: { u: number; v: number }): [number, number] => {
+    const cam = camera(loaded);
+    const at = transform(multiply(cam.screen, cam.view), worldOf(loaded, spot.u, spot.v));
+    return [clamp(at.x * 0.5 + 0.5, 0, 1), clamp(at.y * 0.5 + 0.5, 0, 1)];
   };
 
   /** A stop's two pictures on the GPU, sent now if they have not been yet. */
@@ -741,8 +808,9 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
     const e = mixed ? ease(walker.along) : 0;
     let n = 0;
     const add = (loaded: Loaded, share: number): void => {
-      for (const lamp of loaded.stop.lamps ?? []) {
+      for (const [index, lamp] of (loaded.stop.lamps ?? []).entries()) {
         if (n >= MAX_LAMPS || share <= 0) return;
+        const flare = 1 + 1.4 * walker.stirred(loaded, 'lamp', index);
         const where = worldOf(loaded, lamp.u, lamp.v, lamp.lift ?? 0.15);
         // a flame never burns evenly: two slow wobbles and a quick one
         const wobble =
@@ -753,7 +821,7 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
                 Math.sin(clock * 3.1 + n) * 0.07 +
                 Math.sin(clock * 17 + n * 5) * 0.025);
         at.set([where[0], where[1], where[2], lamp.reach], n * 4);
-        glow.set([...lamp.colour, (lamp.power ?? 1) * share * (1 + wobble)], n * 4);
+        glow.set([...lamp.colour, (lamp.power ?? 1) * share * (1 + wobble) * flare], n * 4);
         n++;
       }
     };
@@ -802,6 +870,13 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
     g.uniform4fv(r.room.at('lampAt[0]'), light.at);
     g.uniform4fv(r.room.at('lampGlow[0]'), light.glow);
     g.uniform4f(r.room.at('haze'), haze[0], haze[1], haze[2], 0.035);
+    const sway = new Float32Array(MAX_SWAYS * 4);
+    for (const [index, patch] of (stop.sways ?? []).slice(0, MAX_SWAYS).entries()) {
+      const much = still ? 0 : 1 + 5 * Math.abs(walker.stirred(loaded, 'leaves', index));
+      sway.set([patch.u, patch.v, patch.r, much], index * 4);
+    }
+    g.uniform4fv(r.room.at('sway[0]'), sway);
+    g.uniform1f(r.room.at('time'), clock);
     g.enable(g.DEPTH_TEST);
     g.bindVertexArray(r.sheet);
     g.drawElements(g.TRIANGLES, r.sheetCount, g.UNSIGNED_SHORT, 0);
@@ -835,9 +910,8 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
       walker.place(id);
     },
     go: (id, seconds = 1.6, how = 'step') => walker.go(id, seconds, how),
-    turn: (dx, dy) => {
-      walker.turn(dx, dy);
-    },
+    turn: (dx, dy) => walker.turn(dx, dy),
+    touch: (u, v) => walker.touch(u, v),
     update: (dt) => {
       walker.update(dt);
       clock += dt;
@@ -851,7 +925,7 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
       const cam = camera();
       const { to } = walker;
       const stepping = to !== null && !walker.fade;
-      if (stepping && walker.toward) {
+      if (stepping && (walker.toward !== null || walker.turning !== 0)) {
         drawRoom(r, leaving, walker.from, camera(walker.from), lamps(walker.from));
         drawRoom(r, arriving, to, camera(to), lamps(to));
       } else {
@@ -872,7 +946,17 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
       g.uniform1i(r.blend.at('leaving'), 0);
       g.uniform1i(r.blend.at('arriving'), 1);
       const e = stepping ? ease(walker.along) : 0;
-      g.uniform1f(r.blend.at('along'), clamp((e - 0.3) / 0.4, 0, 1));
+      // a doorway opens out from where it stood in the view; a turn wipes across; a plain step
+      // changes over in the middle
+      const door = walker.toward ? spotOnScreen(walker.from, walker.toward) : null;
+      g.uniform1f(
+        r.blend.at('along'),
+        door !== null || walker.turning !== 0 ? e : clamp((e - 0.3) / 0.4, 0, 1),
+      );
+      g.uniform1f(r.blend.at('kind'), door ? 1 : walker.turning !== 0 ? 2 : 0);
+      g.uniform2f(r.blend.at('door'), door?.[0] ?? 0.5, door?.[1] ?? 0.5);
+      g.uniform1f(r.blend.at('side'), walker.turning);
+      g.uniform1f(r.blend.at('shape'), canvas.width / Math.max(1, canvas.height));
       g.uniform3f(r.blend.at('empty'), ...(haze.map(Math.sqrt) as [number, number, number]));
       g.bindVertexArray(r.square);
       g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
