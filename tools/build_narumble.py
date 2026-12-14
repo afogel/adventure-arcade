@@ -18,7 +18,7 @@ free of the figure (speed lines, stars, the senbei round a dizzy head, which the
 itself) are dropped. Every frame is then put in an equal cell with its feet FOOT px above the
 bottom and the middle of its feet on the cell's centre line.
 
-Sheets 620 on are the places: whole 16:9 pictures. Each is cut to the game's 3:2 picture about
+Sheets 620 on are the places: whole 16:9 pictures. Each is fitted to the game's 16:9 picture about
 its middle and saved as a JPEG; the fighters' feet land 89% of the way down it, so a picture
 needs open floor there. Places without a sheet yet are drawn in code (stages.ts).
 
@@ -81,8 +81,8 @@ STAGES = {
     "street": "628-narumble-street.png",
     "hall": "629-narumble-hall.png",
 }
-# The size a place is embedded at: 3:2, as the game's canvas.
-STAGE_W, STAGE_H = 1080, 720
+# The size a place is embedded at: 16:9, as the game's canvas.
+STAGE_W, STAGE_H = 1280, 720
 # Whole-screen pictures behind the menus: the tournament board and the versus rays.
 SCREENS = {
     "board": "630-narumble-board.png",
@@ -512,7 +512,7 @@ def uri(image: Image.Image) -> str:
 
 
 def stage(file: str) -> str:
-    """A place's picture cut to 3:2 about its middle, as a JPEG data: URI."""
+    """A place's picture cut to 16:9 about its middle, as a JPEG data: URI."""
     picture = Image.open(SHEETS / file).convert("RGB")
     wide = round(picture.height * STAGE_W / STAGE_H)
     left = (picture.width - wide) // 2
