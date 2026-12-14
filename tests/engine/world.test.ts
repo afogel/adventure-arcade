@@ -311,3 +311,52 @@ await test('a walkthrough that goes wrong says where', () => {
   assert.throws(() => walkthrough(HUT, [['yard', 'well']]), /no such hotspot/u);
   assert.throws(() => walkthrough(HUT, [['yard', 'door', 'key']]), /not carrying "key"/u);
 });
+
+/** One room seen in two pictures, each the other's left and right. */
+const ROUND: WorldDef = {
+  start: 'north',
+  items: {},
+  places: [
+    {
+      id: 'north',
+      view: 'north',
+      turns: { left: 'south', right: 'south' },
+      hotspots: [{ id: 'end', kind: 'use', u: 0.5, v: 0.5, act: [{ end: 'done' }] }],
+    },
+    { id: 'south', view: 'south', turns: { left: 'north' }, hotspots: [] },
+  ],
+};
+
+await test('turning goes to the place on that side, and nowhere when there is none', () => {
+  const world = createWorld(ROUND);
+  assert.deepEqual(world.turn('right'), [
+    { type: 'moved', from: 'north', to: 'south', how: 'right', seconds: 1.1 },
+  ]);
+  assert.equal(world.state.at, 'south');
+  assert.deepEqual(world.turn('right'), []);
+  assert.equal(world.turn('left')[0]?.type, 'moved');
+  assert.equal(world.state.at, 'north');
+  assert.deepEqual(world.state.seen, ['north', 'south']);
+  world.touch('end');
+  assert.deepEqual(world.turn('left'), []);
+});
+
+await test('a place reached only by turning is reached, and a turn to nowhere is a problem', () => {
+  assert.deepEqual(checkWorld(ROUND), []);
+  const lost: WorldDef = {
+    ...ROUND,
+    places: ROUND.places.map((place) =>
+      place.id === 'north' ? { ...place, turns: { left: 'east' } } : place,
+    ),
+  };
+  const problems = checkWorld(lost).join('\n');
+  assert.ok(problems.includes('turns left to "east", which is not a place'), problems);
+  assert.ok(problems.includes('nothing leads to place "south"'), problems);
+});
+
+await test('a fact the game sets itself is kept with the rest', () => {
+  const world = createWorld(ROUND);
+  world.set('spent', 42);
+  assert.equal(world.fact('spent'), 42);
+  assert.equal(createWorld(ROUND, world.snapshot()).fact('spent'), 42);
+});

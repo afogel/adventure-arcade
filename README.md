@@ -107,24 +107,24 @@ saved.
 
 ## Exploring games
 
-A game to wander in and work out (first person, from photographs or painted views, with things
-to pick up and puzzles whose state stays) is mostly data. Zenigma (`src/games/zenigma/`) is the
-small one that shows how, and the place to copy from:
+A game to wander in and work out (first person, from painted views or photographs, with things
+to find or pick up and a state that stays) is mostly data. Tatamystery (`src/games/tatamystery/`)
+is the one to copy from:
 
 - **The views** are stops of the walk view (`engine/walk.ts`): a picture, its depth picture, its
-  lens and the lamps that light it. `tools/build_zenigma.py` makes them from photographs in
-  `art/sheets/zenigma/`, graded to dusk. A place that can look two ways (a lantern lit or not)
-  has a stop for each.
+  lens and the lamps that light it. `tools/build_tatamystery.py` makes them. A place that can
+  look two ways (a lantern lit or not) has a stop for each.
 - **The world** (`world.ts`, read by `engine/world.ts`) lists the places and, in each, the
   hotspots: where in the picture, what kind (`go`, `back`, `look`, `take`, `use`), when it is
   there (`when`), what it needs in hand (`needs`) and what it does (`act`): set a fact, give an
   item, go somewhere, say a line, write a clue in the notebook, play a sound, end the visit.
-  A place also names its sound (`air`: how loud each layer of the ambience is there) and its
-  music (`mood`).
-- **`explore(...)`** (`engine/explore.ts`) does the rest: dragging to look, tapping to walk and
-  touch, the item in hand, the marks that come up on arriving and after a tap on nothing, the
-  walk between views, the ambience and music crossing over, the save after every change, the
-  full screen, and the arcade's bar put away.
+  A place also names the places that look left and right from the same spot (`turns`), its
+  sound (`air`: how loud each layer of the ambience is there) and its music (`mood`).
+  Tatamystery builds all of this from its stops; a game with puzzles writes it by hand.
+- **`explore(...)`** (`engine/explore.ts`) does the rest: dragging to look and on past the edge
+  to turn, tapping to walk and touch, the item in hand, the marks over the view (`hints`, and
+  `onMarks` for a game's own), the walk between views, the ambience and music crossing over,
+  the save after every change, the full screen, and the arcade's bar put away.
 
 The save goes to the device at once and, through the cabinet page, to the arcade
 (`/api/saves/<slug>`, the `saves` table), kept with the player's name. Another device signed in
@@ -132,8 +132,8 @@ as the same player (a link code) picks it up when it opens the game: whichever c
 last is carried on from. With no name saved or no signal it waits on the device and is sent later.
 
 Write the game's test with `checkWorld` (ways to places that don't exist, items nothing gives,
-places nothing leads to) and `walkthrough` (the solution really finishes the game): see
-`tests/engine/zenigma.test.ts`.
+places nothing leads to) and by playing the world through (`walkthrough`, or as
+`tests/engine/tatamystery.test.ts` does, by walking every way).
 
 An iPhone gives a web page no full screen; the arcade has one only when opened from the Home
 Screen, and the game's title says so to the players that is true for.
@@ -161,7 +161,6 @@ python3 tools/build_hakonundrum.py  # sheets 120-127: passengers, hats, ship, la
 python3 tools/build_kaizoom.py       # sheets 100-108: passengers, captains, ship, deck pieces, pier, lake, race, cameos, cover
 python3 tools/build_chiongong.py     # the temple, the monks and the cutscene pictures
 python3 tools/build_yoshis_cafe.py   # sheets 140-147: faces (5 moods each), cups, the bar, the three cutscene pictures, cover
-python3 tools/build_zenigma.py      # the photographs in art/sheets/zenigma/, graded to dusk, and their depth (needs onnxruntime)
 python3 tools/build_narumble.py       # sheets 603-609: the seven people of Narumble! (vendor, runner, child, backpacker, Svetlana and Boris, mascot, monk), 24 frames each; sheets 620-629: the ten places
 ```
 
