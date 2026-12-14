@@ -1,6 +1,6 @@
 // narumble: the seven people, cut from their sprite sheets by tools/build_narumble.py.
 //
-// One atlas per fighter, all laid out alike: 6 columns by 4 rows of CELL_W x CELL_H cells, the
+// One atlas per fighter, all laid out alike: 6 columns by 7 rows of CELL_W x CELL_H cells, the
 // figure facing right with its feet FOOT px above the bottom of its cell and the middle of its
 // feet on the cell's centre line.
 //   row 1  ready (0, 1), walking (2, 3), jumping (4), guarding (5)
@@ -8,6 +8,7 @@
 //          the back (10), dizzy (11)
 //   row 3  the special (12 on), then the things it makes
 //   row 4  the finishing move (18 on), winning (21, 22), a portrait (23)
+//   rows 5 to 7  the combo moves (24 on), named in FRAME below
 import { img } from '../engine/draw';
 import {
   BIB42_IMG,
@@ -46,6 +47,18 @@ const WORLD = 0.3;
 
 /** Frame numbers with names. */
 export const FRAME = {
+  /** Rows 5 to 7, from the combo sheets: the second and third hits, the perfect guard, the
+   *  counter; the dash (3), the slide, the launcher (2); the guard breaker (3), the dive (2). */
+  hit2: 24,
+  hit3: 25,
+  perfect: 27,
+  counter: 28,
+  dash: 30,
+  slide: 33,
+  launch: 34,
+  shove: 36,
+  dive: 39,
+  popped: 41,
   ready: 0,
   walk: 2,
   jump: 4,

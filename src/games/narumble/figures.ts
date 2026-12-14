@@ -4,7 +4,8 @@ import { spriteArtist } from '../shikattacku/sprites';
 import { DEER_FRAME, DEER_SPECIAL, DEER_TALL, drawDeerFrame, isDeer, type DeerId } from './deer';
 import type { CrackKind, FighterDef, Sheet, Special } from './data';
 import { FRAME, drawFrame, standing } from './people';
-import type { Pose } from './fight';
+import { AURA, FX, HEAD_RING, drawFx } from './effects';
+import type { Pose, Secret } from './fight';
 
 /** A pose a fighter can be drawn in: the ones a fight has, plus two for the finishing moves. */
 export type Stance = Pose | 'bow' | 'sit' | 'finish';
@@ -34,6 +35,14 @@ export interface View {
   look?: number;
   /** Which hit of a combo this is. */
   chain?: number;
+  /** The secret move being done, if any. */
+  move?: Secret | null;
+  /** This swing is a counter. */
+  riposte?: boolean;
+  /** Running, after forward was pressed twice. */
+  dashing?: boolean;
+  /** The guard has just stopped a blow dead. */
+  perfect?: boolean;
 }
 
 const artists = new WeakMap<CanvasRenderingContext2D, ReturnType<typeof spriteArtist>>();
@@ -110,20 +119,6 @@ function deerFrame(id: DeerId, view: View, special: Special): number {
   }
 }
 
-/** What goes round a cracked-up deer's head: a different colour for each kind of cracked. */
-const BUZZ: Record<CrackKind, string> = {
-  zoomies: '#9fd8ff',
-  munchies: '#ffb46a',
-  giggles: '#ffb7c8',
-  itchies: '#d0c4b0',
-  bigeyes: '#c8a0ff',
-  stubborn: '#ff7a6a',
-  frenzy: '#ffd257',
-  rage: '#ff5a4a',
-  always: '#ffe24a',
-  golden: '#fff2a0',
-};
-
 /** How big a deer is next to a plain one, for its shadow and what goes round it. */
 export function deerSize(def: FighterDef): number {
   return DEER_TALL[deerId(def)] / 40;
@@ -148,28 +143,29 @@ function drawDeer(ctx: CanvasRenderingContext2D, view: View): void {
       y -= Math.floor(view.clock * 14) % 2;
     if (cracked === 'golden') y -= 2 + Math.round(Math.sin(view.clock * 5) * 1.5);
   }
-  const size = deerSize(def);
+  const tall = DEER_TALL[id];
+  const shown = cracked !== null && pose !== 'down' && pose !== 'munch';
+  // some crackle while they are cracked up
+  const aura = cracked === null ? undefined : AURA[cracked];
+  if (shown && aura !== undefined && pose !== 'crash')
+    // the golden one is a solid glow, so it is kept small and faint behind the stag
+    drawFx(
+      ctx,
+      aura + (Math.floor(view.clock * 10) % 3),
+      x,
+      y - tall * (cracked === 'golden' ? 0.45 : 0.55),
+      tall * (cracked === 'golden' ? 1.15 : 1.6),
+      cracked === 'golden' ? 0.5 : 0.85,
+    );
   drawDeerFrame(ctx, id, frame, x, y, view.face);
-  if (cracked !== null && pose !== 'down') {
-    const top = y - headHeight(def) + 4;
-    ctx.fillStyle = BUZZ[cracked];
-    if (pose === 'crash') {
-      // the comedown: little puffs of sleep drifting up
-      for (let puff = 0; puff < 3; puff++) {
-        const rise = (view.clock * 14 + puff * 9) % 27;
-        ctx.fillRect(Math.round(x + 8 + puff * 4), Math.round(y - 20 - rise), 3, 2);
-      }
-    } else
-      for (let spark = 0; spark < 5; spark++) {
-        const turn = view.clock * 9 + (spark * Math.PI * 2) / 5;
-        ctx.fillRect(
-          Math.round(x + view.face * 10 * size + Math.cos(turn) * 13),
-          Math.round(top + Math.sin(turn) * 7),
-          2,
-          2,
-        );
-      }
-  }
+  if (shown)
+    drawFx(
+      ctx,
+      pose === 'crash' ? FX.sleep : HEAD_RING[cracked],
+      x + (pose === 'crash' ? 0 : view.face * tall * 0.2),
+      pose === 'crash' ? y - tall * 0.6 : y - tall + 2 + Math.sin(view.clock * 9),
+      24,
+    );
 }
 
 /* ---------- the people ---------- */
@@ -185,14 +181,25 @@ function personFrame(sheet: Sheet, def: FighterDef, view: View): number {
       return FRAME.ready + (Math.floor(clock * 3) % 2);
     case 'walk':
       if (view.front === true) return FRAME.special + 2 + step;
+      if (view.dashing === true) return FRAME.dash + 1 + (Math.floor(clock * 12) % 2);
       return FRAME.walk + step;
     case 'jump':
+      if (view.move === 'dive') return FRAME.dive;
       return view.air === true ? FRAME.airHit : FRAME.jump;
     case 'guard':
+      return view.perfect === true ? FRAME.perfect : FRAME.guard;
     case 'bow':
       return FRAME.guard;
     case 'hit':
-      if (t >= 0.08 && t < 0.24 && view.chain === 2) return FRAME.airHit;
+      if (view.move === 'break')
+        return t < 0.22 ? FRAME.shove : t < 0.4 ? FRAME.shove + 1 : FRAME.shove + 2;
+      if (view.move === 'slide') return t < 0.3 ? FRAME.slide : FRAME.launch;
+      if (view.move === 'launch')
+        return t < 0.08 ? FRAME.launch : t < 0.3 ? FRAME.launch + 1 : FRAME.ready;
+      if (view.riposte === true)
+        return t < 0.08 ? FRAME.counter : t < 0.28 ? FRAME.counter + 1 : FRAME.ready;
+      if (view.chain === 1) return t < 0.06 ? FRAME.windup : t < 0.24 ? FRAME.hit2 : FRAME.ready;
+      if (view.chain === 2) return t < 0.08 ? FRAME.hit3 : t < 0.28 ? FRAME.hit3 + 1 : FRAME.ready;
       return t < 0.08 ? FRAME.windup : t < 0.24 ? FRAME.hit : FRAME.ready;
     case 'hurt':
       return FRAME.hurt;

@@ -37,6 +37,10 @@ no fixed height, with a title in each row's first cell and often a caption under
 Sheet 613 is the marathon: single runners and packs, one pose each, that jog past in the
 foreground (runners.ts).
 
+Sheets 610, 612 and 660 are small things drawn over a fight (hit stars, dust, the senbei round
+a dizzy head, what circles a cracked-up deer, its aura, coins, a rosette); the ones used go in
+one atlas (effects.ts). Sheet 632 is blank ribbons for the words on screen.
+
 Their grid is found by looking for its lines. Titles and captions are small floating marks and
 go the same way speed lines do. Each deer is scaled so its first frame stands DEER[name][1]
 world pixels tall, and gets cells just big enough for its widest and tallest frame.
@@ -86,6 +90,25 @@ SCREENS = {
 }
 # The cover is cut square from its middle for the library.
 COVER = "633-narumble-cover.png"
+# Sheets 670-676: each person's combo moves, 6 columns by 3 rows under a written header, which
+# become rows 5 to 7 of that person's atlas.
+COMBOS = {
+    "oji": "670-narumble-oji-combos.png",
+    "bib42": "671-narumble-bib42-combos.png",
+    "junior": "672-narumble-junior-combos.png",
+    "bob": "673-narumble-bob-combos.png",
+    "svetlana": "674-narumble-svetlana-combos.png",
+    "senbeimaru": "675-narumble-senbeimaru-combos.png",
+    "monk": "676-narumble-monk-combos.png",
+}
+COMBO_ROWS = 3
+# The cell measured to match the two sheets' scales: the perfect guard, a plain standing pose.
+COMBO_MEASURED = 3
+# Combo frames centred on the whole figure: the slide, the dive, popped into the air.
+COMBO_WHOLE = {9, 15, 17}
+# The cutscene pictures: wide 8:3 panels, kept whole.
+SCENES = {"announced": "640-narumble-announced.png", "purified": "641-narumble-purified.png"}
+SCENE_W, SCENE_H = 1536, 576
 # name: (sheet, how tall its ready stance stands in world pixels, frames of the special)
 DEER = {
     "kojika": ("650-narumble-kojika.png", 30, 4),
@@ -104,6 +127,34 @@ DEER = {
 RUNNERS = "613-narumble-runners.png"
 RUNNER_CELLS = [(0, 0), (0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (1, 0), (2, 0), (2, 1), (2, 2)]
 RUNNER_SCALE, RUNNER_W, RUNNER_H, RUNNER_COLUMNS = 0.6, 216, 190, 5
+# Small things drawn over a fight, from three sheets, all put in one atlas of FX_CELL squares
+# in this order (keep in step with src/games/narumble/effects.ts). Each sheet is described by
+# where its rows are (as shares of its height), how many columns it has across which share of
+# its width, and how much of a cell's top and bottom is writing rather than picture.
+FX_SHEETS = {
+    "612": ("612-narumble-effects.png", [(0.224, 0.378), (0.429, 0.584), (0.635, 0.791)], 8, (0, 1), 0, 0),
+    "660": ("660-narumble-effects.png", [(0.159, 0.364), (0.364, 0.569), (0.569, 0.774), (0.774, 0.978)], 6, (0.018, 0.984), 0.2, 0),
+    "610": ("610-narumble-helpers.png", [(0.179, 0.455), (0.458, 0.734), (0.737, 1.0)], 6, (0, 1), 0, 0.36),
+    "614": ("614-narumble-pale-effects.png", [(0.352, 0.563), (0.563, 0.775), (0.775, 0.998)], 6, (0.001, 0.998), 0.04, 0.04),
+}
+# (sheet, row, column), in atlas order
+FX = (
+    [("612", 0, c) for c in range(7)]  # 0-2 stars, 3-5 puffs (too pale to cut), 6 the shield
+    + [("612", 1, c) for c in range(6)]  # 7-10 senbei circling, 11 a senbei, 12 a bitten one
+    + [("612", 2, 2), ("612", 2, 3)]  # 13, 14 a hoof coin won and not yet won
+    + [("660", 1, c) for c in range(6)]  # 15-20 what circles a cracked-up head
+    + [("660", 2, c) for c in range(6)]  # 21-23 the crackling aura, 24-26 the golden one
+    + [("660", 3, c) for c in range(6)]  # 27 lock, 28 open lock, 29 burst, 30 rosette, 31 bell, 32 halo
+    + [("660", 0, 2), ("660", 0, 4)]  # 33 the golden senbei, 34 crumbs
+    + [("610", 2, 3), ("610", 2, 4)]  # 35 a cloud of fur, 36 hearts
+    + [("614", 0, c) for c in range(6)]  # 37-39 dust, 40 a landing ring, 41 steam, 42 a poof
+    + [("614", 2, c) for c in range(6)]  # 43 slash, 44 two, 45 rising, 46 diving, 47 shockwave, 48 flash
+)
+FX_CELL, FX_COLUMNS = 96, 8
+# Sheet 632: six blank ribbons, 2 across and 3 down. The red and the gold are used.
+RIBBONS = "632-narumble-ribbons.png"
+RIBBON_CELLS = [(0, 0), (0, 1)]
+RIBBON_W, RIBBON_H = 400, 120
 DEER_ROWS = 5
 # World pixels per atlas pixel, as in people.ts.
 WORLD = 0.3
@@ -153,7 +204,9 @@ def cut(rgb: np.ndarray, share: float, pockets: bool = True) -> np.ndarray:
     pixels = rgb.astype(int)
     height, width, _ = pixels.shape
     border = np.concatenate([pixels[0], pixels[-1], pixels[:, 0], pixels[:, -1]])
-    backdrop = np.median(border[border.sum(axis=1) > 600], axis=0)
+    pale = border[border.sum(axis=1) > 600]
+    # (sheet 614 is on a dark backdrop, so that its white things can be told from it)
+    backdrop = np.median(pale if len(pale) > len(border) // 2 else border, axis=0)
     # backdrop, grid and shadow all lie along one line of colour, from the backdrop down to a
     # blue-grey about 60 darker; anything near that line is something the fill may pass through
     toward = np.array([-52.0, -48.0, -44.0])
@@ -204,11 +257,70 @@ def placed(cell: np.ndarray, whole: bool) -> tuple[Image.Image, bool]:
     return out, x < 0 or y < 0 or x + size[0] > CELL_W
 
 
+def combo_grid(rgb: np.ndarray) -> tuple[list[int], list[int]]:
+    """Where a combo sheet's three rows and six columns begin and end."""
+    height, width, _ = rgb.shape
+    ys = [y for y in found_lines(rgb, 0) if y < height - 40][-COMBO_ROWS:]
+    if len(ys) == COMBO_ROWS - 1:
+        ys = [max(0, ys[0] - (ys[1] - ys[0]))] + ys
+    lines = found_lines(rgb[ys[0] :], 1)
+    inner = [x for x in lines if width * 0.05 < x < width * 0.95]
+    if len(inner) != COLUMNS - 1 or len(ys) != COMBO_ROWS:
+        raise SystemExit(f"combo grid not found ({lines}, {ys})")
+    left = max([x for x in lines if x <= width * 0.05], default=0)
+    right = min([x for x in lines if x >= width * 0.95], default=width)
+    return [left] + inner + [right], ys + [height]
+
+
+def combos(name: str, sheet: Image.Image) -> None:
+    """Pastes a person's combo frames into rows 5 to 7 of their atlas, at the atlas's scale."""
+    rgb = np.asarray(Image.open(SHEETS / COMBOS[name]).convert("RGB"))
+    xs, ys = combo_grid(rgb)
+    cells = {}
+    for frame in range(COMBO_ROWS * COLUMNS):
+        row, column = divmod(frame, COLUMNS)
+        box = rgb[ys[row] + 8 : ys[row + 1] - 7, xs[column] + 8 : xs[column + 1] - 7]
+        cells[frame] = cut(box, 0.12)
+    # as tall as the same person standing ready on their first sheet
+    ready = np.asarray(sheet.crop((0, 0, CELL_W, CELL_H)))[..., 3] > 0
+    measured = np.nonzero((cells[COMBO_MEASURED][..., 3] > 0).any(axis=1))[0]
+    scale = np.nonzero(ready.any(axis=1))[0].size / (measured.max() + 1 - measured.min())
+    for frame, cell in cells.items():
+        alpha = cell[..., 3] > 0
+        if not alpha.any():
+            continue
+        rows, columns = np.nonzero(alpha)
+        top, bottom, left, right = rows.min(), rows.max() + 1, columns.min(), columns.max() + 1
+        if frame in COMBO_WHOLE:
+            centre = (left + right) / 2
+        else:
+            feet = np.nonzero(alpha[bottom - max(6, (bottom - top) // 8) : bottom].any(axis=0))[0]
+            centre = (feet.min() + feet.max() + 1) / 2
+        figure = Image.fromarray(cell, "RGBA").crop((left, top, right, bottom))
+        # a frame too wide or tall for the cell is shrunk to fit it
+        # a frame too wide for the cell about its feet is centred on the whole of itself instead,
+        # and one still too big is shrunk to fit
+        if max(centre - left, right - centre) * scale > CELL_W / 2 - 1:
+            centre = (left + right) / 2
+        reach = max(centre - left, right - centre)
+        fit = min(scale, (CELL_W / 2 - 1) / reach, (CELL_H - FOOT - 1) / (bottom - top))
+        size = (max(1, round(figure.width * fit)), max(1, round(figure.height * fit)))
+        row, column = divmod(frame, COLUMNS)
+        sheet.paste(
+            figure.resize(size, Image.LANCZOS),
+            (
+                column * CELL_W + round(CELL_W / 2 - (centre - left) * fit),
+                (ROWS + row + 1) * CELL_H - FOOT - size[1],
+            ),
+        )
+    print(f"  {name} combos at {scale:.2f}")
+
+
 def atlas(name: str, file: str) -> Image.Image:
     rgb = np.asarray(Image.open(SHEETS / file).convert("RGB"))
     xs = grid_lines(rgb, 1, COLUMNS)
     ys = grid_lines(rgb, 0, ROWS)
-    sheet = Image.new("RGBA", (CELL_W * COLUMNS, CELL_H * ROWS))
+    sheet = Image.new("RGBA", (CELL_W * COLUMNS, CELL_H * (ROWS + COMBO_ROWS)))
     for row in range(ROWS):
         for column in range(COLUMNS):
             frame = row * COLUMNS + column
@@ -313,6 +425,82 @@ def runners() -> Image.Image:
     return sheet
 
 
+def piece(
+    rgb: np.ndarray, box: tuple[int, int, int, int], pockets: bool = False
+) -> Image.Image | None:
+    """Whatever is drawn in `box` (left, top, right, bottom), every scrap of it, cut out."""
+    left, top, right, bottom = box
+    cell = cut(rgb[top:bottom, left:right], 0, pockets=pockets)
+    alpha = cell[..., 3] > 0
+    if not alpha.any():
+        return None
+    rows, columns = np.nonzero(alpha)
+    return Image.fromarray(cell, "RGBA").crop(
+        (columns.min(), rows.min(), columns.max() + 1, rows.max() + 1)
+    )
+
+
+def fitted(figure: Image.Image, wide: int, tall: int) -> Image.Image:
+    """`figure` shrunk to fit a wide x tall cell and centred in it."""
+    scale = min((wide - 4) / figure.width, (tall - 4) / figure.height, 1)
+    size = (max(1, round(figure.width * scale)), max(1, round(figure.height * scale)))
+    out = Image.new("RGBA", (wide, tall))
+    out.paste(figure.resize(size, Image.LANCZOS), ((wide - size[0]) // 2, (tall - size[1]) // 2))
+    return out
+
+
+def effects() -> Image.Image:
+    sheets = {}
+    for key, (file, *_) in FX_SHEETS.items():
+        sheets[key] = np.asarray(Image.open(SHEETS / file).convert("RGB"))
+    atlas_rows = -(-len(FX) // FX_COLUMNS)
+    sheet = Image.new("RGBA", (FX_CELL * FX_COLUMNS, FX_CELL * atlas_rows))
+    for at, (key, row, column) in enumerate(FX):
+        _, rows, columns, (start, end), above, below = FX_SHEETS[key]
+        rgb = sheets[key]
+        height, width, _ = rgb.shape
+        top, bottom = rows[row][0] * height, rows[row][1] * height
+        wide = (end - start) * width / columns
+        left = start * width + column * wide
+        figure = piece(
+            rgb,
+            (
+                round(left) + (24 if key == "614" else 10),
+                round(top + (bottom - top) * above) + 10,
+                round(left + wide) - (24 if key == "614" else 10),
+                round(bottom - (bottom - top) * below) - 10,
+            ),
+            pockets=True,
+        )
+        if figure is None:
+            print(f"  effect {at} is empty")
+            continue
+        sheet.paste(
+            fitted(figure, FX_CELL, FX_CELL),
+            ((at % FX_COLUMNS) * FX_CELL, (at // FX_COLUMNS) * FX_CELL),
+        )
+    return sheet
+
+
+def ribbons() -> Image.Image:
+    rgb = np.asarray(Image.open(SHEETS / RIBBONS).convert("RGB"))
+    height, width, _ = rgb.shape
+    sheet = Image.new("RGBA", (RIBBON_W, RIBBON_H * len(RIBBON_CELLS)))
+    for at, (row, column) in enumerate(RIBBON_CELLS):
+        figure = piece(
+            rgb,
+            (
+                column * width // 2 + 10,
+                row * height // 3 + 10,
+                (column + 1) * width // 2 - 10,
+                (row + 1) * height // 3 - 10,
+            ),
+        )
+        if figure is not None:
+            sheet.paste(fitted(figure, RIBBON_W, RIBBON_H), (0, at * RIBBON_H))
+    return sheet
+
+
 def uri(image: Image.Image) -> str:
     """A PNG of at most 255 colours, alpha kept: a quarter the size of the full-colour one."""
     reduced = image.quantize(255, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
@@ -369,6 +557,7 @@ def main() -> None:
     assets = {}
     for name, file in FIGHTERS.items():
         sheet = atlas(name, file)
+        combos(name, sheet)
         backed = Image.new("RGBA", sheet.size, (60, 90, 70, 255))
         backed.alpha_composite(sheet)
         backed.convert("RGB").save(PREVIEW / f"narumble-{name}.png")
@@ -379,6 +568,12 @@ def main() -> None:
         print(f"{name}: {len(assets[f'{name.upper()}_BG']) // 1024} KB")
     for name, file in SCREENS.items():
         assets[f"{name.upper()}_BG"] = stage(file)
+        print(f"{name}: {len(assets[f'{name.upper()}_BG']) // 1024} KB")
+    for name, file in SCENES.items():
+        picture = Image.open(SHEETS / file).convert("RGB")
+        assets[f"{name.upper()}_BG"] = data_uri(
+            picture.resize((SCENE_W, SCENE_H), Image.Resampling.LANCZOS), "JPEG", 80
+        )
         print(f"{name}: {len(assets[f'{name.upper()}_BG']) // 1024} KB")
     cells = {}
     for name in DEER:
@@ -394,6 +589,12 @@ def main() -> None:
     backed.alpha_composite(marathon)
     backed.convert("RGB").save(PREVIEW / "narumble-runners.png")
     assets["RUNNERS_IMG"] = uri(marathon)
+    for name, made in (("fx", effects()), ("ribbons", ribbons())):
+        backed = Image.new("RGBA", made.size, (60, 90, 70, 255))
+        backed.alpha_composite(made)
+        backed.convert("RGB").save(PREVIEW / f"narumble-{name}.png")
+        assets[f"{name.upper()}_IMG"] = uri(made)
+        print(f"{name}: {len(assets[f'{name.upper()}_IMG']) // 1024} KB")
     watchers = ringside()
     backed = Image.new("RGBA", watchers.size, (60, 90, 70, 255))
     backed.alpha_composite(watchers)
