@@ -1,0 +1,979 @@
+{
+  "note": "The stops of Tatamystery. Each is a picture in art/sheets/tatamystery/ (the sheet numbers are those of the art prompts), the angle of view across it, and what its depth picture's whitest and blackest are in metres. The pictures were painted one by one, so no stop knows where it is in the house: each stands at the same place and the game pushes in from one to the next. `ways` are the places in the picture that walk on to another stop; `finds` are things to spot; `lamps` light the room; `sun` is where daylight comes in.",
+  "stops": [
+    {
+      "id": "street",
+      "sheet": "260.png",
+      "fov": 92,
+      "near": 4,
+      "far": 16,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [1.0, 1.0, 0.98],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "entrance",
+          "u": 0.56,
+          "v": 0.68
+        }
+      ],
+      "finds": [
+        {
+          "id": "sign",
+          "u": 0.75,
+          "v": 0.6,
+          "reach": 0.07
+        }
+      ]
+    },
+    {
+      "id": "entrance",
+      "sheet": "294.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 11,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.49,
+          "v": 0.2,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 5,
+          "power": 0.45,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [
+        {
+          "to": "passage",
+          "u": 0.3,
+          "v": 0.5
+        },
+        {
+          "to": "wellcourt",
+          "u": 0.82,
+          "v": 0.56
+        },
+        {
+          "to": "street",
+          "u": 0.5,
+          "v": 0.94
+        }
+      ],
+      "finds": [
+        {
+          "id": "bucket",
+          "u": 0.58,
+          "v": 0.71,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.82,
+        "v": 0.5,
+        "strength": 0.4
+      }
+    },
+    {
+      "id": "passage",
+      "sheet": "268.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 11,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.63,
+          "v": 0.34,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 5,
+          "power": 0.45,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [
+        {
+          "to": "front",
+          "u": 0.27,
+          "v": 0.6
+        },
+        {
+          "to": "kitchen",
+          "u": 0.66,
+          "v": 0.56
+        },
+        {
+          "to": "entrance",
+          "u": 0.5,
+          "v": 0.94
+        }
+      ],
+      "finds": [
+        {
+          "id": "jar",
+          "u": 0.77,
+          "v": 0.62,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.66,
+        "v": 0.52,
+        "strength": 0.35
+      }
+    },
+    {
+      "id": "front",
+      "sheet": "261.png",
+      "fov": 92,
+      "near": 1.0,
+      "far": 11,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.5,
+          "v": 0.25,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 5,
+          "power": 0.45,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [
+        {
+          "to": "brazier",
+          "u": 0.5,
+          "v": 0.66
+        },
+        {
+          "to": "passage",
+          "u": 0.5,
+          "v": 0.94
+        }
+      ],
+      "finds": [
+        {
+          "id": "kettle",
+          "u": 0.47,
+          "v": 0.57,
+          "reach": 0.07
+        }
+      ],
+      "sun": {
+        "u": 0.22,
+        "v": 0.45,
+        "strength": 0.25
+      }
+    },
+    {
+      "id": "brazier",
+      "sheet": "262.png",
+      "fov": 92,
+      "near": 1.0,
+      "far": 11,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.5,
+          "v": 0.17,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 5,
+          "power": 0.45,
+          "flicker": 0.35,
+          "lift": 0.3
+        },
+        {
+          "u": 0.5,
+          "v": 0.35,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 4,
+          "power": 0.28,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [
+        {
+          "to": "boxstairs",
+          "u": 0.5,
+          "v": 0.56
+        },
+        {
+          "to": "lattice",
+          "u": 0.5,
+          "v": 0.94
+        }
+      ],
+      "finds": [
+        {
+          "id": "flowers",
+          "u": 0.21,
+          "v": 0.54,
+          "reach": 0.07
+        }
+      ],
+      "sun": {
+        "u": 0.5,
+        "v": 0.5,
+        "strength": 0.4
+      }
+    },
+    {
+      "id": "lattice",
+      "sheet": "263.png",
+      "fov": 92,
+      "near": 1.0,
+      "far": 11,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.5,
+          "v": 0.17,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 6,
+          "power": 0.5,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [
+        {
+          "to": "brazier",
+          "u": 0.5,
+          "v": 0.94
+        }
+      ],
+      "finds": [
+        {
+          "id": "wreath",
+          "u": 0.5,
+          "v": 0.46,
+          "reach": 0.07
+        }
+      ],
+      "sun": {
+        "u": 0.5,
+        "v": 0.5,
+        "strength": 0.3
+      }
+    },
+    {
+      "id": "boxstairs",
+      "sheet": "264.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 11,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.5,
+          "v": 0.16,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 5,
+          "power": 0.45,
+          "flicker": 0.35,
+          "lift": 0.3
+        },
+        {
+          "u": 0.56,
+          "v": 0.33,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 4,
+          "power": 0.28,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [
+        {
+          "to": "upstairs",
+          "u": 0.13,
+          "v": 0.52
+        },
+        {
+          "to": "backroom",
+          "u": 0.58,
+          "v": 0.53
+        },
+        {
+          "to": "brazier",
+          "u": 0.5,
+          "v": 0.94
+        }
+      ],
+      "finds": [
+        {
+          "id": "crest",
+          "u": 0.17,
+          "v": 0.72,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.6,
+        "v": 0.5,
+        "strength": 0.4
+      }
+    },
+    {
+      "id": "upstairs",
+      "sheet": "269.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 11,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.45,
+          "v": 0.28,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 4,
+          "power": 0.39,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [
+        {
+          "to": "landing",
+          "u": 0.5,
+          "v": 0.42
+        },
+        {
+          "to": "boxstairs",
+          "u": 0.5,
+          "v": 0.94
+        }
+      ],
+      "finds": [
+        {
+          "id": "paperlamp",
+          "u": 0.45,
+          "v": 0.28,
+          "reach": 0.11
+        }
+      ]
+    },
+    {
+      "id": "landing",
+      "sheet": "270.png",
+      "fov": 92,
+      "near": 1.0,
+      "far": 11,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.84,
+          "v": 0.26,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 4,
+          "power": 0.34,
+          "flicker": 0.35,
+          "lift": 0.3
+        },
+        {
+          "u": 0.37,
+          "v": 0.41,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 3,
+          "power": 0.22,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [
+        {
+          "to": "upperhall",
+          "u": 0.5,
+          "v": 0.6
+        },
+        {
+          "to": "downstairs",
+          "u": 0.5,
+          "v": 0.94
+        }
+      ],
+      "finds": [
+        {
+          "id": "walllamp",
+          "u": 0.84,
+          "v": 0.26,
+          "reach": 0.07
+        }
+      ],
+      "sun": {
+        "u": 0.12,
+        "v": 0.45,
+        "strength": 0.35
+      }
+    },
+    {
+      "id": "upperhall",
+      "sheet": "271.png",
+      "fov": 92,
+      "near": 1.0,
+      "far": 11,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.59,
+          "v": 0.27,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 5,
+          "power": 0.45,
+          "flicker": 0.35,
+          "lift": 0.3
+        },
+        {
+          "u": 0.55,
+          "v": 0.37,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 4,
+          "power": 0.28,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [
+        {
+          "to": "downstairs",
+          "u": 0.72,
+          "v": 0.74
+        },
+        {
+          "to": "landing",
+          "u": 0.3,
+          "v": 0.94
+        }
+      ],
+      "finds": [
+        {
+          "id": "models",
+          "u": 0.53,
+          "v": 0.54,
+          "reach": 0.07
+        }
+      ],
+      "sun": {
+        "u": 0.2,
+        "v": 0.5,
+        "strength": 0.3
+      }
+    },
+    {
+      "id": "downstairs",
+      "sheet": "272.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 11,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "boxstairs",
+          "u": 0.5,
+          "v": 0.62
+        },
+        {
+          "to": "landing",
+          "u": 0.1,
+          "v": 0.4
+        }
+      ],
+      "finds": [
+        {
+          "id": "scroll",
+          "u": 0.5,
+          "v": 0.27,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.38,
+        "v": 0.52,
+        "strength": 0.2
+      }
+    },
+    {
+      "id": "backroom",
+      "sheet": "274.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 11,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.5,
+          "v": 0.19,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 5,
+          "power": 0.45,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [
+        {
+          "to": "courtyard",
+          "u": 0.8,
+          "v": 0.55
+        },
+        {
+          "to": "alcove",
+          "u": 0.22,
+          "v": 0.5
+        },
+        {
+          "to": "boxstairs",
+          "u": 0.5,
+          "v": 0.94
+        }
+      ],
+      "finds": [
+        {
+          "id": "table",
+          "u": 0.5,
+          "v": 0.78,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.8,
+        "v": 0.5,
+        "strength": 0.45
+      }
+    },
+    {
+      "id": "alcove",
+      "sheet": "273.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 11,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "backroom",
+          "u": 0.5,
+          "v": 0.94
+        }
+      ],
+      "finds": [
+        {
+          "id": "vase",
+          "u": 0.36,
+          "v": 0.72,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.9,
+        "v": 0.5,
+        "strength": 0.25
+      }
+    },
+    {
+      "id": "courtyard",
+      "sheet": "275.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 20,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "veranda",
+          "u": 0.82,
+          "v": 0.72
+        },
+        {
+          "to": "pine",
+          "u": 0.45,
+          "v": 0.75
+        },
+        {
+          "to": "backroom",
+          "u": 0.1,
+          "v": 0.94
+        }
+      ],
+      "finds": [
+        {
+          "id": "door",
+          "u": 0.71,
+          "v": 0.62,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.45,
+        "v": 0.35,
+        "strength": 0.45
+      }
+    },
+    {
+      "id": "veranda",
+      "sheet": "276.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 14,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "pine",
+          "u": 0.1,
+          "v": 0.72
+        },
+        {
+          "to": "courtyard",
+          "u": 0.7,
+          "v": 0.94
+        }
+      ],
+      "finds": [
+        {
+          "id": "sandals",
+          "u": 0.33,
+          "v": 0.79,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.1,
+        "v": 0.2,
+        "strength": 0.3
+      }
+    },
+    {
+      "id": "pine",
+      "sheet": "277.png",
+      "fov": 62,
+      "near": 1.6,
+      "far": 18,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [1.0, 1.0, 0.98],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "steps",
+          "u": 0.52,
+          "v": 0.58
+        },
+        {
+          "to": "veranda",
+          "u": 0.86,
+          "v": 0.62
+        }
+      ],
+      "finds": [
+        {
+          "id": "fern",
+          "u": 0.38,
+          "v": 0.8,
+          "reach": 0.11
+        }
+      ]
+    },
+    {
+      "id": "steps",
+      "sheet": "282.png",
+      "fov": 62,
+      "near": 1.2,
+      "far": 9,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [1.0, 1.0, 0.98],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "storehouse",
+          "u": 0.55,
+          "v": 0.6
+        },
+        {
+          "to": "pine",
+          "u": 0.3,
+          "v": 0.94
+        }
+      ],
+      "finds": [
+        {
+          "id": "leaves",
+          "u": 0.74,
+          "v": 0.2,
+          "reach": 0.11
+        }
+      ]
+    },
+    {
+      "id": "storehouse",
+      "sheet": "283.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 11,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.5,
+          "v": 0.3,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 5,
+          "power": 0.45,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [
+        {
+          "to": "driftwood",
+          "u": 0.5,
+          "v": 0.68
+        },
+        {
+          "to": "ladder",
+          "u": 0.07,
+          "v": 0.6
+        },
+        {
+          "to": "garden",
+          "u": 0.82,
+          "v": 0.5
+        },
+        {
+          "to": "steps",
+          "u": 0.5,
+          "v": 0.94
+        }
+      ],
+      "finds": [
+        {
+          "id": "rope",
+          "u": 0.93,
+          "v": 0.33,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.82,
+        "v": 0.5,
+        "strength": 0.3
+      }
+    },
+    {
+      "id": "driftwood",
+      "sheet": "284.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 11,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.5,
+          "v": 0.21,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 4,
+          "power": 0.34,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [
+        {
+          "to": "garden",
+          "u": 0.8,
+          "v": 0.52
+        },
+        {
+          "to": "storehouse",
+          "u": 0.3,
+          "v": 0.94
+        }
+      ],
+      "finds": [
+        {
+          "id": "lantern",
+          "u": 0.6,
+          "v": 0.67,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.8,
+        "v": 0.5,
+        "strength": 0.4
+      }
+    },
+    {
+      "id": "ladder",
+      "sheet": "285.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 11,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "storehouse",
+          "u": 0.3,
+          "v": 0.94
+        }
+      ],
+      "finds": [
+        {
+          "id": "branches",
+          "u": 0.8,
+          "v": 0.82,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.38,
+        "v": 0.2,
+        "strength": 0.4
+      }
+    },
+    {
+      "id": "garden",
+      "sheet": "287.png",
+      "fov": 62,
+      "near": 1.6,
+      "far": 18,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [1.0, 1.0, 0.98],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "wellcourt",
+          "u": 0.2,
+          "v": 0.68
+        },
+        {
+          "to": "storehouse",
+          "u": 0.18,
+          "v": 0.94
+        }
+      ],
+      "finds": [
+        {
+          "id": "gardenhouse",
+          "u": 0.55,
+          "v": 0.45,
+          "reach": 0.11
+        }
+      ]
+    },
+    {
+      "id": "wellcourt",
+      "sheet": "291.png",
+      "fov": 62,
+      "near": 1.6,
+      "far": 18,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [1.0, 1.0, 0.98],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "kitchen",
+          "u": 0.1,
+          "v": 0.5
+        },
+        {
+          "to": "entrance",
+          "u": 0.5,
+          "v": 0.42
+        },
+        {
+          "to": "garden",
+          "u": 0.6,
+          "v": 0.94
+        }
+      ],
+      "finds": [
+        {
+          "id": "well",
+          "u": 0.62,
+          "v": 0.6,
+          "reach": 0.11
+        }
+      ]
+    },
+    {
+      "id": "kitchen",
+      "sheet": "266.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 11,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "wellcourt",
+          "u": 0.4,
+          "v": 0.5
+        },
+        {
+          "to": "passage",
+          "u": 0.25,
+          "v": 0.94
+        }
+      ],
+      "finds": [
+        {
+          "id": "range",
+          "u": 0.6,
+          "v": 0.59,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.86,
+        "v": 0.56,
+        "strength": 0.4
+      }
+    }
+  ]
+}

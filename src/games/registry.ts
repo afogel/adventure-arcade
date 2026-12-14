@@ -214,6 +214,19 @@ export const GAMES: readonly GameDef[] = [
     color: '#8a5a3a',
     maxScore: 200_000,
   },
+  {
+    slug: 'tatamystery',
+    title: 'Tatamystery',
+    localTitle: 'タタミステリー',
+    tagline:
+      'An old merchant house in Nara, quiet in winter light. Walk its rooms and notice the small things.',
+    country: 'japan',
+    stop: 'Nara',
+    flag: '🇯🇵',
+    emoji: '🏮',
+    color: '#b08a4a',
+    maxScore: 560_000,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {

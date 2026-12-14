@@ -1,0 +1,124 @@
+/** The arithmetic behind the walkthrough view (engine/walk-math.ts). */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  distanceOf,
+  ease,
+  fitView,
+  flatWindow,
+  lensOf,
+  multiply,
+  pointOf,
+  poseBetween,
+  poseMatrix,
+  projection,
+  radians,
+  spotAt,
+  transform,
+  turnBetween,
+  viewMatrix,
+} from '../../src/games/engine/walk-math';
+
+const near = (a: number, b: number, by = 1e-5): void => {
+  assert.ok(Math.abs(a - b) <= by, `${String(a)} is not near ${String(b)}`);
+};
+
+await test('ease starts and ends at rest and passes the middle', () => {
+  assert.equal(ease(0), 0);
+  assert.equal(ease(1), 1);
+  near(ease(0.5), 0.5);
+  assert.equal(ease(-3), 0);
+  assert.equal(ease(7), 1);
+  assert.ok(ease(0.1) < 0.1);
+});
+
+await test('turnBetween goes the shorter way round', () => {
+  near(turnBetween(radians(350), radians(10)), radians(20));
+  near(turnBetween(radians(10), radians(350)), radians(-20));
+  near(turnBetween(0, radians(90)), radians(90));
+});
+
+await test('poseBetween moves and turns part of the way', () => {
+  const half = poseBetween(
+    { at: [0, 1, 0], yaw: radians(350), pitch: 0 },
+    { at: [2, 1, -4], yaw: radians(10), pitch: radians(10) },
+    0.5,
+  );
+  near(half.at[0], 1);
+  near(half.at[2], -2);
+  near(half.yaw, radians(360));
+  near(half.pitch, radians(5));
+});
+
+await test('distanceOf reads white as nearest and black as farthest', () => {
+  near(distanceOf(1, 0.5, 20), 0.5);
+  near(distanceOf(0, 0.5, 20), 20);
+  // even steps of 1/distance: the middle value is much nearer than half way
+  assert.ok(distanceOf(0.5, 0.5, 20) < 1.1);
+  near(distanceOf(4, 0.5, 20), 0.5);
+});
+
+await test('a point of a picture comes back to the same place on the screen', () => {
+  const lens = lensOf(90, 400, 300);
+  near(lens[0], 1);
+  near(lens[1], 0.75);
+  const pose = { at: [3, 1.5, -2] as const, yaw: radians(40), pitch: radians(-5) };
+  const screen = multiply(projection(lens[0], lens[1], 0.1, 50), viewMatrix(pose));
+  for (const [u, v, far] of [
+    [0.5, 0.5, 4],
+    [0.1, 0.9, 1],
+    [0.8, 0.2, 12],
+  ] as const) {
+    const world = transform(poseMatrix(pose), pointOf(u, v, far, lens));
+    const at = transform(screen, [world.x, world.y, world.z]);
+    assert.ok(at.w > 0);
+    near(at.x * 0.5 + 0.5, u, 1e-4);
+    near(0.5 - at.y * 0.5, v, 1e-4);
+  }
+});
+
+await test('fitView never looks past the edge of the picture', () => {
+  const tall = lensOf(62, 9, 16);
+  const wide = lensOf(92, 16, 9);
+  for (const lens of [tall, wide]) {
+    for (const aspect of [0.46, 0.9, 1.6]) {
+      const fit = fitView(lens, aspect);
+      near(fit.tanH / fit.tanV, aspect, 1e-6);
+      assert.ok(Math.atan(fit.tanH) + fit.yawRange <= Math.atan(lens[0]) + 1e-9);
+      assert.ok(Math.atan(fit.tanV) + fit.pitchRange <= Math.atan(lens[1]) + 1e-9);
+      assert.ok(fit.yawRange >= 0 && fit.pitchRange >= 0);
+    }
+  }
+  // a wide picture on a tall phone leaves a long way to look along it
+  assert.ok(fitView(wide, 0.46).yawRange > radians(20));
+});
+
+await test('flatWindow stays inside the picture however far the player looks', () => {
+  const lens = lensOf(92, 16, 9);
+  const fit = fitView(lens, 0.5);
+  const middle = flatWindow(lens, fit, 0, 0);
+  near(middle.u + middle.w / 2, 0.5);
+  near(middle.v + middle.h / 2, 0.5);
+  const right = flatWindow(lens, fit, 5, 5);
+  near(right.u + right.w, 1);
+  near(right.v, 0);
+  const left = flatWindow(lens, fit, -5, -5);
+  near(left.u, 0);
+  near(left.v + left.h, 1);
+});
+
+await test('spotAt picks the nearest spot within reach', () => {
+  const spots = [
+    { id: 'a', u: 0.2, v: 0.5 },
+    { id: 'b', u: 0.3, v: 0.5 },
+    { id: 'c', u: 0.8, v: 0.8, reach: 0.2 },
+  ];
+  assert.equal(spotAt(spots, 0.21, 0.5, 1)?.id, 'a');
+  assert.equal(spotAt(spots, 0.27, 0.5, 1)?.id, 'b');
+  assert.equal(spotAt(spots, 0.5, 0.2, 1), null);
+  assert.equal(spotAt(spots, 0.65, 0.8, 1)?.id, 'c');
+  // on a tall picture the same step up or down is further than it is across
+  assert.equal(spotAt(spots, 0.2, 0.56, 1)?.id, 'a');
+  assert.equal(spotAt(spots, 0.2, 0.56, 0.5), null);
+});

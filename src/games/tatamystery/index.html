@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Tatamystery</title>
+    <link rel="stylesheet" href="../engine/font.css" />
+    <link rel="stylesheet" href="../engine/base.css" />
+    <style>
+      /* An old merchant house in winter light. One fixed dark theme (it's a game screen). */
+      :root {
+        --bg: #0a0809;
+        --ink: #f3e9d8;
+        --yellow: #f2c879;
+        --red: #7a2f22;
+        --panel: #120e0ce6;
+      }
+      /* this game fills the cabinet's height; on a wide screen it stays a doorway's shape, so a
+         tall room is never cropped to a sliver (you drag to look along a wide one) */
+      #stage {
+        width: min(100vw, 90dvh);
+        margin: 0 auto;
+        height: 100dvh;
+        aspect-ratio: auto;
+        container-type: size;
+        --u: min(1cqw, 0.72cqh);
+      }
+      #game,
+      #marks {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      #game {
+        background: #0a0809;
+        cursor: grab;
+      }
+      #marks {
+        pointer-events: none;
+        image-rendering: auto;
+      }
+      #hud {
+        font-size: calc(var(--u) * 3.2);
+        padding: calc(var(--u) * 2.5);
+        z-index: 2;
+      }
+      #hud .found {
+        color: var(--yellow);
+      }
+      #mute {
+        font-size: calc(var(--u) * 3);
+        background: #0008;
+        border-width: 0.2em;
+      }
+      /* what the house tells you: the room you have come into, the thing you have found */
+      #say {
+        position: absolute;
+        inset: auto 6cqw calc(var(--u) * 9) 6cqw;
+        margin: 0;
+        text-align: center;
+        font-family: 'DotGothic16', 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 4.2);
+        line-height: 1.5;
+        color: var(--ink);
+        text-shadow:
+          0 0 0.6em #000,
+          0.1em 0.1em 0 #000;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.6s ease-out;
+        z-index: 2;
+      }
+      #say.on {
+        opacity: 1;
+      }
+      .overlay {
+        position: absolute;
+        background: #0a0809cc;
+        z-index: 3;
+        padding: calc(var(--u) * 6);
+      }
+      .panel {
+        max-width: calc(var(--u) * 86);
+        padding: calc(var(--u) * 5);
+        border-width: calc(var(--u) * 0.8);
+        box-shadow: none;
+        font-family: 'DotGothic16', 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 3.8);
+      }
+      .panel h1 {
+        font-family: 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 5.6);
+        text-shadow: 0.1em 0.1em 0 var(--red);
+      }
+      .panel .big {
+        font-family: 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 6.5);
+      }
+      .panel .dim {
+        font-size: calc(var(--u) * 3.2);
+      }
+      .btn {
+        font-family: 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 4.2);
+        border-width: calc(var(--u) * 0.8);
+        box-shadow: none;
+        color: #1a120c;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <canvas
+        id="game"
+        aria-label="A walk through an old merchant house"
+        data-i18n-attr="aria-label"
+      ></canvas>
+      <canvas id="marks"></canvas>
+      <div id="hud">
+        <div class="row">
+          <span class="found"><span id="found">0</span>/<span id="of">0</span></span
+          ><button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+            SND
+          </button>
+        </div>
+      </div>
+      <p id="say" aria-live="polite"></p>
+      <div class="overlay" id="title">
+        <div class="panel">
+          <h1>TATAMYSTERY</h1>
+          <p data-i18n>
+            An old merchant house in Nara, quiet in the winter light. Something small is waiting to
+            be noticed in every room.
+          </p>
+          <p class="dim" data-i18n>
+            Drag to look around. Tap the lights to walk. Tap what you find.
+          </p>
+          <button class="btn" id="enter" type="button" data-i18n>STEP INSIDE</button>
+        </div>
+      </div>
+      <div class="overlay" id="done" hidden>
+        <div class="panel">
+          <h1 data-i18n>EVERY ROOM SEEN</h1>
+          <p data-i18n>You noticed everything the house had to show.</p>
+          <p class="big" id="final">0</p>
+          <p class="dim"><span data-i18n>BEST</span> <span id="best">0</span></p>
+          <button class="btn" id="again" type="button" data-i18n>WALK AGAIN</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
