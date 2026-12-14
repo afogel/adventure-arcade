@@ -1,8 +1,8 @@
 // narumble: the finishing moves. Each is a short piece of theatre: where the two fighters stand
 // and how, second by second, and what is drawn around them. Nobody is hurt in any of them.
 import { clamp, lerp } from '../engine/draw';
-import { GROUND, W, type FinishKind } from './data';
-import { drawRunningDeer, type Stance } from './figures';
+import { GROUND, W, type FighterDef, type FinishKind } from './data';
+import { drawFighter, drawRunningDeer, drawShadow, type Stance } from './figures';
 
 /** Where the two fighters are `t` seconds into a finishing move. */
 export interface Staging {
@@ -103,6 +103,64 @@ export function staging(kind: FinishKind, t: number, from: number, to: number): 
       s.apose = 'finish';
       if (t > 1.4) s.vpose = 'sit';
       break;
+    case 'munch':
+      // she walks up, and eats your map in front of you
+      s.ax = lerp(from, to - way * 22, clamp(t / 0.8, 0, 1));
+      s.apose = t < 0.8 ? 'walk' : t < 2.6 ? 'munch' : 'win';
+      s.vpose = t > 2.6 ? 'down' : t > 0.8 ? 'hurt' : 'dizzy';
+      break;
+    case 'twinbow':
+      // one twin either side, bowing at exactly the same time
+      if (t < 2.5) {
+        s.apose = beat ? 'bow' : 'idle';
+        if (t > 0.9) s.vpose = beat ? 'idle' : 'bow';
+      } else {
+        s.apose = 'win';
+        s.vpose = 'down';
+      }
+      break;
+    case 'boo':
+      // round behind, a tap on the shoulder, and there he is
+      if (t < 1) {
+        s.ax = lerp(from, to + way * 22, clamp(t / 0.9, 0, 1));
+        s.apose = 'walk';
+      } else {
+        s.ax = to + way * (t > 1.7 ? 14 : 22);
+        s.aface = flip(way);
+        s.apose = t > 1.7 ? 'hit' : 'idle';
+        if (t > 1.7) {
+          s.vface = way;
+          s.vpose = t > 2.2 ? 'down' : 'hurt';
+          s.vlift = t < 2.2 ? Math.sin(((t - 1.7) / 0.5) * Math.PI) * 14 : 0;
+        }
+      }
+      break;
+    case 'jam':
+      // she lies down on top of you; two more wander up and join her
+      s.ax = lerp(from, to, clamp(t / 1, 0, 1));
+      s.apose = t < 1 ? 'walk' : 'sit';
+      s.vpose = 'down';
+      s.vhidden = t > 1.1;
+      break;
+    case 'mob': {
+      // all three bow at you, faster and faster, until you hand one over
+      const quick = Math.floor((t * t) / 0.35) % 2 === 0;
+      s.apose = t < 2.6 ? (quick ? 'bow' : 'idle') : 'win';
+      s.vpose = t > 2.2 ? 'bow' : 'dizzy';
+      break;
+    }
+    case 'onemore':
+      // a cracker held out, and snatched back, three times
+      s.apose = t < 2.7 ? 'idle' : 'munch';
+      s.vpose = t > 2.7 ? 'down' : Math.floor(t / 0.45) % 2 === 1 ? 'hit' : 'idle';
+      break;
+    case 'enlighten':
+      // a nose to the forehead, and up you go
+      s.ax = lerp(from, to - way * 26, clamp(t / 0.8, 0, 1));
+      s.apose = t < 0.8 ? 'walk' : t < 1.4 ? 'bow' : 'idle';
+      s.vpose = 'sit';
+      s.vlift = t > 1.4 ? (t - 1.4) * (t - 1.4) * 34 : 0;
+      break;
   }
   return s;
 }
@@ -145,9 +203,16 @@ export function drawFinish(
   from: number,
   to: number,
   clock: number,
+  /** Whose finishing move it is, for the ones with more deer in them. */
+  def?: FighterDef,
 ): void {
   const way: 1 | -1 = to >= from ? 1 : -1;
   const s = staging(kind, t, from, to);
+  const extra = (x: number, face: 1 | -1, pose: Stance): void => {
+    if (def === undefined) return;
+    drawShadow(ctx, x, GROUND, 13);
+    drawFighter(ctx, { def, x, y: GROUND, face, pose, t, clock });
+  };
   switch (kind) {
     case 'hearts':
       // two enormous sparkling eyes, then hearts all the way across
@@ -297,6 +362,129 @@ export function drawFinish(
         ctx.fillRect(0, 0, W, 180);
       }
       break;
+    case 'munch': {
+      // the map, smaller with every bite, and the bits of it
+      const left = clamp(1 - (t - 0.8) / 1.6, 0, 1);
+      if (t > 0.6 && left > 0) {
+        const wide = Math.round(12 * left);
+        ctx.fillStyle = '#1a1210';
+        ctx.fillRect(Math.round(s.ax + way * 14) - 1, GROUND - 31, wide + 2, 10);
+        ctx.fillStyle = '#f4f0e6';
+        ctx.fillRect(Math.round(s.ax + way * 14), GROUND - 30, wide, 8);
+        ctx.fillStyle = '#9fd8ff';
+        ctx.fillRect(Math.round(s.ax + way * 14), GROUND - 27, Math.max(0, wide - 3), 1);
+      }
+      if (t > 0.9 && t < 2.8)
+        for (let bit = 0; bit < 7; bit++) {
+          const out = (t * 40 + bit * 11) % 30;
+          ctx.fillStyle = '#f4f0e6';
+          ctx.fillRect(
+            Math.round(s.ax + way * 16 + Math.sin(bit * 2.3) * out),
+            Math.round(GROUND - 26 - Math.cos(bit * 1.9) * out * 0.6 + out * 0.4),
+            2,
+            2,
+          );
+        }
+      break;
+    }
+    case 'twinbow': {
+      const beat = Math.floor(t / 0.4) % 2 === 0;
+      const along = clamp(t / 0.7, 0, 1);
+      extra(
+        lerp(to + way * 90, to + way * 30, along),
+        way === 1 ? -1 : 1,
+        along < 1 ? 'walk' : t < 2.5 ? (beat ? 'bow' : 'idle') : 'win',
+      );
+      if (t > 2.5) heart(ctx, Math.round(to), GROUND - 34, '#ffb7c8');
+      break;
+    }
+    case 'boo':
+      if (t > 1.2 && t < 1.7) {
+        // tap, tap
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(Math.round(to + way * 9), GROUND - 34 - (Math.floor(t * 12) % 2) * 2, 2, 2);
+      }
+      if (t > 1.7 && t < 2.5) {
+        ctx.fillStyle = '#ff7a6a';
+        ctx.fillRect(Math.round(to) - 1, GROUND - 66, 3, 9);
+        ctx.fillRect(Math.round(to) - 1, GROUND - 54, 3, 3);
+      }
+      break;
+    case 'jam':
+      [-1, 1].forEach((side, at) => {
+        const along = clamp((t - 1.2 - at * 0.4) / 0.9, 0, 1);
+        if (along <= 0) return;
+        const face: 1 | -1 = side === -1 ? 1 : -1;
+        extra(lerp(to + side * 130, to + side * 24, along), face, along < 1 ? 'walk' : 'sit');
+      });
+      if (t > 2.2) {
+        // one hand out from underneath, waving: quite all right down there
+        ctx.fillStyle = '#f0c8a0';
+        ctx.fillRect(Math.round(to + Math.sin(clock * 10) * 2), GROUND - 4, 4, 5);
+      }
+      break;
+    case 'mob': {
+      const quick = Math.floor((t * t) / 0.35) % 2 === 0;
+      [1, 2].forEach((each) => {
+        extra(
+          from - way * each * 17,
+          way,
+          t < 2.6 ? ((each === 1 ? !quick : quick) ? 'bow' : 'idle') : 'win',
+        );
+      });
+      if (t > 2.2) {
+        // the cracker, handed over
+        const along = clamp((t - 2.2) / 0.5, 0, 1);
+        ctx.fillStyle = '#1a1210';
+        ctx.fillRect(Math.round(lerp(to, from + way * 12, along)) - 3, GROUND - 25, 7, 6);
+        ctx.fillStyle = '#d9a860';
+        ctx.fillRect(Math.round(lerp(to, from + way * 12, along)) - 2, GROUND - 24, 5, 4);
+      }
+      break;
+    }
+    case 'onemore':
+      if (t < 2.7) {
+        // out it goes, and back it comes
+        const reach = Math.abs(Math.sin((t / 0.9) * Math.PI));
+        const x = Math.round(lerp(from + way * 14, to - way * 12, reach));
+        ctx.fillStyle = '#1a1210';
+        ctx.fillRect(x - 3, GROUND - 27, 7, 6);
+        ctx.fillStyle = '#d9a860';
+        ctx.fillRect(x - 2, GROUND - 26, 5, 4);
+      } else
+        for (let crumb = 0; crumb < 6; crumb++) {
+          ctx.fillStyle = '#d9a860';
+          ctx.fillRect(
+            Math.round(from + way * 12 + Math.sin(crumb * 2.1) * (t - 2.7) * 30),
+            Math.round(GROUND - 22 + (t - 2.7) * 20 * (1 + (crumb % 3))),
+            2,
+            2,
+          );
+        }
+      break;
+    case 'enlighten': {
+      if (t > 1.2) {
+        // the beam, and a ring of gold on the ground
+        const glow = clamp((t - 1.2) / 0.4, 0, 1);
+        ctx.fillStyle = `rgba(255,240,170,${String(0.4 * glow)})`;
+        ctx.fillRect(Math.round(to) - 14, 0, 28, GROUND);
+        ctx.fillStyle = `rgba(255,255,255,${String(0.45 * glow)})`;
+        ctx.fillRect(Math.round(to) - 6, 0, 12, GROUND);
+        ctx.fillStyle = '#ffd257';
+        ctx.fillRect(Math.round(to) - 16, GROUND - 1, 32, 2);
+        for (let mote = 0; mote < 8; mote++) {
+          const rise = (t * 46 + mote * 19) % 120;
+          ctx.fillStyle = '#fff3dc';
+          ctx.fillRect(
+            Math.round(to + Math.sin(mote * 2.2 + t * 2) * 11),
+            Math.round(GROUND - rise),
+            2,
+            2,
+          );
+        }
+      }
+      break;
+    }
     case 'incense':
       for (let each = 0; each < 10; each++) {
         const along = (t * 0.5 + each * 0.1) % 1;

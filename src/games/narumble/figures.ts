@@ -1,7 +1,7 @@
 // narumble: how a fighter is drawn. The deer come from Shikattacku's sprite atlas, the people
 // from their own sprite sheets (people.ts); this picks the frame for each pose.
 import { DEER_FRAMES, spriteArtist } from '../shikattacku/sprites';
-import { SCALE, type FighterDef, type Sheet } from './data';
+import { SCALE, type CrackKind, type FighterDef, type Sheet, type Special } from './data';
 import { FRAME, drawFrame, standing } from './people';
 import type { Pose } from './fight';
 
@@ -25,6 +25,10 @@ export interface View {
   air?: boolean;
   /** How far the feet are off the ground. */
   lift?: number;
+  /** What a deer is cracked up on, if anything. */
+  cracked?: CrackKind | null;
+  /** The special being used, when it is not the fighter's first. */
+  special?: Special;
 }
 
 const artists = new WeakMap<CanvasRenderingContext2D, ReturnType<typeof spriteArtist>>();
@@ -39,7 +43,13 @@ function artist(ctx: CanvasRenderingContext2D): ReturnType<typeof spriteArtist> 
 
 /* ---------- the deer ---------- */
 
-function deerFrame(def: FighterDef, pose: Stance, t: number, clock: number): number {
+function deerFrame(
+  def: FighterDef,
+  pose: Stance,
+  t: number,
+  clock: number,
+  special: Special,
+): number {
   const frames = DEER_FRAMES[def.body === 'human' ? 'doe' : def.body];
   const beat = (list: readonly number[], rate: number): number =>
     list[Math.floor(clock * rate) % list.length] ?? frames.idle;
@@ -60,7 +70,10 @@ function deerFrame(def: FighterDef, pose: Stance, t: number, clock: number): num
     case 'down':
     case 'dizzy':
     case 'sit':
+    case 'crash':
       return frames.rest;
+    case 'munch':
+      return Math.floor(clock * 10) % 2 === 0 ? frames.bow : frames.look;
     case 'win':
       return Math.floor(clock * 4) % 2 === 0 ? frames.rear : frames.idle2;
     case 'bow':
@@ -68,14 +81,19 @@ function deerFrame(def: FighterDef, pose: Stance, t: number, clock: number): num
     case 'finish':
       return Math.floor(clock * 12) % 2 === 0 ? frames.look : frames.idle2;
     case 'special':
-      if (def.special.kind === 'dash')
-        return t < def.special.startup ? frames.rear : beat(frames.charge, 12);
+      if (special.kind === 'dash')
+        return t < special.startup ? frames.rear : beat(frames.charge, 12);
       return Math.floor(clock * 12) % 2 === 0 ? frames.look : frames.idle2;
   }
 }
 
-/** The mangy deer: the doe, drawn aside and then gone over with bald patches and dull fur. */
-let scruff: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null = null;
+/**
+ * A deer with a look of its own (mangy, dark, white, golden...): the plain deer is drawn aside,
+ * washed over with its colour, and then put on the screen at its size.
+ */
+const PAD_W = 80,
+  PAD_H = 70;
+let scratch: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null = null;
 const PATCHES: readonly (readonly [number, number, number])[] = [
   [20, 24, 4],
   [31, 30, 3],
@@ -84,50 +102,110 @@ const PATCHES: readonly (readonly [number, number, number])[] = [
   [43, 31, 2],
   [15, 31, 2],
 ];
-function mangy(frame: number): HTMLCanvasElement | null {
-  if (scruff === null) {
+function coated(frame: number, tint: string | undefined, mangy: boolean): HTMLCanvasElement | null {
+  if (scratch === null) {
     const canvas = document.createElement('canvas');
-    canvas.width = 60 * SCALE;
-    canvas.height = 50 * SCALE;
+    canvas.width = PAD_W * SCALE;
+    canvas.height = PAD_H * SCALE;
     const made = canvas.getContext('2d');
     if (made === null) return null;
     made.imageSmoothingEnabled = false;
     made.setTransform(SCALE, 0, 0, SCALE, 0, 0);
-    scruff = { canvas, ctx: made };
+    scratch = { canvas, ctx: made };
   }
-  const { canvas, ctx } = scruff;
+  const { canvas, ctx } = scratch;
   ctx.globalCompositeOperation = 'source-over';
-  ctx.clearRect(0, 0, 60, 50);
-  artist(ctx).drawDeer(frame, 30, 49, false);
+  ctx.clearRect(0, 0, PAD_W, PAD_H);
+  artist(ctx).drawDeer(frame, PAD_W / 2, PAD_H - 1, false);
   ctx.globalCompositeOperation = 'source-atop';
-  ctx.fillStyle = 'rgba(96,88,84,.42)';
-  ctx.fillRect(0, 0, 60, 50);
-  ctx.fillStyle = '#d9a39a';
-  for (const [x, y, r] of PATCHES) ctx.fillRect(x - r, y - r + 1, r * 2, r * 2 - 2);
-  ctx.fillStyle = '#6a5a4c';
-  for (const [x, y] of PATCHES) ctx.fillRect(x + 3, y - 5, 1, 3);
+  if (mangy) {
+    // bald patches and dull fur
+    const left = PAD_W / 2 - 30,
+      top = PAD_H - 50;
+    ctx.fillStyle = 'rgba(96,88,84,.42)';
+    ctx.fillRect(0, 0, PAD_W, PAD_H);
+    ctx.fillStyle = '#d9a39a';
+    for (const [x, y, r] of PATCHES) ctx.fillRect(left + x - r, top + y - r + 1, r * 2, r * 2 - 2);
+    ctx.fillStyle = '#6a5a4c';
+    for (const [x, y] of PATCHES) ctx.fillRect(left + x + 3, top + y - 5, 1, 3);
+  }
+  if (tint !== undefined) {
+    ctx.fillStyle = tint;
+    ctx.fillRect(0, 0, PAD_W, PAD_H);
+  }
   return canvas;
+}
+
+/** What goes round a cracked-up deer's head: a different colour for each kind of cracked. */
+const BUZZ: Record<CrackKind, string> = {
+  zoomies: '#9fd8ff',
+  munchies: '#ffb46a',
+  giggles: '#ffb7c8',
+  itchies: '#d0c4b0',
+  bigeyes: '#c8a0ff',
+  stubborn: '#ff7a6a',
+  frenzy: '#ffd257',
+  rage: '#ff5a4a',
+  always: '#ffe24a',
+  golden: '#fff2a0',
+};
+const GOLD = 'rgba(255,190,30,.55)';
+
+/** How big a deer is drawn. */
+export function deerSize(def: FighterDef): number {
+  return def.coat?.size ?? 1;
 }
 
 function drawDeer(ctx: CanvasRenderingContext2D, view: View): void {
   const { def, pose, t } = view;
-  const frame = deerFrame(def, pose, t, view.clock);
+  const special = view.special ?? def.special;
+  const frame = deerFrame(def, pose, t, view.clock, special);
+  const cracked = view.cracked ?? null;
+  const shake = Math.floor(view.clock * 30) % 2 === 0 ? 1 : -1;
   let x = view.x,
     y = view.y;
   if (pose === 'hit' && t >= 0.08 && t < 0.22) x += view.face * 5;
-  if (pose === 'hurt') x += Math.floor(view.clock * 30) % 2 === 0 ? 1 : -1;
-  if (pose === 'special' && def.special.kind !== 'dash')
-    x += Math.floor(view.clock * 30) % 2 === 0 ? 1 : -1;
+  if (pose === 'hurt') x += shake;
+  if (pose === 'special' && special.kind !== 'dash') x += shake;
   if (pose === 'win') y -= Math.floor(view.clock * 4) % 2 === 0 ? 3 : 0;
-  if (def.mangy === true) {
-    const picture = mangy(frame);
+  // cracked up: it cannot keep still
+  if (cracked !== null && pose !== 'crash' && pose !== 'down') {
+    x += shake;
+    if (cracked === 'zoomies' || cracked === 'always' || cracked === 'giggles')
+      y -= Math.floor(view.clock * 14) % 2;
+    if (cracked === 'golden') y -= 2 + Math.round(Math.sin(view.clock * 5) * 1.5);
+  }
+  const size = deerSize(def);
+  const tint = cracked === 'golden' ? GOLD : def.coat?.tint;
+  if (def.mangy === true || tint !== undefined || size !== 1) {
+    const picture = coated(frame, tint, def.mangy === true);
     if (picture === null) return;
     ctx.save();
     ctx.translate(Math.round(x), Math.round(y));
-    if (view.face < 0) ctx.scale(-1, 1);
-    ctx.drawImage(picture, -30, -49, 60, 50);
+    ctx.scale(view.face < 0 ? -size : size, size);
+    ctx.drawImage(picture, -PAD_W / 2, -(PAD_H - 1), PAD_W, PAD_H);
     ctx.restore();
   } else artist(ctx).drawDeer(frame, x, y, view.face < 0);
+  if (cracked !== null && pose !== 'down') {
+    const top = y - headHeight(def) + 4;
+    ctx.fillStyle = BUZZ[cracked];
+    if (pose === 'crash') {
+      // the comedown: little puffs of sleep drifting up
+      for (let puff = 0; puff < 3; puff++) {
+        const rise = (view.clock * 14 + puff * 9) % 27;
+        ctx.fillRect(Math.round(x + 8 + puff * 4), Math.round(y - 20 - rise), 3, 2);
+      }
+    } else
+      for (let spark = 0; spark < 5; spark++) {
+        const turn = view.clock * 9 + (spark * Math.PI * 2) / 5;
+        ctx.fillRect(
+          Math.round(x + view.face * 10 * size + Math.cos(turn) * 13),
+          Math.round(top + Math.sin(turn) * 7),
+          2,
+          2,
+        );
+      }
+  }
 }
 
 /* ---------- the people ---------- */
@@ -157,7 +235,10 @@ function personFrame(sheet: Sheet, def: FighterDef, view: View): number {
       return FRAME.down;
     case 'dizzy':
     case 'sit':
+    case 'crash':
       return FRAME.dizzy;
+    case 'munch':
+      return FRAME.ready;
     case 'win':
       return FRAME.win + (Math.floor(clock * 2) % 2);
     case 'finish':
@@ -229,7 +310,7 @@ export function drawBoris(
 /** How high a fighter's head is above their feet, for what floats over it. */
 export function headHeight(def: FighterDef): number {
   if (def.sheet !== undefined) return standing(def.sheet.size);
-  return def.body === 'fawn' ? 30 : 44;
+  return (def.body === 'fawn' ? 30 : 44) * deerSize(def);
 }
 
 /** One deer of a herd, galloping. */

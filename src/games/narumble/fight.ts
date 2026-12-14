@@ -1,4 +1,5 @@
-// narumble: one match, as numbers: two fighters, what they throw, and who wins each round.
+// narumble: one match, as numbers: the player's fighter against a deer stage (one deer, or a
+// pack that takes turns while the others run in), what they throw, and who wins each round.
 // Nothing here draws or makes a sound; main.ts reads `events` for that.
 import { clamp } from '../engine/draw';
 import {
@@ -7,7 +8,9 @@ import {
   RIGHT,
   ROUNDS_TO_WIN,
   ROUND_SECONDS,
+  type CrackKind,
   type FighterDef,
+  type Special,
   type SpecialKind,
 } from './data';
 
@@ -22,7 +25,10 @@ export type Pose =
   | 'getup'
   | 'dizzy'
   | 'win'
-  | 'special';
+  | 'special'
+  /** A deer gobbling a cracker, and the comedown when it wears off. */
+  | 'munch'
+  | 'crash';
 
 /** What is held down, and what was pressed since the last frame (a and b). */
 export interface Pad {
@@ -85,12 +91,25 @@ export interface Fighter {
   /** Carried off by a finishing move: not drawn. */
   gone: boolean;
   flash: number;
+  /** Deer of the pack still standing, the one fighting included. */
+  mates: number;
+  /** Seconds until a packmate next runs in. */
+  assist: number;
+  /** Seconds still cracked up on senbei, and whether this deer has had its cracker. */
+  cracked: number;
+  crackUsed: boolean;
+  /** Seconds until the next thing being cracked up makes it do. */
+  tick: number;
+  /** How long this comedown lasts. */
+  crashFor: number;
+  /** Using the second special. */
+  alt: boolean;
   wins: number;
   brain: Brain;
 }
 
 export interface Shot {
-  kind: 'cracker' | 'fur' | 'ring' | 'boris';
+  kind: 'cracker' | 'fur' | 'ring' | 'boris' | 'mate';
   owner: 0 | 1;
   x: number;
   y: number;
@@ -112,7 +131,20 @@ export interface Spark {
 }
 
 export type FightEvent =
-  | { type: 'hit' | 'guard' | 'special' | 'jump' | 'swing' | 'down' | 'finisher'; side: 0 | 1 }
+  | {
+      type:
+        | 'hit'
+        | 'guard'
+        | 'special'
+        | 'jump'
+        | 'swing'
+        | 'down'
+        | 'finisher'
+        | 'crack'
+        | 'crash'
+        | 'tag';
+      side: 0 | 1;
+    }
   | { type: 'round' | 'fight' | 'time' }
   | { type: 'ko'; side: 0 | 1 };
 
@@ -150,6 +182,40 @@ export const INTRO_SECONDS = 1.7,
   FINISH_SECONDS = 3.2;
 /** When Boris's hand comes round, in seconds after he appears. */
 export const BORIS_SLAP = 0.55;
+/** A deer eats its cracker when its energy is down to this share, and how long each part lasts. */
+const CRACK_AT = 0.45,
+  MUNCH_SECONDS = 0.8,
+  CRACK_SECONDS = 7,
+  CRASH_SECONDS = 1.7;
+/** The cracker fiend is always cracked up, until she is this low: then the sugar crash. */
+const SUGAR_AT = 0.3,
+  SUGAR_SECONDS = 2.8;
+
+/** What a fighter is cracked up on just now, if anything. */
+export function crackOf(me: Fighter): CrackKind | null {
+  return me.cracked > 0 && me.def.crack !== undefined ? me.def.crack.kind : null;
+}
+/** The special a fighter is using. */
+export function specialOf(me: Pick<Fighter, 'def' | 'alt'>): Special {
+  return me.alt && me.def.special2 !== undefined ? me.def.special2 : me.def.special;
+}
+const SPEED_UP: Partial<Record<CrackKind, number>> = {
+  zoomies: 1.8,
+  always: 1.4,
+  golden: 1.3,
+  rage: 1.15,
+  frenzy: 1.2,
+};
+const POWER_UP: Partial<Record<CrackKind, number>> = {
+  rage: 1.6,
+  golden: 1.35,
+  frenzy: 1.2,
+  always: 1.15,
+};
+function speedOf(me: Fighter): number {
+  const kind = crackOf(me);
+  return me.def.speed * (kind === null ? 1 : (SPEED_UP[kind] ?? 1));
+}
 
 function fighter(def: FighterDef, side: 0 | 1): Fighter {
   return {
@@ -176,6 +242,13 @@ function fighter(def: FighterDef, side: 0 | 1): Fighter {
     sneezing: false,
     gone: false,
     flash: 0,
+    mates: def.pack ?? 1,
+    assist: 4,
+    cracked: 0,
+    crackUsed: false,
+    tick: 0,
+    crashFor: CRASH_SECONDS,
+    alt: false,
     wins: 0,
     brain: { wait: 0.4, dir: 0, guard: 0, counter: false },
   };
@@ -203,6 +276,12 @@ function resetRound(match: Match): void {
     me.armor = 0;
     me.sneezing = false;
     me.gone = false;
+    me.mates = me.def.pack ?? 1;
+    me.assist = 4;
+    me.crackUsed = false;
+    me.cracked = me.def.crack?.kind === 'always' ? Infinity : 0;
+    me.tick = 1;
+    me.alt = false;
     set(me, 'idle');
   }
   match.shots = [];
@@ -261,7 +340,15 @@ interface Blow {
 function strike(match: Match, attacker: Fighter, victim: Fighter, blow: Blow): boolean {
   if (!canBeHit(victim)) return false;
   const way: 1 | -1 = victim.x >= blow.from ? 1 : -1;
-  const damage = blow.damage * (attacker.side === 1 ? match.bite : 1);
+  const up = crackOf(attacker),
+    held = crackOf(victim);
+  const damage =
+    blow.damage *
+    (attacker.side === 1 ? match.bite : 1) *
+    (up === null ? 1 : (POWER_UP[up] ?? 1)) *
+    (held === 'stubborn' ? 0.4 : 1);
+  // the munchies: every bite that lands goes straight back into her
+  if (up === 'munchies') attacker.hp = Math.min(attacker.def.energy, attacker.hp + 3);
   const at = { x: victim.x - way * 6, y: victim.y + 24 };
   if (victim.armor > 0) {
     match.sparks.push({ kind: 'guard', ...at, t: 0 });
@@ -292,6 +379,12 @@ function strike(match: Match, attacker: Fighter, victim: Fighter, blow: Blow): b
   if (blow.earns === true) attacker.meter = Math.min(MAX_METER, attacker.meter + damage * 0.04);
   match.freeze = 0.06;
   match.sparks.push({ kind: blow.sneeze === true ? 'sneeze' : 'star', ...at, t: 0 });
+  if (held === 'stubborn' && victim.hp > 0) {
+    // she has dug her hooves in: it lands, but she does not so much as flinch
+    victim.combo = 0;
+    match.events.push({ type: 'hit', side: victim.side });
+    return true;
+  }
   if (blow.knock === true || victim.combo >= 3 || victim.hp <= 0) {
     set(victim, 'down');
     victim.vx = way * 90;
@@ -311,11 +404,12 @@ function strike(match: Match, attacker: Fighter, victim: Fighter, blow: Blow): b
   return true;
 }
 
-function startSpecial(match: Match, me: Fighter): void {
+function startSpecial(match: Match, me: Fighter, alt = false): void {
   me.meter -= 1;
   set(me, 'special');
+  me.alt = alt;
   me.vx = 0;
-  if (me.def.special.kind === 'shield') me.armor = 1.5;
+  if (specialOf(me).kind === 'shield') me.armor = 1.5;
   match.events.push({ type: 'special', side: me.side });
 }
 
@@ -337,7 +431,7 @@ function shot(
     vy,
     t: 0,
     life,
-    damage: me.def.special.damage,
+    damage: specialOf(me).damage,
     face: me.face,
     hit: false,
     done: false,
@@ -345,7 +439,7 @@ function shot(
 }
 
 function stepSpecial(match: Match, me: Fighter, other: Fighter): void {
-  const special = me.def.special;
+  const special = specialOf(me);
   const t = me.t;
   const fire = !me.fired && t >= special.startup;
   switch (special.kind) {
@@ -443,11 +537,17 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
     if (me.comboClock <= 0) me.combo = 0;
   }
   const facing: 1 | -1 = other.x >= me.x ? 1 : -1;
+  stepCrack(match, me, other, dt);
   switch (me.state) {
     case 'idle':
     case 'walk': {
       me.face = facing;
-      if (pad.b && me.meter >= 1) startSpecial(match, me);
+      if (pad.b && me.meter >= 1)
+        startSpecial(
+          match,
+          me,
+          me.side === 1 && planned(me, Math.abs(other.x - me.x)) !== me.def.special,
+        );
       else if (pad.a) {
         set(me, 'hit');
         me.vx = 0;
@@ -457,14 +557,14 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
         set(me, 'jump');
         me.vy = JUMP;
         me.y = 0.01;
-        me.vx = dir * me.def.speed;
+        me.vx = dir * speedOf(me);
         match.events.push({ type: 'jump', side: me.side });
       } else if (pad.down) {
         set(me, 'guard');
         me.vx = 0;
       } else {
         const dir = (pad.right ? 1 : 0) - (pad.left ? 1 : 0);
-        me.vx = dir * me.def.speed * (dir === -me.face ? 0.8 : 1);
+        me.vx = dir * speedOf(me) * (dir === -me.face ? 0.8 : 1);
         const next = dir === 0 ? 'idle' : 'walk';
         if (next !== me.state) set(me, next);
       }
@@ -511,12 +611,89 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
     case 'special':
       stepSpecial(match, me, other);
       break;
+    case 'munch':
+      me.vx = 0;
+      if (me.t >= MUNCH_SECONDS) {
+        const kind = me.def.crack?.kind;
+        me.cracked = kind === 'golden' ? Infinity : CRACK_SECONDS;
+        me.tick = 0.8;
+        if (kind === 'munchies') me.hp = Math.min(me.def.energy, me.hp + me.def.energy * 0.22);
+        if (kind === 'golden') {
+          me.hp = Math.max(me.hp, me.def.energy * 0.6);
+          me.meter = MAX_METER;
+        }
+        set(me, 'idle');
+        match.events.push({ type: 'crack', side: me.side });
+      }
+      break;
+    case 'crash':
+      me.vx = 0;
+      if (me.t >= me.crashFor) set(me, 'idle');
+      break;
     case 'dizzy':
     case 'win':
       me.vx = 0;
       break;
   }
   move(me, dt);
+}
+
+/**
+ * A deer and its cracker: when to eat it, what being cracked up makes it do, and the comedown.
+ * Only the deer have one.
+ */
+function stepCrack(match: Match, me: Fighter, other: Fighter, dt: number): void {
+  const crack = me.def.crack;
+  if (crack === undefined || me.hp <= 0) return;
+  const calm = (me.state === 'idle' || me.state === 'walk' || me.state === 'guard') && me.y <= 0;
+  const share = me.hp / me.def.energy;
+  if (crack.kind === 'always') {
+    // wired from the start, until it all catches up with her
+    if (!me.crackUsed && share <= SUGAR_AT && calm) {
+      me.crackUsed = true;
+      me.crashFor = SUGAR_SECONDS;
+      set(me, 'crash');
+      match.events.push({ type: 'crash', side: me.side });
+    }
+    return;
+  }
+  if (!me.crackUsed && share <= CRACK_AT && calm) {
+    me.crackUsed = true;
+    set(me, 'munch');
+    me.armor = MUNCH_SECONDS;
+    return;
+  }
+  if (me.cracked <= 0) return;
+  me.cracked -= dt;
+  if (me.cracked <= 0) {
+    me.cracked = 0;
+    if (calm) {
+      me.crashFor = CRASH_SECONDS;
+      set(me, 'crash');
+      match.events.push({ type: 'crash', side: me.side });
+    }
+    return;
+  }
+  if (crack.kind === 'rage' || crack.kind === 'golden')
+    me.meter = Math.min(MAX_METER, me.meter + dt * 0.45);
+  me.tick -= dt;
+  if (me.tick > 0 || !calm) return;
+  if (crack.kind === 'itchies') {
+    // fur comes off her in clouds, whether she means it or not
+    me.tick = 1.7;
+    const cloud = shot(me, 'fur', me.x + me.face * 16, 20, me.face * 70, 0, 1.6);
+    cloud.damage = 4;
+    match.shots.push(cloud);
+  } else if (crack.kind === 'bigeyes') {
+    // now he is here; now he is behind you
+    me.tick = 2.3;
+    if (Math.abs(other.x - me.x) > 30) {
+      match.sparks.push({ kind: 'dust', x: me.x, y: 2, t: 0 });
+      me.x = clamp(other.x - other.face * 24, LEFT, RIGHT);
+      me.face = other.x >= me.x ? 1 : -1;
+      match.sparks.push({ kind: 'dust', x: me.x, y: 2, t: 0 });
+    }
+  }
 }
 
 /** Speed, gravity and the edges of the arena. */
@@ -557,6 +734,11 @@ function stepShot(match: Match, each: Shot, dt: number): void {
       if (near < 10 && victim.y < 9)
         each.done = strike(match, owner, victim, { ...blow, knock: true });
       break;
+    case 'mate':
+      // a packmate galloping through: guard it or jump it
+      if (!each.hit && near < 14 && victim.y < 14)
+        each.hit = strike(match, owner, victim, { ...blow, stun: 0.3 });
+      break;
     case 'boris':
       if (!each.hit && each.t >= BORIS_SLAP) {
         each.hit = true;
@@ -564,7 +746,7 @@ function stepShot(match: Match, each: Shot, dt: number): void {
       }
       break;
   }
-  if (each.t >= each.life || each.x < LEFT - 30 || each.x > RIGHT + 30) each.done = true;
+  if (each.t >= each.life || each.x < LEFT - 46 || each.x > RIGHT + 46) each.done = true;
 }
 
 /** Whether the special is worth using from this far away. */
@@ -587,11 +769,23 @@ function fits(kind: SpecialKind, far: number): boolean {
   }
 }
 
+/** The golden stag charges from far off and bows up close; everyone else has the one special. */
+function planned(me: Fighter, far: number): Special {
+  return crackOf(me) === 'golden' && far > 70 && me.def.special2 !== undefined
+    ? me.def.special2
+    : me.def.special;
+}
+
 /** What the opponent's fighter presses. */
 function think(match: Match, me: Fighter, other: Fighter, dt: number): Pad {
   const brain = me.brain;
   const pad = noPad();
-  const skill = match.skill;
+  const kind = crackOf(me);
+  const skill = clamp(
+    match.skill + (kind === null ? 0 : 0.2) + (me.def.boss === true ? 0.1 : 0),
+    0,
+    0.95,
+  );
   brain.wait -= dt;
   brain.guard -= dt;
   const toward: 1 | -1 = other.x >= me.x ? 1 : -1;
@@ -612,7 +806,11 @@ function think(match: Match, me: Fighter, other: Fighter, dt: number): Pad {
     } else if ((incoming !== undefined || swinging) && Math.random() < 0.1 + 0.75 * skill) {
       if (incoming?.kind === 'ring' || Math.random() < 0.25) pad.up = true;
       else brain.guard = 0.45;
-    } else if (me.meter >= 1 && fits(me.def.special.kind, far) && Math.random() < 0.1 + 0.3 * skill)
+    } else if (
+      me.meter >= 1 &&
+      fits(planned(me, far).kind, far) &&
+      Math.random() < 0.1 + 0.3 * skill
+    )
       pad.b = true;
     else if (far <= me.def.reach + 12) {
       if (roll < 0.45 + 0.4 * skill) pad.a = true;
@@ -629,6 +827,20 @@ function think(match: Match, me: Fighter, other: Fighter, dt: number): Pad {
   return pad;
 }
 
+/** The rest of a pack: every so often one of them gallops through from behind its leader. */
+function stepPack(match: Match, lead: Fighter, other: Fighter, dt: number): void {
+  if (lead.mates <= 1) return;
+  const kind = crackOf(lead);
+  lead.assist -= dt * (kind === 'giggles' || kind === 'frenzy' ? 2.6 : 1);
+  if (lead.assist > 0) return;
+  lead.assist = 5.6 - 2.2 * match.skill + Math.random() * 1.5;
+  const way: 1 | -1 = lead.x >= other.x ? -1 : 1;
+  const mate = shot(lead, 'mate', way === -1 ? RIGHT + 40 : LEFT - 40, 0, way * 150, 0, 2.8);
+  mate.damage = 6;
+  mate.face = way;
+  match.shots.push(mate);
+}
+
 function endRound(match: Match, winner: 0 | 1, timeUp: boolean): void {
   const [first, second] = match.f;
   const won = winner === 0 ? first : second;
@@ -640,6 +852,7 @@ function endRound(match: Match, winner: 0 | 1, timeUp: boolean): void {
   match.koSeconds = 2;
   won.vx = 0;
   won.armor = 0;
+  for (const each of match.f) if (each.cracked !== Infinity) each.cracked = 0;
   if (!timeUp && won.wins >= ROUNDS_TO_WIN) {
     // the last round: they sit dizzy and wait for the finishing move
     set(lost, 'dizzy');
@@ -694,9 +907,17 @@ export function stepMatch(match: Match, pad: Pad, dt: number): void {
         player.x = clamp(player.x - push, LEFT, RIGHT);
         cpu.x = clamp(cpu.x + push, LEFT, RIGHT);
       }
+      stepPack(match, cpu, player, dt);
       for (const each of match.shots) stepShot(match, each, dt);
       match.shots = match.shots.filter((each) => !each.done);
-      if (cpu.hp <= 0) endRound(match, 0, false);
+      if (cpu.hp <= 0 && cpu.mates > 1) {
+        // that one sits the rest out, and the next of the pack steps in as it gets up
+        cpu.mates -= 1;
+        cpu.hp = cpu.def.energy;
+        cpu.crackUsed = false;
+        cpu.cracked = 0;
+        match.events.push({ type: 'tag', side: 1 });
+      } else if (cpu.hp <= 0) endRound(match, 0, false);
       else if (player.hp <= 0) endRound(match, 1, false);
       else if (match.clock <= 0) {
         match.clock = 0;
@@ -735,7 +956,9 @@ export function stepMatch(match: Match, pad: Pad, dt: number): void {
         const lost = match.roundWinner === 0 ? cpu : player;
         set(won, 'win');
         set(lost, 'down');
-        lost.gone = ['fur', 'sweep', 'wail', 'stampede'].includes(won.def.finisher.kind);
+        lost.gone = ['fur', 'sweep', 'wail', 'stampede', 'jam', 'enlighten'].includes(
+          won.def.finisher.kind,
+        );
       }
       break;
     case 'ko':
