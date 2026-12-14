@@ -150,6 +150,10 @@ export interface Spark {
   x: number;
   y: number;
   t: number;
+  /** The hit of a string, or the secret move, that landed here: it gets a show of its own. */
+  big?: LinkName | Secret;
+  /** Which way the blow was going. */
+  way?: 1 | -1;
 }
 
 /** The hits of a string that get their name called. */
@@ -588,8 +592,16 @@ function strike(match: Match, attacker: Fighter, victim: Fighter, blow: Blow): b
   victim.comboClock = 0.9;
   victim.meter = Math.min(MAX_METER, victim.meter + damage * 0.02);
   if (blow.earns === true) attacker.meter = Math.min(MAX_METER, attacker.meter + damage * 0.04);
-  match.freeze = 0.06;
-  match.sparks.push({ kind: blow.sneeze === true ? 'sneeze' : 'star', ...at, t: 0 });
+  // a named hit of a string, or a secret move, lands harder to look at than a plain one
+  const swinging = attacker.state === 'hit' || attacker.state === 'jump';
+  const big = swinging ? (attacker.move ?? linkName(attacker)) : null;
+  match.freeze = big === null ? 0.06 : big === 'slam' || big === 'break' ? 0.16 : 0.11;
+  match.sparks.push({
+    kind: blow.sneeze === true ? 'sneeze' : 'star',
+    ...at,
+    t: 0,
+    ...(big === null ? {} : { big, way }),
+  });
   if (held === 'stubborn' && victim.hp > 0) {
     // she has dug her hooves in: it lands, but she does not so much as flinch
     victim.combo = 0;
@@ -1265,7 +1277,7 @@ function endRound(match: Match, winner: 0 | 1, timeUp: boolean): void {
 export function stepMatch(match: Match, pad: Pad, dt: number): void {
   const [player, cpu] = match.f;
   for (const each of match.sparks) each.t += dt;
-  match.sparks = match.sparks.filter((each) => each.t < 0.4);
+  match.sparks = match.sparks.filter((each) => each.t < (each.big === undefined ? 0.4 : 0.55));
   if (match.freeze > 0) {
     match.freeze -= dt;
     // a button pressed while a hit holds everything still is kept for when it lets go
