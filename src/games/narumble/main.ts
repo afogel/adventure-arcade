@@ -42,6 +42,7 @@ import {
   type Fighter,
   type Match,
   type Pad,
+  type Secret,
   type Shot,
 } from './fight';
 import {
@@ -106,6 +107,13 @@ let crackBanner = 0;
 let streak = 0,
   streakClock = 0;
 let pop: { words: string; left: number } | null = null;
+/** What flashes up when the player finds one of the moves nobody is told about. */
+const SECRET_NAMES: Record<Secret, string> = {
+  slide: t('SLIDE!'),
+  launch: t('LAUNCHER!'),
+  break: t('GUARD BREAK!'),
+  dive: t('DIVE!'),
+};
 /** What the last match was worth, line by line, for the tally. */
 let tally: { label: string; points: number }[] = [];
 
@@ -310,6 +318,12 @@ function hear(game: Match): void {
       case 'counter':
         if (event.side === 0) pop = { words: t('COUNTER!'), left: 0.9 };
         break;
+      case 'secret':
+        if (event.side === 0) {
+          pop = { words: SECRET_NAMES[event.move], left: 1.1 };
+          buzz(30, false);
+        }
+        break;
       case 'special': {
         sfx.special();
         const by = event.side === 0 ? player : cpu;
@@ -504,6 +518,7 @@ function viewOf(me: Fighter): View {
     front: me.armor > 0,
     air: me.air >= 0 && me.t < me.air + 0.25,
     chain: me.chain,
+    move: me.move,
     lift: me.y,
     cracked: crackOf(me),
     special: specialOf(me),

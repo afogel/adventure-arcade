@@ -5,7 +5,7 @@ import { DEER_FRAME, DEER_SPECIAL, DEER_TALL, drawDeerFrame, isDeer, type DeerId
 import type { CrackKind, FighterDef, Sheet, Special } from './data';
 import { FRAME, drawFrame, standing } from './people';
 import { AURA, FX, HEAD_RING, drawFx } from './effects';
-import type { Pose } from './fight';
+import type { Pose, Secret } from './fight';
 
 /** A pose a fighter can be drawn in: the ones a fight has, plus two for the finishing moves. */
 export type Stance = Pose | 'bow' | 'sit' | 'finish';
@@ -35,6 +35,8 @@ export interface View {
   look?: number;
   /** Which hit of a combo this is. */
   chain?: number;
+  /** The secret move being done, if any. */
+  move?: Secret | null;
 }
 
 const artists = new WeakMap<CanvasRenderingContext2D, ReturnType<typeof spriteArtist>>();
@@ -180,6 +182,9 @@ function personFrame(sheet: Sheet, def: FighterDef, view: View): number {
     case 'bow':
       return FRAME.guard;
     case 'hit':
+      if (view.move === 'break') return t < 0.22 ? FRAME.windup : t < 0.4 ? FRAME.hit : FRAME.ready;
+      if (view.move === 'slide' && t < 0.24) return FRAME.airHit;
+      if (view.move === 'launch' && t >= 0.08 && t < 0.24) return FRAME.jump;
       if (t >= 0.08 && t < 0.24 && view.chain === 2) return FRAME.airHit;
       return t < 0.08 ? FRAME.windup : t < 0.24 ? FRAME.hit : FRAME.ready;
     case 'hurt':
