@@ -31,6 +31,8 @@ body {
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
+  /* no "copy / look up" bubble from a thumb held on the screen */
+  -webkit-touch-callout: none;
 }
 @media (prefers-reduced-motion: reduce) {
   *,

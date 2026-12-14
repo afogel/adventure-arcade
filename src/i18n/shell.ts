@@ -118,6 +118,7 @@ const PAGES: Dicts = {
     'That score does not look right.': 'そのスコアはおかしいようです。',
     // Cabinet
     'Back to the library': 'ライブラリーにもどる',
+    'Back again to leave the game': 'もういちど「もどる」でゲームをやめる',
     LIBRARY: 'ライブラリー',
     Scores: 'スコア',
     'PREVIEW ・ not released ・ scores are not saved':
@@ -251,6 +252,7 @@ const PAGES: Dicts = {
     'That score does not look right.': '점수가 이상해요.',
     // Cabinet
     'Back to the library': '라이브러리로 돌아가기',
+    'Back again to leave the game': '한 번 더 뒤로 가면 게임에서 나갑니다',
     LIBRARY: '라이브러리',
     Scores: '점수',
     'PREVIEW ・ not released ・ scores are not saved':

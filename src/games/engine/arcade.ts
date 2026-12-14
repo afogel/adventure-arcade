@@ -45,6 +45,15 @@ export function reportScore(score: number): void {
 }
 
 /**
+ * Tells the arcade that a round is being played, or has stopped. While one is, the arcade puts
+ * away its own buttons on a phone and makes the back gesture ask twice, so that hammering the
+ * controls can't leave the game.
+ */
+export function reportPlaying(playing: boolean): void {
+  tellArcade({ type: 'arcade:playing', playing });
+}
+
+/**
  * Tells the arcade how far this round has got, for the backoffice analytics: `stage` stages
  * cleared out of `of`. Call it each time a stage is cleared. Nothing a player sees changes.
  */
