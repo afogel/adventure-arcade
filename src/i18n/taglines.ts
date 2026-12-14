@@ -13,8 +13,6 @@ export const TAGLINES: Dicts = {
       '懐石ディナー。コーシャじゃない料理はスワイプでよけて、おなかいっぱい食べよう。',
     'Lost in the store: grab the list, pay up, and find the way out.':
       'お店で迷子。リストの品を集めて、お会計して、出口をさがそう。',
-    'Nara Park. More deer than crackers. Plan every step to the shrine.':
-      '奈良公園。せんべいより鹿のほうが多い。神社まで一歩ずつ作戦を立てよう。',
     'A year running a five-stool bar in Golden Gai. Keep order, make rent.':
       'ゴールデン街の5席のバーを1年切り盛り。店を平和に保って、家賃をかせごう。',
     'Tokyo on foot. Weave through the crowd and make the train.':
@@ -33,6 +31,8 @@ export const TAGLINES: Dicts = {
       '大みそかの知恩院。大鐘をつけるお坊さんをえらぼう。でないと京都に厄が残ったまま。',
     'Yoshi runs Neoki and is very particular about coffee. Every customer has a secret order. Work it out before they walk.':
       'ネオキのヨシはコーヒーにとてもうるさい。お客さんはみんなひみつの注文がある。帰られる前に見抜こう。',
+    'Nara Station to Todaiji through the deer. Get rid of your crackers, fast.':
+      '奈良駅から東大寺まで、鹿の群れをぬけて歩く。せんべいは早く配りきろう。',
   },
   ko: {
     'Conveyor-belt sushi. She eats one bite at a time. Choose!':
@@ -45,8 +45,6 @@ export const TAGLINES: Dicts = {
       '가이세키 저녁. 코셔가 아닌 음식은 밀어내고 배부를 때까지 먹어요.',
     'Lost in the store: grab the list, pay up, and find the way out.':
       '가게에서 길을 잃었어요. 목록의 물건을 담고, 계산하고, 출구를 찾아요.',
-    'Nara Park. More deer than crackers. Plan every step to the shrine.':
-      '나라 공원. 센베이보다 사슴이 더 많아요. 신사까지 한 걸음씩 계획해요.',
     'A year running a five-stool bar in Golden Gai. Keep order, make rent.':
       '골든가이의 다섯 자리 바를 1년 동안 운영해요. 질서를 지키고 월세를 벌어요.',
     'Tokyo on foot. Weave through the crowd and make the train.':
@@ -65,5 +63,7 @@ export const TAGLINES: Dicts = {
       '지온인의 섣달그믐. 큰 종을 칠 수 있는 스님을 골라요. 안 그러면 교토에 액운이 남아요.',
     'Yoshi runs Neoki and is very particular about coffee. Every customer has a secret order. Work it out before they walk.':
       '네오키의 요시는 커피에 아주 깐깐해요. 손님마다 비밀 주문이 있어요. 손님이 떠나기 전에 알아내요.',
+    'Nara Station to Todaiji through the deer. Get rid of your crackers, fast.':
+      '나라역에서 도다이지까지 사슴 떼를 뚫고 가요. 센베이는 빨리 털어 버려요.',
   },
 };
