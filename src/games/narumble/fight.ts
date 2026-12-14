@@ -6,7 +6,6 @@ import {
   LEFT,
   MAX_METER,
   RIGHT,
-  ROUNDS_TO_WIN,
   ROUND_SECONDS,
   W,
   type CrackKind,
@@ -103,6 +102,11 @@ export interface Fighter {
   /** Hits taken in a row: the third knocks you over. */
   combo: number;
   comboClock: number;
+  /**
+   * How many plain quick hits in a row the player has landed with nothing else in between. A
+   * deer that has seen the same thing three times starts to see it coming.
+   */
+  stale: number;
   /** Seconds the front pack still shrugs off hits. */
   armor: number;
   /** How long this flinch lasts. */
@@ -188,6 +192,8 @@ export type Phase = 'intro' | 'fight' | 'ko' | 'dizzy' | 'finisher' | 'end';
 
 export interface Match {
   f: [Fighter, Fighter];
+  /** How many rounds win the match: one for a quick game, two for best of three. */
+  toWin: number;
   shots: Shot[];
   sparks: Spark[];
   phase: Phase;
@@ -368,6 +374,7 @@ function fighter(def: FighterDef, side: 0 | 1): Fighter {
     counter: 0,
     combo: 0,
     comboClock: 0,
+    stale: 0,
     armor: 0,
     stun: 0,
     ghost: false,
@@ -407,6 +414,7 @@ function resetRound(match: Match): void {
     me.face = me.side === 0 ? 1 : -1;
     me.hp = me.def.energy;
     me.combo = 0;
+    me.stale = 0;
     me.armor = 0;
     me.sneezing = false;
     me.gone = false;
@@ -427,9 +435,16 @@ function resetRound(match: Match): void {
   match.events.push({ type: 'round' });
 }
 
-export function newMatch(player: FighterDef, cpu: FighterDef, skill: number, bite: number): Match {
+export function newMatch(
+  player: FighterDef,
+  cpu: FighterDef,
+  skill: number,
+  bite: number,
+  toWin: number,
+): Match {
   const match: Match = {
     f: [fighter(player, 0), fighter(cpu, 1)],
+    toWin,
     shots: [],
     sparks: [],
     phase: 'intro',
@@ -639,6 +654,7 @@ function strike(match: Match, attacker: Fighter, victim: Fighter, blow: Blow): b
 
 function startSpecial(match: Match, me: Fighter, alt = false): void {
   me.meter -= 1;
+  me.stale = 0;
   set(me, 'special');
   me.alt = alt;
   me.vx = 0;
@@ -947,9 +963,12 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
       else if (pad.a && me.t > 0.02) me.again = true;
       if (!me.struck && me.t >= from && me.t <= to && inReach(me, other, me.def.reach, box)) {
         const countering = me.counter > 0 && me.seq === 'A';
+        // plain quick hits and nothing else: each one after the third is worth less
+        const plain = me.side === 0 && secret === null && link?.name === undefined && !countering;
         me.struck = strike(match, me, other, {
           damage:
             me.def.power *
+            (plain ? freshness(me.stale) : 1) *
             (link?.power ?? 1) *
             (countering ? COUNTER_POWER : 1) *
             (secret === null ? 1 : SECRET_POWER[secret]),
@@ -959,9 +978,14 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
             ? { knock: true }
             : { stun: link?.stun ?? 0.36 }),
           ...(secret === 'break' ? { breaks: true, stun: 0.6 } : {}),
+          // a heavy hit or one along the ground gets past a guard, which a quick hit never does
+          ...(me.side === 0 && secret === null && (heavy || link?.box === 'low')
+            ? { breaks: true }
+            : {}),
           ...(secret === 'launch' || link?.launch === true ? { launch: true } : {}),
           ...(link?.pop === undefined ? {} : { pop: link.pop }),
         });
+        if (me.struck && me.side === 0) me.stale = plain ? me.stale + 1 : 0;
         if (countering && me.struck) {
           me.counter = 0;
           match.events.push({ type: 'counter', side: me.side });
@@ -1153,6 +1177,13 @@ function stepShot(match: Match, each: Shot, dt: number): void {
   if (each.t >= each.life || each.x < LEFT - 46 || each.x > RIGHT + 46) each.done = true;
 }
 
+/** How many plain quick hits in a row a deer puts up with before it has seen enough. */
+export const STALE_AFTER = 3;
+/** What a plain quick hit is worth after `stale` of them in a row: less and less, past three. */
+function freshness(stale: number): number {
+  return stale < STALE_AFTER ? 1 : Math.max(0.35, 0.8 ** (stale - STALE_AFTER + 1));
+}
+
 /** Whether the special is worth using from this far away. */
 function fits(kind: SpecialKind, far: number): boolean {
   switch (kind) {
@@ -1224,6 +1255,17 @@ function think(match: Match, me: Fighter, other: Fighter, dt: number): Pad {
     } else if (roll < 0.8) brain.dir = toward;
     else if (roll < 0.88) pad.up = true;
   }
+  // the same quick hits again and again: any deer learns to put its guard up for them
+  const samey =
+    other.stale >= STALE_AFTER &&
+    other.state === 'hit' &&
+    other.move === null &&
+    linkName(other) === null &&
+    far < 72;
+  if (samey && brain.guard <= 0 && (me.state === 'idle' || me.state === 'walk')) {
+    const sure = clamp(0.5 + 0.4 * skill + 0.1 * (other.stale - STALE_AFTER), 0, 0.95);
+    if (Math.random() < dt * 20 * sure) brain.guard = 0.5;
+  }
   // close enough to hit: the sharper they are, the less they wait for their next thought
   if (brain.guard <= 0 && far <= me.def.reach + 10 && Math.random() < dt * (0.5 + 5 * skill))
     pad.a = true;
@@ -1259,7 +1301,7 @@ function endRound(match: Match, winner: 0 | 1, timeUp: boolean): void {
   won.vx = 0;
   won.armor = 0;
   for (const each of match.f) if (each.cracked !== Infinity) each.cracked = 0;
-  if (!timeUp && won.wins >= ROUNDS_TO_WIN) {
+  if (!timeUp && won.wins >= match.toWin) {
     // the last round: they sit dizzy and wait for the finishing move
     set(lost, 'dizzy');
     lost.vx = 0;
@@ -1386,7 +1428,7 @@ export function stepMatch(match: Match, pad: Pad, dt: number): void {
         move(each, dt);
       }
       if (match.t >= match.koSeconds) {
-        const champion = match.f.find((each) => each.wins >= ROUNDS_TO_WIN);
+        const champion = match.f.find((each) => each.wins >= match.toWin);
         if (champion !== undefined) {
           match.winner = champion.side;
           match.phase = 'end';

@@ -35,7 +35,6 @@ import {
   MAX_SCORE,
   RIGHT,
   ROSTER,
-  ROUNDS_TO_WIN,
   SCALE,
   W,
   type FighterDef,
@@ -43,6 +42,7 @@ import {
 } from './data';
 import {
   BORIS_SLAP,
+  STALE_AFTER,
   crackOf,
   linkName,
   newMatch,
@@ -143,6 +143,8 @@ let crackBanner = 0;
 let streak = 0,
   streakClock = 0;
 let pop: { words: string; left: number } | null = null;
+/** How stale the player's quick hits were a frame ago, to tell them the moment it happens. */
+let staleBefore = 0;
 /** What flashes up when the player finds one of the moves nobody is told about. */
 const SECRET_NAMES: Record<Secret, string> = {
   slide: t('SLIDE!'),
@@ -289,6 +291,33 @@ function showScore(): void {
   scoreLabel.textContent = String(Math.floor(score)).padStart(6, '0');
 }
 
+/* ---------- how long a fight is ---------- */
+
+const ROUNDS_KEY = 'narumble.rounds';
+/** One round a fight unless best of three was asked for: a quick game is the usual one. */
+let oneRound = true;
+try {
+  oneRound = localStorage.getItem(ROUNDS_KEY) !== '3';
+} catch {
+  // no storage: the quick game
+}
+const roundsButton = byId('rounds');
+function showRounds(): void {
+  roundsButton.textContent = oneRound ? t('1 ROUND') : t('BEST OF 3');
+  roundsButton.setAttribute('aria-pressed', String(!oneRound));
+}
+roundsButton.addEventListener('click', () => {
+  oneRound = !oneRound;
+  sfx.pick();
+  showRounds();
+  try {
+    localStorage.setItem(ROUNDS_KEY, oneRound ? '1' : '3');
+  } catch {
+    // it holds for this visit
+  }
+});
+showRounds();
+
 /* ---------- who can be picked ---------- */
 
 const UNLOCK_KEY = 'narumble.unlocked';
@@ -342,7 +371,7 @@ function pickFighter(def: FighterDef): void {
 function startFight(): void {
   const foe = ladder[rung] ?? hero;
   const climb = ladder.length > 1 ? rung / (ladder.length - 1) : 1;
-  match = newMatch(hero, foe, level.skill + climb * 0.3, level.bite);
+  match = newMatch(hero, foe, level.skill + climb * 0.3, level.bite, oneRound ? 1 : 2);
   bubbles = [];
   cheer = 0;
   wince = 0;
@@ -524,6 +553,11 @@ function update(dt: number): void {
     pop.left -= dt;
     if (pop.left <= 0) pop = null;
   }
+  // the deer has seen the same quick hits once too often: say so, the moment it has
+  const stale = phase === 'fight' && match !== null ? match.f[0].stale : 0;
+  if (stale > STALE_AFTER && staleBefore <= STALE_AFTER)
+    pop = { words: t('MIX IT UP!'), left: 1.3 };
+  staleBefore = stale;
   updateRunners(dt, phase === 'fight' && match !== null && match.phase === 'fight');
   wince = Math.max(0, wince - dt);
   if (phase === 'versus') {
@@ -932,7 +966,7 @@ function drawBars(game: Match): void {
     );
     for (let each = 0; each < MAX_METER; each++)
       senbei(me.side === 0 ? 11 + each * 8 : W - 11 - each * 8, 30, me.meter >= each + 1);
-    for (let each = 0; each < ROUNDS_TO_WIN; each++) {
+    for (let each = 0; each < game.toWin; each++) {
       const x = me.side === 0 ? 121 - each * 8 : W - 121 + each * 8;
       drawFx(ctx, me.wins > each ? FX.coin : FX.coinEmpty, x, 19, 7);
     }
