@@ -1542,13 +1542,8 @@ window.addEventListener('keydown', (event) => {
   if (paused) return;
   const scene = [intro, winScene, loseScene].find((each) => each.showing);
   if (scene !== undefined) {
-    if (key === 'Escape') {
-      scene.close();
-      if (scene === intro) {
-        introSeen = true;
-        setPhase('select');
-      } else showPanel(scene === winScene);
-    } else if (key === 'Enter' || key === ' ') {
+    if (key === 'Escape') scene.skip();
+    else if (key === 'Enter' || key === ' ') {
       event.preventDefault();
       scene.tap();
     }
