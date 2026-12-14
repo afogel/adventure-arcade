@@ -1,5 +1,5 @@
 {
-  "note": "The stops of Tatamystery. Each is a picture in art/sheets/tatamystery/ (the sheet numbers are those of the art prompts), the angle of view across it, and what its depth picture's whitest and blackest are in metres. The pictures were painted one by one, so no stop knows where it is in the house: each stands at the same place and the game pushes in from one to the next. `ways` are the places in the picture that walk on to another stop; `finds` are things to spot; `lamps` light the room; `sun` is where daylight comes in. A way marked `back` goes back the way the player came (a plain change of view, not a walk through a doorway). `turns` name the stops that look left and right from the same place, so the player can turn on the spot. `alive` lists what moves a little: `sway` for leaves in a breath of air, `steam` over something hot, `leaves` for the odd leaf coming down.",
+  "note": "The stops of Tatamystery. Each is a picture in art/sheets/tatamystery/ (the sheet numbers are those of the art prompts), the angle of view across it, and what its depth picture's whitest and blackest are in metres. The pictures were painted one by one, so no stop knows where it is in the house: each stands at the same place and the game pushes in from one to the next. `ways` are the places in the picture that walk on to another stop; `finds` are things to spot; `lamps` light the room; `sun` is where daylight comes in. A way marked `back` goes back the way the player came (a plain change of view, not a walk through a doorway). `turns` name the stops that look left and right from the same place, so the player can turn on the spot. `alive` lists what moves a little: `sway` for leaves in a breath of air, `steam` over something hot, `leaves` for the odd leaf coming down. House two (sheets 200-254) follows house one: the back gate of the first opens onto the side alley of the second. `ripple` in `alive` is water that is being dripped into.",
   "stops": [
     {
       "id": "street",
@@ -1366,7 +1366,7 @@
       "lamps": [],
       "ways": [
         {
-          "to": "wellcourt",
+          "to": "alley",
           "u": 0.5,
           "v": 0.47
         },
@@ -1633,6 +1633,1416 @@
           "r": 0.1
         }
       ]
+    },
+    {
+      "id": "alley",
+      "sheet": "202.png",
+      "fov": 62,
+      "near": 1.5,
+      "far": 25,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [1.0, 1.0, 0.98],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "entry",
+          "u": 0.52,
+          "v": 0.52
+        },
+        {
+          "to": "gate",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": [
+        {
+          "id": "ladle",
+          "u": 0.2,
+          "v": 0.74,
+          "reach": 0.11
+        }
+      ],
+      "alive": [
+        {
+          "kind": "sway",
+          "u": 0.9,
+          "v": 0.2,
+          "r": 0.15
+        },
+        {
+          "kind": "leaves",
+          "u": 0.5,
+          "v": 0.1,
+          "r": 0.5
+        },
+        {
+          "kind": "ripple",
+          "u": 0.2,
+          "v": 0.75,
+          "r": 0.04
+        }
+      ]
+    },
+    {
+      "id": "entry",
+      "sheet": "223.png",
+      "fov": 62,
+      "near": 1.5,
+      "far": 20,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [1.0, 1.0, 0.98],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "bkitchen",
+          "u": 0.52,
+          "v": 0.5
+        },
+        {
+          "to": "alley",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": [
+        {
+          "id": "stonelamp",
+          "u": 0.66,
+          "v": 0.63,
+          "reach": 0.11
+        }
+      ],
+      "alive": [
+        {
+          "kind": "sway",
+          "u": 0.85,
+          "v": 0.82,
+          "r": 0.14
+        },
+        {
+          "kind": "leaves",
+          "u": 0.5,
+          "v": 0.1,
+          "r": 0.5
+        }
+      ]
+    },
+    {
+      "id": "bkitchen",
+      "sheet": "211.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 14,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "cabinet",
+          "u": 0.82,
+          "v": 0.55
+        },
+        {
+          "to": "entry",
+          "u": 0.4,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": [
+        {
+          "id": "zori",
+          "u": 0.86,
+          "v": 0.93,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.62,
+        "v": 0.48,
+        "strength": 0.4
+      },
+      "alive": [
+        {
+          "kind": "steam",
+          "u": 0.22,
+          "v": 0.66,
+          "r": 0.05
+        }
+      ],
+      "turns": {
+        "right": "chests",
+        "left": "claystove"
+      }
+    },
+    {
+      "id": "chests",
+      "sheet": "210.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 14,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [],
+      "finds": [
+        {
+          "id": "pull",
+          "u": 0.3,
+          "v": 0.3,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.9,
+        "v": 0.5,
+        "strength": 0.4
+      },
+      "turns": {
+        "right": "longkitchen",
+        "left": "bkitchen"
+      }
+    },
+    {
+      "id": "longkitchen",
+      "sheet": "209.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 18,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.5,
+          "v": 0.33,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 4,
+          "power": 0.35,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [],
+      "finds": [
+        {
+          "id": "ironkettle",
+          "u": 0.88,
+          "v": 0.9,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.62,
+        "v": 0.62,
+        "strength": 0.4
+      },
+      "alive": [
+        {
+          "kind": "steam",
+          "u": 0.88,
+          "v": 0.86,
+          "r": 0.04
+        }
+      ],
+      "turns": {
+        "right": "claystove",
+        "left": "chests"
+      }
+    },
+    {
+      "id": "claystove",
+      "sheet": "212.png",
+      "fov": 92,
+      "near": 1.2,
+      "far": 6,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.53,
+          "v": 0.28,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 4,
+          "power": 0.35,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [],
+      "finds": [
+        {
+          "id": "carving",
+          "u": 0.5,
+          "v": 0.12,
+          "reach": 0.07
+        }
+      ],
+      "sun": {
+        "u": 0.95,
+        "v": 0.4,
+        "strength": 0.4
+      },
+      "alive": [
+        {
+          "kind": "steam",
+          "u": 0.68,
+          "v": 0.58,
+          "r": 0.04
+        },
+        {
+          "kind": "sway",
+          "u": 0.53,
+          "v": 0.55,
+          "r": 0.06
+        }
+      ],
+      "turns": {
+        "right": "bkitchen",
+        "left": "longkitchen"
+      }
+    },
+    {
+      "id": "cabinet",
+      "sheet": "229.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 8,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "eightmat",
+          "u": 0.45,
+          "v": 0.55
+        },
+        {
+          "to": "bkitchen",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": [
+        {
+          "id": "ring",
+          "u": 0.84,
+          "v": 0.42,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.8,
+        "v": 0.45,
+        "strength": 0.4
+      },
+      "alive": [
+        {
+          "kind": "sway",
+          "u": 0.26,
+          "v": 0.5,
+          "r": 0.07
+        }
+      ],
+      "turns": {
+        "right": "kitchenview",
+        "left": "ladderb"
+      }
+    },
+    {
+      "id": "kitchenview",
+      "sheet": "230.png",
+      "fov": 92,
+      "near": 1.2,
+      "far": 9,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "bkitchen",
+          "u": 0.5,
+          "v": 0.72
+        }
+      ],
+      "finds": [
+        {
+          "id": "baskets",
+          "u": 0.63,
+          "v": 0.7,
+          "reach": 0.07
+        }
+      ],
+      "sun": {
+        "u": 0.5,
+        "v": 0.27,
+        "strength": 0.4
+      },
+      "turns": {
+        "right": "stairs",
+        "left": "cabinet"
+      }
+    },
+    {
+      "id": "stairs",
+      "sheet": "200.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 10,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "alley",
+          "u": 0.84,
+          "v": 0.62
+        }
+      ],
+      "finds": [
+        {
+          "id": "drawers",
+          "u": 0.3,
+          "v": 0.74,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.84,
+        "v": 0.55,
+        "strength": 0.4
+      },
+      "turns": {
+        "right": "ladderb",
+        "left": "kitchenview"
+      }
+    },
+    {
+      "id": "ladderb",
+      "sheet": "201.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 7,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "slant",
+          "u": 0.5,
+          "v": 0.3
+        }
+      ],
+      "finds": [
+        {
+          "id": "dark",
+          "u": 0.5,
+          "v": 0.14,
+          "reach": 0.11
+        }
+      ],
+      "turns": {
+        "right": "cabinet",
+        "left": "stairs"
+      }
+    },
+    {
+      "id": "slant",
+      "sheet": "216.png",
+      "fov": 92,
+      "near": 1.2,
+      "far": 7,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.13,
+          "v": 0.28,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 4,
+          "power": 0.35,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [
+        {
+          "to": "ladderb",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": [
+        {
+          "id": "brace",
+          "u": 0.56,
+          "v": 0.56,
+          "reach": 0.07
+        }
+      ],
+      "sun": {
+        "u": 0.92,
+        "v": 0.6,
+        "strength": 0.4
+      }
+    },
+    {
+      "id": "eightmat",
+      "sheet": "227.png",
+      "fov": 92,
+      "near": 1.2,
+      "far": 12,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "great",
+          "u": 0.5,
+          "v": 0.68
+        },
+        {
+          "to": "sixmat",
+          "u": 0.86,
+          "v": 0.62
+        },
+        {
+          "to": "cabinet",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": [
+        {
+          "id": "transom",
+          "u": 0.5,
+          "v": 0.2,
+          "reach": 0.07
+        }
+      ],
+      "sun": {
+        "u": 0.86,
+        "v": 0.6,
+        "strength": 0.4
+      },
+      "turns": {
+        "right": "tpassage",
+        "left": "hooks"
+      }
+    },
+    {
+      "id": "tpassage",
+      "sheet": "228.png",
+      "fov": 92,
+      "near": 1.2,
+      "far": 7,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.5,
+          "v": 0.23,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 4,
+          "power": 0.35,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [],
+      "finds": [
+        {
+          "id": "camellia",
+          "u": 0.56,
+          "v": 0.63,
+          "reach": 0.07
+        }
+      ],
+      "alive": [
+        {
+          "kind": "sway",
+          "u": 0.56,
+          "v": 0.6,
+          "r": 0.05
+        }
+      ],
+      "turns": {
+        "right": "blattice",
+        "left": "eightmat"
+      }
+    },
+    {
+      "id": "blattice",
+      "sheet": "203.png",
+      "fov": 92,
+      "near": 1.2,
+      "far": 7,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [],
+      "finds": [
+        {
+          "id": "panel",
+          "u": 0.6,
+          "v": 0.5,
+          "reach": 0.07
+        }
+      ],
+      "turns": {
+        "right": "hooks",
+        "left": "tpassage"
+      }
+    },
+    {
+      "id": "hooks",
+      "sheet": "208.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 5,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [],
+      "finds": [
+        {
+          "id": "pegs",
+          "u": 0.47,
+          "v": 0.33,
+          "reach": 0.11
+        }
+      ],
+      "turns": {
+        "right": "eightmat",
+        "left": "blattice"
+      }
+    },
+    {
+      "id": "great",
+      "sheet": "233.png",
+      "fov": 92,
+      "near": 1.2,
+      "far": 14,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.5,
+          "v": 0.24,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 4,
+          "power": 0.35,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [
+        {
+          "to": "bveranda",
+          "u": 0.55,
+          "v": 0.52
+        },
+        {
+          "to": "altar",
+          "u": 0.84,
+          "v": 0.6
+        },
+        {
+          "to": "eightmat",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": [
+        {
+          "id": "lowtable",
+          "u": 0.5,
+          "v": 0.76,
+          "reach": 0.07
+        }
+      ],
+      "sun": {
+        "u": 0.55,
+        "v": 0.5,
+        "strength": 0.4
+      },
+      "alive": [
+        {
+          "kind": "sway",
+          "u": 0.55,
+          "v": 0.5,
+          "r": 0.08
+        }
+      ],
+      "turns": {
+        "right": "greatalcove",
+        "left": "shelves"
+      }
+    },
+    {
+      "id": "greatback",
+      "sheet": "234.png",
+      "fov": 92,
+      "near": 1.2,
+      "far": 12,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.5,
+          "v": 0.2,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 4,
+          "power": 0.35,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [
+        {
+          "to": "altar",
+          "u": 0.49,
+          "v": 0.6
+        },
+        {
+          "to": "flowerwin",
+          "u": 0.08,
+          "v": 0.62
+        }
+      ],
+      "finds": [
+        {
+          "id": "goldleaf",
+          "u": 0.63,
+          "v": 0.5,
+          "reach": 0.07
+        }
+      ],
+      "sun": {
+        "u": 0.1,
+        "v": 0.5,
+        "strength": 0.4
+      },
+      "alive": [
+        {
+          "kind": "sway",
+          "u": 0.1,
+          "v": 0.55,
+          "r": 0.08
+        }
+      ],
+      "turns": {
+        "right": "shelves",
+        "left": "greatalcove"
+      }
+    },
+    {
+      "id": "shelves",
+      "sheet": "235.png",
+      "fov": 92,
+      "near": 1.0,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [],
+      "finds": [
+        {
+          "id": "dolls",
+          "u": 0.5,
+          "v": 0.52,
+          "reach": 0.07
+        }
+      ],
+      "turns": {
+        "right": "great",
+        "left": "greatback"
+      }
+    },
+    {
+      "id": "greatalcove",
+      "sheet": "236.png",
+      "fov": 92,
+      "near": 1.2,
+      "far": 6,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [],
+      "finds": [
+        {
+          "id": "lady",
+          "u": 0.5,
+          "v": 0.52,
+          "reach": 0.07
+        }
+      ],
+      "alive": [
+        {
+          "kind": "sway",
+          "u": 0.4,
+          "v": 0.55,
+          "r": 0.07
+        }
+      ],
+      "turns": {
+        "right": "greatback",
+        "left": "great"
+      }
+    },
+    {
+      "id": "altar",
+      "sheet": "204.png",
+      "fov": 92,
+      "near": 1.2,
+      "far": 6,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.5,
+          "v": 0.3,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 4,
+          "power": 0.35,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [
+        {
+          "to": "great",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": [
+        {
+          "id": "shrine",
+          "u": 0.5,
+          "v": 0.66,
+          "reach": 0.07
+        }
+      ],
+      "sun": {
+        "u": 0.83,
+        "v": 0.5,
+        "strength": 0.4
+      },
+      "alive": [
+        {
+          "kind": "sway",
+          "u": 0.82,
+          "v": 0.5,
+          "r": 0.08
+        },
+        {
+          "kind": "sway",
+          "u": 0.41,
+          "v": 0.62,
+          "r": 0.03
+        }
+      ]
+    },
+    {
+      "id": "sixmat",
+      "sheet": "232.png",
+      "fov": 62,
+      "near": 1.2,
+      "far": 8,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.42,
+          "v": 0.28,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 4,
+          "power": 0.35,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [
+        {
+          "to": "bcourt",
+          "u": 0.05,
+          "v": 0.62
+        },
+        {
+          "to": "eightmat",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": [
+        {
+          "id": "ceiling",
+          "u": 0.4,
+          "v": 0.12,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.05,
+        "v": 0.55,
+        "strength": 0.4
+      },
+      "alive": [
+        {
+          "kind": "sway",
+          "u": 0.05,
+          "v": 0.55,
+          "r": 0.08
+        }
+      ],
+      "turns": {
+        "right": "oldpost",
+        "left": "oldpost"
+      }
+    },
+    {
+      "id": "oldpost",
+      "sheet": "231.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [],
+      "finds": [
+        {
+          "id": "post",
+          "u": 0.5,
+          "v": 0.4,
+          "reach": 0.11
+        }
+      ],
+      "alive": [
+        {
+          "kind": "sway",
+          "u": 0.24,
+          "v": 0.66,
+          "r": 0.05
+        }
+      ],
+      "turns": {
+        "right": "sixmat",
+        "left": "sixmat"
+      }
+    },
+    {
+      "id": "bcourt",
+      "sheet": "213.png",
+      "fov": 92,
+      "near": 1.2,
+      "far": 10,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "tea",
+          "u": 0.72,
+          "v": 0.6
+        },
+        {
+          "to": "sixmat",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": [
+        {
+          "id": "chain",
+          "u": 0.29,
+          "v": 0.5,
+          "reach": 0.07
+        }
+      ],
+      "sun": {
+        "u": 0.55,
+        "v": 0.3,
+        "strength": 0.4
+      },
+      "alive": [
+        {
+          "kind": "sway",
+          "u": 0.38,
+          "v": 0.55,
+          "r": 0.1
+        },
+        {
+          "kind": "sway",
+          "u": 0.75,
+          "v": 0.65,
+          "r": 0.1
+        },
+        {
+          "kind": "ripple",
+          "u": 0.59,
+          "v": 0.63,
+          "r": 0.03
+        },
+        {
+          "kind": "leaves",
+          "u": 0.55,
+          "v": 0.2,
+          "r": 0.3
+        }
+      ],
+      "turns": {
+        "right": "basin",
+        "left": "basin"
+      }
+    },
+    {
+      "id": "basin",
+      "sheet": "214.png",
+      "fov": 92,
+      "near": 1.0,
+      "far": 5,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [1.0, 1.0, 0.98],
+      "lamps": [],
+      "ways": [],
+      "finds": [
+        {
+          "id": "spout",
+          "u": 0.48,
+          "v": 0.52,
+          "reach": 0.07
+        }
+      ],
+      "alive": [
+        {
+          "kind": "sway",
+          "u": 0.6,
+          "v": 0.3,
+          "r": 0.3
+        },
+        {
+          "kind": "sway",
+          "u": 0.2,
+          "v": 0.62,
+          "r": 0.15
+        },
+        {
+          "kind": "sway",
+          "u": 0.75,
+          "v": 0.62,
+          "r": 0.15
+        },
+        {
+          "kind": "ripple",
+          "u": 0.53,
+          "v": 0.6,
+          "r": 0.07
+        }
+      ],
+      "turns": {
+        "right": "bcourt",
+        "left": "bcourt"
+      }
+    },
+    {
+      "id": "tea",
+      "sheet": "224.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 6,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "bcourt",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": [
+        {
+          "id": "teascroll",
+          "u": 0.38,
+          "v": 0.62,
+          "reach": 0.11
+        }
+      ],
+      "alive": [
+        {
+          "kind": "sway",
+          "u": 0.38,
+          "v": 0.6,
+          "r": 0.04
+        }
+      ],
+      "turns": {
+        "right": "teawindow",
+        "left": "teawindow"
+      }
+    },
+    {
+      "id": "teawindow",
+      "sheet": "225.png",
+      "fov": 62,
+      "near": 1.0,
+      "far": 6,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "bveranda",
+          "u": 0.07,
+          "v": 0.6
+        }
+      ],
+      "finds": [
+        {
+          "id": "pit",
+          "u": 0.55,
+          "v": 0.88,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.05,
+        "v": 0.5,
+        "strength": 0.4
+      },
+      "alive": [
+        {
+          "kind": "sway",
+          "u": 0.05,
+          "v": 0.5,
+          "r": 0.1
+        }
+      ],
+      "turns": {
+        "right": "tea",
+        "left": "tea"
+      }
+    },
+    {
+      "id": "bveranda",
+      "sheet": "206.png",
+      "fov": 92,
+      "near": 1.5,
+      "far": 14,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [1.0, 1.0, 0.98],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "hanging",
+          "u": 0.6,
+          "v": 0.7
+        },
+        {
+          "to": "great",
+          "u": 0.5,
+          "v": 0.95,
+          "back": true
+        }
+      ],
+      "finds": [
+        {
+          "id": "maple",
+          "u": 0.3,
+          "v": 0.84,
+          "reach": 0.07
+        }
+      ],
+      "alive": [
+        {
+          "kind": "sway",
+          "u": 0.35,
+          "v": 0.3,
+          "r": 0.35
+        },
+        {
+          "kind": "sway",
+          "u": 0.2,
+          "v": 0.7,
+          "r": 0.15
+        },
+        {
+          "kind": "leaves",
+          "u": 0.4,
+          "v": 0.2,
+          "r": 0.4
+        },
+        {
+          "kind": "ripple",
+          "u": 0.31,
+          "v": 0.7,
+          "r": 0.04
+        }
+      ],
+      "turns": {
+        "right": "flowerwin",
+        "left": "flowerwin"
+      }
+    },
+    {
+      "id": "flowerwin",
+      "sheet": "239.png",
+      "fov": 62,
+      "near": 1.2,
+      "far": 10,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.5,
+          "v": 0.25,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 4,
+          "power": 0.35,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [
+        {
+          "to": "hanging",
+          "u": 0.45,
+          "v": 0.74
+        }
+      ],
+      "finds": [
+        {
+          "id": "flower",
+          "u": 0.5,
+          "v": 0.5,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.15,
+        "v": 0.5,
+        "strength": 0.4
+      },
+      "alive": [
+        {
+          "kind": "sway",
+          "u": 0.12,
+          "v": 0.5,
+          "r": 0.15
+        },
+        {
+          "kind": "sway",
+          "u": 0.5,
+          "v": 0.5,
+          "r": 0.05
+        }
+      ],
+      "turns": {
+        "right": "bveranda",
+        "left": "bveranda"
+      }
+    },
+    {
+      "id": "hanging",
+      "sheet": "243.png",
+      "fov": 92,
+      "near": 1.2,
+      "far": 16,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [1.0, 1.0, 0.98],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "darkpass",
+          "u": 0.9,
+          "v": 0.6
+        },
+        {
+          "to": "bveranda",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": [
+        {
+          "id": "ironlamp",
+          "u": 0.51,
+          "v": 0.33,
+          "reach": 0.07
+        }
+      ],
+      "alive": [
+        {
+          "kind": "sway",
+          "u": 0.55,
+          "v": 0.45,
+          "r": 0.3
+        },
+        {
+          "kind": "sway",
+          "u": 0.33,
+          "v": 0.75,
+          "r": 0.12
+        },
+        {
+          "kind": "leaves",
+          "u": 0.45,
+          "v": 0.2,
+          "r": 0.3
+        },
+        {
+          "kind": "ripple",
+          "u": 0.42,
+          "v": 0.7,
+          "r": 0.04
+        }
+      ],
+      "turns": {
+        "right": "roundroom",
+        "left": "roundroom"
+      }
+    },
+    {
+      "id": "roundroom",
+      "sheet": "252.png",
+      "fov": 62,
+      "near": 1.2,
+      "far": 7,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.48,
+          "v": 0.03,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 4,
+          "power": 0.35,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [],
+      "finds": [
+        {
+          "id": "moon",
+          "u": 0.48,
+          "v": 0.5,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.48,
+        "v": 0.5,
+        "strength": 0.4
+      },
+      "alive": [
+        {
+          "kind": "sway",
+          "u": 0.48,
+          "v": 0.5,
+          "r": 0.12
+        },
+        {
+          "kind": "steam",
+          "u": 0.38,
+          "v": 0.64,
+          "r": 0.03
+        }
+      ],
+      "turns": {
+        "right": "hanging",
+        "left": "hanging"
+      }
+    },
+    {
+      "id": "darkpass",
+      "sheet": "246.png",
+      "fov": 62,
+      "near": 1.2,
+      "far": 16,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [
+        {
+          "u": 0.52,
+          "v": 0.36,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 4,
+          "power": 0.35,
+          "flicker": 0.35,
+          "lift": 0.3
+        }
+      ],
+      "ways": [
+        {
+          "to": "eightmat",
+          "u": 0.52,
+          "v": 0.5
+        },
+        {
+          "to": "hanging",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": [
+        {
+          "id": "glow",
+          "u": 0.52,
+          "v": 0.35,
+          "reach": 0.11
+        }
+      ],
+      "sun": {
+        "u": 0.52,
+        "v": 0.47,
+        "strength": 0.4
+      }
     }
   ]
 }

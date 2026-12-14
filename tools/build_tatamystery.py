@@ -32,12 +32,24 @@ ASSETS = ROOT / "src/games/tatamystery/assets.js"
 STOPS = Path(__file__).with_name("tatamystery_stops.json")
 # The picture's height in the game. A phone held upright shows a picture's whole height, so the
 # height is what sets the grain: a 16-bit game's backgrounds, with a wide room's width to pan over.
-HIGH = 384
-COLOURS = 72
+HIGH = 336
+COLOURS = 64
+
+
+def webp_uri(image: Image.Image) -> str:
+    """The image as a data: URI of lossless WebP, which packs flat pixel art tighter than PNG."""
+    import base64
+    import io
+
+    buffer = io.BytesIO()
+    image.convert("L" if image.mode == "L" else "RGB").save(
+        buffer, "WEBP", lossless=True, quality=100, method=6
+    )
+    return "data:image/webp;base64," + base64.b64encode(buffer.getvalue()).decode()
 
 
 def picture_of(sheet: Image.Image) -> Image.Image:
-    """The sheet at the game's size, in a small palette so its PNG stays small."""
+    """The sheet at the game's size, in a small palette so it packs small."""
     size = (round(sheet.width * HIGH / sheet.height), HIGH)
     small = sheet.convert("RGB").resize(size, Image.Resampling.BOX)
     return small.quantize(COLOURS, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
@@ -72,8 +84,8 @@ def main() -> None:
         sheet = Image.open(SHEETS / name)
         picture = picture_of(sheet)
         depth = depth_for(name, sheet, fresh)
-        pictures[stop["id"]] = data_uri(picture)
-        depths[stop["id"]] = data_uri(depth)
+        pictures[stop["id"]] = webp_uri(picture)
+        depths[stop["id"]] = webp_uri(depth)
         listed.append(stop)
         side = picture.convert("RGB").resize((picture.width * 160 // picture.height, 160))
         strip += [side, depth.convert("RGB").resize(side.size)]

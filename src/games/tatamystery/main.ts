@@ -1,4 +1,4 @@
-// Tatamystery: a quiet walk through an old merchant house in Nara, looking for the small things
+// Tatamystery: a quiet walk through two old merchant houses in Nara, looking for the small things
 // in each room. You stand where the photographs were taken, look around by dragging, and walk
 // by tapping the soft lights that mark the ways on. The house itself is drawn by the engine's
 // walkthrough view (engine/walk.ts) from the stops in assets.js, which
@@ -75,6 +75,37 @@ const ROOMS: Readonly<Record<string, string>> = {
   gate: 'The back gate',
   mirror: 'The mirror corner',
   covered: 'The covered passage',
+  alley: 'The side alley',
+  entry: 'The entry court',
+  bkitchen: 'The kitchen',
+  chests: 'The kitchen chests',
+  longkitchen: 'The long kitchen',
+  claystove: 'The clay stove',
+  cabinet: 'The shop room',
+  kitchenview: 'The kitchen from the house',
+  stairs: 'The stair chest',
+  ladderb: 'The loft stairs',
+  slant: 'The upstairs room',
+  eightmat: 'The eight-mat room',
+  tpassage: 'The room with the alcove',
+  blattice: 'The lattice panel',
+  hooks: 'The corner with the hooks',
+  great: 'The great room',
+  greatback: 'The great room, looking back',
+  shelves: 'The staggered shelves',
+  greatalcove: 'The great alcove',
+  altar: 'The altar room',
+  sixmat: 'The six-mat room',
+  oldpost: 'The alcove with the old post',
+  bcourt: 'The inner courtyard',
+  basin: 'The water basin',
+  tea: 'The tea room',
+  teawindow: 'The tea room hearth',
+  bveranda: 'The moss garden',
+  flowerwin: 'The flower window',
+  hanging: 'The hanging lantern',
+  roundroom: 'The round window room',
+  darkpass: 'The dim passage',
 };
 const NOTICED: Readonly<Record<string, string>> = {
   sign: 'A blank wooden signboard by the door.',
@@ -110,6 +141,37 @@ const NOTICED: Readonly<Record<string, string>> = {
   glass: 'A round mirror on a red stand.',
   cushions: 'Black cushions set out on a bench.',
   beam: 'A beam still shaped like its tree.',
+  ladle: 'A bamboo ladle on a stone basin.',
+  stonelamp: 'A small stone lantern by the path.',
+  zori: 'Straw sandals left by the step.',
+  pull: 'A rope hung from the rafters.',
+  ironkettle: 'A black kettle on the earth floor.',
+  carving: 'A carved and gilded beam.',
+  ring: 'A straw ring in the window.',
+  baskets: 'Baskets stacked by the cupboard.',
+  drawers: 'Drawers built into the stairs.',
+  dark: 'The dark at the top of the stairs.',
+  brace: 'A slanted brace across the wall.',
+  transom: 'A transom of fine lattice.',
+  camellia: 'White flowers in the alcove.',
+  panel: 'A little window of old reeds.',
+  pegs: 'Brass hooks in a row.',
+  lowtable: 'A long low table, polished dark.',
+  goldleaf: 'Doors covered in gold leaf.',
+  dolls: 'Two dolls, an emperor and an empress.',
+  lady: 'A court lady on a blue scroll.',
+  shrine: 'A small black altar on gold.',
+  ceiling: 'A ceiling of woven squares.',
+  post: 'A post left as the tree grew.',
+  chain: 'A rain chain from the eaves.',
+  spout: 'Water running from a bamboo spout.',
+  teascroll: 'One flower under a hanging scroll.',
+  pit: 'A hearth cut into the mats.',
+  maple: 'Red leaves fallen on the moss.',
+  flower: 'A window shaped like a flower.',
+  ironlamp: 'An iron lantern on a chain.',
+  moon: 'A window as round as the moon.',
+  glow: 'One small lamp, far down the passage.',
 };
 
 const ways = new Map<string, readonly Way[]>();
@@ -142,7 +204,9 @@ const stops: WalkStop[] = STOPS.map((stop) => {
     sways: moving.filter((one) => one.kind === 'sway'),
   };
 });
-const FIRST = need(stops[0], 'a first stop').id;
+/** Where a visit begins. A test can begin elsewhere, with #at=<stop> in the address. */
+const asked = navigator.webdriver ? /at=(\w+)/.exec(location.hash)?.[1] : undefined;
+const FIRST = need(stops.find((stop) => stop.id === asked) ?? stops[0], 'a first stop').id;
 const TOTAL = [...finds.values()].reduce((sum, list) => sum + list.length, 0);
 
 /* ---------- the visit ---------- */
@@ -507,6 +571,26 @@ function drawLife(wide: number, high: number, unit: number, show: number): void 
         marks.beginPath();
         marks.arc(x, y, size, 0, Math.PI * 2);
         marks.fill();
+      }
+    } else if (one.kind === 'ripple') {
+      const at = walk.onScreen(one.u, one.v);
+      if (at?.seen !== true) continue;
+      // water being dripped into: rings widening and fading, flattened as water lies
+      for (let ring = 0; ring < 2; ring++) {
+        const k = (game.clock * 0.45 + ring / 2 + n * 0.3) % 1;
+        marks.strokeStyle = `rgba(235,245,250,${String(0.4 * (1 - k) * show)})`;
+        marks.lineWidth = unit * 0.3;
+        marks.beginPath();
+        marks.ellipse(
+          at.x * wide,
+          at.y * high,
+          unit * (0.6 + k * 3.2),
+          unit * (0.25 + k * 1.2),
+          0,
+          0,
+          Math.PI * 2,
+        );
+        marks.stroke();
       }
     } else if (one.kind === 'leaves') {
       // one or two leaves at a time, rocking as they fall the height of the view
