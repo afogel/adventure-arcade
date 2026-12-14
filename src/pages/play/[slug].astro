@@ -186,6 +186,39 @@ const board = preview ? [] : await getBoard(def.slug);
     say(messages[result.kind]);
   }
 
+  // While a round is on, thumbs are hammering the game's buttons. The way back and the scores
+  // are put away (the styles below, on a phone) and the back gesture or button has to be used
+  // twice to leave: the first one only lands on an entry added here, and says so.
+  let playing = false;
+  let guarded = false;
+  let lastBack = 0;
+  const LEAVE_WITHIN = 2500;
+
+  function setPlaying(now: boolean): void {
+    playing = now;
+    room?.toggleAttribute('data-playing', now);
+    if (now) scores?.removeAttribute('data-open');
+    if (now && !guarded) {
+      history.pushState({ guard: true }, '');
+      guarded = true;
+    }
+  }
+
+  addEventListener('popstate', () => {
+    if (!guarded) return;
+    const again = performance.now() - lastBack < LEAVE_WITHIN;
+    if (playing && !again) {
+      // swallowed: put the entry back and wait for a second one
+      lastBack = performance.now();
+      history.pushState({ guard: true }, '');
+      say(t('Back again to leave the game'));
+      return;
+    }
+    // not playing, or asked twice: the entry added here is gone, now really leave
+    guarded = false;
+    history.back();
+  });
+
   // The game reports its final score from inside the cabinet iframe.
   addEventListener('message', (event: MessageEvent<unknown>) => {
     if (event.origin !== location.origin || event.source !== cabinet?.contentWindow) return;
@@ -208,6 +241,10 @@ const board = preview ? [] : await getBoard(def.slug);
     // Difficulty and stages are only for the backoffice analytics.
     if (type === 'arcade:level' && typeof level === 'number' && typeof name === 'string') {
       visit?.level(level, name);
+      return;
+    }
+    if (type === 'arcade:playing') {
+      setPlaying(asRecord(event.data)['playing'] === true);
       return;
     }
     if (type === 'arcade:progress' && typeof stage === 'number' && typeof of === 'number') {
@@ -256,6 +293,11 @@ const board = preview ? [] : await getBoard(def.slug);
 </script>
 
 <style>
+  /* A drag that starts on the game never pulls the page down to reload it or rubber-bands it. */
+  :global(html:has(.room)) {
+    overscroll-behavior: none;
+  }
+
   /* Phones first: a slim bar, then the game fills everything that's left. */
   .room {
     --bar: 3rem;
@@ -505,6 +547,12 @@ const board = preview ? [] : await getBoard(def.slug);
       padding: 0.35rem;
       font-size: 0.55rem;
       box-shadow: 2px 2px 0 #000;
+    }
+
+    /* A round is on: nothing of the arcade's is left where a thumb can find it. */
+    .room[data-playing] header {
+      visibility: hidden;
+      pointer-events: none;
     }
 
     .room[data-landscape] main {

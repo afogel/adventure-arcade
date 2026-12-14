@@ -14,7 +14,14 @@ import { isDeer } from './deer';
 import { FX, drawFx, drawRibbon } from './effects';
 import { cutscene } from '../engine/cutscene';
 import { startLoop } from '../engine/loop';
-import { reportProgress, reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
+import {
+  reportPlaying,
+  reportProgress,
+  reportScore,
+  bestScore,
+  onLevelPick,
+  levelLabel,
+} from '../engine/arcade';
 import { INTRO_PAGES, LOSE_PAGE, WIN_PAGE } from '../shikattacku/scenes';
 import {
   DEER,
@@ -193,7 +200,13 @@ function buzz(ms: number, pressed: boolean): void {
 
 /* ---------- starting things ---------- */
 
+/** The phases where thumbs are on the buttons, so nothing else on the page should take a tap. */
+function busy(at: Phase): boolean {
+  return at !== 'title' && at !== 'select' && at !== 'over';
+}
+
 function setPhase(next: Phase): void {
+  if (busy(next) !== busy(phase)) reportPlaying(busy(next));
   phase = next;
   phaseTime = 0;
   pressedGo = false;
@@ -1121,6 +1134,20 @@ const loseScene = cutscene({
 });
 
 /* ---------- input ---------- */
+
+// Thumbs hammering the console must not zoom the page, open a menu or start a drag: a second
+// finger landing is a pinch to iOS, a held thumb is a long press to everything.
+for (const type of ['gesturestart', 'gesturechange', 'contextmenu', 'dragstart', 'selectstart'])
+  document.addEventListener(type, (event) => {
+    event.preventDefault();
+  });
+document.addEventListener(
+  'touchmove',
+  (event) => {
+    if (busy(phase)) event.preventDefault();
+  },
+  { passive: false },
+);
 
 for (const key of ['left', 'right', 'up', 'down', 'a', 'b'] as const) {
   const button = byId(key);
