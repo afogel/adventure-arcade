@@ -57,7 +57,7 @@ export function staging(kind: FinishKind, t: number, from: number, to: number): 
       break;
     case 'sweep':
       s.ax = lerp(from, to - way * 34, clamp(t / 0.9, 0, 1)) + (t > 1.2 ? way * (t - 1.2) * 60 : 0);
-      s.apose = t < 0.9 ? 'walk' : 'hit';
+      s.apose = t < 0.9 ? 'walk' : 'finish';
       if (t > 1.2) {
         s.vx = to + way * (t - 1.2) * 230;
         s.vpose = 'down';
@@ -66,7 +66,7 @@ export function staging(kind: FinishKind, t: number, from: number, to: number): 
     case 'tape':
       if (t > 0.6) {
         s.ax = lerp(from, to + way * 62, clamp((t - 0.6) / 0.7, 0, 1));
-        s.apose = t < 1.3 ? 'special' : 'win';
+        s.apose = t < 1.3 ? 'finish' : 'win';
       }
       if (t > 0.95 && t < 2.3) {
         s.vpose = 'hurt';
@@ -74,18 +74,18 @@ export function staging(kind: FinishKind, t: number, from: number, to: number): 
       }
       break;
     case 'wail':
-      s.apose = 'special';
+      s.apose = 'finish';
       if (t > 0.8) {
         s.vx = to + way * (t - 0.8) * 150;
         s.vpose = 'guard';
       }
       break;
     case 'avalanche':
-      s.apose = 'special';
+      s.apose = 'finish';
       s.vhidden = t > 1.9;
       break;
     case 'stampede': {
-      s.apose = t < 1 ? 'special' : 'idle';
+      s.apose = 'finish';
       const herd = herdX(t, way);
       if ((herd - to) * way > 0) {
         s.vx = herd;
@@ -96,11 +96,11 @@ export function staging(kind: FinishKind, t: number, from: number, to: number): 
     }
     case 'photo':
       s.ax = lerp(from, to - way * 20, clamp(t / 1, 0, 1));
-      s.apose = t < 1 ? 'walk' : 'win';
+      s.apose = t < 1 ? 'walk' : 'finish';
       if (t > 1) s.vpose = 'sit';
       break;
     case 'incense':
-      s.apose = 'special';
+      s.apose = 'finish';
       if (t > 1.4) s.vpose = 'sit';
       break;
   }

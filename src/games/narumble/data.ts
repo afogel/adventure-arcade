@@ -1,6 +1,7 @@
 // narumble: the sizes, the levels and the ten fighters.
 import type { Level } from '../engine/arcade';
 import { t } from './i18n';
+import type { SheetId } from './people';
 
 /** Canvas pixels per world pixel. */
 export const SCALE = 4;
@@ -58,18 +59,14 @@ export type StageId =
   | 'gate'
   | 'street'
   | 'hall';
-export type Extra = 'broom' | 'bib' | 'cap' | 'pack' | 'bag' | 'mascot' | 'monk' | 'boris';
-
-/** How a code-drawn person looks. */
-export interface Look {
-  skin: string;
-  hair: string;
-  top: string;
-  bottom: string;
-  shoes: string;
-  extra: Extra;
-  /** Drawn this many times the usual size (the child is small, the husband is big). */
+/** A person's sprite sheet (see people.ts). */
+export interface Sheet {
+  id: SheetId;
+  /** Drawn this many times the usual size (the child is small). */
   size: number;
+  /** How many frames the sheet has of the special and of the finishing move. */
+  special: number;
+  finish: number;
 }
 
 export interface Special {
@@ -88,10 +85,10 @@ export interface Special {
 export interface FighterDef {
   id: string;
   name: string;
-  /** A deer from the sprite atlas, or a person drawn in code. */
+  /** A deer from Shikattacku's sprite atlas, or a person with a sheet of their own. */
   body: 'fawn' | 'doe' | 'buck' | 'human';
   mangy?: boolean;
-  look?: Look;
+  sheet?: Sheet;
   /** Walking speed (px/s), the quick hit's damage and reach (px), and energy. */
   speed: number;
   power: number;
@@ -107,26 +104,12 @@ export interface FighterDef {
   says: { hello: string; shout: string; win: string };
 }
 
-const person = (
-  skin: string,
-  hair: string,
-  top: string,
-  bottom: string,
-  shoes: string,
-  extra: Extra,
-  size = 1,
-): Look => ({ skin, hair, top, bottom, shoes, extra, size });
-
-/** The husband who answers "Husband!". */
-export const BORIS: Look = person(
-  '#f0c8a0',
-  '#3a3a44',
-  '#2f5fa8',
-  '#22262e',
-  '#e8e8e8',
-  'boris',
-  1.2,
-);
+const sheet = (id: SheetId, special: number, finish: number, size = 1): Sheet => ({
+  id,
+  size,
+  special,
+  finish,
+});
 
 /** The fighters, in the order of the fighter-select screen. The last one guards the hall. */
 export const ROSTER: readonly FighterDef[] = [
@@ -198,7 +181,7 @@ export const ROSTER: readonly FighterDef[] = [
     id: 'oji',
     name: 'SENBEI OJI',
     body: 'human',
-    look: person('#e8b890', '#9a9aa2', '#f4f0e6', '#2b3a66', '#3a2a20', 'broom'),
+    sheet: sheet('oji', 4, 3),
     speed: 68,
     power: 6,
     reach: 34,
@@ -218,7 +201,7 @@ export const ROSTER: readonly FighterDef[] = [
     id: 'bib42',
     name: 'BIB 42',
     body: 'human',
-    look: person('#f0c8a0', '#2a2020', '#2b3a66', '#1c1c24', '#ff6a4a', 'bib'),
+    sheet: sheet('bib42', 4, 3),
     speed: 100,
     power: 5,
     reach: 22,
@@ -246,7 +229,7 @@ export const ROSTER: readonly FighterDef[] = [
     id: 'junior',
     name: 'JUNIOR',
     body: 'human',
-    look: person('#f6cfa8', '#c98a3a', '#e8483a', '#3a5a9a', '#f4f0e6', 'cap', 0.72),
+    sheet: sheet('junior', 4, 3, 0.74),
     speed: 88,
     power: 5,
     reach: 18,
@@ -270,7 +253,7 @@ export const ROSTER: readonly FighterDef[] = [
     id: 'bob',
     name: 'BACKPACK BOB',
     body: 'human',
-    look: person('#f0c8a0', '#b0763a', '#3aa6a0', '#b8a070', '#f4f0e6', 'pack'),
+    sheet: sheet('bob', 4, 2),
     speed: 60,
     power: 7,
     reach: 22,
@@ -290,7 +273,7 @@ export const ROSTER: readonly FighterDef[] = [
     id: 'svetlana',
     name: 'SVETLANA',
     body: 'human',
-    look: person('#f6d4b8', '#f0d878', '#f0e6d0', '#f0e6d0', '#5a3a2a', 'bag'),
+    sheet: sheet('svetlana', 3, 3),
     speed: 70,
     power: 7,
     reach: 28,
@@ -306,7 +289,7 @@ export const ROSTER: readonly FighterDef[] = [
     id: 'senbeimaru',
     name: 'SENBEIMARU',
     body: 'human',
-    look: person('#d9a860', '#d9a860', '#3f8a4a', '#f4f0e6', '#f4f0e6', 'mascot'),
+    sheet: sheet('senbeimaru', 4, 3),
     speed: 66,
     power: 7,
     reach: 24,
@@ -322,7 +305,7 @@ export const ROSTER: readonly FighterDef[] = [
     id: 'monk',
     name: t('THE MONK'),
     body: 'human',
-    look: person('#e8b890', '#e8b890', '#5a5a64', '#5a5a64', '#8a6a3a', 'monk'),
+    sheet: sheet('monk', 3, 2),
     speed: 64,
     power: 7,
     reach: 24,

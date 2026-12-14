@@ -15,7 +15,6 @@ import { reportProgress, reportScore, bestScore, onLevelPick, levelLabel } from 
 import { PERSON_FRAMES } from '../shikattacku/sprites';
 import { INTRO_PAGES, LOSE_PAGE, WIN_PAGE } from '../shikattacku/scenes';
 import {
-  BORIS,
   GROUND,
   H,
   LEVELS,
@@ -39,8 +38,9 @@ import {
   type Shot,
 } from './fight';
 import {
+  drawBoris,
   drawFighter,
-  drawLook,
+  drawPortrait,
   drawShadow,
   drawWatcher,
   headHeight,
@@ -394,6 +394,8 @@ function viewOf(me: Fighter): View {
     t: me.t,
     clock,
     front: me.armor > 0,
+    air: me.air >= 0 && me.t < me.air + 0.25,
+    lift: me.y,
   };
 }
 
@@ -406,7 +408,7 @@ function dizzyRing(x: number, y: number): void {
   }
 }
 
-function drawShot(each: Shot, victim: Fighter): void {
+function drawShot(each: Shot): void {
   const y = GROUND - each.y;
   switch (each.kind) {
     case 'cracker':
@@ -432,15 +434,7 @@ function drawShot(each: Shot, victim: Fighter): void {
       const slapping = each.t >= BORIS_SLAP - 0.08 && each.t < BORIS_SLAP + 0.3;
       ctx.globalAlpha = clamp(Math.min(each.t / 0.15, (each.life - each.t) / 0.15), 0, 1);
       drawShadow(ctx, each.x, GROUND, 12);
-      drawLook(ctx, BORIS, {
-        def: victim.def,
-        x: each.x,
-        y: GROUND,
-        face: each.face,
-        pose: slapping || each.t < BORIS_SLAP ? 'hit' : 'idle',
-        t: slapping ? 0.1 : 0,
-        clock,
-      });
+      drawBoris(ctx, each.x, GROUND, each.face, slapping);
       ctx.globalAlpha = 1;
       if (each.t < BORIS_SLAP && Math.floor(clock * 10) % 2 === 0)
         drawText('!', each.x, GROUND - 78, '#ff7a6a', 8, 'center');
@@ -521,13 +515,7 @@ function drawFight(game: Match): void {
     lost = game.roundWinner === 1 ? player : cpu;
   if (game.phase === 'finisher') {
     const s = staging(won.def.finisher.kind, game.t, won.x, lost.x);
-    const a: View = {
-      ...viewOf(won),
-      x: s.ax,
-      pose: s.apose,
-      face: s.aface,
-      t: 0.1 + (game.t % 0.2),
-    };
+    const a: View = { ...viewOf(won), x: s.ax, pose: s.apose, face: s.aface, t: game.t };
     const v: View = {
       ...viewOf(lost),
       x: s.vx,
@@ -548,7 +536,7 @@ function drawFight(game: Match): void {
     drawFighter(ctx, view);
     if (view.pose === 'dizzy') dizzyRing(view.x, view.y - headHeight(view.def) - 4);
   }
-  for (const each of game.shots) drawShot(each, each.owner === 0 ? cpu : player);
+  for (const each of game.shots) drawShot(each);
   for (const spark of game.sparks) {
     const grow = spark.t / 0.4;
     const y = GROUND - spark.y;
@@ -799,15 +787,7 @@ function buildSelect(): void {
 function drawPortraits(): void {
   for (const { def, ctx: pictureCtx } of portraits) {
     pictureCtx.clearRect(0, 0, PORTRAIT_W, PORTRAIT_H);
-    drawFighter(pictureCtx, {
-      def,
-      x: PORTRAIT_W / 2,
-      y: PORTRAIT_H - 2,
-      face: 1,
-      pose: 'idle',
-      t: 0,
-      clock,
-    });
+    drawPortrait(pictureCtx, def, PORTRAIT_W / 2, PORTRAIT_H - 2, clock);
   }
 }
 
