@@ -49,6 +49,7 @@ import {
 } from './figures';
 import { drawFinish, staging } from './finish';
 import { t } from './i18n';
+import { drawRunners, resetRunners, updateRunners } from './runners';
 import { sfx } from './sfx';
 import { stagePicture } from './stages';
 
@@ -188,6 +189,7 @@ function startFight(): void {
   cheer = 0;
   wince = 0;
   snack = -1;
+  resetRunners();
   setPhase('fight');
 }
 
@@ -295,6 +297,7 @@ function update(dt: number): void {
   for (const each of bubbles) each.left -= dt;
   bubbles = bubbles.filter((each) => each.left > 0);
   cheer = Math.max(0, cheer - dt);
+  updateRunners(dt, phase === 'fight' && match !== null && match.phase === 'fight');
   wince = Math.max(0, wince - dt);
   if (phase === 'versus') {
     if ((pressedGo && phaseTime > 0.4) || phaseTime > 3) startFight();
@@ -572,6 +575,8 @@ function drawFight(game: Match): void {
     drawFinish(ctx, won.def.finisher.kind, game.t, won.x, lost.x, clock);
   ctx.restore();
 
+  // the marathon passes between the fight and the camera
+  drawRunners(ctx);
   drawBars(game);
   for (const each of bubbles) {
     if (each.who === 2) bubble(each.words, zoomX(ARIEL_X - 4), zoomY(RINGSIDE_Y - 36));

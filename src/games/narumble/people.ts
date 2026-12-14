@@ -32,9 +32,14 @@ const ATLAS: Record<SheetId, HTMLImageElement> = {
 };
 
 const COLUMNS = 6;
-const CELL_W = 208,
+export const CELL_W = 208,
   CELL_H = 232,
   FOOT = 4;
+
+/** A fighter's whole sheet, for anything that wants to cut its own frames. */
+export function atlasOf(sheet: SheetId): HTMLImageElement {
+  return ATLAS[sheet];
+}
 /** World pixels per atlas pixel: a grown-up stands about 47 world pixels tall. */
 const WORLD = 0.3;
 
