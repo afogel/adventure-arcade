@@ -24,7 +24,19 @@ needs open floor there. Places without a sheet yet are drawn in code (stages.ts)
 
 Writes src/games/narumble/assets.js (one atlas per fighter, one picture per place) and
 art/preview/narumble-*.png.
-The three deer fighters come from Shikattacku's atlas (tools/build_shikattacku.py).
+
+Sheets 650-659 are the ten deer, one sheet each: 6 columns by 5 rows under a written header of
+no fixed height, with a title in each row's first cell and often a caption under every figure.
+
+    rows 1, 2  as the people's
+    row 3      the special (4, the white stag 3), then the things it makes (not used)
+    row 4      cracked up on senbei: gobbling, the moment it kicks in, the cracked-up stance (2),
+               the cracked-up hit, the comedown
+    row 5      the finishing move (3), winning (2), a portrait (not used)
+
+Their grid is found by looking for its lines. Titles and captions are small floating marks and
+go the same way speed lines do. Each deer is scaled so its first frame stands DEER[name][1]
+world pixels tall, and gets cells just big enough for its widest and tallest frame.
 """
 import io
 import base64
@@ -64,6 +76,39 @@ STAGES = {
 }
 # The size a place is embedded at: 3:2, as the game's canvas.
 STAGE_W, STAGE_H = 1080, 720
+# Whole-screen pictures behind the menus: the tournament board and the versus rays.
+SCREENS = {
+    "board": "630-narumble-board.png",
+    "versus": "631-narumble-versus.png",
+}
+# The cover is cut square from its middle for the library.
+COVER = "633-narumble-cover.png"
+# name: (sheet, how tall its ready stance stands in world pixels, frames of the special)
+DEER = {
+    "kojika": ("650-narumble-kojika.png", 30, 4),
+    "mogu": ("651-narumble-mogu.png", 38, 4),
+    "twins": ("652-narumble-twins.png", 32, 4),
+    "boroboro": ("653-narumble-boroboro.png", 40, 4),
+    "kage": ("654-narumble-kage.png", 42, 4),
+    "dokanai": ("655-narumble-dokanai.png", 44, 4),
+    "gang": ("656-narumble-gang.png", 34, 4),
+    "oyabun": ("657-narumble-oyabun.png", 50, 4),
+    "karikari": ("658-narumble-karikari.png", 38, 4),
+    "hakuroku": ("659-narumble-hakuroku.png", 58, 3),
+}
+DEER_ROWS = 5
+# World pixels per atlas pixel, as in people.ts.
+WORLD = 0.3
+# Deer frames centred on the whole figure: flat on the back, the comedown.
+DEER_WHOLE = {10, 23}
+# The deer measured for its height is the first frame's, unless that one is lying down.
+DEER_MEASURED = {"dokanai": 2}
+# Sheet 611, Ariel and Arielle at ringside: 6 columns by 3 rows under a band of writing, with a
+# caption under every figure. Only the top of each cell, where the figure is, is cut out.
+RINGSIDE = "611-narumble-ringside.png"
+RING_TOP, RING_ROWS, RING_FIGURE = 0.175, 3, 0.69
+RING_SCALE = 0.42
+RING_W, RING_H = 176, 156
 COLUMNS, ROWS = 6, 4
 # Sheet px -> atlas px, and the atlas cell every frame sits in. Keep these in step with
 # src/games/narumble/people.ts.
@@ -168,6 +213,70 @@ def atlas(name: str, file: str) -> Image.Image:
     return sheet
 
 
+def found_lines(rgb: np.ndarray, axis: int) -> list[int]:
+    """The middles of the grid lines that cross the sheet along `axis`."""
+    value = rgb.astype(int).sum(axis=-1)
+    backdrop = np.median(value)
+    line = ((value < backdrop - 25) & (value > backdrop - 200)).mean(axis=1 - axis) > 0.6
+    middles, run = [], []
+    for at in np.nonzero(line)[0]:
+        if run and at - run[-1] > 3:
+            middles.append((run[0] + run[-1]) // 2)
+            run = []
+        run.append(int(at))
+    if run:
+        middles.append((run[0] + run[-1]) // 2)
+    return middles
+
+
+def deer_atlas(name: str) -> tuple[Image.Image, list[int]]:
+    """A deer's atlas and the size of its cells."""
+    file, tall, special = DEER[name]
+    rgb = np.asarray(Image.open(SHEETS / file).convert("RGB"))
+    height, width, _ = rgb.shape
+    ys = found_lines(rgb, 0)
+    # the line under the header is not always drawn: the first row is as tall as the second
+    if len(ys) == DEER_ROWS - 1:
+        ys = [max(0, ys[0] - (ys[1] - ys[0]))] + ys
+    xs = [0] + found_lines(rgb[ys[0] :], 1) + [width]
+    ys = ys + [height]
+    if len(xs) != COLUMNS + 1 or len(ys) != DEER_ROWS + 1:
+        raise SystemExit(f"{name}: grid not found ({xs}, {ys})")
+    used = set(range(12)) | set(range(12, 12 + special)) | set(range(18, 29))
+    figures = {}
+    for frame in sorted(used):
+        row, column = divmod(frame, COLUMNS)
+        box = rgb[ys[row] + 8 : ys[row + 1] - 7, xs[column] + 8 : xs[column + 1] - 7]
+        cell = cut(box, DIZZY_SHARE if frame == DIZZY else 0.12)
+        alpha = cell[..., 3] > 0
+        if not alpha.any():
+            continue
+        rows, columns = np.nonzero(alpha)
+        top, bottom, left, right = rows.min(), rows.max() + 1, columns.min(), columns.max() + 1
+        if frame in DEER_WHOLE:
+            centre = (left + right) / 2
+        else:
+            feet = np.nonzero(alpha[bottom - max(6, (bottom - top) // 8) : bottom].any(axis=0))[0]
+            centre = (feet.min() + feet.max() + 1) / 2
+        figures[frame] = (Image.fromarray(cell, "RGBA").crop((left, top, right, bottom)), centre - left)
+    scale = tall / WORLD / figures[DEER_MEASURED.get(name, 0)][0].height
+    half = max(max(centre, figure.width - centre) for figure, centre in figures.values()) * scale
+    cell_w = 2 * (int(half) + 2)
+    cell_h = int(max(figure.height for figure, _ in figures.values()) * scale) + FOOT + 2
+    sheet = Image.new("RGBA", (cell_w * COLUMNS, cell_h * DEER_ROWS))
+    for frame, (figure, centre) in figures.items():
+        row, column = divmod(frame, COLUMNS)
+        size = (max(1, round(figure.width * scale)), max(1, round(figure.height * scale)))
+        sheet.paste(
+            figure.resize(size, Image.LANCZOS),
+            (
+                column * cell_w + round(cell_w / 2 - centre * scale),
+                (row + 1) * cell_h - FOOT - size[1],
+            ),
+        )
+    return sheet, [cell_w, cell_h]
+
+
 def uri(image: Image.Image) -> str:
     """A PNG of at most 255 colours, alpha kept: a quarter the size of the full-colour one."""
     reduced = image.quantize(255, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
@@ -185,6 +294,41 @@ def stage(file: str) -> str:
     return data_uri(cropped.resize((STAGE_W, STAGE_H), Image.Resampling.LANCZOS), "JPEG", 80)
 
 
+def ringside() -> Image.Image:
+    """Ariel's six moods, Arielle's six, and her throw, each standing on the bottom of a cell."""
+    rgb = np.asarray(Image.open(SHEETS / RINGSIDE).convert("RGB"))
+    height, width, _ = rgb.shape
+    top = height * RING_TOP
+    tall = (height - top) / RING_ROWS
+    wide = width / COLUMNS
+    sheet = Image.new("RGBA", (RING_W * COLUMNS, RING_H * RING_ROWS))
+    for row in range(RING_ROWS):
+        for column in range(COLUMNS):
+            cell = cut(
+                rgb[
+                    round(top + row * tall) + 8 : round(top + row * tall + tall * RING_FIGURE),
+                    round(column * wide) + 8 : round((column + 1) * wide) - 8,
+                ],
+                0.2,
+            )
+            alpha = cell[..., 3] > 0
+            if not alpha.any():
+                continue
+            ys, xs = np.nonzero(alpha)
+            box = (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1)
+            figure = Image.fromarray(cell, "RGBA").crop(box)
+            size = (
+                max(1, round(figure.width * RING_SCALE)),
+                max(1, round(figure.height * RING_SCALE)),
+            )
+            figure = figure.resize(size, Image.LANCZOS)
+            sheet.paste(
+                figure,
+                (column * RING_W + (RING_W - size[0]) // 2, (row + 1) * RING_H - 2 - size[1]),
+            )
+    return sheet
+
+
 def main() -> None:
     assets = {}
     for name, file in FIGHTERS.items():
@@ -197,6 +341,29 @@ def main() -> None:
     for name, file in STAGES.items():
         assets[f"{name.upper()}_BG"] = stage(file)
         print(f"{name}: {len(assets[f'{name.upper()}_BG']) // 1024} KB")
+    for name, file in SCREENS.items():
+        assets[f"{name.upper()}_BG"] = stage(file)
+        print(f"{name}: {len(assets[f'{name.upper()}_BG']) // 1024} KB")
+    cells = {}
+    for name in DEER:
+        sheet, cells[name] = deer_atlas(name)
+        backed = Image.new("RGBA", sheet.size, (60, 90, 70, 255))
+        backed.alpha_composite(sheet)
+        backed.convert("RGB").save(PREVIEW / f"narumble-deer-{name}.png")
+        assets[f"DEER_{name.upper()}_IMG"] = uri(sheet)
+        print(f"{name}: {cells[name]} {len(assets[f'DEER_{name.upper()}_IMG']) // 1024} KB")
+    assets["DEER_CELLS"] = cells
+    watchers = ringside()
+    backed = Image.new("RGBA", watchers.size, (60, 90, 70, 255))
+    backed.alpha_composite(watchers)
+    backed.convert("RGB").save(PREVIEW / "narumble-ringside.png")
+    assets["RINGSIDE_IMG"] = uri(watchers)
+    cover = Image.open(SHEETS / COVER).convert("RGB")
+    side = min(cover.size)
+    left, upper = (cover.width - side) // 2, (cover.height - side) // 2
+    cover.crop((left, upper, left + side, upper + side)).resize((320, 320), Image.LANCZOS).save(
+        ROOT / "public/covers/narumble.png"
+    )
     size = write_assets(ASSETS, assets, "tools/build_narumble.py")
     print(f"assets.js: {size // 1024} KB")
 
