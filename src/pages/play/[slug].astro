@@ -22,7 +22,12 @@ const board = preview ? [] : await getBoard(def.slug);
 ---
 
 <Base title={def.title}>
-  <div class="room" data-slug={def.slug} data-preview={preview ? '' : undefined}>
+  <div
+    class="room"
+    data-slug={def.slug}
+    data-preview={preview ? '' : undefined}
+    data-landscape={def.landscape ? '' : undefined}
+  >
     <header>
       <a
         class="btn ghost back"
@@ -438,6 +443,14 @@ const board = preview ? [] : await getBoard(def.slug);
         0 0 0 4px var(--panel-2),
         0 0 0 8px #000,
         0 0 60px #e23b4e55;
+    }
+
+    /* A game played sideways gets a wide screen. */
+    .room[data-landscape] .screen {
+      width: 100%;
+      height: auto;
+      max-height: 100%;
+      aspect-ratio: 13 / 6;
     }
 
     aside {

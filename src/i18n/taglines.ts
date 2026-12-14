@@ -35,6 +35,8 @@ export const TAGLINES: Dicts = {
       'ネオキのヨシはコーヒーにとてもうるさい。お客さんはみんなひみつの注文がある。帰られる前に見抜こう。',
     'Nara Station to Todaiji through the deer. Get rid of your crackers, fast.':
       '奈良駅から東大寺まで、鹿の群れをぬけて歩く。せんべいは早く配りきろう。',
+    'The Nara tournament. Deer, tourists and one broom. Win your way to the Great Buddha.':
+      '奈良トーナメント。鹿と観光客と一本のほうき。勝ちぬいて大仏さまのもとへ。',
   },
   ko: {
     'Conveyor-belt sushi. She eats one bite at a time. Choose!':
@@ -69,5 +71,7 @@ export const TAGLINES: Dicts = {
       '네오키의 요시는 커피에 아주 깐깐해요. 손님마다 비밀 주문이 있어요. 손님이 떠나기 전에 알아내요.',
     'Nara Station to Todaiji through the deer. Get rid of your crackers, fast.':
       '나라역에서 도다이지까지 사슴 떼를 뚫고 가요. 센베이는 빨리 털어 버려요.',
+    'The Nara tournament. Deer, tourists and one broom. Win your way to the Great Buddha.':
+      '나라 토너먼트. 사슴과 관광객과 빗자루 하나. 이겨서 대불 앞으로.',
   },
 };

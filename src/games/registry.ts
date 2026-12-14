@@ -27,6 +27,8 @@ export interface GameDef {
   color: string;
   /** Scores above this are rejected as bogus. */
   maxScore: number;
+  /** Played sideways: the cabinet gives it a wide screen instead of a tall one. */
+  landscape?: true;
 }
 
 export const GAMES: readonly GameDef[] = [
@@ -101,6 +103,19 @@ export const GAMES: readonly GameDef[] = [
     emoji: '🦌',
     color: '#8a5a2a',
     maxScore: 200_000,
+  },
+  {
+    slug: 'narumble',
+    title: 'Narumble!',
+    localTitle: 'ナランブル',
+    tagline: 'The Nara tournament. Deer, tourists and one broom. Win your way to the Great Buddha.',
+    country: 'japan',
+    stop: 'Nara',
+    flag: '🇯🇵',
+    emoji: '🥊',
+    color: '#c8922a',
+    maxScore: 60_000,
+    landscape: true,
   },
   {
     slug: 'golden-gaiden',
