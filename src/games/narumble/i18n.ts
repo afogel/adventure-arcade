@@ -141,6 +141,9 @@ export const t = gameTranslator({
     'Out of senbei. The deer bowed once, decided you were useless, and wandered off to mug someone else.':
       'せんべいがなくなった。鹿は一度おじぎをして、もう用なしと判断し、ほかの人をおそいに行った。',
     'Ariel and Arielle, out of senbei': 'せんべいがなくなったアリエルとアリエール',
+    'THE VENDOR': 'せんべい屋さん',
+    "The senbei vendor sweeps two bucks apart with his broom. 'They've been getting spicy lately,' he says, and sells us a stack of senbei anyway. Get rid of them fast, and get to Todaiji.":
+      'せんべい屋さんが、ほうきで雄鹿2頭を引きはなす。「最近あいつら気が荒くてね」と言いつつ、それでも鹿せんべいをひと束売ってくれた。早く配りきって、東大寺へ。',
     'UPPERCUT!': 'アッパー！',
     'SLAM!': 'たたきつけ！',
     Joystick: 'ジョイスティック',
@@ -437,6 +440,9 @@ export const t = gameTranslator({
     'Out of senbei. The deer bowed once, decided you were useless, and wandered off to mug someone else.':
       '센베이가 다 떨어졌다. 사슴은 한 번 인사하더니, 쓸모없다고 판단하고 다른 사람을 털러 가 버렸다.',
     'Ariel and Arielle, out of senbei': '센베이가 떨어진 아리엘과 아리엘르',
+    'THE VENDOR': '센베이 장수',
+    "The senbei vendor sweeps two bucks apart with his broom. 'They've been getting spicy lately,' he says, and sells us a stack of senbei anyway. Get rid of them fast, and get to Todaiji.":
+      "센베이 장수가 빗자루로 수사슴 두 마리를 떼어 놓는다. '요즘 녀석들이 좀 사나워졌어'라면서도 사슴 센베이 한 묶음을 팔아 준다. 빨리 털어 버리고 도다이지로 가자.",
     'UPPERCUT!': '어퍼컷!',
     'SLAM!': '내려찍기!',
     Joystick: '조이스틱',

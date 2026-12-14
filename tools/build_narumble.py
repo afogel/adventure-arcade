@@ -114,6 +114,7 @@ COMBO_WHOLE = {9, 15, 17}
 SCENES: dict[str, str] = {
     "races": "642-narumble-two-races.png",
     "bark": "643-narumble-barking.png",
+    "vendor": "644-narumble-vendor.jpg",
     "crowded": "645-narumble-not-teasing.png",
     "incense": "641-narumble-incense.png",
 }

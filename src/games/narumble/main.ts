@@ -70,6 +70,7 @@ import { drawFinish, staging } from './finish';
 import { t } from './i18n';
 import { BARKS, GLAD, HER_GLAD, HER_OOPS, LINES, pick } from './lines';
 import { drawRunners, resetRunners, updateRunners } from './runners';
+import { duckMusic, setTune, tickMusic } from './music';
 import { sfx } from './sfx';
 import { stageIsPicture, stagePicture } from './stages';
 import { BOARD_BG, VERSUS_BG } from './assets.js';
@@ -502,6 +503,11 @@ function afterTally(): void {
 }
 
 function update(dt: number): void {
+  // the fights have their tune, the last one has its own, and everything else has the calm one
+  const fighting = phase === 'versus' || phase === 'fight' || phase === 'tally';
+  setTune(fighting ? (ladder[rung]?.boss === true ? 'boss' : 'fight') : 'menu');
+  duckMusic(paused);
+  tickMusic();
   if (paused) return;
   clock += dt;
   phaseTime += dt;
