@@ -366,6 +366,131 @@
         line-height: 1.6;
         color: #ffb7a8;
       }
+      /* The panels, dressed up: lacquer green with a gold frame, lit from above, over a dimmed
+         and softened fight. Sizes are untouched, so everything fits as it did. */
+      .overlay {
+        background: radial-gradient(
+          ellipse at 50% 40%,
+          #0b140866 0%,
+          #05090399 60%,
+          #020401d9 100%
+        );
+        -webkit-backdrop-filter: blur(0.5cqw) saturate(0.8);
+        backdrop-filter: blur(0.5cqw) saturate(0.8);
+      }
+      .panel {
+        border-color: #e7c66b;
+        border-radius: 1.2cqw;
+        background:
+          linear-gradient(180deg, #ffffff14 0%, #ffffff00 18%, #00000000 70%, #00000038 100%),
+          repeating-linear-gradient(90deg, #ffffff05 0 0.4cqw, #00000008 0.4cqw 0.8cqw),
+          linear-gradient(180deg, #27401c 0%, #1c2a14 55%, #121c0d 100%);
+        box-shadow:
+          inset 0 0 0 0.3cqw #6b4a12,
+          inset 0 0 0 0.5cqw #f7e3a1,
+          inset 0 0 2.5cqw #000a,
+          0 0 0 0.3cqw #3b2708,
+          0.8cqw 1cqw 0 #000b,
+          0 2cqw 5cqw #000c;
+        animation: panel-in 0.18s ease-out both;
+      }
+      @keyframes panel-in {
+        from {
+          opacity: 0;
+          transform: translateY(1.2cqw) scale(0.97);
+        }
+      }
+      .panel h1,
+      #select h2 {
+        background: linear-gradient(180deg, #fff3b8 0%, #ffd257 45%, #e59a2c 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+        color: var(--yellow);
+        text-shadow: none;
+        filter: drop-shadow(0.12em 0.12em 0 var(--red)) drop-shadow(0 0.25em 0.3em #0009);
+      }
+      .panel .big {
+        text-shadow:
+          0.08em 0.08em 0 #7a3d00,
+          0 0 0.5em #ffd25766;
+      }
+      .btn {
+        border-radius: 0.8cqw;
+        border-color: #2a1a05;
+        background-image: linear-gradient(180deg, #ffffff73 0%, #ffffff00 45%, #0000002e 100%);
+        box-shadow:
+          inset 0 0.25cqw 0 #ffffff8c,
+          inset 0 -0.35cqw 0 #00000040,
+          0 0.6cqw 0 #2a1a05,
+          0 1cqw 1.4cqw #0009;
+        transition:
+          transform 0.06s,
+          box-shadow 0.06s,
+          filter 0.1s;
+      }
+      .btn:hover,
+      .btn:focus-visible {
+        filter: brightness(1.12);
+        outline: 0.3cqw solid #fff3b8;
+        outline-offset: 0.3cqw;
+      }
+      .btn:active {
+        transform: translateY(0.45cqw);
+        box-shadow:
+          inset 0 0.25cqw 0 #ffffff59,
+          inset 0 -0.2cqw 0 #00000040,
+          0 0.15cqw 0 #2a1a05,
+          0 0.3cqw 0.5cqw #0009;
+      }
+      .btn.ghost {
+        color: var(--ink);
+        border-color: #e7c66b;
+      }
+      .fighter {
+        border-radius: 0.8cqw;
+        border-color: #e7c66b99;
+        background: linear-gradient(180deg, #41652f 0%, #2e4a22 55%, #1f3317 100%);
+        box-shadow:
+          inset 0 0.2cqw 0 #ffffff33,
+          0 0.5cqw 0 #0b1407,
+          0 0.8cqw 1cqw #0008;
+        transition:
+          transform 0.08s,
+          filter 0.1s;
+      }
+      .fighter:hover,
+      .fighter:focus-visible {
+        background: linear-gradient(180deg, #5c8641 0%, #4a6a32 55%, #33501f 100%);
+        transform: translateY(-0.3cqw);
+        box-shadow:
+          inset 0 0.2cqw 0 #ffffff4d,
+          0 0 0 0.25cqw #ffd257,
+          0 0 1.6cqw #ffd25799,
+          0 0.8cqw 0 #0b1407;
+      }
+      .fighter.locked {
+        background: linear-gradient(180deg, #232e1c 0%, #161e11 100%);
+        box-shadow: inset 0 0 1.2cqw #000a;
+        filter: saturate(0.5);
+      }
+      /* a larger stick: the base takes the whole width of its side */
+      .side:first-child {
+        padding-left: 1.5cqw;
+        padding-right: 0.3cqw;
+      }
+      #stick-base {
+        width: 100%;
+        max-width: 21cqw;
+        background: radial-gradient(circle at 50% 38%, #2c2449 0%, #1c1630 60%, #120e20 100%);
+        box-shadow:
+          inset 0 0.6cqw 0 #0b0814,
+          inset 0 -0.3cqw 0 #ffffff14,
+          0 0 0 0.3cqw #ffffff0f;
+      }
+      #knob {
+        background: radial-gradient(circle at 40% 30%, #7e70b0 0%, #4a3f6e 55%, #2e2749 100%);
+      }
       /* the cutscene's pictures are pixel art; its words are sized for a wide, short screen */
       #cut-art {
         image-rendering: pixelated;
@@ -426,15 +551,15 @@
               Nara. The deer want your crackers. Fight your way to the Great Buddha.
             </p>
             <p class="rules" data-i18n="rules">
-              Beat every deer on the way to <span class="r">TODAIJI</span>. Best of three rounds.
-              Win to unlock new fighters.<br />
+              Beat every deer on the way to <span class="r">TODAIJI</span>. Best of three. Win to
+              unlock fighters.<br />
               <span class="g">◀ ▶</span> move &middot; <span class="g">▲</span> jump &middot;
               <span class="g">▼</span> guard &middot; <span class="r">A A A</span>,
               <span class="r">A</span><span class="y">B</span><span class="r">A</span
-              ><span class="y">B</span> combo &middot; <span class="y">B</span> special (one
-              senbei)<br />
-              Jump then <span class="r">A</span>. Guard just in time, then
-              <span class="r">A</span> to counter. Win, then <span class="y">B</span> to finish.
+              ><span class="y">B</span> combo<br />
+              <span class="y">B</span> special &middot; <span class="y">▲B</span> rise &middot;
+              <span class="y">▼B</span> sweep &middot; guard late, then <span class="r">A</span> to
+              counter
             </p>
             <p class="rules keys" data-i18n="keys">
               KEYS: arrows or WASD &middot; <span class="r">Z</span> hit &middot;

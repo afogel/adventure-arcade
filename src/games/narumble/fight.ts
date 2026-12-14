@@ -94,6 +94,7 @@ export interface Fighter {
   sinceForward: number;
   sinceBack: number;
   sinceDown: number;
+  sinceUp: number;
   wasForward: boolean;
   /** Seconds since the guard went up, and seconds a hit back is still a counter. */
   guarded: number;
@@ -151,7 +152,7 @@ export interface Spark {
 }
 
 /** The hits of a string that get their name called. */
-export type LinkName = 'heavy' | 'upper' | 'slam';
+export type LinkName = 'heavy' | 'upper' | 'slam' | 'sweep' | 'juggle';
 
 /** The moves nobody is told about: a slide out of a dash, a launcher, a guard breaker, a dive. */
 export type Secret = 'slide' | 'launch' | 'break' | 'dive';
@@ -210,7 +211,9 @@ const PERFECT_GUARD = 0.2,
 /** What the second and third hits of a combo, and a counter, do next to a plain hit. */
 /**
  * The strings: which buttons, in order, go into which hit, as long as each one lands. Three As
- * are anyone's. The ones that alternate A and B are the player's: B is a slower, heavier shove.
+ * are anyone's. The rest are the player's. B is a slower, heavier shove; U is B with the stick
+ * up, a rising hit that pops them into the air; D is B with the stick down, a sweep along the
+ * floor. U and D also start a string on their own, and neither costs a senbei.
  */
 interface Link {
   /** How hard it hits next to a plain hit. */
@@ -218,17 +221,57 @@ interface Link {
   heavy?: boolean;
   knock?: boolean;
   launch?: boolean;
+  /** How hard a launch sends them up, when it is not the usual. */
+  pop?: number;
   stun?: number;
+  /** Where the blow is, when it is not chest high. */
+  box?: 'low' | 'rising';
+  /** What it looks like, and what gets called out. */
   name?: LinkName;
 }
+const UPPER: Link = { power: 1.2, launch: true, box: 'rising', name: 'upper' },
+  // a hit on someone already in the air keeps them there, without sending them higher
+  JUGGLE: Link = { power: 1.1, launch: true, pop: 120, box: 'rising', name: 'juggle' },
+  SLAM: Link = { power: 1.7, heavy: true, knock: true, box: 'rising', name: 'slam' },
+  SWEEP: Link = { power: 1.5, knock: true, box: 'low', name: 'sweep' };
 const LINKS: Partial<Record<string, Link>> = {
   A: { power: 1 },
   AA: { power: 1.1 },
   AAA: { power: 1.6, knock: true },
   AAB: { power: 1.8, heavy: true, knock: true, name: 'heavy' },
+  AAD: SWEEP,
+  AAU: UPPER,
+  AAUA: JUGGLE,
+  AAUB: SLAM,
   AB: { power: 1.3, heavy: true, stun: 0.55, name: 'heavy' },
-  ABA: { power: 1.1, launch: true, name: 'upper' },
-  ABAB: { power: 1.7, heavy: true, knock: true, name: 'slam' },
+  ABA: { ...UPPER, power: 1.1 },
+  ABAB: SLAM,
+  ABD: SWEEP,
+  ABU: UPPER,
+  ABUB: SLAM,
+  AD: SWEEP,
+  AU: UPPER,
+  AUA: JUGGLE,
+  AUAA: JUGGLE,
+  AUAAB: SLAM,
+  AUAB: SLAM,
+  AUB: SLAM,
+  // on their own: the rising hit, and a trip that leaves them standing for what follows
+  U: UPPER,
+  UA: JUGGLE,
+  UAA: JUGGLE,
+  UAAB: SLAM,
+  UAB: SLAM,
+  UB: SLAM,
+  D: { power: 1.1, stun: 0.5, box: 'low', name: 'sweep' },
+  DA: { power: 1.1 },
+  DAB: { power: 1.8, heavy: true, knock: true, name: 'heavy' },
+  DAU: UPPER,
+  DAUB: SLAM,
+  DU: UPPER,
+  DUA: JUGGLE,
+  DUAB: SLAM,
+  DUB: SLAM,
 };
 const HEAVY_FROM = 0.12,
   HEAVY_TO = 0.26,
@@ -314,6 +357,7 @@ function fighter(def: FighterDef, side: 0 | 1): Fighter {
     sinceForward: 9,
     sinceBack: 9,
     sinceDown: 9,
+    sinceUp: 9,
     wasForward: false,
     guarded: 0,
     counter: 0,
@@ -427,17 +471,45 @@ const BOX = {
   /** A slide: along the floor, under nothing. */
   low: { back: 2, lo: 0, hi: 18 },
   /** A launcher or a slam: from the floor to over the head, so it finds them in the air. */
-  rising: { back: 2, lo: 0, hi: 70 },
+  rising: { back: 2, lo: 0, hi: 92 },
   /** A hit in the air: in front of the feet and below them. */
   air: { back: 2, lo: -18, hi: 28 },
   /** A dive: everything underneath. */
   dive: { back: -8, lo: -34, hi: 18 },
 } as const satisfies Record<string, Box>;
 
+/**
+ * Which way the stick is leaning for a B: up, down or neither. A flick that let go a moment
+ * before the button still counts, since a thumb is rarely that tidy.
+ */
+const LEAN = 0.1;
+function leaning(me: Fighter, pad: Pad): 'U' | 'D' | null {
+  if (pad.up || me.sinceUp < LEAN) return 'U';
+  if (pad.down || me.sinceDown < LEAN) return 'D';
+  return null;
+}
+
+/** Starts a string on the rising hit (U) or the sweep (D), from standing. */
+function startLink(match: Match, me: Fighter, first: 'U' | 'D'): void {
+  set(me, 'hit');
+  me.seq = first;
+  me.chain = 0;
+  me.again = false;
+  me.dash = 0;
+  me.vx = 0;
+  match.events.push({ type: 'swing', side: me.side });
+  match.events.push({ type: 'link', side: me.side, name: first === 'U' ? 'upper' : 'sweep' });
+}
+
+/** What the hit a fighter is doing looks like, when it is one of a string's named ones. */
+export function linkName(me: Fighter): LinkName | null {
+  return me.state === 'hit' && me.move === null ? (LINKS[me.seq]?.name ?? null) : null;
+}
+
 /** Keeps the player's presses made during a hit, in order, for the hits that follow it. */
 function queueUp(me: Fighter, pad: Pad): void {
   if (pad.a) me.queue += 'A';
-  if (pad.b) me.queue += 'B';
+  if (pad.b) me.queue += leaning(me, pad) ?? 'B';
   if (me.queue.length > 3) me.queue = me.queue.slice(0, 3);
 }
 
@@ -455,8 +527,9 @@ interface Blow {
   knock?: boolean;
   /** Goes through a guard. */
   breaks?: boolean;
-  /** Pops them up into the air instead of pushing them back. */
+  /** Pops them up into the air instead of pushing them back, and how hard. */
   launch?: boolean;
+  pop?: number;
   stun?: number;
   sneeze?: boolean;
   /** Whether the attacker earns special for it (not for specials). */
@@ -539,7 +612,7 @@ function strike(match: Match, attacker: Fighter, victim: Fighter, blow: Blow): b
     if (blow.launch === true) {
       // up they go, long enough for whoever launched them to jump after them
       victim.vx = way * 14;
-      victim.vy = 215;
+      victim.vy = blow.pop ?? 215;
       victim.y = Math.max(victim.y, 0.01);
       victim.stun = 0.85;
       victim.combo = 0;
@@ -693,6 +766,7 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
   me.wasForward = forward;
   me.sinceBack = back ? 0 : me.sinceBack + dt;
   me.sinceDown = me.side === 0 && pad.down ? 0 : me.sinceDown + dt;
+  me.sinceUp = me.side === 0 && pad.up ? 0 : me.sinceUp + dt;
   me.dash = Math.max(0, me.dash - dt);
   stepCrack(match, me, other, dt);
   if (me.state !== 'hit') me.queue = '';
@@ -700,7 +774,9 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
     case 'idle':
     case 'walk': {
       me.face = facing;
-      if (pad.b && me.meter >= 1)
+      const lean = pad.b && me.side === 0 ? leaning(me, pad) : null;
+      if (lean !== null) startLink(match, me, lean);
+      else if (pad.b && me.meter >= 1)
         startSpecial(
           match,
           me,
@@ -753,6 +829,11 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
       me.face = facing;
       me.guarded += dt;
       me.vx *= 1 - Math.min(1, dt * 10);
+      if (pad.b && me.side === 0) {
+        // B from behind the guard: the sweep
+        startLink(match, me, 'D');
+        break;
+      }
       if (!pad.down) {
         set(me, 'idle');
         if (pad.a) {
@@ -778,6 +859,13 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
       }
       break;
     case 'jump':
+      if (pad.b && me.air < 0 && me.side === 0 && me.t < 0.14) {
+        // up and B a hair apart: the stick got there first, and it is still the rising hit
+        me.y = 0;
+        me.vy = 0;
+        startLink(match, me, 'U');
+        break;
+      }
       if (pad.a && me.air < 0 && me.side === 0 && me.t < 0.12 && me.sinceDown < MOTION + 0.12) {
         // down, then up and A a hair apart: still the launcher, not a jump
         me.y = 0;
@@ -824,9 +912,11 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
       const box =
         secret === 'slide'
           ? BOX.low
-          : secret === 'launch' || link?.launch === true || link?.name === 'slam'
+          : secret === 'launch' || link?.box === 'rising'
             ? BOX.rising
-            : BOX.ground;
+            : link?.box === 'low'
+              ? BOX.low
+              : BOX.ground;
       // the slide keeps going along the ground while it hits
       me.vx = secret === 'slide' && me.t < HIT_TO ? me.face * 150 : 0;
       if (me.side === 0) queueUp(me, pad);
@@ -846,6 +936,7 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
             : { stun: link?.stun ?? 0.36 }),
           ...(secret === 'break' ? { breaks: true, stun: 0.6 } : {}),
           ...(secret === 'launch' || link?.launch === true ? { launch: true } : {}),
+          ...(link?.pop === undefined ? {} : { pop: link.pop }),
         });
         if (countering && me.struck) {
           me.counter = 0;
@@ -857,7 +948,7 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
         // the player's next button is the oldest one waiting; a deer has only what it holds now
         const asked = me.side === 0 ? me.queue.charAt(0) : pad.b ? 'B' : me.again ? 'A' : '';
         if (me.side === 0) me.queue = me.queue.slice(1);
-        const wantsB = asked === 'B';
+        const wantsB = asked !== '' && asked !== 'A';
         const next = secret === null ? me.seq + asked : '';
         const then = asked === '' ? undefined : LINKS[next];
         if (then !== undefined && (me.side === 0 || !wantsB)) {
@@ -873,7 +964,7 @@ function stepFighter(match: Match, me: Fighter, other: Fighter, pad: Pad, dt: nu
           break;
         }
         // a B that is no part of a string spends a senbei on the special
-        if (wantsB && me.meter >= 1) {
+        if (asked === 'B' && me.meter >= 1) {
           startSpecial(match, me);
           break;
         }

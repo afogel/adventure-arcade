@@ -5,7 +5,7 @@ import { DEER_FRAME, DEER_SPECIAL, DEER_TALL, drawDeerFrame, isDeer, type DeerId
 import type { CrackKind, FighterDef, Sheet, Special } from './data';
 import { FRAME, drawFrame, standing } from './people';
 import { AURA, FX, HEAD_RING, drawFx } from './effects';
-import type { Pose, Secret } from './fight';
+import type { LinkName, Pose, Secret } from './fight';
 
 /** A pose a fighter can be drawn in: the ones a fight has, plus two for the finishing moves. */
 export type Stance = Pose | 'bow' | 'sit' | 'finish';
@@ -39,8 +39,8 @@ export interface View {
   move?: Secret | null;
   /** This swing is a counter. */
   riposte?: boolean;
-  /** The buttons of the string this hit is part of: 'AB', 'ABA'. */
-  seq?: string;
+  /** Which named hit of a string this is, if it is one. */
+  link?: LinkName | null;
   /** Running, after forward was pressed twice. */
   dashing?: boolean;
   /** The guard has just stopped a blow dead. */
@@ -200,12 +200,21 @@ function personFrame(sheet: Sheet, def: FighterDef, view: View): number {
         return t < 0.08 ? FRAME.launch : t < 0.3 ? FRAME.launch + 1 : FRAME.ready;
       if (view.riposte === true)
         return t < 0.08 ? FRAME.counter : t < 0.28 ? FRAME.counter + 1 : FRAME.ready;
-      if (view.seq === 'AB' || view.seq === 'AAB')
-        return t < 0.12 ? FRAME.shove : t < 0.3 ? FRAME.shove + 1 : FRAME.shove + 2;
-      if (view.seq === 'ABA')
-        return t < 0.08 ? FRAME.launch : t < 0.3 ? FRAME.launch + 1 : FRAME.ready;
-      if (view.seq === 'ABAB')
-        return t < 0.12 ? FRAME.hit3 : t < 0.32 ? FRAME.hit3 + 1 : FRAME.ready;
+      switch (view.link) {
+        case 'heavy':
+          return t < 0.12 ? FRAME.shove : t < 0.3 ? FRAME.shove + 1 : FRAME.shove + 2;
+        case 'upper':
+          return t < 0.08 ? FRAME.launch : t < 0.3 ? FRAME.launch + 1 : FRAME.ready;
+        case 'slam':
+          return t < 0.12 ? FRAME.hit3 : t < 0.32 ? FRAME.hit3 + 1 : FRAME.ready;
+        case 'sweep':
+          return t < 0.26 ? FRAME.slide : FRAME.launch;
+        case 'juggle':
+          return t < 0.06 ? FRAME.launch : t < 0.26 ? FRAME.launch + 1 : FRAME.ready;
+        case null:
+        case undefined:
+          break;
+      }
       if (view.chain === 1) return t < 0.06 ? FRAME.windup : t < 0.24 ? FRAME.hit2 : FRAME.ready;
       if (view.chain === 2) return t < 0.08 ? FRAME.hit3 : t < 0.28 ? FRAME.hit3 + 1 : FRAME.ready;
       return t < 0.08 ? FRAME.windup : t < 0.24 ? FRAME.hit : FRAME.ready;

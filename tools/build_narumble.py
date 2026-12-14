@@ -107,7 +107,9 @@ COMBO_MEASURED = 3
 # Combo frames centred on the whole figure: the slide, the dive, popped into the air.
 COMBO_WHOLE = {9, 15, 17}
 # The cutscene pictures: wide 8:3 panels, kept whole.
-SCENES = {"announced": "640-narumble-announced.png", "purified": "641-narumble-purified.png"}
+# Story pictures, by name. None for now: the story pages only show what really happened, and
+# the two painted so far (640, 641) showed things that did not.
+SCENES: dict[str, str] = {}
 SCENE_W, SCENE_H = 1536, 576
 # name: (sheet, how tall its ready stance stands in world pixels, frames of the special)
 DEER = {

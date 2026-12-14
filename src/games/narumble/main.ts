@@ -43,6 +43,7 @@ import {
 import {
   BORIS_SLAP,
   crackOf,
+  linkName,
   newMatch,
   noPad,
   specialOf,
@@ -66,10 +67,11 @@ import {
 } from './figures';
 import { drawFinish, staging } from './finish';
 import { t } from './i18n';
+import { BARKS, GLAD, HER_GLAD, HER_OOPS, LINES, pick } from './lines';
 import { drawRunners, resetRunners, updateRunners } from './runners';
 import { sfx } from './sfx';
 import { stageIsPicture, stagePicture } from './stages';
-import { ANNOUNCED_BG, BOARD_BG, PURIFIED_BG, VERSUS_BG } from './assets.js';
+import { BOARD_BG, VERSUS_BG } from './assets.js';
 
 const BOARD_PICTURE = img(BOARD_BG),
   VERSUS_PICTURE = img(VERSUS_BG);
@@ -136,8 +138,8 @@ function fail(): never {
 /* ---------- speech bubbles, ringside and other things on top of a fight ---------- */
 
 interface Bubble {
-  /** 0 and 1 are the fighters, 2 is Ariel at ringside. */
-  who: 0 | 1 | 2;
+  /** 0 and 1 are the fighters, 2 is Ariel at ringside and 3 is Arielle beside him. */
+  who: 0 | 1 | 2 | 3;
   words: string;
   left: number;
 }
@@ -151,6 +153,18 @@ const SNACK_SECONDS = 0.8;
 const ARIEL_X = 120,
   ARIELLE_X = 152,
   RINGSIDE_Y = GROUND - 15;
+
+/** How many lines have been said, so the next one is a different one of its list. */
+let said = 0;
+/** Seconds of fighting since somebody last said something in the middle of a round. */
+let quiet = 0;
+const TAUNT_EVERY = 6.5;
+
+/** One of a fighter's lines for a moment: the one in data.ts, or one of the extras. */
+function line(def: FighterDef, when: 'hello' | 'win'): string {
+  said += 1;
+  return pick([def.says[when], ...(LINES[def.id]?.[when] ?? [])], said + rung);
+}
 
 function say(who: Bubble['who'], words: string, seconds = 1.6): void {
   bubbles = bubbles.filter((each) => each.who !== who);
@@ -321,8 +335,8 @@ function hear(game: Match): void {
       case 'round':
         sfx.round();
         if (game.round === 1) {
-          say(0, player.def.says.hello, 1.7);
-          say(1, cpu.def.says.hello, 1.7);
+          say(0, line(player.def, 'hello'), 1.7);
+          say(1, line(cpu.def, 'hello'), 1.7);
         } else snack = 0; // Arielle tosses the player's fighter a senbei between rounds
         break;
       case 'fight':
@@ -362,6 +376,7 @@ function hear(game: Match): void {
         if (event.side === 0) {
           if (event.name === 'upper') pop = { words: t('UPPERCUT!'), left: 0.9 };
           else if (event.name === 'slam') pop = { words: t('SLAM!'), left: 1.1 };
+          else if (event.name === 'sweep') pop = { words: t('SWEEP!'), left: 0.9 };
           buzz(event.name === 'slam' ? 40 : 24, false);
         }
         break;
@@ -399,12 +414,17 @@ function hear(game: Match): void {
       case 'time': {
         sfx.ko();
         const won = game.roundWinner === 0 ? player : cpu;
-        say(won.side, won.def.says.win, 2.2);
+        say(won.side, line(won.def, 'win'), 2.2);
         // Ariel's opinion of deer remains unchanged
+        said += 1;
+        // the two of them take it in turns to have the last word
+        const hers = said % 2 === 0;
         if (won.side === 1) {
-          say(2, t('WOOF!'), 1.4);
+          say(2, pick(BARKS, said), 1.4);
           sfx.woof();
-        }
+          if (hers) say(3, pick(HER_OOPS, said >> 1), 2);
+        } else if (hers) say(3, pick(HER_GLAD, said >> 1), 1.8);
+        else say(2, pick(GLAD, said >> 1), 1.6);
         break;
       }
     }
@@ -476,6 +496,15 @@ function update(dt: number): void {
     const pad: Pad = { ...held, a: pressedA, b: pressedB };
     stepMatch(match, pad, dt);
     hear(match);
+    // now and then, in a quiet moment, one of them has something to say
+    quiet = match.phase === 'fight' && bubbles.length === 0 ? quiet + dt : 0;
+    if (quiet >= TAUNT_EVERY) {
+      quiet = 0;
+      said += 1;
+      const who = said % 2 === 0 ? 0 : 1;
+      const taunts = LINES[match.f[who].def.id]?.taunt ?? [];
+      if (taunts.length > 0) say(who, pick(taunts, said >> 1), 1.5);
+    }
     if (snack >= 0) {
       snack += dt;
       if (snack >= SNACK_SECONDS) {
@@ -568,7 +597,7 @@ function viewOf(me: Fighter): View {
     chain: me.chain,
     move: me.move,
     riposte: me.riposte,
-    seq: me.seq,
+    link: linkName(me),
     dashing: me.dash > 0,
     perfect: me.state === 'guard' && me.counter > 0,
     lift: me.y,
@@ -594,9 +623,10 @@ function drawStroke(view: View): void {
   else if (view.move === 'break') draw(FX.shock, 0.22, 22, 20, 30);
   else if (view.move === 'slide') return;
   else if (view.riposte === true) draw(FX.cross, 0.08, 20, 22, 30);
-  else if (view.seq === 'AB' || view.seq === 'AAB') draw(FX.shock, 0.12, 22, 20, 30);
-  else if (view.seq === 'ABA') draw(FX.rising, 0.08, 14, 26, 36);
-  else if (view.seq === 'ABAB') draw(FX.cross, 0.12, 22, 26, 40);
+  else if (view.link === 'heavy') draw(FX.shock, 0.12, 22, 20, 30);
+  else if (view.link === 'upper' || view.link === 'juggle') draw(FX.rising, 0.08, 14, 26, 36);
+  else if (view.link === 'slam') draw(FX.cross, 0.12, 22, 26, 40);
+  else if (view.link === 'sweep') draw(FX.dust, 0.06, 16, 6, 30);
   else if (view.chain === 1) draw(FX.slash, 0.06, 18, 20, 28);
   else if (view.chain === 2) draw(FX.cross, 0.08, 22, 22, 34);
 }
@@ -830,6 +860,7 @@ function drawFight(game: Match): void {
   drawBars(game);
   for (const each of bubbles) {
     if (each.who === 2) bubble(each.words, zoomX(ARIEL_X - 4), zoomY(RINGSIDE_Y - 50));
+    else if (each.who === 3) bubble(each.words, zoomX(ARIELLE_X + 6), zoomY(RINGSIDE_Y - 62));
     else {
       const view = views[each.who];
       if (!hidden[each.who])
@@ -1119,19 +1150,7 @@ function showPanel(won: boolean): void {
 }
 
 const intro = cutscene({
-  pages: [
-    ...INTRO_PAGES,
-    {
-      place: t('NARA PARK'),
-      name: t('THE TOURNAMENT'),
-      story: t(
-        'On the lawn before Todaiji a bracket board has gone up. On one side, everybody the deer have ever bothered. On the other, the deer, from the smallest fawn to the white stag with the bell. Whoever wins it all gets to walk in to the Great Buddha.',
-      ),
-      picture: ANNOUNCED_BG,
-      pan: [0, 100],
-      leaves: 4,
-    },
-  ],
+  pages: INTRO_PAGES,
   label: t('Ariel and Arielle in Nara'),
   onPage: () => {
     sfx.page();
@@ -1142,17 +1161,7 @@ const intro = cutscene({
   },
 });
 const winScene = cutscene({
-  pages: [
-    {
-      ...WIN_PAGE,
-      picture: PURIFIED_BG,
-      pan: [20, 80],
-      leaves: 0,
-      story: t(
-        'The tournament is won. At the great incense burner of the Daibutsuden the champion and the two of us waft the smoke over ourselves and come out purified. Nobody wants our crackers any more.',
-      ),
-    },
-  ],
+  pages: [WIN_PAGE],
   label: t('Ariel and Arielle at Todaiji'),
   onPage: () => {
     sfx.page();
