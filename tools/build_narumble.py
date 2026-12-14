@@ -109,10 +109,15 @@ COMBO_MEASURED = 3
 # Combo frames centred on the whole figure: the slide, the dive, popped into the air.
 COMBO_WHOLE = {9, 15, 17}
 # The cutscene pictures: wide 8:3 panels, kept whole.
-# Story pictures, by name. None for now: the story pages only show what really happened, and
-# the two painted so far (640, 641) showed things that did not.
-SCENES: dict[str, str] = {}
-SCENE_W, SCENE_H = 1536, 576
+# Story pictures, by name: wide 7:3 panels, kept whole. Each shows something that really
+# happened, and nothing that did not.
+SCENES: dict[str, str] = {
+    "races": "642-narumble-two-races.png",
+    "bark": "643-narumble-barking.png",
+    "crowded": "645-narumble-not-teasing.png",
+    "incense": "641-narumble-incense.png",
+}
+SCENE_W, SCENE_H = 1344, 576
 # name: (sheet, how tall its ready stance stands in world pixels, frames of the special)
 DEER = {
     "kojika": ("650-narumble-kojika.png", 30, 4),

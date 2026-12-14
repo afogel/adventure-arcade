@@ -23,7 +23,7 @@ import {
   onLevelPick,
   levelLabel,
 } from '../engine/arcade';
-import { INTRO_PAGES, LOSE_PAGE, WIN_PAGE } from '../shikattacku/scenes';
+import { INTRO_PAGES, LOSE_PAGE, WIN_PAGE } from './scenes';
 import {
   DEER,
   GROUND,
@@ -402,9 +402,11 @@ function hear(game: Match): void {
         break;
       case 'link':
         if (event.side === 0) {
-          if (event.name === 'upper') pop = { words: t('UPPERCUT!'), left: 0.9 };
+          if (event.name === 'heavy') pop = { words: t('HEAVY HIT!'), left: 0.9 };
+          else if (event.name === 'juggle') pop = { words: t('JUGGLE!'), left: 0.9 };
+          else if (event.name === 'upper') pop = { words: t('UPPERCUT!'), left: 0.9 };
           else if (event.name === 'slam') pop = { words: t('SLAM!'), left: 1.1 };
-          else if (event.name === 'sweep') pop = { words: t('SWEEP!'), left: 0.9 };
+          else pop = { words: t('SWEEP!'), left: 0.9 };
           buzz(event.name === 'slam' ? 40 : 24, false);
         }
         break;
@@ -661,6 +663,127 @@ function viewOf(me: Fighter): View {
   };
 }
 
+/** How long the name of a move stays big after it is called. */
+const POP_SETTLED = 0.72;
+const CALM = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const HEAVY_GOLD = '#ffd257',
+  HOT = '#ff7a4a',
+  COOL = '#9fe8ff';
+
+/** How far the picture is knocked about just now, by the big hits that have just landed. */
+function shaking(game: Match): [number, number] {
+  if (CALM) return [0, 0];
+  let most = 0;
+  for (const spark of game.sparks) {
+    if (spark.big === undefined || spark.t > 0.3) continue;
+    const hard = spark.big === 'slam' || spark.big === 'break' || spark.big === 'dive' ? 5 : 3;
+    most = Math.max(most, hard * (1 - spark.t / 0.3));
+  }
+  return [Math.sin(clock * 97) * most, Math.cos(clock * 131) * most * 0.7];
+}
+
+/** Lines flying out from where a big hit landed, between the angles `from` and `to`. */
+function rays(
+  x: number,
+  y: number,
+  grow: number,
+  colour: string,
+  count: number,
+  from: number,
+  to: number,
+  far: number,
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = colour;
+  ctx.globalAlpha = clamp(1.2 - grow, 0, 1);
+  for (let each = 0; each < count; each++) {
+    const turn = from + ((to - from) * (each + 0.5)) / count + Math.sin(each * 7.3) * 0.12;
+    const long = far * (0.55 + 0.45 * Math.abs(Math.sin(each * 3.1)));
+    ctx.save();
+    ctx.rotate(turn);
+    ctx.fillRect(6 + grow * long * 0.7, -1, long * (0.35 + grow * 0.4), each % 2 === 0 ? 2 : 1);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/** The show a named hit or a secret move puts on where it lands: each has its own. */
+function drawImpact(
+  spark: Match['sparks'][number],
+  big: NonNullable<Match['sparks'][number]['big']>,
+): void {
+  const grow = clamp(spark.t / 0.5, 0, 1),
+    fade = 1 - grow,
+    way = spark.way ?? 1,
+    x = spark.x,
+    y = GROUND - spark.y;
+  // a blink of white over everything, on the frame it lands
+  if (spark.t < 0.07 && !CALM) {
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(-80, -40, W + 160, H + 80);
+  }
+  switch (big) {
+    case 'heavy':
+    case 'break':
+      // a shock ring, and lines thrown the way the blow went
+      drawFx(ctx, FX.shock, x, y, 34 + grow * 40, fade, way);
+      rays(x, y, grow, big === 'break' ? COOL : HEAVY_GOLD, 9, -0.9, 0.9, 46 * way);
+      drawFx(ctx, FX.star + 2, x + way * 6, y, 26 + grow * 14, fade);
+      break;
+    case 'upper':
+    case 'launch':
+    case 'juggle':
+      // a pillar of strokes going up, with stars rising off it
+      for (let each = 0; each < 3; each++)
+        drawFx(
+          ctx,
+          FX.rising,
+          x + (each - 1) * 9,
+          y - 8 - grow * (26 + each * 12),
+          30 + each * 8,
+          fade,
+          way,
+        );
+      rays(x, y, grow, big === 'juggle' ? COOL : HEAVY_GOLD, 7, -2.3, -0.85, 52);
+      for (let each = 0; each < 3; each++)
+        drawFx(
+          ctx,
+          FX.star + (each % 3),
+          x + (each - 1) * 14,
+          y - 14 - grow * (30 + each * 10),
+          12,
+          fade,
+        );
+      break;
+    case 'slam':
+    case 'dive':
+      // down into the floor: a ring of dust thrown out, a cross, and lines along the ground
+      drawFx(ctx, FX.landing, x, GROUND - 4, 46 + grow * 60, fade);
+      drawFx(ctx, FX.cross, x, y, 40 + grow * 20, fade, way);
+      rays(x, GROUND - 3, grow, HOT, 6, -0.35, 0.05, 60);
+      rays(x, GROUND - 3, grow, HOT, 6, Math.PI - 0.05, Math.PI + 0.35, 60);
+      drawFx(ctx, FX.star + 2, x, y, 30 + grow * 20, fade);
+      break;
+    case 'sweep':
+    case 'slide':
+      // low and along the ground: dust kicked up in a row, and a long flat slash
+      for (let each = 0; each < 4; each++)
+        drawFx(
+          ctx,
+          FX.dust + Math.min(2, Math.floor(grow * 3)),
+          x - way * (each * 11 - grow * 10),
+          GROUND - 6 - each * 1.5 * grow,
+          20 + each * 3,
+          fade,
+        );
+      drawFx(ctx, FX.slash, x, GROUND - 10, 44 + grow * 16, fade, way);
+      rays(x, GROUND - 8, grow, HEAVY_GOLD, 5, -0.5, 0.1, 44 * way);
+      break;
+  }
+  ctx.globalAlpha = 1;
+}
+
 /** The white stroke in front of a person's second and third hits, counter and secret moves. */
 function drawStroke(view: View): void {
   if (view.def.sheet === undefined) return;
@@ -831,7 +954,8 @@ function drawFight(game: Match): void {
   drop = painted ? PICTURE_DROP : 0;
   if (painted) drawPlace(stagePicture(cpu.def.stage));
   ctx.save();
-  ctx.translate(W / 2, ZOOM_Y + drop);
+  const [shakeX, shakeY] = shaking(game);
+  ctx.translate(W / 2 + shakeX, ZOOM_Y + drop + shakeY);
   ctx.scale(ZOOM, ZOOM);
   ctx.translate(-W / 2, -ZOOM_Y);
   if (!painted) ctx.drawImage(stagePicture(cpu.def.stage), 0, 0, W, H);
@@ -894,6 +1018,7 @@ function drawFight(game: Match): void {
   for (const spark of game.sparks) {
     const grow = spark.t / 0.4;
     const y = GROUND - spark.y;
+    if (spark.big !== undefined) drawImpact(spark, spark.big);
     if (spark.kind === 'star')
       drawFx(ctx, FX.star + Math.min(2, Math.floor(grow * 3)), spark.x, y, 12 + grow * 12);
     else if (spark.kind === 'sneeze') {
@@ -965,8 +1090,21 @@ function drawFight(game: Match): void {
       break;
     case 'fight':
       if (streak >= 2) drawText(t('{n} HITS!', { n: streak }), 8, 46, '#ffd257', 8, 'left');
-      if (pop !== null && Math.floor(clock * 14) % 3 !== 0)
-        drawText(pop.words, W / 2, 62, '#9fe07a', 8, 'center');
+      if (pop !== null) {
+        // the name of the move slams in big, then settles and blinks out
+        const fresh = pop.left > POP_SETTLED;
+        if (fresh || pop.left > 0.25 || Math.floor(clock * 14) % 2 === 0) {
+          drawText(pop.words, W / 2 + 1, fresh ? 53 : 59, INK, fresh ? 16 : 11, 'center');
+          drawText(
+            pop.words,
+            W / 2,
+            fresh ? 52 : 58,
+            fresh ? '#ffffff' : '#ffd257',
+            fresh ? 16 : 11,
+            'center',
+          );
+        }
+      }
       if (crackBanner > 0 && cpu.def.crack !== undefined) {
         banner(t('CRACKED UP!'), 46, '#ff7a6a', 10);
         banner(cpu.def.crack.name, 62, '#ffd257', 8);
@@ -1236,7 +1374,7 @@ const winScene = cutscene({
 });
 const loseScene = cutscene({
   pages: [LOSE_PAGE],
-  label: t('Ariel and Arielle at the roadside'),
+  label: t('Ariel and Arielle, out of senbei'),
   onPage: () => {
     sfx.page();
   },

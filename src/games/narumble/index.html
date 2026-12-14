@@ -104,7 +104,7 @@
         height: 9cqh;
         padding: 0;
         border-width: 0.8cqh;
-        opacity: 0.8;
+        opacity: 0.5;
       }
       #score {
         position: absolute;
@@ -150,6 +150,14 @@
         bottom: 0;
         touch-action: none;
         cursor: pointer;
+      }
+      /* the joystick is a ghost of itself until a thumb is on it */
+      #stick-base {
+        opacity: 0.45;
+        transition: opacity 0.12s;
+      }
+      #stick:is([data-left], [data-right], [data-up], [data-down]) #stick-base {
+        opacity: 0.75;
       }
       #stick-base {
         position: absolute;
@@ -214,7 +222,8 @@
         height: 21cqh;
         border-radius: 50%;
         font-size: 6.5cqh;
-        opacity: 0.82;
+        /* faint, so the fight shows through: a press lights it up */
+        opacity: 0.4;
       }
       .key small {
         display: block;
@@ -228,7 +237,7 @@
         transform: translateY(0.8cqh);
         box-shadow: 0 0.2cqh 0 #0b0814aa;
         filter: brightness(1.3);
-        opacity: 1;
+        opacity: 0.8;
       }
       #game {
         background: #16240f;

@@ -120,6 +120,27 @@ export const t = gameTranslator({
     'Barking is not helping.': 'ほえても、だめみたい。',
     'Maybe try bowing?': 'おじぎしてみたら？',
     'He does this at home too.': 'うちでもこうなの。',
+    'HEAVY HIT!': '強打！',
+    'JUGGLE!': 'お手玉！',
+    'TWO RACES': '2つのレース',
+    'Out of Nara Station, two races are on. On one side, the Nara Marathon. On the other, a sprint between tourists holding senbei and the deer chasing them, very, very excited.':
+      '奈良駅を出ると、レースが2つ。片方は奈良マラソン。もう片方は、せんべいを持った観光客と、大こうふんで追いかける鹿たちの短距離走。',
+    'NARA PARK': '奈良公園',
+    "ARIEL'S APPROACH": 'アリエルのやり方',
+    "Ariel's opinion of deer remains unchanged. He has taken the approach of Clouseau, his family's little Havanese: deer are to be barked at, not engaged with.":
+      'アリエルの鹿への考えは変わらない。実家の小さなハバニーズ、クルーゾーのやり方にならうことにした。鹿は相手にするものではなく、ほえるもの。',
+    'THE PARK ROAD': '公園ぞいの道',
+    'NOT TEASING': 'からかってません',
+    'For the record, Ariel was not teasing them. Empty hands, palms up. The deer came for him anyway. Arielle, who was holding the senbei, found this very funny.':
+      '念のため言うと、アリエルは鹿をからかっていない。手はからっぽ、手のひらも見せた。それでも鹿は寄ってきた。せんべいを持っていたアリエールは、大笑いしていた。',
+    TODAIJI: '東大寺',
+    PURIFIED: '清められた',
+    'We made it to the Daibutsuden. At the great incense burner we waft the smoke over ourselves and come out purified, and the deer have nothing left to want from us.':
+      '大仏殿に到着。大きな香炉の煙を体にあびて、すっかり清められた。鹿たちも、もうわたしたちに用はない。',
+    'OUT OF SENBEI': 'せんべい切れ',
+    'Out of senbei. The deer bowed once, decided you were useless, and wandered off to mug someone else.':
+      'せんべいがなくなった。鹿は一度おじぎをして、もう用なしと判断し、ほかの人をおそいに行った。',
+    'Ariel and Arielle, out of senbei': 'せんべいがなくなったアリエルとアリエール',
     'UPPERCUT!': 'アッパー！',
     'SLAM!': 'たたきつけ！',
     Joystick: 'ジョイスティック',
@@ -276,7 +297,6 @@ export const t = gameTranslator({
       '勝ち {won}/{of} &middot; フィニッシュ技 {moves} &middot; ベスト {best}',
     'Ariel and Arielle in Nara': '奈良のアリエルとアリエール',
     'Ariel and Arielle at Todaiji': '東大寺のアリエルとアリエール',
-    'Ariel and Arielle at the roadside': '道ばたのアリエルとアリエール',
   },
   ko: {
     // the page
@@ -396,6 +416,27 @@ export const t = gameTranslator({
     'Barking is not helping.': '짖어도 소용없어.',
     'Maybe try bowing?': '인사를 해 보면 어때?',
     'He does this at home too.': '집에서도 이래.',
+    'HEAVY HIT!': '강타!',
+    'JUGGLE!': '저글!',
+    'TWO RACES': '두 개의 레이스',
+    'Out of Nara Station, two races are on. On one side, the Nara Marathon. On the other, a sprint between tourists holding senbei and the deer chasing them, very, very excited.':
+      '나라역을 나서자 레이스가 두 개 펼쳐진다. 한쪽은 나라 마라톤. 다른 쪽은 센베이를 든 관광객과, 잔뜩 신나서 쫓아가는 사슴들의 단거리 경주.',
+    'NARA PARK': '나라 공원',
+    "ARIEL'S APPROACH": '아리엘의 방식',
+    "Ariel's opinion of deer remains unchanged. He has taken the approach of Clouseau, his family's little Havanese: deer are to be barked at, not engaged with.":
+      '사슴에 대한 아리엘의 생각은 변함없다. 그는 본가의 작은 하바니즈 클루조의 방식을 따르기로 했다. 사슴은 상대하는 게 아니라 짖어 주는 것.',
+    'THE PARK ROAD': '공원 옆 길',
+    'NOT TEASING': '놀린 적 없음',
+    'For the record, Ariel was not teasing them. Empty hands, palms up. The deer came for him anyway. Arielle, who was holding the senbei, found this very funny.':
+      '분명히 말해 두지만, 아리엘은 사슴을 놀리지 않았다. 빈손에, 손바닥도 보여 줬다. 그래도 사슴들은 몰려왔다. 센베이를 들고 있던 아리엘르는 그게 무척 웃겼다.',
+    TODAIJI: '도다이지',
+    PURIFIED: '정화 완료',
+    'We made it to the Daibutsuden. At the great incense burner we waft the smoke over ourselves and come out purified, and the deer have nothing left to want from us.':
+      '대불전에 도착했다. 커다란 향로의 연기를 몸에 쐬고 나니 말끔히 정화되었다. 사슴들도 이제 우리에게 바랄 게 없다.',
+    'OUT OF SENBEI': '센베이 바닥',
+    'Out of senbei. The deer bowed once, decided you were useless, and wandered off to mug someone else.':
+      '센베이가 다 떨어졌다. 사슴은 한 번 인사하더니, 쓸모없다고 판단하고 다른 사람을 털러 가 버렸다.',
+    'Ariel and Arielle, out of senbei': '센베이가 떨어진 아리엘과 아리엘르',
     'UPPERCUT!': '어퍼컷!',
     'SLAM!': '내려찍기!',
     Joystick: '조이스틱',
@@ -554,6 +595,5 @@ export const t = gameTranslator({
       '승리 {won}/{of} &middot; 피니시 기술 {moves} &middot; 최고 {best}',
     'Ariel and Arielle in Nara': '나라의 아리엘과 아리엘르',
     'Ariel and Arielle at Todaiji': '도다이지의 아리엘과 아리엘르',
-    'Ariel and Arielle at the roadside': '길가의 아리엘과 아리엘르',
   },
 });
