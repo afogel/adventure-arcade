@@ -18,7 +18,7 @@ const VESTS: readonly (readonly [number, number, number] | null)[] = [
 /** World pixels per atlas pixel: twice a fighter's size, as they are nearer. */
 const NEAR = 0.46;
 /** Where their feet would be: well under the bottom edge. */
-const FEET_Y = H + 38;
+const FEET_Y = H + 46;
 
 interface Runner {
   x: number;

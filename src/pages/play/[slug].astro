@@ -54,7 +54,7 @@ const board = preview ? [] : await getBoard(def.slug);
           src={`/cabinet/${def.slug}`}
           title={def.title}
           id="cabinet"
-          allow="autoplay"
+          allow="autoplay; fullscreen"
         ></iframe>
       </div>
     </main>
@@ -467,6 +467,92 @@ const board = preview ? [] : await getBoard(def.slug);
       box-shadow: 6px 6px 0 #000;
       border-width: 4px;
       padding-bottom: 1.1rem;
+    }
+  }
+
+  /* A game played sideways gets the whole of a phone's screen: no bar, only the way back and
+     the scores, small, floating over the empty middle of the console's left-hand side (which
+     is along the top when the phone is upright and the console is turned). */
+  @media (max-width: 53.99rem), (max-height: 34rem) {
+    .room[data-landscape] {
+      grid-template: 'game' minmax(0, 1fr) / minmax(0, 1fr);
+    }
+
+    .room[data-landscape] header {
+      position: fixed;
+      z-index: 3;
+      top: 22dvh;
+      left: max(0.4rem, env(safe-area-inset-left));
+      flex-direction: column;
+      gap: 0.4rem;
+      min-height: 0;
+      padding: 0;
+      background: none;
+      border: 0;
+      opacity: 0.6;
+    }
+
+    .room[data-landscape] h1,
+    .room[data-landscape] header :global(.badge),
+    .room[data-landscape] .wide,
+    .room[data-landscape] .preview {
+      display: none;
+    }
+
+    .room[data-landscape] header .btn {
+      display: block;
+      min-width: 2.2rem;
+      padding: 0.35rem;
+      font-size: 0.55rem;
+      box-shadow: 2px 2px 0 #000;
+    }
+
+    .room[data-landscape] main {
+      display: block;
+      padding: 0;
+    }
+
+    .room[data-landscape] .screen {
+      width: 100%;
+      height: 100%;
+      max-height: none;
+      aspect-ratio: auto;
+      border: 0;
+      box-shadow: none;
+    }
+
+    .room[data-landscape] aside {
+      position: fixed;
+      inset: auto 0 0;
+      max-height: 75dvh;
+      padding: 0;
+      translate: 0 105%;
+      transition: translate 0.25s steps(5);
+    }
+
+    .room[data-landscape] aside[data-open] {
+      translate: 0 0;
+    }
+
+    .room[data-landscape] .close {
+      display: inline-block;
+    }
+
+    .room[data-landscape] .toast {
+      top: calc(env(safe-area-inset-top) + 0.6rem);
+    }
+  }
+
+  @media (orientation: portrait) and (max-width: 53.99rem) {
+    .room[data-landscape] header {
+      top: max(0.4rem, env(safe-area-inset-top));
+      right: 24vw;
+      left: auto;
+      flex-direction: row;
+    }
+
+    .room[data-landscape] header .btn {
+      rotate: 90deg;
     }
   }
 

@@ -18,7 +18,12 @@ free of the figure (speed lines, stars, the senbei round a dizzy head, which the
 itself) are dropped. Every frame is then put in an equal cell with its feet FOOT px above the
 bottom and the middle of its feet on the cell's centre line.
 
-Writes src/games/narumble/assets.js (one atlas per fighter) and art/preview/narumble-*.png.
+Sheets 620 on are the places: whole 16:9 pictures. Each is cut to the game's 3:2 picture about
+its middle and saved as a JPEG; the fighters' feet land 89% of the way down it, so a picture
+needs open floor there. Places without a sheet yet are drawn in code (stages.ts).
+
+Writes src/games/narumble/assets.js (one atlas per fighter, one picture per place) and
+art/preview/narumble-*.png.
 The three deer fighters come from Shikattacku's atlas (tools/build_shikattacku.py).
 """
 import io
@@ -28,7 +33,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from sprites import grown, reached, regions, write_assets
+from sprites import data_uri, grown, reached, regions, write_assets
 
 ROOT = Path(__file__).resolve().parent.parent
 SHEETS = ROOT / "art/sheets"
@@ -44,6 +49,21 @@ FIGHTERS = {
     "senbeimaru": "608-narumble-senbeimaru.png",
     "monk": "609-narumble-monk.png",
 }
+# Place id (as in data.ts) -> its picture.
+STAGES = {
+    "station": "620-narumble-station.png",
+    "arcade": "621-narumble-arcade.png",
+    "lawn": "622-narumble-lawn.png",
+    "pond": "623-narumble-pond.png",
+    "maples": "624-narumble-maples.png",
+    "roadside": "625-narumble-roadside.png",
+    "stall": "626-narumble-stall.png",
+    "gate": "627-narumble-gate.png",
+    "street": "628-narumble-street.png",
+    "hall": "629-narumble-hall.png",
+}
+# The size a place is embedded at: 3:2, as the game's canvas.
+STAGE_W, STAGE_H = 1080, 720
 COLUMNS, ROWS = 6, 4
 # Sheet px -> atlas px, and the atlas cell every frame sits in. Keep these in step with
 # src/games/narumble/people.ts.
@@ -156,6 +176,15 @@ def uri(image: Image.Image) -> str:
     return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
 
 
+def stage(file: str) -> str:
+    """A place's picture cut to 3:2 about its middle, as a JPEG data: URI."""
+    picture = Image.open(SHEETS / file).convert("RGB")
+    wide = round(picture.height * STAGE_W / STAGE_H)
+    left = (picture.width - wide) // 2
+    cropped = picture.crop((left, 0, left + wide, picture.height))
+    return data_uri(cropped.resize((STAGE_W, STAGE_H), Image.Resampling.LANCZOS), "JPEG", 80)
+
+
 def main() -> None:
     assets = {}
     for name, file in FIGHTERS.items():
@@ -165,6 +194,9 @@ def main() -> None:
         backed.convert("RGB").save(PREVIEW / f"narumble-{name}.png")
         assets[f"{name.upper()}_IMG"] = uri(sheet)
         print(f"{name}: {len(assets[f'{name.upper()}_IMG']) // 1024} KB")
+    for name, file in STAGES.items():
+        assets[f"{name.upper()}_BG"] = stage(file)
+        print(f"{name}: {len(assets[f'{name.upper()}_BG']) // 1024} KB")
     size = write_assets(ASSETS, assets, "tools/build_narumble.py")
     print(f"assets.js: {size // 1024} KB")
 
