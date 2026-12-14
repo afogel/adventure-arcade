@@ -9,8 +9,9 @@
     <title>Shikattacku!</title>
     <link rel="stylesheet" href="../engine/font.css" />
     <link rel="stylesheet" href="../engine/base.css" />
+    <link rel="stylesheet" href="../engine/cutscene.css" />
     <style>
-      /* Nara Park forest path: moss green, torii red, senbei gold. One fixed dark theme (it's a game screen). */
+      /* Nara Park: moss green, temple red, senbei gold. One fixed dark theme (it's a game screen). */
       :root {
         --bg: #0b1408;
         --ink: #fff3dc;
@@ -24,21 +25,27 @@
       #hud {
         z-index: 2;
       }
-      #coach {
+      /* the coach line sits right on top of the buttons, however tall either gets */
+      #dock {
         position: absolute;
-        left: 2.5cqw;
-        right: 2.5cqw;
-        bottom: 26cqw;
-        min-height: 12.5cqw;
+        left: 2cqw;
+        right: 2cqw;
+        bottom: 2cqw;
+        display: flex;
+        flex-direction: column;
+        gap: 1.6cqw;
+      }
+      #coach {
+        min-height: 11cqw;
         display: grid;
         align-content: center;
         text-align: center;
-        font-size: 2.7cqw;
-        line-height: 1.5;
+        font-size: 2.4cqw;
+        line-height: 1.4;
         color: var(--ink);
-        background: #0b1408d9;
+        background: #0b1408e6;
         border: 0.6cqw solid #fff3dc88;
-        padding: 1cqw 1.6cqw;
+        padding: 0.8cqw 1.4cqw;
         pointer-events: none;
       }
       #coach[hidden] {
@@ -47,60 +54,66 @@
       #coach b {
         font-weight: normal;
       }
+      #coach .why {
+        color: #ffc2b8;
+      }
       .p {
         color: #ff9fbf;
       }
       #pad {
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 2.5cqw;
-        display: flex;
-        gap: 2.4cqw;
-        justify-content: center;
-        padding: 0 2.5cqw;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 1.6cqw;
       }
       #pad[hidden] {
         display: none;
       }
       #pad .act {
-        flex: 1;
         font: inherit;
-        font-size: 4.6cqw;
+        font-size: 3.1cqw;
         line-height: 1.2;
         color: #1d1208;
         background: var(--yellow);
-        border: 1cqw solid var(--ink);
-        box-shadow: 1cqw 1cqw 0 #000;
-        padding: 0.7em 0.1em;
-        min-height: 19cqw;
+        border: 0.8cqw solid var(--ink);
+        box-shadow: 0.8cqw 0.8cqw 0 #000;
+        padding: 0.5em 0.1em 0.4em;
+        min-height: 13cqw;
         cursor: pointer;
         touch-action: manipulation;
+        white-space: nowrap;
       }
       #pad .act small {
         display: block;
-        font-size: 2.3cqw;
-        line-height: 1.4;
-        margin-top: 0.6em;
+        white-space: normal;
+        font-size: 1.8cqw;
+        line-height: 1.35;
+        min-height: 2.7em;
+        margin-top: 0.5em;
       }
-      #pad #feed {
+      #pad #hand {
         background: #ffd257;
       }
-      #pad #step {
+      #pad #throw {
+        background: #ffb347;
+      }
+      #pad #scatter {
+        background: #ff9a4a;
+      }
+      #pad #shoo {
+        background: #ffb7c8;
+      }
+      #pad .mv {
         background: #9fe07a;
       }
       #pad .act.off {
-        opacity: 0.5;
-      }
-      #pad #bow {
-        background: #ffb7a8;
+        opacity: 0.45;
       }
       #pad .act:disabled {
         opacity: 0.45;
       }
       #pad .act:active {
         transform: translate(0.6cqw, 0.6cqw);
-        box-shadow: 0.4cqw 0.4cqw 0 #000;
+        box-shadow: 0.3cqw 0.3cqw 0 #000;
       }
       .overlay {
         position: fixed; /* the whole screen, not just the 2:3 stage, so the panels fit on a phone */
@@ -159,6 +172,10 @@
       .btn.ghost {
         background: #2e4a22;
       }
+      /* the cutscene's pictures are pixel art */
+      #cut-art {
+        image-rendering: pixelated;
+      }
     </style>
   </head>
   <body>
@@ -178,41 +195,44 @@
           </button>
         </div>
       </div>
-      <div id="coach" hidden aria-live="polite"></div>
-      <div id="pad" hidden>
-        <button class="act" id="bow" type="button">BOW<small></small></button>
-        <button class="act" id="feed" type="button">FEED<small></small></button>
-        <button class="act" id="step" type="button">STEP<small></small></button>
+      <div id="dock">
+        <div id="coach" hidden aria-live="polite"></div>
+        <div id="pad" hidden>
+          <button class="act" id="hand" type="button">HAND<small></small></button>
+          <button class="act" id="throw" type="button">THROW<small></small></button>
+          <button class="act" id="scatter" type="button">SCATTER<small></small></button>
+          <button class="act" id="shoo" type="button">SHOO<small></small></button>
+          <button class="act mv" id="back" type="button">BACK<small></small></button>
+          <button class="act mv" id="up" type="button">UP<small></small></button>
+          <button class="act mv" id="down" type="button">DOWN<small></small></button>
+          <button class="act mv" id="step" type="button">STEP<small></small></button>
+        </div>
       </div>
+      <div id="cut" hidden></div>
       <div class="overlay" id="title">
         <div class="panel">
           <h1>SHIKATTACKU!</h1>
-          <p class="pink" data-i18n>Nara Park. One bag of shika senbei.</p>
+          <p class="pink" data-i18n>Nara. A stack of shika senbei, and every deer can smell it.</p>
           <p class="goal" data-i18n="goal">
-            <span class="y">GOAL</span> reach the <span class="r">TORII</span><br />before the
-            deer<br />knock you out
+            <span class="y">GOAL</span> walk from Nara Station<br />to
+            <span class="r">TODAIJI</span> and get rid<br />of your senbei on the way
           </p>
           <p class="rules" data-i18n="rules">
-            Each turn, do one thing:<br />
-            <span class="y">STEP</span> one stone toward the torii.<br />
-            <span class="y">FEED</span> a deer a senbei. It's happy for good, but deer nearby smell
-            it and come over.<br />
-            <span class="p">BOW</span> to the deer following you: +2 turns each. Every deer takes
-            only a few bows.<br />
-            Then the deer move. A deer that wants senbei follows you with a tag: the number is turns
-            until it <span class="r">charges</span>, the <span class="p">pink</span> part its bows
-            left. It gives up once you walk far enough past its spot.<br />
-            A charge costs a heart (a buck: two), knocks you back and spills a senbei. A stall
-            halfway sells +3 senbei.
+            Each turn, <span class="g">MOVE</span> a step or deal with the deer next to you.<br />
+            <span class="y">HAND</span> 1 to one deer. <span class="y">THROW</span> 2: hungry deer
+            chase them into the park. <span class="y">SCATTER</span> 3: every deer next to you eats,
+            but more smell it. <span class="p">SHOO</span> (woof!) is free; bucks get mad.<br />
+            Unfed deer next to you eat your <span class="r">CLOTHES</span>. Runners bump you off the
+            <span class="b">ROAD</span>.
           </p>
           <p class="pick" data-i18n>PICK A LEVEL</p>
           <div class="lvls">
             <button class="btn lvl l0" id="start" data-level="0" type="button" data-i18n>
-              FAWN <span>x1</span><small data-i18n>6 senbei</small></button
+              FAWN <span>x1</span><small data-i18n>8 senbei</small></button
             ><button class="btn lvl l1" data-level="1" type="button" data-i18n>
-              DOE <span>x1.5</span><small data-i18n>4 senbei</small></button
+              DOE <span>x1.5</span><small data-i18n>10 senbei</small></button
             ><button class="btn lvl l2" data-level="2" type="button" data-i18n>
-              BUCK <span>x2</span><small data-i18n>3 senbei</small>
+              BUCK <span>x2</span><small data-i18n>12 senbei</small>
             </button>
           </div>
         </div>

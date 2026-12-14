@@ -94,7 +94,7 @@ export const GAMES: readonly GameDef[] = [
     slug: 'shikattacku',
     title: 'Shikattacku!',
     localTitle: 'シカッタック',
-    tagline: 'Nara Park. More deer than crackers. Plan every step to the shrine.',
+    tagline: 'Nara Station to Todaiji through the deer. Get rid of your crackers, fast.',
     country: 'japan',
     stop: 'Nara',
     flag: '🇯🇵',
