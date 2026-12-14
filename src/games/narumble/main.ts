@@ -51,7 +51,7 @@ import { drawFinish, staging } from './finish';
 import { t } from './i18n';
 import { drawRunners, resetRunners, updateRunners } from './runners';
 import { sfx } from './sfx';
-import { stagePicture } from './stages';
+import { stageIsPicture, stagePicture } from './stages';
 
 const canvas = canvasById('game');
 const ctx = context2d(canvas);
@@ -385,7 +385,10 @@ function bubble(words: string, x: number, y: number): void {
 const ZOOM = 1.25,
   ZOOM_Y = GROUND + 14;
 const zoomX = (x: number): number => (x - W / 2) * ZOOM + W / 2;
-const zoomY = (y: number): number => (y - ZOOM_Y) * ZOOM + ZOOM_Y;
+/** How far down the screen the whole fight is moved on a place with a finished picture. */
+const PICTURE_DROP = 12;
+let drop = 0;
+const zoomY = (y: number): number => (y - ZOOM_Y) * ZOOM + ZOOM_Y + drop;
 
 function viewOf(me: Fighter): View {
   return {
@@ -505,11 +508,15 @@ function banner(words: string, y: number, colour: string, size: number): void {
 function drawFight(game: Match): void {
   const [player, cpu] = game.f;
   // the fight is seen from close up: everything in the scene is drawn ZOOM times its size
+  // a finished background fills the screen as painted, with the fight lower down on its floor
+  const painted = stageIsPicture(cpu.def.stage);
+  drop = painted ? PICTURE_DROP : 0;
+  if (painted) ctx.drawImage(stagePicture(cpu.def.stage), 0, 0, W, H);
   ctx.save();
-  ctx.translate(W / 2, ZOOM_Y);
+  ctx.translate(W / 2, ZOOM_Y + drop);
   ctx.scale(ZOOM, ZOOM);
   ctx.translate(-W / 2, -ZOOM_Y);
-  ctx.drawImage(stagePicture(cpu.def.stage), 0, 0, W, H);
+  if (!painted) ctx.drawImage(stagePicture(cpu.def.stage), 0, 0, W, H);
   drawRingside(game);
 
   let views: [View, View] = [viewOf(player), viewOf(cpu)];
@@ -935,8 +942,26 @@ window.addEventListener('blur', () => {
 
 /* ---------- menus ---------- */
 
+/**
+ * On a phone, takes the whole screen and turns it sideways, where the browser allows it (it has
+ * to be asked for from a tap). Where it does not, the page still gives the game all the room
+ * there is, and an upright phone gets the console turned (see index.html).
+ */
+function fillScreen(): void {
+  if (!matchMedia('(pointer: coarse)').matches || document.fullscreenElement !== null) return;
+  const root = document.documentElement;
+  // an iPhone has neither of these
+  if (!('requestFullscreen' in root) || !('lock' in screen.orientation)) return;
+  const turn = screen.orientation as unknown as { lock: (way: string) => Promise<void> };
+  root
+    .requestFullscreen({ navigationUI: 'hide' })
+    .then(() => turn.lock('landscape'))
+    .catch(() => undefined);
+}
+
 onLevelPick(LEVELS, (picked) => {
   level = picked;
+  fillScreen();
   initAudio();
   unlockAudio();
   if (introSeen) setPhase('select');

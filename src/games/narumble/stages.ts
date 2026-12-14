@@ -1,6 +1,34 @@
-// narumble: the ten places a match is fought, drawn in code until their backgrounds arrive.
-// Each is painted once onto its own canvas, the first time a match is fought there.
+// narumble: the ten places a match is fought. A place with a finished background (cut from its
+// sheet by tools/build_narumble.py) shows that; the others are drawn in code until theirs
+// arrive. Each is painted once onto its own canvas, the first time a match is fought there.
+import { img } from '../engine/draw';
+import {
+  ARCADE_BG,
+  GATE_BG,
+  HALL_BG,
+  LAWN_BG,
+  MAPLES_BG,
+  POND_BG,
+  ROADSIDE_BG,
+  STALL_BG,
+  STATION_BG,
+  STREET_BG,
+} from './assets.js';
 import { GROUND, H, SCALE, W, type StageId } from './data';
+
+/** The places that have a finished picture. */
+const PICTURE: Partial<Record<StageId, HTMLImageElement>> = {
+  station: img(STATION_BG),
+  arcade: img(ARCADE_BG),
+  lawn: img(LAWN_BG),
+  pond: img(POND_BG),
+  maples: img(MAPLES_BG),
+  roadside: img(ROADSIDE_BG),
+  stall: img(STALL_BG),
+  gate: img(GATE_BG),
+  street: img(STREET_BG),
+  hall: img(HALL_BG),
+};
 
 const INK = '#1a1210';
 
@@ -334,19 +362,36 @@ const PAINT: Record<StageId, (b: Brush) => void> = {
 
 const made = new Map<StageId, HTMLCanvasElement>();
 
+/**
+ * Whether a place's finished picture is ready. A picture fills the screen as it is and has its
+ * floor lower down than the code-drawn places, which are seen through the fight's close-up.
+ */
+export function stageIsPicture(id: StageId): boolean {
+  const picture = PICTURE[id];
+  return picture !== undefined && picture.complete && picture.naturalWidth > 1;
+}
+
 /** The picture of a place, W by H world pixels at SCALE. */
 export function stagePicture(id: StageId): HTMLCanvasElement {
-  let canvas = made.get(id);
-  if (canvas === undefined) {
-    canvas = document.createElement('canvas');
-    canvas.width = W * SCALE;
-    canvas.height = H * SCALE;
-    const ctx = canvas.getContext('2d');
-    if (ctx !== null) {
+  const ready = made.get(id);
+  if (ready !== undefined) return ready;
+  const canvas = document.createElement('canvas');
+  canvas.width = W * SCALE;
+  canvas.height = H * SCALE;
+  const ctx = canvas.getContext('2d');
+  const picture = PICTURE[id];
+  const loaded = picture === undefined || (picture.complete && picture.naturalWidth > 1);
+  if (ctx !== null) {
+    if (picture !== undefined && loaded) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    } else {
       ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
       PAINT[id](brush(ctx));
     }
-    made.set(id, canvas);
   }
+  // until a picture has loaded its place is the code-drawn one, and is painted again next time
+  if (loaded) made.set(id, canvas);
   return canvas;
 }
