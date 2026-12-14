@@ -736,6 +736,17 @@ function stepSpecial(match: Match, me: Fighter, other: Fighter): void {
           strike(match, me, other, { damage: special.damage, from: me.x, knock: true });
       } else if (me.landed >= 0 && t >= me.landed + 0.3) set(me, 'idle');
       break;
+    case 'dazzle':
+      // the ring light comes on: anything looking at it from close by sees stars for a while
+      if (fire) {
+        me.fired = true;
+        const lamp = me.x + me.face * 14;
+        match.sparks.push({ kind: 'flash', x: lamp, y: 44, t: 0 });
+        if (Math.abs(other.x - lamp) < 70 && other.y < 40)
+          strike(match, me, other, { damage: special.damage, from: me.x, stun: 0.8 });
+      }
+      if (t >= 0.8) set(me, 'idle');
+      break;
     case 'wave':
       if (fire) {
         me.fired = true;
@@ -1147,6 +1158,8 @@ function fits(kind: SpecialKind, far: number): boolean {
       return far > 30 && far < 125;
     case 'wave':
       return far < 115;
+    case 'dazzle':
+      return far < 70;
   }
 }
 

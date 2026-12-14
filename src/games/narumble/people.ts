@@ -1,4 +1,4 @@
-// narumble: the seven people, cut from their sprite sheets by tools/build_narumble.py.
+// narumble: the eight people, cut from their sprite sheets by tools/build_narumble.py.
 //
 // One atlas per fighter, all laid out alike: 6 columns by 7 rows of CELL_W x CELL_H cells, the
 // figure facing right with its feet FOOT px above the bottom of its cell and the middle of its
@@ -17,11 +17,13 @@ import {
   MONK_IMG,
   OJI_IMG,
   RINGSIDE_IMG,
+  ISABELLE_IMG,
   SENBEIMARU_IMG,
   SVETLANA_IMG,
 } from './assets.js';
 
-export type SheetId = 'oji' | 'bib42' | 'junior' | 'bob' | 'svetlana' | 'senbeimaru' | 'monk';
+export type SheetId =
+  'oji' | 'bib42' | 'junior' | 'bob' | 'svetlana' | 'senbeimaru' | 'monk' | 'isabelle';
 
 const ATLAS: Record<SheetId, HTMLImageElement> = {
   oji: img(OJI_IMG),
@@ -31,6 +33,7 @@ const ATLAS: Record<SheetId, HTMLImageElement> = {
   svetlana: img(SVETLANA_IMG),
   senbeimaru: img(SENBEIMARU_IMG),
   monk: img(MONK_IMG),
+  isabelle: img(ISABELLE_IMG),
 };
 
 const COLUMNS = 6;
@@ -70,6 +73,8 @@ export const FRAME = {
   down: 10,
   dizzy: 11,
   special: 12,
+  /** On Isabelle's sheet: the burst of her ring light. */
+  glare: 17,
   /** On Svetlana's sheet: her husband walking in, and his big bop. */
   borisWalk: 16,
   borisBop: 17,

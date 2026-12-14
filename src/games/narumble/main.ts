@@ -9,7 +9,7 @@
 import { initAudio, unlockAudio, muteButton } from '../engine/audio';
 import { byId, canvasById, context2d } from '../engine/dom';
 import { clamp, img, lerp, textPainter } from '../engine/draw';
-import { WATCHING, drawWatching } from './people';
+import { FRAME, WATCHING, drawFrame, drawWatching } from './people';
 import { isDeer } from './deer';
 import { FX, drawFx, drawRibbon } from './effects';
 import { cutscene } from '../engine/cutscene';
@@ -882,6 +882,15 @@ function drawFight(game: Match): void {
     if (view.pose === 'dizzy') dizzyRing(view.x, view.y - headHeight(view.def) - 4);
   }
   for (const each of game.shots) drawShot(each);
+  // a ring light switched on: its burst, over whoever is in front of it
+  for (const each of game.f) {
+    const lit = each.t - each.def.special.startup;
+    if (each.state !== 'special' || each.def.special.kind !== 'dazzle' || lit < 0 || lit > 0.4)
+      continue;
+    ctx.globalAlpha = clamp(1 - lit / 0.4, 0, 1);
+    drawFrame(ctx, 'isabelle', FRAME.glare, each.x + each.face * 26, GROUND, each.face, 0.9);
+    ctx.globalAlpha = 1;
+  }
   for (const spark of game.sparks) {
     const grow = spark.t / 0.4;
     const y = GROUND - spark.y;
