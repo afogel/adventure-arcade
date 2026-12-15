@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import {
   distanceOf,
   ease,
+  fitRing,
   fitView,
   flatWindow,
   lensOf,
@@ -14,6 +15,10 @@ import {
   poseMatrix,
   projection,
   radians,
+  ringAngle,
+  ringLens,
+  ringPoint,
+  ringSpot,
   spotAt,
   transform,
   turnBetween,
@@ -121,4 +126,35 @@ await test('spotAt picks the nearest spot within reach', () => {
   // on a tall picture the same step up or down is further than it is across
   assert.equal(spotAt(spots, 0.2, 0.56, 1)?.id, 'a');
   assert.equal(spotAt(spots, 0.2, 0.56, 0.5), null);
+});
+
+await test('a spot in a ring comes back from the direction it lies in', () => {
+  const lens = ringLens(1194, 336);
+  near(lens, (Math.PI * 336) / 1194);
+  near(ringAngle(0.25), 0);
+  near(ringAngle(0.5), Math.PI / 2);
+  // straight ahead is a quarter of the way across, and down the -z axis like any other stop
+  const ahead = ringPoint(0.25, 0.5, 3, lens);
+  near(ahead[0], 0);
+  near(ahead[2], -3);
+  for (const [u, v] of [
+    [0.02, 0.3],
+    [0.25, 0.5],
+    [0.6, 0.8],
+    [0.97, 0.1],
+  ] as const) {
+    const back = ringSpot(ringPoint(u, v, 4.2, lens), lens);
+    near(back.u, u);
+    near(back.v, v);
+  }
+});
+
+await test('fitRing fills the height a ring has and never looks past its top', () => {
+  const lens = ringLens(1194, 336);
+  for (const aspect of [0.46, 0.9, 1.8]) {
+    const fit = fitRing(lens, aspect);
+    near(fit.tanH / fit.tanV, aspect, 1e-6);
+    assert.ok(Math.atan(fit.tanV) + fit.pitchRange <= Math.atan(lens) + 1e-9);
+    assert.ok(fit.tanH <= Math.tan(radians(50)) + 1e-9);
+  }
 });

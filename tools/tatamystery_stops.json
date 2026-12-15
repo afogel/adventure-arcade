@@ -1,5 +1,5 @@
 {
-  "note": "The stops of Tatamystery. Each is a picture in art/sheets/tatamystery/ (the sheet numbers are those of the art prompts), the angle of view across it, and what its depth picture's whitest and blackest are in metres. The pictures were painted one by one, so no stop knows where it is in the house: each stands at the same place and the game pushes in from one to the next. `ways` are the places in the picture that walk on to another stop; `finds` are things to spot; `lamps` light the room; `sun` is where daylight comes in. A way marked `back` goes back the way the player came (a plain change of view, not a walk through a doorway). `turns` name the stops that look left and right from the same place, so the player can turn on the spot. `alive` lists what moves a little: `sway` for leaves in a breath of air, `steam` over something hot, `leaves` for the odd leaf coming down. House two (sheets 200-254) follows house one: the back gate of the first opens onto the side alley of the second. `ripple` in `alive` is water that is being dripped into.",
+  "note": "The stops of Tatamystery. Each is a picture in art/sheets/tatamystery/ (the sheet numbers are those of the art prompts), the angle of view across it, and what its depth picture's whitest and blackest are in metres. The pictures were painted one by one, so no stop knows where it is in the house: each stands at the same place and the game pushes in from one to the next. `ways` are the places in the picture that walk on to another stop; `finds` are things to spot; `lamps` light the room; `sun` is where daylight comes in. A way marked `back` goes back the way the player came (a plain change of view, not a walk through a doorway). `turns` name the stops that look left and right from the same place, so the player can turn on the spot. `alive` lists what moves a little: `sway` for leaves in a breath of air, `steam` over something hot, `leaves` for the odd leaf coming down. House two (sheets 200-254) follows house one: the back gate of the first opens onto the side alley of the second. `ripple` in `alive` is water that is being dripped into. A stop with `sheets` and `ring` is a full circle: its two sheets are the first and second halves of the way round, and u runs 0..1 across both (0.25 is straight ahead). A way to a ring may say where across it to arrive `facing`.",
   "stops": [
     {
       "id": "street",
@@ -179,7 +179,8 @@
         {
           "to": "brazier",
           "u": 0.5,
-          "v": 0.66
+          "v": 0.66,
+          "facing": 0.3
         },
         {
           "to": "passage",
@@ -212,116 +213,94 @@
     },
     {
       "id": "brazier",
-      "sheet": "262.png",
-      "fov": 92,
-      "near": 1.0,
-      "far": 11,
+      "fov": 360,
+      "near": 2.2,
+      "far": 8,
       "at": [0, 1.5, 0],
       "yaw": 0,
       "ambient": [0.84, 0.81, 0.78],
       "lamps": [
         {
-          "u": 0.5,
-          "v": 0.17,
+          "u": 0.068,
+          "v": 0.38,
           "colour": [1.0, 0.78, 0.46],
-          "reach": 5,
-          "power": 0.45,
+          "reach": 3.5,
+          "power": 0.3,
+          "flicker": 0.2,
+          "lift": 0.3
+        },
+        {
+          "u": 0.255,
+          "v": 0.41,
+          "colour": [1.0, 0.78, 0.46],
+          "reach": 4,
+          "power": 0.35,
           "flicker": 0.35,
           "lift": 0.3
         },
         {
-          "u": 0.5,
-          "v": 0.35,
-          "colour": [1.0, 0.78, 0.46],
-          "reach": 4,
-          "power": 0.28,
-          "flicker": 0.35,
+          "u": 0.305,
+          "v": 0.76,
+          "colour": [1.0, 0.5, 0.25],
+          "reach": 2.2,
+          "power": 0.3,
+          "flicker": 0.7,
           "lift": 0.3
         }
       ],
       "ways": [
         {
+          "to": "kitchen",
+          "u": 0.258,
+          "v": 0.6
+        },
+        {
           "to": "boxstairs",
-          "u": 0.5,
-          "v": 0.56
+          "u": 0.774,
+          "v": 0.62
+        },
+        {
+          "to": "passage",
+          "u": 0.579,
+          "v": 0.62
         },
         {
           "to": "front",
-          "u": 0.5,
-          "v": 0.94,
+          "u": 0.921,
+          "v": 0.93,
           "back": true
         }
       ],
       "finds": [
         {
           "id": "flowers",
-          "u": 0.21,
-          "v": 0.54,
-          "reach": 0.07
+          "u": 0.026,
+          "v": 0.6,
+          "reach": 0.02
+        },
+        {
+          "id": "wreath",
+          "u": 0.395,
+          "v": 0.5,
+          "reach": 0.03
         }
       ],
-      "sun": {
-        "u": 0.5,
-        "v": 0.5,
-        "strength": 0.4
-      },
-      "turns": {
-        "right": "lattice",
-        "left": "lattice"
-      },
       "alive": [
         {
           "kind": "steam",
-          "u": 0.5,
-          "v": 0.8,
-          "r": 0.05
+          "u": 0.305,
+          "v": 0.71,
+          "r": 0.02
         },
         {
           "kind": "sway",
-          "u": 0.21,
-          "v": 0.52,
-          "r": 0.07
-        }
-      ]
-    },
-    {
-      "id": "lattice",
-      "sheet": "263.png",
-      "fov": 92,
-      "near": 1.0,
-      "far": 11,
-      "at": [0, 1.5, 0],
-      "yaw": 0,
-      "ambient": [0.84, 0.81, 0.78],
-      "lamps": [
-        {
-          "u": 0.5,
-          "v": 0.17,
-          "colour": [1.0, 0.78, 0.46],
-          "reach": 6,
-          "power": 0.5,
-          "flicker": 0.35,
-          "lift": 0.3
+          "u": 0.026,
+          "v": 0.59,
+          "r": 0.015
         }
       ],
-      "ways": [],
-      "finds": [
-        {
-          "id": "wreath",
-          "u": 0.5,
-          "v": 0.46,
-          "reach": 0.07
-        }
-      ],
-      "sun": {
-        "u": 0.5,
-        "v": 0.5,
-        "strength": 0.3
-      },
-      "turns": {
-        "right": "brazier",
-        "left": "brazier"
-      }
+      "sheets": ["404.png", ["405.png", 0, 0.9]],
+      "ring": true
     },
     {
       "id": "boxstairs",
@@ -367,7 +346,8 @@
           "to": "brazier",
           "u": 0.5,
           "v": 0.94,
-          "back": true
+          "back": true,
+          "facing": 0.27
         }
       ],
       "finds": [

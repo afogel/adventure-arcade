@@ -25,6 +25,8 @@ interface Way extends Spot {
   to: string;
   /** True for the way back to where the player came from, rather than on through a doorway. */
   back?: boolean;
+  /** Where across a full-circle room (0..1) the player arrives looking. */
+  facing?: number;
 }
 /** Something in a picture that moves a little: leaves in the air, steam, a leaf coming down. */
 interface Alive {
@@ -47,7 +49,6 @@ const ROOMS: Readonly<Record<string, string>> = {
   passage: 'The earth-floor passage',
   front: 'The front room',
   brazier: 'The brazier room',
-  lattice: 'The street lattice',
   boxstairs: 'The box-stair room',
   upstairs: 'The foot of the stairs',
   landing: 'The upstairs landing',
@@ -112,8 +113,8 @@ const NOTICED: Readonly<Record<string, string>> = {
   bucket: 'A water bucket, still full.',
   jar: 'A dark jar with its lid tied down.',
   kettle: 'An iron kettle, still on the brazier.',
-  flowers: 'Winter flowers on an old chest.',
-  wreath: 'A straw wreath for the new year.',
+  flowers: 'White flowers in a blue vase.',
+  wreath: 'The street, seen through the lattice.',
   crest: 'Brass corners on the stair drawers.',
   paperlamp: 'A paper lamp at the top of the stairs.',
   walllamp: 'A wall lamp of wood and paper.',
@@ -178,11 +179,14 @@ const ways = new Map<string, readonly Way[]>();
 const finds = new Map<string, readonly Find[]>();
 const shapes = new Map<string, number>();
 const turns = new Map<string, { left: string; right: string }>();
+/** The stops that are a full circle, which the player turns freely in. */
+const rounds = new Set<string>();
 const alive = new Map<string, readonly Alive[]>();
 const stops: WalkStop[] = STOPS.map((stop) => {
   ways.set(stop.id, stop.ways);
   finds.set(stop.id, stop.finds);
   if ('turns' in stop) turns.set(stop.id, stop.turns);
+  if ('ring' in stop) rounds.add(stop.id);
   const moving: readonly Alive[] = 'alive' in stop ? stop.alive : [];
   alive.set(stop.id, moving);
   const lamps: WalkLamp[] = stop.lamps.map((lamp) => ({ ...lamp, colour: three(lamp.colour) }));
@@ -202,6 +206,7 @@ const stops: WalkStop[] = STOPS.map((stop) => {
     lamps,
     ...('sun' in stop ? { sun: stop.sun } : {}),
     sways: moving.filter((one) => one.kind === 'sway'),
+    ...('ring' in stop ? { ring: true } : {}),
   };
 });
 /** Where a visit begins. A test can begin elsewhere, with #at=<stop> in the address. */
@@ -288,7 +293,8 @@ function footfall(delay: number): void {
 function goTo(way: Way): void {
   // going back is a plain change of view and a shorter walk; going on walks in through the way
   const seconds = way.back === true ? 1.3 : STEP;
-  if (!walk.go(way.to, seconds, way.back === true ? 'step' : { u: way.u, v: way.v })) return;
+  const how = way.back === true ? 'step' : { u: way.u, v: way.v };
+  if (!walk.go(way.to, seconds, how, way.facing)) return;
   for (let step = 0; step < Math.round(seconds / 0.55); step++) footfall(0.15 + step * 0.55);
 }
 
@@ -398,7 +404,16 @@ function tap(clientX: number, clientY: number): void {
   if (!at) return;
   const shape = shapes.get(walk.here) ?? 1.33;
   const waiting = (finds.get(walk.here) ?? []).filter((find) => !game.noticed.has(find.id));
-  const find = spotAt(waiting, at.u, at.v, shape);
+  // in a full-circle room the picture's two ends are the same place: try a tap one turn each way
+  const round = rounds.has(walk.here) ? [0, -1, 1] : [0];
+  const near = <T extends Spot>(spots: readonly T[]): T | null => {
+    for (const turn of round) {
+      const hit = spotAt(spots, at.u + turn, at.v, shape);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const find = near(waiting);
   const x = (clientX - box.left) / box.width;
   const y = (clientY - box.top) / box.height;
   if (find) {
@@ -411,12 +426,8 @@ function tap(clientX: number, clientY: number): void {
     turnTo(x > 0.5 ? 1 : -1);
     return;
   }
-  const way = spotAt(
-    (ways.get(walk.here) ?? []).map((w) => ({ reach: 0.13, ...w })),
-    at.u,
-    at.v,
-    shape,
-  );
+  const reach = rounds.has(walk.here) ? 0.035 : 0.13;
+  const way = near((ways.get(walk.here) ?? []).map((w) => ({ reach, ...w })));
   if (way) {
     goTo(way);
     return;

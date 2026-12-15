@@ -270,3 +270,42 @@ export function direction(m: Mat4, d: Vec3): Vec3 {
     cell(m, row) * x + cell(m, 4 + row) * y + cell(m, 8 + row) * z;
   return [at(0), at(1), at(2)];
 }
+
+/**
+ * A ring is a picture of the whole way round a place: its width is one full turn, and a quarter
+ * of the way across (u = 0.25) is straight ahead. `ringLens` is the tangent of half its height.
+ */
+export function ringLens(width: number, height: number): number {
+  return (Math.PI * height) / Math.max(1, width);
+}
+
+/** The angle, in radians to the right of straight ahead, that a place across a ring is at. */
+export function ringAngle(u: number): number {
+  return (u - 0.25) * Math.PI * 2;
+}
+
+/** A spot in a ring at a distance (measured along the floor), in front of the ring's camera. */
+export function ringPoint(u: number, v: number, distance: number, lens: number): Vec3 {
+  const angle = ringAngle(u);
+  return [Math.sin(angle) * distance, (1 - v * 2) * lens * distance, -Math.cos(angle) * distance];
+}
+
+/** The spot in a ring that a direction from its camera looks at (u wraps round, 0..1). */
+export function ringSpot(d: Vec3, lens: number): { u: number; v: number } {
+  const along = Math.hypot(d[0], d[2]) || 1e-6;
+  const u = Math.atan2(d[0], -d[2]) / (Math.PI * 2) + 0.25;
+  return { u: u - Math.floor(u), v: (1 - d[1] / along / lens) / 2 };
+}
+
+/** The view of a ring: as tall as the ring allows, never wider than `widest` across. */
+export function fitRing(lens: number, aspect: number, widest = radians(100)): Fit {
+  const half = Math.atan(lens);
+  let tanV = Math.tan(Math.max(half - radians(5), half * 0.5));
+  let tanH = tanV * aspect;
+  const most = Math.tan(widest / 2);
+  if (tanH > most) {
+    tanH = most;
+    tanV = tanH / aspect;
+  }
+  return { tanH, tanV, yawRange: Math.PI, pitchRange: Math.max(0, half - Math.atan(tanV)) * 0.9 };
+}
