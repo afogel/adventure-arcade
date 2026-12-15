@@ -18,15 +18,31 @@
         --red: #7a2f22;
         --panel: #120e0ce6;
       }
-      /* this game fills the cabinet's height; on a wide screen it stays a doorway's shape, so a
-         tall room is never cropped to a sliver (you drag to look along a wide one) */
+      /* The houses are always seen sideways, as their rooms were drawn: the stage is the whole
+         window, up to a very wide screen's 2.25:1. On an upright phone the stage is turned a
+         quarter turn, so the player turns the phone (engine/explore.ts allows for it in where
+         a touch lands). */
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
       #stage {
-        width: min(100vw, 90dvh);
+        flex: none;
+        width: min(100vw, calc(100dvh * 2.25));
         margin: 0 auto;
         height: 100dvh;
         aspect-ratio: auto;
         container-type: size;
-        --u: min(1cqw, 0.72cqh);
+        --u: min(0.55cqw, 1cqh);
+      }
+      @media (orientation: portrait) {
+        #stage {
+          width: min(100dvh, calc(100vw * 2.25));
+          height: 100vw;
+          transform: rotate(90deg);
+        }
       }
       #game,
       #marks {

@@ -241,6 +241,7 @@ export const GAMES: readonly GameDef[] = [
     emoji: '🏮',
     color: '#b08a4a',
     maxScore: 1_380_000,
+    landscape: true,
   },
 ];
 

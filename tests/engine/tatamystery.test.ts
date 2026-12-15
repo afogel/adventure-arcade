@@ -98,3 +98,33 @@ await test('every room has a sound and a mood, open air where leaves fall', () =
     assert.ok(Object.keys(place.air ?? {}).length > 0, place.id);
   }
 });
+
+await test('the front room doors are shut at first, and the way on is through them once open', () => {
+  const world = createWorld(WORLD);
+  world.restore({ ...world.snapshot(), at: 'front' });
+  const going = (): string[] =>
+    world
+      .hotspots()
+      .filter((one) => one.kind === 'go')
+      .flatMap((one) => one.act.flatMap((effect) => ('go' in effect ? [effect.go] : [])));
+  assert.deepEqual(going(), []);
+  world.touch('part-front-doors');
+  assert.equal(world.fact('front-doors'), true);
+  assert.deepEqual(going(), ['brazier']);
+  // shut again by the door's edge, and the way is gone
+  world.touch('part-front-doors-shut');
+  assert.equal(world.fact('front-doors'), false);
+  assert.deepEqual(going(), []);
+});
+
+await test('lifting the kettle lid finds the first letter, once', () => {
+  const world = createWorld(WORLD);
+  world.restore({ ...world.snapshot(), at: 'front' });
+  const events = world.touch('part-kettle-lid');
+  assert.ok(events.some((event) => event.type === 'noted'));
+  assert.equal(world.state.notes.length, 1);
+  assert.equal(
+    world.hotspots().some((one) => one.id === 'part-kettle-lid'),
+    false,
+  );
+});
