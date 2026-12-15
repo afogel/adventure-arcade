@@ -18,15 +18,31 @@
         --red: #7a2f22;
         --panel: #120e0ce6;
       }
-      /* this game fills the cabinet's height; on a wide screen it stays a doorway's shape, so a
-         tall room is never cropped to a sliver (you drag to look along a wide one) */
+      /* The houses are always seen sideways, as their rooms were drawn: the stage is the whole
+         window, up to a very wide screen's 2.25:1. On an upright phone the stage is turned a
+         quarter turn, so the player turns the phone (engine/explore.ts allows for it in where
+         a touch lands). */
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
       #stage {
-        width: min(100vw, 90dvh);
+        flex: none;
+        width: min(100vw, calc(100dvh * 2.25));
         margin: 0 auto;
         height: 100dvh;
         aspect-ratio: auto;
         container-type: size;
-        --u: min(1cqw, 0.72cqh);
+        --u: min(0.55cqw, 1cqh);
+      }
+      @media (orientation: portrait) {
+        #stage {
+          width: min(100dvh, calc(100vw * 2.25));
+          height: 100vw;
+          transform: rotate(90deg);
+        }
       }
       #game,
       #marks {
@@ -65,6 +81,7 @@
         display: flex;
         gap: calc(var(--u) * 1.5);
       }
+      #letters,
       #mute,
       #pause {
         pointer-events: auto;
@@ -76,6 +93,7 @@
         cursor: pointer;
       }
       /* the same size as the sound button, whatever is drawn in it */
+      #letters,
       #pause {
         flex: none;
         box-sizing: border-box;
@@ -85,6 +103,32 @@
         overflow: hidden;
         line-height: 1;
       }
+      #letters[hidden] {
+        display: none;
+      }
+      /* the letters found so far, in the hand they were written in */
+      #notebook {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        max-height: 50cqh;
+        overflow-y: auto;
+        text-align: left;
+        font-family: 'DotGothic16', 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 3.6);
+        line-height: 1.6;
+      }
+      #letterbook .panel {
+        width: min(86cqw, 150vh);
+        max-width: none;
+      }
+      #notebook li {
+        margin: 0 0 1em;
+        padding: 0.8em 1em;
+        background: #e9dcc0;
+        color: #2a1c12;
+      }
+      #letters svg,
       #pause svg {
         display: block;
         height: 62%;
@@ -169,7 +213,17 @@
         <div class="row">
           <span class="found"><span id="found">0</span>/<span id="of">0</span></span>
           <span class="buttons">
-            <button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+            <button
+              id="letters"
+              type="button"
+              hidden
+              aria-label="Letters"
+              data-i18n-attr="aria-label"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M3 4h10v8H3zM3 4l5 4 5-4" />
+              </svg></button
+            ><button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
               SND</button
             ><button id="pause" type="button" aria-label="Pause" data-i18n-attr="aria-label">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4v8M10 4v8" /></svg>
@@ -198,6 +252,13 @@
             STEP INSIDE
           </button>
           <button class="btn ghost" id="leave" type="button" hidden data-i18n>LEAVE</button>
+        </div>
+      </div>
+      <div class="overlay" id="letterbook" hidden>
+        <div class="panel">
+          <h1 data-i18n>LETTERS</h1>
+          <ol id="notebook"></ol>
+          <button class="btn" id="fold" type="button" data-i18n>FOLD AWAY</button>
         </div>
       </div>
       <div class="overlay" id="done" hidden>

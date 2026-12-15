@@ -71,11 +71,17 @@ export interface WalkLamp {
 }
 
 /**
- * A thing in a stop's picture that opens: a sliding door, a drawer, a lid. The stop's `opened`
- * picture shows it open; the stop's own picture shows it shut.
+ * A thing in a stop's picture that opens: a sliding door, a drawer, a lid. The stop's own
+ * picture shows it shut, and `opened` is the same picture with it open.
  */
 export interface WalkPart {
+  /**
+   * Its name. The exploring games (explore.ts) hold it open while the fact named by what comes
+   * before any '#' holds, so 'doors#left' and 'doors#right' open together.
+   */
   id: string;
+  /** The stop's picture with this thing open, as a data URI. Parts may share one. */
+  opened: string;
   /** The part of the picture the thing takes up, shut or open: left, top, right, bottom, 0..1. */
   box: Box;
   /**
@@ -117,8 +123,6 @@ export interface WalkStop {
    * `fov` is not used.
    */
   ring?: boolean;
-  /** The same picture with every one of `parts` open, as a data URI. */
-  opened?: string;
   /** The things in the picture that open. */
   parts?: readonly WalkPart[];
 }
@@ -212,12 +216,14 @@ interface Loaded {
   lens: [number, number];
   pose: Pose;
   toWorld: Mat4;
-  /** The picture with every part open, if the stop has parts. */
-  openImage: HTMLImageElement | null;
+  /** Each part's picture of it open, in the order of the stop's `parts`. */
+  openImages: HTMLImageElement[];
   /** How far open each part is, in the order of the stop's `parts`. */
   open: number[];
   /** The picture as it stands with its parts where they are, once any has moved. */
   face: HTMLCanvasElement | null;
+  /** Each sliding part cut out of the picture, made when it first moves. */
+  doors: (Door | null | undefined)[];
   /** Goes up each time `face` is redrawn, so a copy of it elsewhere knows it is out of date. */
   faceTurn: number;
 }
@@ -227,12 +233,58 @@ function faceOf(loaded: Loaded): HTMLImageElement | HTMLCanvasElement {
   return loaded.face ?? loaded.image;
 }
 
+/**
+ * A part cut out of a picture: `door` holds a box of the picture `of`, with only what is
+ * different there in the picture `against`. For a sliding door that is the door itself, cut
+ * from the shut picture, so a kettle or a table standing in front of the door is left where it
+ * is while the door slides behind it. `pane` is somewhere to work.
+ */
+interface Door {
+  door: HTMLCanvasElement;
+  pane: HTMLCanvasElement;
+}
+
+function cutOut(
+  of: HTMLImageElement,
+  against: HTMLImageElement,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): Door | null {
+  const make = (): HTMLCanvasElement => {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    return canvas;
+  };
+  const door = make();
+  const other = make();
+  const a = door.getContext('2d');
+  const b = other.getContext('2d');
+  if (!a || !b) return null;
+  a.drawImage(of, x, y, w, h, 0, 0, w, h);
+  b.drawImage(against, x, y, w, h, 0, 0, w, h);
+  const mine = a.getImageData(0, 0, w, h);
+  const theirs = b.getImageData(0, 0, w, h).data;
+  for (let i = 0; i < mine.data.length; i += 4) {
+    const apart =
+      Math.abs((mine.data[i] ?? 0) - (theirs[i] ?? 0)) +
+      Math.abs((mine.data[i + 1] ?? 0) - (theirs[i + 1] ?? 0)) +
+      Math.abs((mine.data[i + 2] ?? 0) - (theirs[i + 2] ?? 0));
+    // the same in both pictures: not part of the thing
+    if (apart < 24) mine.data[i + 3] = 0;
+  }
+  a.putImageData(mine, 0, 0);
+  return { door, pane: make() };
+}
+
 /** Redraws a stop's picture with its parts where they are now. */
 function paintFace(loaded: Loaded): void {
-  const { image, openImage, stop } = loaded;
+  const { image, stop } = loaded;
   const wide = image.naturalWidth;
   const high = image.naturalHeight;
-  if (!openImage || wide === 0 || openImage.naturalWidth === 0) return;
+  if (wide === 0) return;
   if (!loaded.face) {
     loaded.face = document.createElement('canvas');
     loaded.face.width = wide;
@@ -251,12 +303,17 @@ function paintFace(loaded: Loaded): void {
   };
   (stop.parts ?? []).forEach((part, i) => {
     const open = loaded.open[i] ?? 0;
-    if (open <= 0) return;
+    const openImage = loaded.openImages[i];
+    if (open <= 0 || !openImage || openImage.naturalWidth === 0) return;
     const [x, y, w, h] = px(part.box);
     if (w <= 0 || h <= 0) return;
     if (!part.slide) {
+      // only what is different when it is open comes up: the rest of its box is left as it is,
+      // whatever other parts have done there
+      const changed = (loaded.doors[i] ??= cutOut(openImage, image, x, y, w, h));
       ctx.globalAlpha = open;
-      ctx.drawImage(openImage, x, y, w, h, x, y, w, h);
+      if (changed) ctx.drawImage(changed.door, x, y);
+      else ctx.drawImage(openImage, x, y, w, h, x, y, w, h);
       ctx.globalAlpha = 1;
       return;
     }
@@ -266,7 +323,20 @@ function paintFace(loaded: Loaded): void {
     if (!slid) return;
     const [sx, sy, sw, sh] = px(slid.from);
     const [dx, dy] = px(slid.to);
-    if (sw > 0 && sh > 0) ctx.drawImage(image, sx, sy, sw, sh, dx, dy, sw, sh);
+    if (sw <= 0 || sh <= 0) return;
+    const door = (loaded.doors[i] ??= cutOut(image, openImage, x, y, w, h));
+    if (!door) {
+      ctx.drawImage(image, sx, sy, sw, sh, dx, dy, sw, sh);
+      return;
+    }
+    // the door alone, moved, and kept behind whatever stands in front of it
+    const pane = door.pane.getContext('2d');
+    if (!pane) return;
+    pane.globalCompositeOperation = 'copy';
+    pane.drawImage(door.door, sx - x, sy - y, sw, sh, dx - x, dy - y, sw, sh);
+    pane.globalCompositeOperation = 'destination-in';
+    pane.drawImage(door.door, 0, 0);
+    ctx.drawImage(door.pane, x, y);
   });
   loaded.faceTurn++;
 }
@@ -292,6 +362,16 @@ const PUSH = 2.4;
 /** How far, in radians, each of the two views swings in a turn on the spot. */
 const TURN = radians(64);
 
+/** A picture for each part of a stop, loading each different one once. */
+function openImagesOf(stop: WalkStop): HTMLImageElement[] {
+  const made = new Map<string, HTMLImageElement>();
+  return (stop.parts ?? []).map((part) => {
+    const have = made.get(part.opened) ?? img(part.opened);
+    made.set(part.opened, have);
+    return have;
+  });
+}
+
 function loadedOf(stop: WalkStop): Loaded {
   const pose: Pose = { at: stop.at, yaw: radians(stop.yaw), pitch: radians(stop.pitch ?? 0) };
   return {
@@ -305,9 +385,10 @@ function loadedOf(stop: WalkStop): Loaded {
     lens: lensOf(stop.fov, 4, 3),
     pose,
     toWorld: poseMatrix(pose),
-    openImage: stop.opened === undefined ? null : img(stop.opened),
+    openImages: openImagesOf(stop),
     open: (stop.parts ?? []).map(() => 0),
     face: null,
+    doors: [],
     faceTurn: 0,
   };
 }
@@ -460,7 +541,7 @@ class Walker {
         await Promise.all([
           settled(loaded.image),
           settled(loaded.depthImage),
-          ...(loaded.openImage ? [settled(loaded.openImage)] : []),
+          ...loaded.openImages.map(settled),
         ]);
         measure(loaded);
         if (loaded.open.some((o) => o > 0)) paintFace(loaded);

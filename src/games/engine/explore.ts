@@ -38,6 +38,11 @@ export interface ExploreOptions {
   stops: readonly WalkStop[];
   /** The element everything is in: it gets the class `quiet` when the buttons should go. */
   stage: HTMLElement;
+  /**
+   * The game is played sideways: the full screen is held that way where the browser can, and
+   * the page turns the stage a quarter turn on an upright phone (which touches allow for).
+   */
+  landscape?: boolean;
   /** The canvas the place is drawn on, and one laid over it for the marks. */
   canvas: HTMLCanvasElement;
   marks: HTMLCanvasElement;
@@ -115,6 +120,8 @@ const HINT = 3.5;
 const WALK = 2.2;
 const STEP = 1.3;
 const CHANGE = 1.4;
+/** Seconds a door takes to slide open or shut. */
+const PART = 0.7;
 /** How dark the place is behind the title, before a visit begins (1 = black). */
 const WAITING = 0.35;
 
@@ -135,7 +142,7 @@ export function explore(options: ExploreOptions): Explore | null {
   const world = createWorld(options.world, slot.load()?.data);
   const air = ambience(options.layers ?? {});
   const score = music();
-  const inside = immersion(stage);
+  const inside = immersion(stage, options.landscape === true ? { landscape: true } : {});
   const hints = options.hints ?? 'touch';
 
   let exploring = false;
@@ -156,6 +163,28 @@ export function explore(options: ExploreOptions): Explore | null {
   /** Rings where a finger touched. */
   const rings: { x: number; y: number; age: number }[] = [];
   /** Each view's picture's width over its height, once known. */
+  /**
+   * Moves the doors, drawers and lids of every stop to where the world says they are. A part is
+   * open while the fact of its own name holds (its name up to any '#'). Where the player stands they slide over a
+   * moment; everywhere else (and all at once, with `now`) they are simply found that way.
+   */
+  const moveParts = (dt: number, now = false): void => {
+    for (const stop of options.stops) {
+      for (const part of stop.parts ?? []) {
+        const fact = world.fact(part.id.split('#')[0] ?? part.id);
+        const want = fact === false || fact === 0 ? 0 : 1;
+        const have = walk.opened(stop.id, part.id);
+        if (have === want) continue;
+        const sliding = !now && stop.id === walk.here;
+        const step = sliding ? dt / PART : 1;
+        walk.open(
+          stop.id,
+          part.id,
+          want > have ? Math.min(1, have + step) : Math.max(0, have - step),
+        );
+      }
+    }
+  };
   const shapes = new Map<string, number>();
   /** The stops that go the whole way round. */
   const rounds = new Set(options.stops.filter((stop) => stop.ring === true).map((stop) => stop.id));
@@ -355,14 +384,28 @@ export function explore(options: ExploreOptions): Explore | null {
     moved: boolean;
   } | null = null;
 
+  /**
+   * Where on the canvas (0..1 across and down) a place on the page is. The page may have turned
+   * the stage a quarter turn to the right, for a game played sideways on an upright phone: then
+   * the canvas is laid out wide but stands tall, and across it is down the page.
+   */
+  const onCanvas = (clientX: number, clientY: number): { x: number; y: number } => {
+    const box = canvas.getBoundingClientRect();
+    const x = (clientX - box.left) / box.width;
+    const y = (clientY - box.top) / box.height;
+    const turned = canvas.clientWidth > canvas.clientHeight !== box.width > box.height;
+    return turned ? { x: y, y: 1 - x } : { x, y };
+  };
+
   canvas.addEventListener('pointerdown', (event) => {
     unlockAudio();
     inside.stir();
     if (!exploring) return;
+    const at = onCanvas(event.clientX, event.clientY);
     finger = {
       id: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
+      x: at.x,
+      y: at.y,
       startX: event.clientX,
       startY: event.clientY,
       moved: false,
@@ -371,14 +414,11 @@ export function explore(options: ExploreOptions): Explore | null {
   });
 
   canvas.addEventListener('pointermove', (event) => {
-    const box = canvas.getBoundingClientRect();
+    const at = onCanvas(event.clientX, event.clientY);
     if (finger?.id !== event.pointerId) {
       // a mouse with no button down: the pointer says what is under it
       if (exploring && event.pointerType === 'mouse' && walk.bound === null) {
-        const under = hotspotAt(
-          (event.clientX - box.left) / box.width,
-          (event.clientY - box.top) / box.height,
-        );
+        const under = hotspotAt(at.x, at.y);
         canvas.style.cursor = under && under.hidden !== true ? 'pointer' : 'grab';
       }
       return;
@@ -388,10 +428,7 @@ export function explore(options: ExploreOptions): Explore | null {
     }
     // the picture follows the finger: drag it right to see what is on the left
     if (finger.moved) {
-      const over = walk.turn(
-        (-(event.clientX - finger.x) / box.width) * 2.4,
-        ((event.clientY - finger.y) / box.height) * 2.4,
-      );
+      const over = walk.turn(-(at.x - finger.x) * 2.4, (at.y - finger.y) * 2.4);
       // dragging on past the edge of the picture turns to the next view of the place
       pushed = over === 0 || Math.sign(over) !== Math.sign(pushed) ? over : pushed + over;
       if (Math.abs(pushed) > 0.5 && turnTo(pushed > 0 ? 1 : -1)) {
@@ -399,17 +436,15 @@ export function explore(options: ExploreOptions): Explore | null {
         return;
       }
     }
-    finger.x = event.clientX;
-    finger.y = event.clientY;
+    finger.x = at.x;
+    finger.y = at.y;
   });
 
   const tap = (clientX: number, clientY: number): void => {
     // a tap while words are up reads on
     if (saying > 0 && saying < SAY - 0.4 && lines.length > 0) showLine();
     if (walk.bound !== null) return;
-    const box = canvas.getBoundingClientRect();
-    const x = (clientX - box.left) / box.width;
-    const y = (clientY - box.top) / box.height;
+    const { x, y } = onCanvas(clientX, clientY);
     rings.push({ x, y, age: 0 });
     const hotspot = hotspotAt(x, y);
     if (hotspot) {
@@ -603,6 +638,7 @@ export function explore(options: ExploreOptions): Explore | null {
       darkTo = 0;
       hinting = HINT + 1.5;
       walk.place(world.view);
+      moveParts(0, true);
       showBag();
       showNotes();
       inside.enter();
@@ -624,6 +660,7 @@ export function explore(options: ExploreOptions): Explore | null {
     update: (dt) => {
       clock += dt;
       walk.update(dt);
+      moveParts(dt);
       inside.update(dt);
       for (const ring of rings) ring.age += dt;
       while (rings[0] && rings[0].age > 0.7) rings.shift();

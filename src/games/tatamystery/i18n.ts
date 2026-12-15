@@ -3,6 +3,9 @@ import { gameTranslator } from '../engine/i18n';
 
 export const t = gameTranslator({
   ja: {
+    Letters: '手紙',
+    LETTERS: '手紙',
+    'FOLD AWAY': 'たたむ',
     Tatamystery: 'タタミステリー',
     'A walk through an old merchant house': '古い町家の中を歩く',
     'An old merchant house in Nara, quiet in the winter light. Something small is waiting to be noticed in every room.':
@@ -45,6 +48,11 @@ export const t = gameTranslator({
     'A water bucket, still full.': '水の入ったままの手桶。',
     'A dark jar with its lid tied down.': 'ふたを縛った黒い壺。',
     'An iron kettle, still on the brazier.': '火鉢にのったままの鉄瓶。',
+    'The doors run in their grooves without a sound.': 'ふすまは音もなく敷居をすべる。',
+    'Under the lid the water is still warm. A folded letter lies beside it.':
+      'ふたの下の湯はまだ温かい。そばに折りたたんだ手紙がある。',
+    'Cousin, we have gone to the festival and the house is shut up as Father likes it. The kettle is warm for you. Begin where the doors run easiest.':
+      'いとこへ。みんなでお祭りに出かけました。家は父の好みどおりに閉めてあります。鉄瓶は温めておきました。いちばん軽くすべる戸から始めてください。',
     'White flowers in a blue vase.': '青い花瓶の白い花。',
     'The street, seen through the lattice.': '格子ごしに見える通り。',
     'Brass corners on the stair drawers.': '階段箪笥の真鍮の金具。',
@@ -148,6 +156,9 @@ export const t = gameTranslator({
     'One small lamp, far down the passage.': '廊下の奥の小さな灯り。',
   },
   ko: {
+    Letters: '편지',
+    LETTERS: '편지',
+    'FOLD AWAY': '접어 두기',
     Tatamystery: '다다미스터리',
     'A walk through an old merchant house': '오래된 상인의 집을 걷기',
     'An old merchant house in Nara, quiet in the winter light. Something small is waiting to be noticed in every room.':
@@ -190,6 +201,11 @@ export const t = gameTranslator({
     'A water bucket, still full.': '물이 그대로 담긴 물통.',
     'A dark jar with its lid tied down.': '뚜껑을 묶어 둔 검은 항아리.',
     'An iron kettle, still on the brazier.': '화로 위에 그대로 놓인 무쇠 주전자.',
+    'The doors run in their grooves without a sound.': '미닫이문이 소리 없이 문턱을 미끄러진다.',
+    'Under the lid the water is still warm. A folded letter lies beside it.':
+      '뚜껑 아래 물은 아직 따뜻하다. 곁에 접힌 편지가 놓여 있다.',
+    'Cousin, we have gone to the festival and the house is shut up as Father likes it. The kettle is warm for you. Begin where the doors run easiest.':
+      '사촌에게. 우리는 축제에 갔어요. 집은 아버지 뜻대로 닫아 두었습니다. 주전자는 데워 두었어요. 가장 가볍게 열리는 문부터 시작하세요.',
     'White flowers in a blue vase.': '푸른 꽃병의 흰 꽃.',
     'The street, seen through the lattice.': '격자 너머로 보이는 거리.',
     'Brass corners on the stair drawers.': '계단 서랍의 놋쇠 장식.',
@@ -293,6 +309,9 @@ export const t = gameTranslator({
     'One small lamp, far down the passage.': '복도 끝의 작은 등불.',
   },
   he: {
+    Letters: 'מכתבים',
+    LETTERS: 'מכתבים',
+    'FOLD AWAY': 'לקפל',
     Tatamystery: 'טטמיסטרי',
     'A walk through an old merchant house': 'סיור בבית סוחרים ישן',
     'An old merchant house in Nara, quiet in the winter light. Something small is waiting to be noticed in every room.':
@@ -314,7 +333,6 @@ export const t = gameTranslator({
     'The earth-floor passage': 'מעבר רצפת האדמה',
     'The front room': 'החדר הקדמי',
     'The brazier room': 'חדר המחתה',
-    'The street lattice': 'סבכת הרחוב',
     'The box-stair room': 'חדר מדרגות המגירות',
     'The foot of the stairs': 'למרגלות המדרגות',
     'The upstairs landing': 'מישורת הקומה העליונה',
@@ -336,8 +354,13 @@ export const t = gameTranslator({
     'A water bucket, still full.': 'דלי מים, עדיין מלא.',
     'A dark jar with its lid tied down.': 'כד כהה שהמכסה שלו קשור.',
     'An iron kettle, still on the brazier.': 'קומקום ברזל, עדיין על המחתה.',
-    'Winter flowers on an old chest.': 'פרחי חורף על שידה ישנה.',
-    'A straw wreath for the new year.': 'זר קש לשנה החדשה.',
+    'White flowers in a blue vase.': 'פרחים לבנים באגרטל כחול.',
+    'The street, seen through the lattice.': 'הרחוב, מבעד לסבכה.',
+    'The doors run in their grooves without a sound.': 'הדלתות מחליקות במסילותיהן בלי קול.',
+    'Under the lid the water is still warm. A folded letter lies beside it.':
+      'מתחת למכסה המים עדיין חמים. לידו מונח מכתב מקופל.',
+    'Cousin, we have gone to the festival and the house is shut up as Father likes it. The kettle is warm for you. Begin where the doors run easiest.':
+      'בן דוד יקר, יצאנו לפסטיבל והבית סגור כמו שאבא אוהב. הקומקום חם בשבילך. התחל במקום שבו הדלתות מחליקות הכי בקלות.',
     'Brass corners on the stair drawers.': 'פינות פליז על מגירות המדרגות.',
     'A paper lamp at the top of the stairs.': 'פנס נייר בראש המדרגות.',
     'A wall lamp of wood and paper.': 'מנורת קיר מעץ ומנייר.',

@@ -8,10 +8,10 @@
 // every one has been. Both are kept with the rest of the world's state, so a visit left half
 // way is carried on from the same room with the same things found, on any of the player's
 // devices.
-import type { Colour, WalkLamp, WalkStop } from '../engine/walk';
+import type { Colour, WalkLamp, WalkPart, WalkStop } from '../engine/walk';
 import type { Vec3 } from '../engine/walk-math';
 import type { Hotspot, Place, WorldDef } from '../engine/world';
-import { DEPTHS, PICTURES, STOPS as ROOMS_DATA } from './assets.js';
+import { DEPTHS, OPENED, PICTURES, STOPS as ROOMS_DATA } from './assets.js';
 
 /** Something in a picture that moves a little: leaves in the air, steam, a leaf coming down. */
 export interface Alive {
@@ -22,6 +22,38 @@ export interface Alive {
 }
 
 const three = (list: readonly number[]): Vec3 => [list[0] ?? 0, list[1] ?? 0, list[2] ?? 0];
+
+/**
+ * A door, drawer or lid in a room's picture that opens when touched (see `WalkPart`). What comes
+ * before any '#' in its id is the fact that says it is open, and parts that share it open
+ * together at one touch. `sheet` names its picture in OPENED.
+ */
+interface PartData {
+  id: string;
+  sheet: string;
+  box: readonly number[];
+  slide?: readonly number[];
+  /** Where to touch, if not the middle of the box, and how near. */
+  u?: number;
+  v?: number;
+  reach?: number;
+  /** It opens and stays open, instead of opening and shutting. */
+  once?: boolean;
+  /** Said the first time it is opened. */
+  says?: string;
+  /** Written in the notebook the first time it is opened. */
+  note?: string;
+}
+
+/** The parts of a room that open: none, for most rooms. */
+const partsOf = (room: object): readonly PartData[] =>
+  'parts' in room ? (room.parts as readonly PartData[]) : [];
+
+const factOf = (part: PartData): string => part.id.split('#')[0] ?? part.id;
+
+/** The door a way goes through, if it has one: the way is only there while the door is open. */
+const doorOf = (way: object): string | undefined =>
+  'door' in way && typeof way.door === 'string' ? way.door : undefined;
 
 /** What each room is called, said on coming into it. */
 const ROOMS: Readonly<Record<string, string>> = {
@@ -176,6 +208,7 @@ export const STOPS: readonly WalkStop[] = ROOMS_DATA.map((room) => {
   const lamps: WalkLamp[] = room.lamps.map((lamp) => ({ ...lamp, colour: three(lamp.colour) }));
   const pictures: Readonly<Record<string, string>> = PICTURES;
   const depths: Readonly<Record<string, string>> = DEPTHS;
+  const opened = OPENED as Readonly<Record<string, string>>;
   const ambient: Colour = three(room.ambient);
   return {
     id: room.id,
@@ -190,6 +223,12 @@ export const STOPS: readonly WalkStop[] = ROOMS_DATA.map((room) => {
     lamps,
     ...('sun' in room ? { sun: room.sun } : {}),
     ...('ring' in room ? { ring: true } : {}),
+    parts: partsOf(room).map((part): WalkPart => ({
+      id: part.id,
+      opened: opened[part.sheet] ?? '',
+      box: [part.box[0] ?? 0, part.box[1] ?? 0, part.box[2] ?? 1, part.box[3] ?? 1],
+      ...(part.slide ? { slide: [part.slide[0] ?? 0, part.slide[1] ?? 0] } : {}),
+    })),
     sways: (ALIVE.get(room.id) ?? []).filter((one) => one.kind === 'sway'),
   };
 });
@@ -221,11 +260,13 @@ function airOf(alive: readonly Alive[]): { air: Record<string, number>; mood: st
 const places: Place[] = ROOMS_DATA.map((room) => {
   const ways: Hotspot[] = room.ways.map((way, index) => {
     const isBack = 'back' in way;
+    const door = doorOf(way);
     return {
       id: `way-${String(index)}`,
       kind: isBack ? 'back' : 'go',
       u: way.u,
       v: way.v,
+      ...(door === undefined ? {} : { when: door }),
       // a ring is a whole turn wide, so a doorway is a small share of it
       ...('ring' in room ? { reach: 0.035 } : {}),
       // going back is a plain change of view and a shorter walk; going on walks in through the way
@@ -253,13 +294,78 @@ const places: Place[] = ROOMS_DATA.map((room) => {
       { when: { fact: 'found', atLeast: TOTAL }, then: [{ end: 'seen' }] },
     ],
   }));
+  // one place to touch for each thing that opens, however many parts it is drawn in
+  const things = new Map<string, PartData[]>();
+  for (const part of partsOf(room)) {
+    things.set(factOf(part), [...(things.get(factOf(part)) ?? []), part]);
+  }
+  const opens: Hotspot[] = [...things].flatMap(([fact, parts]): Hotspot[] => {
+    const middle = (list: readonly PartData[]): { u: number; v: number; reach: number } => {
+      const left = Math.min(...list.map((part) => part.box[0] ?? 0));
+      const right = Math.max(...list.map((part) => part.box[2] ?? 1));
+      const top = Math.min(...list.map((part) => part.box[1] ?? 0));
+      const bottom = Math.max(...list.map((part) => part.box[3] ?? 1));
+      return {
+        u: (left + right) / 2,
+        v: (top + bottom) / 2,
+        reach: Math.max(0.03, (right - left) / 2),
+      };
+    };
+    const placed = parts.find((part) => part.u !== undefined);
+    const sliding = parts.filter((part) => part.slide !== undefined);
+    const resting = parts.filter((part) => part.slide === undefined);
+    const shut = {
+      ...middle(sliding.length > 0 ? sliding : parts),
+      ...(placed?.u === undefined ? {} : { u: placed.u }),
+      ...(placed?.v === undefined ? {} : { v: placed.v }),
+      ...(placed?.reach === undefined ? {} : { reach: placed.reach }),
+    };
+    const once = parts.some((part) => part.once === true);
+    const says = parts.find((part) => part.says !== undefined)?.says;
+    const note = parts.find((part) => part.note !== undefined)?.note;
+    const opening: Hotspot = {
+      id: `part-${fact}`,
+      kind: 'use',
+      ...shut,
+      when: `!${fact}`,
+      act: [
+        { set: fact },
+        { sound: 'slide' },
+        {
+          when: `!opened-${fact}`,
+          then: [
+            { set: `opened-${fact}` },
+            ...(says === undefined ? [] : [{ say: says }]),
+            ...(note === undefined ? [] : [{ note }]),
+          ],
+        },
+      ],
+    };
+    if (once) return [opening];
+    // open, a door is shut again by its edge, where it has slid to: the doorway itself is for
+    // walking through
+    const first = resting[0];
+    const edge = first && sliding.length > 0 ? middle([first]) : shut;
+    return [
+      opening,
+      {
+        id: `part-${fact}-shut`,
+        kind: 'use',
+        ...edge,
+        hidden: true,
+        when: fact,
+        act: [{ set: fact, to: false }, { sound: 'slide' }],
+      },
+    ];
+  });
   const name = ROOMS[room.id];
   return {
     id: room.id,
     ...(name === undefined ? {} : { name }),
     view: room.id,
-    // finds first: where one sits on a doorway, the touch notices it before walking through
-    hotspots: [...finds, ...ways],
+    // finds first: where one sits on a doorway, the touch notices it before walking through;
+    // an open door's way before the door itself, so a touch on the doorway walks through it
+    hotspots: [...finds, ...ways, ...opens],
     ...('turns' in room ? { turns: room.turns } : {}),
     ...airOf(ALIVE.get(room.id) ?? []),
   };

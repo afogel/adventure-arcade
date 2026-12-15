@@ -38,9 +38,11 @@ const game = need(
     world: WORLD,
     stops: STOPS,
     stage: byId('stage'),
+    landscape: true,
     canvas: canvasById('game'),
     marks: canvasById('marks'),
     say: byId('say'),
+    notebook: byId('notebook'),
     // nothing is carried in these houses, only noticed
     bag: document.createElement('div'),
     t,
@@ -59,6 +61,12 @@ const game = need(
       noticed: () => {
         beep(660, 0.5, 'sine', 0.06);
         beep(990, 0.9, 'sine', 0.04, 0, 0.12);
+      },
+      // wood running in a wooden groove, and the soft stop at the end
+      slide: () => {
+        for (let rub = 0; rub < 6; rub++)
+          beep(120 + rub * 6, 0.09, 'triangle', 0.03, -10, rub * 0.09);
+        beep(80, 0.1, 'triangle', 0.05, -30, 0.6);
       },
     },
     onMarks: drawLife,
@@ -84,6 +92,8 @@ const found = (): number => Number(world.fact('found')) || 0;
 
 function showFound(): void {
   byId('found').textContent = String(found());
+  // the letters button is there once there is a letter to read
+  byId('letters').hidden = world.state.notes.length === 0;
 }
 
 function showTitle(): void {
@@ -96,6 +106,7 @@ function begin(fresh: boolean): void {
   unlockAudio();
   byId('title').hidden = true;
   byId('done').hidden = true;
+  byId('letterbook').hidden = true;
   finishSoon = 0;
   if (fresh && asked !== undefined) world.restore({ at: asked });
   game.begin(fresh && asked === undefined);
@@ -237,6 +248,12 @@ buttonById('again').addEventListener('click', () => {
 });
 buttonById('leave').addEventListener('click', leaveGame);
 buttonById('pause').addEventListener('click', pause);
+buttonById('letters').addEventListener('click', () => {
+  byId('letterbook').hidden = false;
+});
+buttonById('fold').addEventListener('click', () => {
+  byId('letterbook').hidden = true;
+});
 byId('hud').addEventListener('pointerdown', () => {
   game.immersion.stir();
 });

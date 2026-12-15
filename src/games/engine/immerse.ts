@@ -51,6 +51,8 @@ export interface ImmersionOptions {
   idle?: number;
   /** Ask for the full screen on `enter`. Default: on phones and tablets only. */
   fullScreen?: boolean;
+  /** Hold the full screen sideways, where the browser can (the page turns itself where not). */
+  landscape?: boolean;
 }
 
 export interface Immersion {
@@ -125,6 +127,12 @@ export function immersion(stage: HTMLElement, options: ImmersionOptions = {}): I
     try {
       void document.documentElement
         .requestFullscreen({ navigationUI: 'hide' })
+        .then(() => {
+          if (options.landscape !== true || typeof screen === 'undefined') return undefined;
+          // only some browsers can hold the screen sideways, and only once it is full
+          const turn = screen.orientation as unknown as { lock?: (way: string) => Promise<void> };
+          return turn.lock?.('landscape');
+        })
         .catch(() => undefined);
     } catch {
       /* the page keeps the room it has */

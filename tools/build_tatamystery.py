@@ -74,6 +74,26 @@ def depth_for(name: str, sheet: Image.Image, fresh: bool) -> Image.Image:
     return image
 
 
+POST_WIDE = 14
+POST_WOOD = [(58, 40, 30), (86, 60, 42), (98, 70, 49), (90, 63, 44), (76, 53, 38), (44, 30, 23)]
+
+
+def post(strip: Image.Image, at: int) -> None:
+    """Draws a wooden post down a ring's strip, centred on column `at` (it wraps at the ends)."""
+    for i in range(POST_WIDE):
+        x = (at - POST_WIDE // 2 + i) % strip.width
+        # a dark edge each side, lit towards the left, with a little grain down its length
+        if i in (0, POST_WIDE - 1):
+            band = 0
+        elif i == 1:
+            band = 5
+        else:
+            band = 1 + min(3, (i - 2) * 4 // (POST_WIDE - 3))
+        for y in range(strip.height):
+            grain = (x * 7 + (y // 9) * 13 + (y // 23) * 5) % 11 == 0
+            strip.putpixel((x, y), POST_WOOD[min(4, band + 1) if grain and 0 < band < 5 else band])
+
+
 def ring_of(names: list, fresh: bool) -> tuple[Image.Image, Image.Image]:
     """A ring's picture and depth: its halves side by side, the first half's middle straight ahead.
 
@@ -100,6 +120,12 @@ def ring_of(names: list, fresh: bool) -> tuple[Image.Image, Image.Image]:
     for p in pictures:
         strip.paste(p, (x, 0))
         x += p.width
+    # halves are drawn apart and never quite agree where they meet: a house post stands over
+    # each join, as one stands at every corner of these rooms, and the walls end at it
+    x = 0
+    for p in pictures:
+        post(strip, x)
+        x += p.width
     picture = strip.quantize(COLOURS, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
     deep = Image.new("L", (sum(d.width for d in depths), depths[0].height))
     x = 0
@@ -121,7 +147,7 @@ def ring_of(names: list, fresh: bool) -> tuple[Image.Image, Image.Image]:
 def main() -> None:
     fresh = "--fresh" in sys.argv
     stops = json.loads(STOPS.read_text())["stops"]
-    pictures, depths, listed = {}, {}, []
+    pictures, depths, opened, listed = {}, {}, {}, []
     strip = []
     for stop in stops:
         if "sheets" in stop:
@@ -132,6 +158,10 @@ def main() -> None:
             picture = picture_of(sheet)
             depth = depth_for(name, sheet, fresh)
         pictures[stop["id"]] = webp_uri(picture)
+        for part in stop.get("parts", []):
+            # the same view with this door, drawer or lid open
+            if part["sheet"] not in opened:
+                opened[part["sheet"]] = webp_uri(picture_of(Image.open(SHEETS / part["sheet"])))
         depths[stop["id"]] = webp_uri(depth)
         listed.append(stop)
         side = picture.convert("RGB").resize((picture.width * 160 // picture.height, 160))
@@ -146,7 +176,7 @@ def main() -> None:
     preview.save(PREVIEW / "tatamystery-stops.png")
     size = write_assets(
         ASSETS,
-        {"STOPS": listed, "PICTURES": pictures, "DEPTHS": depths},
+        {"STOPS": listed, "PICTURES": pictures, "DEPTHS": depths, "OPENED": opened},
         "tools/build_tatamystery.py",
     )
     print(f"{len(listed)} stops, {size / 1024:.0f} KB -> {ASSETS.relative_to(ROOT)}")
