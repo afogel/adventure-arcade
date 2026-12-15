@@ -1569,9 +1569,11 @@ byId('pause').addEventListener('click', () => {
 byId('resume').addEventListener('click', () => {
   setPaused(false);
 });
-byId('leave').addEventListener('click', () => {
-  leaveGame();
-});
+for (const each of document.querySelectorAll('[data-exit]')) {
+  each.addEventListener('click', () => {
+    leaveGame();
+  });
+}
 // put down, or another tab or app in front: nobody is at the controls
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) setPaused(true);
