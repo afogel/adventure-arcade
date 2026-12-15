@@ -65,7 +65,6 @@ const SAME: Readonly<Record<string, string>> = {
   pine: 'courtyard',
   tearoom: 'detached',
   covered: 'wellcourt',
-  stove: 'kitchen',
   kitchenview: 'bkitchen',
   stairs: 'cabinet',
   blattice: 'cabinet',
@@ -75,8 +74,6 @@ const SAME: Readonly<Record<string, string>> = {
   shelves: 'great',
   greatalcove: 'great',
   oldpost: 'sixmat',
-  basin: 'bcourt',
-  flowerwin: 'bveranda',
   roundroom: 'tea',
 };
 
