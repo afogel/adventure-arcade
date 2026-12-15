@@ -39,7 +39,8 @@ export const SCENE: Record<Exclude<ScenePhase, 'ask'>, number> = {
 };
 /** The beats after the candles that lead straight on to another. */
 type BeatPhase = 'cheer' | 'together' | 'shabbos' | 'card';
-// after the candles, each beat follows the one before (a tap or a key skips ahead)
+// after the candles, each beat follows the one before (a tap or a key skips ahead, as it does
+// past the van pulling up and the candles being lit)
 export const AFTER: Record<BeatPhase, ScenePhase> = {
   cheer: 'together',
   together: 'shabbos',
@@ -381,6 +382,8 @@ export function drawScene(): void {
   const shotStarts = scene.phase === 'light' ? [0, PASS_SHOT, WICK_SHOT] : [0];
   if (isBeat(scene.phase) || scene.phase === 'bless')
     paintText(t('TAP'), WORLD_WIDTH - 4, WORLD_HEIGHT - 9, 'rgba(255,246,230,.5)', 4, 'right');
+  else if (scene.phase === 'arrive' || scene.phase === 'light')
+    paintText(t('SKIP >>'), WORLD_WIDTH - 4, WORLD_HEIGHT - 9, 'rgba(255,246,230,.5)', 4, 'right');
   for (const start of shotStarts) {
     const since = elapsed - start;
     if (since >= 0 && since < 0.25) {

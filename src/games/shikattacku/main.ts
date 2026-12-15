@@ -1736,11 +1736,8 @@ window.addEventListener('keydown', (event) => {
   if (key === 'm' || key === 'M') toggleMute();
   const scene = [intro, winScene, loseScene].find((each) => each.showing);
   if (scene !== undefined) {
-    if (key === 'Escape') {
-      scene.close();
-      if (scene === intro) startGame();
-      else showPanel();
-    } else if (key === 'Enter' || key === ' ') {
+    if (key === 'Escape') scene.skip();
+    else if (key === 'Enter' || key === ' ') {
       event.preventDefault();
       scene.tap();
     }

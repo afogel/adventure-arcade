@@ -1326,7 +1326,7 @@ window.addEventListener('keydown', (event) => {
       afterReport();
     }
   } else if (phase === 'intro') {
-    if (key === 'Escape') startGame();
+    if (key === 'Escape') intro.skip();
     else if (key === 'Enter' || key === ' ') {
       event.preventDefault();
       intro.tap();

@@ -544,6 +544,28 @@
         color: #ffe9c9;
         text-shadow: 0.4cqw 0.4cqw 0 #000;
       }
+      /* the way out, in the top corner over the words; it stays when the words fade */
+      #cut-skip {
+        position: absolute;
+        top: 2.5cqw;
+        right: 2.5cqw;
+        z-index: 1;
+        font: inherit;
+        font-size: 2.3cqw;
+        color: #ffe9c9;
+        background: #0d1020cc;
+        border: 0.4cqw solid #ffe9c999;
+        border-radius: 0.8cqw;
+        padding: 0.9em 1em;
+        cursor: pointer;
+      }
+      #cut-skip:hover,
+      #cut-skip:focus-visible {
+        color: #0d1020;
+        background: #ffd257;
+        border-color: #ffd257;
+        outline: none;
+      }
       #cut-dots .on {
         color: #ffd257;
       }
@@ -784,6 +806,7 @@
         <p id="cut-next">
           <span id="cut-dots"></span><span class="blink" data-i18n>TAP TO GO ON</span>
         </p>
+        <button id="cut-skip" type="button"><span data-i18n>SKIP</span> »</button>
       </div>
       <div class="overlay" id="title">
         <div class="panel">
