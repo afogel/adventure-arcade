@@ -14,7 +14,17 @@ import { startLoop } from '../engine/loop';
 import { reportProgress, reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import type { Level as ArcadeLevel } from '../engine/arcade';
 import { t as tr } from './i18n';
-import { PEOPLE_IMG, GUESTS_IMG, HATS_IMG, HAT_ANCHORS } from './assets.js';
+import {
+  PEOPLE_IMG,
+  GUESTS_IMG,
+  HATS_IMG,
+  SEATS_IMG,
+  CAR_IMG,
+  STATION_IMG,
+  CONDUCTORS_IMG,
+  HAT_ANCHORS,
+  CAR_LAYOUT,
+} from './assets.js';
 import {
   SEATS,
   RULES,
@@ -64,16 +74,21 @@ const PER_SMILE = 100,
 
 // the car, in world pixels: seat columns (aisle between 1 and 2) and rows (row 0 is the front,
 // by the door to the driver's end)
-const SEAT_X = [30, 51, 89, 110],
+const SEAT_X = [30, 50, 90, 110],
   SEAT_Y = [44, 70, 96, 122],
   SEAT_W = 20,
   SEAT_H = 24;
-// the car body: its walls, the tip of its nose, where the cabin starts and where it ends
-const CAR_LEFT = 22,
-  CAR_RIGHT = 138,
-  NOSE_TIP = 12,
-  CABIN_TOP = 38,
-  CAR_END = 151;
+// the car's sprite, placed so its open floor starts just above the front row, and its sides
+const CAR_X = 80 - CAR_LAYOUT.w / 2,
+  CAR_Y = 42 - CAR_LAYOUT.floorTop,
+  CAR_LEFT = CAR_X + 1,
+  CAR_RIGHT = CAR_X + CAR_LAYOUT.w - 1,
+  CAR_END = CAR_Y + CAR_LAYOUT.h;
+// a seat's sprite is bigger than its box: there is a glow around it
+const SEAT_SPRITE_W = 24,
+  SEAT_SPRITE_H = 28;
+const CONDUCTORS_W = 52,
+  CONDUCTORS_H = 40;
 // the platform: two rows of up to seven waiting passengers
 const PIER_TOP = 157,
   PIER_ROWS = [160, 182],
@@ -95,7 +110,11 @@ const KIND_FRAME: Record<Kind, [HTMLImageElement, number]> = {
   rabbi: [img(GUESTS_IMG), 2],
   hiro: [img(GUESTS_IMG), 3],
 };
-const hatsImage = img(HATS_IMG);
+const hatsImage = img(HATS_IMG),
+  seatsImage = img(SEATS_IMG),
+  carImage = img(CAR_IMG),
+  stationImage = img(STATION_IMG),
+  conductorsImage = img(CONDUCTORS_IMG);
 const HAT_COLUMN: Record<Exclude<Hat, 'none'>, number> = { red: 0, blue: 1, yellow: 2 };
 // rules a run can open with: about where you sit, so the first train is about seats, not neighbours
 const OPENERS = ['tourist-rail', 'kid-bow', 'granny-wind', 'local-stern', 'yellow-aisle'];
@@ -854,49 +873,34 @@ function ready(image: HTMLImageElement): boolean {
   return image.complete && image.naturalWidth > 0;
 }
 
-/** The track bed: ballast, sleepers and the two rails the car stands on. */
+/** The station: the track bed, and the platform along the bottom. */
 function drawLake(): void {
   paint('#6b655c', 0, 0, W, H);
-  for (let i = 0; i < 90; i++)
-    paint(i % 3 === 0 ? '#7d776d' : '#5a544c', (i * 37) % W, (i * 53) % PIER_TOP, 1, 1);
-  for (let y = 2; y < PIER_TOP; y += 8) {
-    paint('#3d342c', 26, y, 108, 3);
-    paint('#4f453b', 26, y, 108, 1);
-  }
-  for (const x of [44, 113]) {
-    paint('#2a2622', x - 1, 0, 5, PIER_TOP);
-    paint('#b8bcc4', x, 0, 3, PIER_TOP);
-    paint('#e8ecf2', x + 1, 0, 1, PIER_TOP);
-  }
+  if (ready(stationImage)) ctx.drawImage(stationImage, 0, 0, W, H);
 }
 
-/** The platform, over the end of the train: concrete tiles, the white line and the yellow strip. */
+/** The platform again, over the end of the train. */
 function drawPier(): void {
-  paint('#1a1d24', 0, PIER_TOP - 1, W, H - PIER_TOP + 1);
-  paint('#c4c0b6', 0, PIER_TOP, W, H - PIER_TOP);
-  for (let y = PIER_TOP + 14; y < H; y += 12) paint('#aba79d', 0, y, W, 1);
-  for (let x = 8; x < W; x += 16) paint('#aba79d', x, PIER_TOP + 6, 1, H - PIER_TOP - 6);
-  paint('#f4f6f8', 0, PIER_TOP, W, 2); // the white line at the edge
-  paint('#f2c531', 0, PIER_TOP + 3, W, 3); // the yellow tactile strip
-  for (let x = 1; x < W; x += 3) paint('#c99a12', x, PIER_TOP + 4, 1, 1);
-  // boarding marks in front of the doors
-  for (const x of [20, 126]) {
-    paint('#2a5fd0', x, PIER_TOP + 8, 14, 2);
-    paint('#2a5fd0', x + 6, PIER_TOP + 10, 2, 3);
-  }
+  if (!ready(stationImage)) return;
+  const k = stationImage.naturalHeight / H;
+  ctx.drawImage(
+    stationImage,
+    0,
+    PIER_TOP * k,
+    stationImage.naturalWidth,
+    (H - PIER_TOP) * k,
+    0,
+    PIER_TOP,
+    W,
+    H - PIER_TOP,
+  );
 }
 
-/** Half the width of the nose at height y (car coordinates). */
-function noseHalf(y: number): number {
-  const half = (CAR_RIGHT - CAR_LEFT) / 2;
-  return Math.round(8 + (half - 8) * Math.sqrt((y - NOSE_TIP) / (CABIN_TOP - NOSE_TIP)));
-}
-
-/** The lead car with its roof off: the long nose, the cabin floor and aisle, windows, seats. */
+/** The lead car with its roof off, its seats, and the rest of the train coupled behind. */
 function drawShip(dragTarget: number): void {
   const dy = Math.round(shipDy),
     mid = (CAR_LEFT + CAR_RIGHT) / 2;
-  // the rest of the train, roofs on, coupled behind
+  // the rest of the train, roofs on
   for (let top = CAR_END + 3 + dy; top < PIER_TOP; top += 150) {
     paint('#1a2233', CAR_LEFT - 1, top, CAR_RIGHT - CAR_LEFT + 2, 147);
     paint('#eef2f7', CAR_LEFT, top + 1, CAR_RIGHT - CAR_LEFT, 145);
@@ -910,69 +914,32 @@ function drawShip(dragTarget: number): void {
     }
   }
   paint('#2a2f3a', mid - 8, CAR_END + dy, 16, 3); // the gangway to the next car
-  // the nose
-  for (let y = NOSE_TIP; y < CABIN_TOP; y++) {
-    const half = noseHalf(y);
-    paint('#1a2233', mid - half - 1, y + dy, half * 2 + 2, 1);
-    paint('#f4f6f8', mid - half, y + dy, half * 2, 1);
-    if (half > 14) {
-      paint('#2a5fd0', mid - half + 2, y + dy, 2, 1);
-      paint('#2a5fd0', mid + half - 4, y + dy, 2, 1);
-    }
-  }
-  paint('#1a2233', mid - 5, NOSE_TIP - 1 + dy, 10, 1);
-  // the driver's windscreen and headlights
-  for (let y = 22; y < 31; y++) {
-    const half = Math.round(noseHalf(y) * 0.55);
-    paint('#1a2233', mid - half - 1, y + dy, half * 2 + 2, 1);
-    if (y > 22 && y < 30) paint(y < 25 ? '#9fd8ff' : '#3a6ea8', mid - half, y + dy, half * 2, 1);
-  }
-  paint('#ffd257', mid - 12, 17 + dy, 3, 2);
-  paint('#ffd257', mid + 9, 17 + dy, 3, 2);
-  // the cabin: walls, the blue stripe, the floor and the aisle carpet
-  const height = CAR_END - CABIN_TOP;
-  paint('#1a2233', CAR_LEFT - 1, CABIN_TOP + dy, CAR_RIGHT - CAR_LEFT + 2, height + 1);
-  paint('#f4f6f8', CAR_LEFT, CABIN_TOP + dy, CAR_RIGHT - CAR_LEFT, height);
-  paint('#2a5fd0', CAR_LEFT + 2, CABIN_TOP + dy, 1, height);
-  paint('#2a5fd0', CAR_RIGHT - 3, CABIN_TOP + dy, 1, height);
-  paint('#cfd4dc', CAR_LEFT + 4, CABIN_TOP + 3 + dy, CAR_RIGHT - CAR_LEFT - 8, height - 5);
-  paint('#7f8ba3', 73, CABIN_TOP + 3 + dy, 14, height - 5);
-  paint('#6b778f', 79, CABIN_TOP + 3 + dy, 2, height - 5);
-  paint('#2a2f3a', 74, CABIN_TOP + dy, 12, 3); // the door to the driver's end
-  // a window beside every row
-  for (const row of SEAT_Y) {
-    for (const x of [CAR_LEFT, CAR_RIGHT - 2]) {
-      paint('#1a2233', x, row + 3 + dy, 2, 18);
-      paint('#9fd8ff', x, row + 4 + dy, 2, 16);
-    }
-  }
+  if (ready(carImage)) ctx.drawImage(carImage, CAR_X, CAR_Y + dy, CAR_LAYOUT.w, CAR_LAYOUT.h);
   for (let seat = 0; seat < SEATS; seat++) drawSeat(seat, seat === dragTarget);
 }
 
-/** A seat: outlined green under a happy passenger, red under a grumpy one, gold where a drag will land. */
+/** A seat: glowing green under a happy passenger, red under a grumpy one, gold where a drag will land. */
 function drawSeat(seat: number, target: boolean): void {
-  const { x, y } = seatBox(seat);
-  paint('#0d1a33', x, y, SEAT_W, SEAT_H);
-  paint('#2f5fb0', x + 1, y + 1, SEAT_W - 2, SEAT_H - 2);
-  paint('#3f73c8', x + 4, y + 10, SEAT_W - 8, SEAT_H - 13); // the cushion
-  paint('#0d1a33', x + 2, y + 1, SEAT_W - 4, 7);
-  paint('#eef2f7', x + 3, y + 1, SEAT_W - 6, 5); // the white headrest cover
-  paint('#c2c8d2', x + 3, y + 5, SEAT_W - 6, 1);
-  paint('#8f9bb0', x + 1, y + 9, 2, SEAT_H - 12); // armrests
-  paint('#8f9bb0', x + SEAT_W - 3, y + 9, 2, SEAT_H - 12);
   const who = seatMap(seating)[seat] ?? -1;
-  if (target) drawSeatGlow(seat, '#ffd257');
-  else if (phase !== 'board') return;
-  else if (who >= 0) drawSeatGlow(seat, moods[who]?.happy === true ? '#8fd14f' : '#ff5a4a');
-  else if (selected >= 0) drawSeatGlow(seat, 'rgba(255,210,87,.6)');
-}
-
-function drawSeatGlow(seat: number, color: string): void {
-  const box = seatBox(seat);
-  paint(color, box.x - 1, box.y - 1, SEAT_W + 2, 2);
-  paint(color, box.x - 1, box.y + SEAT_H - 1, SEAT_W + 2, 2);
-  paint(color, box.x - 1, box.y - 1, 2, SEAT_H + 2);
-  paint(color, box.x + SEAT_W - 1, box.y - 1, 2, SEAT_H + 2);
+  let glow = 0;
+  if (target) glow = 3;
+  else if (phase !== 'board') glow = 0;
+  else if (who >= 0) glow = moods[who]?.happy === true ? 1 : 2;
+  else if (selected >= 0) glow = 3;
+  if (!ready(seatsImage)) return;
+  const { x, y } = seatBox(seat),
+    frame = seatsImage.naturalWidth / 4;
+  ctx.drawImage(
+    seatsImage,
+    glow * frame,
+    0,
+    frame,
+    seatsImage.naturalHeight,
+    x + SEAT_W / 2 - SEAT_SPRITE_W / 2,
+    y + SEAT_H / 2 - SEAT_SPRITE_H / 2,
+    SEAT_SPRITE_W,
+    SEAT_SPRITE_H,
+  );
 }
 
 /** Shibuya Scramble's crow, perched on a platform post; it flies off when the train leaves. */
@@ -1092,7 +1059,7 @@ function drawTally(t: Tally): void {
   const x = 14,
     y = 34,
     w = W - 28,
-    h = 52 + rows * 8 + logLines * 6 + t.logged.length;
+    h = 56 + CONDUCTORS_H + rows * 8 + logLines * 6 + t.logged.length;
   paint('#000', x - 1, y - 1, w + 2, h + 2);
   paint('#14244a', x, y, w, h);
   paint('#fff3dc', x + 1, y + 1, w - 2, 1);
@@ -1125,6 +1092,22 @@ function drawTally(t: Tally): void {
       drawText(line, W / 2, ly, '#9fd8ff', 4, 'center');
       ly += 6;
     }
+  }
+  // the conductors (the two of you): cheering after a good run, glum after a rough one
+  if (ready(conductorsImage)) {
+    const frame = conductorsImage.naturalWidth / 2,
+      glum = t.smiles < t.total * 0.7 ? 1 : 0;
+    ctx.drawImage(
+      conductorsImage,
+      glum * frame,
+      0,
+      frame,
+      conductorsImage.naturalHeight,
+      W / 2 - CONDUCTORS_W / 2,
+      y + h - 28 - CONDUCTORS_H,
+      CONDUCTORS_W,
+      CONDUCTORS_H,
+    );
   }
   drawText(tr('TOTAL {n}', { n: score }), W / 2, y + h - 24, '#ffd257', 5, 'center');
   if (phaseTime > 0.8 && (reduceMotion || Math.floor(clock * 2) % 2 === 0))
