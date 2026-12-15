@@ -349,6 +349,14 @@
         margin-left: 1.5cqw;
         vertical-align: middle;
       }
+      /* the way back to the arcade, beside each menu's heading */
+      .btn.exit {
+        margin: 0 1.5cqw 0 0;
+      }
+      /* (the fighter-select heading is gradient text: the button in it is filled like any other) */
+      #select h2 .btn.exit {
+        -webkit-text-fill-color: currentColor;
+      }
       .btn {
         color: #1d1208;
         font-size: 3cqw;
@@ -620,6 +628,9 @@
               iPhone full screen: Share, Add to Home Screen.
             </p>
             <p class="pick">
+              <button class="btn ghost rounds exit" type="button" data-exit>
+                ◀ <span data-i18n>LIBRARY</span>
+              </button>
               <span data-i18n>PICK A LEVEL</span>
               <button class="btn ghost rounds" id="rounds" type="button">ROUNDS: 1</button>
             </p>
@@ -636,7 +647,12 @@
         </div>
         <div class="overlay" id="select" hidden>
           <div class="panel">
-            <h2 data-i18n>PICK YOUR FIGHTER</h2>
+            <h2>
+              <button class="btn ghost rounds exit" type="button" data-exit>
+                ◀ <span data-i18n>LIBRARY</span>
+              </button>
+              <span data-i18n>PICK YOUR FIGHTER</span>
+            </h2>
             <div id="fighters"></div>
             <p id="about"></p>
           </div>
@@ -645,7 +661,7 @@
           <div class="panel">
             <h1 data-i18n>PAUSED</h1>
             <button class="btn" id="resume" type="button" data-i18n>RESUME</button>
-            <button class="btn ghost" id="leave" type="button" data-i18n>LIBRARY</button>
+            <button class="btn ghost" type="button" data-exit data-i18n>LIBRARY</button>
           </div>
         </div>
         <div class="overlay" id="over" hidden>
@@ -661,6 +677,7 @@
             <p class="dim" id="mode"></p>
             <button class="btn" id="again" type="button" data-i18n>AGAIN</button>
             <button class="btn ghost" id="levels" type="button" data-i18n>LEVELS</button>
+            <button class="btn ghost" type="button" data-exit data-i18n>LIBRARY</button>
           </div>
         </div>
       </div>
