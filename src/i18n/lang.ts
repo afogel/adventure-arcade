@@ -9,7 +9,7 @@
  * to its own words. A missing entry shows the English, so nothing ever goes blank.
  */
 
-export const LANGS = ['en', 'ja', 'ko'] as const;
+export const LANGS = ['en', 'ja', 'ko', 'he'] as const;
 export type Lang = (typeof LANGS)[number];
 
 /** Each language in its own words, for the picker. */
@@ -17,7 +17,13 @@ export const LANG_NAMES: Readonly<Record<Lang, string>> = {
   en: 'English',
   ja: '日本語',
   ko: '한국어',
+  he: 'עברית',
 };
+
+/** Which way each language is written: Hebrew runs right to left. */
+export function dirOf(lang: Lang): 'ltr' | 'rtl' {
+  return lang === 'he' ? 'rtl' : 'ltr';
+}
 
 export const LANG_COOKIE = 'arcade_lang';
 /** A year: long enough that the arcade remembers. */
@@ -36,6 +42,8 @@ export function isLang(value: unknown): value is Lang {
 export function matchLang(preferred: readonly string[]): Lang {
   for (const tag of preferred) {
     const primary = tag.trim().toLowerCase().split(/[-_;]/u)[0];
+    // older browsers still say "iw" for Hebrew
+    if (primary === 'iw') return 'he';
     if (isLang(primary)) return primary;
   }
   return 'en';

@@ -1,5 +1,5 @@
 /**
- * The library, the cabinet page and the player dialog, in Japanese and Korean.
+ * The library, the cabinet page and the player dialog, in Japanese, Korean and Hebrew.
  * Keys are the English copy as written in the pages; see lang.ts.
  */
 import { isLang, translator, type Dicts, type Lang } from './lang';
@@ -305,11 +305,159 @@ const PAGES: Dicts = {
     '{score}! New personal best ・ {place}': '{score}! 개인 최고 기록 ・ {place}',
     '{score} ・ your best is {best} ({place})': '{score} ・ 최고 기록은 {best} ({place})',
   },
+  he: {
+    // Page
+    "Ariel & Arielle's great Japan/Korea adventure, one silly game at a time.":
+      'ההרפתקה הגדולה של אריאל ואריאל ביפן ובקוריאה, משחק מצחיק אחד בכל פעם.',
+    'Adventure Arcade': 'ארקייד ההרפתקאות',
+    LANGUAGE: 'שפה',
+    // Offline pill
+    '📴 OFFLINE': '📴 אין חיבור',
+    '📴 OFFLINE ・ {scores} saved': '📴 אין חיבור ・ {n} תוצאות נשמרו',
+    '⏳ {scores} waiting to sync': '⏳ {n} תוצאות ממתינות לשליחה',
+    // Library
+    'Ariel and Arielle eating sushi at a wooden counter while the chef works behind it':
+      'אריאל ואריאל אוכלים סושי ליד דלפק עץ, והשף עובד מאחוריו',
+    "Ariel &amp; Arielle's great": 'ההרפתקה הגדולה של אריאל ואריאל',
+    'JAPAN <span>×</span> KOREA<br />ADVENTURE ARCADE':
+      'יפן <span>×</span> קוריאה<br />ארקייד ההרפתקאות',
+    'GAME LIBRARY': 'ספריית המשחקים',
+    'Pick a cartridge': 'בחרו קלטת',
+    'Find a game': 'חיפוש משחק',
+    'Find a game…': 'חיפוש משחק…',
+    'Show games as': 'תצוגת המשחקים',
+    Shelf: 'מדף',
+    List: 'רשימה',
+    Show: 'הצגה',
+    ALL: 'הכול',
+    'PLAY NOW': 'אפשר לשחק',
+    'COMING SOON': 'בקרוב',
+    'NEW!': 'חדש!',
+    'NOT PLAYED': 'עוד לא שיחקתם',
+    'No cartridges match.': 'אין קלטות מתאימות.',
+    'SHOW ALL': 'הצגת הכול',
+    JAPAN: 'יפן',
+    KOREA: 'קוריאה',
+    '{n} GAME': 'משחק אחד',
+    '{n} GAMES': '{n} משחקים',
+    '{shown} OF {all} GAMES': '{shown} מתוך {all} משחקים',
+    'HALL OF FAME': 'היכל התהילה',
+    'No champions yet. Save your name, play a game and claim the first crown!':
+      'עוד אין אלופים. שמרו את השם שלכם, שחקו במשחק וזכו בכתר הראשון!',
+    '{n} PT': '{n} נק׳',
+    '🥇 3 pt ・ 🥈 2 pt ・ 🥉 1 pt per game': '🥇 3 ・ 🥈 2 ・ 🥉 1 נקודות לכל משחק',
+    'LATEST NEWS': 'חדשות אחרונות',
+    'Quiet in here. Go make some noise!': 'שקט פה. לכו לעשות קצת רעש!',
+    'played {game}': 'סיבוב ב-{game}',
+    'took the crown on {game}': 'כתר חדש ב-{game}!',
+    'beat their own best on {game}': 'שיא אישי חדש ב-{game}',
+    'joined the board on {game}': 'כניסה לטבלה של {game}',
+    'HIGH SCORES': 'שיאים',
+    Game: 'משחק',
+    'Nobody on the board. Be the first!': 'הטבלה ריקה. היו הראשונים!',
+    'Made with love, for family.': 'נעשה באהבה, בשביל המשפחה.',
+    Backoffice: 'ניהול',
+    'NOW LOADING': 'טוען',
+    // Cartridge
+    OPENS: 'נפתח',
+    opens: 'נפתח',
+    'Still in the workshop.': 'עדיין בסדנה.',
+    'No champion yet!': 'עוד אין אלוף!',
+    // Stops on the trip
+    Tokyo: 'טוקיו',
+    Shibuya: 'שיבויה',
+    Onsen: 'אונסן',
+    Kyoto: 'קיוטו',
+    Nara: 'נארה',
+    Shinjuku: "שינג'וקו",
+    Kappabashi: 'קאפאבאשי',
+    'Hama-rikyu': 'האמה-ריקיו',
+    'Meiji Jingu': "מקדש מייג'י",
+    Hakone: 'האקונה',
+    // Player
+    'YOUR NAME?': 'מה השם?',
+    "WHO'S PLAYING?": 'מי משחק?',
+    "No login. Pick a name and you'll show up on the leaderboards.":
+      'בלי התחברות. בחרו שם ותופיעו בטבלאות השיאים.',
+    NAME: 'שם',
+    'PICK A FACE': 'בחרו פרצוף',
+    LATER: 'אחר כך',
+    SAVE: 'שמירה',
+    'Something went wrong.': 'משהו השתבש.',
+    'Could not reach the arcade. Try again?': 'לא הצלחנו להגיע לארקייד. לנסות שוב?',
+    "You're offline. Save your name once you're back online; your scores are kept.":
+      'אין חיבור. שמרו את השם כשהחיבור יחזור; התוצאות שלכם נשמרות.',
+    'Pick a name between 1 and 14 characters.': 'בחרו שם באורך 1 עד 14 תווים.',
+    'That name is taken. Try another!': 'השם הזה תפוס. נסו שם אחר!',
+    'Save your name first.': 'קודם שמרו את השם שלכם.',
+    'That game is not open yet.': 'המשחק הזה עוד לא נפתח.',
+    // Other devices
+    'OTHER DEVICES': 'מכשירים אחרים',
+    '📱 PLAY ON ANOTHER DEVICE': '📱 לשחק גם במכשיר אחר',
+    'On the other device, open this panel, pick "I play on another device" and type this code. It works once, for 10 minutes.':
+      'במכשיר האחר, פתחו את החלון הזה, בחרו "כבר יש לי שם במכשיר אחר" והקלידו את הקוד הזה. הוא עובד פעם אחת, למשך 10 דקות.',
+    'I play on another device': 'כבר יש לי שם במכשיר אחר',
+    'On the device you already play on, open this panel and pick "Play on another device". Type the code it shows here.':
+      'במכשיר שבו אתם כבר משחקים, פתחו את החלון הזה ובחרו "לשחק גם במכשיר אחר". הקלידו כאן את הקוד שמופיע שם.',
+    CODE: 'קוד',
+    CHECK: 'בדיקה',
+    JOIN: 'חיבור',
+    "That's already you on this device.": 'זה כבר השם שלכם במכשיר הזה.',
+    'Play here as {who}?': 'לשחק כאן בשם {who}?',
+    'Your scores as {me} move over to {who}, and the name {me} goes away.':
+      'התוצאות של {me} יעברו אל {who}, והשם {me} ייעלם.',
+    "You're offline. Try again once you're back online.": 'אין חיבור. נסו שוב כשהחיבור יחזור.',
+    "That code didn't work. Codes last 10 minutes.": 'הקוד לא עבד. קודים תקפים ל-10 דקות.',
+    'Too many wrong codes. Wait a few minutes and try again.':
+      'יותר מדי קודים שגויים. חכו כמה דקות ונסו שוב.',
+    'Lots of new names from here just now. Try again in a little while.':
+      'נוצרו מכאן הרבה שמות חדשים עכשיו. נסו שוב בעוד זמן קצר.',
+    'That score does not look right.': 'התוצאה הזאת לא נראית תקינה.',
+    // Inbox
+    Messages: 'הודעות',
+    MESSAGES: 'הודעות',
+    'Messages ・ {n} new': 'הודעות ・ {n} חדשות',
+    'No messages yet. News from the arcade lands here.':
+      'עוד אין הודעות. חדשות מהארקייד יגיעו לכאן.',
+    '🕹️ The arcade': '🕹️ הארקייד',
+    You: 'אתם',
+    REPLY: 'תשובה',
+    'Reply to {subject}': 'תשובה אל "{subject}"',
+    'Write a reply…': 'כתבו תשובה…',
+    'Only the arcade sees your reply.': 'רק הארקייד רואה את התשובה שלכם.',
+    'Write a reply of up to 500 characters.': 'כתבו תשובה של עד 500 תווים.',
+    'Lots of replies just now. Try again in a little while.':
+      'הרבה תשובות נשלחו עכשיו. נסו שוב בעוד זמן קצר.',
+    'That message is gone.': 'ההודעה הזאת כבר לא קיימת.',
+    // Cabinet
+    'Back to the library': 'חזרה לספרייה',
+    'Back again to leave the game': 'חזרה נוספת כדי לצאת מהמשחק',
+    LIBRARY: 'ספרייה',
+    Scores: 'תוצאות',
+    'PREVIEW ・ not released ・ scores are not saved':
+      'תצוגה מקדימה ・ לא שוחרר ・ התוצאות לא נשמרות',
+    'The board opens when the game is released.': 'הטבלה תיפתח כשהמשחק ישוחרר.',
+    'SAVE YOUR NAME': 'שמרו את השם',
+    CLOSE: 'סגירה',
+    'SAVE NAME': 'שמירת שם',
+    '{score} ・ preview, not saved': '{score} ・ תצוגה מקדימה, לא נשמר',
+    '{score}! Save your name to get on the board.': '{score}! שמרו את השם כדי להיכנס לטבלה.',
+    "📴 {score} ・ saved on this device, it goes on the board when you're back online":
+      '📴 {score} ・ נשמר במכשיר הזה, וייכנס לטבלה כשהחיבור יחזור',
+    "{score} ・ the scoreboard didn't take that one": '{score} ・ הטבלה לא קיבלה את התוצאה הזאת',
+    '⚠️ {score} ・ the arcade had a problem. Saved on this device, it tries again later':
+      '⚠️ {score} ・ הייתה תקלה בארקייד. נשמר במכשיר הזה, וננסה שוב אחר כך',
+    '👑 {score}! NEW CHAMPION!': '👑 {score}! אלוף חדש!',
+    "{score}! You're on the board at {place}.": '{score}! נכנסתם לטבלה במקום {place}.',
+    '{score}! New personal best ・ {place}': '{score}! שיא אישי חדש ・ {place}',
+    '{score} ・ your best is {best} ({place})': '{score} ・ השיא שלכם הוא {best} ({place})',
+  },
 };
 
 const SHELL: Dicts = {
   ja: { ...PAGES.ja, ...TAGLINES.ja },
   ko: { ...PAGES.ko, ...TAGLINES.ko },
+  he: { ...PAGES.he, ...TAGLINES.he },
 };
 
 /** The library's `t` in `lang`. */
@@ -324,4 +472,9 @@ export function pageLang(): Lang {
 }
 
 /** `Intl` locale for each language. */
-export const LOCALES: Readonly<Record<Lang, string>> = { en: 'en', ja: 'ja-JP', ko: 'ko-KR' };
+export const LOCALES: Readonly<Record<Lang, string>> = {
+  en: 'en',
+  ja: 'ja-JP',
+  ko: 'ko-KR',
+  he: 'he-IL',
+};

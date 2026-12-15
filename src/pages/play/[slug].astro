@@ -5,6 +5,7 @@ import Base from '../../layouts/Base.astro';
 import { isAdmin } from '../../lib/admin';
 import { getGame } from '../../lib/games';
 import { getBoard } from '../../lib/scores';
+import { dirOf } from '../../i18n/lang';
 import { shellT } from '../../i18n/shell';
 
 const game = await getGame(Astro.params['slug']);
@@ -34,7 +35,7 @@ const board = preview ? [] : await getBoard(def.slug);
         href={preview ? '/backoffice' : '/'}
         aria-label={t('Back to the library')}
       >
-        <span aria-hidden="true">◀</span>
+        <span aria-hidden="true">{dirOf(Astro.locals.lang) === 'rtl' ? '▶' : '◀'}</span>
         <span class="wide">{t('LIBRARY')}</span>
       </a>
       <h1>

@@ -14,6 +14,6 @@ declare module 'virtual:arcade-games' {
 declare namespace App {
   interface Locals {
     /** The visitor's language: their pick on the library page, else their browser's. */
-    lang: 'en' | 'ja' | 'ko';
+    lang: 'en' | 'ja' | 'ko' | 'he';
   }
 }

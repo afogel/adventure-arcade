@@ -1,4 +1,4 @@
-/** Sakescade in Japanese and Korean (see engine/i18n.ts). */
+/** Sakescade in Japanese, Korean and Hebrew (see engine/i18n.ts). */
 import { gameTranslator } from '../engine/i18n';
 
 export const t = gameTranslator({
@@ -308,5 +308,157 @@ export const t = gameTranslator({
       '새 술통이 메이지 신궁의 벽에 자리를 잡았다. 건배!',
     ' There is rice enough to brew this step once more.':
       ' 이 단계를 한 번 더 빚을 만큼 쌀이 있다.',
+  },
+  he: {
+    Sakescade: 'סאקסקייד',
+    'Sake barrel matching puzzle': 'פאזל התאמת חביות סאקה',
+    'Ariel and Arielle in front of the wall of sake barrels': 'אריאל ואריאל מול קיר חביות הסאקה',
+    'Ariel and Arielle at Meiji Jingu': "אריאל ואריאל במקדש מייג'י",
+    'Meiji Jingu. How does a barrel get on that wall?': "מקדש מייג'י. איך חבית מגיעה לקיר הזה?",
+    goal: '<span class="y">המטרה</span> לסיים את כל <span class="r">7 השלבים</span> לפני שנגמרים המהלכים',
+    '4 in a line': '4 בשורה',
+    'an L or a T': 'צורת L או T',
+    'a square': 'ריבוע',
+    '5 in a line': '5 בשורה',
+    rules:
+      'גררו כדי לגלגל מדף שלם. הקישו פעמיים על חלק מיוחד כדי להפעיל אותו. בכל שלב נוספת חבית <span class="y">לקיר שלכם</span>.',
+    'PICK A BREW': 'בחרו בישול',
+    '5 labels': '5 תוויות',
+    'bigger goals': 'יעדים גדולים יותר',
+    '6 labels': '6 תוויות',
+    GOAL: 'יעד',
+    'SPLASH!': 'שפריץ!',
+    'BIG POUR!': 'מזיגה גדולה!',
+    'OVERFLOW!': 'גולש!',
+    'FLOOD!': 'שיטפון!',
+    'SAKESCADE!': 'סאקסקייד!',
+    'BUCKET CARRIER': 'נושא דליים',
+    'RICE WASHER': 'שוטף אורז',
+    'KOJI SITTER': "שומר הקוג'י",
+    'YEAST WRANGLER': 'מאלף שמרים',
+    'MASH STIRRER': 'בוחש התסס',
+    'CELLAR HAND': 'עוזר מרתף',
+    'ROAD TO TOKYO': 'הדרך לטוקיו',
+    'MASTER BREWER': 'מבשל ראשי',
+    'YOUR WALL: {on} OF {all} BARRELS': 'הקיר שלכם: {on} מתוך {all} חביות',
+    ' ({n} FULL)': ' ({n} מלאות)',
+    'BATCH SPOILED - {n} SPARE LEFT': 'המנה התקלקלה - נשארו {n} רזרביות',
+    'STAGE {n} OF {all} - {season}': 'שלב {n} מתוך {all} - {season}',
+    AUTUMN: 'סתיו',
+    WINTER: 'חורף',
+    SPRING: 'אביב',
+    BREW: 'בישול',
+    'tap: {n} free specials': 'הקשה: {n} מיוחדים חינם',
+    'chains and specials fill the cup': 'שרשראות ומיוחדים ממלאים את הכוס',
+    'KAGAMI BIRAKI!': 'קגמי ביראקי!',
+    'LID BREAKER!': 'שובר המכסים!',
+    'GRAND OPENING!': 'פתיחה חגיגית!',
+    'DOUBLE POUR!': 'מזיגה כפולה!',
+    'MEGA MASU!': 'מגה מאסו!',
+    'CROSS HOOPS!': 'חישוקים מצטלבים!',
+    'TRIPLE CROSS!': 'הצלבה משולשת!',
+    'The cup is full! Tap KANPAI! for 3 free specials.':
+      'הכוס מלאה! הקישו על קמפאי! ל-3 מיוחדים חינם.',
+    HOOP: 'חישוק',
+    MASU: 'מאסו',
+    TOKKURI: 'טוקורי',
+    MALLET: 'פטיש',
+    'DELIVERED!': 'נמסר!',
+    'BONUS!': 'בונוס!',
+    '{n} BARRELS! +{bonus}': '{n} חביות! +{bonus}',
+    'The wild yeast spread! Clear some every turn.': 'שמרי הבר התפשטו! נקו כמה בכל תור.',
+    'No moves left on the rack: shuffled!': 'לא נשארו מהלכים על המדף: ערבבנו!',
+    'KANPAI!': 'קמפאי!',
+    'OFFERED!': 'הוגש!',
+    'STAGE CLEAR!': 'השלב הושלם!',
+    'OUT OF MOVES': 'נגמרו המהלכים',
+    ' - NEW BEST!': ' - שיא חדש!',
+    ' - BEST {n}': ' - שיא {n}',
+    '{cleared} of {all} stages, {specials} specials, best chain x{chain}':
+      '{cleared} מתוך {all} שלבים, {specials} מיוחדים, שרשרת שיא x{chain}',
+    ', {n} spare batches +{points}': ', {n} מנות רזרביות +{points}',
+    SPECIALS: 'מיוחדים',
+    HUSK: 'קליפה',
+    STRAW: 'קש',
+    YEAST: 'שמרים',
+    BARREL: 'חבית',
+    MOVES: 'מהלכים',
+    'Tap it again to set it off right here.': 'הקישו שוב כדי להפעיל אותו ממש כאן.',
+    'Drag a barrel to roll its whole shelf.': 'גררו חבית כדי לגלגל את כל המדף שלה.',
+    WATER: 'מים',
+    RICE: 'אורז',
+    CRANE: 'עגור',
+    PINE: 'אורן',
+    SAKURA: 'סאקורה',
+    KIKU: 'קיקו',
+    JUNMAI: "ג'ונמאי",
+    GINJO: "גינג'ו",
+    DAIGINJO: "דאיגינג'ו",
+    'THE WELL': 'הבאר',
+    'Every barrel on the wall began the same way: with cold, soft water and the new autumn rice.':
+      'כל חבית על הקיר התחילה באותה דרך: במים קרים ורכים ובאורז החדש של הסתיו.',
+    'Gather WATER and RICE.': 'אספו מים ואורז.',
+    'Drag a barrel to roll its whole shelf. Line up 3 of a label.':
+      'גררו חבית כדי לגלגל את כל המדף שלה. סדרו 3 מאותה תווית בשורה.',
+    'The well ran low before the rice was washed.': 'הבאר התרוקנה לפני שהאורז נשטף.',
+    POLISHING: 'ליטוש',
+    'The rice is milled down to its white core. The more husk goes, the finer the sake.':
+      'האורז נטחן עד ללב הלבן שלו. ככל שיורדת יותר קליפה, הסאקה עדין יותר.',
+    'Polish away all the HUSK: match on top of it.': 'לטשו את כל הקליפה: צרו התאמה מעליה.',
+    'Match 4 in a line for a HOOP. It clears a whole row or column.':
+      'התאימו 4 בשורה ותקבלו חישוק. הוא מנקה שורה או עמודה שלמה.',
+    'The rice went in half polished, and the sake came out rough.':
+      'האורז נכנס חצי מלוטש, והסאקה יצא מחוספס.',
+    'KOJI ROOM': "חדר הקוג'י",
+    'In a hot cedar room the rice rests under straw blankets while the koji turns it sweet.':
+      "בחדר ארז חם האורז נח מתחת לשמיכות קש בזמן שהקוג'י ממתיק אותו.",
+    'Lift every STRAW blanket: match beside it. Gather RICE.':
+      'הרימו כל שמיכת קש: צרו התאמה לידה. אספו אורז.',
+    'An L or T of 5 makes a MASU. It blasts everything around it.':
+      'L או T של 5 יוצרים מאסו. הוא מפוצץ כל מה שסביבו.',
+    'The koji overheated under its blankets.': "הקוג'י התחמם יותר מדי מתחת לשמיכות.",
+    'THE STARTER': 'המחמצת',
+    'Deep winter. The yeast starter bubbles in its little tub, and wild yeast would love to move in.':
+      'לב החורף. מחמצת השמרים מבעבעת בגיגית הקטנה שלה, ושמרי בר ישמחו מאוד להשתכן בה.',
+    'Clear all the WILD YEAST. Any turn you clear none, it spreads.':
+      'נקו את כל שמרי הבר. בכל תור שלא תנקו אף אחד, הם מתפשטים.',
+    'A square of 4 makes a TOKKURI. It pours on what the goal needs.':
+      'ריבוע של 4 יוצר טוקורי. הוא נמזג על מה שהיעד צריך.',
+    'The wild yeast took the whole starter.': 'שמרי הבר השתלטו על כל המחמצת.',
+    'THE MASH': 'התסס',
+    'Rice, koji, water and starter fizz together in the big tank, stirred night and day.':
+      "אורז, קוג'י, מים ומחמצת תוססים יחד במכל הגדול, ובוחשים בהם יומם ולילה.",
+    'Stir it up: set off 10 SPECIALS. Gather WATER.': 'בחשו היטב: הפעילו 10 מיוחדים. אספו מים.',
+    '5 in a line makes the MALLET. Tap it twice to break a whole label.':
+      '5 בשורה יוצרים את הפטיש. הקישו עליו פעמיים כדי לשבור תווית שלמה.',
+    'The mash went flat in the night.': 'התסס איבד את התסיסה במהלך הלילה.',
+    PRESSING: 'סחיטה',
+    'Spring. The mash is pressed, the new sake runs clear, and the cedar barrels are filled.':
+      'אביב. התסס נסחט, הסאקה החדש זורם צלול, וחביות הארז מתמלאות.',
+    'Roll 4 full BARRELS to the bottom of the board.': 'גלגלו 4 חביות מלאות לתחתית הלוח.',
+    'Clear the tiles under a barrel and it rolls down.':
+      'נקו את האריחים שמתחת לחבית והיא תתגלגל למטה.',
+    'A barrel got stuck on the cellar stairs.': 'חבית נתקעה במדרגות המרתף.',
+    'THE OFFERING': 'המנחה',
+    'Wrapped in straw and painted, the best barrels travel to Tokyo for the wall at Meiji Jingu.':
+      "עטופות בקש ומצוירות, החביות הטובות ביותר נוסעות לטוקיו, אל הקיר במקדש מייג'י.",
+    'Carry 3 BARRELS to the wall. Gather CRANES for luck.': 'הביאו 3 חביות לקיר. אספו עגורים למזל.',
+    'Two specials side by side? Tap one twice for the biggest blasts.':
+      'שני מיוחדים זה לצד זה? הקישו פעמיים על אחד מהם לפיצוצים הכי גדולים.',
+    'So close. The barrel waits at the shrine gate.': 'כל כך קרוב. החבית מחכה בשער המקדש.',
+    'MEIJI JINGU, TOKYO': "מקדש מייג'י, טוקיו",
+    'THE WATER': 'המים',
+    'Honeymoon, Tokyo. Ariel and Arielle walk through the forest to Meiji Jingu. At the water basin before the shrine, small kids in kimono and obi rinse their hands with their parents.':
+      "ירח דבש, טוקיו. אריאל ואריאל הולכים דרך היער אל מקדש מייג'י. ליד אגן המים שלפני המקדש, ילדים קטנים בקימונו ואובי שוטפים ידיים עם ההורים שלהם.",
+    'THE PROCESSION': 'התהלוכה',
+    'In the courtyard, a traditional wedding procession passes along the wooden walkway: priests, shrine maidens, and a bride and groom under a red umbrella.':
+      'בחצר עוברת תהלוכת חתונה מסורתית לאורך שביל העץ: כוהנים, נערות מקדש, וחתן וכלה מתחת למטרייה אדומה.',
+    'THE WALL': 'הקיר',
+    'On the path back stands a wall of sake barrels, hundreds of them, offered by breweries from all over Japan. This is how one barrel gets there.':
+      'בדרך חזרה ניצב קיר של חביות סאקה, מאות חביות, שתרמו מבשלות מכל רחבי יפן. כך חבית אחת מגיעה לשם.',
+    'A new barrel takes its place on the wall at Meiji Jingu. KANPAI!':
+      "חבית חדשה תופסת את מקומה על הקיר במקדש מייג'י. קמפאי!",
+    ' There is rice enough to brew this step once more.':
+      ' יש מספיק אורז כדי לבשל את השלב הזה פעם נוספת.',
   },
 });

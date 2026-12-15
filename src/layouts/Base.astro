@@ -2,6 +2,7 @@
 import '@fontsource/press-start-2p';
 import '@fontsource/dotgothic16';
 import '../styles/global.css';
+import { dirOf } from '../i18n/lang';
 import { shellT } from '../i18n/shell';
 
 interface Props {
@@ -17,7 +18,7 @@ const { title, offline } = Astro.props;
 ---
 
 <!doctype html>
-<html lang={lang}>
+<html lang={lang} dir={dirOf(lang)}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />

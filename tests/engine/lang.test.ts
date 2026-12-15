@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import {
   acceptedLanguages,
   cookieLang,
+  dirOf,
   fill,
   isLang,
   matchLang,
@@ -16,6 +17,19 @@ await test('matchLang takes the first language the arcade speaks', () => {
   assert.equal(matchLang(['fr', 'ko', 'ja']), 'ko');
   assert.equal(matchLang(['fr-FR', 'de']), 'en');
   assert.equal(matchLang([]), 'en');
+  assert.equal(matchLang(['fr', 'he-IL']), 'he');
+});
+
+await test('matchLang knows Hebrew by its old tag too', () => {
+  assert.equal(matchLang(['iw']), 'he');
+  assert.equal(matchLang(['iw-IL', 'en']), 'he');
+});
+
+await test('only Hebrew is written right to left', () => {
+  assert.equal(dirOf('he'), 'rtl');
+  assert.equal(dirOf('en'), 'ltr');
+  assert.equal(dirOf('ja'), 'ltr');
+  assert.equal(dirOf('ko'), 'ltr');
 });
 
 await test('matchLang goes by the main part of a tag, whatever its case or spacing', () => {
@@ -63,10 +77,11 @@ await test('cookieLang gives null with no cookie, or one in a language the arcad
   assert.equal(cookieLang('not_arcade_lang=ja'), null);
 });
 
-await test('isLang knows the three languages', () => {
+await test('isLang knows the four languages', () => {
   assert.equal(isLang('en'), true);
   assert.equal(isLang('ja'), true);
   assert.equal(isLang('ko'), true);
+  assert.equal(isLang('he'), true);
   assert.equal(isLang('fr'), false);
   assert.equal(isLang(undefined), false);
 });

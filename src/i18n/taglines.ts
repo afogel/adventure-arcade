@@ -1,4 +1,4 @@
-/** Each game's tagline (from src/games/registry.ts) in Japanese and Korean. */
+/** Each game's tagline (from src/games/registry.ts) in Japanese, Korean and Hebrew. */
 import type { Dicts } from './lang';
 
 export const TAGLINES: Dicts = {
@@ -73,5 +73,41 @@ export const TAGLINES: Dicts = {
       '나라역에서 도다이지까지 사슴 떼를 뚫고 가요. 센베이는 빨리 털어 버려요.',
     'The Nara tournament. Deer, tourists and one broom. Win your way to the Great Buddha.':
       '나라 토너먼트. 사슴과 관광객과 빗자루 하나. 이겨서 대불 앞으로.',
+  },
+  he: {
+    'Conveyor-belt sushi. She eats one bite at a time. Choose!':
+      'סושי על מסוע. היא אוכלת רק ביס אחד בכל פעם. בחרו!',
+    'Cross the busiest crossing on Earth and get the shot.':
+      'חצו את מעבר החצייה העמוס בעולם ותפסו את התמונה.',
+    'Keep him perfectly relaxed: not too hot, not too cold, not too pruny.':
+      'שמרו אותו רגוע לגמרי: לא חם מדי, לא קר מדי, לא מקומט מדי.',
+    'A kaiseki dinner: swipe away the treif, eat until you are full.':
+      'ארוחת קאיסקי: החליקו את הטרף הצידה, ואכלו עד שתשבעו.',
+    'Lost in the store: grab the list, pay up, and find the way out.':
+      'אבודים בחנות: אספו את הרשימה, שלמו, ומצאו את הדרך החוצה.',
+    'A year running a five-stool bar in Golden Gai. Keep order, make rent.':
+      'שנה של ניהול בר עם חמישה שרפרפים בגולדן גאי. שמרו על הסדר, שלמו שכירות.',
+    'Tokyo on foot. Weave through the crowd and make the train.':
+      'טוקיו ברגל. השתחלו בין האנשים ותפסו את הרכבת.',
+    "Kappabashi knife street. Cut daikon and packing peanuts exactly to earn the master's knife.":
+      'רחוב הסכינים קאפאבאשי. חתכו דאיקון ובוטני קלקר בדיוק, וזכו בסכין האומן.',
+    'An old merchant house in Nara, quiet in winter light. Walk its rooms and notice the small things.':
+      'בית סוחרים ישן בנארה, שקט באור החורף. טיילו בחדריו ושימו לב לדברים הקטנים.',
+    'A slow, rainy night walk through the lights of Hama-rikyu. Nothing to lose.':
+      'טיול לילי איטי בגשם בין האורות של האמה-ריקיו. אין מה להפסיד.',
+    'A honeymoon stop at the sake barrel wall of Meiji Jingu. Match barrels and brew one fit to join it.':
+      "עצירה בירח הדבש ליד קיר חביות הסאקה של מקדש מייג'י. התאימו חביות ובשלו אחת שראויה להצטרף אליו.",
+    'Seat the pirate ship on Lake Ashi. Every passenger has a secret wish. Work them out.':
+      'הושיבו את נוסעי ספינת הפיראטים באגם אשי. לכל נוסע יש משאלה סודית. פענחו אותן.',
+    'Pirate ships on Lake Ashi. Pack the deck before the horn, then race across the lake.':
+      'ספינות פיראטים באגם אשי. מלאו את הסיפון לפני הצופר, ואז התחרו לרוחב האגם.',
+    "New Year's Eve at Chion-in. Pick the monks who can swing the great bell, or Kyoto keeps its bad luck.":
+      "ערב השנה החדשה בצ'יון-אין. בחרו את הנזירים שיצליחו להניף את הפעמון הגדול, אחרת המזל הרע נשאר בקיוטו.",
+    'Yoshi runs Neoki and is very particular about coffee. Every customer has a secret order. Work it out before they walk.':
+      'יושי מנהל את נאוקי והוא קפדן מאוד בענייני קפה. לכל לקוח יש הזמנה סודית. פענחו אותה לפני שהוא הולך.',
+    'Nara Station to Todaiji through the deer. Get rid of your crackers, fast.':
+      "מתחנת נארה לטודאיג'י, דרך האיילים. היפטרו מהקרקרים שלכם, מהר.",
+    'The Nara tournament. Deer, tourists and one broom. Win your way to the Great Buddha.':
+      'הטורניר של נארה. איילים, תיירים ומטאטא אחד. נצחו עד שתגיעו לבודהה הגדול.',
   },
 };
