@@ -1,4 +1,4 @@
-/** Shikattacku! in Japanese and Korean (see engine/i18n.ts). */
+/** Shikattacku! in Japanese, Korean and Hebrew (see engine/i18n.ts). */
 import { gameTranslator } from '../engine/i18n';
 
 export const t = gameTranslator({
@@ -383,5 +383,189 @@ export const t = gameTranslator({
     MUNCHED: '뜯어 먹힘',
     'We were found at the side of the road, with the deer eating our clothes.':
       '우리는 길가에서 발견되었다. 사슴들이 우리 옷을 먹고 있었다.',
+  },
+  he: {
+    'Shikattacku!': 'שיקאטאקו!',
+    'Nara deer cracker strategy game': 'משחק אסטרטגיה עם קרקרים ואיילים בנארה',
+    'Nara. A stack of shika senbei, and every deer can smell it.':
+      'נארה. ערימה של שיקה סנביי, וכל אייל מריח אותה.',
+    goal: '<span class="y">המטרה</span> ללכת מתחנת נארה<br />עד <span class="r">טודאיג\'י</span><br />ולהיפטר מכל הסנביי בדרך',
+    rules:
+      'בכל תור אתם <span class="g">זזים</span> צעד אחד, או מטפלים באייל שלידכם.<br /><span class="y">לתת</span> סנביי 1 לאייל אחד. <span class="y">לזרוק</span> 2: איילים רעבים רודפים אחריהם אל הפארק. <span class="y">לפזר</span> 3: כל האיילים שלידכם אוכלים, אבל הריח מושך עוד. <span class="p">לגרש</span> (הב!) זה בחינם. הזכרים מתעצבנים.<br />אייל שלא קיבל סנביי אוכל לכם את <span class="r">הבגדים</span>. על <span class="b">הכביש</span> הרצים הודפים אתכם אחורה.',
+    '8 senbei': '8 סנביי',
+    '10 senbei': '10 סנביי',
+    '12 senbei': '12 סנביי',
+    FAWN: 'עופר',
+    DOE: 'איילה',
+    BUCK: 'זכר',
+    HAND: 'לתת',
+    THROW: 'לזרוק',
+    SCATTER: 'לפזר',
+    SHOO: 'לגרש',
+    BACK: 'אחורה',
+    UP: 'למעלה',
+    DOWN: 'למטה',
+    STEP: 'צעד',
+    '-1 to one deer': '-1 לאייל אחד',
+    '-{n}, lures {d}': '-{n}, מושך {d}',
+    '-{n}, feeds {d}': '-{n}, מאכיל {d}',
+    'free; bucks get mad': 'חינם; זכרים מתעצבנים',
+    'one step': 'צעד אחד',
+    'road, runners in {n}': 'כביש, רצים בעוד {n}',
+    'to the park': 'אל הפארק',
+    'to the sidewalk': 'אל המדרכה',
+    'into Todaiji!': "אל תוך טודאיג'י!",
+    'to Todaiji': "אל טודאיג'י",
+    'no senbei left': 'לא נשאר סנביי',
+    'no deer next to you': 'אין אייל לידכם',
+    'no hungry deer near': 'אין אייל רעב בסביבה',
+    'arm resting: {n}': 'היד נחה: {n}',
+    "that's the station": 'זאת התחנה',
+    'already in the park': 'כבר בפארק',
+    'already on the road': 'כבר על הכביש',
+    "a deer's there": 'יש שם אייל',
+    'NARA STATION': 'תחנת נארה',
+    NANDAIMON: 'ננדאימון',
+    TODAIJI: "טודאיג'י",
+    PARK: 'פארק',
+    SIDEWALK: 'מדרכה',
+    ROAD: 'כביש',
+    SENBEI: 'סנביי',
+    '-{n} SENBEI': '-{n} סנביי',
+    'NO SENBEI LEFT': 'לא נשאר סנביי',
+    'WOOF!': 'הב!',
+    'BUMPED!': 'נהדפתם!',
+    'SNAP!': 'חטף!',
+    'RUNNERS IN 1!': 'רצים בעוד 1!',
+    'RUNNERS IN {n}': 'רצים בעוד {n}',
+    'CHG!': 'מסתער!',
+    CHG: 'הסתערות',
+    LOCK: 'ננעל',
+    MAD: 'עצבני',
+    NOM: 'נום',
+    HAT: 'כובע',
+    SCARF: 'צעיף',
+    JACKET: "ז'קט",
+    SWEATER: 'סוודר',
+    SHOE: 'נעל',
+    SOCK: 'גרב',
+    arigato: 'אריגטו',
+    'senbei!': 'סנביי!',
+    'senbei?!': 'סנביי?!',
+    'senbei?': 'סנביי?',
+    'eek!': 'איק!',
+    nom: 'נום',
+    hmph: 'המפף',
+    'attacku!': 'אטאקו!',
+    'fuckin shite give me my crackersu': "פאקינג שיט תביאו ת'קרקרים שלי",
+    '{n} turn': 'תור אחד',
+    '{n} turns': '{n} תורות',
+    '{n} step': 'צעד אחד',
+    '{n} steps': '{n} צעדים',
+    '{n} deer': '{n} איילים',
+    ', or ': ', או ',
+    '<b class="r">RUNNERS</b> bumped you back {n}: you were on the road.':
+      '<b class="r">הרצים</b> הדפו אתכם {n} אחורה: הייתם על הכביש.',
+    '<b class="r">{n} DEER NIBBLED</b> you: hungry next to you, and unfed.':
+      '<b class="r">{n} איילים נשנשו</b> אתכם: רעבים לידכם, ולא האכלתם אותם.',
+    '<b class="r">THE {type} ATE</b> your {piece}: hungry next to you, and unfed.':
+      '<b class="r">ביס של ה{type}</b> ב{piece} שלכם: רעב לידכם, ולא האכלתם.',
+    '<b class="r">THE BUCK CHARGED</b> (-{n} clothes): feed angry bucks before they charge.':
+      '<b class="r">הזכר הסתער</b> (-{n} בגדים): האכילו זכרים עצבניים לפני שהם מסתערים.',
+    '<b class="y">HAND</b> it one': '<b class="y">לתת</b> לו אחד',
+    '<b class="y">SCATTER</b>': '<b class="y">לפזר</b>',
+    '<b class="y">THROW</b>': '<b class="y">לזרוק</b>',
+    '<b class="p">SHOO</b> it (woof!)': '<b class="p">לגרש</b> אותו (הב!)',
+    'step away (<b class="g">{move}</b>)': 'להתרחק (<b class="g">{move}</b>)',
+    'nothing stops it now. Brace!': 'כבר אי אפשר לעצור אותו. היכונו!',
+    'Walk to <b class="r">TODAIJI</b>, {steps} steps. Deer smell your {n} <b class="y">SENBEI</b>, further the more you hold: hand, throw or scatter them to deer, fast.':
+      'לכו אל <b class="r">טודאיג\'י</b>, {steps} צעדים. האיילים מריחים את {n} <b class="y">הסנביי</b> שלכם, ומרחוק יותר ככל שיש לכם יותר: תנו, זרקו או פזרו אותם לאיילים, מהר.',
+    '<b class="r">THE BUCK CHARGES</b> this turn (-{n} clothes)! ':
+      '<b class="r">הזכר מסתער</b> בתור הזה (-{n} בגדים)! ',
+    'A <b class="r">BUCK IS ANGRY</b> and charges from {n} tiles: feed it before it gets that close, or keep away.':
+      '<b class="r">זכר עצבני</b> מסתער ממרחק {n} משבצות: האכילו אותו לפני שיתקרב עד כדי כך, או שמרו מרחק.',
+    '<b class="r">RUNNERS IN 1</b>: get off the road (<b class="g">UP</b>) or they bump you back {n}.':
+      '<b class="r">רצים בעוד 1</b>: רדו מהכביש (<b class="g">למעלה</b>) או שיהדפו אתכם {n} אחורה.',
+    '<b class="r">{n} DEER NIBBLE</b> your clothes this turn. ':
+      '<b class="r">{n} איילים מנשנשים</b> את הבגדים שלכם בתור הזה. ',
+    '<b class="y">SCATTER</b> feeds them all.': '<b class="y">לפזר</b> מאכיל את כולם.',
+    'No senbei left for them: step away, or <b class="p">SHOO</b> the does and fawns.':
+      'לא נשאר להם סנביי: התרחקו, או <b class="p">גרשו</b> את האיילות והעופרים.',
+    ' Or <b class="p">SHOO</b> them (woof!).': ' או <b class="p">גרשו</b> אותם (הב!).',
+    'The <b class="r">BUCK</b> next to you gets angry this turn: ':
+      '<b class="r">הזכר</b> שלידכם מתעצבן בתור הזה: ',
+    'The {type} next to you <b class="r">NIBBLES</b> this turn: ':
+      'ה{type} שלידכם <b class="r">בדרך לנשנש</b> אתכם בתור הזה: ',
+    ' Shooing a buck makes it charge.': ' גירוש של זכר גורם לו להסתער.',
+    'A {type} is next to you: it nibbles in {n}. Feed it now: you want rid of the senbei anyway.':
+      '{type} לידכם: נשנוש בעוד {n}. האכילו עכשיו: ממילא אתם רוצים להיפטר מהסנביי.',
+    'A {type} next to you wants senbei you no longer have: step away or SHOO it.':
+      '{type} לידכם רוצה סנביי שכבר אין לכם: התרחקו או גרשו.',
+    'No senbei left: new deer leave you alone. Walk on to <b class="r">TODAIJI</b>, {n}.':
+      'לא נשאר סנביי: איילים חדשים יעזבו אתכם בשקט. המשיכו אל <b class="r">טודאיג\'י</b>, {n}.',
+    ' A deer is in the way: go round it.': ' אייל חוסם את הדרך: עקפו אותו.',
+    'A deer smells your senbei and is coming (the number: turns to reach you). ':
+      'אייל מריח את הסנביי שלכם ומתקרב (המספר: תורות עד שיגיע). ',
+    '{n} smell your senbei and are coming (the number: turns to reach you). ':
+      '{n} מריחים את הסנביי שלכם ומתקרבים (המספר: תורות עד שיגיעו). ',
+    '<b class="y">THROW</b> to lure them into the park, or let them come and feed them.':
+      '<b class="y">זרקו</b> כדי למשוך אותם לפארק, או תנו להם להגיע והאכילו אותם.',
+    'Let them come and feed them, or keep walking.': 'תנו להם להגיע והאכילו אותם, או המשיכו ללכת.',
+    'A deer is in the way: go round it (<b class="g">UP</b>/<b class="g">DOWN</b>), or wait and feed it.':
+      'אייל חוסם את הדרך: עקפו אותו (<b class="g">למעלה</b>/<b class="g">למטה</b>), או חכו והאכילו אותו.',
+    'No deer on the road, but <b class="r">RUNNERS IN {n}</b>.':
+      'אין איילים על הכביש, אבל <b class="r">רצים בעוד {n}</b>.',
+    '{n} senbei left: deer smell them {r} tiles away. <b class="g">STEP</b> on and feed the deer that come.':
+      'נשארו {n} סנביי: איילים מריחים אותם ממרחק {r} משבצות. <b class="g">צעדו</b> הלאה והאכילו את מי שמגיע.',
+    'TODAIJI {n}': "טודאיג'י {n}",
+    'PURIFIED AT<br>TODAIJI!': "היטהרתם<br>בטודאיג'י!",
+    'MUNCHED!': 'נאכלתם!',
+    'TODAIJI +5000<br>CLOTHES +{clothes} &middot; QUICK HANDS +{quick}<br>PACE +{pace} &middot; DEER FED +{fed}':
+      "טודאיג'י +5000<br>בגדים +{clothes} &middot; ידיים זריזות +{quick}<br>קצב +{pace} &middot; איילים שהואכלו +{fed}",
+    ' &middot; SENBEI LEFT -{n}': ' &middot; סנביי שנשארו -{n}',
+    'GOT {n} OF {of} STEPS TO TODAIJI': "עברתם {n} מתוך {of} צעדים לטודאיג'י",
+    'STILL HOLDING SENBEI': 'עדיין מחזיקים סנביי',
+    'DEER WHISPERER': 'הלוחש לאיילים',
+    'GRACIOUS GUEST': 'אורח אדיב',
+    'BRUISED PILGRIM': 'צליין חבול',
+    'SO CLOSE': 'כל כך קרוב',
+    'DEER CHOW': 'אוכל לאיילים',
+    'MUNCHED BY THE STATION': 'נאכלתם ליד התחנה',
+    'SENBEI: {n} IN THE STACK': 'סנביי: {n} בערימה',
+    '{handed} HANDED &middot; {thrown} THROWN &middot; {scattered} SCATTERED &middot; {charged} LOST IN CHARGES &middot; {left} LEFT':
+      '{handed} ניתנו &middot; {thrown} נזרקו &middot; {scattered} פוזרו &middot; {charged} אבדו בהסתערויות &middot; {left} נשארו',
+    'EATEN OFF YOU:<br>': 'נאכל מעליכם:<br>',
+    '{piece}: A {type} CHARGE AT STEP {at}': '{piece}: הסתערות של {type} בצעד {at}',
+    '{piece}: A {type} AT STEP {at}': '{piece}: {type} בצעד {at}',
+    'NOT A THREAD LOST': 'לא אבד אף חוט',
+    'THE RUNNERS BUMPED YOU {n} TIMES': 'הרצים הדפו אתכם {n} פעמים',
+    'THE RUNNERS BUMPED YOU ONCE': 'הרצים הדפו אתכם פעם אחת',
+    'AT TODAIJI: HER PHOTO, AND A DEER OMAMORI FOR HER CHARMS.':
+      "בטודאיג'י: התמונה שלה, ואוממורי של אייל לאוסף הקמעות שלה.",
+    'TURNS {turns} &middot; HOLDING SENBEI {holding} &middot; BEST {best}':
+      'תורות {turns} &middot; החזקת סנביי {holding} &middot; שיא {best}',
+    'Ariel and Arielle in Nara': 'אריאל ואריאל בנארה',
+    'Ariel and Arielle at Todaiji': "אריאל ואריאל בטודאיג'י",
+    'Ariel and Arielle at the roadside': 'אריאל ואריאל בצד הדרך',
+    'NARA MARATHON': 'מרתון נארה',
+    "THEY'VE BEEN GETTING SPICY LATELY.": 'הם נהיו חריפים בזמן האחרון.',
+    'TWO RACES': 'שני מרוצים',
+    'Out of Nara Station, two races are on. On one side, the Nara Marathon. On the other, a sprint between tourists holding senbei and the deer chasing them, very, very excited.':
+      'ביציאה מתחנת נארה מתנהלים שני מרוצים. מצד אחד, מרתון נארה. מצד שני, ספרינט בין תיירים שמחזיקים סנביי לבין האיילים שרודפים אחריהם, נרגשים מאוד מאוד.',
+    NARA: 'נארה',
+    "ARIEL'S APPROACH": 'הגישה של אריאל',
+    "Ariel's opinion of deer remains unchanged. He has taken the approach of Clouseau, his family's little Havanese: deer are to be barked at, not engaged with.":
+      'דעתו של אריאל על איילים לא השתנתה. הוא אימץ את הגישה של קלוזו, כלב ההוואנז הקטן של משפחתו: על איילים נובחים, לא מתעסקים איתם.',
+    'THE SENBEI STALL': 'דוכן הסנביי',
+    'THE VENDOR': 'המוכר',
+    "The senbei vendor sweeps two bucks apart with his broom. 'They've been getting spicy lately,' he says, and sells us a stack of senbei anyway. Get rid of them fast, and get to Todaiji.":
+      'מוכר הסנביי מפריד בין שני זכרים עם המטאטא שלו. "הם נהיו חריפים בזמן האחרון," הוא אומר, ובכל זאת מוכר לנו ערימת סנביי. היפטרו מהם מהר, והגיעו לטודאיג\'י.',
+    PURIFIED: 'מטוהרים',
+    'We made it to the Daibutsuden. At the great incense burner we waft the smoke over ourselves and come out purified, and the deer have nothing left to want from us.':
+      'הגענו לדאיבוצודן. ליד מבער הקטורת הגדול אנחנו מנופפים את העשן על עצמנו ויוצאים מטוהרים, ולאיילים כבר אין מה לרצות מאיתנו.',
+    'THE ROADSIDE': 'צד הדרך',
+    MUNCHED: 'נאכלנו',
+    'We were found at the side of the road, with the deer eating our clothes.':
+      'מצאו אותנו בצד הדרך, כשהאיילים אוכלים לנו את הבגדים.',
   },
 });

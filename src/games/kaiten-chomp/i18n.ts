@@ -1,4 +1,4 @@
-/** Kaiten Chomp in Japanese and Korean (see engine/i18n.ts). */
+/** Kaiten Chomp in Japanese, Korean and Hebrew (see engine/i18n.ts). */
 import { gameTranslator } from '../engine/i18n';
 
 const SWATCHES =
@@ -65,5 +65,35 @@ export const t = gameTranslator({
     'TRIPLE! +100': '같은 거 3개! +100',
     'VARIETY! +40': '골고루! +40',
     'HANGRY -2s': '배고파 -2s',
+  },
+  he: {
+    'Kaiten Chomp': "קאיטן צ'ומפ",
+    'Conveyor belt sushi game': 'משחק סושי על מסוע',
+    'For our first time<br />in Japan': 'לכבוד הפעם הראשונה<br />שלנו ביפן',
+    'She eats one bite<br />at a time. Choose!': 'היא אוכלת רק ביס אחד<br />בכל פעם. בחרו!',
+    rules: `${SWATCHES}<span class="g">+3s</span> מה שמתחשק לה x3<br /><span class="r">-2s</span> פספוס של מה שמתחשק<br /><span class="r">-3s</span> וסאבי<br /><span class="lv">שרימפ</span> x2, +1s<br /><span class="y">שלוש זהות</span> +100, +3s<br /><span class="y">שלוש שונות</span> +40, +1s`,
+    MILD: 'עדין',
+    SPICY: 'חריף',
+    WASABI: 'וסאבי',
+    EATEN: 'נאכלו',
+    '· SETS': '· סטים',
+    TOURIST: 'תייר',
+    REGULAR: 'לקוח קבוע',
+    FOODIE: 'גורמה',
+    'SUSHI MASTER': 'מאסטר סושי',
+    'KAITEN LEGEND': 'אגדת המסוע',
+    'FEVER x2': 'טירוף x2',
+    TEA: 'תה',
+    'FEVER!': 'טירוף!',
+    'SNEAKY! -3s': 'מלכודת! -3s',
+    'HOT! -3s': 'חריף! -3s',
+    'SPICY! +5': 'פיקנטי! +5',
+    'FAST CHEW': 'לעיסה מהירה',
+    'SHRIMP YUM! +{n}': 'שרימפ טעים! +{n}',
+    'SHRIMP! +{n}': 'שרימפ! +{n}',
+    'YUM! +{n}': 'טעים! +{n}',
+    'TRIPLE! +100': 'שלישייה! +100',
+    'VARIETY! +40': 'מגוון! +40',
+    'HANGRY -2s': 'רעבה ועצבנית -2s',
   },
 });

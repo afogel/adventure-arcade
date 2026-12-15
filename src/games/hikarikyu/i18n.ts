@@ -1,4 +1,4 @@
-/** Hikarikyu in Japanese and Korean (see engine/i18n.ts). */
+/** Hikarikyu in Japanese, Korean and Hebrew (see engine/i18n.ts). */
 import { gameTranslator } from '../engine/i18n';
 
 export const t = gameTranslator({
@@ -138,5 +138,74 @@ export const t = gameTranslator({
     '"One more."': '"하나 더."',
     'Everyone is drifting': '모두가 같은 쪽으로',
     'the same way, toward the lawn.': '잔디밭을 향해 흘러간다.',
+  },
+  he: {
+    Hikarikyu: 'היקאריקיו',
+    'A night garden of light': 'גן לילי של אור',
+    'Mute the sound': 'השתקת הצליל',
+    SOUND: 'צליל',
+    'Two people arriving at the garden gate in the rain': 'שני אנשים מגיעים לשער הגן בגשם',
+    'Two people, one umbrella, and a rainy night among the lights of Hama-rikyu. Touch the light, or just let the walk carry you both through.':
+      'שני אנשים, מטרייה אחת, ולילה גשום בין האורות של האמה-ריקיו. געו באור, או פשוט תנו להליכה לשאת את שניכם.',
+    '♪ SOUND ON': '♪ הפעילו צליל',
+    'Volume up, silent mode off.': 'הגבירו את הווליום, כבו מצב שקט.',
+    'ENTER THE GARDEN': 'היכנסו לגן',
+    GOODNIGHT: 'לילה טוב',
+    'The two of them walking out through the garden gate, arm in arm':
+      'השניים יוצאים דרך שער הגן, שלובי זרוע',
+    'Behind you the lights go on breathing in the rain. You walk out through the gate together, past the tall city lights, both still glowing a little.':
+      'מאחוריכם האורות ממשיכים לנשום בגשם. אתם יוצאים יחד דרך השער, על פני אורות העיר הגבוהים, ושניכם עדיין זוהרים קצת.',
+    'Hold anywhere to swell the light. Walk on when you like.':
+      'החזיקו בכל מקום כדי להגביר את האור. המשיכו ללכת מתי שתרצו.',
+    'Hold anywhere to swell the light.': 'החזיקו בכל מקום כדי להגביר את האור.',
+    'GOODNIGHT ›': 'לילה טוב ›',
+    'WALK ON ›': 'המשיכו ללכת ›',
+    'SKIP ›': 'דלגו ›',
+    'HAMA-RIKYU': 'האמה-ריקיו',
+    'The Egg Field': 'שדה הביצים',
+    'Tap an egg to push it. Its light spreads.': 'הקישו על ביצה כדי לדחוף אותה. האור שלה מתפשט.',
+    'The Old Tree': 'העץ העתיק',
+    'Drag along the trunk and branches to open flowers.':
+      'גררו לאורך הגזע והענפים כדי לפתוח פרחים.',
+    'The Forest': 'היער',
+    'Tap a tree to change its colour. Drag to draw light.':
+      'הקישו על עץ כדי לשנות את צבעו. גררו כדי לצייר אור.',
+    'The Glass Eggs': 'ביצי הזכוכית',
+    'Tap the glass eggs. Each one plays a note.': 'הקישו על ביצי הזכוכית. כל אחת מנגנת תו.',
+    'The Net of Light': 'רשת האור',
+    'Tap or drag across the net to send ripples.': 'הקישו או גררו על הרשת כדי לשלוח אדוות.',
+    'Pillars of Wind': 'עמודי הרוח',
+    'Hold to breathe in. Let go to breathe out.': 'החזיקו כדי לשאוף. שחררו כדי לנשוף.',
+    'The Tidal Pond': 'בריכת הגאות',
+    'Tap a tree to change its colour. Tap the water for ripples.':
+      'הקישו על עץ כדי לשנות את צבעו. הקישו על המים לאדוות.',
+    '"It\'s raining."': '"יורד גשם."',
+    '"It\'s better in the rain."': '"בגשם זה יותר יפה."',
+    'One umbrella between you,': 'מטרייה אחת לשניכם,',
+    'and a crowd at the gate.': 'והמון אנשים בשער.',
+    '"They changed colour': '"הן החליפו צבע',
+    'when you pushed one."': 'כשדחפת אחת מהן."',
+    'A small girl is explaining': 'ילדה קטנה מסבירה',
+    'the eggs to her father.': 'לאבא שלה על הביצים.',
+    'Three friends take the same': 'שלושה חברים מצלמים אותה',
+    'photo, one after another.': 'תמונה, אחד אחרי השני.',
+    'You take one of all three,': 'אתם מצלמים את שלושתם יחד,',
+    'no crow in it. They bow.': 'בלי אף עורב. הם קדים.',
+    '"Listen. The tide comes': '"תקשיבי. הגאות נכנסת',
+    'in here from the bay."': 'לכאן מהמפרץ."',
+    'An old couple nods, as if': 'זוג מבוגר מהנהן, כאילו',
+    'they had arranged it.': 'הם סידרו את זה.',
+    '"That one sang back to you."': '"הזאת שרה לך בחזרה."',
+    '"It sang back to us."': '"היא שרה לנו בחזרה."',
+    "A boy on his father's": 'ילד על הכתפיים של',
+    'shoulders reaches for it.': 'אבא שלו מושיט אליה יד.',
+    'Tourists whisper in four': 'תיירים לוחשים בארבע',
+    'languages. It all sounds': 'שפות. הכול נשמע',
+    'like the same word.': 'כמו אותה מילה.',
+    'The rain thins to a mist.': 'הגשם נהיה ערפל דק.',
+    '"One more?"': '"עוד אחד?"',
+    '"One more."': '"עוד אחד."',
+    'Everyone is drifting': 'כולם נסחפים לאותו',
+    'the same way, toward the lawn.': 'כיוון, אל המדשאה.',
   },
 });

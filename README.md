@@ -74,6 +74,18 @@ they have read (`thread_reads`). A message with `with_player_id` set is kept bet
 the arcade; without it, it is for the thread's whole audience. Direct messages and a forum fit the same tables: a new kind in
 `src/lib/message-text.ts`, a way for a player to post a message, and a view of a whole thread.
 
+### Languages
+
+The arcade speaks English, Japanese, Korean and Hebrew (`src/i18n/lang.ts`). The picker on the
+library page saves the choice in a cookie; without one the browser's own languages decide. Copy is
+written in English in the code, and each language has a dictionary from that English to its own
+words: `src/i18n/shell.ts` for the pages, each game's `i18n.ts` for the game.
+
+Hebrew is written right to left. The pages are served with `dir="rtl"` and mirror themselves. A
+game keeps its layout (the HUD, the buttons and the canvas stay where they are) and only its text
+turns: see `engine/i18n.ts`. Hebrew letters come from Handjet, embedded in `engine/font.css` by
+`tools/build_hebrew_font.py`.
+
 ### Releasing games
 
 In the backoffice each game has one of four states:
@@ -104,7 +116,7 @@ saved.
    | `loop.ts`                       | `startLoop(update, draw)`: the frame loop                                |
    | `audio.ts`                      | `beep`, the mute button (remembered across games), the shared output     |
    | `arcade.ts`                     | Level buttons, `bestScore`, `stored`, `reportScore(score)`               |
-   | `i18n.ts`                       | `gameTranslator`: the game's words in Japanese and Korean                |
+   | `i18n.ts`                       | `gameTranslator`: the game's words in Japanese, Korean and Hebrew        |
    | `cutscene.ts` + `cutscene.css`  | The full-screen, tap-to-turn-the-page opening story                      |
    | `shade.ts`                      | A WebGL lighting pass (Hikarikyu)                                        |
    | `walk.ts` (+ `walk-math.ts`)    | A first-person walk through pictures with depth, in WebGL2 (Tatamystery) |
@@ -117,7 +129,7 @@ saved.
 
    Link `../engine/base.css` after `font.css` and keep only what differs in the game's own
    `<style>`. Write the copy in English through `t(...)` from the game's `i18n.ts`, which holds
-   its Japanese and Korean dictionaries. Keep the best score under `<slug>.best`. Once `main.ts`
+   its Japanese, Korean and Hebrew dictionaries. Keep the best score under `<slug>.best`. Once `main.ts`
    grows past a thousand lines or so, split it the way the larger games do (`rules.ts` or
    `state.ts`, `config.ts`, `render.ts`, `sfx.ts`).
 

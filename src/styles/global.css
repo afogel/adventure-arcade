@@ -13,10 +13,63 @@
   --wood: #7a4a2c;
   --wood-dark: #4a2a18;
   --pixel:
-    'Press Start 2P', 'DotGothic16', 'Apple SD Gothic Neo', 'Malgun Gothic', ui-monospace, monospace;
+    'Press Start 2P', 'Arcade Hebrew', 'DotGothic16', 'Apple SD Gothic Neo', 'Malgun Gothic',
+    ui-monospace, monospace;
   --body:
-    'DotGothic16', 'Hiragino Sans', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+    'DotGothic16', 'Arcade Hebrew Text', 'Hiragino Sans', 'Apple SD Gothic Neo', 'Malgun Gothic',
+    system-ui, sans-serif;
   color-scheme: dark;
+}
+
+/*
+ * Hebrew: Handjet Black (SIL Open Font License 1.1), so Hebrew is drawn in square dots too. It is
+ * cut much smaller on its em than the Latin and Japanese pixel fonts, hence the size-adjust.
+ */
+@font-face {
+  font-family: 'Arcade Hebrew';
+  src: url('@fontsource/handjet/files/handjet-hebrew-900-normal.woff2') format('woff2');
+  font-display: swap;
+  size-adjust: 150%;
+  unicode-range: U+0590-05FF, U+FB1D-FB4F;
+}
+
+@font-face {
+  font-family: 'Arcade Hebrew Text';
+  src: url('@fontsource/handjet/files/handjet-hebrew-600-normal.woff2') format('woff2');
+  font-display: swap;
+  size-adjust: 128%;
+  unicode-range: U+0590-05FF, U+FB1D-FB4F;
+}
+
+/*
+ * The space and the punctuation of a Hebrew sentence, from the same font as its letters: the
+ * pixel fonts' own are a full square wide, which pulls Hebrew words apart. Only Hebrew pages ask
+ * for these (below), so the other languages look as they did.
+ */
+@font-face {
+  font-family: 'Arcade Hebrew Marks';
+  src: url('@fontsource/handjet/files/handjet-latin-900-normal.woff2') format('woff2');
+  font-display: swap;
+  size-adjust: 150%;
+  unicode-range: U+0020-0022, U+0027-0029, U+002C-002E, U+003A-003B, U+003F;
+}
+
+@font-face {
+  font-family: 'Arcade Hebrew Text Marks';
+  src: url('@fontsource/handjet/files/handjet-latin-600-normal.woff2') format('woff2');
+  font-display: swap;
+  size-adjust: 128%;
+  unicode-range: U+0020-0022, U+0027-0029, U+002C-002E, U+003A-003B, U+003F;
+}
+
+:root:lang(he) {
+  --pixel:
+    'Arcade Hebrew Marks', 'Press Start 2P', 'Arcade Hebrew', 'DotGothic16', ui-monospace, monospace;
+  --body:
+    'Arcade Hebrew Text Marks', 'DotGothic16', 'Arcade Hebrew Text', 'Hiragino Sans',
+    'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  /* that font's space is a narrow one */
+  word-spacing: 0.2em;
 }
 
 *,

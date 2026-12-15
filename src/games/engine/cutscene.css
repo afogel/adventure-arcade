@@ -114,6 +114,12 @@
   padding: 0.9em 1em;
   cursor: pointer;
 }
+/* Hebrew starts each page at the right, so the way out moves to the left. */
+:lang(he) #cut-skip {
+  right: auto;
+  left: 2.5cqw;
+}
+
 #cut-skip:hover,
 #cut-skip:focus-visible {
   color: #0d1020;

@@ -2,6 +2,7 @@
  * What a cabinet page tells the arcade about a visit, for the backoffice analytics. Kept apart
  * from the database code so the rules can be tested on their own.
  */
+import type { Lang } from '../i18n/lang';
 
 export const DEVICES = ['phone', 'tablet', 'desktop'] as const;
 export type Device = (typeof DEVICES)[number];
@@ -28,7 +29,7 @@ export interface PlayReport {
   /** Errors the game threw that nothing caught. */
   errors: number;
   /** The arcade's language for this visitor; filled in by the server. */
-  lang: 'en' | 'ja' | 'ko' | null;
+  lang: Lang | null;
 }
 
 const ID = /^[\w-]{8,64}$/u;

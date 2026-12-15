@@ -1,4 +1,4 @@
-/** Kappaslashi in Japanese and Korean (see engine/i18n.ts). */
+/** Kappaslashi in Japanese, Korean and Hebrew (see engine/i18n.ts). */
 import { gameTranslator } from '../engine/i18n';
 
 export const t = gameTranslator({
@@ -681,5 +681,350 @@ export const t = gameTranslator({
     'There is a 100-yen shop round the corner. Their peelers are very forgiving.':
       '모퉁이에 100엔 숍이 있어. 거기 필러는 아주 너그러워.',
     'Maybe you should try buying your knives at Don Quijote.': '돈키호테에서 칼을 사 보는 게 어때.',
+  },
+  he: {
+    Kappaslashi: 'קאפאסלאשי',
+    'Knife slicing game': 'משחק חיתוך בסכין',
+    'Show the artwork': 'הצגת האיור',
+    ART: 'איור',
+    TEXT: 'טקסט',
+    'TAP ANYWHERE FOR THE TEXT': 'הקישו בכל מקום לטקסט',
+    goal: '<span class="y">המטרה</span> לחזור הביתה עם <span class="g">הסכין הכי טובה</span> שאפשר. אפשר לקנות רק <span class="r">אחת</span>, אז הסתובבו קצת: שלוש חנויות, שלוש סכינים, והמשובחת מכולן מסתתרת בחדר אחורי.',
+    rules:
+      '<span class="y">החליקו</span> ישר לרוחב כדי לחתוך <span class="g">בדיוק</span> למספר שביקשו. חיתוכים נקיים מזכים בכבוד, ועל פשלות מראים לכם את הדלת. רצפים נקיים וקומבואים נסתרים מרשימים עוד יותר.',
+    'PICK YOUR KNIFE': 'בחרו סכין',
+    'The knife you hunt for sets the day. Harder knives need more skill, and multiply your score.':
+      'הסכין שאתם מחפשים קובעת את היום. סכינים קשות יותר דורשות יותר מיומנות, ומכפילות את הניקוד.',
+    easy: 'קל',
+    'slice or chop': 'פריסה או קיצוץ',
+    'long, hard': 'ארוכה, קשה',
+    KAPPABASHI: 'קאפאבאשי',
+    'goal slim':
+      '<span class="y">המטרה</span> לקנות את הסכין הכי טובה. יש לכם רק אחת: השוו קודם בין החנויות.',
+    'BACK TO STREET': 'חזרה לרחוב',
+    OK: 'אישור',
+    'HAPPY WITH IT?': 'מרוצים ממנה?',
+    'BUY & GO HOME': 'לקנות וללכת הביתה',
+    'KEEP LOOKING': 'להמשיך לחפש',
+    'SHOWN THE DOOR': 'הראו לכם את הדלת',
+    'LEAVE QUIETLY': 'לצאת בשקט',
+    'WRAPPED!': 'נעטפה!',
+    ' Heard: "{what}"': ' שמעתם: "{what}"',
+    "You've saved for months for one thing: the best hand-forged knife you can find on Kappabashi, Tokyo's kitchen-knife street.":
+      'חסכתם חודשים בשביל דבר אחד: סכין בעבודת יד, הכי טובה שתמצאו בקאפאבאשי, רחוב סכיני המטבח של טוקיו.',
+    "Each shop keeps one master's knife in the back room, and they are not equal. Win a keeper's respect and they'll start hinting about theirs.":
+      'כל חנות שומרת סכין אומן אחת בחדר האחורי, והן לא שוות זו לזו. זכו בכבוד של בעל החנות והוא יתחיל לרמוז על שלו.',
+    'Three shops, three different knives. Shop around: test a knife to learn its quality, and cut exact, even and straight to win respect. Botch it and you are shown the door.':
+      'שלוש חנויות, שלוש סכינים שונות. הסתובבו: נסו סכין כדי לגלות את האיכות שלה, וחתכו מדויק, שווה וישר כדי לזכות בכבוד. אם תפשלו, יראו לכם את הדלת.',
+    'You can buy only ONE knife, and buying ends your day. So compare the shops first, then buy the best you can: the better the knife, the bigger your score. Shops shut at 18:00.':
+      'אפשר לקנות רק סכין אחת, והקנייה מסיימת את היום. אז השוו קודם בין החנויות, ואז קנו את הכי טובה שתוכלו: ככל שהסכין טובה יותר, הניקוד גבוה יותר. החנויות נסגרות ב-18:00.',
+    'PICK KNIFE': 'בחרו סכין',
+    '10:00. Three shops sell a {name}, and no two are as good. Which first? (No walk to your first shop.)':
+      '10:00. שלוש חנויות מוכרות {name}, ואין שתיים באותה רמה. לאן קודם? (אין הליכה לחנות הראשונה.)',
+    'NOT WELCOME': 'לא רצויים',
+    CLOSED: 'סגור',
+    'OPENS {time}': 'נפתח ב-{time}',
+    'OPEN TILL {time}': 'פתוח עד {time}',
+    '{shop} shut at {time}. Their hours vary! Time lost.':
+      '{shop} נסגרה ב-{time}. השעות שלהם משתנות! הזמן אבד.',
+    "The master's knife: a {knife} from {shop}, quality {quality}. It ends your day and adds about {worth} to your score. You only get one knife.":
+      'סכין האומן: {knife} מ{shop}, איכות {quality}. היא מסיימת את היום ומוסיפה בערך {worth} לניקוד. מקבלים רק סכין אחת.',
+    'A {knife} from {shop}, quality {quality}. It ends your day and adds about {worth} to your score. You only get one knife.':
+      '{knife} מ{shop}, איכות {quality}. היא מסיימת את היום ומוסיפה בערך {worth} לניקוד. מקבלים רק סכין אחת.',
+    "Their master's knife is still in the back room. Win RESPECT {need} (you're at {respect}) and it comes out.":
+      'סכין האומן שלהם עדיין בחדר האחורי. הגיעו לכבוד {need} (יש לכם {respect}) והיא תצא.',
+    "Their master's knife is out, and it's finer than this one.":
+      'סכין האומן שלהם כבר בחוץ, והיא משובחת מזאת.',
+    'You tried a better one at {shop} (quality {quality}).':
+      'ניסיתם אחת טובה יותר ב{shop} (איכות {quality}).',
+    "Still open to you: {shops}. A better knife, or a master's knife, there would score more.":
+      'עדיין פתוחות בפניכם: {shops}. סכין טובה יותר, או סכין אומן, שם תזכה ביותר נקודות.',
+    ' and ': ' ו-',
+    "But remember the rumour: {shop} isn't the shop with the finest master's knife.":
+      'אבל זכרו את השמועה: {shop} היא לא החנות עם סכין האומן המשובחת ביותר.',
+    'BEFORE YOU GO: {warnings}': 'לפני שהולכים: {warnings}',
+    "Every other shop is closed or won't have you. This is as good as today gets.":
+      'כל שאר החנויות סגורות או לא מוכנות לקבל אתכם. יותר טוב מזה לא יהיה היום.',
+    POOF: 'פוף',
+    '{n} CRUMBS COUNT!': '{n} פירורים נספרים!',
+    'A CRUMB COUNTS!': 'פירור נספר!',
+    'WOBBLY SWIPE': 'החלקה עקומה',
+    wobbly: 'עקום',
+    miss: 'פספוס',
+    'SWIPE ACROSS TO CUT': 'החליקו לרוחב כדי לחתוך',
+    'CHOP!': 'קיצוץ!',
+    'TAP RIGHT ON IT TO CHOP': 'הקישו בדיוק עליו כדי לקצוץ',
+    'A crumb counted as a piece. Cut well clear of the ends.':
+      'פירור נספר כחתיכה. חתכו רחוק מהקצוות.',
+    'Your last swipe cut {n} peanuts at once. Angle it to cross only what you need.':
+      'ההחלקה האחרונה חתכה {n} בוטני קלקר בבת אחת. הטו אותה כך שתחצה רק את מה שצריך.',
+    'One cut too many. Plan your cuts before you swipe.':
+      'חיתוך אחד יותר מדי. תכננו את החיתוכים לפני שמחליקים.',
+    ' {n} swipes missed: start and finish outside the piece.':
+      ' {n} החלקות פספסו: התחילו וסיימו מחוץ לחתיכה.',
+    ' {n} swipe missed: start and finish outside the piece.':
+      ' החלקה אחת פספסה: התחילו וסיימו מחוץ לחתיכה.',
+    'You needed {n} more cuts. Start swiping sooner.':
+      'חסרו לכם עוד {n} חיתוכים. התחילו להחליק מוקדם יותר.',
+    'You needed {n} more cut. Start swiping sooner.':
+      'חסר לכם עוד חיתוך אחד. התחילו להחליק מוקדם יותר.',
+    'Lopsided pieces cost respect. The dashed lines show where even cuts go.':
+      'חתיכות לא שוות עולות בכבוד. הקווים המקווקווים מראים איפה עוברים חיתוכים שווים.',
+    'Lopsided pieces cost respect. Cut each peanut through its middle.':
+      'חתיכות לא שוות עולות בכבוד. חתכו כל בוטן קלקר באמצע.',
+    'Too slow: they want it done with time to spare. Plan your cuts, then go.':
+      'לאט מדי: הם רוצים שתסיימו עם זמן בצד. תכננו את החיתוכים, ואז קדימה.',
+    'Wobbly swipes cost respect: keep your finger in a straight line.':
+      'החלקות עקומות עולות בכבוד: שמרו על האצבע בקו ישר.',
+    'Par was {par} cuts, you used {cuts}. One swipe can cut two things in a row.':
+      'הפאר היה {par} חיתוכים, השתמשתם ב-{cuts}. החלקה אחת יכולה לחתוך שני דברים ברצף.',
+    'Clean! More pieces, cut evenly, win the most respect.':
+      'נקי! יותר חתיכות, חתוכות שווה, מזכות בהכי הרבה כבוד.',
+    'streak {n}': 'רצף {n}',
+    'NEW COMBO! {name} +{n}': 'קומבו חדש! {name} +{n}',
+    'STREAK x{n}': 'רצף x{n}',
+    MIRROR: 'מראה',
+    PARALLEL: 'מקביל',
+    SQUARE: 'ריבוע',
+    QUICKDRAW: 'שליפה מהירה',
+    LIGHTNING: 'ברק',
+    DAIKON: 'דאיקון',
+    FOAM: 'קלקר',
+    'OK +{points} EVEN {percent}%': 'בסדר +{points} שווה {percent}%',
+    ' PAR': ' פאר',
+    exact: 'מדויק',
+    par: 'פאר',
+    even: 'שווה',
+    lopsided: 'לא שווה',
+    slow: 'לאט',
+    'too many': 'יותר מדי',
+    'time up': 'נגמר הזמן',
+    'TOO MANY: {n}': 'יותר מדי: {n}',
+    'TIME UP: {n}': 'נגמר הזמן: {n}',
+    'ONE SHORT!': 'חסר אחד!',
+    "{shop} won't have you back today.": '{shop} לא תקבל אתכם שוב היום.',
+    'You clearly know knives.': 'רואים שאתם מבינים בסכינים.',
+    'Well? How did it feel?': 'נו? איך זה הרגיש?',
+    'Hm. Maybe something simpler?': 'המם. אולי משהו פשוט יותר?',
+    "That's enough testing for today. Buy it, or try another shop.":
+      'מספיק ניסיונות להיום. קנו אותה, או נסו חנות אחרת.',
+    'Between us... {clue}': 'בינינו... {clue}',
+    'You have good hands. Let me bring something out from the back...':
+      'יש לכם ידיים טובות. תנו לי להוציא משהו מהחדר האחורי...',
+    '{shop} pulls the shutter down behind you.': '{shop} מורידה את התריס מאחוריכם.',
+    'Back on the street.': 'חזרה ברחוב.',
+    RESPECT: 'כבוד',
+    'TEST {n}/{of}': 'ניסיון {n}/{of}',
+    'CUT INTO {n}': 'חתכו ל-{n}',
+    'SWIPE ACROSS, OR TAP TO CHOP': 'החליקו לרוחב, או הקישו לקיצוץ',
+    'PACKING PEANUT': 'בוטן קלקר',
+    'PIECES {n}/{of}': 'חתיכות {n}/{of}',
+    '  {n} TO GO': '  נשארו {n}',
+    'CUTS {cuts} PAR {par}': 'חיתוכים {cuts} פאר {par}',
+    '- - - EVEN CUTS': '- - - חיתוכים שווים',
+    'EXACT!': 'מדויק!',
+    'Test a knife in a shop to learn its quality.': 'נסו סכין בחנות כדי לגלות את האיכות שלה.',
+    ' {n} shops not tried yet.': ' {n} חנויות שעוד לא ניסיתם.',
+    ' {n} shop not tried yet.': ' חנות אחת שעוד לא ניסיתם.',
+    "Best tried so far: {shop} (master's knife), quality {quality}.":
+      'הכי טובה שניסיתם עד עכשיו: {shop} (סכין אומן), איכות {quality}.',
+    'Best tried so far: {shop}, quality {quality}.':
+      'הכי טובה שניסיתם עד עכשיו: {shop}, איכות {quality}.',
+    ' They remember you...': ' זוכרים אתכם שם...',
+    ' They like you.': ' מחבבים אתכם שם.',
+    'CALL IT A DAY': 'לסיים את היום',
+    '{time}. {n} min walk to any shop.': '{time}. {n} דקות הליכה לכל חנות.',
+    'LONG: CUTS RUN ON': 'ארוכה: החיתוך ממשיך הלאה',
+    'STOPS AT YOUR FINGER': 'נעצרת באצבע',
+    'TAP CHOP': 'הקשה = קיצוץ',
+    "The master's knife is out!": 'סכין האומן בחוץ!',
+    "Master's knife at RESPECT {n}.": 'סכין אומן בכבוד {n}.',
+    '"{say}" {keeper}. Shuts {close}. RESPECT {respect}/100. {goal} Tests left: {left}.':
+      '"{say}" {keeper}. נסגר ב-{close}. כבוד {respect}/100. {goal} ניסיונות שנשארו: {left}.',
+    "MASTER'S KNIFE": 'סכין אומן',
+    'QUALITY {n}': 'איכות {n}',
+    'QUALITY ? (test it)': 'איכות ? (נסו אותה)',
+    'TEST {n}m': "לנסות {n} דק'",
+    'NO MORE TESTS': 'אין עוד ניסיונות',
+    'NO TIME': 'אין זמן',
+    'TRY IT FIRST': 'קודם נסו אותה',
+    "THE MASTER'S KNIFE!": 'סכין האומן!',
+    'BOUGHT. BARELY.': 'נקנתה. בקושי.',
+    'BOUGHT!': 'נקנתה!',
+    "The master's knife, from the back room! ": 'סכין האומן, מהחדר האחורי! ',
+    'They bowed you out of the shop.': 'ליוו אתכם בקידות אל מחוץ לחנות.',
+    'They sold it to you with a long sigh.': 'מכרו לכם אותה באנחה ארוכה.',
+    'They wrapped it politely.': 'עטפו אותה בנימוס.',
+    'A {knife} from {shop}, quality {quality}. {wrap}': '{knife} מ{shop}, איכות {quality}. {wrap}',
+    'EMPTY-HANDED': 'בידיים ריקות',
+    'Shown the door by {n} shops. Word travels fast on Kappabashi. Home with no knife.':
+      'הראו לכם את הדלת ב-{n} חנויות. שמועות עוברות מהר בקאפאבאשי. הביתה בלי סכין.',
+    'Shown the door by {n} shop. Word travels fast on Kappabashi. Home with no knife.':
+      'הראו לכם את הדלת בחנות אחת. שמועות עוברות מהר בקאפאבאשי. הביתה בלי סכין.',
+    'The shutters came down all along Kappabashi. Home with no knife.':
+      'התריסים ירדו לכל אורך קאפאבאשי. הביתה בלי סכין.',
+    'COMBOS FOUND {n}/{of}: {list}': 'קומבואים שהתגלו {n}/{of}: {list}',
+    'TESTS {tests} · CUTS {cuts} · KNIFE {knife} · BEST {best}':
+      'ניסיונות {tests} · חיתוכים {cuts} · סכין {knife} · שיא {best}',
+    '{time}. Back out on Kappabashi.': '{time}. חזרה בקאפאבאשי.',
+    '{time}. Back out on Kappabashi. Tsubaya was only the first: two more shops, each with its own hours, its own snob and its own {knife}. Which is best?':
+      '{time}. חזרה בקאפאבאשי. צובאיה הייתה רק הראשונה: יש עוד שתי חנויות, לכל אחת שעות משלה, סנוב משלה ו{knife} משלה. מי הכי טובה?',
+    'Take your time. The knives are not going anywhere.':
+      'קחו את הזמן. הסכינים לא הולכות לשום מקום.',
+    NAKIRI: 'נאקירי',
+    'Square vegetable blade. Tap to chop straight down.':
+      'להב ירקות מרובע. הקישו כדי לקצוץ ישר למטה.',
+    GYUTO: 'גיוטו',
+    'Long blade: every cut carries on past your finger. Hard to control.':
+      'להב ארוך: כל חיתוך ממשיך מעבר לאצבע. קשה לשלוט.',
+    BUNKA: 'בונקה',
+    'Nimble k-tip: cuts stop right at your finger. +2s every cut.':
+      'חוד K זריז: החיתוך נעצר בדיוק באצבע. +2s לכל חיתוך.',
+    TSUBAYA: 'צובאיה',
+    'Over 1,000 knives, quick 15-min tests.': 'יותר מ-1,000 סכינים, ניסיונות זריזים של 15 דקות.',
+    'Knife nut in round glasses': 'משוגע לסכינים במשקפיים עגולים',
+    'Every steel, every grind. What shall we try?': 'כל פלדה, כל השחזה. מה ננסה?',
+    'Hm! Not bad.': 'המם! לא רע.',
+    'Clean. You have done this before.': 'נקי. כבר עשיתם את זה פעם.',
+    'Oh! The knife liked that.': 'או! הסכין אהבה את זה.',
+    'Nice. I may write that down.': 'יפה. אולי ארשום את זה.',
+    'Ooh, you did not even squint.': 'אוו, אפילו לא צמצמתם עיניים.',
+    'That cut has a future.': 'לחיתוך הזה יש עתיד.',
+    'Good. My glasses did not fog up once.': 'טוב. המשקפיים שלי לא התערפלו אפילו פעם.',
+    'Oh dear.': 'אוי ואבוי.',
+    'That is not how we hold a knife.': 'לא ככה מחזיקים סכין.',
+    'You are sawing. Why are you sawing?': 'אתם מנסרים. למה אתם מנסרים?',
+    'Please do not wave it, it is not a fan.': 'בבקשה לא לנופף בה, זאת לא מניפה.',
+    'My glasses just fogged up in shame.': 'המשקפיים שלי התערפלו מרוב בושה.',
+    'Gently. It is a knife, not a hammer.': 'בעדינות. זאת סכין, לא פטיש.',
+    'Was that on purpose? Tell me it was not.': 'זה היה בכוונה? תגידו לי שלא.',
+    'I have 1,000 knives and not one of them deserves what you just did.':
+      'יש לי 1,000 סכינים, ואף אחת מהן לא ראויה למה שעשיתם עכשיו.',
+    'You hold that like a TV remote. Out you go, please.':
+      'אתם מחזיקים אותה כמו שלט של טלוויזיה. החוצה, בבקשה.',
+    'I am going to need to lie down. Please see yourself out.':
+      'אני צריך לשכב קצת. צאו בבקשה בעצמכם.',
+    'Every knife in here just went a little bit blunt out of sadness.':
+      'כל סכין פה נהייתה קצת קהה מרוב עצב.',
+    "Our master's knife? The owner traded three good ones for it.":
+      'סכין האומן שלנו? הבעלים החליף אותה בשלוש סכינים טובות.',
+    'The owner keeps the back-room knife in a box lined with silk. He talks to it.':
+      'הבעלים שומר את הסכין מהחדר האחורי בקופסה מרופדת משי. הוא מדבר איתה.',
+    "A chef from Osaka once cried when we showed him our master's knife. Happy crying.":
+      'שף מאוסקה בכה פעם כשהראינו לו את סכין האומן שלנו. בכי של אושר.',
+    "Only twelve customers have held our master's knife. You could be thirteen.":
+      'רק שנים עשר לקוחות החזיקו את סכין האומן שלנו. אתם יכולים להיות השלושה עשר.',
+    'Our back-room knife has its own little cushion. It is a very good cushion.':
+      'לסכין מהחדר האחורי יש כרית קטנה משלה. כרית טובה מאוד.',
+    SEISUKE: 'סייסוקה',
+    'Named smiths. The snobbiest on the street. Hours vary!':
+      'נפחים עם שם. הכי סנובים ברחוב. השעות משתנות!',
+    'Sharp young assistant': 'עוזר צעיר וחד',
+    'All signed by the smith. Feel that finish.': 'הכול חתום בידי הנפח. תרגישו את הגימור.',
+    'Acceptable.': 'קביל.',
+    'The smith would approve.': 'הנפח היה מאשר.',
+    'Hm. Not entirely shameful.': 'המם. לא לגמרי מביש.',
+    'Fine. I will stop frowning. For now.': 'בסדר. אפסיק לקמט את המצח. בינתיים.',
+    'The steel is pleased. Do not let it go to your head.': 'הפלדה מרוצה. שלא יעלה לכם לראש.',
+    'Adequate. I mean that as a compliment.': 'מספק. אני מתכוון לזה כמחמאה.',
+    'The smith nodded. Once.': 'הנפח הנהן. פעם אחת.',
+    '*sharp intake of breath*': '*שאיפה חדה של אוויר*',
+    'Please. That is a Kurosaki-class edge.': 'בבקשה. זה להב ברמה של קורוסאקי.',
+    'The smith felt that. From across town.': 'הנפח הרגיש את זה. מהצד השני של העיר.',
+    'You have the hands of a man opening a parcel.': 'יש לכם ידיים של מישהו שפותח חבילה.',
+    'Are you cutting, or negotiating with it?': 'אתם חותכים, או מנהלים איתה משא ומתן?',
+    'I will pretend I did not see that.': 'אעמיד פנים שלא ראיתי את זה.',
+    'That knife cost more than your shoes.': 'הסכין הזאת עלתה יותר מהנעליים שלכם.',
+    'We are, ah, closing early. For you.': 'אנחנו, אה, סוגרים מוקדם. בשבילכם.',
+    'You have disgraced my master, his master, and the anvil they share.':
+      'ביישתם את המורה שלי, את המורה שלו, ואת הסדן המשותף שלהם.',
+    'The smith will hear of this. He will weep into his whetstone.':
+      'הנפח ישמע על זה. הוא יבכה לתוך אבן ההשחזה שלו.',
+    'Kindly leave before the knives notice who touched them.':
+      'צאו בבקשה לפני שהסכינים ישימו לב מי נגע בהן.',
+    'Do you also open wine bottles with a katana? Please go.':
+      'אתם גם פותחים בקבוקי יין עם קטאנה? לכו בבקשה.',
+    'I will need to purify this cutting board. With fire. Goodbye.':
+      'אצטרך לטהר את קרש החיתוך הזה. באש. שלום.',
+    'The smith signs every knife in our back room. Every one.':
+      'הנפח חותם על כל סכין בחדר האחורי שלנו. על כל אחת.',
+    'Our back-room knife took the smith eleven months. He only spoke to it.':
+      'הסכין מהחדר האחורי לקחה לנפח אחד עשר חודשים. הוא דיבר רק איתה.',
+    "They say the smith quenched our master's knife in snow from Mount Fuji. They say.":
+      "אומרים שהנפח חיסם את סכין האומן שלנו בשלג מהר פוג'י. אומרים.",
+    'The back room is locked twice. The second lock is for people like you.':
+      'החדר האחורי נעול פעמיים. המנעול השני הוא בשביל אנשים כמוכם.',
+    'The smith refuses to sell the back-room knife to anyone who says "awesome".':
+      'הנפח מסרב למכור את הסכין מהחדר האחורי למי שאומר "מגניב".',
+    'KAMA-ASA': 'קאמה-אסה',
+    'Since 1908. Patient and forgiving: +3s every cut.': 'מאז 1908. סבלנית וסלחנית: +3s לכל חיתוך.',
+    'Calm lady in indigo': 'גברת רגועה בכחול אינדיגו',
+    'Nothing flashy. Just knives that work.': 'שום דבר נוצץ. פשוט סכינים שעובדות.',
+    'Nicely done.': 'יפה מאוד.',
+    'Good, steady hands.': 'ידיים טובות ויציבות.',
+    'Lovely. Like slicing silk.': 'מקסים. כמו לפרוס משי.',
+    'My grandmother would have smiled at that.': 'סבתא שלי הייתה מחייכת מזה.',
+    'Calm and clean. That is the way.': 'רגוע ונקי. ככה צריך.',
+    'There you go, dear.': 'הנה, חמודים.',
+    'Mm. Very tidy.': 'ממ. מסודר מאוד.',
+    'Mm. Slowly, slowly.': 'ממ. לאט, לאט.',
+    'Again, calmer this time.': 'שוב, הפעם ברוגע.',
+    'Breathe, dear. The daikon is not going anywhere.': 'לנשום, חמודים. הדאיקון לא הולך לשום מקום.',
+    'Oh my. Shall I fetch you a spoon?': 'אוי. להביא לכם כפית?',
+    'Softer. You are not angry at it.': 'יותר ברכות. אתם לא כועסים עליו.',
+    'Try again. Pretend it is tofu.': 'נסו שוב. דמיינו שזה טופו.',
+    'Goodness, the whole counter shook.': 'אלוהים, כל הדלפק רעד.',
+    'Perhaps come back after some practice? Some years of practice.':
+      'אולי תחזרו אחרי קצת אימון? כמה שנים של אימון.',
+    'My grandmother cut better with her eyes closed. In 1952. Goodnight, dear.':
+      'סבתא שלי חתכה יותר טוב בעיניים עצומות. ב-1952. לילה טוב, חמודים.',
+    'Oh dear. You saw the daikon like it owes you money.':
+      'אוי. אתם מנסרים את הדאיקון כאילו הוא חייב לכם כסף.',
+    'I think you would be happier with scissors. Lovely scissors.':
+      'נראה לי שתהיו מאושרים יותר עם מספריים. מספריים מקסימים.',
+    'Our founder is turning in his grave, and he was a calm man.':
+      'המייסד שלנו מתהפך בקברו, והוא היה איש רגוע.',
+    'Go home, drink some tea, and stay away from sharp things for a while.':
+      'לכו הביתה, שתו תה, והתרחקו מדברים חדים לזמן מה.',
+    'Ours is old, honest steel. My grandmother cooked with it.':
+      'שלנו היא פלדה ישנה והגונה. סבתא שלי בישלה איתה.',
+    "Our master's knife has fed four generations. And one very lucky cat.":
+      'סכין האומן שלנו האכילה ארבעה דורות. וחתול אחד עם הרבה מזל.',
+    'The back-room knife was a wedding present. The marriage did not last. The knife did.':
+      'הסכין מהחדר האחורי הייתה מתנת חתונה. הנישואים לא החזיקו מעמד. הסכין כן.',
+    "We keep the master's knife wrapped in my grandfather's old apron.":
+      'אנחנו שומרים את סכין האומן עטופה בסינר הישן של סבא שלי.',
+    'Our back-room knife has never once been in a dishwasher. We checked.':
+      'הסכין מהחדר האחורי שלנו לא הייתה אף פעם במדיח. בדקנו.',
+    'Between you and me, there is no finer knife on this street. Not anywhere.':
+      'בינינו, אין סכין משובחת יותר ברחוב הזה. בשום מקום.',
+    'The other shops? They come here to look at ours. Quietly.':
+      'החנויות האחרות? הם באים לכאן להסתכל על שלנו. בשקט.',
+    'If you find a better knife than ours on this street, I will eat my apron.':
+      'אם תמצאו ברחוב הזה סכין טובה משלנו, אני אוכל את הסינר שלי.',
+    'Ours is the one the other keepers whisper about.':
+      'שלנו היא זאת שבעלי החנויות האחרים מתלחשים עליה.',
+    'Very fine. But they say {best} keeps something finer in the back.':
+      'משובחת מאוד. אבל אומרים שב{best} שומרים משהו משובח יותר מאחור.',
+    'Ours is excellent. {best} has better. Do not tell them I said that.':
+      'שלנו מצוינת. ב{best} יש טובה יותר. אל תגידו להם שאמרתי.',
+    'Second best on the street. {best} beat us. We do not talk about {best}.':
+      'השנייה הכי טובה ברחוב. {best} ניצחו אותנו. אנחנו לא מדברים על {best}.',
+    'Lovely knife. Still, I would go and charm {best} if I were you.':
+      'סכין מקסימה. ובכל זאת, במקומכם הייתי הולך להקסים את {best}.',
+    'An honest knife, not a show piece. Both the others keep finer ones.':
+      'סכין הגונה, לא פריט לתצוגה. בשתי האחרות שומרים משובחות יותר.',
+    'Ours is the humble one. If you want the best, try {best}.':
+      'שלנו היא הצנועה. אם אתם רוצים את הכי טובה, נסו את {best}.',
+    'Honestly? {best} has the knife you want. Ours is for cooking, not showing off.':
+      'בכנות? ב{best} יש את הסכין שאתם רוצים. שלנו היא לבישול, לא להשוויץ.',
+    'We are not the shop for treasures. {best} is. Ours is for Tuesday dinners.':
+      'אנחנו לא החנות לאוצרות. {best} כן. שלנו היא לארוחות של יום שלישי.',
+    'Oh, I can tell you put your knives in the dishwasher. These are not for you.':
+      'אה, רואים עליכם שאתם שמים סכינים במדיח. אלה לא בשבילכם.',
+    'There is a 100-yen shop round the corner. Their peelers are very forgiving.':
+      'יש חנות של 100 ין מעבר לפינה. הקולפנים שלהם סלחניים מאוד.',
+    'Maybe you should try buying your knives at Don Quijote.':
+      'אולי כדאי שתקנו סכינים בדון קיחוטה.',
   },
 });
