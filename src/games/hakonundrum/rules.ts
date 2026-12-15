@@ -1,8 +1,9 @@
-// hakonundrum: the deck, the passengers and the secret seating rules. No drawing here.
+// hakonundrum: the car, the passengers and the secret seating rules. No drawing here.
 //
-// The deck is a 4 x 4 grid of seats with an aisle down the middle: columns 0-1 on the port side,
-// 2-3 on the starboard side. Row 0 is the bow (the front, where the wind is), row 3 the stern.
+// The car is a 4 x 4 grid of seats with an aisle down the middle: columns 0-1 on one side, 2-3 on
+// the other. Row 0 is the front row, by the door; row 3 is the back row, with room to recline.
 // Two seats are neighbours when they touch side by side or front to back without crossing the aisle.
+// (Some names here, `isRail`, `kid-bow`, `local-stern`, date from the game's first setting, a ship.)
 
 import { t } from './i18n';
 
@@ -29,7 +30,7 @@ export function seatCol(seat: number): number {
 export function seatRow(seat: number): number {
   return Math.floor(seat / COLS);
 }
-/** Next to the rail (the outside columns), where the view is. */
+/** By the window (the outside columns), where the view is. */
 export function isRail(seat: number): boolean {
   const col = seatCol(seat);
   return col === 0 || col === COLS - 1;
@@ -104,8 +105,8 @@ export const RULES: readonly Rule[] = [
   },
   {
     id: 'tourist-rail',
-    log: t('TOURISTS WANT A SEAT BY THE RAIL'),
-    grumbles: [t("I CAN'T SEE THE TORII!"), t('THE VIEW! WHERE IS IT?'), t('ALL I SEE IS HEADS.')],
+    log: t('TOURISTS WANT A WINDOW SEAT'),
+    grumbles: [t("I CAN'T SEE MT FUJI!"), t('THE VIEW! WHERE IS IT?'), t('ALL I SEE IS HEADS.')],
     cheers: [t('WHAT A VIEW!'), t('THERE IS FUJI!')],
     judge: (v) => (v.me.kind === 'tourist' ? isRail(v.seat) : null),
     matters: (load) => count(load, (p) => p.kind === 'tourist') >= 1,
@@ -114,15 +115,19 @@ export const RULES: readonly Rule[] = [
     id: 'kid-bow',
     log: t('KIDS WANT THE FRONT ROW'),
     grumbles: [t('ARE WE THERE YET?'), t('I CANT SEE ANYTHING!'), t('BORING BACK HERE!')],
-    cheers: [t('FULL SPEED AHEAD!'), t("I'M THE CAPTAIN!")],
+    cheers: [t('FULL SPEED AHEAD!'), t("I'M THE DRIVER!")],
     judge: (v) => (v.me.kind === 'kid' ? seatRow(v.seat) === 0 : null),
     matters: (load) => count(load, (p) => p.kind === 'kid') >= 1,
   },
   {
     id: 'granny-wind',
     log: t('GRANNIES STAY OUT OF THE FRONT ROW'),
-    grumbles: [t('TOO WINDY! MY HAIR!'), t('BRR, THIS SPRAY!'), t('MY HAT WILL FLY OFF!')],
-    cheers: [t('NICE AND SNUG.'), t('NO WIND HERE.')],
+    grumbles: [
+      t('THAT DOOR! SUCH A DRAUGHT!'),
+      t('THE DOOR KEEPS OPENING!'),
+      t('EVERYONE WALKS PAST ME!'),
+    ],
+    cheers: [t('NICE AND SNUG.'), t('NO DRAUGHT HERE.')],
     judge: (v) => (v.me.kind === 'granny' ? seatRow(v.seat) !== 0 : null),
     matters: (load) => count(load, (p) => p.kind === 'granny') >= 1,
   },
@@ -154,13 +159,9 @@ export const RULES: readonly Rule[] = [
   },
   {
     id: 'local-stern',
-    log: t('OFFICE WORKERS HIDE IN THE BACK ROW'),
-    grumbles: [
-      t('MY BOSS MIGHT SEE ME!'),
-      t("I'M MEANT TO BE AT WORK."),
-      t('TOO EXPOSED UP HERE.'),
-    ],
-    cheers: [t('NOBODY SAW ME. GOOD.')],
+    log: t('OFFICE WORKERS WANT THE BACK ROW, TO RECLINE'),
+    grumbles: [t("I CAN'T RECLINE HERE."), t('SOMEONE IS BEHIND ME.'), t('I JUST WANT A NAP.')],
+    cheers: [t('SEAT BACK. BEER OPEN.')],
     judge: (v) => (v.me.kind === 'local' ? seatRow(v.seat) === ROWS - 1 : null),
     matters: (load) => count(load, (p) => p.kind === 'local') >= 1,
   },
@@ -179,9 +180,9 @@ export const RULES: readonly Rule[] = [
   },
   {
     id: 'yellow-aisle',
-    log: t('YELLOW HATS SIT ON THE AISLE, AWAY FROM THE RAIL'),
-    grumbles: [t('I FEEL SEASICK HERE.'), t('TOO CLOSE TO THE WATER!'), t('MY TUMMY...')],
-    cheers: [t('STEADY AS SHE GOES.')],
+    log: t('YELLOW HATS SIT ON THE AISLE, AWAY FROM THE WINDOW'),
+    grumbles: [t('IT ALL RUSHES PAST!'), t('TOO FAST! I FEEL DIZZY.'), t('MY TUMMY...')],
+    cheers: [t('SMOOTH RIDE.')],
     judge: (v) => (v.me.hat === 'yellow' ? !isRail(v.seat) : null),
     matters: (load) => count(load, (p) => p.hat === 'yellow') >= 1,
   },

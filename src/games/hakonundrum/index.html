@@ -10,16 +10,16 @@
     <link rel="stylesheet" href="../engine/font.css" />
     <link rel="stylesheet" href="../engine/base.css" />
     <style>
-      /* Lake Ashi at noon: deep lake blue, pirate-ship red, gold trim. One fixed dark theme (it's a game screen). */
+      /* The Tokaido Shinkansen: white car, JR blue stripe, platform-edge yellow. One fixed dark theme (it's a game screen). */
       :root {
-        --bg: #07131f;
+        --bg: #0a1224;
         --ink: #fff3dc;
-        --red: #d8343c;
+        --red: #2a5fd0;
         --yellow: #ffd257;
-        --panel: #12263a;
+        --panel: #14244a;
       }
       #game {
-        background: #2a6f9a;
+        background: #6b655c;
       }
       #hud {
         z-index: 2;
@@ -161,7 +161,7 @@
         id="game"
         width="640"
         height="960"
-        aria-label="Pirate ship passenger seating puzzle"
+        aria-label="Shinkansen passenger seating puzzle"
         data-i18n-attr="aria-label"
       ></canvas>
       <div id="hud">
@@ -174,51 +174,51 @@
       </div>
       <div id="pad" hidden>
         <button class="act" id="logbtn" type="button">LOG<small></small></button>
-        <button class="act" id="sail" type="button">SAIL<small></small></button>
+        <button class="act" id="sail" type="button">DEPART<small></small></button>
       </div>
       <div class="overlay" id="title">
         <div class="panel">
           <h1>HAKONUNDRUM</h1>
           <p class="pink" data-i18n="pink">
-            Lake Ashi. One pirate ship.<br />Very fussy passengers.
+            Tokyo Station. One shinkansen car.<br />Very fussy passengers.
           </p>
           <p class="goal" data-i18n="goal">
             <span class="y">GOAL</span> seat every passenger<br />so they all
-            <span class="g">SMILE</span><br />before the ship sails
+            <span class="g">SMILE</span><br />before the train leaves
           </p>
           <p class="rules" data-i18n="rules">
-            <span class="y">DRAG</span> passengers from the pier to seats (or tap one, then a
+            <span class="y">DRAG</span> passengers from the platform to seats (or tap one, then a
             seat).<br />
             Some have <span class="r">secret wishes</span> about where they sit and who they sit
             next to. Nobody tells you: watch the faces, and <span class="y">TAP</span> a grumpy one
             to hear them grumble.<br />
-            Sail with a wish kept and it goes in your <span class="b">CAPTAIN'S LOG</span>. Six
-            voyages; a new fuss comes aboard on each of the first few, and some familiar faces from
+            Depart with a wish kept and it goes in your <span class="b">CONDUCTOR'S LOG</span>. Six
+            trains; a new fuss comes aboard on each of the first few, and some familiar faces from
             other games turn up with wishes of their own.
           </p>
           <p class="pick" data-i18n>PICK A LEVEL</p>
           <div class="lvls">
             <button class="btn lvl l0" id="start" data-level="0" type="button" data-i18n>
-              DECKHAND <span>x1</span><small data-i18n>3 secret rules</small></button
+              TRAINEE <span>x1</span><small data-i18n>3 secret rules</small></button
             ><button class="btn lvl l1" data-level="1" type="button" data-i18n>
-              FIRST MATE <span>x1.5</span><small data-i18n>4 secret rules</small></button
+              CONDUCTOR <span>x1.5</span><small data-i18n>4 secret rules</small></button
             ><button class="btn lvl l2" data-level="2" type="button" data-i18n>
-              CAPTAIN <span>x2</span><small data-i18n>5 secret rules</small>
+              STATIONMASTER <span>x2</span><small data-i18n>5 secret rules</small>
             </button>
           </div>
         </div>
       </div>
       <div class="overlay" id="log" hidden>
         <div class="panel">
-          <h2 data-i18n>CAPTAIN'S LOG</h2>
+          <h2 data-i18n>CONDUCTOR'S LOG</h2>
           <p class="dim" id="logsub"></p>
           <ol id="loglist"></ol>
-          <button class="btn" id="logclose" type="button" data-i18n>BACK TO DECK</button>
+          <button class="btn" id="logclose" type="button" data-i18n>BACK TO THE CAR</button>
         </div>
       </div>
       <div class="overlay" id="over" hidden>
         <div class="panel">
-          <h1 id="verdict" data-i18n>LAND HO!</h1>
+          <h1 id="verdict" data-i18n>RIGHT ON TIME!</h1>
           <p data-i18n>
             SCORE<br /><span class="big" id="final">0</span><br /><span
               class="pink"
