@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 
 import { AVATARS } from './avatars';
+import { forgetPlayerSteps, movePlayerSteps } from './messages';
 
 export interface Player {
   id: string;
@@ -123,6 +124,7 @@ export async function deletePlayer(id: string): Promise<boolean> {
   if (await hasTable('saves')) {
     steps.push(env.DB.prepare('DELETE FROM saves WHERE player_id = ?1').bind(id));
   }
+  if (await hasTable('threads')) steps.push(...forgetPlayerSteps(id));
   steps.push(env.DB.prepare('DELETE FROM players WHERE id = ?1').bind(id));
   const results = await env.DB.batch(steps);
   return (results.at(-1)?.meta.changes ?? 0) > 0;
@@ -179,6 +181,8 @@ export async function mergePlayers(fromId: string, intoId: string): Promise<bool
       env.DB.prepare('DELETE FROM saves WHERE player_id = ?1').bind(fromId),
     );
   }
+  // So do the messages they were sent, and what they had read.
+  if (await hasTable('threads')) steps.push(...movePlayerSteps(fromId, intoId));
   steps.push(env.DB.prepare('DELETE FROM players WHERE id = ?1').bind(fromId));
   await env.DB.batch(steps);
   return true;

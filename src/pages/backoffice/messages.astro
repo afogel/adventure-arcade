@@ -1,0 +1,403 @@
+---
+import Base from '../../layouts/Base.astro';
+import { utcLabel } from '../../lib/format';
+import { describe, logFailed, logRefused } from '../../lib/log';
+import {
+  BODY_MAX,
+  RECIPIENTS_MAX,
+  SUBJECT_MAX,
+  cleanBody,
+  cleanSubject,
+  deleteThread,
+  listAnnouncements,
+  sendAnnouncement,
+} from '../../lib/messages';
+import { listPlayers } from '../../lib/players';
+
+/** A line about the last action, shown once at the top: `ok` for what was done, else why not. */
+const NOTICE = 'backoffice-messages-notice';
+
+// The middleware has already checked the backoffice cookie.
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const text = (field: string): string => {
+    const value = form.get(field);
+    return typeof value === 'string' ? value : '';
+  };
+  const intent = text('intent');
+  let done: string | null = null;
+  /** Why the action did nothing, when it did nothing. */
+  let nothing: string | null = null;
+  let broke = false;
+  try {
+    switch (intent) {
+      case 'send': {
+        const subject = cleanSubject(text('subject'));
+        const body = cleanBody(text('body'));
+        const everyone = text('audience') === 'everyone';
+        const to = form.getAll('to').filter((value) => typeof value === 'string');
+        if (subject === null) {
+          nothing = `Not sent: give it a title of up to ${String(SUBJECT_MAX)} characters.`;
+        } else if (body === null) {
+          nothing = `Not sent: write a message of up to ${String(BODY_MAX)} characters.`;
+        } else if (!everyone && to.length === 0) {
+          nothing = 'Not sent: pick at least one player, or send it to everyone.';
+        } else if (!everyone && to.length > RECIPIENTS_MAX) {
+          nothing = `Not sent: that is more than ${String(RECIPIENTS_MAX)} players. Send it to everyone instead.`;
+        } else {
+          const reached = await sendAnnouncement(subject, body, everyone ? 'everyone' : to);
+          if (reached === null) nothing = 'Not sent: those players are gone.';
+          else if (everyone) {
+            done = `Sent to everyone (${String(reached)} ${reached === 1 ? 'player' : 'players'} so far).`;
+          } else done = `Sent to ${String(reached)} ${reached === 1 ? 'player' : 'players'}.`;
+        }
+        break;
+      }
+      case 'delete': {
+        if (await deleteThread(text('id'))) done = 'Deleted: it is gone from every inbox.';
+        else nothing = 'That message was already gone.';
+        break;
+      }
+      default:
+        nothing = 'Unknown action.';
+    }
+  } catch (error) {
+    // The database or a bug: say so here rather than on a bare error page, and alert.
+    logFailed('backoffice', { intent: `messages.${intent}` }, error);
+    broke = true;
+    nothing = `That didn't work: ${describe(error)}`;
+  }
+  if (nothing !== null && !broke) {
+    logRefused('backoffice', { intent: `messages.${intent}`, reason: nothing });
+  }
+  Astro.cookies.set(NOTICE, JSON.stringify({ ok: nothing === null, text: nothing ?? done ?? '' }), {
+    path: '/backoffice',
+    httpOnly: true,
+    secure: import.meta.env.PROD,
+    sameSite: 'lax',
+    maxAge: 60,
+  });
+  return Astro.redirect('/backoffice/messages', 303);
+}
+
+const [players, sent] = await Promise.all([listPlayers(), listAnnouncements()]);
+const byName = players.toSorted((a, b) => a.name.localeCompare(b.name));
+
+let notice: { ok: boolean; text: string } | null = null;
+try {
+  const flash: unknown = JSON.parse(Astro.cookies.get(NOTICE)?.value ?? 'null');
+  if (typeof flash === 'object' && flash !== null) {
+    const { ok, text } = flash as Record<string, unknown>;
+    if (typeof ok === 'boolean' && typeof text === 'string' && text !== '') notice = { ok, text };
+  }
+} catch {
+  // Nothing to say.
+}
+Astro.cookies.delete(NOTICE, { path: '/backoffice' });
+---
+
+<Base title="Messages">
+  <header>
+    <h1>MESSAGES</h1>
+    <a class="btn ghost" href="/backoffice">
+      ◀ BACKOFFICE
+    </a>
+  </header>
+
+  <main>
+    {notice !== null && (
+      <p class:list={['notice', 'panel', { ok: notice.ok }]} role={notice.ok ? 'status' : 'alert'}>
+        {notice.ok ? '✅' : '⚠️'} {notice.text}
+      </p>
+    )}
+
+    <section aria-labelledby="new-title">
+      <h2 id="new-title">NEW ANNOUNCEMENT</h2>
+      <p class="dim">
+        Lands in the inbox (the envelope beside a player's name on the library page), marked new
+        until they open it. It is shown as written, in every language.
+      </p>
+      {players.length === 0 ? (
+        <p class="empty">Nobody has saved a name yet, so there is nobody to write to.</p>
+      ) : (
+        <form method="post" class="panel compose">
+          <label>
+            Title
+            <input name="subject" required maxlength={SUBJECT_MAX} autocomplete="off" />
+          </label>
+          <label>
+            Message
+            <textarea name="body" required maxlength={BODY_MAX} rows="5" />
+          </label>
+          <fieldset>
+            <legend>Send to</legend>
+            <label class="pick">
+              <input type="radio" name="audience" value="everyone" checked />
+              <span>
+                Everyone{' '}
+                <span class="dim">
+                  ({players.length} now; a name saved after this is sent won't get it)
+                </span>
+              </span>
+            </label>
+            <label class="pick">
+              <input type="radio" name="audience" value="some" />
+              <span>Only the players I pick</span>
+            </label>
+            <div class="some" id="some">
+              {players.length > 8 && (
+                <input
+                  id="find-player"
+                  type="search"
+                  placeholder="Find a player…"
+                  autocomplete="off"
+                  aria-label="Find a player"
+                />
+              )}
+              <ul class="people">
+                {byName.map((player) => (
+                  <li data-find={player.name.toLowerCase()}>
+                    <label class="pick">
+                      <input type="checkbox" name="to" value={player.id} />
+                      <span>
+                        {player.avatar} {player.name}
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              <p class="dim" id="picked" role="status"></p>
+            </div>
+          </fieldset>
+          <div class="row">
+            <button class="btn" name="intent" value="send">
+              SEND
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
+
+    <section aria-labelledby="sent-title">
+      <h2 id="sent-title">SENT ({sent.length})</h2>
+      {sent.length === 0 ? (
+        <p class="empty">Nothing sent yet.</p>
+      ) : (
+        <ul class="sent">
+          {sent.map((message) => (
+            <li class="panel">
+              <h3>{message.subject}</h3>
+              <p class="dim meta">
+                <time datetime={message.sentAt}>{utcLabel(message.sentAt)}</time> ・ to{' '}
+                {message.everyone
+                  ? 'everyone'
+                  : message.recipients.map((who) => `${who.avatar} ${who.name}`).join(', ')}{' '}
+                ・ opened by {message.read} of {message.reach}
+              </p>
+              <p class="body">{message.body}</p>
+              <form
+                method="post"
+                data-confirm={`Delete "${message.subject}"? It disappears from every inbox.`}
+              >
+                <input type="hidden" name="id" value={message.id} />
+                <button class="btn danger" name="intent" value="delete">
+                  DELETE
+                </button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  </main>
+</Base>
+
+<script>
+  // The list of players is only for "the players I pick". Without this script it is simply
+  // always there, and ignored when the message goes to everyone.
+  const some = document.querySelector<HTMLElement>('#some');
+  const radios = [...document.querySelectorAll<HTMLInputElement>('input[name="audience"]')];
+  const boxes = [...document.querySelectorAll<HTMLInputElement>('input[name="to"]')];
+  const picked = document.querySelector<HTMLElement>('#picked');
+  const finder = document.querySelector<HTMLInputElement>('#find-player');
+
+  function paint(): void {
+    const choosing = radios.some((radio) => radio.checked && radio.value === 'some');
+    if (some !== null) some.hidden = !choosing;
+    const count = boxes.filter((box) => box.checked).length;
+    if (picked !== null) {
+      picked.textContent = count === 0 ? 'Nobody picked yet.' : `${String(count)} picked.`;
+    }
+  }
+  for (const input of [...radios, ...boxes]) input.addEventListener('change', paint);
+  paint();
+
+  finder?.addEventListener('input', () => {
+    const words = finder.value.toLowerCase().split(/\s+/).filter(Boolean);
+    for (const row of document.querySelectorAll<HTMLElement>('.people li')) {
+      const name = row.dataset['find'] ?? '';
+      row.hidden = !words.every((word) => name.includes(word));
+    }
+  });
+
+  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-confirm]')) {
+    form.addEventListener('submit', (event) => {
+      if (!confirm(form.dataset['confirm'])) event.preventDefault();
+    });
+  }
+</script>
+
+<style>
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1rem;
+    background: var(--panel);
+    border-bottom: 4px solid #000;
+  }
+
+  h1 {
+    flex: 1;
+    font-size: 1rem;
+    color: var(--yellow);
+  }
+
+  main {
+    max-width: 44rem;
+    margin: 0 auto;
+    padding: 1rem 1rem 3rem;
+  }
+
+  section {
+    margin-top: 2rem;
+  }
+
+  h2 {
+    font-size: 0.85rem;
+    color: var(--pink);
+    margin-bottom: 0.75rem;
+  }
+
+  .notice {
+    margin: 1rem 0 0;
+    padding: 0.75rem 1rem;
+    border-color: #ff6b6b;
+  }
+
+  .notice.ok {
+    border-color: var(--green);
+  }
+
+  .compose {
+    display: grid;
+    gap: 1rem;
+  }
+
+  label {
+    display: grid;
+    gap: 0.3rem;
+    font-size: 0.95rem;
+  }
+
+  input:not([type='radio'], [type='checkbox']),
+  textarea {
+    width: 100%;
+    font: inherit;
+    color: inherit;
+    background: var(--bg);
+    border: 3px solid var(--ink);
+    padding: 0.4em 0.5em;
+  }
+
+  textarea {
+    resize: vertical;
+  }
+
+  fieldset {
+    display: grid;
+    gap: 0.5rem;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    padding: 0;
+    margin-bottom: 0.3rem;
+    font-size: 0.95rem;
+  }
+
+  .pick {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 2.4rem;
+    font-size: 1.05rem;
+    cursor: pointer;
+  }
+
+  .pick input {
+    flex: none;
+    width: 1.3rem;
+    height: 1.3rem;
+    accent-color: var(--yellow);
+  }
+
+  .some {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.5rem 0 0 1.9rem;
+  }
+
+  .people {
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 0 1rem;
+    max-height: 16rem;
+    overflow-y: auto;
+    margin: 0;
+    padding: 0;
+  }
+
+  .some p {
+    margin: 0;
+  }
+
+  .row {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .sent {
+    list-style: none;
+    display: grid;
+    gap: 1.25rem;
+    margin: 0;
+    padding: 0;
+  }
+
+  h3 {
+    font-size: 0.8rem;
+    overflow-wrap: anywhere;
+  }
+
+  .meta {
+    margin: 0.4rem 0 0.6rem;
+    font-size: 0.95rem;
+  }
+
+  .body {
+    margin: 0 0 0.9rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .sent .btn {
+    font-size: 0.55rem;
+    box-shadow: 2px 2px 0 #000;
+  }
+</style>

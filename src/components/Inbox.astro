@@ -1,0 +1,265 @@
+---
+import { shellT } from '../i18n/shell';
+
+const t = shellT(Astro.locals.lang);
+---
+
+{/* Shown by the script once a name is saved: messages are sent to players. */}
+<button class="inbox-button" type="button" id="inbox-button" hidden>
+  <span aria-hidden="true">✉</span>
+  <span class="visually-hidden">{t('Messages')}</span>
+  <span class="count" id="inbox-count" hidden></span>
+</button>
+
+<dialog id="inbox" aria-labelledby="inbox-title">
+  <h2 id="inbox-title">{t('MESSAGES')}</h2>
+  <p class="dim" id="inbox-empty" hidden>
+    {t('No messages yet. News from the arcade lands here.')}
+  </p>
+  <ol id="inbox-list"></ol>
+  <div class="actions">
+    <button class="btn" type="button" id="inbox-close">
+      {t('CLOSE')}
+    </button>
+  </div>
+</dialog>
+
+<script>
+  import { LOCALES, pageLang, shellT } from '../i18n/shell';
+  import { INBOX_EVENT, cachedInbox, markRead, refreshInbox } from '../scripts/inbox';
+  import { PLAYER_EVENT, getPlayer } from '../scripts/player';
+
+  const lang = pageLang();
+  const t = shellT(lang);
+  const when = new Intl.DateTimeFormat(LOCALES[lang], { dateStyle: 'medium', timeStyle: 'short' });
+
+  const button = document.querySelector<HTMLButtonElement>('#inbox-button');
+  const count = document.querySelector<HTMLElement>('#inbox-count');
+  const dialog = document.querySelector<HTMLDialogElement>('#inbox');
+  const list = document.querySelector<HTMLOListElement>('#inbox-list');
+  const empty = document.querySelector<HTMLElement>('#inbox-empty');
+
+  /** Messages that were new when the inbox was opened: they keep their NEW tag until it closes. */
+  const fresh = new Set<string>();
+
+  /** The text with its web addresses as links. Built from text nodes: nothing typed is markup. */
+  function withLinks(text: string): DocumentFragment {
+    const parts = document.createDocumentFragment();
+    for (const piece of text.split(/(https?:\/\/[^\s<>"]+[^\s<>".,!?)])/u)) {
+      if (/^https?:\/\//u.test(piece)) {
+        const link = document.createElement('a');
+        link.href = piece;
+        link.textContent = piece;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        parts.append(link);
+      } else if (piece !== '') {
+        parts.append(piece);
+      }
+    }
+    return parts;
+  }
+
+  function paintButton(): void {
+    if (button === null || count === null) return;
+    button.hidden = getPlayer() === null;
+    const unread = cachedInbox().filter((message) => !message.read).length;
+    count.textContent = unread > 9 ? '9+' : String(unread);
+    count.hidden = unread === 0;
+    button.classList.toggle('unread', unread > 0);
+    const label = button.querySelector('.visually-hidden');
+    if (label !== null) {
+      label.textContent = unread === 0 ? t('Messages') : t('Messages ・ {n} new', { n: unread });
+    }
+  }
+
+  function paintList(): void {
+    if (list === null || empty === null) return;
+    const messages = cachedInbox();
+    empty.hidden = messages.length > 0;
+    list.replaceChildren(
+      ...messages.map((message) => {
+        const item = document.createElement('li');
+        const isNew = !message.read || fresh.has(message.id);
+        item.classList.toggle('new', isNew);
+
+        // (replaceChildren throughout: the Workers types shadow an element's own append.)
+        const head = document.createElement('h3');
+        const tag = document.createElement('span');
+        tag.className = 'tag';
+        tag.textContent = t('NEW!');
+        head.replaceChildren(...(isNew ? [tag, ' '] : []), message.subject);
+
+        const meta = document.createElement('p');
+        meta.className = 'meta';
+        const from =
+          message.from === null
+            ? t('🕹️ The arcade')
+            : `${message.from.avatar} ${message.from.name}`;
+        const time = document.createElement('time');
+        const sent = new Date(message.sentAt);
+        time.dateTime = message.sentAt;
+        time.textContent = Number.isNaN(sent.getTime()) ? '' : when.format(sent);
+        meta.replaceChildren(from, ' ・ ', time);
+
+        const body = document.createElement('p');
+        body.className = 'body';
+        body.replaceChildren(withLinks(message.body));
+
+        item.replaceChildren(head, meta, body);
+        return item;
+      }),
+    );
+  }
+
+  /** Whatever is new and on screen has now been read. */
+  function readShown(): void {
+    const unread = cachedInbox().filter((message) => !message.read);
+    if (unread.length === 0) return;
+    for (const message of unread) fresh.add(message.id);
+    void markRead(unread.map((message) => message.id));
+  }
+
+  button?.addEventListener('click', () => {
+    paintList();
+    dialog?.showModal();
+    readShown();
+    // Anything sent since the page loaded turns up while the inbox is open.
+    void refreshInbox().then((messages) => {
+      if (messages !== null && dialog?.open === true) readShown();
+    });
+  });
+  document.querySelector('#inbox-close')?.addEventListener('click', () => dialog?.close());
+  dialog?.addEventListener('close', () => {
+    fresh.clear();
+  });
+  // A tap on the dark around the inbox closes it.
+  dialog?.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+
+  document.addEventListener(INBOX_EVENT, () => {
+    paintButton();
+    if (dialog?.open === true) paintList();
+  });
+  document.addEventListener(PLAYER_EVENT, () => {
+    paintButton();
+    void refreshInbox();
+  });
+  addEventListener('online', () => void refreshInbox());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void refreshInbox();
+  });
+
+  paintButton();
+  void refreshInbox();
+</script>
+
+<style>
+  .inbox-button {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    font-size: 1.3rem;
+    line-height: 1;
+    color: var(--ink);
+    background: var(--panel-2);
+    border: 3px solid var(--ink);
+    box-shadow: 3px 3px 0 #000;
+    padding: 0.2em 0.5em;
+    cursor: pointer;
+  }
+
+  .inbox-button.unread {
+    color: #1b1530;
+    background: var(--yellow);
+  }
+
+  .count {
+    position: absolute;
+    top: -0.7rem;
+    right: -0.7rem;
+    min-width: 1.5rem;
+    font-family: var(--pixel);
+    font-size: 0.55rem;
+    line-height: 1;
+    color: var(--ink);
+    background: var(--red);
+    border: 2px solid var(--ink);
+    padding: 0.35em 0.3em;
+    text-align: center;
+  }
+
+  dialog {
+    width: min(30rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    color: var(--ink);
+    background: var(--panel);
+    border: 4px solid var(--ink);
+    box-shadow: 8px 8px 0 #000;
+    padding: 1.25rem;
+  }
+
+  dialog::backdrop {
+    background: #0d0a1acc;
+  }
+
+  h2 {
+    font-size: 0.95rem;
+    color: var(--yellow);
+    text-shadow: 2px 2px 0 var(--red);
+    margin-bottom: 1rem;
+  }
+
+  ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* The list is built by the script, so its rows carry no scoping attribute. */
+  ol :global(li) {
+    padding: 0.9rem 0 0.9rem 0.75rem;
+    border-top: 2px dashed #ffffff33;
+    border-left: 4px solid transparent;
+  }
+
+  ol :global(li.new) {
+    border-left-color: var(--yellow);
+  }
+
+  ol :global(h3) {
+    font-family: var(--pixel);
+    font-size: 0.7rem;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+
+  ol :global(.tag) {
+    color: #1b1530;
+    background: var(--yellow);
+    padding: 0.15em 0.4em;
+  }
+
+  ol :global(.meta) {
+    margin: 0.35rem 0 0.5rem;
+    font-size: 0.9rem;
+    color: var(--dim);
+  }
+
+  ol :global(.body) {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 2px dashed #ffffff33;
+  }
+</style>

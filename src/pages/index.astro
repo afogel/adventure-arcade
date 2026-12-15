@@ -1,6 +1,7 @@
 ---
 import Board from '../components/Board.astro';
 import Cartridge from '../components/Cartridge.astro';
+import Inbox from '../components/Inbox.astro';
 import PlayerBadge from '../components/PlayerBadge.astro';
 import Base from '../layouts/Base.astro';
 import { points, utcLabel } from '../lib/format';
@@ -95,7 +96,10 @@ const countGames = (n: number): string => t(n === 1 ? '{n} GAME' : '{n} GAMES', 
         </button>
       ))}
     </div>
-    <PlayerBadge />
+    <div class="me">
+      <PlayerBadge />
+      <Inbox />
+    </div>
   </div>
 
   <main>
@@ -611,6 +615,14 @@ const countGames = (n: number): string => t(n === 1 ? '{n} GAME' : '{n} GAMES', 
     align-items: center;
     gap: 0.6rem 1rem;
     padding: 0 1rem;
+  }
+
+  /* The name badge and, once a name is saved, the envelope beside it. */
+  .me {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
   }
 
   /* The language picker: three keys, the one in use lit up. */
