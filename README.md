@@ -21,17 +21,17 @@ Open http://localhost:4321. The backoffice is at `/backoffice`.
 
 ## How it fits together
 
-| Path                          | What it is                                                           |
-| ----------------------------- | -------------------------------------------------------------------- |
-| `src/games/registry.ts`       | The list of games (title, stop on the trip, cartridge colour)        |
-| `src/games/<slug>/`           | Each game: `index.html`, `main.ts`, `i18n.ts`, generated `assets.js` |
-| `src/games/engine/`           | Shared engine: see below                                             |
-| `src/pages/index.astro`       | The library: shelf, hall of fame, latest news                        |
-| `src/pages/play/[slug].astro` | The cabinet: game in an iframe plus its high scores                  |
-| `src/pages/cabinet/[slug].ts` | Serves game HTML; unreleased games only to the backoffice            |
-| `src/pages/backoffice/`       | Release management and moderation, behind a shared passcode          |
-| `src/pages/api/`              | `player`, `scores`, `leaderboard/[slug]`                             |
-| `migrations/`                 | D1 schema                                                            |
+| Path                          | What it is                                                            |
+| ----------------------------- | --------------------------------------------------------------------- |
+| `src/games/registry.ts`       | The list of games (title, stop on the trip, cartridge colour)         |
+| `src/games/<slug>/`           | Each game: `index.html`, `main.ts`, `i18n.ts`, generated `assets.js`  |
+| `src/games/engine/`           | Shared engine: see below                                              |
+| `src/pages/index.astro`       | The library: shelf, hall of fame, latest news                         |
+| `src/pages/play/[slug].astro` | The cabinet: game in an iframe plus its high scores                   |
+| `src/pages/cabinet/[slug].ts` | Serves game HTML; unreleased games only to the backoffice             |
+| `src/pages/backoffice/`       | Release management, moderation and messages, behind a shared passcode |
+| `src/pages/api/`              | `player`, `scores`, `leaderboard/[slug]`, `inbox`                     |
+| `migrations/`                 | D1 schema                                                             |
 
 ### Players and the leaderboard
 
@@ -51,6 +51,21 @@ at the bottom of the screen shows when you're offline and how many scores are wa
 On a phone, "Add to Home Screen" installs it like an app.
 
 The Hall of Fame gives 3 / 2 / 1 points for holding 1st / 2nd / 3rd on each released game.
+
+### Messages
+
+The backoffice (`/backoffice/messages`) sends announcements: to everyone, or to one or a few
+chosen players. A player finds them behind the envelope beside their name on the library page,
+which shows how many are new; opening the inbox marks them read. The backoffice lists what was
+sent, how many players opened each, and can delete one from every inbox. An announcement for
+everyone goes to the players who had a name when it was sent, so a new name starts with an empty
+inbox. The inbox is kept on the device too, so it can be read with no signal.
+
+Underneath, an announcement is a conversation with one message in it (`migrations/0010_messages.sql`,
+`src/lib/messages.ts`): a `threads` row with a `kind` and an audience (`everyone`, or the players in
+`thread_members`), its `messages` (each from the arcade or from a player) and, per player, how far
+they have read (`thread_reads`). Direct messages and a forum fit the same tables: a new kind in
+`src/lib/message-text.ts`, a way for a player to post a message, and a view of a whole thread.
 
 ### Releasing games
 

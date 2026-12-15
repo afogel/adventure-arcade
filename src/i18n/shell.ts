@@ -116,6 +116,13 @@ const PAGES: Dicts = {
     'Lots of new names from here just now. Try again in a little while.':
       'ここから新しい名前がたくさん登録されました。少したってから試してね。',
     'That score does not look right.': 'そのスコアはおかしいようです。',
+    // Inbox
+    Messages: 'メッセージ',
+    MESSAGES: 'メッセージ',
+    'Messages ・ {n} new': 'メッセージ ・ 新着{n}件',
+    'No messages yet. News from the arcade lands here.':
+      'メッセージはまだありません。アーケードからのお知らせはここに届きます。',
+    '🕹️ The arcade': '🕹️ アーケード',
     // Cabinet
     'Back to the library': 'ライブラリーにもどる',
     'Back again to leave the game': 'もういちど「もどる」でゲームをやめる',
@@ -250,6 +257,13 @@ const PAGES: Dicts = {
     'Lots of new names from here just now. Try again in a little while.':
       '여기서 새 이름이 많이 만들어졌어요. 잠시 뒤에 다시 해 보세요.',
     'That score does not look right.': '점수가 이상해요.',
+    // Inbox
+    Messages: '메시지',
+    MESSAGES: '메시지',
+    'Messages ・ {n} new': '메시지 ・ 새 메시지 {n}개',
+    'No messages yet. News from the arcade lands here.':
+      '아직 메시지가 없어요. 오락실 소식이 여기로 와요.',
+    '🕹️ The arcade': '🕹️ 오락실',
     // Cabinet
     'Back to the library': '라이브러리로 돌아가기',
     'Back again to leave the game': '한 번 더 뒤로 가면 게임에서 나갑니다',
