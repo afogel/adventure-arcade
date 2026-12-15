@@ -97,8 +97,8 @@ export const TAGLINES: Dicts = {
       'טיול לילי איטי בגשם בין האורות של האמה-ריקיו. אין מה להפסיד.',
     'A honeymoon stop at the sake barrel wall of Meiji Jingu. Match barrels and brew one fit to join it.':
       "עצירה בירח הדבש ליד קיר חביות הסאקה של מקדש מייג'י. התאימו חביות ובשלו אחת שראויה להצטרף אליו.",
-    'Seat the pirate ship on Lake Ashi. Every passenger has a secret wish. Work them out.':
-      'הושיבו את נוסעי ספינת הפיראטים באגם אשי. לכל נוסע יש משאלה סודית. פענחו אותן.',
+    'Seat the shinkansen to Hakone. Every passenger has a secret wish. Work them out.':
+      'הושיבו את נוסעי השינקנסן להאקונה. לכל נוסע יש משאלה סודית. פענחו אותן.',
     'Pirate ships on Lake Ashi. Pack the deck before the horn, then race across the lake.':
       'ספינות פיראטים באגם אשי. מלאו את הסיפון לפני הצופר, ואז התחרו לרוחב האגם.',
     "New Year's Eve at Chion-in. Pick the monks who can swing the great bell, or Kyoto keeps its bad luck.":
