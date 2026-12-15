@@ -198,6 +198,10 @@ python3 tools/build_yoshis_cafe.py   # sheets 140-147: faces (5 moods each), cup
 python3 tools/build_narumble.py       # sheets 603-609: the seven people of Narumble! (vendor, runner, child, backpacker, Svetlana and Boris, mascot, monk), 24 frames each; sheets 620-629: the ten places
 ```
 
+Kabanzai! has no sheets: its bags and everything packed into them are drawn in code
+(`src/games/kabanzai/art.ts`), and `node tools/build-kabanzai-cover.mjs` draws its cover with the
+same code.
+
 Hikarikyu's backgrounds, big eggs, glass eggs, trees, flowers and story pictures come from the
 sheets; the net, pond, wind pillars, rain and haze are still drawn in code.
 

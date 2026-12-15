@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Kabanzai!</title>
+    <link rel="stylesheet" href="../engine/font.css" />
+    <link rel="stylesheet" href="../engine/base.css" />
+    <style>
+      /* A ryokan room on checkout morning: tatami, a paper screen, and far too many souvenirs. */
+      :root {
+        --bg: #171022;
+        --ink: #fff3dc;
+        --red: #d8553a;
+        --yellow: #ffd257;
+        --panel: #2b2040;
+      }
+      #game {
+        background: #b7b07a;
+      }
+      #hud {
+        z-index: 2;
+      }
+      #clock {
+        font-size: 4cqw;
+        color: var(--yellow);
+      }
+      #clock.late {
+        color: #ff7a6a;
+      }
+      #pad {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 2cqw;
+        display: flex;
+        gap: 1.6cqw;
+        justify-content: center;
+        padding: 0 2cqw;
+      }
+      #pad[hidden] {
+        display: none;
+      }
+      #pad .act {
+        flex: 1;
+        min-width: 0;
+        font: inherit;
+        font-size: 3.1cqw;
+        line-height: 1.2;
+        color: #1d1208;
+        background: var(--yellow);
+        border: 0.8cqw solid var(--ink);
+        box-shadow: 0.8cqw 0.8cqw 0 #000;
+        padding: 0.4em 0;
+        min-height: 13cqw;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      #pad #tip {
+        background: #ff9a4a;
+      }
+      #pad #later,
+      #pad #undo {
+        background: #9fd8ff;
+      }
+      #pad #zip {
+        background: #8fd14f;
+      }
+      #pad #zip.hot {
+        background: #fff3dc;
+        outline: 0.8cqw solid #8fd14f;
+      }
+      #pad #zip.armed {
+        background: #ff7a6a;
+      }
+      #pad .act.off {
+        opacity: 0.45;
+      }
+      #pad .act:active {
+        transform: translate(0.5cqw, 0.5cqw);
+        box-shadow: 0.3cqw 0.3cqw 0 #000;
+      }
+      .overlay {
+        position: fixed; /* the whole screen, not just the 2:3 stage, so the panels fit on a phone */
+        z-index: 3;
+        padding: 4cqw;
+        background: #120b1c99;
+      }
+      .panel {
+        padding: 3cqw 3cqw;
+      }
+      .panel h1 {
+        font-size: 7cqw;
+      }
+      .panel .pink {
+        color: #ffb7a8;
+      }
+      .panel .goal {
+        font-size: 3cqw;
+        line-height: 1.7;
+        color: var(--ink);
+        border: 0.6cqw dashed var(--yellow);
+        padding: 0.6em 0.4em;
+        margin: 0 0 0.9em;
+      }
+      .panel .rules {
+        font-size: 2.6cqw;
+        line-height: 1.6;
+        text-align: start;
+        margin: 0 0 0.6em;
+      }
+      .panel .rules.keys {
+        font-size: 2.2cqw;
+        opacity: 0.75;
+        text-align: center;
+      }
+      #tallyrows {
+        font-size: 3cqw;
+        line-height: 1.9;
+        margin: 0 0 0.6em;
+      }
+      #tallyrows div {
+        display: flex;
+        justify-content: space-between;
+        gap: 1em;
+        text-align: start;
+      }
+      .btn {
+        color: #1d1208;
+      }
+      .lvl {
+        font-size: 2.3cqw;
+        line-height: 1.5;
+        padding: 0.8em 0.1em;
+        border-width: 0.7cqw;
+      }
+      .lvl.l2 {
+        background: #ff5a5a;
+      }
+      .lvl small {
+        display: block;
+        font-size: 2.1cqw;
+        margin-top: 0.4em;
+        opacity: 0.8;
+      }
+      .btn.ghost {
+        background: #4a3a6a;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <canvas
+        id="game"
+        width="640"
+        height="960"
+        aria-label="Suitcase packing puzzle"
+        data-i18n-attr="aria-label"
+      ></canvas>
+      <div id="hud">
+        <div class="row">
+          <span id="score">000000</span><span id="clock"></span
+          ><button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+            SND
+          </button>
+        </div>
+      </div>
+      <div id="pad" hidden>
+        <button class="act" id="turn" type="button" data-i18n>TURN</button>
+        <button class="act" id="tip" type="button" data-i18n>TIP</button>
+        <button class="act" id="later" type="button" data-i18n>LATER</button>
+        <button class="act" id="undo" type="button" data-i18n>UNDO</button>
+        <button class="act" id="zip" type="button" data-i18n>ZIP</button>
+      </div>
+      <div class="overlay" id="title">
+        <div class="panel">
+          <h1>KABANZAI!</h1>
+          <p class="pink" data-i18n="pink">
+            Checkout in five minutes.<br />The souvenirs have multiplied.
+          </p>
+          <p class="goal" data-i18n="goal">
+            <span class="y">GOAL</span> fit it all in the bags<br />before the
+            <span class="g">TAXI</span> comes
+          </p>
+          <p class="rules" data-i18n="rules">
+            <span class="y">DRAG</span> each thing into a bag. It drops straight down and stacks.
+            <span class="y">TURN</span> spins it, <span class="y">TIP</span> stands it up or lays it
+            down.<br />
+            A <span class="g">whole layer with no gaps</span>: bonus.<br />
+            <span class="b">CLEAN</span> clothes touching <span class="r">DIRTY</span> ones pick up
+            the smell.<br />
+            <span class="r">FRAGILE</span> souvenirs crack under anything hard. Wrap them in
+            clothes.<br />
+            <span class="y">LATER</span> puts a thing back in the pile.
+            <span class="y">ZIP</span> when done.
+          </p>
+          <p class="rules keys" data-i18n="keys">KEYS: ARROWS, R, T, SPACE, L, U, Z</p>
+          <p class="pick" data-i18n>PICK A LEVEL</p>
+          <div class="lvls">
+            <button class="btn lvl l0" id="start" data-level="0" type="button" data-i18n>
+              WEEKENDER <span>x1</span><small data-i18n>room to spare</small></button
+            ><button class="btn lvl l1" data-level="1" type="button" data-i18n>
+              BACKPACKER <span>x1.5</span><small data-i18n>a tight fit</small></button
+            ><button class="btn lvl l2" data-level="2" type="button" data-i18n>
+              OVERPACKER <span>x2</span><small data-i18n>sit on the lid</small>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="overlay" id="tally" hidden>
+        <div class="panel">
+          <h1 id="tallyhead">ZIPPED!</h1>
+          <div id="tallyrows"></div>
+          <p><span class="big" id="tallytotal">0</span></p>
+          <button class="btn" id="next" type="button">NEXT STOP</button>
+        </div>
+      </div>
+      <div class="overlay" id="over" hidden>
+        <div class="panel">
+          <h1 id="verdict" data-i18n>WHEELS UP!</h1>
+          <p data-i18n>
+            SCORE<br /><span class="big" id="final">0</span><br /><span
+              class="pink"
+              id="rank"
+            ></span>
+          </p>
+          <p class="dim" id="stats"></p>
+          <p class="dim" id="mode"></p>
+          <button class="btn" id="again" type="button" data-i18n>AGAIN</button>
+          <button class="btn ghost" id="levels" type="button" data-i18n>LEVELS</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
