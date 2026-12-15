@@ -2,9 +2,10 @@
 
     python3 tools/build_hakonundrum.py
 
-Sheets 120-127: passengers, hats, the ship, the lake and pier, the seat, the guest stars, the
-captains and the cover. Sprites are stored at 4x the game's 160x240 world, the canvas's real
-resolution, and drawn at world size.
+Sheets 120 (passengers), 121 (hats) and 125 (guest stars). The shinkansen car, the station, the
+seat, the conductors and the cover (sheets 122-124, 126, 127) are drawn in code until their art
+arrives; add them here then. Sprites are stored at 4x the game's 160x240 world, the canvas's
+real resolution, and drawn at world size.
 """
 from pathlib import Path
 
@@ -63,7 +64,7 @@ def person(
     box = (cx - BOX_W // 2, bottom - BOX_H, cx + BOX_W // 2, bottom)
     cut = despeckled(cutout(sheet, box, tolerance, colours))
     if chair:
-        # the guest sheet sat everyone in a grey-blue chair; ours have their own red seats
+        # the guest sheet sat everyone in a grey-blue chair; ours sit in the game's own seats
         def slate(rgb: np.ndarray) -> np.ndarray:
             r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
             balanced = np.abs(g - (r + b) / 2) < 10
@@ -122,82 +123,9 @@ for row in range(2):
         cut = cut.crop(cut.getbbox())
         hat_frames.append(hard(cut, (HAT[0] * SCALE, HAT[1] * SCALE)))
 
-# ---- seats: plain, green, red and gold glow, on the middle row of a 4 x 3 grid.
-seat_sheet = load("124-hakonundrum-seat.jpg")
-SEAT = (24, 28)  # world px, with room for the glow
-seat_frames = []
-seat_backdrop = sheet_backdrop(seat_sheet, 30)
-for col in range(4):
-    w = seat_sheet.width // 4
-    box = (col * w + 30, 400, (col + 1) * w - 30, 1130)
-    cut = despeckled(cutout(seat_sheet, box, 14, seat_backdrop))
-    seat_frames.append(cut)
-# one crop for all four so they line up
-left = min(f.getbbox()[0] for f in seat_frames)
-top = min(f.getbbox()[1] for f in seat_frames)
-right = max(f.getbbox()[2] for f in seat_frames)
-bottom = max(f.getbbox()[3] for f in seat_frames)
-seat_frames = [f.crop((left, top, right, bottom)) for f in seat_frames]
-seat_frames = [
-    f.resize((SEAT[0] * SCALE, SEAT[1] * SCALE), Image.Resampling.LANCZOS) for f in seat_frames
-]
-# the glow is soft on purpose: keep its alpha, but give the chair itself hard edges
-seat_sheet_out = sheet_of(seat_frames, 64)
-
-# ---- the ship, seen from above, bow up. 140 world px wide.
-ship_sheet = load("122-hakonundrum-ship.jpg")
-ship = despeckled(cutout(ship_sheet, (0, 0, ship_sheet.width, ship_sheet.height), 16, sheet_backdrop(ship_sheet, 30)))
-bbox = ship.getbbox()
-ship = ship.crop(bbox)
-SHIP_W = 140
-ship_h = round(ship.height * SHIP_W / ship.width)
-ship = hard(ship, (SHIP_W * SCALE, ship_h * SCALE))
-ship_q = sheet_of([ship], 64)
-# where the deck is, for the seat layout: the sheet row of the deck's first full-width plank
-deck_top_sheet = 1000
-ship_layout = {
-    "w": SHIP_W,
-    "h": ship_h,
-    # world y of that row, measured from the bow tip
-    "deckTop": round((deck_top_sheet - bbox[1]) * SHIP_W / (bbox[2] - bbox[0]), 2),
-}
-
-# ---- the lake and the pier: the pier's top edge moved to world y 157, where the game has it.
-lake = load("123-hakonundrum-lake.jpg")
-PIER_SHEET = 1785  # sheet row of the pier's top edge
-PIER_WORLD = 157
-water = lake.crop((0, 0, lake.width, PIER_SHEET)).resize((160 * SCALE, PIER_WORLD * SCALE), Image.Resampling.LANCZOS)
-pier = lake.crop((0, PIER_SHEET, lake.width, lake.height)).resize(
-    (160 * SCALE, (240 - PIER_WORLD) * SCALE), Image.Resampling.LANCZOS
-)
-background = Image.new("RGB", (160 * SCALE, 240 * SCALE))
-background.paste(water, (0, 0))
-background.paste(pier, (0, PIER_WORLD * SCALE))
-
-# ---- the captains (the two of you, in pirate gear): cheering and glum, for the voyage report.
-captains = load("126-hakonundrum-captains.jpg")
-CAPTAINS = (44, 34)
-captain_frames = []
-for col in range(2):
-    w, h = captains.width // 4, captains.height // 2
-    box = (col * w + 30, h + 40, (col + 1) * w - 30, captains.height - 40)
-    cut = despeckled(cutout(captains, box, 16, sheet_backdrop(captains, 30)))
-    cut = cut.crop(cut.getbbox())
-    # keep the aspect: fit inside CAPTAINS
-    k = min(CAPTAINS[0] / cut.width, CAPTAINS[1] / cut.height) * SCALE
-    fitted = hard(cut, (round(cut.width * k), round(cut.height * k)))
-    canvas = Image.new("RGBA", (CAPTAINS[0] * SCALE, CAPTAINS[1] * SCALE))
-    canvas.paste(fitted, ((canvas.width - fitted.width) // 2, canvas.height - fitted.height))
-    captain_frames.append(canvas)
-
-# ---- cover
-cover = load("127-hakonundrum-cover.jpg").resize((320, 320), Image.Resampling.LANCZOS)
-cover.save(ROOT / "public/covers/hakonundrum.png", optimize=True)
-
 people = sheet_of(person_frames, 64)
 guest_sheet = sheet_of(guest_frames, 64)
 hats = sheet_of(hat_frames, 32)
-captain_sheet = sheet_of(captain_frames, 64)
 
 size = write_assets(
     ASSETS,
@@ -205,12 +133,7 @@ size = write_assets(
         "PEOPLE_IMG": data_uri(people),
         "GUESTS_IMG": data_uri(guest_sheet),
         "HATS_IMG": data_uri(hats),
-        "SEATS_IMG": data_uri(seat_sheet_out),
-        "SHIP_IMG": data_uri(ship_q),
-        "LAKE_IMG": data_uri(background, "JPEG", 82),
-        "CAPTAINS_IMG": data_uri(captain_sheet),
         "HAT_ANCHORS": hat_anchors,
-        "SHIP_LAYOUT": ship_layout,
     },
     "tools/build_hakonundrum.py",
 )
@@ -220,6 +143,4 @@ preview.mkdir(exist_ok=True)
 people.save(preview / "hakonundrum-people.png")
 guest_sheet.save(preview / "hakonundrum-guests.png")
 hats.save(preview / "hakonundrum-hats.png")
-seat_sheet_out.save(preview / "hakonundrum-seats.png")
-captain_sheet.save(preview / "hakonundrum-captains.png")
-print("anchors", hat_anchors, "ship", ship_layout, "assets", size // 1024, "KB")
+print("anchors", hat_anchors, "assets", size // 1024, "KB")

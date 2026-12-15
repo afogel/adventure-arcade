@@ -179,7 +179,7 @@ python3 tools/build_kappaslashi.py    # sheets 60-71: objects (outlines traced),
 python3 tools/build_hikarikyu.py      # sheets 80-90: eggs, glass eggs, six backgrounds, trees, the old tree's shape, flowers, story, cover
 python3 tools/build_tatamystery.py   # sheets 200-254 and 260-294: one scene per stop, listed in tools/tatamystery_stops.json; works out each scene's depth (tools/walk_depth.py, needs onnxruntime and fetches a depth model on first run)
 python3 tools/build_sakescade.py      # sheets 110-116: barrels, specials (tinted per label), blockers, the three full-screen cutscene pictures (the wall is also title and cover), rack
-python3 tools/build_hakonundrum.py  # sheets 120-127: passengers, hats, ship, lake and pier, seat, guest stars, captains, cover
+python3 tools/build_hakonundrum.py  # sheets 120, 121, 125: passengers, hats, guest stars (the car, station and seats are drawn in code for now)
 python3 tools/build_kaizoom.py       # sheets 100-108: passengers, captains, ship, deck pieces, pier, lake, race, cameos, cover
 python3 tools/build_chiongong.py     # the temple, the monks and the cutscene pictures
 python3 tools/build_yoshis_cafe.py   # sheets 140-147: faces (5 moods each), cups, the bar, the three cutscene pictures, cover

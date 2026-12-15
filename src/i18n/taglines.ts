@@ -25,8 +25,8 @@ export const TAGLINES: Dicts = {
       '雨の夜、浜離宮の光の中をゆっくり散歩。失うものは何もない。',
     'A honeymoon stop at the sake barrel wall of Meiji Jingu. Match barrels and brew one fit to join it.':
       '新婚旅行で明治神宮の酒樽の壁へ。樽をそろえて、並ぶにふさわしいお酒を造ろう。',
-    'Seat the pirate ship on Lake Ashi. Every passenger has a secret wish. Work them out.':
-      '芦ノ湖の海賊船の席決め。乗客はみんなひみつの希望をもっている。見抜こう。',
+    'Seat the shinkansen to Hakone. Every passenger has a secret wish. Work them out.':
+      '箱根行き新幹線の席決め。乗客はみんなひみつの希望をもっている。見抜こう。',
     'Pirate ships on Lake Ashi. Pack the deck before the horn, then race across the lake.':
       '芦ノ湖の海賊船。汽笛までに甲板をいっぱいにして、湖をレースで横断しよう。',
     "New Year's Eve at Chion-in. Pick the monks who can swing the great bell, or Kyoto keeps its bad luck.":
@@ -61,8 +61,8 @@ export const TAGLINES: Dicts = {
       '비 오는 밤, 하마리큐의 불빛 사이를 천천히 걸어요. 잃을 건 없어요.',
     'A honeymoon stop at the sake barrel wall of Meiji Jingu. Match barrels and brew one fit to join it.':
       '신혼여행으로 들른 메이지 신궁의 술통 벽. 술통을 맞춰 벽에 오를 만한 술을 빚어요.',
-    'Seat the pirate ship on Lake Ashi. Every passenger has a secret wish. Work them out.':
-      '아시호의 해적선 자리 배치. 승객마다 비밀 소원이 있어요. 알아맞혀요.',
+    'Seat the shinkansen to Hakone. Every passenger has a secret wish. Work them out.':
+      '하코네행 신칸센 자리 배치. 승객마다 비밀 소원이 있어요. 알아맞혀요.',
     'Pirate ships on Lake Ashi. Pack the deck before the horn, then race across the lake.':
       '아시호의 해적선. 뱃고동 전에 갑판을 채우고 호수를 가로질러 경주해요.',
     "New Year's Eve at Chion-in. Pick the monks who can swing the great bell, or Kyoto keeps its bad luck.":

@@ -1,10 +1,11 @@
 // hakonundrum: game code. Built into one inline script by tools/build-games.mjs.
 //
-// A seating puzzle on a Lake Ashi pirate ship. Each voyage a boatload of passengers waits on the
-// pier; you seat them before the horn. Some of them have secret wishes (see rules.ts) and show
-// it on their faces. Nobody explains the rules: you work them out, and every rule you sail with
-// kept goes in the Captain's Log. The file runs top to bottom as: config, state, voyages, input,
-// per-frame animation, drawing, menus.
+// A seating puzzle in a shinkansen car at Tokyo Station. For each train a platform of passengers
+// waits; you seat them before the departure chime. Some of them have secret wishes (see rules.ts)
+// and show it on their faces. Nobody explains the rules: you work them out, and every rule you
+// depart with kept goes in the Conductor's Log. The file runs top to bottom as: config, state,
+// trains, input, per-frame animation, drawing, menus. (In the code a train is still a `voyage`,
+// the car the `ship` and the platform the `pier`, from the game's first setting on Lake Ashi.)
 import { beep, initAudio, unlockAudio, muteButton } from '../engine/audio';
 import { img, pixelPainter, textPainter, clamp, lerp, prefersReducedMotion } from '../engine/draw';
 import { buttonById, byId, canvasById, context2d, need } from '../engine/dom';
@@ -13,17 +14,7 @@ import { startLoop } from '../engine/loop';
 import { reportProgress, reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import type { Level as ArcadeLevel } from '../engine/arcade';
 import { t as tr } from './i18n';
-import {
-  PEOPLE_IMG,
-  GUESTS_IMG,
-  HATS_IMG,
-  SEATS_IMG,
-  SHIP_IMG,
-  LAKE_IMG,
-  CAPTAINS_IMG,
-  HAT_ANCHORS,
-  SHIP_LAYOUT,
-} from './assets.js';
+import { PEOPLE_IMG, GUESTS_IMG, HATS_IMG, HAT_ANCHORS } from './assets.js';
 import {
   SEATS,
   RULES,
@@ -54,15 +45,15 @@ interface Level extends ArcadeLevel {
   /** Passengers on the first and on the last voyage. */
   fewest: number;
   most: number;
-  /** Seconds before the ship sails. */
+  /** Seconds before the train leaves. */
   clock: number;
 }
 
 // difficulty levels: more secret rules, more passengers, less time, and a bigger multiplier
 const LEVELS: readonly [Level, Level, Level] = [
-  { n: tr('DECKHAND'), m: 1, rules: 3, fewest: 6, most: 9, clock: 90 },
-  { n: tr('FIRST MATE'), m: 1.5, rules: 4, fewest: 8, most: 11, clock: 80 },
-  { n: tr('CAPTAIN'), m: 2, rules: 5, fewest: 9, most: 12, clock: 70 },
+  { n: tr('TRAINEE'), m: 1, rules: 3, fewest: 6, most: 9, clock: 90 },
+  { n: tr('CONDUCTOR'), m: 1.5, rules: 4, fewest: 8, most: 11, clock: 80 },
+  { n: tr('STATIONMASTER'), m: 2, rules: 5, fewest: 9, most: 12, clock: 70 },
 ];
 
 // points
@@ -71,17 +62,19 @@ const PER_SMILE = 100,
   PER_SECOND_LEFT = 10,
   PER_LOG = 300;
 
-// the deck, in world pixels: seat columns (aisle between 1 and 2) and rows (row 0 is the bow).
-// They sit on the straight, full-width part of the ship's deck (see tools/build_hakonundrum.py).
-const SEAT_X = [24, 44, 96, 116],
+// the car, in world pixels: seat columns (aisle between 1 and 2) and rows (row 0 is the front,
+// by the door to the driver's end)
+const SEAT_X = [30, 51, 89, 110],
   SEAT_Y = [44, 70, 96, 122],
   SEAT_W = 20,
   SEAT_H = 24;
-// the ship sprite: its deck's first full-width row lines up a little above the front seats, so
-// the bow reaches up off the top of the screen and the stern is hidden under the pier
-const SHIP_X = 80 - SHIP_LAYOUT.w / 2,
-  SHIP_Y = 40 - SHIP_LAYOUT.deckTop;
-// the pier: two rows of up to seven waiting passengers
+// the car body: its walls, the tip of its nose, where the cabin starts and where it ends
+const CAR_LEFT = 22,
+  CAR_RIGHT = 138,
+  NOSE_TIP = 12,
+  CABIN_TOP = 38,
+  CAR_END = 151;
+// the platform: two rows of up to seven waiting passengers
 const PIER_TOP = 157,
   PIER_ROWS = [160, 182],
   PIER_PER_ROW = 7,
@@ -91,11 +84,7 @@ const PIER_TOP = 157,
 const PERSON_W = 18,
   PERSON_H = 20,
   HAT_W = 14,
-  HAT_H = 10,
-  SEAT_SPRITE_W = 24,
-  SEAT_SPRITE_H = 28,
-  CAPTAINS_W = 44,
-  CAPTAINS_H = 34;
+  HAT_H = 10;
 const KIND_FRAME: Record<Kind, [HTMLImageElement, number]> = {
   tourist: [img(PEOPLE_IMG), 0],
   local: [img(PEOPLE_IMG), 1],
@@ -106,13 +95,9 @@ const KIND_FRAME: Record<Kind, [HTMLImageElement, number]> = {
   rabbi: [img(GUESTS_IMG), 2],
   hiro: [img(GUESTS_IMG), 3],
 };
-const hatsImage = img(HATS_IMG),
-  seatsImage = img(SEATS_IMG),
-  shipImage = img(SHIP_IMG),
-  lakeImage = img(LAKE_IMG),
-  captainsImage = img(CAPTAINS_IMG);
+const hatsImage = img(HATS_IMG);
 const HAT_COLUMN: Record<Exclude<Hat, 'none'>, number> = { red: 0, blue: 1, yellow: 2 };
-// rules a run can open with: about where you sit, so the first voyage is about seats, not neighbours
+// rules a run can open with: about where you sit, so the first train is about seats, not neighbours
 const OPENERS = ['tourist-rail', 'kid-bow', 'granny-wind', 'local-stern', 'yellow-aisle'];
 
 /** Guest stars from the other games, one per voyage from the third on (see startGame). */
@@ -457,12 +442,12 @@ function finish(): void {
     bestStore.save(bestSoFar);
   }
   const rate = ridersTotal === 0 ? 0 : smilesTotal / ridersTotal;
-  byId('verdict').innerHTML = tr(rate >= 0.85 ? 'LAND HO!' : 'BACK TO PORT');
+  byId('verdict').innerHTML = tr(rate >= 0.85 ? 'RIGHT ON TIME!' : 'END OF THE LINE');
   byId('final').textContent = String(final);
   byId('rank').textContent = rank(rate);
   byId('story').innerHTML = story();
   byId('stats').innerHTML = tr(
-    'SMILES {smiles}/{riders} &middot; PERFECT VOYAGES {perfect}/{voyages} &middot; BEST {best}',
+    'SMILES {smiles}/{riders} &middot; PERFECT TRAINS {perfect}/{voyages} &middot; BEST {best}',
     {
       smiles: smilesTotal,
       riders: ridersTotal,
@@ -479,11 +464,11 @@ function finish(): void {
 
 function rank(rate: number): string {
   if (rate >= 0.95 && runRules.every((rule) => logged.has(rule.id)))
-    return tr('LEGEND OF LAKE ASHI');
-  if (rate >= 0.85) return tr('BELOVED CAPTAIN');
-  if (rate >= 0.65) return tr('DECENT DECKHAND');
-  if (rate >= 0.4) return tr('SEASICK SKIPPER');
-  return tr('WALK THE PLANK');
+    return tr('LEGEND OF THE TOKAIDO');
+  if (rate >= 0.85) return tr('BELOVED CONDUCTOR');
+  if (rate >= 0.65) return tr('DECENT TRAINEE');
+  if (rate >= 0.4) return tr('RUNNING LATE');
+  return tr('MIND THE GAP');
 }
 
 /** Every secret rule of the run, cracked or not: the end screen finally tells you the ones you missed. */
@@ -528,7 +513,7 @@ function updateHud(): void {
   if (waiting > 0) subtitle = tr('leave {n} behind', { n: waiting });
   else if (smiles === load.length) subtitle = tr('all smiling!');
   else subtitle = tr('{n}/{of} smiling', { n: smiles, of: load.length });
-  setButton(sailButton, tr('SAIL'), subtitle, boarding);
+  setButton(sailButton, tr('DEPART'), subtitle, boarding);
   const cracked = active.filter((rule) => logged.has(rule.id)).length;
   setButton(
     logButton,
@@ -563,8 +548,8 @@ function openLog(): void {
     .join('');
   byId('logsub').textContent = tr(
     active.length === 1
-      ? 'VOYAGE {voyage}: {n} SECRET RULE ON BOARD. THE CLOCK WAITS WHILE YOU READ.'
-      : 'VOYAGE {voyage}: {n} SECRET RULES ON BOARD. THE CLOCK WAITS WHILE YOU READ.',
+      ? 'TRAIN {voyage}: {n} SECRET RULE ON BOARD. THE CLOCK WAITS WHILE YOU READ.'
+      : 'TRAIN {voyage}: {n} SECRET RULES ON BOARD. THE CLOCK WAITS WHILE YOU READ.',
     { voyage, n: active.length },
   );
   logOverlay.hidden = false;
@@ -708,7 +693,7 @@ function speak(who: number): void {
       text: pickRandom(
         star !== null
           ? GUEST_HELLO[star]
-          : [tr('CAN I BOARD?'), tr('WHERE DO I SIT?'), tr('AHOY!')],
+          : [tr('CAN I BOARD?'), tr('WHERE DO I SIT?'), tr('KONNICHIWA!')],
       ),
       angry: false,
       life: 2,
@@ -725,7 +710,7 @@ function speak(who: number): void {
     const text =
       rule !== undefined
         ? pickRandom(rule.cheers)
-        : pickRandom([tr('LOVELY BOAT.'), tr('AHOY!'), tr('COMFY!')]);
+        : pickRandom([tr('LOVELY TRAIN.'), tr('KONNICHIWA!'), tr('COMFY!')]);
     bubble = { who, text, angry: false, life: 2 };
     sfx.cheer();
   }
@@ -869,88 +854,128 @@ function ready(image: HTMLImageElement): boolean {
   return image.complete && image.naturalWidth > 0;
 }
 
-/** Lake Ashi, the far shore with Fuji and the torii, and the pier, in one picture. */
+/** The track bed: ballast, sleepers and the two rails the car stands on. */
 function drawLake(): void {
-  if (ready(lakeImage)) ctx.drawImage(lakeImage, 0, 0, W, H);
-  else paint('#2a6f9a', 0, 0, W, H);
-  // while the ship is under way, ripples stream past
-  if (phase === 'sail' && !reduceMotion) {
-    for (let i = 0; i < 30; i++) {
-      const x = (i * 37) % W,
-        y = Math.floor((i * 53 + clock * 60) % PIER_TOP);
-      paint('rgba(216,240,255,.6)', x, y, 3 + (i % 4), 1);
-    }
+  paint('#6b655c', 0, 0, W, H);
+  for (let i = 0; i < 90; i++)
+    paint(i % 3 === 0 ? '#7d776d' : '#5a544c', (i * 37) % W, (i * 53) % PIER_TOP, 1, 1);
+  for (let y = 2; y < PIER_TOP; y += 8) {
+    paint('#3d342c', 26, y, 108, 3);
+    paint('#4f453b', 26, y, 108, 1);
+  }
+  for (const x of [44, 113]) {
+    paint('#2a2622', x - 1, 0, 5, PIER_TOP);
+    paint('#b8bcc4', x, 0, 3, PIER_TOP);
+    paint('#e8ecf2', x + 1, 0, 1, PIER_TOP);
   }
 }
 
-/** The pier again, over the ship's stern, which is moored beneath it. */
+/** The platform, over the end of the train: concrete tiles, the white line and the yellow strip. */
 function drawPier(): void {
-  if (!ready(lakeImage)) return;
-  const scale = lakeImage.naturalHeight / H;
-  ctx.drawImage(
-    lakeImage,
-    0,
-    PIER_TOP * scale,
-    lakeImage.naturalWidth,
-    (H - PIER_TOP) * scale,
-    0,
-    PIER_TOP,
-    W,
-    H - PIER_TOP,
-  );
+  paint('#1a1d24', 0, PIER_TOP - 1, W, H - PIER_TOP + 1);
+  paint('#c4c0b6', 0, PIER_TOP, W, H - PIER_TOP);
+  for (let y = PIER_TOP + 14; y < H; y += 12) paint('#aba79d', 0, y, W, 1);
+  for (let x = 8; x < W; x += 16) paint('#aba79d', x, PIER_TOP + 6, 1, H - PIER_TOP - 6);
+  paint('#f4f6f8', 0, PIER_TOP, W, 2); // the white line at the edge
+  paint('#f2c531', 0, PIER_TOP + 3, W, 3); // the yellow tactile strip
+  for (let x = 1; x < W; x += 3) paint('#c99a12', x, PIER_TOP + 4, 1, 1);
+  // boarding marks in front of the doors
+  for (const x of [20, 126]) {
+    paint('#2a5fd0', x, PIER_TOP + 8, 14, 2);
+    paint('#2a5fd0', x + 6, PIER_TOP + 10, 2, 3);
+  }
 }
 
+/** Half the width of the nose at height y (car coordinates). */
+function noseHalf(y: number): number {
+  const half = (CAR_RIGHT - CAR_LEFT) / 2;
+  return Math.round(8 + (half - 8) * Math.sqrt((y - NOSE_TIP) / (CABIN_TOP - NOSE_TIP)));
+}
+
+/** The lead car with its roof off: the long nose, the cabin floor and aisle, windows, seats. */
 function drawShip(dragTarget: number): void {
-  const dy = Math.round(shipDy);
-  if (phase === 'sail' && !reduceMotion) {
-    // the wake streams out from the sides
-    for (let i = 0; i < 14; i++) {
-      const y = PIER_TOP - 20 + dy + i * 7,
-        spread = i * 3;
-      paint('#d8f0ff', SHIP_X - 2 - spread + ((i * 7) % 5), y, 6, 1);
-      paint('#d8f0ff', SHIP_X + SHIP_LAYOUT.w - 4 + spread - ((i * 5) % 5), y, 6, 1);
+  const dy = Math.round(shipDy),
+    mid = (CAR_LEFT + CAR_RIGHT) / 2;
+  // the rest of the train, roofs on, coupled behind
+  for (let top = CAR_END + 3 + dy; top < PIER_TOP; top += 150) {
+    paint('#1a2233', CAR_LEFT - 1, top, CAR_RIGHT - CAR_LEFT + 2, 147);
+    paint('#eef2f7', CAR_LEFT, top + 1, CAR_RIGHT - CAR_LEFT, 145);
+    paint('#2a5fd0', CAR_LEFT + 2, top + 1, 2, 145);
+    paint('#2a5fd0', CAR_RIGHT - 4, top + 1, 2, 145);
+    for (let unit = top + 14; unit < top + 130; unit += 40) {
+      paint('#1a2233', mid - 13, unit, 26, 18);
+      paint('#c2c8d2', mid - 12, unit + 1, 24, 16);
+      paint('#9aa3b2', mid - 12, unit + 6, 24, 1);
+      paint('#9aa3b2', mid - 12, unit + 11, 24, 1);
     }
   }
-  if (ready(shipImage)) ctx.drawImage(shipImage, SHIP_X, SHIP_Y + dy, SHIP_LAYOUT.w, SHIP_LAYOUT.h);
+  paint('#2a2f3a', mid - 8, CAR_END + dy, 16, 3); // the gangway to the next car
+  // the nose
+  for (let y = NOSE_TIP; y < CABIN_TOP; y++) {
+    const half = noseHalf(y);
+    paint('#1a2233', mid - half - 1, y + dy, half * 2 + 2, 1);
+    paint('#f4f6f8', mid - half, y + dy, half * 2, 1);
+    if (half > 14) {
+      paint('#2a5fd0', mid - half + 2, y + dy, 2, 1);
+      paint('#2a5fd0', mid + half - 4, y + dy, 2, 1);
+    }
+  }
+  paint('#1a2233', mid - 5, NOSE_TIP - 1 + dy, 10, 1);
+  // the driver's windscreen and headlights
+  for (let y = 22; y < 31; y++) {
+    const half = Math.round(noseHalf(y) * 0.55);
+    paint('#1a2233', mid - half - 1, y + dy, half * 2 + 2, 1);
+    if (y > 22 && y < 30) paint(y < 25 ? '#9fd8ff' : '#3a6ea8', mid - half, y + dy, half * 2, 1);
+  }
+  paint('#ffd257', mid - 12, 17 + dy, 3, 2);
+  paint('#ffd257', mid + 9, 17 + dy, 3, 2);
+  // the cabin: walls, the blue stripe, the floor and the aisle carpet
+  const height = CAR_END - CABIN_TOP;
+  paint('#1a2233', CAR_LEFT - 1, CABIN_TOP + dy, CAR_RIGHT - CAR_LEFT + 2, height + 1);
+  paint('#f4f6f8', CAR_LEFT, CABIN_TOP + dy, CAR_RIGHT - CAR_LEFT, height);
+  paint('#2a5fd0', CAR_LEFT + 2, CABIN_TOP + dy, 1, height);
+  paint('#2a5fd0', CAR_RIGHT - 3, CABIN_TOP + dy, 1, height);
+  paint('#cfd4dc', CAR_LEFT + 4, CABIN_TOP + 3 + dy, CAR_RIGHT - CAR_LEFT - 8, height - 5);
+  paint('#7f8ba3', 73, CABIN_TOP + 3 + dy, 14, height - 5);
+  paint('#6b778f', 79, CABIN_TOP + 3 + dy, 2, height - 5);
+  paint('#2a2f3a', 74, CABIN_TOP + dy, 12, 3); // the door to the driver's end
+  // a window beside every row
+  for (const row of SEAT_Y) {
+    for (const x of [CAR_LEFT, CAR_RIGHT - 2]) {
+      paint('#1a2233', x, row + 3 + dy, 2, 18);
+      paint('#9fd8ff', x, row + 4 + dy, 2, 16);
+    }
+  }
   for (let seat = 0; seat < SEATS; seat++) drawSeat(seat, seat === dragTarget);
 }
 
-/** A seat: glowing green under a happy passenger, red under a grumpy one, gold where a drag will land. */
+/** A seat: outlined green under a happy passenger, red under a grumpy one, gold where a drag will land. */
 function drawSeat(seat: number, target: boolean): void {
-  const box = seatBox(seat);
-  let glow = 0;
-  if (target) glow = 3;
-  else if (phase === 'board') {
-    const who = seatMap(seating)[seat] ?? -1;
-    if (who >= 0) glow = moods[who]?.happy === true ? 1 : 2;
-  }
-  if (ready(seatsImage)) {
-    const sw = seatsImage.naturalWidth / 4;
-    ctx.drawImage(
-      seatsImage,
-      glow * sw,
-      0,
-      sw,
-      seatsImage.naturalHeight,
-      box.x - (SEAT_SPRITE_W - SEAT_W) / 2,
-      box.y - (SEAT_SPRITE_H - SEAT_H) / 2,
-      SEAT_SPRITE_W,
-      SEAT_SPRITE_H,
-    );
-  }
-  if (phase === 'board' && selected >= 0 && glow === 0 && (seatMap(seating)[seat] ?? -1) < 0)
-    drawSeatGlow(seat, 'rgba(255,210,87,.6)');
+  const { x, y } = seatBox(seat);
+  paint('#0d1a33', x, y, SEAT_W, SEAT_H);
+  paint('#2f5fb0', x + 1, y + 1, SEAT_W - 2, SEAT_H - 2);
+  paint('#3f73c8', x + 4, y + 10, SEAT_W - 8, SEAT_H - 13); // the cushion
+  paint('#0d1a33', x + 2, y + 1, SEAT_W - 4, 7);
+  paint('#eef2f7', x + 3, y + 1, SEAT_W - 6, 5); // the white headrest cover
+  paint('#c2c8d2', x + 3, y + 5, SEAT_W - 6, 1);
+  paint('#8f9bb0', x + 1, y + 9, 2, SEAT_H - 12); // armrests
+  paint('#8f9bb0', x + SEAT_W - 3, y + 9, 2, SEAT_H - 12);
+  const who = seatMap(seating)[seat] ?? -1;
+  if (target) drawSeatGlow(seat, '#ffd257');
+  else if (phase !== 'board') return;
+  else if (who >= 0) drawSeatGlow(seat, moods[who]?.happy === true ? '#8fd14f' : '#ff5a4a');
+  else if (selected >= 0) drawSeatGlow(seat, 'rgba(255,210,87,.6)');
 }
 
 function drawSeatGlow(seat: number, color: string): void {
   const box = seatBox(seat);
-  paint(color, box.x - 1, box.y - 1, SEAT_W + 2, 1);
-  paint(color, box.x - 1, box.y + SEAT_H, SEAT_W + 2, 1);
-  paint(color, box.x - 1, box.y - 1, 1, SEAT_H + 2);
-  paint(color, box.x + SEAT_W, box.y - 1, 1, SEAT_H + 2);
+  paint(color, box.x - 1, box.y - 1, SEAT_W + 2, 2);
+  paint(color, box.x - 1, box.y + SEAT_H - 1, SEAT_W + 2, 2);
+  paint(color, box.x - 1, box.y - 1, 2, SEAT_H + 2);
+  paint(color, box.x + SEAT_W - 1, box.y - 1, 2, SEAT_H + 2);
 }
 
-/** Shibuya Scramble's crow, perched on the mooring post; it flies off when the horn goes. */
+/** Shibuya Scramble's crow, perched on a platform post; it flies off when the train leaves. */
 function drawCrow(): void {
   if (phase === 'title' || phase === 'over' || phase === 'tally') return;
   let x = W - 7,
@@ -961,9 +986,11 @@ function drawCrow(): void {
     y -= phaseTime * 40;
   }
   const flap = flying && !reduceMotion && Math.floor(clock * 10) % 2 === 0;
+  paint('#1a1d24', W - 8, PIER_TOP - 10, 6, 12); // its post
+  paint('#8f9bb0', W - 7, PIER_TOP - 9, 4, 11);
   paint('#000', x - 1, y, 6, 6);
   paint('#1a1a28', x, y + 1, 4, 4);
-  paint('#000', x - 2, y + 1, 2, 2); // head, looking at the ship
+  paint('#000', x - 2, y + 1, 2, 2); // head, looking at the train
   paint('#ffd257', x - 3, y + 2, 1, 1); // beak
   paint('#fff3dc', x - 1, y + 1, 1, 1); // eye
   if (flying) paint('#000', x, flap ? y - 3 : y + 5, 4, 2); // wing
@@ -1022,7 +1049,7 @@ function drawRider(rider: Rider, x: number, y: number, face: Face, picked: boole
   }
 }
 
-/** The line between the ship and the pier: what to do next, or what this voyage brings. */
+/** The line between the car and the platform: what to do next, or what this train brings. */
 function drawRibbon(): void {
   let text: string;
   const secret = active.length - active.filter((rule) => logged.has(rule.id)).length;
@@ -1034,9 +1061,9 @@ function drawRibbon(): void {
       : tr(secret === 1 ? '{n} RULE STILL SECRET' : '{n} RULES STILL SECRET', { n: secret });
   else if (aboard() < load.length) text = tr('DRAG EVERYONE ONTO A SEAT');
   else if (smiling() < load.length) text = tr('GRUMPY? TAP THEM TO HEAR WHY');
-  else text = tr('ALL SMILES! PRESS SAIL');
+  else text = tr('ALL SMILES! PRESS DEPART');
   paint('#000', 0, PIER_TOP - 8, W, 8);
-  paint('#5a141a', 0, PIER_TOP - 7, W, 6);
+  paint('#14306e', 0, PIER_TOP - 7, W, 6);
   drawText(text, W / 2, PIER_TOP - 6, '#ffd257', 4, 'center');
 }
 
@@ -1057,25 +1084,26 @@ function drawBubble(who: number, text: string, angry: boolean): void {
   ctx.fillText(text, x + 3, y + 3);
 }
 
-/** The voyage's result on the open water once the ship has gone. */
+/** The train's result, over the empty track once it has gone. */
 function drawTally(t: Tally): void {
   const logLines = t.logged.reduce((n, rule) => n + wrap(rule.log, 26).length, 0);
   const rows =
     1 + (t.aboard < t.total ? 1 : 0) + (t.perfect ? 2 : 0) + (t.logged.length > 0 ? 1 : 0);
   const x = 14,
-    y = 26,
+    y = 34,
     w = W - 28,
-    h = 56 + CAPTAINS_H + rows * 8 + logLines * 6 + t.logged.length;
+    h = 52 + rows * 8 + logLines * 6 + t.logged.length;
   paint('#000', x - 1, y - 1, w + 2, h + 2);
-  paint('#12263a', x, y, w, h);
+  paint('#14244a', x, y, w, h);
   paint('#fff3dc', x + 1, y + 1, w - 2, 1);
-  drawText(tr('VOYAGE {n} SAILS!', { n: voyage }), W / 2, y + 6, '#ffd257', 6, 'center');
+  drawText(tr('TRAIN {n} DEPARTS!', { n: voyage }), W / 2, y + 6, '#ffd257', 6, 'center');
   const lines: [string, string][] = [];
   lines.push([
     tr('SMILES {n}/{of}', { n: t.smiles, of: t.total }),
     '+' + String(t.smiles * PER_SMILE),
   ]);
-  if (t.aboard < t.total) lines.push([tr('LEFT ON THE PIER {n}', { n: t.total - t.aboard }), '']);
+  if (t.aboard < t.total)
+    lines.push([tr('LEFT ON THE PLATFORM {n}', { n: t.total - t.aboard }), '']);
   if (t.perfect) {
     lines.push([tr('ALL SMILING'), '+' + String(ALL_SMILING)]);
     lines.push([
@@ -1098,26 +1126,10 @@ function drawTally(t: Tally): void {
       ly += 6;
     }
   }
-  // the captains (the two of you): cheering after a good voyage, glum after a rough one
-  if (ready(captainsImage)) {
-    const cw = captainsImage.naturalWidth / 2,
-      glum = t.smiles < t.total * 0.7 ? 1 : 0;
-    ctx.drawImage(
-      captainsImage,
-      glum * cw,
-      0,
-      cw,
-      captainsImage.naturalHeight,
-      W / 2 - CAPTAINS_W / 2,
-      y + h - 28 - CAPTAINS_H,
-      CAPTAINS_W,
-      CAPTAINS_H,
-    );
-  }
   drawText(tr('TOTAL {n}', { n: score }), W / 2, y + h - 24, '#ffd257', 5, 'center');
   if (phaseTime > 0.8 && (reduceMotion || Math.floor(clock * 2) % 2 === 0))
     drawText(
-      tr(voyage >= VOYAGES ? 'TAP FOR THE LOGBOOK' : 'TAP FOR THE NEXT VOYAGE'),
+      tr(voyage >= VOYAGES ? 'TAP FOR THE LOGBOOK' : 'TAP FOR THE NEXT TRAIN'),
       W / 2,
       y + h - 12,
       '#fff3dc',
@@ -1216,15 +1228,19 @@ const sfx = {
     beep(150, 0.14, 'sawtooth', 0.04, -30);
   },
   bell(): void {
-    beep(1319, 0.25, 'sine', 0.05);
-    beep(1319, 0.25, 'sine', 0.04, 0, 0.3);
+    // the train pulls in: two soft station chimes
+    beep(1047, 0.22, 'sine', 0.05);
+    beep(784, 0.3, 'sine', 0.05, 0, 0.24);
   },
   page(): void {
     beep(500, 0.04, 'triangle', 0.03, 200);
   },
   horn(): void {
-    beep(98, 0.9, 'sawtooth', 0.07);
-    beep(147, 0.9, 'sawtooth', 0.05);
+    // the departure melody, then the motors winding up
+    [784, 988, 1175, 988, 1319].forEach((f, i) => {
+      beep(f, 0.14, 'triangle', 0.05, 0, i * 0.11);
+    });
+    beep(110, 1.1, 'sawtooth', 0.04, 330, 0.5);
   },
   tally(perfect: boolean): void {
     const notes = perfect ? [523, 659, 784, 1047] : [523, 587, 523];
