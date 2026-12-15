@@ -246,6 +246,19 @@ export const GAMES: readonly GameDef[] = [
     maxScore: 1_380_000,
     landscape: true,
   },
+  {
+    slug: 'kabanzai',
+    title: 'Kabanzai!',
+    localTitle: 'カバンザイ',
+    tagline:
+      'Checkout morning. Pack the clean, the dirty and every last souvenir into bags three layers deep before the taxi comes.',
+    country: 'japan',
+    stop: 'Tokyo',
+    flag: '🇯🇵',
+    emoji: '🧳',
+    color: '#d8553a',
+    maxScore: 100_000,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {
