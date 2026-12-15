@@ -31,6 +31,9 @@ export interface GameDef {
   landscape?: true;
 }
 
+/** Old slugs of renamed games, and where they live now: old links are sent on (see play/[slug]). */
+export const RENAMED: Partial<Record<string, string>> = { hakonundrum: 'seatkansen' };
+
 export const GAMES: readonly GameDef[] = [
   {
     slug: 'kaiten-chomp',
@@ -180,9 +183,9 @@ export const GAMES: readonly GameDef[] = [
     maxScore: 200_000,
   },
   {
-    slug: 'hakonundrum',
-    title: 'Hakonundrum',
-    localTitle: 'ハコナンドラム',
+    slug: 'seatkansen',
+    title: 'Seatkansen',
+    localTitle: 'シートカンセン',
     tagline: 'Seat the shinkansen to Hakone. Every passenger has a secret wish. Work them out.',
     country: 'japan',
     stop: 'Hakone',

@@ -3,11 +3,15 @@ import Board from '../../components/Board.astro';
 import PlayerBadge from '../../components/PlayerBadge.astro';
 import Base from '../../layouts/Base.astro';
 import { isAdmin } from '../../lib/admin';
+import { RENAMED } from '../../games/registry';
 import { getGame } from '../../lib/games';
 import { getBoard } from '../../lib/scores';
 import { dirOf } from '../../i18n/lang';
 import { shellT } from '../../i18n/shell';
 
+// an old link to a game that has since been renamed still finds it
+const moved = RENAMED[Astro.params['slug'] ?? ''];
+if (moved !== undefined) return Astro.redirect(`/play/${moved}`, 301);
 const game = await getGame(Astro.params['slug']);
 if (game === undefined) return new Response('Not found', { status: 404 });
 
