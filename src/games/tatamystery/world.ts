@@ -30,7 +30,6 @@ const ROOMS: Readonly<Record<string, string>> = {
   passage: 'The earth-floor passage',
   front: 'The front room',
   brazier: 'The brazier room',
-  lattice: 'The street lattice',
   boxstairs: 'The box-stair room',
   upstairs: 'The foot of the stairs',
   landing: 'The upstairs landing',
@@ -97,8 +96,8 @@ const NOTICED: Readonly<Record<string, string>> = {
   bucket: 'A water bucket, still full.',
   jar: 'A dark jar with its lid tied down.',
   kettle: 'An iron kettle, still on the brazier.',
-  flowers: 'Winter flowers on an old chest.',
-  wreath: 'A straw wreath for the new year.',
+  flowers: 'White flowers in a blue vase.',
+  wreath: 'The street, seen through the lattice.',
   crest: 'Brass corners on the stair drawers.',
   paperlamp: 'A paper lamp at the top of the stairs.',
   walllamp: 'A wall lamp of wood and paper.',
@@ -190,6 +189,7 @@ export const STOPS: readonly WalkStop[] = ROOMS_DATA.map((room) => {
     ambient,
     lamps,
     ...('sun' in room ? { sun: room.sun } : {}),
+    ...('ring' in room ? { ring: true } : {}),
     sways: (ALIVE.get(room.id) ?? []).filter((one) => one.kind === 'sway'),
   };
 });
@@ -226,8 +226,14 @@ const places: Place[] = ROOMS_DATA.map((room) => {
       kind: isBack ? 'back' : 'go',
       u: way.u,
       v: way.v,
+      // a ring is a whole turn wide, so a doorway is a small share of it
+      ...('ring' in room ? { reach: 0.035 } : {}),
       // going back is a plain change of view and a shorter walk; going on walks in through the way
-      act: [isBack ? { go: way.to, how: 'step' } : { go: way.to }],
+      act: [
+        isBack
+          ? { go: way.to, how: 'step' }
+          : { go: way.to, ...('facing' in way ? { facing: way.facing } : {}) },
+      ],
     };
   });
   const finds: Hotspot[] = room.finds.map((find) => ({

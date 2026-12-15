@@ -74,16 +74,63 @@ def depth_for(name: str, sheet: Image.Image, fresh: bool) -> Image.Image:
     return image
 
 
+def ring_of(names: list, fresh: bool) -> tuple[Image.Image, Image.Image]:
+    """A ring's picture and depth: its halves side by side, the first half's middle straight ahead.
+
+    Each half's depth is worked out on its own, so where two halves meet their depths disagree.
+    Near each join both are eased to a middle grey, which leaves no step for the room to tear at.
+    """
+    # a half may be given as [name, from, to] to use only part of its width (0..1): the part of
+    # a second half that draws again what the first half already shows is left out
+    parts = [(n, 0.0, 1.0) if isinstance(n, str) else (n[0], n[1], n[2]) for n in names]
+    halves = [Image.open(SHEETS / name) for name, _, _ in parts]
+
+    def part(image: Image.Image, start: float, end: float) -> Image.Image:
+        return image.crop((round(image.width * start), 0, round(image.width * end), image.height))
+
+    pictures = [
+        part(picture_of(half).convert("RGB"), a, b) for half, (_, a, b) in zip(halves, parts)
+    ]
+    depths = [
+        part(depth_for(name, half, fresh), a, b) for half, (name, a, b) in zip(halves, parts)
+    ]
+    wide = sum(p.width for p in pictures)
+    strip = Image.new("RGB", (wide, HIGH))
+    x = 0
+    for p in pictures:
+        strip.paste(p, (x, 0))
+        x += p.width
+    picture = strip.quantize(COLOURS, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    deep = Image.new("L", (sum(d.width for d in depths), depths[0].height))
+    x = 0
+    for d in depths:
+        ramp = Image.new("L", d.size)
+        edge = max(1, d.width // 6)
+        ramp.putdata(
+            [
+                round(255 * min(1.0, min(col, d.width - 1 - col) / edge))
+                for _ in range(d.height)
+                for col in range(d.width)
+            ]
+        )
+        deep.paste(Image.composite(d, Image.new("L", d.size, 128), ramp), (x, 0))
+        x += d.width
+    return picture, deep
+
+
 def main() -> None:
     fresh = "--fresh" in sys.argv
     stops = json.loads(STOPS.read_text())["stops"]
     pictures, depths, listed = {}, {}, []
     strip = []
     for stop in stops:
-        name = stop.pop("sheet")
-        sheet = Image.open(SHEETS / name)
-        picture = picture_of(sheet)
-        depth = depth_for(name, sheet, fresh)
+        if "sheets" in stop:
+            picture, depth = ring_of(stop.pop("sheets"), fresh)
+        else:
+            name = stop.pop("sheet")
+            sheet = Image.open(SHEETS / name)
+            picture = picture_of(sheet)
+            depth = depth_for(name, sheet, fresh)
         pictures[stop["id"]] = webp_uri(picture)
         depths[stop["id"]] = webp_uri(depth)
         listed.append(stop)

@@ -27,12 +27,18 @@ uniform mat4 toWorld;
 uniform mat4 toView;
 uniform mat4 toScreen;
 uniform vec4 lens;
+uniform float ring;
 out vec2 uv;
 out vec3 world;
 out float away;
 
 vec3 placeOf(vec2 p) {
   float z = 1.0 / mix(lens.w, lens.z, textureLod(depthMap, p, 0.0).r);
+  if (ring > 0.5) {
+    // the picture goes the whole way round: across it is an angle, not a place on a flat wall
+    float angle = (p.x - 0.25) * 6.2831853;
+    return vec3(sin(angle) * z, (1.0 - p.y * 2.0) * lens.y * z, -cos(angle) * z);
+  }
   return vec3((p.x * 2.0 - 1.0) * lens.x * z, (1.0 - p.y * 2.0) * lens.y * z, -z);
 }
 
@@ -53,6 +59,7 @@ uniform sampler2D picture;
 uniform sampler2D depthMap;
 uniform mat4 toWorld;
 uniform vec4 lens;
+uniform float ring;
 uniform vec2 step;
 uniform vec3 ambient;
 uniform vec4 lampAt[${String(MAX_LAMPS)}];
@@ -65,6 +72,11 @@ out vec4 colour;
 
 vec3 placeOf(vec2 p) {
   float z = 1.0 / mix(lens.w, lens.z, textureLod(depthMap, p, 0.0).r);
+  if (ring > 0.5) {
+    // the picture goes the whole way round: across it is an angle, not a place on a flat wall
+    float angle = (p.x - 0.25) * 6.2831853;
+    return vec3(sin(angle) * z, (1.0 - p.y * 2.0) * lens.y * z, -cos(angle) * z);
+  }
   return vec3((p.x * 2.0 - 1.0) * lens.x * z, (1.0 - p.y * 2.0) * lens.y * z, -z);
 }
 

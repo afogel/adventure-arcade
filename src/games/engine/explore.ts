@@ -157,6 +157,8 @@ export function explore(options: ExploreOptions): Explore | null {
   const rings: { x: number; y: number; age: number }[] = [];
   /** Each view's picture's width over its height, once known. */
   const shapes = new Map<string, number>();
+  /** The stops that go the whole way round. */
+  const rounds = new Set(options.stops.filter((stop) => stop.ring === true).map((stop) => stop.id));
   // Read off each picture as it loads (not `decode()`, whose moment the replay test can't wait
   // for: until a shape is known taps are measured against a guess).
   for (const stop of options.stops) {
@@ -243,9 +245,11 @@ export function explore(options: ExploreOptions): Explore | null {
     let how: WalkHow = 'change';
     let seconds = CHANGE;
     let moved = false;
+    let facing: number | undefined;
     for (const event of events) {
       if (event.type === 'moved') {
         moved = true;
+        ({ facing } = event);
         const { spot } = event;
         if (event.how === 'in') how = spot ? { u: spot.u, v: spot.v } : 'step';
         else if (event.how === 'left') how = { turn: -1 };
@@ -272,7 +276,7 @@ export function explore(options: ExploreOptions): Explore | null {
       }
     }
     const view = world.view;
-    if (view !== walk.here && walk.go(view, seconds, how) && moved && how !== 'dark') {
+    if (view !== walk.here && walk.go(view, seconds, how, facing) && moved && how !== 'dark') {
       if (typeof how === 'object' && 'turn' in how) {
         // a turn on the spot: one shift of the feet
         beep(70, 0.12, 'triangle', 0.035, -20, 0.1);
@@ -329,20 +333,17 @@ export function explore(options: ExploreOptions): Explore | null {
     // the finger meant
     const here = world.hotspots();
     const isWay = (one: Hotspot): boolean => one.kind === 'go' || one.kind === 'back';
-    return (
-      spotAt(
-        here.filter((one) => !isWay(one)),
-        at.u,
-        at.v,
-        shapeNow(),
-      ) ??
-      spotAt(
-        here.filter(isWay).map((one) => ({ reach: 0.13, ...one })),
-        at.u,
-        at.v,
-        shapeNow(),
-      )
-    );
+    const things = here.filter((one) => !isWay(one));
+    const ways = here.filter(isWay).map((one) => ({ reach: 0.13, ...one }));
+    // a ring joins up with itself: a spot by one end is also just past the other
+    const across = rounds.has(walk.here) ? [at.u, at.u - 1, at.u + 1] : [at.u];
+    for (const spots of [things, ways]) {
+      for (const u of across) {
+        const spot = spotAt(spots, u, at.v, shapeNow());
+        if (spot) return spot;
+      }
+    }
+    return null;
   };
 
   let finger: {

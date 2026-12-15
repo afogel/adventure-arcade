@@ -59,7 +59,8 @@ export type Passage = 'step' | 'dark' | 'in' | 'left' | 'right';
  * - `set` a fact (to `to`, or true), `toggle` it, or `add` to a count (`by`, default 1; with
  *   `wrap` the count goes round: a dial with `wrap: 4` reads 0, 1, 2, 3, 0...).
  * - `give` or `take` an item.
- * - `go` to a place, by `how` (default: in through the hotspot that was touched).
+ * - `go` to a place, by `how` (default: in through the hotspot that was touched). `facing` is
+ *   where across the picture (0..1) to arrive looking, where the place is a ring to turn in.
  * - `say` a line to the player, `note` a clue in their notebook (once), play a `sound`.
  * - `end` the visit, with the name of the ending.
  * - `when`: only if a condition holds, with `otherwise` for when it does not.
@@ -70,7 +71,7 @@ export type Effect =
   | { add: string; by?: number; wrap?: number }
   | { give: string }
   | { take: string }
-  | { go: string; how?: Passage; seconds?: number }
+  | { go: string; how?: Passage; seconds?: number; facing?: number }
   | { say: string }
   | { note: string }
   | { sound: string }
@@ -141,7 +142,15 @@ export interface WorldDef {
 
 /** Something that happened, for the game to show or play. */
 export type WorldEvent =
-  | { type: 'moved'; from: string; to: string; how: Passage; seconds?: number; spot?: Hotspot }
+  | {
+      type: 'moved';
+      from: string;
+      to: string;
+      how: Passage;
+      seconds?: number;
+      spot?: Hotspot;
+      facing?: number;
+    }
   | { type: 'view'; place: string; view: string }
   | { type: 'said'; words: string }
   | { type: 'noted'; words: string }
@@ -356,6 +365,7 @@ export function createWorld(def: WorldDef, kept?: unknown): World {
           to: to.id,
           how: effect.how ?? (spot ? 'in' : 'dark'),
           ...(effect.seconds === undefined ? {} : { seconds: effect.seconds }),
+          ...(effect.facing === undefined ? {} : { facing: effect.facing }),
           ...(spot ? { spot } : {}),
         });
         if (to.enter) run(to.enter, out, undefined, budget);
