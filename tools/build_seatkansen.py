@@ -1,6 +1,6 @@
-"""Rebuild Hakonundrum's art from the sheets into the game's assets.js.
+"""Rebuild Seatkansen's art from the sheets into the game's assets.js.
 
-    python3 tools/build_hakonundrum.py
+    python3 tools/build_seatkansen.py
 
 Sheets 120 (passengers), 121 (hats), 122 (the shinkansen car), 123 (the station), 124 (the seat),
 125 (guest stars), 126 (the conductors) and 127 (the cover). Sprites are stored at 4x the game's
@@ -15,7 +15,7 @@ from sprites import cutout, data_uri, despeckled, inked, reached, sheet_backdrop
 
 ROOT = Path(__file__).resolve().parent.parent
 SHEETS = ROOT / "art/sheets"
-ASSETS = ROOT / "src/games/hakonundrum/assets.js"
+ASSETS = ROOT / "src/games/seatkansen/assets.js"
 SCALE = 4
 
 
@@ -82,7 +82,7 @@ def person(
     return hard(cut, (PERSON[0] * SCALE, PERSON[1] * SCALE))
 
 
-passengers = load("120-hakonundrum-passengers.jpg")
+passengers = load("120-seatkansen-passengers.jpg")
 backdrop = sheet_backdrop(passengers, 30)
 # frames in the order main.ts reads them: kind by kind, each happy / waiting / grumpy
 KINDS = ["tourist", "local", "kid", "granny"]
@@ -91,7 +91,7 @@ person_frames = [
     person(passengers, col, row, backdrop, tolerance=6 if col == 3 else 18) for col in range(4) for row in range(3)
 ]
 
-guests = load("125-hakonundrum-guests.jpg")
+guests = load("125-seatkansen-guests.jpg")
 GUESTS = ["him", "her", "rabbi", "hiro"]
 guest_frames = [
     # the rabbi's white shirt runs off the bottom of the cut: a tighter tolerance keeps it solid
@@ -120,7 +120,7 @@ def head(frame: Image.Image) -> list[float]:
 hat_anchors = {kind: head(person_frames[i * 3 + 1]) for i, kind in enumerate(KINDS)}
 
 # ---- hats: a row of bucket hats and a row of caps, red / blue / yellow, on 3 x 2 cells.
-hats_sheet = load("121-hakonundrum-hats.jpg")
+hats_sheet = load("121-seatkansen-hats.jpg")
 HAT = (14, 10)
 hat_frames = []
 for row in range(2):
@@ -132,7 +132,7 @@ for row in range(2):
         hat_frames.append(hard(cut, (HAT[0] * SCALE, HAT[1] * SCALE)))
 
 # ---- seats: plain, green, red and gold glow, in a row of four.
-seat_sheet = load("124-hakonundrum-seat.jpg")
+seat_sheet = load("124-seatkansen-seat.jpg")
 SEAT = (24, 28)  # world px, with room for the glow
 seat_backdrop = sheet_backdrop(seat_sheet, 30)
 seat_cuts = []
@@ -149,7 +149,7 @@ seat_frames = [
 
 # ---- the lead car from above, roof off, nose up. The sheet's car is far longer than the screen:
 # the nose and the bulkhead behind it are squashed, and the cabin keeps only its back end.
-car_sheet = load("122-hakonundrum-car.jpg")
+car_sheet = load("122-seatkansen-car.jpg")
 # only the backdrop that touches the sheet's border goes: the cabin floor is nearly the same grey
 backdrop_grey = np.median(np.asarray(car_sheet)[:100, :100].reshape(-1, 3), axis=0)[None]
 car = flooded(car_sheet, (0, 0, car_sheet.width, car_sheet.height), 14, backdrop_grey)
@@ -182,7 +182,7 @@ car_out = Image.fromarray(pixels, "RGBA")
 car_layout = {"w": CAR_W, "h": NOSE_H + BULKHEAD_H + FLOOR_H + END_H, "floorTop": NOSE_H + BULKHEAD_H}
 
 # ---- the station: the platform's edge moved to world y 157, where the game has it.
-station = load("123-hakonundrum-station.jpg")
+station = load("123-seatkansen-station.jpg")
 EDGE_SHEET = 1670  # sheet row of the platform's edge
 EDGE_WORLD = 157
 track = station.crop((0, 0, station.width, EDGE_SHEET)).resize(
@@ -196,7 +196,7 @@ background.paste(track, (0, 0))
 background.paste(platform, (0, EDGE_WORLD * SCALE))
 
 # ---- the conductors (the two of you, in uniform): cheering and glum, for the departure report.
-conductors = load("126-hakonundrum-conductors.jpg")
+conductors = load("126-seatkansen-conductors.jpg")
 CONDUCTORS = (52, 40)
 conductor_frames = []
 for col in range(2):
@@ -212,8 +212,8 @@ for col in range(2):
     conductor_frames.append(canvas)
 
 # ---- cover
-cover = load("127-hakonundrum-cover.jpg").resize((320, 320), Image.Resampling.LANCZOS)
-cover.save(ROOT / "public/covers/hakonundrum.png", optimize=True)
+cover = load("127-seatkansen-cover.jpg").resize((320, 320), Image.Resampling.LANCZOS)
+cover.save(ROOT / "public/covers/seatkansen.png", optimize=True)
 
 people = sheet_of(person_frames, 64)
 guest_sheet = sheet_of(guest_frames, 64)
@@ -235,15 +235,15 @@ size = write_assets(
         "HAT_ANCHORS": hat_anchors,
         "CAR_LAYOUT": car_layout,
     },
-    "tools/build_hakonundrum.py",
+    "tools/build_seatkansen.py",
 )
 
 preview = ROOT / "art/preview"
 preview.mkdir(exist_ok=True)
-people.save(preview / "hakonundrum-people.png")
-guest_sheet.save(preview / "hakonundrum-guests.png")
-hats.save(preview / "hakonundrum-hats.png")
-seats.save(preview / "hakonundrum-seats.png")
-car_out.save(preview / "hakonundrum-car.png")
-conductor_sheet.save(preview / "hakonundrum-conductors.png")
+people.save(preview / "seatkansen-people.png")
+guest_sheet.save(preview / "seatkansen-guests.png")
+hats.save(preview / "seatkansen-hats.png")
+seats.save(preview / "seatkansen-seats.png")
+car_out.save(preview / "seatkansen-car.png")
+conductor_sheet.save(preview / "seatkansen-conductors.png")
 print("anchors", hat_anchors, "car", car_layout, "assets", size // 1024, "KB")

@@ -1,4 +1,4 @@
-// hakonundrum: game code. Built into one inline script by tools/build-games.mjs.
+// seatkansen (first released as Hakonundrum): game code. Built into one inline script by tools/build-games.mjs.
 //
 // A seating puzzle in a shinkansen car at Tokyo Station. For each train a platform of passengers
 // waits; you seat them before the departure chime. Some of them have secret wishes (see rules.ts)
@@ -185,7 +185,7 @@ const scoreLabel = byId('score'),
 const reduceMotion = prefersReducedMotion();
 const paint = pixelPainter(ctx);
 const drawText = textPainter(ctx);
-const bestStore = bestScore('hakonundrum.best');
+const bestStore = bestScore('seatkansen.best', ['hakonundrum.best']);
 
 function pickRandom<T>(options: readonly T[]): T {
   return need(options[Math.floor(Math.random() * options.length)], 'random pick');

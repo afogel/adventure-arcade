@@ -1,9 +1,9 @@
-/** Hakonundrum in Japanese, Korean and Hebrew (see engine/i18n.ts). */
+/** Seatkansen in Japanese, Korean and Hebrew (see engine/i18n.ts). */
 import { gameTranslator } from '../engine/i18n';
 
 export const t = gameTranslator({
   ja: {
-    Hakonundrum: 'ハコナンドラム',
+    Seatkansen: 'シートカンセン',
     'Shinkansen passenger seating puzzle': '新幹線の座席パズル',
     pink: '東京駅。新幹線が一両。<br />とってもうるさいお客たち。',
     goal: '<span class="y">目標</span> 発車する前に<br />お客を全員座らせて<br />みんなを<span class="g">笑顔</span>に',
@@ -153,7 +153,7 @@ export const t = gameTranslator({
     'NOW THIS IS GOLDEN GAI.': 'これぞゴールデン街。',
   },
   ko: {
-    Hakonundrum: '하코넌드럼',
+    Seatkansen: '시트칸센',
     'Shinkansen passenger seating puzzle': '신칸센 좌석 퍼즐',
     pink: '도쿄역. 신칸센 한 량.<br />아주 까다로운 승객들.',
     goal: '<span class="y">목표</span> 열차가 떠나기 전에<br />승객을 모두 앉혀서<br />다 같이 <span class="g">웃게</span> 하기',
@@ -303,7 +303,7 @@ export const t = gameTranslator({
     'NOW THIS IS GOLDEN GAI.': '이게 바로 골든가이지.',
   },
   he: {
-    Hakonundrum: 'האקונונדרום',
+    Seatkansen: 'סיטקנסן',
     'Shinkansen passenger seating puzzle': 'פאזל הושבת נוסעים בשינקנסן',
     pink: 'תחנת טוקיו. קרון שינקנסן אחד.<br />נוסעים בררנים מאוד.',
     goal: '<span class="y">המטרה</span> להושיב את כל הנוסעים<br />לפני שהרכבת יוצאת<br />ולגרום לכולם <span class="g">לחייך</span>',

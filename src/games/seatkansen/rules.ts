@@ -1,4 +1,4 @@
-// hakonundrum: the car, the passengers and the secret seating rules. No drawing here.
+// seatkansen: the car, the passengers and the secret seating rules. No drawing here.
 //
 // The car is a 4 x 4 grid of seats with an aisle down the middle: columns 0-1 on one side, 2-3 on
 // the other. Row 0 is the front row, by the door; row 3 is the back row, with room to recline.
