@@ -19,6 +19,7 @@ import { MOODS } from '../engine/music-score';
 import type { Mood } from '../engine/music-score';
 import { t } from './i18n';
 import { ALIVE, FINDS, STOPS, TOTAL, WORLD } from './world';
+import { drawPlan, facing, roomOf } from './plan';
 
 /** Points for each thing noticed, and for doing it all without dawdling. */
 const PER_FIND = 20000;
@@ -147,6 +148,41 @@ function update(dt: number): void {
 
 /* ---------- the marks over the view ---------- */
 
+/** The rooms walked through so far, kept between visits: the plan fills in as the house is seen. */
+const SEEN_KEY = 'tatamystery.seen';
+const seen = new Set<string>(
+  (() => {
+    try {
+      return (localStorage.getItem(SEEN_KEY) ?? '').split(',').filter(Boolean);
+    } catch {
+      return [];
+    }
+  })(),
+);
+
+/** The plan of the floor, small in the bottom left corner, clear of the words in the middle. */
+function showPlan(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
+  const { high, unit } = frame;
+  const room = roomOf(walk.here);
+  if (!seen.has(room)) {
+    seen.add(room);
+    try {
+      localStorage.setItem(SEEN_KEY, [...seen].join(','));
+    } catch {
+      // a browser that keeps nothing: the plan fills in for this visit only
+    }
+  }
+  const looking = walk.inPicture(0.5, 0.5);
+  const tall = unit * 36;
+  drawPlan(
+    marks,
+    [unit * 4, high - tall - unit * 4, unit * 20, tall],
+    walk.here,
+    facing(walk.here, looking?.u ?? 0.5),
+    seen,
+  );
+}
+
 /**
  * A glint on the thing not yet noticed, steam over what is hot, rings on water being dripped
  * into and the odd leaf coming down. Drawn over the view after the engine's own marks.
@@ -154,6 +190,7 @@ function update(dt: number): void {
 function drawLife(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
   const { wide, high, unit, clock, clear, still } = frame;
   if (!game.exploring) return;
+  showPlan(marks, frame);
   // something in the room catches the light now and then
   for (const find of FINDS.get(walk.here) ?? []) {
     if (world.fact(`found-${find.id}`) === true) continue;
