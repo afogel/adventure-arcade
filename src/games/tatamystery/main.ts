@@ -42,6 +42,7 @@ const game = need(
     canvas: canvasById('game'),
     marks: canvasById('marks'),
     say: byId('say'),
+    notebook: byId('notebook'),
     // nothing is carried in these houses, only noticed
     bag: document.createElement('div'),
     t,
@@ -91,6 +92,8 @@ const found = (): number => Number(world.fact('found')) || 0;
 
 function showFound(): void {
   byId('found').textContent = String(found());
+  // the letters button is there once there is a letter to read
+  byId('letters').hidden = world.state.notes.length === 0;
 }
 
 function showTitle(): void {
@@ -103,6 +106,7 @@ function begin(fresh: boolean): void {
   unlockAudio();
   byId('title').hidden = true;
   byId('done').hidden = true;
+  byId('letterbook').hidden = true;
   finishSoon = 0;
   if (fresh && asked !== undefined) world.restore({ at: asked });
   game.begin(fresh && asked === undefined);
@@ -244,6 +248,12 @@ buttonById('again').addEventListener('click', () => {
 });
 buttonById('leave').addEventListener('click', leaveGame);
 buttonById('pause').addEventListener('click', pause);
+buttonById('letters').addEventListener('click', () => {
+  byId('letterbook').hidden = false;
+});
+buttonById('fold').addEventListener('click', () => {
+  byId('letterbook').hidden = true;
+});
 byId('hud').addEventListener('pointerdown', () => {
   game.immersion.stir();
 });

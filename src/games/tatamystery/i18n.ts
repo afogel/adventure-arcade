@@ -3,6 +3,9 @@ import { gameTranslator } from '../engine/i18n';
 
 export const t = gameTranslator({
   ja: {
+    Letters: '手紙',
+    LETTERS: '手紙',
+    'FOLD AWAY': 'たたむ',
     Tatamystery: 'タタミステリー',
     'A walk through an old merchant house': '古い町家の中を歩く',
     'An old merchant house in Nara, quiet in the winter light. Something small is waiting to be noticed in every room.':
@@ -153,6 +156,9 @@ export const t = gameTranslator({
     'One small lamp, far down the passage.': '廊下の奥の小さな灯り。',
   },
   ko: {
+    Letters: '편지',
+    LETTERS: '편지',
+    'FOLD AWAY': '접어 두기',
     Tatamystery: '다다미스터리',
     'A walk through an old merchant house': '오래된 상인의 집을 걷기',
     'An old merchant house in Nara, quiet in the winter light. Something small is waiting to be noticed in every room.':
@@ -303,6 +309,9 @@ export const t = gameTranslator({
     'One small lamp, far down the passage.': '복도 끝의 작은 등불.',
   },
   he: {
+    Letters: 'מכתבים',
+    LETTERS: 'מכתבים',
+    'FOLD AWAY': 'לקפל',
     Tatamystery: 'טטמיסטרי',
     'A walk through an old merchant house': 'סיור בבית סוחרים ישן',
     'An old merchant house in Nara, quiet in the winter light. Something small is waiting to be noticed in every room.':
