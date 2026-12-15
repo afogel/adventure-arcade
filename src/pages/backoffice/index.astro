@@ -12,6 +12,7 @@ import {
   removeUnusedPlayers,
 } from '../../lib/players';
 import { deleteScore, gameStats, recentScores } from '../../lib/scores';
+import { countFreshReplies } from '../../lib/messages';
 import { findGame } from '../../games/registry';
 
 const FLASH = 'backoffice-link-code';
@@ -121,11 +122,12 @@ if (Astro.request.method === 'POST') {
   return Astro.redirect(back, 303);
 }
 
-const [games, stats, players, scores] = await Promise.all([
+const [games, stats, players, scores, freshReplies] = await Promise.all([
   listGames(),
   gameStats(),
   listPlayers(),
   recentScores(),
+  countFreshReplies(),
 ]);
 
 /** A link code made a moment ago, shown once next to its player. */
@@ -191,7 +193,9 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
       <a href="#games-title">Games</a>
       <a href="#players-title">Players</a>
       <a href="#scores-title">Scores</a>
-      <a href="/backoffice/messages">Messages</a>
+      <a href="/backoffice/messages">
+        Messages{freshReplies > 0 && ` (${String(freshReplies)} new)`}
+      </a>
       <a href="/backoffice/analytics">Analytics</a>
     </nav>
     <a class="btn ghost" href="/">

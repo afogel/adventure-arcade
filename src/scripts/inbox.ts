@@ -3,6 +3,7 @@
  * envelope shows its count at once and the inbox can still be read with no signal.
  */
 import { cleanInbox, type InboxItem } from '../lib/message-text';
+import { pageLang, shellT } from '../i18n/shell';
 import { asRecord, getPlayer } from './player';
 
 export type { InboxItem } from '../lib/message-text';
@@ -73,4 +74,36 @@ export async function markRead(ids: readonly string[]): Promise<void> {
   );
   const messages = await ask({ method: 'POST', body: JSON.stringify({ read: ids }) }, player.token);
   if (messages !== null && getPlayer()?.id === player.id) keep(player.id, messages);
+}
+
+/**
+ * Sends the player's answer to a message. It goes to the arcade only. Gives back null once it
+ * is sent (and in the inbox), or what to tell the player when it wasn't: nothing is queued.
+ */
+export async function sendReply(threadId: string, body: string): Promise<string | null> {
+  const t = shellT(pageLang());
+  const player = getPlayer();
+  if (player === null) return t('Save your name first.');
+  let response: Response;
+  try {
+    response = await fetch('/api/inbox/reply', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${player.token}` },
+      body: JSON.stringify({ thread: threadId, body }),
+    });
+  } catch {
+    return navigator.onLine
+      ? t('Could not reach the arcade. Try again?')
+      : t("You're offline. Try again once you're back online.");
+  }
+  try {
+    const { messages, error } = asRecord(await response.json());
+    if (!response.ok) return t(typeof error === 'string' ? error : 'Something went wrong.');
+    if (Array.isArray(messages) && getPlayer()?.id === player.id) {
+      keep(player.id, cleanInbox(messages));
+    }
+    return null;
+  } catch {
+    return response.ok ? null : t('Something went wrong.');
+  }
 }

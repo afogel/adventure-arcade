@@ -11,20 +11,35 @@ export function isThreadKind(value: unknown): value is ThreadKind {
   return THREAD_KINDS.some((kind) => kind === value);
 }
 
-/** A thread as a player's inbox lists it: its newest message, and whether they have read it. */
+/** An answer under a message: the player's own, or the arcade's back to them. */
+export interface InboxReply {
+  id: string;
+  /** Written by the player whose inbox this is. */
+  mine: boolean;
+  body: string;
+  sentAt: string;
+}
+
+/**
+ * A thread as a player's inbox lists it: the message that opened it, what has been said since
+ * between this player and the arcade, and whether they have read all of it.
+ */
 export interface InboxItem {
   id: string;
   kind: ThreadKind;
   subject: string;
   body: string;
-  /** Who wrote the newest message: null is the arcade itself. */
+  /** Who wrote the opening message: null is the arcade itself. */
   from: { name: string; avatar: string } | null;
   sentAt: string;
   read: boolean;
+  replies: InboxReply[];
 }
 
 export const SUBJECT_MAX = 60;
 export const BODY_MAX = 1000;
+/** A player's answer is shorter than an announcement. */
+export const REPLY_MAX = 500;
 /** The inbox shows this many threads, newest first. */
 export const INBOX_SIZE = 50;
 
@@ -50,7 +65,7 @@ export function cleanSubject(raw: unknown): string | null {
  * A message's text: line breaks are kept (at most one empty line in a row), other control
  * characters go. Null when empty or too long.
  */
-export function cleanBody(raw: unknown): string | null {
+export function cleanBody(raw: unknown, max = BODY_MAX): string | null {
   if (typeof raw !== 'string') return null;
   const body = raw
     .replace(/\r\n?/gu, '\n')
@@ -59,7 +74,7 @@ export function cleanBody(raw: unknown): string | null {
     .replace(/\n{3,}/gu, '\n\n')
     .trim();
   const size = length(body);
-  return size >= 1 && size <= BODY_MAX ? body : null;
+  return size >= 1 && size <= max ? body : null;
 }
 
 /** The ids in a list a device or a form sent: strings only, no repeats, at most `max`. */
@@ -83,7 +98,7 @@ function record(value: unknown): Record<string, unknown> {
 export function cleanInbox(raw: unknown): InboxItem[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((value: unknown): InboxItem[] => {
-    const { id, kind, subject, body, from, sentAt, read } = record(value);
+    const { id, kind, subject, body, from, sentAt, read, replies } = record(value);
     if (
       typeof id !== 'string' ||
       !isThreadKind(kind) ||
@@ -96,6 +111,22 @@ export function cleanInbox(raw: unknown): InboxItem[] {
     }
     const { name, avatar } = record(from);
     const sender = typeof name === 'string' && typeof avatar === 'string' ? { name, avatar } : null;
-    return [{ id, kind, subject, body, from: sender, sentAt, read }];
+    return [
+      { id, kind, subject, body, from: sender, sentAt, read, replies: cleanReplies(replies) },
+    ];
+  });
+}
+
+/** The answers in a kept inbox item. A copy kept before there were answers has none. */
+function cleanReplies(raw: unknown): InboxReply[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((value: unknown): InboxReply[] => {
+    const { id, mine, body, sentAt } = record(value);
+    return typeof id === 'string' &&
+      typeof mine === 'boolean' &&
+      typeof body === 'string' &&
+      typeof sentAt === 'string'
+      ? [{ id, mine, body, sentAt }]
+      : [];
   });
 }

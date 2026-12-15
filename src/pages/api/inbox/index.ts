@@ -1,8 +1,8 @@
 import type { APIRoute } from 'astro';
 
-import { fail, json, readObject } from '../../lib/http';
-import { INBOX_SIZE, cleanIds, getInbox, markRead } from '../../lib/messages';
-import { currentPlayer } from '../../lib/players';
+import { fail, json, readObject } from '../../../lib/http';
+import { INBOX_SIZE, cleanIds, getInbox, markRead } from '../../../lib/messages';
+import { currentPlayer } from '../../../lib/players';
 
 /** The signed-in player's messages, newest first: `{ messages, unread }`. */
 export const GET: APIRoute = async ({ request }) => {
