@@ -170,11 +170,15 @@ DEER_ROWS = 5
 WORLD = 0.3
 # Deer frames centred on the whole figure: flat on the back, the comedown.
 DEER_WHOLE = {10, 23}
-# The deer measured for its height is the first frame's, unless that one is lying down.
-DEER_MEASURED = {"dokanai": 2}
-# a cell that came out as something else (three other deer lying down, where Dokanai should be
-# finishing with a tackle), and the cell drawn in its place
-DEER_INSTEAD = {("dokanai", 26): 14}
+# The deer measured for its height is the first frame's, unless that one is lying down or
+# crouched much lower than the deer walks.
+DEER_MEASURED = {"dokanai": 2, "boroboro": 2}
+# a cell that does not cut cleanly (the gang's second ready stance fills its cell edge to edge,
+# with backdrop closed in between the three of them), and the cell drawn in its place
+DEER_INSTEAD = {("gang", 1): 0}
+# the gang's sheet has a backdrop that pales toward the middle of a cell, so the gaps closed in
+# between its three deer are further from the backdrop's colour than on the other sheets
+DEER_PLAIN = {"gang": 18}
 # Sheet 611, Ariel and Arielle at ringside: 6 columns by 3 rows under a band of writing, with a
 # caption under every figure. Only the top of each cell, where the figure is, is cut out.
 RINGSIDE = "611-narumble-ringside.png"
@@ -212,7 +216,7 @@ def grid_lines(rgb: np.ndarray, axis: int, count: int) -> list[int]:
     return edges + [size]
 
 
-def cut(rgb: np.ndarray, share: float, pockets: bool = True) -> np.ndarray:
+def cut(rgb: np.ndarray, share: float, pockets: bool = True, plain_within: int = 6) -> np.ndarray:
     """One cell as RGBA with its backdrop, grid, shadow and floating marks gone."""
     pixels = rgb.astype(int)
     height, width, _ = pixels.shape
@@ -232,7 +236,7 @@ def cut(rgb: np.ndarray, share: float, pockets: bool = True) -> np.ndarray:
     outside = reached(seed & through, through)
     solid = ~outside
     # pockets of plain backdrop closed in by the outline
-    plain = (np.abs(pixels - backdrop).max(axis=-1) < 6) & solid
+    plain = (np.abs(pixels - backdrop).max(axis=-1) < plain_within) & solid
     # (not where the figure has pale things of its own, like a runner's bib)
     if pockets:
         labels, sizes = regions(plain)
@@ -370,6 +374,28 @@ def found_lines(rgb: np.ndarray, axis: int) -> list[int]:
     return middles
 
 
+def inside(rgb: np.ndarray) -> np.ndarray:
+    """A cell without the frame some sheets draw round it: a white gutter, or a tinted band
+    with the row's name on it. Lines are taken off each side until one is the cell's own colour.
+    """
+    own = np.median(rgb.reshape(-1, 3), axis=0)
+
+    def framed(line: np.ndarray) -> bool:
+        return bool(np.abs(np.median(line, axis=0) - own).max() > 8)
+
+    top, bottom, left, right = 0, rgb.shape[0], 0, rgb.shape[1]
+    for _ in range(40):
+        if framed(rgb[top, left:right]):
+            top += 1
+        if framed(rgb[bottom - 1, left:right]):
+            bottom -= 1
+        if framed(rgb[top:bottom, left]):
+            left += 1
+        if framed(rgb[top:bottom, right - 1]):
+            right -= 1
+    return rgb[top:bottom, left:right]
+
+
 def unlettered(rgb: np.ndarray) -> np.ndarray:
     """A cell with the writing in it painted over: a row's name at the top, a caption below.
 
@@ -433,8 +459,8 @@ def deer_atlas(name: str) -> tuple[Image.Image, list[int]]:
         row, column = divmod(frame, COLUMNS)
         row, column = divmod(DEER_INSTEAD.get((name, frame), frame), COLUMNS)
         top, bottom = bands[row]
-        box = unlettered(rgb[top + 8 : bottom - 7, xs[column] + 8 : xs[column + 1] - 7])
-        cell = cut(box, DIZZY_SHARE if frame == DIZZY else 0.12)
+        box = unlettered(inside(rgb[top + 8 : bottom - 7, xs[column] + 8 : xs[column + 1] - 7]))
+        cell = cut(box, DIZZY_SHARE if frame == DIZZY else 0.12, plain_within=DEER_PLAIN.get(name, 6))
         alpha = cell[..., 3] > 0
         if not alpha.any():
             continue
