@@ -172,6 +172,9 @@ WORLD = 0.3
 DEER_WHOLE = {10, 23}
 # The deer measured for its height is the first frame's, unless that one is lying down.
 DEER_MEASURED = {"dokanai": 2}
+# a cell that came out as something else (three other deer lying down, where Dokanai should be
+# finishing with a tackle), and the cell drawn in its place
+DEER_INSTEAD = {("dokanai", 26): 14}
 # Sheet 611, Ariel and Arielle at ringside: 6 columns by 3 rows under a band of writing, with a
 # caption under every figure. Only the top of each cell, where the figure is, is cut out.
 RINGSIDE = "611-narumble-ringside.png"
@@ -367,6 +370,43 @@ def found_lines(rgb: np.ndarray, axis: int) -> list[int]:
     return middles
 
 
+def unlettered(rgb: np.ndarray) -> np.ndarray:
+    """A cell with the writing in it painted over: a row's name at the top, a caption below.
+
+    Letters are small dark marks standing on bare backdrop; a figure's own dark marks touch
+    its colours, or something brighter than the backdrop.
+    """
+    pixels = rgb.astype(int)
+    total = pixels.sum(axis=-1)
+    backdrop = np.median(pixels.reshape(-1, 3), axis=0)
+    spread = pixels.max(axis=-1) - pixels.min(axis=-1)
+    dark = (total < 400) & (spread < 60)
+    figure = ((spread > 50) & ~dark) | (total > backdrop.sum() + 20)
+    near = figure
+    for _ in range(4):
+        near = grown(near)
+    labels, sizes = regions(dark)
+    sizes = np.asarray(sizes)
+    touching = np.bincount(labels[near & dark], minlength=len(sizes))
+    rows = np.nonzero(dark.any(axis=1))[0]
+    tall = np.zeros(len(sizes), int)
+    if len(rows):
+        first = np.full(len(sizes), rgb.shape[0])
+        last = np.zeros(len(sizes), int)
+        at_row = np.repeat(np.arange(rgb.shape[0])[:, None], rgb.shape[1], axis=1)
+        np.minimum.at(first, labels[dark], at_row[dark])
+        np.maximum.at(last, labels[dark], at_row[dark])
+        tall = last - first + 1
+    letter = (sizes < 1500) & (tall < 48) & (touching * 20 < np.maximum(sizes, 1))
+    letter[0] = False
+    writing = np.isin(labels, np.nonzero(letter)[0]) & dark
+    for _ in range(3):
+        writing = grown(writing)
+    out = rgb.copy()
+    out[writing & ~figure] = backdrop.astype(np.uint8)
+    return out
+
+
 def deer_atlas(name: str) -> tuple[Image.Image, list[int]]:
     """A deer's atlas and the size of its cells."""
     file, tall, special = DEER[name]
@@ -376,15 +416,24 @@ def deer_atlas(name: str) -> tuple[Image.Image, list[int]]:
     # the line under the header is not always drawn: the first row is as tall as the second
     if len(ys) == DEER_ROWS - 1:
         ys = [max(0, ys[0] - (ys[1] - ys[0]))] + ys
-    xs = [0] + found_lines(rgb[ys[0] :], 1) + [width]
+    xs = found_lines(rgb[ys[0] :], 1)
+    # the cells either share their lines and run to the edges of the sheet, or are boxes of
+    # their own with a row's name written between one row of boxes and the next
+    if len(xs) != COLUMNS + 1:
+        xs = [0] + xs + [width]
     ys = ys + [height]
-    if len(xs) != COLUMNS + 1 or len(ys) != DEER_ROWS + 1:
+    bands = list(zip(ys, ys[1:]))
+    tallest = max(bottom - top for top, bottom in bands)
+    bands = [(top, bottom) for top, bottom in bands if bottom - top > 0.6 * tallest]
+    if len(xs) != COLUMNS + 1 or len(bands) != DEER_ROWS:
         raise SystemExit(f"{name}: grid not found ({xs}, {ys})")
     used = set(range(12)) | set(range(12, 12 + special)) | set(range(18, 29))
     figures = {}
     for frame in sorted(used):
         row, column = divmod(frame, COLUMNS)
-        box = rgb[ys[row] + 8 : ys[row + 1] - 7, xs[column] + 8 : xs[column + 1] - 7]
+        row, column = divmod(DEER_INSTEAD.get((name, frame), frame), COLUMNS)
+        top, bottom = bands[row]
+        box = unlettered(rgb[top + 8 : bottom - 7, xs[column] + 8 : xs[column + 1] - 7])
         cell = cut(box, DIZZY_SHARE if frame == DIZZY else 0.12)
         alpha = cell[..., 3] > 0
         if not alpha.any():
