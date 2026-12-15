@@ -303,7 +303,7 @@ try {
 }
 const roundsButton = byId('rounds');
 function showRounds(): void {
-  roundsButton.textContent = oneRound ? t('1 ROUND') : t('BEST OF 3');
+  roundsButton.textContent = oneRound ? t('ROUNDS: 1') : t('ROUNDS: 2');
   roundsButton.setAttribute('aria-pressed', String(!oneRound));
 }
 roundsButton.addEventListener('click', () => {
