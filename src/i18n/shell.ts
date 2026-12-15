@@ -123,6 +123,15 @@ const PAGES: Dicts = {
     'No messages yet. News from the arcade lands here.':
       'メッセージはまだありません。アーケードからのお知らせはここに届きます。',
     '🕹️ The arcade': '🕹️ アーケード',
+    You: 'あなた',
+    REPLY: '返信',
+    'Reply to {subject}': '「{subject}」に返信',
+    'Write a reply…': '返信を書く…',
+    'Only the arcade sees your reply.': '返信はアーケードだけに届きます。',
+    'Write a reply of up to 500 characters.': '返信は500文字までで書いてね。',
+    'Lots of replies just now. Try again in a little while.':
+      '返信が多すぎます。少したってから試してね。',
+    'That message is gone.': 'そのメッセージはもうありません。',
     // Cabinet
     'Back to the library': 'ライブラリーにもどる',
     'Back again to leave the game': 'もういちど「もどる」でゲームをやめる',
@@ -264,6 +273,15 @@ const PAGES: Dicts = {
     'No messages yet. News from the arcade lands here.':
       '아직 메시지가 없어요. 오락실 소식이 여기로 와요.',
     '🕹️ The arcade': '🕹️ 오락실',
+    You: '나',
+    REPLY: '답장',
+    'Reply to {subject}': '"{subject}"에 답장',
+    'Write a reply…': '답장 쓰기…',
+    'Only the arcade sees your reply.': '답장은 오락실에만 전달돼요.',
+    'Write a reply of up to 500 characters.': '답장은 500자까지 쓸 수 있어요.',
+    'Lots of replies just now. Try again in a little while.':
+      '답장이 너무 많아요. 잠시 후에 다시 해 보세요.',
+    'That message is gone.': '그 메시지는 이제 없어요.',
     // Cabinet
     'Back to the library': '라이브러리로 돌아가기',
     'Back again to leave the game': '한 번 더 뒤로 가면 게임에서 나갑니다',

@@ -26,7 +26,15 @@ const t = shellT(Astro.locals.lang);
 
 <script>
   import { LOCALES, pageLang, shellT } from '../i18n/shell';
-  import { INBOX_EVENT, cachedInbox, markRead, refreshInbox } from '../scripts/inbox';
+  import {
+    INBOX_EVENT,
+    cachedInbox,
+    markRead,
+    refreshInbox,
+    sendReply,
+    type InboxItem,
+  } from '../scripts/inbox';
+  import { REPLY_MAX } from '../lib/message-text';
   import { PLAYER_EVENT, getPlayer } from '../scripts/player';
 
   const lang = pageLang();
@@ -73,10 +81,76 @@ const t = shellT(Astro.locals.lang);
     }
   }
 
+  /** What is being typed under each message, so a repaint of the list doesn't lose it. */
+  const drafts = new Map<string, string>();
+  /** The message whose answer is on its way, and what went wrong with the last one sent. */
+  let sending: string | null = null;
+  const problems = new Map<string, string>();
+  /** What the list last showed: it is only rebuilt when that changes. */
+  let shown = '';
+
+  function clock(iso: string): HTMLTimeElement {
+    const time = document.createElement('time');
+    const sent = new Date(iso);
+    time.dateTime = iso;
+    time.textContent = Number.isNaN(sent.getTime()) ? '' : when.format(sent);
+    return time;
+  }
+
+  /** What has been said under a message, and the box to say more. */
+  function conversation(message: InboxItem): HTMLElement[] {
+    const said = message.replies.map((reply) => {
+      const row = document.createElement('div');
+      row.className = reply.mine ? 'reply mine' : 'reply';
+      const who = document.createElement('p');
+      who.className = 'meta';
+      who.replaceChildren(reply.mine ? t('You') : t('🕹️ The arcade'), ' ・ ', clock(reply.sentAt));
+      const text = document.createElement('p');
+      text.className = 'body';
+      text.replaceChildren(withLinks(reply.body));
+      row.replaceChildren(who, text);
+      return row;
+    });
+
+    const form = document.createElement('form');
+    form.className = 'answer';
+    form.dataset['thread'] = message.id;
+    const label = document.createElement('label');
+    label.className = 'visually-hidden';
+    label.htmlFor = `inbox-reply-${message.id}`;
+    label.textContent = t('Reply to {subject}', { subject: message.subject });
+    const box = document.createElement('textarea');
+    box.id = `inbox-reply-${message.id}`;
+    box.rows = 2;
+    box.maxLength = REPLY_MAX;
+    box.required = true;
+    box.placeholder = t('Write a reply…');
+    box.value = drafts.get(message.id) ?? '';
+    box.disabled = sending === message.id;
+    const send = document.createElement('button');
+    send.className = 'btn';
+    send.type = 'submit';
+    send.textContent = t('REPLY');
+    send.disabled = sending === message.id;
+    const note = document.createElement('p');
+    const problem = problems.get(message.id);
+    note.className = problem === undefined ? 'note' : 'note error';
+    if (problem !== undefined) note.setAttribute('role', 'alert');
+    note.textContent = problem ?? t('Only the arcade sees your reply.');
+    form.replaceChildren(label, box, send, note);
+    return [...said, form];
+  }
+
   function paintList(): void {
     if (list === null || empty === null) return;
     const messages = cachedInbox();
     empty.hidden = messages.length > 0;
+    const showing = JSON.stringify([messages, [...fresh], sending, [...problems]]);
+    if (showing === shown) return;
+    shown = showing;
+    // Rebuilding the list takes the box being typed in with it: put the cursor back after.
+    const typing =
+      document.activeElement instanceof HTMLTextAreaElement ? document.activeElement.id : '';
     list.replaceChildren(
       ...messages.map((message) => {
         const item = document.createElement('li');
@@ -96,21 +170,43 @@ const t = shellT(Astro.locals.lang);
           message.from === null
             ? t('🕹️ The arcade')
             : `${message.from.avatar} ${message.from.name}`;
-        const time = document.createElement('time');
-        const sent = new Date(message.sentAt);
-        time.dateTime = message.sentAt;
-        time.textContent = Number.isNaN(sent.getTime()) ? '' : when.format(sent);
-        meta.replaceChildren(from, ' ・ ', time);
+        meta.replaceChildren(from, ' ・ ', clock(message.sentAt));
 
         const body = document.createElement('p');
         body.className = 'body';
         body.replaceChildren(withLinks(message.body));
 
-        item.replaceChildren(head, meta, body);
+        item.replaceChildren(head, meta, body, ...conversation(message));
         return item;
       }),
     );
+    if (typing !== '') document.getElementById(typing)?.focus();
   }
+
+  list?.addEventListener('input', (event) => {
+    const box = event.target;
+    if (!(box instanceof HTMLTextAreaElement)) return;
+    const thread = box.form?.dataset['thread'];
+    if (thread !== undefined) drafts.set(thread, box.value);
+  });
+
+  list?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || sending !== null) return;
+    const thread = form.dataset['thread'];
+    const text = thread === undefined ? '' : (drafts.get(thread) ?? '').trim();
+    if (thread === undefined || text === '') return;
+    sending = thread;
+    problems.delete(thread);
+    paintList();
+    void sendReply(thread, text).then((problem) => {
+      sending = null;
+      if (problem === null) drafts.delete(thread);
+      else problems.set(thread, problem);
+      paintList();
+    });
+  });
 
   /** Whatever is new and on screen has now been read. */
   function readShown(): void {
@@ -132,6 +228,7 @@ const t = shellT(Astro.locals.lang);
   document.querySelector('#inbox-close')?.addEventListener('click', () => dialog?.close());
   dialog?.addEventListener('close', () => {
     fresh.clear();
+    problems.clear();
   });
   // A tap on the dark around the inbox closes it.
   dialog?.addEventListener('click', (event) => {
@@ -253,6 +350,66 @@ const t = shellT(Astro.locals.lang);
     margin: 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  /* What was said under a message: the arcade's on the left, the player's own on the right. */
+  ol :global(.reply) {
+    max-width: 88%;
+    margin: 0.6rem 0 0;
+    padding: 0.5rem 0.7rem;
+    background: var(--panel-2);
+    border-left: 3px solid var(--pink);
+  }
+
+  ol :global(.reply.mine) {
+    margin-left: auto;
+    border-left: 0;
+    border-right: 3px solid var(--yellow);
+  }
+
+  ol :global(.reply .meta) {
+    margin: 0 0 0.25rem;
+    font-size: 0.8rem;
+  }
+
+  ol :global(.answer) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.4rem 0.5rem;
+    align-items: end;
+    margin-top: 0.75rem;
+  }
+
+  ol :global(.answer textarea) {
+    width: 100%;
+    min-height: 2.9rem;
+    font: inherit;
+    color: inherit;
+    background: var(--bg);
+    border: 3px solid var(--ink);
+    padding: 0.4em 0.5em;
+    resize: vertical;
+  }
+
+  ol :global(.answer .btn) {
+    font-size: 0.6rem;
+    box-shadow: 3px 3px 0 #000;
+  }
+
+  ol :global(.answer .btn:disabled),
+  ol :global(.answer textarea:disabled) {
+    opacity: 0.6;
+  }
+
+  ol :global(.note) {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--dim);
+  }
+
+  ol :global(.note.error) {
+    color: var(--pink);
   }
 
   .actions {

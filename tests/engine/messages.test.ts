@@ -4,6 +4,7 @@ import { test } from 'node:test';
 
 import {
   BODY_MAX,
+  REPLY_MAX,
   SUBJECT_MAX,
   cleanBody,
   cleanIds,
@@ -57,6 +58,7 @@ await test('a kept inbox is read back whole or not at all, item by item', () => 
     from: null,
     sentAt: '2026-12-15T00:00:00.000Z',
     read: false,
+    replies: [],
   };
   const fromPlayer = { ...good, id: 't2', from: { name: 'Ari', avatar: '🦊', extra: 1 } };
   assert.deepEqual(
@@ -64,4 +66,27 @@ await test('a kept inbox is read back whole or not at all, item by item', () => 
     [good, { ...good, id: 't2', from: { name: 'Ari', avatar: '🦊' } }],
   );
   assert.deepEqual(cleanInbox({ messages: [good] }), []);
+});
+
+await test('a kept inbox keeps its replies, and one kept before there were replies has none', () => {
+  const old = {
+    id: 't1',
+    kind: 'announcement',
+    subject: 'Hi',
+    body: 'There',
+    from: null,
+    sentAt: '2026-12-15T00:00:00.000Z',
+    read: true,
+  };
+  assert.deepEqual(cleanInbox([old]), [{ ...old, replies: [] }]);
+  const reply = { id: 'm2', mine: true, body: 'Thanks!', sentAt: '2026-12-15T01:00:00.000Z' };
+  assert.deepEqual(
+    cleanInbox([{ ...old, replies: [reply, { ...reply, mine: 'yes' }, null, { ...reply, x: 1 }] }]),
+    [{ ...old, replies: [reply, reply] }],
+  );
+});
+
+await test('a reply has its own, shorter, longest length', () => {
+  assert.equal(cleanBody('x'.repeat(REPLY_MAX), REPLY_MAX)?.length, REPLY_MAX);
+  assert.equal(cleanBody('x'.repeat(REPLY_MAX + 1), REPLY_MAX), null);
 });

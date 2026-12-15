@@ -61,10 +61,17 @@ sent, how many players opened each, and can delete one from every inbox. An anno
 everyone goes to the players who had a name when it was sent, so a new name starts with an empty
 inbox. The inbox is kept on the device too, so it can be read with no signal.
 
+A player can answer a message from their inbox, and the backoffice can answer back. Each of
+those conversations is between that one player and the arcade, even under an announcement for
+everyone: nobody else it was sent to sees it. The backoffice shows them under the announcement,
+one per player, marks the ones it hasn't shown before as new (and counts them on its front
+page), and can delete a single reply.
+
 Underneath, an announcement is a conversation with one message in it (`migrations/0010_messages.sql`,
 `src/lib/messages.ts`): a `threads` row with a `kind` and an audience (`everyone`, or the players in
 `thread_members`), its `messages` (each from the arcade or from a player) and, per player, how far
-they have read (`thread_reads`). Direct messages and a forum fit the same tables: a new kind in
+they have read (`thread_reads`). A message with `with_player_id` set is kept between that player and
+the arcade; without it, it is for the thread's whole audience. Direct messages and a forum fit the same tables: a new kind in
 `src/lib/message-text.ts`, a way for a player to post a message, and a view of a whole thread.
 
 ### Releasing games

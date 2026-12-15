@@ -6,10 +6,13 @@ import {
   BODY_MAX,
   RECIPIENTS_MAX,
   SUBJECT_MAX,
+  answerPlayer,
   cleanBody,
   cleanSubject,
+  deleteReply,
   deleteThread,
   listAnnouncements,
+  markRepliesSeen,
   sendAnnouncement,
 } from '../../lib/messages';
 import { listPlayers } from '../../lib/players';
@@ -25,6 +28,8 @@ if (Astro.request.method === 'POST') {
     return typeof value === 'string' ? value : '';
   };
   const intent = text('intent');
+  // After an answer, come back to that announcement rather than the top of the page.
+  let back = '/backoffice/messages';
   let done: string | null = null;
   /** Why the action did nothing, when it did nothing. */
   let nothing: string | null = null;
@@ -58,6 +63,22 @@ if (Astro.request.method === 'POST') {
         else nothing = 'That message was already gone.';
         break;
       }
+      case 'answer': {
+        const body = cleanBody(text('body'));
+        if (body === null) {
+          nothing = `Not sent: write an answer of up to ${String(BODY_MAX)} characters.`;
+        } else if (await answerPlayer(text('id'), text('player'), body)) {
+          done = 'Answer sent: it is in their inbox, under the announcement.';
+        } else nothing = 'Not sent: that player or that message is gone.';
+        back = `/backoffice/messages#t-${text('id')}`;
+        break;
+      }
+      case 'delete-reply': {
+        if (await deleteReply(text('reply'))) done = 'Deleted that reply.';
+        else nothing = 'That reply was already gone.';
+        back = `/backoffice/messages#t-${text('id')}`;
+        break;
+      }
       default:
         nothing = 'Unknown action.';
     }
@@ -77,10 +98,17 @@ if (Astro.request.method === 'POST') {
     sameSite: 'lax',
     maxAge: 60,
   });
-  return Astro.redirect('/backoffice/messages', 303);
+  return Astro.redirect(back, 303);
 }
 
+const shownAt = new Date().toISOString();
 const [players, sent] = await Promise.all([listPlayers(), listAnnouncements()]);
+// Replies shown as new on this page are no longer new on the next visit.
+const freshReplies = sent
+  .flatMap((message) => message.conversations)
+  .flatMap((conversation) => conversation.messages)
+  .filter((reply) => reply.fresh).length;
+if (freshReplies > 0) await markRepliesSeen(shownAt);
 const byName = players.toSorted((a, b) => a.name.localeCompare(b.name));
 
 let notice: { ok: boolean; text: string } | null = null;
@@ -180,12 +208,27 @@ Astro.cookies.delete(NOTICE, { path: '/backoffice' });
 
     <section aria-labelledby="sent-title">
       <h2 id="sent-title">SENT ({sent.length})</h2>
+      {freshReplies > 0 && (
+        <p class="fresh-line">
+          💬 {freshReplies} new {freshReplies === 1 ? 'reply' : 'replies'}, marked NEW below.
+        </p>
+      )}
       {sent.length === 0 ? (
         <p class="empty">Nothing sent yet.</p>
       ) : (
         <ul class="sent">
           {sent.map((message) => (
-            <li class="panel">
+            <li
+              class:list={[
+                'panel',
+                {
+                  fresh: message.conversations.some((conversation) =>
+                    conversation.messages.some((reply) => reply.fresh),
+                  ),
+                },
+              ]}
+              id={`t-${message.id}`}
+            >
               <h3>{message.subject}</h3>
               <p class="dim meta">
                 <time datetime={message.sentAt}>{utcLabel(message.sentAt)}</time> ・ to{' '}
@@ -204,6 +247,64 @@ Astro.cookies.delete(NOTICE, { path: '/backoffice' });
                   DELETE
                 </button>
               </form>
+              {message.conversations.length > 0 && (
+                <div class="replies">
+                  <h4>
+                    REPLIES ({message.conversations.length}){' '}
+                    <span class="dim">・ each is between that player and you</span>
+                  </h4>
+                  {message.conversations.map(({ player, messages }) => (
+                    <details
+                      open={
+                        messages.some((reply) => reply.fresh) || message.conversations.length <= 3
+                      }
+                    >
+                      <summary>
+                        {player.avatar} {player.name}
+                        {messages.some((reply) => reply.fresh) && <span class="tag">NEW</span>}
+                      </summary>
+                      <ol>
+                        {messages.map((reply) => (
+                          <li class:list={[reply.fromPlayer ? 'theirs' : 'ours']}>
+                            <p class="dim who">
+                              {reply.fromPlayer ? `${player.avatar} ${player.name}` : '🕹️ You'} ・{' '}
+                              <time datetime={reply.sentAt}>{utcLabel(reply.sentAt)}</time>
+                            </p>
+                            <p class="body">{reply.body}</p>
+                            <form method="post" data-confirm="Delete this reply?">
+                              <input type="hidden" name="id" value={message.id} />
+                              <input type="hidden" name="reply" value={reply.id} />
+                              <button
+                                class="x"
+                                name="intent"
+                                value="delete-reply"
+                                aria-label="Delete this reply"
+                              >
+                                ✕
+                              </button>
+                            </form>
+                          </li>
+                        ))}
+                      </ol>
+                      <form method="post" class="answer">
+                        <input type="hidden" name="id" value={message.id} />
+                        <input type="hidden" name="player" value={player.id} />
+                        <textarea
+                          name="body"
+                          required
+                          maxlength={BODY_MAX}
+                          rows="2"
+                          placeholder={`Answer ${player.name}…`}
+                          aria-label={`Answer ${player.name}`}
+                        />
+                        <button class="btn" name="intent" value="answer">
+                          ANSWER
+                        </button>
+                      </form>
+                    </details>
+                  ))}
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -399,5 +500,110 @@ Astro.cookies.delete(NOTICE, { path: '/backoffice' });
   .sent .btn {
     font-size: 0.55rem;
     box-shadow: 2px 2px 0 #000;
+  }
+
+  .sent li.fresh {
+    border-color: var(--yellow);
+  }
+
+  .sent > li {
+    scroll-margin-top: 1rem;
+  }
+
+  .fresh-line {
+    margin: 0 0 1rem;
+    color: var(--yellow);
+  }
+
+  .replies {
+    margin-top: 1rem;
+    padding-top: 0.9rem;
+    border-top: 2px dashed #ffffff33;
+  }
+
+  h4 {
+    margin: 0 0 0.5rem;
+    font-family: var(--pixel);
+    font-size: 0.6rem;
+    font-weight: 400;
+    line-height: 1.6;
+    color: var(--pink);
+  }
+
+  h4 .dim {
+    font-family: var(--body);
+    font-size: 0.9rem;
+  }
+
+  details {
+    padding: 0.5rem 0;
+  }
+
+  summary {
+    cursor: pointer;
+    min-height: 2rem;
+  }
+
+  .tag {
+    margin-left: 0.6em;
+    font-family: var(--pixel);
+    font-size: 0.55rem;
+    color: #1b1530;
+    background: var(--yellow);
+    padding: 0.2em 0.5em;
+  }
+
+  .replies ol {
+    list-style: none;
+    display: grid;
+    gap: 0.5rem;
+    margin: 0.5rem 0;
+    padding: 0;
+  }
+
+  .replies ol li {
+    position: relative;
+    max-width: 90%;
+    padding: 0.5rem 2.4rem 0.5rem 0.7rem;
+    background: var(--panel-2);
+    border-left: 3px solid var(--pink);
+  }
+
+  .replies ol li.ours {
+    justify-self: end;
+    border-left: 0;
+    border-right: 3px solid var(--yellow);
+  }
+
+  .replies .who {
+    margin: 0 0 0.2rem;
+    font-size: 0.85rem;
+  }
+
+  .replies .body {
+    margin: 0;
+  }
+
+  .x {
+    position: absolute;
+    top: 0.2rem;
+    right: 0.3rem;
+    min-width: 1.8rem;
+    min-height: 1.8rem;
+    color: var(--dim);
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .x:hover {
+    color: var(--red);
+  }
+
+  .answer {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.5rem;
+    align-items: end;
   }
 </style>
