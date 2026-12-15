@@ -37,10 +37,11 @@ import {
   ringLens,
   ringPoint,
   ringSpot,
+  slidPart,
   transform,
   viewMatrix,
 } from './walk-math';
-import type { Fit, Mat4, Pose, Vec3 } from './walk-math';
+import type { Box, Fit, Mat4, Pose, Vec3 } from './walk-math';
 import {
   BLEND_FRAGMENT,
   FINISH_FRAGMENT,
@@ -67,6 +68,22 @@ export interface WalkLamp {
   power?: number;
   /** 0 = steady, 1 = a candle in a draught. Default 0. */
   flicker?: number;
+}
+
+/**
+ * A thing in a stop's picture that opens: a sliding door, a drawer, a lid. The stop's `opened`
+ * picture shows it open; the stop's own picture shows it shut.
+ */
+export interface WalkPart {
+  id: string;
+  /** The part of the picture the thing takes up, shut or open: left, top, right, bottom, 0..1. */
+  box: Box;
+  /**
+   * How far the shut thing slides to be open, as a share of the picture across and down: a door
+   * that slides its own width to the right is [its width, 0]. Left out, the thing doesn't slide:
+   * the open picture comes up through the shut one (a lid lifted off, a scroll unrolled).
+   */
+  slide?: readonly [number, number];
 }
 
 export interface WalkStop {
@@ -100,6 +117,10 @@ export interface WalkStop {
    * `fov` is not used.
    */
   ring?: boolean;
+  /** The same picture with every one of `parts` open, as a data URI. */
+  opened?: string;
+  /** The things in the picture that open. */
+  parts?: readonly WalkPart[];
 }
 
 export interface WalkOptions {
@@ -125,8 +146,11 @@ export interface WalkOptions {
  * - `turn` 1 or -1: a turn on the spot, to the right or the left, to a stop that looks another
  *   way from the same place.
  * - 'dark': out through darkness and back, for a place with nothing to walk towards.
+ * - 'change': the place itself changing where the player stands (a lamp lit, a door opened):
+ *   drawn as a step is, to a stop that shows the same place, but the eyes stay where they were
+ *   looking instead of coming back to the way ahead.
  */
-export type WalkHow = 'step' | 'dark' | { u: number; v: number } | { turn: 1 | -1 };
+export type WalkHow = 'step' | 'dark' | 'change' | { u: number; v: number } | { turn: 1 | -1 };
 
 /** What can change from frame to frame. */
 export interface WalkFrame {
@@ -164,6 +188,12 @@ export interface Walk {
    * are stirred. Says which it was, or null if there was nothing to touch.
    */
   touch: (u: number, v: number) => 'lamp' | 'leaves' | null;
+  /** Sets how far open (0 shut, 1 open) a part of a stop is. */
+  open: (stop: string, part: string, amount: number) => void;
+  /** How far open a part of a stop is. */
+  opened: (stop: string, part: string) => number;
+  /** The part of the current stop under a spot in its picture, or null. */
+  partAt: (u: number, v: number) => WalkPart | null;
   /** Where a spot in the current stop's picture is on the screen (0..1 across and down). */
   onScreen: (u: number, v: number) => (Point & { seen: boolean }) | null;
   /** Which spot in the current stop's picture is under a place on the screen. */
@@ -182,6 +212,63 @@ interface Loaded {
   lens: [number, number];
   pose: Pose;
   toWorld: Mat4;
+  /** The picture with every part open, if the stop has parts. */
+  openImage: HTMLImageElement | null;
+  /** How far open each part is, in the order of the stop's `parts`. */
+  open: number[];
+  /** The picture as it stands with its parts where they are, once any has moved. */
+  face: HTMLCanvasElement | null;
+  /** Goes up each time `face` is redrawn, so a copy of it elsewhere knows it is out of date. */
+  faceTurn: number;
+}
+
+/** The picture of a stop as it stands now: its doors and lids where they have been left. */
+function faceOf(loaded: Loaded): HTMLImageElement | HTMLCanvasElement {
+  return loaded.face ?? loaded.image;
+}
+
+/** Redraws a stop's picture with its parts where they are now. */
+function paintFace(loaded: Loaded): void {
+  const { image, openImage, stop } = loaded;
+  const wide = image.naturalWidth;
+  const high = image.naturalHeight;
+  if (!openImage || wide === 0 || openImage.naturalWidth === 0) return;
+  if (!loaded.face) {
+    loaded.face = document.createElement('canvas');
+    loaded.face.width = wide;
+    loaded.face.height = high;
+  }
+  const ctx = loaded.face.getContext('2d');
+  if (!ctx) return;
+  ctx.imageSmoothingEnabled = false;
+  ctx.globalAlpha = 1;
+  ctx.drawImage(image, 0, 0);
+  // whole pixels, so a sliding door never smears
+  const px = (box: Box): [number, number, number, number] => {
+    const x = Math.round(box[0] * wide);
+    const y = Math.round(box[1] * high);
+    return [x, y, Math.round(box[2] * wide) - x, Math.round(box[3] * high) - y];
+  };
+  (stop.parts ?? []).forEach((part, i) => {
+    const open = loaded.open[i] ?? 0;
+    if (open <= 0) return;
+    const [x, y, w, h] = px(part.box);
+    if (w <= 0 || h <= 0) return;
+    if (!part.slide) {
+      ctx.globalAlpha = open;
+      ctx.drawImage(openImage, x, y, w, h, x, y, w, h);
+      ctx.globalAlpha = 1;
+      return;
+    }
+    // what is behind the door, then the door where it has got to
+    ctx.drawImage(openImage, x, y, w, h, x, y, w, h);
+    const slid = slidPart(part.box, part.slide, open);
+    if (!slid) return;
+    const [sx, sy, sw, sh] = px(slid.from);
+    const [dx, dy] = px(slid.to);
+    if (sw > 0 && sh > 0) ctx.drawImage(image, sx, sy, sw, sh, dx, dy, sw, sh);
+  });
+  loaded.faceTurn++;
 }
 
 /** A place in a stop's picture at a distance, in front of the stop's camera. */
@@ -218,6 +305,10 @@ function loadedOf(stop: WalkStop): Loaded {
     lens: lensOf(stop.fov, 4, 3),
     pose,
     toWorld: poseMatrix(pose),
+    openImage: stop.opened === undefined ? null : img(stop.opened),
+    open: (stop.parts ?? []).map(() => 0),
+    face: null,
+    faceTurn: 0,
   };
 }
 
@@ -325,6 +416,33 @@ class Walker {
     return null;
   }
 
+  /** Sets how far open a part of a stop is, and redraws the stop's picture to match. */
+  setOpen(stopId: string, partId: string, amount: number): void {
+    const loaded = this.stops.get(stopId);
+    const index = loaded?.stop.parts?.findIndex((p) => p.id === partId) ?? -1;
+    if (!loaded || index < 0) return;
+    const open = clamp(amount, 0, 1);
+    if (loaded.open[index] === open) return;
+    loaded.open[index] = open;
+    paintFace(loaded);
+  }
+
+  openOf(stopId: string, partId: string): number {
+    const loaded = this.stops.get(stopId);
+    const index = loaded?.stop.parts?.findIndex((p) => p.id === partId) ?? -1;
+    return loaded?.open[index] ?? 0;
+  }
+
+  partAt(u: number, v: number): WalkPart | null {
+    if (this.to) return null;
+    const wrapped = this.from.stop.ring === true ? u - Math.floor(u) : u;
+    return (
+      (this.from.stop.parts ?? []).find(
+        (p) => wrapped >= p.box[0] && wrapped <= p.box[2] && v >= p.box[1] && v <= p.box[3],
+      ) ?? null
+    );
+  }
+
   /** How much more than usual lamp or sway `index` of a stop is doing, having been touched. */
   stirred(stop: Loaded, kind: 'lamp' | 'leaves', index: number): number {
     const t = this.touched;
@@ -339,8 +457,13 @@ class Walker {
     this.from = first;
     this.ready = Promise.all(
       [...this.stops.values()].map(async (loaded) => {
-        await Promise.all([settled(loaded.image), settled(loaded.depthImage)]);
+        await Promise.all([
+          settled(loaded.image),
+          settled(loaded.depthImage),
+          ...(loaded.openImage ? [settled(loaded.openImage)] : []),
+        ]);
         measure(loaded);
+        if (loaded.open.some((o) => o > 0)) paintFace(loaded);
       }),
     ).then(() => undefined);
   }
@@ -410,8 +533,10 @@ class Walker {
     if (!this.to) return;
     this.along += dt / this.seconds;
     // walking on, the eyes come back to the way ahead
-    this.wantX *= Math.exp(-dt * 3);
-    this.wantY *= Math.exp(-dt * 3);
+    if (this.how !== 'change') {
+      this.wantX *= Math.exp(-dt * 3);
+      this.wantY *= Math.exp(-dt * 3);
+    }
     if (this.along >= 1) {
       this.from = this.to;
       this.to = null;
@@ -456,36 +581,28 @@ function flatView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOption
   };
   /** Draws a stop's picture over the whole canvas, pushed in by `zoom` (0 = not at all). */
   const show = (loaded: Loaded, alpha: number, zoom: number): void => {
-    const { image } = loaded;
-    if (!image.complete || image.naturalWidth === 0 || alpha <= 0) return;
+    if (!loaded.image.complete || loaded.image.naturalWidth === 0 || alpha <= 0) return;
+    const image = faceOf(loaded);
+    const wide = loaded.image.naturalWidth;
+    const high = loaded.image.naturalHeight;
     const win = windowOf(loaded);
     const w = win.w / (1 + zoom);
     const h = win.h / (1 + zoom);
     ctx.globalAlpha = alpha;
     const left = win.u + (win.w - w) / 2;
-    const top = (win.v + (win.h - h) / 2) * image.naturalHeight;
+    const top = (win.v + (win.h - h) / 2) * high;
     // a ring's window can run off the right end of the strip: the rest comes from the left end
     const first = loaded.stop.ring === true ? Math.min(w, 1 - (left - Math.floor(left))) : w;
     const start = loaded.stop.ring === true ? left - Math.floor(left) : left;
     const split = Math.round((first / w) * canvas.width);
-    ctx.drawImage(
-      image,
-      start * image.naturalWidth,
-      top,
-      first * image.naturalWidth,
-      h * image.naturalHeight,
-      0,
-      0,
-      split,
-      canvas.height,
-    );
+    ctx.drawImage(image, start * wide, top, first * wide, h * high, 0, 0, split, canvas.height);
     if (first < w) {
       ctx.drawImage(
         image,
         0,
         top,
-        (w - first) * image.naturalWidth,
-        h * image.naturalHeight,
+        (w - first) * wide,
+        h * high,
         split,
         0,
         canvas.width - split,
@@ -509,6 +626,11 @@ function flatView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOption
     go: (id, seconds = 1.6, how = 'step', facing) => walker.go(id, seconds, how, facing),
     turn: (dx, dy) => walker.turn(dx, dy),
     touch: (u, v) => walker.touch(u, v),
+    open: (stop, part, amount) => {
+      walker.setOpen(stop, part, amount);
+    },
+    opened: (stop, part) => walker.openOf(stop, part),
+    partAt: (u, v) => walker.partAt(u, v),
     update: (dt) => {
       walker.update(dt);
     },
@@ -648,7 +770,7 @@ interface Rig {
   sheetCount: number;
   square: WebGLVertexArrayObject | null;
   /** Each stop's two pictures, sent the first time the stop is drawn. */
-  pictures: Map<Loaded, { picture: WebGLTexture | null; depth: WebGLTexture | null }>;
+  pictures: Map<Loaded, { picture: WebGLTexture | null; depth: WebGLTexture | null; turn: number }>;
   leaving: Target | null;
   arriving: Target | null;
   scene: Target | null;
@@ -843,12 +965,23 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
   const picturesOf = (
     r: Rig,
     loaded: Loaded,
-  ): { picture: WebGLTexture | null; depth: WebGLTexture | null } | null => {
+  ): { picture: WebGLTexture | null; depth: WebGLTexture | null; turn: number } | null => {
     const have = r.pictures.get(loaded);
-    if (have) return have;
+    if (have) {
+      if (have.turn !== loaded.faceTurn && loaded.face) {
+        // a door has moved since the picture was sent
+        g.bindTexture(g.TEXTURE_2D, have.picture);
+        g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, g.RGBA, g.UNSIGNED_BYTE, loaded.face);
+        have.turn = loaded.faceTurn;
+      }
+      return have;
+    }
     const { image, depthImage } = loaded;
     if (image.naturalWidth === 0 || depthImage.naturalWidth === 0) return null;
-    const send = (source: HTMLImageElement, smooth: boolean): WebGLTexture | null => {
+    const send = (
+      source: HTMLImageElement | HTMLCanvasElement,
+      smooth: boolean,
+    ): WebGLTexture | null => {
       const texture = g.createTexture();
       g.bindTexture(g.TEXTURE_2D, texture);
       g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, source);
@@ -861,7 +994,11 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
       g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
       return texture;
     };
-    const sent = { picture: send(image, options.smooth === true), depth: send(depthImage, true) };
+    const sent = {
+      picture: send(faceOf(loaded), options.smooth === true),
+      depth: send(depthImage, true),
+      turn: loaded.faceTurn,
+    };
     r.pictures.set(loaded, sent);
     return sent;
   };
@@ -885,7 +1022,7 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
     const at = new Float32Array(MAX_LAMPS * 4);
     const glow = new Float32Array(MAX_LAMPS * 4);
     const { from, to } = walker;
-    const mixed = to !== null && walker.how === 'step' && !only;
+    const mixed = to !== null && (walker.how === 'step' || walker.how === 'change') && !only;
     const e = mixed ? ease(walker.along) : 0;
     let n = 0;
     const add = (loaded: Loaded, share: number): void => {
@@ -994,6 +1131,11 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
     go: (id, seconds = 1.6, how = 'step', facing) => walker.go(id, seconds, how, facing),
     turn: (dx, dy) => walker.turn(dx, dy),
     touch: (u, v) => walker.touch(u, v),
+    open: (stop, part, amount) => {
+      walker.setOpen(stop, part, amount);
+    },
+    opened: (stop, part) => walker.openOf(stop, part),
+    partAt: (u, v) => walker.partAt(u, v),
     update: (dt) => {
       walker.update(dt);
       clock += dt;

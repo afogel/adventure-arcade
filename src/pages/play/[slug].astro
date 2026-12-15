@@ -22,7 +22,12 @@ const board = preview ? [] : await getBoard(def.slug);
 ---
 
 <Base title={def.title}>
-  <div class="room" data-slug={def.slug} data-preview={preview ? '' : undefined}>
+  <div
+    class="room"
+    data-slug={def.slug}
+    data-preview={preview ? '' : undefined}
+    data-landscape={def.landscape ? '' : undefined}
+  >
     <header>
       <a
         class="btn ghost back"
@@ -49,7 +54,7 @@ const board = preview ? [] : await getBoard(def.slug);
           src={`/cabinet/${def.slug}`}
           title={def.title}
           id="cabinet"
-          allow="autoplay"
+          allow="autoplay; fullscreen"
         ></iframe>
       </div>
     </main>
@@ -95,6 +100,7 @@ const board = preview ? [] : await getBoard(def.slug);
   } from '../../scripts/player';
   import { pageLang, shellT } from '../../i18n/shell';
   import { reportError } from '../../scripts/report';
+  import { flushSaves, pullSave, pushSave } from '../../scripts/saves';
   import { trackVisit } from '../../scripts/visit';
 
   const t = shellT(pageLang());
@@ -181,6 +187,39 @@ const board = preview ? [] : await getBoard(def.slug);
     say(messages[result.kind]);
   }
 
+  // While a round is on, thumbs are hammering the game's buttons. The way back and the scores
+  // are put away (the styles below, on a phone) and the back gesture or button has to be used
+  // twice to leave: the first one only lands on an entry added here, and says so.
+  let playing = false;
+  let guarded = false;
+  let lastBack = 0;
+  const LEAVE_WITHIN = 2500;
+
+  function setPlaying(now: boolean): void {
+    playing = now;
+    room?.toggleAttribute('data-playing', now);
+    if (now) scores?.removeAttribute('data-open');
+    if (now && !guarded) {
+      history.pushState({ guard: true }, '');
+      guarded = true;
+    }
+  }
+
+  addEventListener('popstate', () => {
+    if (!guarded) return;
+    const again = performance.now() - lastBack < LEAVE_WITHIN;
+    if (playing && !again) {
+      // swallowed: put the entry back and wait for a second one
+      lastBack = performance.now();
+      history.pushState({ guard: true }, '');
+      say(t('Back again to leave the game'));
+      return;
+    }
+    // not playing, or asked twice: the entry added here is gone, now really leave
+    guarded = false;
+    history.back();
+  });
+
   // The game reports its final score from inside the cabinet iframe.
   addEventListener('message', (event: MessageEvent<unknown>) => {
     if (event.origin !== location.origin || event.source !== cabinet?.contentWindow) return;
@@ -205,6 +244,30 @@ const board = preview ? [] : await getBoard(def.slug);
       visit?.level(level, name);
       return;
     }
+    // The game's own way out, from its pause screen.
+    if (type === 'arcade:leave') {
+      playing = false;
+      const back = document.querySelector<HTMLAnchorElement>('.back');
+      location.assign(back?.href ?? '/');
+      return;
+    }
+    if (type === 'arcade:playing') {
+      setPlaying(asRecord(event.data)['playing'] === true);
+      return;
+    }
+    // A long game's progress (engine/save.ts): kept with the player's name for their other
+    // devices, and given back when the game asks. A preview's stays on the device it is on.
+    if (type === 'arcade:save') {
+      if (!preview) pushSave(slug, asRecord(event.data)['save']);
+      return;
+    }
+    if (type === 'arcade:load') {
+      const { ask } = asRecord(event.data);
+      void (preview ? Promise.resolve(null) : pullSave(slug)).then((save) => {
+        cabinet.contentWindow?.postMessage({ type: 'arcade:saved', ask, save }, location.origin);
+      });
+      return;
+    }
     if (type === 'arcade:progress' && typeof stage === 'number' && typeof of === 'number') {
       visit?.progress(stage, of);
       return;
@@ -217,6 +280,7 @@ const board = preview ? [] : await getBoard(def.slug);
 
   document.addEventListener(PLAYER_EVENT, () => {
     paintJoin();
+    void flushSaves();
     if (toast !== null) toast.hidden = true;
     if (!preview) {
       void fetchBoard(slug).then((board) => {
@@ -245,12 +309,21 @@ const board = preview ? [] : await getBoard(def.slug);
   });
 
   paintJoin();
+  addEventListener('online', () => {
+    void flushSaves();
+  });
+  void flushSaves();
   cabinet?.addEventListener('load', () => {
     cabinet.focus();
   });
 </script>
 
 <style>
+  /* A drag that starts on the game never pulls the page down to reload it or rubber-bands it. */
+  :global(html:has(.room)) {
+    overscroll-behavior: none;
+  }
+
   /* Phones first: a slim bar, then the game fills everything that's left. */
   .room {
     --bar: 3rem;
@@ -440,6 +513,14 @@ const board = preview ? [] : await getBoard(def.slug);
         0 0 60px #e23b4e55;
     }
 
+    /* A game played sideways gets a wide screen. */
+    .room[data-landscape] .screen {
+      width: 100%;
+      height: auto;
+      max-height: 100%;
+      aspect-ratio: 16 / 9;
+    }
+
     aside {
       position: static;
       grid-area: side;
@@ -454,6 +535,99 @@ const board = preview ? [] : await getBoard(def.slug);
       box-shadow: 6px 6px 0 #000;
       border-width: 4px;
       padding-bottom: 1.1rem;
+    }
+  }
+
+  /* A game played sideways gets the whole of a phone's screen: no bar, only the way back and
+     the scores, small, floating in the console's top left corner, above the game's own sound
+     and pause buttons (which is the top right when the phone is upright and the console is
+     turned). */
+  @media (max-width: 53.99rem), (max-height: 34rem) {
+    .room[data-landscape] {
+      grid-template: 'game' minmax(0, 1fr) / minmax(0, 1fr);
+    }
+
+    .room[data-landscape] header {
+      position: fixed;
+      z-index: 3;
+      top: max(0.4rem, env(safe-area-inset-top));
+      left: max(0.4rem, env(safe-area-inset-left));
+      flex-direction: column;
+      gap: 0.4rem;
+      min-height: 0;
+      padding: 0;
+      background: none;
+      border: 0;
+      opacity: 0.6;
+    }
+
+    .room[data-landscape] h1,
+    .room[data-landscape] header :global(.badge),
+    .room[data-landscape] .wide,
+    .room[data-landscape] .preview {
+      display: none;
+    }
+
+    .room[data-landscape] header .btn {
+      display: block;
+      min-width: 2.2rem;
+      padding: 0.35rem;
+      font-size: 0.55rem;
+      box-shadow: 2px 2px 0 #000;
+    }
+
+    /* A round is on: nothing of the arcade's is left where a thumb can find it. */
+    .room[data-playing] header {
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .room[data-landscape] main {
+      display: block;
+      padding: 0;
+    }
+
+    .room[data-landscape] .screen {
+      width: 100%;
+      height: 100%;
+      max-height: none;
+      aspect-ratio: auto;
+      border: 0;
+      box-shadow: none;
+    }
+
+    .room[data-landscape] aside {
+      position: fixed;
+      inset: auto 0 0;
+      max-height: 75dvh;
+      padding: 0;
+      translate: 0 105%;
+      transition: translate 0.25s steps(5);
+    }
+
+    .room[data-landscape] aside[data-open] {
+      translate: 0 0;
+    }
+
+    .room[data-landscape] .close {
+      display: inline-block;
+    }
+
+    .room[data-landscape] .toast {
+      top: calc(env(safe-area-inset-top) + 0.6rem);
+    }
+  }
+
+  @media (orientation: portrait) and (max-width: 53.99rem) {
+    .room[data-landscape] header {
+      top: max(0.4rem, env(safe-area-inset-top));
+      right: max(0.4rem, env(safe-area-inset-right));
+      left: auto;
+      flex-direction: row;
+    }
+
+    .room[data-landscape] header .btn {
+      rotate: 90deg;
     }
   }
 

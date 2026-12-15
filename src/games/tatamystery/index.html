@@ -51,10 +51,55 @@
       #hud .found {
         color: var(--yellow);
       }
-      #mute {
+      /* the count and the buttons go when nothing has been touched for a while */
+      #hud {
+        transition: opacity 1.2s ease-out;
+      }
+      #stage.quiet #hud {
+        opacity: 0;
+      }
+      #stage.quiet #hud button {
+        pointer-events: none;
+      }
+      #hud .buttons {
+        display: flex;
+        gap: calc(var(--u) * 1.5);
+      }
+      #mute,
+      #pause {
+        pointer-events: auto;
+        font: inherit;
         font-size: calc(var(--u) * 3);
+        color: var(--ink);
         background: #0008;
-        border-width: 0.2em;
+        border: 0.2em solid var(--ink);
+        cursor: pointer;
+      }
+      /* the same size as the sound button, whatever is drawn in it */
+      #pause {
+        flex: none;
+        box-sizing: border-box;
+        width: 3.4em;
+        min-width: 0;
+        padding: 0;
+        overflow: hidden;
+        line-height: 1;
+      }
+      #pause svg {
+        display: block;
+        height: 62%;
+        margin: auto;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: square;
+      }
+      .btn[hidden] {
+        display: none;
+      }
+      .btn.ghost {
+        background: none;
+        font-size: calc(var(--u) * 3.2);
       }
       /* what the house tells you: the room you have come into, the thing you have found */
       #say {
@@ -122,10 +167,14 @@
       <canvas id="marks"></canvas>
       <div id="hud">
         <div class="row">
-          <span class="found"><span id="found">0</span>/<span id="of">0</span></span
-          ><button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
-            SND
-          </button>
+          <span class="found"><span id="found">0</span>/<span id="of">0</span></span>
+          <span class="buttons">
+            <button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+              SND</button
+            ><button id="pause" type="button" aria-label="Pause" data-i18n-attr="aria-label">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4v8M10 4v8" /></svg>
+            </button>
+          </span>
         </div>
       </div>
       <p id="say" aria-live="polite"></p>
@@ -140,7 +189,15 @@
             Drag to look around, and on past the edge to turn. Tap the lights to walk. Tap what you
             find.
           </p>
-          <button class="btn" id="enter" type="button" data-i18n>STEP INSIDE</button>
+          <p class="dim" id="home-hint" hidden data-i18n>
+            For the whole screen on an iPhone: Share, then Add to Home Screen, and open the arcade
+            from there.
+          </p>
+          <button class="btn" id="resume" type="button" hidden data-i18n>CARRY ON</button>
+          <button class="btn" id="enter" type="button" data-replay-start data-i18n>
+            STEP INSIDE
+          </button>
+          <button class="btn ghost" id="leave" type="button" hidden data-i18n>LEAVE</button>
         </div>
       </div>
       <div class="overlay" id="done" hidden>

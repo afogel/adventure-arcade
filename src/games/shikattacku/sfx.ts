@@ -5,10 +5,6 @@ export const sfx = {
   step(): void {
     beep(220, 0.05, 'triangle', 0.05, -60);
   },
-  bow(): void {
-    beep(523, 0.1, 'sine', 0.05);
-    beep(392, 0.16, 'sine', 0.05, 0, 0.1);
-  },
   nope(): void {
     beep(180, 0.12, 'square', 0.05, -40);
   },
@@ -30,10 +26,38 @@ export const sfx = {
     beep(110, 0.2, 'square', 0.09, -60);
     beep(70, 0.3, 'sawtooth', 0.07, -30, 0.08);
   },
-  stall(): void {
-    [784, 988, 1175].forEach((frequency, note) => {
-      beep(frequency, 0.1, 'triangle', 0.05, 0, note * 0.08);
+  /** a pretend bark at the deer: "woof!" */
+  shoo(): void {
+    beep(420, 0.07, 'square', 0.06, -180);
+    beep(380, 0.09, 'square', 0.06, -200, 0.11);
+  },
+  /** two senbei arcing into the park */
+  toss(): void {
+    beep(500, 0.16, 'triangle', 0.05, 700);
+    beep(600, 0.14, 'triangle', 0.04, 600, 0.08);
+  },
+  /** a handful dropped at your feet */
+  scatter(): void {
+    [900, 760, 1040, 820, 980].forEach((frequency, note) => {
+      beep(frequency, 0.03, 'square', 0.035, -200, note * 0.04);
     });
+  },
+  /** the marathon runners shoulder you back */
+  bump(): void {
+    beep(160, 0.12, 'square', 0.07, -60);
+    [1200, 1500].forEach((frequency, note) => {
+      beep(frequency, 0.05, 'sine', 0.03, 0, 0.12 + note * 0.07);
+    });
+  },
+  /** a deer chewing on your clothes */
+  munch(): void {
+    [180, 150, 200].forEach((frequency, note) => {
+      beep(frequency, 0.05, 'sawtooth', 0.05, -80, note * 0.09);
+    });
+  },
+  /** a page of a cutscene turns */
+  page(): void {
+    beep(660, 0.05, 'triangle', 0.035, 120);
   },
   giveup(): void {
     beep(330, 0.1, 'triangle', 0.04, -120);

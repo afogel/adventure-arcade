@@ -304,6 +304,13 @@ function startWalk(): void {
   showOnly(null);
 }
 
+/** Walks on past the cutscene that is playing, once it has faded in. */
+function skipCut(): void {
+  if (game.mode !== 'walk' || !game.cut || game.going === 1 || game.dark > 0) return;
+  game.going = 1;
+  syncBar();
+}
+
 function walkOn(): void {
   if (game.mode !== 'walk' || game.going === 1 || game.cut) return;
   game.scene.up();
@@ -369,6 +376,7 @@ function update(dt: number): void {
     });
     // the cutscene ends by itself
     if (game.going === 0 && game.dark <= 0 && path.time() >= path.length) game.going = 1;
+    syncBar(); // the SKIP button comes up once the painting has faded in
     syncHud();
     return;
   }
@@ -400,7 +408,7 @@ stage.addEventListener('pointerdown', (event) => {
   const p = worldPoint(canvasEl, event, WORLD_W, WORLD_H);
   if (game.cut) {
     // a touch walks on past the cutscene, once it has had a moment
-    if (path.time() > 2.5 && game.dark <= 0) game.going = 1;
+    if (path.time() > 2.5) skipCut();
     return;
   }
   game.pointer = event.pointerId;
@@ -440,6 +448,7 @@ const toggleMute = muteButton(byId('mute'));
 window.addEventListener('keydown', (event) => {
   const k = event.key.toLowerCase();
   if (k === 'm') toggleMute();
+  else if (game.cut && (k === 'enter' || k === 'arrowright' || k === 'escape')) skipCut();
   else if ((k === 'enter' || k === 'arrowright') && game.ready) walkOn();
 });
 
@@ -629,9 +638,14 @@ function showOnly(which: Overlay | null): void {
 }
 
 function syncBar(): void {
+  // in a scene the button walks on; over a cutscene it skips to the scene the walk leads to
   const button = byId('walkOn');
-  button.hidden = !(game.mode === 'walk' && game.ready && game.going === 0 && !game.cut);
-  button.textContent = t(game.index >= scenes.length - 1 ? 'GOODNIGHT ›' : 'WALK ON ›');
+  const can = game.cut ? game.dark <= 0 : game.ready;
+  const hidden = !(game.mode === 'walk' && game.going === 0 && can);
+  let label = t(game.index >= scenes.length - 1 ? 'GOODNIGHT ›' : 'WALK ON ›');
+  if (game.cut) label = t('SKIP ›');
+  if (button.hidden !== hidden) button.hidden = hidden;
+  if (button.textContent !== label) button.textContent = label;
 }
 
 let shownPlace = '';
@@ -650,7 +664,8 @@ byId('enter').addEventListener('click', () => {
   startWalk();
 });
 byId('walkOn').addEventListener('click', () => {
-  walkOn();
+  if (game.cut) skipCut();
+  else walkOn();
 });
 byId('again').addEventListener('click', () => {
   startWalk();

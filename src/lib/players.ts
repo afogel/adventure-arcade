@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 
 import { AVATARS } from './avatars';
+import { forgetPlayerSteps, movePlayerSteps } from './messages';
 
 export interface Player {
   id: string;
@@ -115,12 +116,17 @@ export async function listPlayers(): Promise<AdminPlayer[]> {
 
 /** Removes a player and everything of theirs. False when there was no such player. */
 export async function deletePlayer(id: string): Promise<boolean> {
-  const results = await env.DB.batch([
+  const steps = [
     env.DB.prepare('DELETE FROM scores WHERE player_id = ?1').bind(id),
     env.DB.prepare('DELETE FROM player_tokens WHERE player_id = ?1').bind(id),
     env.DB.prepare('DELETE FROM link_codes WHERE player_id = ?1').bind(id),
-    env.DB.prepare('DELETE FROM players WHERE id = ?1').bind(id),
-  ]);
+  ];
+  if (await hasTable('saves')) {
+    steps.push(env.DB.prepare('DELETE FROM saves WHERE player_id = ?1').bind(id));
+  }
+  if (await hasTable('threads')) steps.push(...forgetPlayerSteps(id));
+  steps.push(env.DB.prepare('DELETE FROM players WHERE id = ?1').bind(id));
+  const results = await env.DB.batch(steps);
   return (results.at(-1)?.meta.changes ?? 0) > 0;
 }
 
@@ -164,6 +170,19 @@ export async function mergePlayers(fromId: string, intoId: string): Promise<bool
       env.DB.prepare('UPDATE plays SET player_id = ?2 WHERE player_id = ?1').bind(fromId, intoId),
     );
   }
+  // A long game's progress follows too. Where both names have a save for the same game, the one
+  // being kept keeps its own.
+  if (await hasTable('saves')) {
+    steps.push(
+      env.DB.prepare('UPDATE OR IGNORE saves SET player_id = ?2 WHERE player_id = ?1').bind(
+        fromId,
+        intoId,
+      ),
+      env.DB.prepare('DELETE FROM saves WHERE player_id = ?1').bind(fromId),
+    );
+  }
+  // So do the messages they were sent, and what they had read.
+  if (await hasTable('threads')) steps.push(...movePlayerSteps(fromId, intoId));
   steps.push(env.DB.prepare('DELETE FROM players WHERE id = ?1').bind(fromId));
   await env.DB.batch(steps);
   return true;

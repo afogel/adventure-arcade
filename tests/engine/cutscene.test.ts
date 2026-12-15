@@ -60,8 +60,9 @@ await test('the markup is made inside an empty #cut, with the picture labelled',
   make({ label: 'Ariel and Arielle in Kyoto' });
   assert.deepEqual(
     root.children.map((child) => `${child.tag}#${child.id}`),
-    ['div#cut-art', 'div#cut-words', 'p#cut-next'],
+    ['div#cut-art', 'div#cut-words', 'p#cut-next', 'button#cut-skip'],
   );
+  assert.equal(el('cut-skip').textContent, 'SKIP »');
   assert.deepEqual(
     el('cut-words').children.map((child) => `${child.tag}#${child.id}`),
     ['p#cut-place', 'h1#cut-name', 'p#cut-story'],
@@ -79,6 +80,28 @@ await test('markup already on the page is used as it is', () => {
     root.appendChild(new FakeElement('div', id));
   make();
   assert.equal(root.children.length, 5);
+});
+
+await test('skip ends the cutscene from any page, and does nothing when none is showing', () => {
+  const cut = make();
+  cut.skip();
+  assert.deepEqual(log, []);
+  cut.start();
+  cut.skip();
+  assert.equal(cut.showing, false);
+  assert.equal(root.hidden, true);
+  cut.skip();
+  assert.deepEqual(log, ['page 0', 'end']);
+});
+
+await test('the SKIP button skips, and its click is not also a tap', () => {
+  const cut = make();
+  cut.start();
+  let stopped = 0;
+  el('cut-skip').fire('click', { stopPropagation: () => stopped++ });
+  assert.equal(stopped, 1);
+  assert.equal(cut.showing, false);
+  assert.deepEqual(log, ['page 0', 'end']);
 });
 
 await test('nothing shows until start', () => {

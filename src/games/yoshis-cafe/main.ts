@@ -1037,6 +1037,11 @@ byId('levels').addEventListener('click', () => {
 });
 byId('again').addEventListener('click', startGame);
 cutOverlay.addEventListener('click', turnPage);
+// the SKIP button goes straight to the cafe; its click stops there, so it isn't also a tap
+byId('cut-skip').addEventListener('click', (event) => {
+  event.stopPropagation();
+  if (phase === 'intro') startGame();
+});
 notesButton.addEventListener('click', openNotes);
 byId('notesclose').addEventListener('click', closeNotes);
 const toggleMute = muteButton(byId('mute'));

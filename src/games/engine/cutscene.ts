@@ -5,7 +5,8 @@
  * name and a few sentences of story. The words fade away by themselves once there has been time
  * to read them, so the whole picture shows. A tap while the words are up fades them first, holds
  * on the bare picture for a beat and then turns the page; a tap on the bare picture turns the
- * page at once. Turning the last page ends the cutscene.
+ * page at once. Turning the last page ends the cutscene. A SKIP button in the corner ends it from
+ * any page.
  *
  * The page needs `<link rel="stylesheet" href="../engine/cutscene.css" />` and an empty
  * `<div id="cut" hidden></div>` inside `#stage`; the rest of the markup is made here. In the
@@ -15,6 +16,7 @@
  *   intro.start();             // when the level is picked
  *   intro.update(dt);          // every frame, in the game's update
  *   intro.tap();               // from the game's own Enter and Space keys (clicks are wired here)
+ *   intro.skip();              // from the game's own Escape key (the SKIP button is wired here)
  */
 import { byId } from './dom';
 import { prefersReducedMotion } from './draw';
@@ -48,8 +50,8 @@ export interface CutsceneOptions {
   /** The pages, in order. */
   pages: readonly CutscenePage[];
   /**
-   * Called when the last page is turned. The cutscene is already hidden and `showing` is false
-   * by then. Not called by `close`.
+   * Called when the last page is turned, or the cutscene is skipped. The cutscene is already
+   * hidden and `showing` is false by then. Not called by `close`.
    */
   onEnd: () => void;
   /** Called as each page comes up, the first one included: the place for a page-turn sound. */
@@ -88,7 +90,13 @@ export interface Cutscene {
   tap: () => void;
   /** Call once a frame with the seconds gone by. Does nothing while the cutscene isn't showing. */
   update: (dt: number) => void;
-  /** Puts the cutscene away without calling `onEnd`: for a skip key, or when a game starts over. */
+  /**
+   * Ends the cutscene from whatever page is showing, as turning the last page does: `onEnd` is
+   * called. The SKIP button does this; so should the game's Escape key. Does nothing while the
+   * cutscene isn't showing.
+   */
+  skip: () => void;
+  /** Puts the cutscene away without calling `onEnd`: for when a game starts over. */
   close: () => void;
   /** The page that is showing, or -1 while the cutscene isn't. */
   readonly page: number;
@@ -119,6 +127,9 @@ function build(root: HTMLElement, label: string): void {
   prompt.className = 'blink';
   prompt.textContent = engineT('TAP TO GO ON');
   next.appendChild(prompt);
+  const skip = child(root, 'button', 'cut-skip');
+  skip.setAttribute('type', 'button');
+  skip.textContent = `${engineT('SKIP')} »`;
 }
 
 /** Sets a cutscene up on the page. Nothing shows until `start`. */
@@ -252,7 +263,18 @@ export function cutscene(options: CutsceneOptions): Cutscene {
     }
   };
 
+  const skip = (): void => {
+    if (page < 0) return;
+    close();
+    onEnd();
+  };
+
   if (options.taps !== false) root.addEventListener('click', tap);
+  // The SKIP button, when the page has one. Its click stops there, so it isn't also a tap.
+  document.getElementById('cut-skip')?.addEventListener('click', (event) => {
+    event.stopPropagation();
+    skip();
+  });
 
   return {
     start: (index = 0) => {
@@ -273,6 +295,7 @@ export function cutscene(options: CutsceneOptions): Cutscene {
         if (leaving < 0) show(page + 1);
       }
     },
+    skip,
     close,
     get page(): number {
       return page;

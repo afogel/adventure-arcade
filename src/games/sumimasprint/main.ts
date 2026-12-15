@@ -470,10 +470,17 @@ function updateScene(deltaSeconds: number): void {
     game.scene = null;
 }
 
-/** A tap or a key in the beats after the candles skips to the next one. */
+/**
+ * A tap or a key skips ahead: past the van pulling up, past the candles being lit (they still
+ * count), and from each beat after the candles to the next.
+ */
 function skipBeat(): boolean {
   const scene = game.scene;
   if (scene === null || scene.elapsed < 0.6) return false;
+  if (scene.phase === 'arrive' || scene.phase === 'light') {
+    scene.elapsed = SCENE[scene.phase] + 1;
+    return true;
+  }
   if (isBeat(scene.phase)) {
     scene.elapsed = SCENE[scene.phase] + 1;
     return true;
@@ -825,7 +832,8 @@ const KEYS: Record<string, HeldKey> = {
 };
 window.addEventListener('keydown', function (event) {
   if (game.scene) {
-    skipBeat();
+    // a held key doesn't skip: the arrow that was steering her would skip the van pulling up
+    if (!event.repeat) skipBeat();
     // at the Chabad mobile: L or left lights, K or right keeps going
     if (event.key === 'l' || event.key === 'L' || event.key === 'ArrowLeft') answer('light');
     else if (event.key === 'k' || event.key === 'K' || event.key === 'ArrowRight') answer('pass');

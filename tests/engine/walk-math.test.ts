@@ -19,6 +19,7 @@ import {
   ringLens,
   ringPoint,
   ringSpot,
+  slidPart,
   spotAt,
   transform,
   turnBetween,
@@ -157,4 +158,23 @@ await test('fitRing fills the height a ring has and never looks past its top', (
     assert.ok(Math.atan(fit.tanV) + fit.pitchRange <= Math.atan(lens) + 1e-9);
     assert.ok(fit.tanH <= Math.tan(radians(50)) + 1e-9);
   }
+});
+
+await test('a sliding door keeps to its box and is gone once it has slid its own width', () => {
+  const box = [0.2, 0.3, 0.4, 0.9] as const;
+  assert.deepEqual(slidPart(box, [0.2, 0], 0), { from: box, to: box });
+  const half = slidPart(box, [0.2, 0], 0.5);
+  assert.ok(half);
+  // the door's left half is still in sight, now in the right half of the doorway
+  near(half.from[0], 0.2);
+  near(half.from[2], 0.3);
+  near(half.to[0], 0.3);
+  near(half.to[2], 0.4);
+  assert.equal(slidPart(box, [0.2, 0], 1), null);
+  // a drawer coming down and out by half its height
+  const drawer = slidPart(box, [0, -0.3], 1);
+  assert.ok(drawer);
+  near(drawer.to[1], 0.3);
+  near(drawer.to[3], 0.6);
+  near(drawer.from[1], 0.6);
 });

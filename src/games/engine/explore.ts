@@ -1,0 +1,643 @@
+/**
+ * A world to explore, on the screen: what joins a world (world.ts) to the walk view that draws
+ * it (walk.ts), the fingers that touch it, the sound of its places (ambience.ts), its music
+ * (music.ts), its save (save.ts) and the full screen it is played on (immerse.ts).
+ *
+ * The game writes its world and its stops, lays out a page with a canvas for the view, a canvas
+ * for the marks over it, a line for words and a strip for what is carried, and calls `explore`.
+ * From then on the player drags to look round, taps to walk and to touch, taps something they
+ * carry and then the thing to use it on, and every change is kept: closing the page and opening
+ * it on another device carries on from the same place with the same lanterns lit.
+ *
+ * Nothing is drawn over the view that doesn't have to be. Where the ways on and the things to
+ * touch are is shown as soft lights that come up on arriving somewhere and when a tap lands on
+ * nothing, and go again (`hints`). With a mouse the pointer changes over them instead.
+ */
+import { reportProgress } from './arcade';
+import { beep, unlockAudio } from './audio';
+import { ambience } from './ambience';
+import type { Ambience, LayerSpec } from './ambience';
+import { context2d } from './dom';
+import { prefersReducedMotion } from './draw';
+import { immersion } from './immerse';
+import type { Immersion } from './immerse';
+import { music } from './music';
+import type { Music } from './music';
+import type { Mood } from './music-score';
+import { saveSlot } from './save';
+import { walkView } from './walk';
+import type { Walk, WalkHow, WalkOptions, WalkStop } from './walk';
+import { spotAt } from './walk-math';
+import { createWorld, explored } from './world';
+import type { Hotspot, World, WorldDef, WorldEvent } from './world';
+
+export interface ExploreOptions {
+  /** The game's slug: its save is kept under it. */
+  slug: string;
+  world: WorldDef;
+  stops: readonly WalkStop[];
+  /** The element everything is in: it gets the class `quiet` when the buttons should go. */
+  stage: HTMLElement;
+  /** The canvas the place is drawn on, and one laid over it for the marks. */
+  canvas: HTMLCanvasElement;
+  marks: HTMLCanvasElement;
+  /** Where a line of words is shown (it gets the class `on` while there are words). */
+  say: HTMLElement;
+  /** Where what is carried is listed, as buttons (hidden while nothing is carried). */
+  bag: HTMLElement;
+  /** Where the clues written down are listed, one element each, if the page shows them. */
+  notebook?: HTMLElement;
+  /** Puts a line of the world's words into the player's language. */
+  t: (words: string) => string;
+  walk?: WalkOptions;
+  /** The layers of the world's ambience; places set their levels with `air`. */
+  layers?: Readonly<Record<string, LayerSpec>>;
+  /** The moods of the world's music by name; places choose one with `mood`. */
+  moods?: Readonly<Record<string, Mood>>;
+  /** The sounds effects can ask for by name. */
+  sounds?: Readonly<Record<string, (kit: { music: Music }) => void>>;
+  /** The version of the save's shape. Raise it when an old save could no longer be fitted. */
+  saveVersion?: number;
+  /**
+   * When the marks over the view show: `touch` (the default) for a few seconds on arriving and
+   * after a tap on nothing, `always`, or `never`.
+   */
+  hints?: 'touch' | 'always' | 'never';
+  /**
+   * Draws the game's own marks over the view, after the engine's: steam over a kettle, a glint
+   * on something not yet found. Only called while standing somewhere, not mid-walk.
+   */
+  onMarks?: (marks: CanvasRenderingContext2D, frame: MarksFrame) => void;
+  /** Called with everything that happens, after the engine has shown it. */
+  onEvents?: (events: readonly WorldEvent[]) => void;
+  /** Called when a save from another device has been taken up before the visit began. */
+  onSaveFound?: () => void;
+}
+
+/** What a game's own marks are drawn with. */
+export interface MarksFrame {
+  /** The marks canvas's size in CSS pixels, and a hundredth of its shorter side. */
+  wide: number;
+  high: number;
+  unit: number;
+  /** Seconds since the game was opened. */
+  clock: number;
+  /** 0 while the view is black, 1 when it is clear: multiply every mark's alpha by it. */
+  clear: number;
+  /** True when the player asked for less motion. */
+  still: boolean;
+}
+
+export interface Explore {
+  readonly world: World;
+  readonly walk: Walk;
+  readonly music: Music;
+  readonly ambience: Ambience;
+  readonly immersion: Immersion;
+  /** True when there is a visit to carry on with. */
+  readonly canResume: boolean;
+  /** True from `begin` until the visit ends or `pause`. */
+  readonly exploring: boolean;
+  /** Starts a visit: afresh, or (the default) from where the last one was left. */
+  begin: (fresh?: boolean) => void;
+  /** Stops taking touches and lets the sound fall away, until `begin` again. */
+  pause: () => void;
+  /** Shows a line of words. */
+  say: (words: string) => void;
+  update: (dt: number) => void;
+  draw: () => void;
+}
+
+/** Seconds a line of words stays up, and the marks stay lit after a tap on nothing. */
+const SAY = 4;
+const HINT = 3.5;
+/** Seconds a walk through a way takes, a step back, and a change of the same view. */
+const WALK = 2.2;
+const STEP = 1.3;
+const CHANGE = 1.4;
+/** How dark the place is behind the title, before a visit begins (1 = black). */
+const WAITING = 0.35;
+
+export function explore(options: ExploreOptions): Explore | null {
+  const { canvas, marks: marksEl, stage, t } = options;
+  const reduceMotion = prefersReducedMotion();
+  // Automated browsers get the flat view, so a replay's pixels don't depend on a graphics card;
+  // #gpu in the address turns the real one on there too.
+  const automated = navigator.webdriver && !location.hash.includes('gpu');
+  const walk = walkView(canvas, options.stops, {
+    flat: automated,
+    still: reduceMotion,
+    ...options.walk,
+  });
+  if (!walk) return null;
+  const marks = context2d(marksEl);
+  const slot = saveSlot(options.slug, { version: options.saveVersion ?? 1 });
+  const world = createWorld(options.world, slot.load()?.data);
+  const air = ambience(options.layers ?? {});
+  const score = music();
+  const inside = immersion(stage);
+  const hints = options.hints ?? 'touch';
+
+  let exploring = false;
+  let clock = 0;
+  /** 1 = black, easing to 0 as the place comes up out of the dark. */
+  let dark = 1;
+  let darkTo = WAITING;
+  /** The lines waiting to be said, and seconds the one showing has left. */
+  const lines: string[] = [];
+  let saying = 0;
+  /** Seconds the marks have left to show. */
+  let hinting = 0;
+  /** The item in hand, and the hotspot chosen with the keyboard. */
+  let held: string | null = null;
+  let chosen: string | null = null;
+  /** The places whose names have been said this visit. */
+  const named = new Set<string>();
+  /** Rings where a finger touched. */
+  const rings: { x: number; y: number; age: number }[] = [];
+  /** Each view's picture's width over its height, once known. */
+  const shapes = new Map<string, number>();
+  /** The stops that go the whole way round. */
+  const rounds = new Set(options.stops.filter((stop) => stop.ring === true).map((stop) => stop.id));
+  // Read off each picture as it loads (not `decode()`, whose moment the replay test can't wait
+  // for: until a shape is known taps are measured against a guess).
+  for (const stop of options.stops) {
+    const image = new Image();
+    const measure = (): void => {
+      if (image.naturalHeight > 0) shapes.set(stop.id, image.naturalWidth / image.naturalHeight);
+    };
+    image.addEventListener('load', measure);
+    image.src = stop.picture;
+    if (image.complete) measure();
+  }
+
+  /* ---------- words, the bag and the notebook ---------- */
+
+  const showLine = (): void => {
+    const line = lines.shift();
+    if (line === undefined) {
+      options.say.classList.remove('on');
+      saying = 0;
+      return;
+    }
+    options.say.textContent = line;
+    options.say.classList.add('on');
+    saying = SAY;
+  };
+  const say = (words: string): void => {
+    if (words === '') return;
+    lines.push(t(words));
+    if (saying <= 0) showLine();
+  };
+
+  const showBag = (): void => {
+    const { items } = world.state;
+    if (held !== null && !items.includes(held)) held = null;
+    options.bag.replaceChildren(
+      ...items.map((item) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `item item-${item}${item === held ? ' held' : ''}`;
+        button.textContent = t(options.world.items[item] ?? item);
+        button.setAttribute('aria-pressed', String(item === held));
+        button.addEventListener('pointerdown', (event) => {
+          event.stopPropagation();
+        });
+        button.addEventListener('click', (event) => {
+          event.stopPropagation();
+          inside.stir();
+          held = held === item ? null : item;
+          beep(held === null ? 330 : 440, 0.08, 'triangle', 0.04);
+          showBag();
+        });
+        return button;
+      }),
+    );
+    options.bag.hidden = items.length === 0;
+  };
+
+  const showNotes = (): void => {
+    if (!options.notebook) return;
+    options.notebook.replaceChildren(
+      ...world.state.notes.map((note) => {
+        const line = document.createElement('li');
+        line.textContent = t(note);
+        return line;
+      }),
+    );
+  };
+
+  /* ---------- the place: its picture, its air, its music ---------- */
+
+  const settle = (seconds: number): void => {
+    const { place } = world;
+    air.set(place.air ?? {}, seconds);
+    const mood = place.mood === undefined ? undefined : options.moods?.[place.mood];
+    if (mood) score.play(mood);
+  };
+
+  const save = (): void => {
+    slot.save(world.snapshot(), explored(options.world, world.state));
+  };
+
+  /** Shows what a touch did. */
+  const show = (events: readonly WorldEvent[]): void => {
+    let how: WalkHow = 'change';
+    let seconds = CHANGE;
+    let moved = false;
+    let facing: number | undefined;
+    for (const event of events) {
+      if (event.type === 'moved') {
+        moved = true;
+        ({ facing } = event);
+        const { spot } = event;
+        if (event.how === 'in') how = spot ? { u: spot.u, v: spot.v } : 'step';
+        else if (event.how === 'left') how = { turn: -1 };
+        else if (event.how === 'right') how = { turn: 1 };
+        else how = event.how;
+        seconds = event.seconds ?? (event.how === 'in' ? WALK : STEP);
+      } else if (event.type === 'said') say(event.words);
+      else if (event.type === 'noted') {
+        say(event.words);
+        showNotes();
+        beep(523, 0.5, 'sine', 0.04);
+        beep(784, 0.8, 'sine', 0.03, 0, 0.14);
+      } else if (event.type === 'got') {
+        showBag();
+        beep(660, 0.4, 'sine', 0.05);
+        beep(990, 0.7, 'sine', 0.035, 0, 0.12);
+      } else if (event.type === 'lost') showBag();
+      else if (event.type === 'sound') options.sounds?.[event.name]?.({ music: score });
+      else if (event.type === 'ended') {
+        exploring = false;
+        darkTo = 1;
+        air.hush(4);
+        inside.leave();
+      }
+    }
+    const view = world.view;
+    if (view !== walk.here && walk.go(view, seconds, how, facing) && moved && how !== 'dark') {
+      if (typeof how === 'object' && 'turn' in how) {
+        // a turn on the spot: one shift of the feet
+        beep(70, 0.12, 'triangle', 0.035, -20, 0.1);
+      } else {
+        // the soft sound of steps on the way
+        for (let step = 0; step < Math.round(seconds / 0.55); step++) {
+          beep(90, 0.09, 'triangle', 0.045, -40, 0.15 + step * 0.55);
+        }
+      }
+    }
+    if (moved) {
+      settle(seconds + 1.5);
+      chosen = null;
+      hinting = HINT + seconds;
+      const { place } = world;
+      // a place is named the first time it is come to
+      if (place.name !== undefined && !named.has(place.id)) say(place.name);
+      named.add(place.id);
+      reportProgress(world.state.seen.length, options.world.places.length);
+    }
+    save();
+    options.onEvents?.(events);
+  };
+
+  /** How far past the edge of the picture the player has dragged (the sign says which way). */
+  let pushed = 0;
+  /** Turns on the spot to the view on the right (1) or the left (-1), where the place has one. */
+  const turnTo = (side: 1 | -1): boolean => {
+    if (walk.bound !== null) return false;
+    const events = world.turn(side > 0 ? 'right' : 'left');
+    if (events.length === 0) return false;
+    pushed = 0;
+    show(events);
+    return true;
+  };
+
+  const touch = (hotspot: Hotspot): void => {
+    const events = world.touch(hotspot.id, held);
+    // used and done with: the hand is empty again
+    if (hotspot.needs !== undefined && held === hotspot.needs) held = null;
+    showBag();
+    if (events.length > 0) show(events);
+  };
+
+  /* ---------- fingers, the mouse and keys ---------- */
+
+  const shapeNow = (): number => shapes.get(walk.here) ?? 1.33;
+
+  /** The hotspot under a place on the screen (0..1 across and down), if there is one. */
+  const hotspotAt = (x: number, y: number): Hotspot | null => {
+    const at = walk.inPicture(x, y);
+    if (!at) return null;
+    // things before ways: a way's reach is wide (a doorway), and whatever stands in one is what
+    // the finger meant
+    const here = world.hotspots();
+    const isWay = (one: Hotspot): boolean => one.kind === 'go' || one.kind === 'back';
+    const things = here.filter((one) => !isWay(one));
+    const ways = here.filter(isWay).map((one) => ({ reach: 0.13, ...one }));
+    // a ring joins up with itself: a spot by one end is also just past the other
+    const across = rounds.has(walk.here) ? [at.u, at.u - 1, at.u + 1] : [at.u];
+    for (const spots of [things, ways]) {
+      for (const u of across) {
+        const spot = spotAt(spots, u, at.v, shapeNow());
+        if (spot) return spot;
+      }
+    }
+    return null;
+  };
+
+  let finger: {
+    id: number;
+    x: number;
+    y: number;
+    startX: number;
+    startY: number;
+    moved: boolean;
+  } | null = null;
+
+  canvas.addEventListener('pointerdown', (event) => {
+    unlockAudio();
+    inside.stir();
+    if (!exploring) return;
+    finger = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      startX: event.clientX,
+      startY: event.clientY,
+      moved: false,
+    };
+    canvas.setPointerCapture(event.pointerId);
+  });
+
+  canvas.addEventListener('pointermove', (event) => {
+    const box = canvas.getBoundingClientRect();
+    if (finger?.id !== event.pointerId) {
+      // a mouse with no button down: the pointer says what is under it
+      if (exploring && event.pointerType === 'mouse' && walk.bound === null) {
+        const under = hotspotAt(
+          (event.clientX - box.left) / box.width,
+          (event.clientY - box.top) / box.height,
+        );
+        canvas.style.cursor = under && under.hidden !== true ? 'pointer' : 'grab';
+      }
+      return;
+    }
+    if (Math.hypot(event.clientX - finger.startX, event.clientY - finger.startY) > 8) {
+      finger.moved = true;
+    }
+    // the picture follows the finger: drag it right to see what is on the left
+    if (finger.moved) {
+      const over = walk.turn(
+        (-(event.clientX - finger.x) / box.width) * 2.4,
+        ((event.clientY - finger.y) / box.height) * 2.4,
+      );
+      // dragging on past the edge of the picture turns to the next view of the place
+      pushed = over === 0 || Math.sign(over) !== Math.sign(pushed) ? over : pushed + over;
+      if (Math.abs(pushed) > 0.5 && turnTo(pushed > 0 ? 1 : -1)) {
+        finger = null;
+        return;
+      }
+    }
+    finger.x = event.clientX;
+    finger.y = event.clientY;
+  });
+
+  const tap = (clientX: number, clientY: number): void => {
+    // a tap while words are up reads on
+    if (saying > 0 && saying < SAY - 0.4 && lines.length > 0) showLine();
+    if (walk.bound !== null) return;
+    const box = canvas.getBoundingClientRect();
+    const x = (clientX - box.left) / box.width;
+    const y = (clientY - box.top) / box.height;
+    rings.push({ x, y, age: 0 });
+    const hotspot = hotspotAt(x, y);
+    if (hotspot) {
+      touch(hotspot);
+      return;
+    }
+    // the marks at the sides of the view turn to the place's other views
+    const { turns } = world.place;
+    if (turns && Math.abs(y - 0.5) < 0.12 && (x < 0.14 || x > 0.86)) {
+      if (turnTo(x > 0.5 ? 1 : -1)) return;
+    }
+    // nothing there: the place answers with its lights, and whatever the touch stirred
+    hinting = HINT;
+    const at = walk.inPicture(x, y);
+    const stirred = at ? walk.touch(at.u, at.v) : null;
+    if (stirred === 'lamp') beep(1320, 0.7, 'sine', 0.03, -30);
+    else if (stirred === 'leaves') {
+      for (let i = 0; i < 4; i++) beep(2400 + i * 310, 0.05, 'triangle', 0.012, -600, i * 0.045);
+    } else beep(180, 0.05, 'triangle', 0.02, -40);
+  };
+
+  const release = (event: PointerEvent): void => {
+    if (finger?.id !== event.pointerId) return;
+    const wasTap = !finger.moved && event.type === 'pointerup';
+    finger = null;
+    if (wasTap && exploring) tap(event.clientX, event.clientY);
+  };
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', release);
+
+  addEventListener('keydown', (event) => {
+    if (!exploring) return;
+    inside.stir();
+    if (event.key === 'ArrowLeft') {
+      if (walk.turn(-0.25, 0) !== 0) turnTo(-1);
+    } else if (event.key === 'ArrowRight') {
+      if (walk.turn(0.25, 0) !== 0) turnTo(1);
+    } else if (event.key === 'ArrowUp') walk.turn(0, 0.25);
+    else if (event.key === 'ArrowDown') walk.turn(0, -0.25);
+    else if (event.key === 'Tab') {
+      // Tab goes round the things that can be touched; Enter touches the one chosen
+      const here = world.hotspots();
+      if (here.length === 0) return;
+      event.preventDefault();
+      const index = here.findIndex((one) => one.id === chosen);
+      const next = (index + (event.shiftKey ? -1 : 1) + here.length) % here.length;
+      chosen = here[index < 0 ? 0 : next]?.id ?? null;
+      hinting = HINT;
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      const hotspot = world.hotspots().find((one) => one.id === chosen);
+      if (hotspot && walk.bound === null) touch(hotspot);
+    }
+  });
+
+  /* ---------- the marks over the view ---------- */
+
+  const drawMarks = (): void => {
+    const wide = marksEl.clientWidth;
+    const high = marksEl.clientHeight;
+    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    if (marksEl.width !== Math.round(wide * ratio) || marksEl.height !== Math.round(high * ratio)) {
+      marksEl.width = Math.round(wide * ratio);
+      marksEl.height = Math.round(high * ratio);
+    }
+    marks.setTransform(ratio, 0, 0, ratio, 0, 0);
+    marks.clearRect(0, 0, wide, high);
+    if (!exploring) return;
+    const unit = Math.min(wide, high) / 100;
+    const clear = 1 - dark;
+    for (const ring of rings) {
+      const k = ring.age / 0.7;
+      marks.strokeStyle = `rgba(255,244,214,${String(0.5 * (1 - k) * clear)})`;
+      marks.lineWidth = unit * 0.4;
+      marks.beginPath();
+      marks.arc(ring.x * wide, ring.y * high, unit * (1 + k * 5), 0, Math.PI * 2);
+      marks.stroke();
+    }
+    if (walk.bound !== null) return;
+    const lit = hints === 'never' ? 0 : hints === 'always' ? 1 : Math.min(1, hinting / 1.2);
+    const breath = reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 2.2);
+    for (const hotspot of world.hotspots()) {
+      const picked = hotspot.id === chosen;
+      if (hotspot.hidden === true && !picked) continue;
+      const show = (picked ? 1 : lit) * clear;
+      if (show <= 0.01) continue;
+      const at = walk.onScreen(hotspot.u, hotspot.v);
+      if (at?.seen !== true) continue;
+      const x = at.x * wide;
+      const y = at.y * high;
+      if (hotspot.kind === 'back') {
+        // the way back: a small mark pointing down, out of the picture
+        const arm = unit * 2.2;
+        marks.strokeStyle = `rgba(255,240,205,${String((0.4 + breath * 0.2) * show)})`;
+        marks.lineWidth = unit * 0.5;
+        marks.beginPath();
+        marks.moveTo(x - arm, y - arm * 0.5);
+        marks.lineTo(x, y + arm * 0.5);
+        marks.lineTo(x + arm, y - arm * 0.5);
+        marks.stroke();
+      } else if (hotspot.kind === 'go') {
+        const size = unit * (3.2 + breath * 0.8);
+        const glow = marks.createRadialGradient(x, y, 0, x, y, size * 2.4);
+        glow.addColorStop(0, `rgba(255,236,190,${String(0.5 * show)})`);
+        glow.addColorStop(0.35, `rgba(255,214,150,${String(0.2 * show)})`);
+        glow.addColorStop(1, 'rgba(255,214,150,0)');
+        marks.fillStyle = glow;
+        marks.beginPath();
+        marks.arc(x, y, size * 2.4, 0, Math.PI * 2);
+        marks.fill();
+        marks.strokeStyle = `rgba(255,240,205,${String((0.55 + breath * 0.3) * show)})`;
+        marks.lineWidth = unit * 0.45;
+        marks.beginPath();
+        marks.arc(x, y, size, 0, Math.PI * 2);
+        marks.stroke();
+      } else {
+        // something to look at, take or use: a glint, brighter when an item is in hand for it
+        const keen = hotspot.kind === 'use' && held !== null ? 1.4 : 1;
+        const arm = unit * (1.6 + breath * 1.2) * keen;
+        marks.strokeStyle = `rgba(255,255,240,${String(Math.min(1, 0.75 * keen) * show)})`;
+        marks.lineWidth = unit * 0.35;
+        marks.beginPath();
+        marks.moveTo(x - arm, y);
+        marks.lineTo(x + arm, y);
+        marks.moveTo(x, y - arm);
+        marks.lineTo(x, y + arm);
+        marks.stroke();
+      }
+      if (picked) {
+        marks.strokeStyle = `rgba(255,255,255,${String(0.9 * clear)})`;
+        marks.lineWidth = unit * 0.3;
+        marks.strokeRect(x - unit * 5, y - unit * 5, unit * 10, unit * 10);
+      }
+    }
+    // where the place has more to see to the left and right, a mark at each side of the view
+    const { turns } = world.place;
+    if (turns && lit > 0.01) {
+      const arm = unit * 2.2;
+      marks.strokeStyle = `rgba(255,240,205,${String((0.4 + breath * 0.25) * lit * clear)})`;
+      marks.lineWidth = unit * 0.5;
+      for (const side of [-1, 1]) {
+        if ((side < 0 ? turns.left : turns.right) === undefined) continue;
+        const x = wide / 2 + side * (wide / 2 - unit * 5 - breath * unit * 0.6);
+        marks.beginPath();
+        marks.moveTo(x - side * arm * 0.5, high / 2 - arm);
+        marks.lineTo(x + side * arm * 0.5, high / 2);
+        marks.lineTo(x - side * arm * 0.5, high / 2 + arm);
+        marks.stroke();
+      }
+    }
+    options.onMarks?.(marks, { wide, high, unit, clock, clear, still: reduceMotion });
+  };
+
+  /* ---------- another device's save ---------- */
+
+  void slot.sync().then((found) => {
+    // only before the visit begins: nobody should be moved from where they stand
+    if (!found || exploring || !world.restore(found.data)) return;
+    walk.place(world.view);
+    options.onSaveFound?.();
+  });
+
+  walk.place(world.view);
+  showBag();
+  showNotes();
+
+  return {
+    world,
+    walk,
+    music: score,
+    ambience: air,
+    immersion: inside,
+    get canResume() {
+      const { state } = world;
+      return state.ended === null && (state.moves > 0 || state.seen.length > 1);
+    },
+    get exploring() {
+      return exploring;
+    },
+    say,
+    begin: (fresh = false) => {
+      if (fresh || world.state.ended !== null) {
+        world.reset();
+        save();
+      }
+      exploring = true;
+      held = null;
+      chosen = null;
+      lines.length = 0;
+      showLine();
+      dark = 1;
+      darkTo = 0;
+      hinting = HINT + 1.5;
+      walk.place(world.view);
+      showBag();
+      showNotes();
+      inside.enter();
+      settle(3);
+      named.clear();
+      for (const id of world.state.seen) named.add(id);
+      const { name } = world.place;
+      if (name !== undefined) say(name);
+    },
+    pause: () => {
+      exploring = false;
+      finger = null;
+      darkTo = WAITING;
+      air.hush(1.5);
+      score.stop(2);
+      inside.leave();
+      slot.flush();
+    },
+    update: (dt) => {
+      clock += dt;
+      walk.update(dt);
+      inside.update(dt);
+      for (const ring of rings) ring.age += dt;
+      while (rings[0] && rings[0].age > 0.7) rings.shift();
+      if (saying > 0) {
+        saying -= dt;
+        if (saying <= 0) showLine();
+      }
+      if (hinting > 0 && walk.bound === null) hinting = Math.max(0, hinting - dt);
+      const pace = darkTo > dark ? 2.5 : 1.8;
+      dark += Math.max(-dt / pace, Math.min(dt / pace, darkTo - dark));
+    },
+    draw: () => {
+      walk.draw(clock, { dark, bloom: 0.7, dust: 0.5 });
+      drawMarks();
+    },
+  };
+}

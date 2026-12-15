@@ -10,6 +10,12 @@ export const t = gameTranslator({
     'Drag to look around, and on past the edge to turn. Tap the lights to walk. Tap what you find.':
       'ドラッグで見まわし、端からさらに引くと向きを変える。光をタップで歩く。見つけたものをタップ。',
     'STEP INSIDE': '中へ入る',
+    'CARRY ON': 'つづきから',
+    'BEGIN AGAIN': 'はじめから',
+    LEAVE: '出る',
+    Pause: '一時停止',
+    'For the whole screen on an iPhone: Share, then Add to Home Screen, and open the arcade from there.':
+      'iPhoneで全画面にするには:共有から「ホーム画面に追加」を選び、そこからアーケードを開く。',
     'EVERY ROOM SEEN': 'すべての部屋を見た',
     'You noticed everything the house had to show.': 'この家が見せたかったものに、すべて気づいた。',
     'WALK AGAIN': 'もう一度歩く',
@@ -149,6 +155,12 @@ export const t = gameTranslator({
     'Drag to look around, and on past the edge to turn. Tap the lights to walk. Tap what you find.':
       '드래그해서 둘러보고, 가장자리 너머로 더 끌면 돌아서기. 빛을 탭해서 걷기. 찾은 것을 탭.',
     'STEP INSIDE': '안으로 들어가기',
+    'CARRY ON': '이어서 하기',
+    'BEGIN AGAIN': '처음부터',
+    LEAVE: '나가기',
+    Pause: '일시 정지',
+    'For the whole screen on an iPhone: Share, then Add to Home Screen, and open the arcade from there.':
+      '아이폰에서 전체 화면으로 하려면: 공유에서 "홈 화면에 추가"를 고르고, 거기서 아케이드를 연다.',
     'EVERY ROOM SEEN': '모든 방을 보았다',
     'You noticed everything the house had to show.': '이 집이 보여 주려던 것을 모두 알아챘다.',
     'WALK AGAIN': '다시 걷기',

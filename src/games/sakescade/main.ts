@@ -1370,6 +1370,10 @@ window.addEventListener('keydown', (event) => {
     toggleMute();
     return;
   }
+  if (key === 'Escape' && intro.showing) {
+    intro.skip();
+    return;
+  }
   if (phase === 'story' && (key === 'Enter' || key === ' ')) {
     event.preventDefault();
     beginStage();

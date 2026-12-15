@@ -309,3 +309,29 @@ export function fitRing(lens: number, aspect: number, widest = radians(100)): Fi
   }
   return { tanH, tanV, yawRange: Math.PI, pitchRange: Math.max(0, half - Math.atan(tanV)) * 0.9 };
 }
+
+/** A box in a picture: left, top, right and bottom, each 0..1. */
+export type Box = readonly [number, number, number, number];
+
+/**
+ * A sliding thing (a door, a drawer front) `open` of the way along its slide (0 shut, 1 open).
+ * The thing fills `box` when shut and never shows outside it: what has slid past the edge is
+ * hidden, as a door is behind its neighbour. Gives the part of the shut picture still to draw
+ * (`from`) and where it goes (`to`), or null once the thing is out of sight altogether.
+ */
+export function slidPart(
+  box: Box,
+  slide: readonly [number, number],
+  open: number,
+): { from: Box; to: Box } | null {
+  const t = clamp(open, 0, 1);
+  const dx = slide[0] * t;
+  const dy = slide[1] * t;
+  // where the moved thing still lies inside its box
+  const left = Math.max(box[0], box[0] + dx);
+  const right = Math.min(box[2], box[2] + dx);
+  const top = Math.max(box[1], box[1] + dy);
+  const bottom = Math.min(box[3], box[3] + dy);
+  if (right - left <= 1e-6 || bottom - top <= 1e-6) return null;
+  return { from: [left - dx, top - dy, right - dx, bottom - dy], to: [left, top, right, bottom] };
+}
