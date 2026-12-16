@@ -324,7 +324,8 @@ const backFacing = (fromId: string, toId: string): number | undefined => {
   if (!dest || !('ring' in dest)) return undefined;
   const group = turnGroup(fromId);
   if ([...group].some((member) => roomOf(member) === roomOf(toId))) {
-    const entry = dest.ways.find((way) => group.has(way.to));
+    const direct = dest.ways.find((way) => way.to === fromId);
+    const entry = direct ?? dest.ways.find((way) => group.has(way.to));
     return entry?.u;
   }
   const recip = dest.ways.find((way) => way.to === fromId);

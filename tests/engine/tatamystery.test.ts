@@ -204,8 +204,16 @@ await test('back ways into rings face naturally and visible ring exits walk thro
   assert.equal(upstairsToBoxstairs.how, 'step');
 
   const stairsToCabinet = checkWay('stairs', 'cabinet');
-  assert.ok(Math.abs((stairsToCabinet.facing ?? -1) - 0.7971) < 1e-4);
+  assert.ok(Math.abs((stairsToCabinet.facing ?? -1) - 0.61) < 1e-4);
   assert.equal(stairsToCabinet.how, 'step');
+
+  const kitchenviewToCabinet = checkWay('kitchenview', 'cabinet');
+  assert.ok(Math.abs((kitchenviewToCabinet.facing ?? -1) - 0.7971) < 1e-4);
+  assert.equal(kitchenviewToCabinet.how, 'step');
+
+  const ladderbToCabinet = checkWay('ladderb', 'cabinet');
+  assert.ok(Math.abs((ladderbToCabinet.facing ?? -1) - 0.61) < 1e-4);
+  assert.equal(ladderbToCabinet.how, 'step');
 
   assert.equal(checkWay('entrance', 'street').how, undefined);
   assert.equal(checkWay('front', 'passage').how, 'step');
@@ -398,6 +406,80 @@ await test('story inscriptions unlock after lifting kettle lid without altering 
       world.hotspots().some((one) => one.id === id),
       false,
       `${id} hides once read`,
+    );
+  }
+});
+
+await test('stair room arrivals keep stairs in view and ring entries never stare back out the entry door', () => {
+  const ringDelta = (a: number, b: number): number => Math.abs(((a - b + 1.5) % 1) - 0.5);
+  const stopById = new Map(STOPS.map((stop) => [stop.id, stop]));
+  const rawById = new Map(RAW_STOPS.map((stop) => [stop.id, stop]));
+  const world = createWorld(WORLD);
+
+  const facingFor = (fromId: string, toId: string): number => {
+    const place = WORLD.places.find((one) => one.id === fromId);
+    assert.ok(place, `missing place ${fromId}`);
+    for (const spot of place.hotspots) {
+      if (spot.kind !== 'go' && spot.kind !== 'back') continue;
+      const first = spot.act[0];
+      if (first !== undefined && 'go' in first && first.go === toId) {
+        return first.facing ?? 0.25;
+      }
+    }
+    assert.fail(`missing way ${fromId} -> ${toId}`);
+  };
+
+  for (const fromId of ['brazier', 'kitchen', 'downstairs']) {
+    const arrived = facingFor(fromId, 'boxstairs');
+    assert.ok(
+      ringDelta(arrived, 0.0773) <= 0.139,
+      `${fromId} -> boxstairs arrives at ${String(arrived)}, keeping upstairs (0.0773) in view`,
+    );
+  }
+
+  for (const fromId of ['upstairs', 'upperhall']) {
+    const arrived = facingFor(fromId, 'landing');
+    assert.ok(
+      ringDelta(arrived, 0.1342) <= 0.139 && ringDelta(arrived, 0.345) <= 0.139,
+      `${fromId} -> landing arrives at ${String(arrived)}, keeping both stairs (0.1342) and hall (0.345) in view`,
+    );
+  }
+
+  const stepsStore = facingFor('steps', 'storehouse');
+  assert.ok(
+    ringDelta(stepsStore, 0.05) <= 0.139,
+    `steps -> storehouse arrives at ${String(stepsStore)}, keeping loft ladder (0.05) in view`,
+  );
+
+  // symmetric doorway back from alley to stairs
+  const alley = world.def.places.find((one) => one.id === 'alley');
+  assert.ok(alley);
+  assert.ok(
+    alley.hotspots.some((spot) => {
+      const first = spot.act[0];
+      return first !== undefined && 'go' in first && first.go === 'stairs';
+    }),
+    'alley has symmetric doorway back to stairs',
+  );
+
+  // forward ring entries never drop the visitor staring straight out the reciprocal door
+  for (const [fromId, toId, minDelta] of [
+    ['front', 'entrance', 0.14],
+    ['brazier', 'passage', 0.14],
+    ['brazier', 'kitchen', 0.14],
+    ['boxstairs', 'kitchen', 0.14],
+    ['entry', 'bkitchen', 0.14],
+    ['great', 'altar', 0.11],
+  ] as const) {
+    const dest = rawById.get(toId);
+    const destStop = stopById.get(toId);
+    assert.ok(dest !== undefined && destStop !== undefined);
+    const recip = dest.ways.find((way) => way.to === fromId);
+    assert.ok(recip, `missing reciprocal way on ${toId} -> ${fromId}`);
+    const arrived = facingFor(fromId, toId);
+    assert.ok(
+      ringDelta(arrived, recip.u) >= minDelta,
+      `${fromId} -> ${toId} (f=${String(arrived)}) is too close to entry door ${String(recip.u)}`,
     );
   }
 });
