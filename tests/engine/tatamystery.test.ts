@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { checkWorld, createWorld } from '../../src/games/engine/world';
 import type { World } from '../../src/games/engine/world';
 import { planOf } from '../../src/games/tatamystery/plan';
+import { STOPS as RAW_STOPS } from '../../src/games/tatamystery/assets.js';
 import { ALIVE, DETAILS, FINDS, STOPS, TOTAL, WORLD } from '../../src/games/tatamystery/world';
 
 await test('the world has nothing wrong with it, and every room has a stop and a name', () => {
@@ -100,7 +101,7 @@ await test('every room has a sound and a mood, open air where leaves fall', () =
   }
 });
 
-await test('the front room doors are shut at first, and the way on is through them once open', () => {
+await test('the front room doors are shut at first, and can be shut from either open panel', () => {
   const world = createWorld(WORLD);
   world.restore({ ...world.snapshot(), at: 'front' });
   const going = (): string[] =>
@@ -112,20 +113,50 @@ await test('the front room doors are shut at first, and the way on is through th
   world.touch('part-front-doors');
   assert.equal(world.fact('front-doors'), true);
   assert.deepEqual(going(), ['brazier']);
-  // shut again by the door's edge, and the way is gone
+  for (const shutId of ['part-front-doors-shut', 'part-front-doors-shut-1']) {
+    const shut = world.hotspots().find((one) => one.id === shutId);
+    assert.ok(shut, `expected ${shutId}`);
+    assert.notEqual(shut.hidden, true);
+    assert.equal(shut.quiet, true);
+    assert.equal(shut.label, 'Close');
+  }
+  // shut from left open panel, then reopen and shut from right open panel
   world.touch('part-front-doors-shut');
+  assert.equal(world.fact('front-doors'), false);
+  assert.deepEqual(going(), []);
+  world.touch('part-front-doors');
+  assert.equal(world.fact('front-doors'), true);
+  world.touch('part-front-doors-shut-1');
   assert.equal(world.fact('front-doors'), false);
   assert.deepEqual(going(), []);
 });
 
-await test('lifting the kettle lid finds the first letter, once', () => {
+await test('lifting the kettle lid finds the first letter once, and the lid can close again', () => {
   const world = createWorld(WORLD);
   world.restore({ ...world.snapshot(), at: 'front' });
   const events = world.touch('part-kettle-lid');
   assert.ok(events.some((event) => event.type === 'noted'));
   assert.equal(world.state.notes.length, 1);
+  assert.equal(world.fact('kettle-lid'), true);
   assert.equal(
     world.hotspots().some((one) => one.id === 'part-kettle-lid'),
+    false,
+  );
+  const shut = world.hotspots().find((one) => one.id === 'part-kettle-lid-shut');
+  assert.ok(shut);
+  assert.notEqual(shut.hidden, true);
+  assert.equal(shut.quiet, true);
+  assert.equal(shut.label, 'Close');
+
+  // close the kettle lid and lift it a second time: no duplicate letter or line
+  world.touch('part-kettle-lid-shut');
+  assert.equal(world.fact('kettle-lid'), false);
+  assert.ok(world.hotspots().some((one) => one.id === 'part-kettle-lid'));
+  const second = world.touch('part-kettle-lid');
+  assert.equal(world.fact('kettle-lid'), true);
+  assert.equal(world.state.notes.length, 1);
+  assert.equal(
+    second.some((event) => event.type === 'noted' || event.type === 'said'),
     false,
   );
 });
@@ -248,6 +279,39 @@ await test('tactile room details have valid coordinates and do not alter TOTAL',
       assert.ok(detail.v >= 0 && detail.v <= 1, `detail v out of bounds on ${stopId}`);
       assert.ok(detail.reach > 0, `detail reach must be positive on ${stopId}`);
       assert.ok(detail.say.length > 0, `detail say must be non-empty on ${stopId}`);
+    }
+  }
+});
+
+await test('every non-once openable part has visible closing hotspots', () => {
+  const onceFacts = new Set<string>();
+  for (const room of RAW_STOPS) {
+    if (!('parts' in room)) continue;
+    for (const part of room.parts as readonly { id: string; once?: boolean }[]) {
+      if (part.once === true) {
+        onceFacts.add(part.id.split('#')[0] ?? part.id);
+      }
+    }
+  }
+  for (const place of WORLD.places) {
+    for (const hotspot of place.hotspots) {
+      if (!hotspot.id.startsWith('part-') || hotspot.id.includes('-shut')) continue;
+      const fact = hotspot.id.slice('part-'.length);
+      if (onceFacts.has(fact)) continue;
+      const closings = place.hotspots.filter((spot) => spot.id.startsWith(`part-${fact}-shut`));
+      assert.ok(closings.length > 0, `expected close hotspot for ${place.id}.${hotspot.id}`);
+      for (const closing of closings) {
+        assert.notEqual(closing.hidden, true, `${closing.id} should be visible when open`);
+        assert.equal(closing.quiet, true, `${closing.id} should be marked quiet`);
+        assert.equal(closing.label, 'Close', `${closing.id} should label Close`);
+        assert.equal(closing.when, fact, `${closing.id} should require ${fact}`);
+        assert.ok(
+          closing.act.some(
+            (effect) => 'set' in effect && effect.set === fact && effect.to === false,
+          ),
+          `${closing.id} should reset ${fact} to false`,
+        );
+      }
     }
   }
 });

@@ -101,6 +101,10 @@ export interface Hotspot {
   locked?: readonly Effect[];
   /** No mark is ever drawn on it: something to be found by looking. */
   hidden?: boolean;
+  /** Drawn more softly until hovered or chosen (e.g. closing something already opened). */
+  quiet?: boolean;
+  /** Short action hint shown on hover or keyboard focus, translated through `t`. */
+  label?: string;
 }
 
 /** One of the pictures a place can show, and when. The first whose `when` holds is shown. */

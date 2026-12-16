@@ -597,6 +597,7 @@ export function explore(options: ExploreOptions): Explore | null {
         (hints === 'never' ? 0 : hints === 'always' ? 1 : Math.min(1, hinting / 1.2)) * settled;
       const breath = reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 2.2);
       const ways: { hotspot: Hotspot; x: number; y: number; nx: number; ny: number }[] = [];
+      const uses: { hotspot: Hotspot; x: number; y: number; text: string }[] = [];
       for (const hotspot of world.hotspots()) {
         const picked = hotspot.id === chosen;
         if (hotspot.hidden === true && !picked) continue;
@@ -634,30 +635,56 @@ export function explore(options: ExploreOptions): Explore | null {
           marks.arc(x, y, size, 0, Math.PI * 2);
           marks.stroke();
         } else if (hotspot.kind === 'use') {
-          // something you can slide, lift, or open: a warm amber diamond
-          const keen = held !== null ? 1.35 : 1;
-          const size = unit * (2.5 + breath * 0.6) * keen;
-          const glow = marks.createRadialGradient(x, y, 0, x, y, size * 2.2);
-          glow.addColorStop(0, `rgba(255,208,110,${String(0.45 * show)})`);
-          glow.addColorStop(0.45, `rgba(242,168,72,${String(0.18 * show)})`);
-          glow.addColorStop(1, 'rgba(242,168,72,0)');
-          marks.fillStyle = glow;
-          marks.beginPath();
-          marks.arc(x, y, size * 2.2, 0, Math.PI * 2);
-          marks.fill();
-          marks.strokeStyle = `rgba(255,220,138,${String((0.68 + breath * 0.25) * show)})`;
-          marks.lineWidth = unit * 0.45;
-          marks.beginPath();
-          marks.moveTo(x, y - size);
-          marks.lineTo(x + size, y);
-          marks.lineTo(x, y + size);
-          marks.lineTo(x - size, y);
-          marks.closePath();
-          marks.stroke();
-          marks.fillStyle = `rgba(255,244,205,${String(0.85 * show)})`;
-          marks.beginPath();
-          marks.arc(x, y, unit * 0.65, 0, Math.PI * 2);
-          marks.fill();
+          if (hotspot.label !== undefined) {
+            uses.push({ hotspot, x, y, text: hotspot.label });
+          }
+          const active = picked || hotspot.id === hovered;
+          const soft = hotspot.quiet === true && !active;
+          if (soft) {
+            // already open: a softer hollow warm-amber diamond that invites shutting on hover
+            const size = unit * (1.85 + breath * 0.35);
+            const glow = marks.createRadialGradient(x, y, 0, x, y, size * 1.9);
+            glow.addColorStop(0, `rgba(255,208,110,${String(0.22 * show)})`);
+            glow.addColorStop(1, 'rgba(242,168,72,0)');
+            marks.fillStyle = glow;
+            marks.beginPath();
+            marks.arc(x, y, size * 1.9, 0, Math.PI * 2);
+            marks.fill();
+            marks.strokeStyle = `rgba(255,220,138,${String((0.48 + breath * 0.16) * show)})`;
+            marks.lineWidth = unit * 0.4;
+            marks.beginPath();
+            marks.moveTo(x, y - size);
+            marks.lineTo(x + size, y);
+            marks.lineTo(x, y + size);
+            marks.lineTo(x - size, y);
+            marks.closePath();
+            marks.stroke();
+          } else {
+            // something you can slide, lift, or open: a warm amber diamond
+            const keen = held !== null || active ? 1.25 : 1;
+            const size = unit * (2.5 + breath * 0.6) * keen;
+            const glow = marks.createRadialGradient(x, y, 0, x, y, size * 2.2);
+            glow.addColorStop(0, `rgba(255,208,110,${String(0.45 * show)})`);
+            glow.addColorStop(0.45, `rgba(242,168,72,${String(0.18 * show)})`);
+            glow.addColorStop(1, 'rgba(242,168,72,0)');
+            marks.fillStyle = glow;
+            marks.beginPath();
+            marks.arc(x, y, size * 2.2, 0, Math.PI * 2);
+            marks.fill();
+            marks.strokeStyle = `rgba(255,220,138,${String((0.68 + breath * 0.25) * show)})`;
+            marks.lineWidth = unit * 0.45;
+            marks.beginPath();
+            marks.moveTo(x, y - size);
+            marks.lineTo(x + size, y);
+            marks.lineTo(x, y + size);
+            marks.lineTo(x - size, y);
+            marks.closePath();
+            marks.stroke();
+            marks.fillStyle = `rgba(255,244,205,${String(0.85 * show)})`;
+            marks.beginPath();
+            marks.arc(x, y, unit * 0.65, 0, Math.PI * 2);
+            marks.fill();
+          }
         } else {
           // something to look at or take: a glint
           const arm = unit * (1.6 + breath * 1.2);
@@ -676,53 +703,58 @@ export function explore(options: ExploreOptions): Explore | null {
           marks.strokeRect(x - unit * 5, y - unit * 5, unit * 10, unit * 10);
         }
       }
-      // quiet destination pill for the focused doorway (chosen, hovered, or near screen center)
-      let focused =
+      // quiet destination pill for the focused doorway (or action label for a focused use mark)
+      let focusedWay =
         ways.find((one) => one.hotspot.id === chosen) ??
         ways.find((one) => one.hotspot.id === hovered);
-      if (!focused && lit > 0.01) {
+      const focusedUse = focusedWay
+        ? undefined
+        : (uses.find((one) => one.hotspot.id === chosen) ??
+          uses.find((one) => one.hotspot.id === hovered));
+      if (!focusedWay && !focusedUse && lit > 0.01) {
         let bestDist = 0.22;
         for (const way of ways) {
           const dist = Math.hypot(way.nx - 0.5, (way.ny - 0.5) * 0.55);
           if (dist <= bestDist) {
             bestDist = dist;
-            focused = way;
+            focusedWay = way;
           }
         }
       }
-      if (focused) {
-        const dest = targetName(focused.hotspot);
-        if (dest !== undefined) {
-          const text = t(dest);
-          const fontPx = Math.max(10, Math.round(unit * 3.1));
-          marks.save();
-          marks.font = `${String(fontPx)}px "DotGothic16", "Press Start 2P", monospace`;
-          const padX = unit * 2.1;
-          const pillW = marks.measureText(text).width + padX * 2;
-          const pillH = unit * 5.2;
-          const lx = Math.max(
-            unit * 2 + pillW / 2,
-            Math.min(wide - unit * 2 - pillW / 2, focused.x),
-          );
-          const above = focused.y + unit * 6.2 + pillH > high - unit * 10;
-          const ly = above
-            ? Math.max(unit * 2, focused.y - unit * 4.5 - pillH)
-            : focused.y + unit * 6.2;
-          const alpha =
-            (focused.hotspot.id === chosen || focused.hotspot.id === hovered ? settled : lit) *
-            clear;
-          marks.globalAlpha = Math.min(1, alpha);
-          marks.fillStyle = 'rgba(14,10,8,0.8)';
-          marks.strokeStyle = 'rgba(243,231,207,0.45)';
-          marks.lineWidth = Math.max(1, unit * 0.25);
-          marks.fillRect(lx - pillW / 2, ly, pillW, pillH);
-          marks.strokeRect(lx - pillW / 2, ly, pillW, pillH);
-          marks.fillStyle = '#f3e7cf';
-          marks.textAlign = 'center';
-          marks.textBaseline = 'middle';
-          marks.fillText(text, lx, ly + pillH / 2);
-          marks.restore();
-        }
+      const pill = focusedWay
+        ? (() => {
+            const dest = targetName(focusedWay.hotspot);
+            return dest === undefined
+              ? null
+              : { hotspot: focusedWay.hotspot, x: focusedWay.x, y: focusedWay.y, text: dest };
+          })()
+        : focusedUse
+          ? { hotspot: focusedUse.hotspot, x: focusedUse.x, y: focusedUse.y, text: focusedUse.text }
+          : null;
+      if (pill) {
+        const text = t(pill.text);
+        const fontPx = Math.max(10, Math.round(unit * 3.1));
+        marks.save();
+        marks.font = `${String(fontPx)}px "DotGothic16", "Press Start 2P", monospace`;
+        const padX = unit * 2.1;
+        const pillW = marks.measureText(text).width + padX * 2;
+        const pillH = unit * 5.2;
+        const lx = Math.max(unit * 2 + pillW / 2, Math.min(wide - unit * 2 - pillW / 2, pill.x));
+        const above = pill.y + unit * 6.2 + pillH > high - unit * 10;
+        const ly = above ? Math.max(unit * 2, pill.y - unit * 4.5 - pillH) : pill.y + unit * 6.2;
+        const alpha =
+          (pill.hotspot.id === chosen || pill.hotspot.id === hovered ? settled : lit) * clear;
+        marks.globalAlpha = Math.min(1, alpha);
+        marks.fillStyle = 'rgba(14,10,8,0.8)';
+        marks.strokeStyle = 'rgba(243,231,207,0.45)';
+        marks.lineWidth = Math.max(1, unit * 0.25);
+        marks.fillRect(lx - pillW / 2, ly, pillW, pillH);
+        marks.strokeRect(lx - pillW / 2, ly, pillW, pillH);
+        marks.fillStyle = '#f3e7cf';
+        marks.textAlign = 'center';
+        marks.textBaseline = 'middle';
+        marks.fillText(text, lx, ly + pillH / 2);
+        marks.restore();
       }
       // where the place has more to see to the left and right, a mark at each side of the view
       const { turns } = world.place;

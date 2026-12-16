@@ -38,6 +38,13 @@ interface PartData {
   u?: number;
   v?: number;
   reach?: number;
+  /** Where to touch when already open, if not where `slide` moves it. */
+  closeU?: number;
+  closeV?: number;
+  closeReach?: number;
+  /** Sound played on opening (default `slide`), and on shutting (default `shut` for slides, or `sound`). */
+  sound?: string;
+  closeSound?: string;
   /** It opens and stays open, instead of opening and shutting. */
   once?: boolean;
   /** Said the first time it is opened. */
@@ -342,9 +349,9 @@ const places: Place[] = ROOMS_DATA.map((room) => {
         reach: Math.max(0.03, (right - left) / 2),
       };
     };
+    const isRing = 'ring' in room;
     const placed = parts.find((part) => part.u !== undefined);
     const sliding = parts.filter((part) => part.slide !== undefined);
-    const resting = parts.filter((part) => part.slide === undefined);
     const shut = {
       ...middle(sliding.length > 0 ? sliding : parts),
       ...(placed?.u === undefined ? {} : { u: placed.u }),
@@ -354,14 +361,19 @@ const places: Place[] = ROOMS_DATA.map((room) => {
     const once = parts.some((part) => part.once === true);
     const says = parts.find((part) => part.says !== undefined)?.says;
     const note = parts.find((part) => part.note !== undefined)?.note;
+    const openSound = parts.find((part) => part.sound !== undefined)?.sound ?? 'slide';
+    const closeSound =
+      parts.find((part) => part.closeSound !== undefined)?.closeSound ??
+      (sliding.length > 0 ? 'shut' : openSound);
     const opening: Hotspot = {
       id: `part-${fact}`,
       kind: 'use',
       ...shut,
+      label: 'Open',
       when: `!${fact}`,
       act: [
         { set: fact },
-        { sound: 'slide' },
+        { sound: openSound },
         {
           when: `!opened-${fact}`,
           then: [
@@ -373,21 +385,43 @@ const places: Place[] = ROOMS_DATA.map((room) => {
       ],
     };
     if (once) return [opening];
-    // open, a door is shut again by its edge, where it has slid to: the doorway itself is for
-    // walking through
-    const first = resting[0];
-    const edge = first && sliding.length > 0 ? middle([first]) : shut;
-    return [
-      opening,
-      {
-        id: `part-${fact}-shut`,
-        kind: 'use',
-        ...edge,
-        hidden: true,
-        when: fact,
-        act: [{ set: fact, to: false }, { sound: 'slide' }],
-      },
-    ];
+    const clampSpot = (v: number): number => Math.max(0.04, Math.min(0.96, v));
+    const closeCustom = parts.filter((part) => part.closeU !== undefined);
+    const closeSpots: { u: number; v: number; reach: number }[] =
+      closeCustom.length > 0
+        ? closeCustom.map((part) => ({
+            u: part.closeU ?? shut.u,
+            v: part.closeV ?? shut.v,
+            reach: part.closeReach ?? shut.reach,
+          }))
+        : sliding.length > 0
+          ? sliding.map((part) => {
+              const dx = part.slide?.[0] ?? 0;
+              const dy = part.slide?.[1] ?? 0;
+              const left = (part.box[0] ?? 0) + dx;
+              const right = (part.box[2] ?? 1) + dx;
+              const top = (part.box[1] ?? 0) + dy;
+              const bottom = (part.box[3] ?? 1) + dy;
+              const rawU = (left + right) / 2;
+              return {
+                u: isRing ? rawU - Math.floor(rawU) : clampSpot(rawU),
+                v: clampSpot((top + bottom) / 2),
+                reach: Math.max(isRing ? 0.032 : 0.048, (right - left) * 0.55),
+              };
+            })
+          : [shut];
+    // open, a sliding door is shut again by where its panels slid to (leaving the doorway clear);
+    // a lid, drawer or hinged door closes where it sits
+    const closings: Hotspot[] = closeSpots.map((spot, i) => ({
+      id: i === 0 ? `part-${fact}-shut` : `part-${fact}-shut-${String(i)}`,
+      kind: 'use',
+      ...spot,
+      quiet: true,
+      label: 'Close',
+      when: fact,
+      act: [{ set: fact, to: false }, { sound: closeSound }],
+    }));
+    return [opening, ...closings];
   });
   const name = ROOMS[room.id];
   return {
