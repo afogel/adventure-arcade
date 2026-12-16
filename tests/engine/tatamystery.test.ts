@@ -4,7 +4,8 @@ import { test } from 'node:test';
 
 import { checkWorld, createWorld } from '../../src/games/engine/world';
 import type { World } from '../../src/games/engine/world';
-import { ALIVE, FINDS, STOPS, TOTAL, WORLD } from '../../src/games/tatamystery/world';
+import { planOf } from '../../src/games/tatamystery/plan';
+import { ALIVE, DETAILS, FINDS, STOPS, TOTAL, WORLD } from '../../src/games/tatamystery/world';
 
 await test('the world has nothing wrong with it, and every room has a stop and a name', () => {
   assert.deepEqual(
@@ -171,4 +172,82 @@ await test('back ways into rings face naturally and visible ring exits walk thro
 
   assert.equal(checkWay('entrance', 'street').how, undefined);
   assert.equal(checkWay('front', 'passage').how, 'step');
+});
+
+await test('every stop sits on a floor plan and turning stays on the same floor', () => {
+  for (const stop of STOPS) {
+    assert.notEqual(planOf(stop.id), undefined, `missing floor plan for ${stop.id}`);
+  }
+  for (const place of WORLD.places) {
+    const here = planOf(place.id);
+    for (const side of ['left', 'right'] as const) {
+      const neighbor = place.turns?.[side];
+      if (neighbor !== undefined) {
+        assert.equal(
+          planOf(neighbor),
+          here,
+          `${place.id} turns ${side} to ${neighbor} on a different floor`,
+        );
+      }
+    }
+  }
+});
+
+await test('newly connected doorways and brazier front height are wired in the world', () => {
+  const findDoor = (from: string, to: string): { u: number; v: number } | undefined => {
+    const place = WORLD.places.find((one) => one.id === from);
+    if (place === undefined) return undefined;
+    for (const hotspot of place.hotspots) {
+      if (hotspot.kind !== 'go' && hotspot.kind !== 'back') continue;
+      const first = hotspot.act[0];
+      if (first !== undefined && 'go' in first && first.go === to) {
+        return { u: hotspot.u, v: hotspot.v };
+      }
+    }
+    return undefined;
+  };
+
+  const doors: readonly (readonly [string, string])[] = [
+    ['entrance', 'front'],
+    ['passage', 'brazier'],
+    ['brazier', 'passage'],
+    ['kitchen', 'brazier'],
+    ['brazier', 'kitchen'],
+    ['kitchen', 'boxstairs'],
+    ['boxstairs', 'kitchen'],
+    ['wellcourt', 'backroom'],
+    ['storehouse', 'garden'],
+    ['bkitchen', 'bcourt'],
+    ['cabinet', 'stairs'],
+    ['stairs', 'slant'],
+    ['eightmat', 'darkpass'],
+    ['darkpass', 'eightmat'],
+    ['great', 'shelves'],
+    ['sixmat', 'great'],
+    ['bveranda', 'tea'],
+    ['tea', 'bveranda'],
+    ['flowerwin', 'great'],
+    ['greatback', 'flowerwin'],
+  ];
+  for (const [from, to] of doors) {
+    assert.notEqual(findDoor(from, to), undefined, `expected doorway ${from} -> ${to}`);
+  }
+
+  const brazierFront = findDoor('brazier', 'front');
+  assert.notEqual(brazierFront, undefined);
+  assert.ok((brazierFront?.v ?? 1) < 0.85, 'brazier -> front doorway should sit at door height');
+});
+
+await test('tactile room details have valid coordinates and do not alter TOTAL', () => {
+  assert.equal(TOTAL, 64);
+  const stopIds = new Set(STOPS.map((stop) => stop.id));
+  for (const [stopId, details] of DETAILS) {
+    assert.ok(stopIds.has(stopId), `unknown stop in DETAILS: ${stopId}`);
+    for (const detail of details) {
+      assert.ok(detail.u >= 0 && detail.u <= 1, `detail u out of bounds on ${stopId}`);
+      assert.ok(detail.v >= 0 && detail.v <= 1, `detail v out of bounds on ${stopId}`);
+      assert.ok(detail.reach > 0, `detail reach must be positive on ${stopId}`);
+      assert.ok(detail.say.length > 0, `detail say must be non-empty on ${stopId}`);
+    }
+  }
 });

@@ -491,12 +491,19 @@ class Walker {
   touch(u: number, v: number): 'lamp' | 'leaves' | null {
     if (this.to) return null;
     const stop = this.from;
-    const lamp = (stop.stop.lamps ?? []).findIndex((l) => Math.hypot(l.u - u, l.v - v) < 0.09);
+    const ring = stop.stop.ring === true;
+    const wrapped = ring ? u - Math.floor(u) : u;
+    const away = (a: number, b: number): number => {
+      const da = Math.abs(a - wrapped);
+      const du = ring ? Math.min(da, 1 - da) * 2.5 : da;
+      return Math.hypot(du, b - v);
+    };
+    const lamp = (stop.stop.lamps ?? []).findIndex((l) => away(l.u, l.v) < 0.09);
     if (lamp >= 0) {
       this.touched = { stop, kind: 'lamp', index: lamp, age: 0 };
       return 'lamp';
     }
-    const leaves = (stop.stop.sways ?? []).findIndex((s) => Math.hypot(s.u - u, s.v - v) < s.r);
+    const leaves = (stop.stop.sways ?? []).findIndex((s) => away(s.u, s.v) < s.r);
     if (leaves >= 0 && leaves < MAX_SWAYS) {
       this.touched = { stop, kind: 'leaves', index: leaves, age: 0 };
       return 'leaves';

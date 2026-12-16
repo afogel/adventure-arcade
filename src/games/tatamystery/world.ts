@@ -57,7 +57,7 @@ const doorOf = (way: object): string | undefined =>
   'door' in way && typeof way.door === 'string' ? way.door : undefined;
 
 /** What each room is called, said on coming into it. */
-const ROOMS: Readonly<Record<string, string>> = {
+export const ROOMS: Readonly<Record<string, string>> = {
   street: 'The street front',
   entrance: 'The entrance hall',
   passage: 'The earth-floor passage',
@@ -113,7 +113,7 @@ const ROOMS: Readonly<Record<string, string>> = {
 };
 
 /** What is said when each small thing is noticed. */
-const NOTICED: Readonly<Record<string, string>> = {
+export const NOTICED: Readonly<Record<string, string>> = {
   sign: 'A blank wooden signboard by the door.',
   bucket: 'A water bucket, still full.',
   jar: 'A dark jar with its lid tied down.',
@@ -304,23 +304,27 @@ const places: Place[] = ROOMS_DATA.map((room) => {
       ],
     };
   });
-  const finds: Hotspot[] = room.finds.map((find) => ({
-    id: `find-${find.id}`,
-    kind: 'look',
-    u: find.u,
-    v: find.v,
-    ...('reach' in find ? { reach: find.reach } : {}),
-    // nothing marks it: the game draws a glint there now and then (main.ts)
-    hidden: true,
-    when: `!found-${find.id}`,
-    act: [
-      { set: `found-${find.id}` },
-      { add: 'found' },
-      { sound: 'noticed' },
-      { say: NOTICED[find.id] ?? '' },
-      { when: { fact: 'found', atLeast: TOTAL }, then: [{ end: 'seen' }] },
-    ],
-  }));
+  const finds: Hotspot[] = room.finds.map((find) => {
+    const rawReach = 'reach' in find ? find.reach : undefined;
+    const reach = 'ring' in room ? Math.max(rawReach ?? 0.032, 0.032) : rawReach;
+    return {
+      id: `find-${find.id}`,
+      kind: 'look',
+      u: find.u,
+      v: find.v,
+      ...(reach === undefined ? {} : { reach }),
+      // nothing marks it: the game draws a glint there now and then (main.ts)
+      hidden: true,
+      when: `!found-${find.id}`,
+      act: [
+        { set: `found-${find.id}` },
+        { add: 'found' },
+        { sound: 'noticed' },
+        { say: NOTICED[find.id] ?? '' },
+        { when: { fact: 'found', atLeast: TOTAL }, then: [{ end: 'seen' }] },
+      ],
+    };
+  });
   // one place to touch for each thing that opens, however many parts it is drawn in
   const things = new Map<string, PartData[]>();
   for (const part of partsOf(room)) {
@@ -397,6 +401,358 @@ const places: Place[] = ROOMS_DATA.map((room) => {
     ...airOf(ALIVE.get(room.id) ?? []),
   };
 });
+
+/** A tactile detail in a room that rewards curious taps without changing the find count. */
+export interface Detail {
+  u: number;
+  v: number;
+  reach: number;
+  say: string;
+  sound: 'wood' | 'stone' | 'cloth' | 'metal';
+}
+
+export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
+  [
+    'entrance',
+    [
+      {
+        u: 0.56,
+        v: 0.68,
+        reach: 0.04,
+        say: 'A clay stove by the earthen step, cool to the touch.',
+        sound: 'stone',
+      },
+      {
+        u: 0.72,
+        v: 0.42,
+        reach: 0.04,
+        say: 'Woven hats and straw sacks hung on wooden pegs.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'passage',
+    [
+      {
+        u: 0.54,
+        v: 0.8,
+        reach: 0.04,
+        say: 'A worn cedar shoe-stone before the raised mats.',
+        sound: 'wood',
+      },
+      {
+        u: 0.77,
+        v: 0.25,
+        reach: 0.04,
+        say: 'Bundles of dry straw tied under the dark eaves.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'front',
+    [
+      {
+        u: 0.2,
+        v: 0.45,
+        reach: 0.09,
+        say: 'Fine vertical latticework filtering the street light.',
+        sound: 'wood',
+      },
+      {
+        u: 0.81,
+        v: 0.52,
+        reach: 0.09,
+        say: 'Steep wooden stairs tucked behind the front room.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'brazier',
+    [
+      {
+        u: 0.14,
+        v: 0.42,
+        reach: 0.04,
+        say: 'A small lacquer tray rests quietly in the shadow.',
+        sound: 'wood',
+      },
+      {
+        u: 0.73,
+        v: 0.6,
+        reach: 0.04,
+        say: 'A dark wooden chest with iron pulls along the wall.',
+        sound: 'metal',
+      },
+    ],
+  ],
+  [
+    'boxstairs',
+    [
+      {
+        u: 0.42,
+        v: 0.48,
+        reach: 0.04,
+        say: 'Shallow wooden shelves built right into the wall.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'landing',
+    [
+      {
+        u: 0.62,
+        v: 0.68,
+        reach: 0.04,
+        say: 'Smooth cedar rails worn dark by many hands.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'backroom',
+    [
+      {
+        u: 0.46,
+        v: 0.8,
+        reach: 0.04,
+        say: 'Tightly woven rush mats, cool underfoot.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'courtyard',
+    [
+      {
+        u: 0.33,
+        v: 0.42,
+        reach: 0.09,
+        say: 'An old pine leaning gracefully over the garden wall.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'steps',
+    [
+      {
+        u: 0.52,
+        v: 0.42,
+        reach: 0.04,
+        say: 'Heavy white plaster doors built to keep out fire.',
+        sound: 'stone',
+      },
+    ],
+  ],
+  [
+    'storehouse',
+    [
+      {
+        u: 0.06,
+        v: 0.64,
+        reach: 0.04,
+        say: 'Steep wooden rungs leading into the dim loft.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'wellcourt',
+    [
+      {
+        u: 0.19,
+        v: 0.76,
+        reach: 0.04,
+        say: 'Split cedar kindling stacked dry beside the hearth.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'kitchen',
+    [
+      {
+        u: 0.74,
+        v: 0.44,
+        reach: 0.04,
+        say: 'Bamboo whisks and cedar buckets hung along the plaster.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'bkitchen',
+    [
+      {
+        u: 0.15,
+        v: 0.5,
+        reach: 0.04,
+        say: 'Rows of small drawers fitted into dark cedar chests.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'cabinet',
+    [
+      {
+        u: 0.59,
+        v: 0.6,
+        reach: 0.04,
+        say: 'A wide cedar counter where accounts were once kept.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'stairs',
+    [
+      {
+        u: 0.45,
+        v: 0.55,
+        reach: 0.09,
+        say: 'Smooth wooden treads rising cleanly toward the loft.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'eightmat',
+    [
+      {
+        u: 0.31,
+        v: 0.36,
+        reach: 0.04,
+        say: 'Faint ink brushstrokes on aged paper.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'great',
+    [
+      {
+        u: 0.77,
+        v: 0.44,
+        reach: 0.04,
+        say: 'Staggered cedar shelves set cleanly into the wall.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'greatback',
+    [
+      {
+        u: 0.78,
+        v: 0.5,
+        reach: 0.09,
+        say: 'Plain white paper doors closing off the side room.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'altar',
+    [
+      {
+        u: 0.08,
+        v: 0.52,
+        reach: 0.04,
+        say: 'Misty ink mountains painted across the paper screens.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'sixmat',
+    [
+      {
+        u: 0.7,
+        v: 0.5,
+        reach: 0.09,
+        say: 'Aged paper screens glowing softly in the winter light.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'bcourt',
+    [
+      {
+        u: 0.38,
+        v: 0.74,
+        reach: 0.04,
+        say: 'Flat river stones laid cleanly through the moss.',
+        sound: 'stone',
+      },
+    ],
+  ],
+  [
+    'tea',
+    [
+      {
+        u: 0.5,
+        v: 0.14,
+        reach: 0.04,
+        say: 'Thin woven cedar strips overhead, darkened by smoke.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'bveranda',
+    [
+      {
+        u: 0.58,
+        v: 0.52,
+        reach: 0.04,
+        say: 'A weathered stone lantern watching over the moss.',
+        sound: 'stone',
+      },
+    ],
+  ],
+  [
+    'flowerwin',
+    [
+      {
+        u: 0.8,
+        v: 0.78,
+        reach: 0.04,
+        say: 'Long polished floorboards running around the garden.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'hanging',
+    [
+      {
+        u: 0.15,
+        v: 0.48,
+        reach: 0.09,
+        say: 'A round window framing the green garden beyond.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'darkpass',
+    [
+      {
+        u: 0.72,
+        v: 0.66,
+        reach: 0.04,
+        say: 'A plain wooden chest pushed tight against the plaster.',
+        sound: 'wood',
+      },
+    ],
+  ],
+]);
 
 export const WORLD: WorldDef = {
   start: places[0]?.id ?? '',

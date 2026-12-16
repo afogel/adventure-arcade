@@ -73,6 +73,8 @@ export interface ExploreOptions {
    * on something not yet found. Called every frame while exploring (`frame.walking` is true mid-walk).
    */
   onMarks?: (marks: CanvasRenderingContext2D, frame: MarksFrame) => void;
+  /** Called on a tap in the picture that did not hit a hotspot, lamp, or sway. Return true if handled. */
+  onTouch?: (at: { u: number; v: number }) => boolean;
   /** Called with everything that happens, after the engine has shown it. */
   onEvents?: (events: readonly WorldEvent[]) => void;
   /** Called when a save from another device has been taken up before the visit began. */
@@ -160,14 +162,29 @@ export function explore(options: ExploreOptions): Explore | null {
   let saying = 0;
   /** Seconds the marks have left to show. */
   let hinting = 0;
-  /** The item in hand, and the hotspot chosen with the keyboard. */
+  /** The item in hand, and the hotspot chosen with the keyboard or hovered with a mouse. */
   let held: string | null = null;
   let chosen: string | null = null;
+  let hovered: string | null = null;
   /** The places whose names have been said this visit. */
   const named = new Set<string>();
   /** Rings where a finger touched. */
   const rings: { x: number; y: number; age: number }[] = [];
   const placeById = new Map(options.world.places.map((place) => [place.id, place]));
+  const findGo = (effects: readonly Effect[] | undefined): string | undefined => {
+    for (const effect of effects ?? []) {
+      if ('go' in effect) return effect.go;
+      if ('when' in effect) {
+        const hit = findGo(effect.then) ?? findGo(effect.otherwise);
+        if (hit !== undefined) return hit;
+      }
+    }
+    return undefined;
+  };
+  const targetName = (hotspot: Hotspot): string | undefined => {
+    const id = findGo(hotspot.act);
+    return id === undefined ? undefined : placeById.get(id)?.name;
+  };
   const warmNearby = (): void => {
     const placeIds = new Set<string>();
     const collect = (effects: readonly Effect[] | undefined): void => {
@@ -354,6 +371,7 @@ export function explore(options: ExploreOptions): Explore | null {
     if (moved) {
       settle(seconds + 1.5);
       chosen = null;
+      hovered = null;
       hinting = HINT + seconds;
       const { place } = world;
       // a place is named the first time it is come to
@@ -455,7 +473,10 @@ export function explore(options: ExploreOptions): Explore | null {
       // a mouse with no button down: the pointer says what is under it
       if (exploring && event.pointerType === 'mouse' && walk.bound === null) {
         const under = hotspotAt(at.x, at.y);
+        hovered = under && under.hidden !== true ? under.id : null;
         canvas.style.cursor = under && under.hidden !== true ? 'pointer' : 'grab';
+      } else {
+        hovered = null;
       }
       return;
     }
@@ -475,6 +496,9 @@ export function explore(options: ExploreOptions): Explore | null {
     finger.x = at.x;
     finger.y = at.y;
   });
+  canvas.addEventListener('pointerleave', () => {
+    hovered = null;
+  });
 
   const tap = (clientX: number, clientY: number): void => {
     // a tap while words are up reads on
@@ -492,14 +516,15 @@ export function explore(options: ExploreOptions): Explore | null {
     if (turns && Math.abs(y - 0.5) < 0.12 && (x < 0.14 || x > 0.86)) {
       if (turnTo(x > 0.5 ? 1 : -1)) return;
     }
-    // nothing there: the place answers with its lights, and whatever the touch stirred
+    // nothing there: the place answers with its lights, whatever the touch stirred, or room detail
     hinting = HINT;
     const at = walk.inPicture(x, y);
     const stirred = at ? walk.touch(at.u, at.v) : null;
     if (stirred === 'lamp') beep(1320, 0.7, 'sine', 0.03, -30);
     else if (stirred === 'leaves') {
       for (let i = 0; i < 4; i++) beep(2400 + i * 310, 0.05, 'triangle', 0.012, -600, i * 0.045);
-    } else beep(180, 0.05, 'triangle', 0.02, -40);
+    } else if (at && options.onTouch?.(at) === true) return;
+    else beep(180, 0.05, 'triangle', 0.02, -40);
   };
 
   const release = (event: PointerEvent): void => {
@@ -571,6 +596,7 @@ export function explore(options: ExploreOptions): Explore | null {
       const lit =
         (hints === 'never' ? 0 : hints === 'always' ? 1 : Math.min(1, hinting / 1.2)) * settled;
       const breath = reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 2.2);
+      const ways: { hotspot: Hotspot; x: number; y: number; nx: number; ny: number }[] = [];
       for (const hotspot of world.hotspots()) {
         const picked = hotspot.id === chosen;
         if (hotspot.hidden === true && !picked) continue;
@@ -581,6 +607,7 @@ export function explore(options: ExploreOptions): Explore | null {
         const x = at.x * wide;
         const y = at.y * high;
         if (hotspot.kind === 'back') {
+          ways.push({ hotspot, x, y, nx: at.x, ny: at.y });
           // the way back: a small mark pointing down, out of the picture
           const arm = unit * 2.2;
           marks.strokeStyle = `rgba(255,240,205,${String((0.4 + breath * 0.2) * show)})`;
@@ -591,6 +618,7 @@ export function explore(options: ExploreOptions): Explore | null {
           marks.lineTo(x + arm, y - arm * 0.5);
           marks.stroke();
         } else if (hotspot.kind === 'go') {
+          ways.push({ hotspot, x, y, nx: at.x, ny: at.y });
           const size = unit * (3.2 + breath * 0.8);
           const glow = marks.createRadialGradient(x, y, 0, x, y, size * 2.4);
           glow.addColorStop(0, `rgba(255,236,190,${String(0.5 * show)})`);
@@ -605,11 +633,35 @@ export function explore(options: ExploreOptions): Explore | null {
           marks.beginPath();
           marks.arc(x, y, size, 0, Math.PI * 2);
           marks.stroke();
+        } else if (hotspot.kind === 'use') {
+          // something you can slide, lift, or open: a warm amber diamond
+          const keen = held !== null ? 1.35 : 1;
+          const size = unit * (2.5 + breath * 0.6) * keen;
+          const glow = marks.createRadialGradient(x, y, 0, x, y, size * 2.2);
+          glow.addColorStop(0, `rgba(255,208,110,${String(0.45 * show)})`);
+          glow.addColorStop(0.45, `rgba(242,168,72,${String(0.18 * show)})`);
+          glow.addColorStop(1, 'rgba(242,168,72,0)');
+          marks.fillStyle = glow;
+          marks.beginPath();
+          marks.arc(x, y, size * 2.2, 0, Math.PI * 2);
+          marks.fill();
+          marks.strokeStyle = `rgba(255,220,138,${String((0.68 + breath * 0.25) * show)})`;
+          marks.lineWidth = unit * 0.45;
+          marks.beginPath();
+          marks.moveTo(x, y - size);
+          marks.lineTo(x + size, y);
+          marks.lineTo(x, y + size);
+          marks.lineTo(x - size, y);
+          marks.closePath();
+          marks.stroke();
+          marks.fillStyle = `rgba(255,244,205,${String(0.85 * show)})`;
+          marks.beginPath();
+          marks.arc(x, y, unit * 0.65, 0, Math.PI * 2);
+          marks.fill();
         } else {
-          // something to look at, take or use: a glint, brighter when an item is in hand for it
-          const keen = hotspot.kind === 'use' && held !== null ? 1.4 : 1;
-          const arm = unit * (1.6 + breath * 1.2) * keen;
-          marks.strokeStyle = `rgba(255,255,240,${String(Math.min(1, 0.75 * keen) * show)})`;
+          // something to look at or take: a glint
+          const arm = unit * (1.6 + breath * 1.2);
+          marks.strokeStyle = `rgba(255,255,240,${String(0.75 * show)})`;
           marks.lineWidth = unit * 0.35;
           marks.beginPath();
           marks.moveTo(x - arm, y);
@@ -622,6 +674,54 @@ export function explore(options: ExploreOptions): Explore | null {
           marks.strokeStyle = `rgba(255,255,255,${String(0.9 * clear)})`;
           marks.lineWidth = unit * 0.3;
           marks.strokeRect(x - unit * 5, y - unit * 5, unit * 10, unit * 10);
+        }
+      }
+      // quiet destination pill for the focused doorway (chosen, hovered, or near screen center)
+      let focused =
+        ways.find((one) => one.hotspot.id === chosen) ??
+        ways.find((one) => one.hotspot.id === hovered);
+      if (!focused && lit > 0.01) {
+        let bestDist = 0.22;
+        for (const way of ways) {
+          const dist = Math.hypot(way.nx - 0.5, (way.ny - 0.5) * 0.55);
+          if (dist <= bestDist) {
+            bestDist = dist;
+            focused = way;
+          }
+        }
+      }
+      if (focused) {
+        const dest = targetName(focused.hotspot);
+        if (dest !== undefined) {
+          const text = t(dest);
+          const fontPx = Math.max(10, Math.round(unit * 3.1));
+          marks.save();
+          marks.font = `${String(fontPx)}px "DotGothic16", "Press Start 2P", monospace`;
+          const padX = unit * 2.1;
+          const pillW = marks.measureText(text).width + padX * 2;
+          const pillH = unit * 5.2;
+          const lx = Math.max(
+            unit * 2 + pillW / 2,
+            Math.min(wide - unit * 2 - pillW / 2, focused.x),
+          );
+          const above = focused.y + unit * 6.2 + pillH > high - unit * 10;
+          const ly = above
+            ? Math.max(unit * 2, focused.y - unit * 4.5 - pillH)
+            : focused.y + unit * 6.2;
+          const alpha =
+            (focused.hotspot.id === chosen || focused.hotspot.id === hovered ? settled : lit) *
+            clear;
+          marks.globalAlpha = Math.min(1, alpha);
+          marks.fillStyle = 'rgba(14,10,8,0.8)';
+          marks.strokeStyle = 'rgba(243,231,207,0.45)';
+          marks.lineWidth = Math.max(1, unit * 0.25);
+          marks.fillRect(lx - pillW / 2, ly, pillW, pillH);
+          marks.strokeRect(lx - pillW / 2, ly, pillW, pillH);
+          marks.fillStyle = '#f3e7cf';
+          marks.textAlign = 'center';
+          marks.textBaseline = 'middle';
+          marks.fillText(text, lx, ly + pillH / 2);
+          marks.restore();
         }
       }
       // where the place has more to see to the left and right, a mark at each side of the view

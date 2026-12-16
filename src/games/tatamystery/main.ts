@@ -18,8 +18,10 @@ import { startLoop } from '../engine/loop';
 import { MOODS } from '../engine/music-score';
 import type { Mood } from '../engine/music-score';
 import { t } from './i18n';
-import { ALIVE, FINDS, STOPS, TOTAL, WORLD } from './world';
-import { drawPlan, facing, roomOf } from './plan';
+import { ALIVE, DETAILS, FINDS, NOTICED, ROOMS, STOPS, TOTAL, WORLD } from './world';
+import type { Detail } from './world';
+import { discoveredPlans, drawPlan, facing, planOf, roomOf } from './plan';
+import type { PlanId } from './plan';
 
 /** Points for each thing noticed, and for doing it all without dawdling. */
 const PER_FIND = 20000;
@@ -31,6 +33,30 @@ const HOUSE_MOODS: Readonly<Record<string, Mood>> = {
   house: { ...MOODS.shrine, bellEvery: 0, flute: 0.45, seed: 41 },
   garden: { ...MOODS.garden, scale: 'hirajoshi', phrase: 20, shade: 0.45, seed: 19 },
 };
+
+const PLAN_LABELS: Readonly<Record<PlanId, string>> = {
+  one: 'House 1 · 1F',
+  'one-up': 'House 1 · 2F',
+  two: 'House 2 · 1F',
+  'two-up': 'House 2 · 2F',
+};
+
+const puffs: { u: number; v: number; age: number }[] = [];
+const splashes: { u: number; v: number; age: number }[] = [];
+
+function detailSound(kind: Detail['sound']): void {
+  if (kind === 'wood') {
+    beep(170, 0.06, 'triangle', 0.04, -30);
+    beep(240, 0.04, 'triangle', 0.025, -40, 0.04);
+  } else if (kind === 'stone') {
+    beep(420, 0.05, 'sine', 0.035, -80);
+  } else if (kind === 'metal') {
+    beep(880, 0.35, 'sine', 0.035, -15);
+    beep(1320, 0.25, 'sine', 0.02, -20, 0.03);
+  } else {
+    beep(310, 0.06, 'triangle', 0.02, -60);
+  }
+}
 
 const best = bestScore('tatamystery.best');
 const game = need(
@@ -71,6 +97,7 @@ const game = need(
       },
     },
     onMarks: drawLife,
+    onTouch: handleRoomTouch,
     onEvents: (events) => {
       showFound();
       if (events.some((event) => event.type === 'ended')) finishSoon = 2.4;
@@ -91,6 +118,52 @@ let spent = 0;
 
 const found = (): number => Number(world.fact('found')) || 0;
 
+function handleRoomTouch(at: { u: number; v: number }): boolean {
+  const stop = STOPS.find((one) => one.id === walk.here);
+  const ring = stop?.ring === true;
+  const wrapped = ring ? at.u - Math.floor(at.u) : at.u;
+  const dist = (u: number, v: number): number => {
+    const da = Math.abs(u - wrapped);
+    const du = ring ? Math.min(da, 1 - da) : da;
+    return Math.hypot(du, (v - at.v) / (ring ? 2.8 : 1.77));
+  };
+
+  for (const find of FINDS.get(walk.here) ?? []) {
+    if (world.fact(`found-${find.id}`) !== true) continue;
+    if (dist(find.u, find.v) <= (ring ? 0.04 : 0.09)) {
+      beep(660, 0.25, 'sine', 0.03);
+      game.say(NOTICED[find.id] ?? '');
+      return true;
+    }
+  }
+  for (const one of ALIVE.get(walk.here) ?? []) {
+    if (one.kind === 'steam' && dist(one.u, one.v) <= Math.max(0.05, one.r)) {
+      puffs.push({ u: one.u, v: one.v, age: 0 });
+      beep(220, 0.35, 'triangle', 0.025, -40);
+      game.say('Warm steam rises into the cool air.');
+      return true;
+    }
+    if (one.kind === 'ripple' && dist(one.u, one.v) <= Math.max(0.05, one.r)) {
+      splashes.push({ u: one.u, v: one.v, age: 0 });
+      beep(780, 0.2, 'sine', 0.035, -180);
+      beep(920, 0.25, 'sine', 0.02, -120, 0.07);
+      game.say('Cold water trembles in the stone.');
+      return true;
+    }
+  }
+  const details = DETAILS.get(walk.here);
+  if (details !== undefined) {
+    for (const detail of details) {
+      if (dist(detail.u, detail.v) <= detail.reach) {
+        detailSound(detail.sound);
+        game.say(detail.say);
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 function showFound(): void {
   byId('found').textContent = String(found());
   // the letters button is there once there is a letter to read
@@ -108,7 +181,10 @@ function begin(fresh: boolean): void {
   byId('title').hidden = true;
   byId('done').hidden = true;
   byId('letterbook').hidden = true;
+  byId('mapbook').hidden = true;
   finishSoon = 0;
+  puffs.length = 0;
+  splashes.length = 0;
   if (fresh && asked !== undefined) world.restore({ at: asked });
   game.begin(fresh && asked === undefined);
   spent = Number(world.fact('spent')) || 0;
@@ -117,6 +193,8 @@ function begin(fresh: boolean): void {
 
 function pause(): void {
   game.pause();
+  byId('mapbook').hidden = true;
+  byId('letterbook').hidden = true;
   byId('leave').hidden = false;
   showTitle();
   byId('title').hidden = false;
@@ -133,6 +211,10 @@ function finish(): void {
 
 function update(dt: number): void {
   game.update(dt);
+  for (const puff of puffs) puff.age += dt;
+  while (puffs[0] && puffs[0].age > 1.4) puffs.shift();
+  for (const splash of splashes) splash.age += dt;
+  while (splashes[0] && splashes[0].age > 1.0) splashes.shift();
   if (game.exploring) {
     spent += dt;
     world.set('spent', Math.round(spent));
@@ -160,6 +242,62 @@ const seen = new Set<string>(
   })(),
 );
 
+const planBtn = buttonById('plan-btn');
+let lastPlanBox = '';
+let mapPlan: PlanId = 'one';
+
+function renderMap(): void {
+  const mapTabs = byId('map-tabs');
+  const mapCanvas = canvasById('map-canvas');
+  const plans = discoveredPlans(seen);
+  const current = planOf(walk.here);
+  const list = current !== undefined && !plans.includes(current) ? [current, ...plans] : plans;
+  mapTabs.replaceChildren(
+    ...list.map((id) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `map-tab${id === mapPlan ? ' active' : ''}`;
+      btn.textContent = t(PLAN_LABELS[id]);
+      btn.setAttribute('aria-pressed', String(id === mapPlan));
+      btn.addEventListener('click', () => {
+        mapPlan = id;
+        renderMap();
+      });
+      return btn;
+    }),
+  );
+  const wide = mapCanvas.clientWidth || 560;
+  const high = mapCanvas.clientHeight || 210;
+  const ratio = Math.min(2, window.devicePixelRatio || 1);
+  mapCanvas.width = Math.round(wide * ratio);
+  mapCanvas.height = Math.round(high * ratio);
+  const ctx = mapCanvas.getContext('2d');
+  if (!ctx) return;
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, wide, high);
+  const looking = walk.inPicture(0.5, 0.5);
+  drawPlan(
+    ctx,
+    [10, 10, wide - 20, high - 20],
+    walk.here,
+    facing(walk.here, looking?.u ?? 0.5),
+    seen,
+    {
+      plan: mapPlan,
+      detailed: true,
+      label: (id) =>
+        t(ROOMS[id] ?? id).replace(/^The ([a-z])/u, (_m, ch: string) => ch.toUpperCase()),
+    },
+  );
+}
+
+function openMap(): void {
+  if (!game.exploring) return;
+  mapPlan = planOf(walk.here) ?? discoveredPlans(seen)[0] ?? 'one';
+  byId('mapbook').hidden = false;
+  renderMap();
+}
+
 /** The plan of the floor, small in the bottom left corner, clear of the words in the middle. */
 function showPlan(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
   const { high, unit } = frame;
@@ -174,13 +312,23 @@ function showPlan(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
   }
   const looking = walk.inPicture(0.5, 0.5);
   const tall = unit * 36;
-  drawPlan(
-    marks,
-    [unit * 4, high - tall - unit * 4, unit * 20, tall],
-    walk.here,
-    facing(walk.here, looking?.u ?? 0.5),
-    seen,
-  );
+  const box: readonly [number, number, number, number] = [
+    unit * 4,
+    high - tall - unit * 4,
+    unit * 20,
+    tall,
+  ];
+  drawPlan(marks, box, walk.here, facing(walk.here, looking?.u ?? 0.5), seen, {
+    floorTag: t(planOf(walk.here)?.endsWith('-up') === true ? '2F' : '1F'),
+  });
+  const rectKey = `${String(Math.round(box[0]))},${String(Math.round(box[1]))},${String(Math.round(box[2]))},${String(Math.round(box[3]))}`;
+  if (rectKey !== lastPlanBox) {
+    lastPlanBox = rectKey;
+    planBtn.style.left = `${String(box[0] - unit)}px`;
+    planBtn.style.top = `${String(box[1] - unit)}px`;
+    planBtn.style.width = `${String(box[2] + unit * 2)}px`;
+    planBtn.style.height = `${String(box[3] + unit * 2)}px`;
+  }
 }
 
 /**
@@ -189,6 +337,12 @@ function showPlan(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
  */
 function drawLife(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
   const { wide, high, unit, clock, clear, still, walking } = frame;
+  const modalOpen =
+    byId('title').hidden === false ||
+    byId('letterbook').hidden === false ||
+    byId('mapbook').hidden === false ||
+    byId('done').hidden === false;
+  planBtn.hidden = !game.exploring || modalOpen;
   if (!game.exploring) return;
   showPlan(marks, frame);
   if (walking) return;
@@ -197,7 +351,7 @@ function drawLife(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
     if (world.fact(`found-${find.id}`) === true) continue;
     const at = walk.onScreen(find.u, find.v);
     if (at?.seen !== true) continue;
-    const glint = still ? 0.4 : Math.max(0, Math.sin(clock * 1.3 + find.u * 20)) ** 12;
+    const glint = still ? 0.5 : 0.22 + 0.78 * Math.max(0, Math.sin(clock * 1.6 + find.u * 20)) ** 4;
     if (glint < 0.02) continue;
     const x = at.x * wide;
     const y = at.y * high;
@@ -268,6 +422,41 @@ function drawLife(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
       }
     }
   }
+  for (const puff of puffs) {
+    const at = walk.onScreen(puff.u, puff.v);
+    if (at?.seen !== true) continue;
+    const k = puff.age / 1.4;
+    for (let wisp = 0; wisp < 3; wisp++) {
+      const x = at.x * wide + (wisp - 1) * unit * 2.5 * (0.5 + k);
+      const y = at.y * high - k * unit * 18;
+      const size = unit * (1.8 + k * 4.5);
+      const mist = marks.createRadialGradient(x, y, 0, x, y, size);
+      mist.addColorStop(0, `rgba(255,250,240,${String(0.28 * (1 - k) * clear)})`);
+      mist.addColorStop(1, 'rgba(255,250,240,0)');
+      marks.fillStyle = mist;
+      marks.beginPath();
+      marks.arc(x, y, size, 0, Math.PI * 2);
+      marks.fill();
+    }
+  }
+  for (const splash of splashes) {
+    const at = walk.onScreen(splash.u, splash.v);
+    if (at?.seen !== true) continue;
+    const k = splash.age / 1.0;
+    marks.strokeStyle = `rgba(240,248,255,${String(0.65 * (1 - k) * clear)})`;
+    marks.lineWidth = unit * 0.4;
+    marks.beginPath();
+    marks.ellipse(
+      at.x * wide,
+      at.y * high,
+      unit * (1 + k * 6),
+      unit * (0.4 + k * 2.4),
+      0,
+      0,
+      Math.PI * 2,
+    );
+    marks.stroke();
+  }
 }
 
 /* ---------- the page ---------- */
@@ -292,11 +481,35 @@ buttonById('letters').addEventListener('click', () => {
 buttonById('fold').addEventListener('click', () => {
   byId('letterbook').hidden = true;
 });
+planBtn.addEventListener('pointerdown', (event) => {
+  event.stopPropagation();
+});
+planBtn.addEventListener('click', (event) => {
+  event.stopPropagation();
+  openMap();
+});
+buttonById('map-close').addEventListener('click', () => {
+  byId('mapbook').hidden = true;
+});
 byId('hud').addEventListener('pointerdown', () => {
   game.immersion.stir();
 });
 addEventListener('keydown', (event) => {
+  if (byId('mapbook').hidden === false) {
+    if (event.key === 'Escape' || event.key === 'm' || event.key === 'M') {
+      byId('mapbook').hidden = true;
+    }
+    return;
+  }
+  if (byId('letterbook').hidden === false) {
+    if (event.key === 'Escape') byId('letterbook').hidden = true;
+    return;
+  }
   if (game.exploring) {
+    if (event.key === 'm' || event.key === 'M') {
+      openMap();
+      return;
+    }
     if (event.key === 'Escape') pause();
     return;
   }
