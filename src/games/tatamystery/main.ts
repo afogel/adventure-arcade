@@ -95,6 +95,17 @@ const game = need(
           beep(120 + rub * 6, 0.09, 'triangle', 0.03, -10, rub * 0.09);
         beep(80, 0.1, 'triangle', 0.05, -30, 0.6);
       },
+      // drawn back shut again along the same wooden groove
+      shut: () => {
+        for (let rub = 0; rub < 6; rub++)
+          beep(150 - rub * 6, 0.09, 'triangle', 0.03, -10, rub * 0.09);
+        beep(95, 0.1, 'triangle', 0.05, -30, 0.6);
+      },
+      // cast-iron lid lifted or set quietly back down
+      lid: () => {
+        beep(520, 0.14, 'sine', 0.035, -35);
+        beep(780, 0.1, 'sine', 0.02, -40, 0.02);
+      },
     },
     onMarks: drawLife,
     onTouch: handleRoomTouch,
@@ -491,6 +502,12 @@ planBtn.addEventListener('click', (event) => {
 buttonById('map-close').addEventListener('click', () => {
   byId('mapbook').hidden = true;
 });
+for (const id of ['letterbook', 'mapbook'] as const) {
+  const overlay = byId(id);
+  overlay.addEventListener('click', (event) => {
+    if (event.target === overlay) overlay.hidden = true;
+  });
+}
 byId('hud').addEventListener('pointerdown', () => {
   game.immersion.stir();
 });
