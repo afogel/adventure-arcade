@@ -6,7 +6,15 @@ import { checkWorld, createWorld } from '../../src/games/engine/world';
 import type { World } from '../../src/games/engine/world';
 import { groundOf, planOf } from '../../src/games/tatamystery/plan';
 import { STOPS as RAW_STOPS } from '../../src/games/tatamystery/assets.js';
-import { ALIVE, DETAILS, FINDS, STOPS, TOTAL, WORLD } from '../../src/games/tatamystery/world';
+import {
+  ALIVE,
+  DETAILS,
+  FINDS,
+  LANTERNS,
+  STOPS,
+  TOTAL,
+  WORLD,
+} from '../../src/games/tatamystery/world';
 
 await test('the world has nothing wrong with it, and every room has a stop and a name', () => {
   assert.deepEqual(
@@ -34,39 +42,48 @@ await test('there is one small thing for each room, each with something to say',
   assert.equal([...FINDS.values()].flat().length, TOTAL);
 });
 
-/** Walks everywhere the ways and turns lead, noticing everything on the way. */
+/** Walks everywhere the ways and turns lead, solving the lock chain and noticing everything. */
 function wander(world: World): void {
-  const visited = new Set<string>();
-  /** Asked afresh each time: touching things is what ends the visit. */
   const over = (): boolean => world.state.ended !== null;
-  const visit = (): void => {
-    const here = world.state.at;
-    if (visited.has(here) || over()) return;
-    visited.add(here);
-    for (const hotspot of world.hotspots().filter((one) => one.kind === 'look')) {
-      world.touch(hotspot.id);
-    }
-    const ways = world
-      .hotspots()
-      .filter((one) => one.kind !== 'look')
-      .map((one) => one.id);
-    for (const way of ways) {
-      const before = world.snapshot();
-      world.touch(way);
-      visit();
-      if (over()) return;
-      // back to where this way began, keeping what was noticed beyond it
-      world.restore({ ...world.snapshot(), at: before.at });
-    }
-    for (const side of ['left', 'right'] as const) {
-      const before = world.snapshot();
-      if (world.turn(side).length === 0) continue;
-      visit();
-      if (over()) return;
-      world.restore({ ...world.snapshot(), at: before.at });
-    }
-  };
-  visit();
+  for (let pass = 0; pass < 3 && !over(); pass++) {
+    const visited = new Set<string>();
+    const progressBefore =
+      world.state.seen.length + world.state.items.length + (Number(world.fact('found')) || 0);
+    const visit = (): void => {
+      const here = world.state.at;
+      if (visited.has(here) || over()) return;
+      visited.add(here);
+      if (here === 'boxstairs' && world.fact('box-solved') !== true) {
+        world.touch('claim-box');
+      }
+      for (const hotspot of world.hotspots().filter((one) => one.kind === 'look')) {
+        world.touch(hotspot.id);
+      }
+      const ways = world.hotspots().filter((one) => one.kind !== 'look');
+      for (const way of ways) {
+        if (way.id === 'puzzle-box') continue;
+        const before = world.snapshot();
+        const inHand =
+          way.needs !== undefined && world.state.items.includes(way.needs) ? way.needs : null;
+        world.touch(way.id, inHand);
+        visit();
+        if (over()) return;
+        // back to where this way began, keeping what was noticed beyond it
+        world.restore({ ...world.snapshot(), at: before.at });
+      }
+      for (const side of ['left', 'right'] as const) {
+        const before = world.snapshot();
+        if (world.turn(side).length === 0) continue;
+        visit();
+        if (over()) return;
+        world.restore({ ...world.snapshot(), at: before.at });
+      }
+    };
+    visit();
+    const progressAfter =
+      world.state.seen.length + world.state.items.length + (Number(world.fact('found')) || 0);
+    if (progressAfter === progressBefore) break;
+  }
 }
 
 await test('walking every way and turn finds everything, and that ends the visit', () => {
@@ -481,5 +498,70 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
       ringDelta(arrived, recip.u) >= minDelta,
       `${fromId} -> ${toId} (f=${String(arrived)}) is too close to entry door ${String(recip.u)}`,
     );
+  }
+});
+
+await test('Myst puzzle chain gates House 2 behind the cedar box and altar seal without changing TOTAL', () => {
+  assert.equal(TOTAL, 64);
+  const world = createWorld(WORLD);
+
+  // Back gate blocks alley until unlocked with gate-key
+  assert.ok(world.restore({ ...world.snapshot(), at: 'gate' }));
+  assert.equal(
+    world
+      .hotspots()
+      .some((spot) => spot.act.some((effect) => 'go' in effect && effect.go === 'alley')),
+    false,
+    'gate -> alley should be gated behind gate-open',
+  );
+  const lockedGate = world.touch('gate-latch');
+  assert.ok(lockedGate.some((event) => event.type === 'sound' && event.name === 'wood'));
+  assert.notEqual(world.fact('gate-open'), true);
+
+  // Inspect & unlock the cedar puzzle box in boxstairs
+  assert.ok(world.restore({ ...world.snapshot(), at: 'boxstairs' }));
+  const claimSpot = world.hotspots().find((one) => one.id === 'claim-box');
+  assert.ok(claimSpot);
+  assert.equal(claimSpot.hidden, true);
+  assert.equal(claimSpot.reach, 0);
+  const inspectBox = world.touch('puzzle-box');
+  assert.ok(inspectBox.some((event) => event.type === 'sound' && event.name === 'puzzlebox'));
+  world.touch('claim-box');
+  assert.equal(world.fact('box-solved'), true);
+  assert.deepEqual(world.state.items, ['gate-key', 'seal-half']);
+
+  // Unlock gate -> alley with gate-key
+  assert.ok(world.restore({ ...world.snapshot(), at: 'gate' }));
+  world.touch('gate-latch', 'gate-key');
+  assert.equal(world.fact('gate-open'), true);
+  assert.deepEqual(world.state.items, ['seal-half']);
+  assert.ok(
+    world
+      .hotspots()
+      .some((spot) => spot.act.some((effect) => 'go' in effect && effect.go === 'alley')),
+    'gate -> alley opens once gate-latch is unlocked',
+  );
+
+  // Complete the split family seal at the House 2 altar
+  assert.ok(world.restore({ ...world.snapshot(), at: 'altar' }));
+  const missingHalf = world.touch('puzzle-seal');
+  assert.ok(missingHalf.some((event) => event.type === 'sound' && event.name === 'wood'));
+  assert.notEqual(world.fact('seal-complete'), true);
+  world.touch('puzzle-seal', 'seal-half');
+  assert.equal(world.fact('seal-complete'), true);
+  assert.deepEqual(world.state.items, ['family-seal']);
+});
+
+await test('interactive lanterns toggle smoothly across all LANTERNS stops', () => {
+  const world = createWorld(WORLD);
+  for (const stopId of Object.keys(LANTERNS)) {
+    assert.ok(world.restore({ ...world.snapshot(), at: stopId }));
+    assert.notEqual(world.fact(`lit-${stopId}`), true);
+    const light = world.touch(`lantern-${stopId}`);
+    assert.ok(light.some((event) => event.type === 'sound' && event.name === 'lantern'));
+    assert.equal(world.fact(`lit-${stopId}`), true);
+    const snuff = world.touch(`lantern-${stopId}-off`);
+    assert.ok(snuff.some((event) => event.type === 'sound' && event.name === 'shut'));
+    assert.equal(world.fact(`lit-${stopId}`), false);
   }
 });

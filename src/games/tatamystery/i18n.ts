@@ -281,6 +281,45 @@ export const t = gameTranslator({
     'Faint painted mountain peaks fading on the alcove scroll.':
       '床の間の掛け軸に淡く薄れゆく水墨の山並み。',
     'A low wooden table facing the peaceful garden view.': '穏やかな庭の眺めに向き合う低い木机。',
+    'Iron Gate Key': '鉄の門鍵',
+    'Split Cedar Seal': '割れた杉の印',
+    'Joined Family Seal': '合わさった家印',
+    'Puzzle box': 'からくり箱',
+    'A cedar puzzle box with three brass wheels.': '真鍮の車が三つ並んだ杉のからくり箱。',
+    'The cedar box slides open. Inside rest an iron gate key and half of a split cedar seal.':
+      '杉箱のふたがすっと開く。中には鉄の門鍵と、二つに割れた杉の家印の片割れ。',
+    'Cedar box (House 1 stairs): found an iron key for the back alley gate and the left half of a split family seal.':
+      '階段の杉箱（一の家）：裏路地の門を開く鉄鍵と、割れた家印の片割れを見つけた。',
+    'Gate bolt': '門のかんぬき',
+    'The pine key turns in the iron bolt. The back alley lies open.':
+      '鉄鍵がかんぬきを回し、裏路地への道が開いた。',
+    'Back alley gate: unlocked the passage between the two houses. Beyond the alley waits the lantern house.':
+      '裏口の木戸：二軒をつなぐ路地を開いた。その先には灯りの家が待っている。',
+    'An iron bolt holds the alley gate fast. An iron key might fit it.':
+      '鉄のかんぬきが路地の門を閉ざしている。合う鉄鍵がありそうだ。',
+    'Seal niche': '印のくぼみ',
+    'The two cedar halves lock together into the family seal. Warm lantern light lingers through the houses.':
+      '二つの杉片がひとつの家印にかみ合い、家々の奥に柔らかな灯りがともり続ける。',
+    'Altar sanctuary (House 2): the two halves of the cedar crest joined into one seal beneath the evening lamp.':
+      '仏間（二の家）：夕暮れの灯りの下で、分かれていた杉の家印がひとつに合わさった。',
+    'A shallow cedar recess awaits the matching half of the family crest.':
+      '浅い杉の彫り込みが、対になるもう半分の家印を待っている。',
+    Light: '灯す',
+    'Warm golden light fills the paper lantern.': '柔らかな金色の光が和紙の行灯を満たす。',
+    Snuff: '消す',
+    'You pinch out the lantern wick.': '指先でそっと行灯の芯を消した。',
+    'CEDAR PUZZLE BOX': '杉のからくり箱',
+    'I. Four corners of the warm iron brazier': '一、温かな火鉢の四隅',
+    'II. Two merchant roofs linked by one alley': '二、路地で結ばれた二つの町家',
+    'III. Seven oak treads climbing beside the stair chest': '三、箱階段を昇る七段の楢板',
+    'SLIDE LID': 'ふたを引く',
+    Score: '記録',
+    'Both roofs of Naramachi stand quiet at dusk. With the family seal joined beside the altar, the winter houses rest warm in memory.':
+      '夕暮れのならまちに、二つの屋根が静かに佇む。仏間の傍らで家印はひとつに戻り、冬の町家は温かな記憶の中に息づいている。',
+    'Both merchant houses stand quiet in the falling dusk. Every corner has been noticed, though the cedar seal still waits by the altar.':
+      '夕闇の降りるなか、二つの町家は静まりかえる。隅々まで見届けた今も、杉の家印だけは仏間で静かに待っている。',
+    'The brass wheels catch. Count the house clues again.':
+      '真鍮の車が引っかかる。家の手がかりをもう一度数えてみよう。',
   },
   ko: {
     Letters: '편지',
@@ -576,6 +615,46 @@ export const t = gameTranslator({
       '도코노마 족자에 세월 따라 흐려진 수묵 산봉우리.',
     'A low wooden table facing the peaceful garden view.':
       '평온한 정원 풍경을 마주하고 놓인 낮은 나무 탁자.',
+    'Iron Gate Key': '철문 열쇠',
+    'Split Cedar Seal': '갈라진 삼나무 인장',
+    'Joined Family Seal': '하나 된 가문 인장',
+    'Puzzle box': '비밀 상자',
+    'A cedar puzzle box with three brass wheels.': '황동 바퀴 셋이 달린 삼나무 비밀 상자.',
+    'The cedar box slides open. Inside rest an iron gate key and half of a split cedar seal.':
+      '삼나무 상자의 뚜껑이 스르르 열린다. 안에는 쇠문 열쇠와 갈라진 가문 인장의 한쪽이 놓여 있다.',
+    'Cedar box (House 1 stairs): found an iron key for the back alley gate and the left half of a split family seal.':
+      '계단 상자(첫째 집): 뒷골목 문을 여는 쇠 열쇠와 둘로 나뉜 가문 인장의 반쪽을 찾았다.',
+    'Gate bolt': '문 빗장',
+    'The pine key turns in the iron bolt. The back alley lies open.':
+      '열쇠가 쇠 빗장을 돌리자 뒷골목으로 가는 문이 열린다.',
+    'Back alley gate: unlocked the passage between the two houses. Beyond the alley waits the lantern house.':
+      '뒷골목 문: 두 집을 잇는 통로를 열었다. 골목 너머에는 등불의 집이 기다린다.',
+    'An iron bolt holds the alley gate fast. An iron key might fit it.':
+      '쇠 빗장이 골목 문을 단단히 잠그고 있다. 맞는 열쇠가 있을 것이다.',
+    'Seal niche': '인장 홈',
+    'The two cedar halves lock together into the family seal. Warm lantern light lingers through the houses.':
+      '두 삼나무 조각이 하나의 가문 인장으로 맞물리며 집 안 가득 따스한 등불 빛이 머문다.',
+    'Altar sanctuary (House 2): the two halves of the cedar crest joined into one seal beneath the evening lamp.':
+      '불단(둘째 집): 저녁 등불 아래 나뉘어 있던 삼나무 가문 인장이 다시 하나가 되었다.',
+    'A shallow cedar recess awaits the matching half of the family crest.':
+      '얕게 파인 삼나무 홈이 짝이 맞는 나머지 반쪽 인장을 기다리고 있다.',
+    Light: '켜기',
+    'Warm golden light fills the paper lantern.': '따스한 금빛 불빛이 한지 등불을 채운다.',
+    Snuff: '끄기',
+    'You pinch out the lantern wick.': '등불 심지를 조용히 눌러 껐다.',
+    'CEDAR PUZZLE BOX': '삼나무 비밀 상자',
+    'I. Four corners of the warm iron brazier': 'I. 따스한 쇠 화로의 네 모서리',
+    'II. Two merchant roofs linked by one alley': 'II. 한 골목으로 이어진 두 상인의 지붕',
+    'III. Seven oak treads climbing beside the stair chest':
+      'III. 상자 계단 곁을 오르는 일곱 단 참나무 디딤판',
+    'SLIDE LID': '뚜껑 열기',
+    Score: '점수',
+    'Both roofs of Naramachi stand quiet at dusk. With the family seal joined beside the altar, the winter houses rest warm in memory.':
+      '황혼이 내리는 나라마치에 두 지붕이 고요히 서 있다. 불단 곁에서 하나 된 가문 인장과 함께, 겨울 집들은 따스한 기억 속에 머문다.',
+    'Both merchant houses stand quiet in the falling dusk. Every corner has been noticed, though the cedar seal still waits by the altar.':
+      '어스름이 내리는 속에 두 상인의 집은 고요하다. 구석구석을 다 살폈건만, 삼나무 인장은 아직 불단 곁에서 기다리고 있다.',
+    'The brass wheels catch. Count the house clues again.':
+      '황동 바퀴가 걸려 움직이지 않는다. 집 안의 단서를 다시 세어 보자.',
   },
   he: {
     Letters: 'מכתבים',
@@ -863,5 +942,45 @@ export const t = gameTranslator({
     'Faint painted mountain peaks fading on the alcove scroll.':
       'פסגות הרים מצוירות הדוהות על מגילת הגומחה.',
     'A low wooden table facing the peaceful garden view.': 'שולחן עץ נמוך הפונה אל נוף הגן השלו.',
+    'Iron Gate Key': 'מפתח שער הברזל',
+    'Split Cedar Seal': 'חצי חותם הארז',
+    'Joined Family Seal': 'חותם המשפחה המאוחד',
+    'Puzzle box': 'תיבת חידה',
+    'A cedar puzzle box with three brass wheels.': 'תיבת חידה מעץ ארז ובה שלושה גלגלי פליז.',
+    'The cedar box slides open. Inside rest an iron gate key and half of a split cedar seal.':
+      'מכסה תיבת הארז מחליק ונפתח. בפנים מונחים מפתח ברזל לשער וחצי מחותם המשפחה.',
+    'Cedar box (House 1 stairs): found an iron key for the back alley gate and the left half of a split family seal.':
+      'תיבת המדרגות (בית 1): נמצאו מפתח ברזל לשער הסמטה האחורית והחצי השמאלי של חותם המשפחה.',
+    'Gate bolt': 'בריח השער',
+    'The pine key turns in the iron bolt. The back alley lies open.':
+      'המפתח מסובב את בריח הברזל, והסמטה האחורית נפתחת.',
+    'Back alley gate: unlocked the passage between the two houses. Beyond the alley waits the lantern house.':
+      'שער הסמטה האחורית: המעבר בין שני הבתים נפתח. מעבר לסמטה ממתין בית הפנסים.',
+    'An iron bolt holds the alley gate fast. An iron key might fit it.':
+      'בריח ברזל נועל את שער הסמטה. ייתכן שמפתח הברזל יתאים לו.',
+    'Seal niche': 'שקע החותם',
+    'The two cedar halves lock together into the family seal. Warm lantern light lingers through the houses.':
+      'שני חצאי הארז ננעלים יחד לחותם המשפחה. אור פנסים חמים נותר שרוי ברחבי הבתים.',
+    'Altar sanctuary (House 2): the two halves of the cedar crest joined into one seal beneath the evening lamp.':
+      'מקדש המזבח (בית 2): שני חצאי סמל הארז התחברו לחותם אחד מתחת למנורת הערב.',
+    'A shallow cedar recess awaits the matching half of the family crest.':
+      'שקע רדוד בעץ הארז ממתין לחצי התואם של סמל המשפחה.',
+    Light: 'הדלקה',
+    'Warm golden light fills the paper lantern.': 'אור זהוב חמים ממלא את פנס הנייר.',
+    Snuff: 'כיבוי',
+    'You pinch out the lantern wick.': 'אתם מכבים בעדינות את פתיל הפנס.',
+    'CEDAR PUZZLE BOX': 'תיבת חידה מעץ ארז',
+    'I. Four corners of the warm iron brazier': 'I. ארבע פינות המחתה החמה',
+    'II. Two merchant roofs linked by one alley': 'II. שני גגות סוחרים המחוברים בסמטה אחת',
+    'III. Seven oak treads climbing beside the stair chest':
+      'III. שבע מדרגות אלון המטפסות לצד שידת המדרגות',
+    'SLIDE LID': 'פתיחת מכסה',
+    Score: 'תוצאה',
+    'Both roofs of Naramachi stand quiet at dusk. With the family seal joined beside the altar, the winter houses rest warm in memory.':
+      'שני הגגות של נרמאצ׳י עומדים שקטים לעת בין ערביים. עם חותם המשפחה שאוחד לצד המזבח, בתי החורף נחים חמימים בזיכרון.',
+    'Both merchant houses stand quiet in the falling dusk. Every corner has been noticed, though the cedar seal still waits by the altar.':
+      'שני בתי הסוחרים עומדים שקטים באפלולית הערב היורדת. כל פינה כבר נרשמה, אך חותם הארז עדיין ממתין לצד המזבח.',
+    'The brass wheels catch. Count the house clues again.':
+      'גלגלי הפליז נתקעים. ספרו שוב את הרמזים שברחבי הבית.',
   },
 });
