@@ -4,7 +4,9 @@ import { test } from 'node:test';
 
 import { checkWorld, createWorld } from '../../src/games/engine/world';
 import type { World } from '../../src/games/engine/world';
-import { ALIVE, FINDS, STOPS, TOTAL, WORLD } from '../../src/games/tatamystery/world';
+import { groundOf, planOf } from '../../src/games/tatamystery/plan';
+import { STOPS as RAW_STOPS } from '../../src/games/tatamystery/assets.js';
+import { ALIVE, DETAILS, FINDS, STOPS, TOTAL, WORLD } from '../../src/games/tatamystery/world';
 
 await test('the world has nothing wrong with it, and every room has a stop and a name', () => {
   assert.deepEqual(
@@ -92,14 +94,20 @@ await test('a thing is noticed once, counted once, and its glint goes', () => {
 
 await test('every room has a sound and a mood, open air where leaves fall', () => {
   for (const place of WORLD.places) {
-    assert.ok(place.mood === 'house' || place.mood === 'garden', place.id);
+    assert.ok(
+      place.mood === 'house' ||
+        place.mood === 'house2' ||
+        place.mood === 'loft' ||
+        place.mood === 'garden',
+      place.id,
+    );
     const outdoors = (ALIVE.get(place.id) ?? []).some((one) => one.kind === 'leaves');
     assert.equal(place.mood === 'garden', outdoors, place.id);
     assert.ok(Object.keys(place.air ?? {}).length > 0, place.id);
   }
 });
 
-await test('the front room doors are shut at first, and the way on is through them once open', () => {
+await test('the front room doors are shut at first, and can be shut from either open panel', () => {
   const world = createWorld(WORLD);
   world.restore({ ...world.snapshot(), at: 'front' });
   const going = (): string[] =>
@@ -111,20 +119,50 @@ await test('the front room doors are shut at first, and the way on is through th
   world.touch('part-front-doors');
   assert.equal(world.fact('front-doors'), true);
   assert.deepEqual(going(), ['brazier']);
-  // shut again by the door's edge, and the way is gone
+  for (const shutId of ['part-front-doors-shut', 'part-front-doors-shut-1']) {
+    const shut = world.hotspots().find((one) => one.id === shutId);
+    assert.ok(shut, `expected ${shutId}`);
+    assert.notEqual(shut.hidden, true);
+    assert.equal(shut.quiet, true);
+    assert.equal(shut.label, 'Close');
+  }
+  // shut from left open panel, then reopen and shut from right open panel
   world.touch('part-front-doors-shut');
+  assert.equal(world.fact('front-doors'), false);
+  assert.deepEqual(going(), []);
+  world.touch('part-front-doors');
+  assert.equal(world.fact('front-doors'), true);
+  world.touch('part-front-doors-shut-1');
   assert.equal(world.fact('front-doors'), false);
   assert.deepEqual(going(), []);
 });
 
-await test('lifting the kettle lid finds the first letter, once', () => {
+await test('lifting the kettle lid finds the first letter once, and the lid can close again', () => {
   const world = createWorld(WORLD);
   world.restore({ ...world.snapshot(), at: 'front' });
   const events = world.touch('part-kettle-lid');
   assert.ok(events.some((event) => event.type === 'noted'));
   assert.equal(world.state.notes.length, 1);
+  assert.equal(world.fact('kettle-lid'), true);
   assert.equal(
     world.hotspots().some((one) => one.id === 'part-kettle-lid'),
+    false,
+  );
+  const shut = world.hotspots().find((one) => one.id === 'part-kettle-lid-shut');
+  assert.ok(shut);
+  assert.notEqual(shut.hidden, true);
+  assert.equal(shut.quiet, true);
+  assert.equal(shut.label, 'Close');
+
+  // close the kettle lid and lift it a second time: no duplicate letter or line
+  world.touch('part-kettle-lid-shut');
+  assert.equal(world.fact('kettle-lid'), false);
+  assert.ok(world.hotspots().some((one) => one.id === 'part-kettle-lid'));
+  const second = world.touch('part-kettle-lid');
+  assert.equal(world.fact('kettle-lid'), true);
+  assert.equal(world.state.notes.length, 1);
+  assert.equal(
+    second.some((event) => event.type === 'noted' || event.type === 'said'),
     false,
   );
 });
@@ -171,4 +209,139 @@ await test('back ways into rings face naturally and visible ring exits walk thro
 
   assert.equal(checkWay('entrance', 'street').how, undefined);
   assert.equal(checkWay('front', 'passage').how, 'step');
+});
+
+await test('every stop sits on a floor plan and turning stays on the same floor', () => {
+  for (const stop of STOPS) {
+    assert.notEqual(planOf(stop.id), undefined, `missing floor plan for ${stop.id}`);
+  }
+  for (const place of WORLD.places) {
+    const here = planOf(place.id);
+    for (const side of ['left', 'right'] as const) {
+      const neighbor = place.turns?.[side];
+      if (neighbor !== undefined) {
+        assert.equal(
+          planOf(neighbor),
+          here,
+          `${place.id} turns ${side} to ${neighbor} on a different floor`,
+        );
+      }
+    }
+  }
+});
+
+await test('newly connected doorways and brazier front height are wired in the world', () => {
+  const findDoor = (from: string, to: string): { u: number; v: number } | undefined => {
+    const place = WORLD.places.find((one) => one.id === from);
+    if (place === undefined) return undefined;
+    for (const hotspot of place.hotspots) {
+      if (hotspot.kind !== 'go' && hotspot.kind !== 'back') continue;
+      const first = hotspot.act[0];
+      if (first !== undefined && 'go' in first && first.go === to) {
+        return { u: hotspot.u, v: hotspot.v };
+      }
+    }
+    return undefined;
+  };
+
+  const doors: readonly (readonly [string, string])[] = [
+    ['entrance', 'front'],
+    ['passage', 'brazier'],
+    ['brazier', 'passage'],
+    ['kitchen', 'brazier'],
+    ['brazier', 'kitchen'],
+    ['kitchen', 'boxstairs'],
+    ['boxstairs', 'kitchen'],
+    ['wellcourt', 'backroom'],
+    ['storehouse', 'garden'],
+    ['bkitchen', 'bcourt'],
+    ['cabinet', 'stairs'],
+    ['stairs', 'slant'],
+    ['eightmat', 'darkpass'],
+    ['darkpass', 'eightmat'],
+    ['great', 'shelves'],
+    ['sixmat', 'great'],
+    ['bveranda', 'tea'],
+    ['tea', 'bveranda'],
+    ['flowerwin', 'great'],
+    ['greatback', 'flowerwin'],
+  ];
+  for (const [from, to] of doors) {
+    assert.notEqual(findDoor(from, to), undefined, `expected doorway ${from} -> ${to}`);
+  }
+
+  const brazierFront = findDoor('brazier', 'front');
+  assert.notEqual(brazierFront, undefined);
+  assert.ok((brazierFront?.v ?? 1) < 0.85, 'brazier -> front doorway should sit at door height');
+});
+
+await test('tactile room details have valid coordinates and do not alter TOTAL', () => {
+  assert.equal(TOTAL, 64);
+  const stopIds = new Set(STOPS.map((stop) => stop.id));
+  for (const [stopId, details] of DETAILS) {
+    assert.ok(stopIds.has(stopId), `unknown stop in DETAILS: ${stopId}`);
+    for (const detail of details) {
+      assert.ok(detail.u >= 0 && detail.u <= 1, `detail u out of bounds on ${stopId}`);
+      assert.ok(detail.v >= 0 && detail.v <= 1, `detail v out of bounds on ${stopId}`);
+      assert.ok(detail.reach > 0, `detail reach must be positive on ${stopId}`);
+      assert.ok(detail.say.length > 0, `detail say must be non-empty on ${stopId}`);
+    }
+  }
+});
+
+await test('every non-once openable part has visible closing hotspots', () => {
+  const onceFacts = new Set<string>();
+  for (const room of RAW_STOPS) {
+    if (!('parts' in room)) continue;
+    for (const part of room.parts as readonly { id: string; once?: boolean }[]) {
+      if (part.once === true) {
+        onceFacts.add(part.id.split('#')[0] ?? part.id);
+      }
+    }
+  }
+  for (const place of WORLD.places) {
+    for (const hotspot of place.hotspots) {
+      if (!hotspot.id.startsWith('part-') || hotspot.id.includes('-shut')) continue;
+      const fact = hotspot.id.slice('part-'.length);
+      if (onceFacts.has(fact)) continue;
+      const closings = place.hotspots.filter((spot) => spot.id.startsWith(`part-${fact}-shut`));
+      assert.ok(closings.length > 0, `expected close hotspot for ${place.id}.${hotspot.id}`);
+      for (const closing of closings) {
+        assert.notEqual(closing.hidden, true, `${closing.id} should be visible when open`);
+        assert.equal(closing.quiet, true, `${closing.id} should be marked quiet`);
+        assert.equal(closing.label, 'Close', `${closing.id} should label Close`);
+        assert.equal(closing.when, fact, `${closing.id} should require ${fact}`);
+        assert.ok(
+          closing.act.some(
+            (effect) => 'set' in effect && effect.set === fact && effect.to === false,
+          ),
+          `${closing.id} should reset ${fact} to false`,
+        );
+      }
+    }
+  }
+});
+
+await test('ground surfaces, lanterns, crickets, and spatial effects cover newly outfitted rooms', () => {
+  for (const stop of STOPS) {
+    assert.notEqual(groundOf(stop.id), undefined, `missing ground surface for ${stop.id}`);
+  }
+  const bcourt = WORLD.places.find((one) => one.id === 'bcourt');
+  assert.ok(bcourt);
+  assert.equal(bcourt.mood, 'garden');
+  assert.ok((bcourt.air?.crickets ?? 0) > 0);
+  const bcourtAlive = ALIVE.get('bcourt') ?? [];
+  assert.ok(bcourtAlive.some((one) => one.kind === 'ripple'));
+  assert.ok(bcourtAlive.some((one) => one.kind === 'leaves'));
+
+  for (const id of ['darkpass', 'steps', 'hanging']) {
+    const stop = STOPS.find((one) => one.id === id);
+    assert.ok((stop?.lamps?.length ?? 0) > 0, `${id} should have warm lamp lighting`);
+  }
+  for (const id of ['bkitchen', 'wellcourt']) {
+    assert.ok(
+      (ALIVE.get(id) ?? []).some((one) => one.kind === 'steam'),
+      `${id} should have rising kettle/pot steam`,
+    );
+  }
 });

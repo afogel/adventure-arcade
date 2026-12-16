@@ -154,6 +154,59 @@ export const t = gameTranslator({
     'An iron lantern on a chain.': '鎖で吊った鉄の灯籠。',
     'A window as round as the moon.': '月のように丸い窓。',
     'One small lamp, far down the passage.': '廊下の奥の小さな灯り。',
+    '1F': '1階',
+    '2F': '2階',
+    Open: '開ける',
+    Close: '閉める',
+    'Floor plan': '見取り図',
+    'FLOOR PLAN': '見取り図',
+    'House 1 · 1F': '格子・1階',
+    'House 1 · 2F': '格子・2階',
+    'House 2 · 1F': 'にぎわい・1階',
+    'House 2 · 2F': 'にぎわい・2階',
+    Tatami: '畳',
+    Passage: '土間',
+    Veranda: '板の間',
+    Garden: '庭',
+    Stairs: '階段',
+    'Warm steam rises into the cool air.': '涼しい空気の中に温かい湯気が立ちのぼる。',
+    'Cold water trembles in the stone.': '石の水鉢で冷たい水が揺れる。',
+    'A clay stove by the earthen step, cool to the touch.':
+      '土間の上がり口のそばの土かまど。触れると冷たい。',
+    'Woven hats and straw sacks hung on wooden pegs.': '木の釘に掛けられた笠と俵。',
+    'A worn cedar shoe-stone before the raised mats.': '畳の前で使い込まれた杉の踏み台。',
+    'Bundles of dry straw tied under the dark eaves.': '暗い軒下に吊るされた乾いた藁の束。',
+    'Fine vertical latticework filtering the street light.': '通りの光をこす細かい縦格子。',
+    'Steep wooden stairs tucked behind the front room.': 'みせの間の奥に隠れた急な木の階段。',
+    'A small lacquer tray rests quietly in the shadow.': '陰に静かに置かれた小さな漆のお盆。',
+    'A dark wooden chest with iron pulls along the wall.': '壁際の鉄の取っ手がついた黒い木箪笥。',
+    'Shallow wooden shelves built right into the wall.': '壁に造りつけられた浅い木棚。',
+    'Smooth cedar rails worn dark by many hands.': '多くの手に触れられて黒光りする杉の手すり。',
+    'Tightly woven rush mats, cool underfoot.': '目の詰まったい草の畳。足もとがひんやりしている。',
+    'An old pine leaning gracefully over the garden wall.': '庭塀越しに枝を伸ばす古い松。',
+    'Heavy white plaster doors built to keep out fire.': '火を防ぐための分厚い白漆喰の扉。',
+    'Steep wooden rungs leading into the dim loft.': '薄暗い二階へ続く急な木の梯子。',
+    'Split cedar kindling stacked dry beside the hearth.':
+      'かまどの脇に乾かして積まれた杉の焚きつけ。',
+    'Bamboo whisks and cedar buckets hung along the plaster.': '漆喰壁に掛けられた竹箒と杉の手桶。',
+    'Rows of small drawers fitted into dark cedar chests.': '黒い杉の箪笥に並ぶ小さな引き出し。',
+    'A wide cedar counter where accounts were once kept.': 'かつて帳場として使われた広い杉の帳台。',
+    'Smooth wooden treads rising cleanly toward the loft.':
+      '屋根裏へ向かってまっすぐ伸びる滑らかな木の踏板。',
+    'Faint ink brushstrokes on aged paper.': '古びた紙に淡く残る墨の筆あと。',
+    'Staggered cedar shelves set cleanly into the wall.': '壁にすっきりとおさまった杉の違い棚。',
+    'Plain white paper doors closing off the side room.': '脇の間を仕切る無地の白い襖。',
+    'Misty ink mountains painted across the paper screens.':
+      '襖一面に描かれた霞がかった墨絵の山々。',
+    'Aged paper screens glowing softly in the winter light.':
+      '冬の光を受けてやわらかく透ける古い障子。',
+    'Flat river stones laid cleanly through the moss.': '苔の間をまっすぐ渡る平らな川石。',
+    'Thin woven cedar strips overhead, darkened by smoke.': '煙に燻された頭上の網代天井。',
+    'A weathered stone lantern watching over the moss.': '苔を見守るように立つ苔むした石灯籠。',
+    'Long polished floorboards running around the garden.': '庭を囲むように続く磨かれた長い板縁。',
+    'A round window framing the green garden beyond.': '緑の庭を丸く切り取る丸窓。',
+    'A plain wooden chest pushed tight against the plaster.':
+      '漆喰壁にぴったり寄せられた素朴な木箱。',
   },
   ko: {
     Letters: '편지',
@@ -307,6 +360,70 @@ export const t = gameTranslator({
     'An iron lantern on a chain.': '사슬에 매단 쇠 등롱.',
     'A window as round as the moon.': '달처럼 둥근 창.',
     'One small lamp, far down the passage.': '복도 끝의 작은 등불.',
+    '1F': '1층',
+    '2F': '2층',
+    Open: '열기',
+    Close: '닫기',
+    'Floor plan': '평면도',
+    'FLOOR PLAN': '평면도',
+    'House 1 · 1F': '격자의 집 1층',
+    'House 1 · 2F': '격자의 집 2층',
+    'House 2 · 1F': '활기의 집 1층',
+    'House 2 · 2F': '활기의 집 2층',
+    Tatami: '다다미',
+    Passage: '토방',
+    Veranda: '마루',
+    Garden: '정원',
+    Stairs: '계단',
+    'Warm steam rises into the cool air.': '서늘한 공기 속으로 따뜻한 김이 피어오른다.',
+    'Cold water trembles in the stone.': '돌그릇 속의 찬물이 잔잔히 일렁인다.',
+    'A clay stove by the earthen step, cool to the touch.':
+      '디딤돌 곁의 흙 아궁이. 만져 보니 차갑다.',
+    'Woven hats and straw sacks hung on wooden pegs.': '나무 못에 걸린 삿갓과 짚 가마니.',
+    'A worn cedar shoe-stone before the raised mats.': '다다미 앞에 놓인 손때 묻은 삼나무 발판.',
+    'Bundles of dry straw tied under the dark eaves.': '어두운 처마 아래 묶어 둔 마른 짚단.',
+    'Fine vertical latticework filtering the street light.':
+      '거리의 햇살을 걸러 내는 촘촘한 세로 격자.',
+    'Steep wooden stairs tucked behind the front room.': '가게 방 뒤편에 숨은 가파른 나무 계단.',
+    'A small lacquer tray rests quietly in the shadow.':
+      '그늘 속에 작은 옻칠 쟁반이 조용히 놓여 있다.',
+    'A dark wooden chest with iron pulls along the wall.':
+      '벽을 따라 놓인 쇠 손잡이의 짙은 나무 궤짝.',
+    'Shallow wooden shelves built right into the wall.': '벽면에 그대로 짜 넣은 얕은 나무 선반.',
+    'Smooth cedar rails worn dark by many hands.': '수많은 손이 스쳐 검게 닳은 삼나무 난간.',
+    'Tightly woven rush mats, cool underfoot.': '촘촘히 짠 골풀 다다미가 발밑에 서늘하다.',
+    'An old pine leaning gracefully over the garden wall.':
+      '담장 너머로 우아하게 기운 낡은 소나무.',
+    'Heavy white plaster doors built to keep out fire.': '불길을 막기 위해 만든 두꺼운 흰 회벽 문.',
+    'Steep wooden rungs leading into the dim loft.': '어둑한 다락으로 오르는 가파른 나무 사다리.',
+    'Split cedar kindling stacked dry beside the hearth.':
+      '아궁이 옆에 바싹 말려 쌓아 둔 삼나무 장작.',
+    'Bamboo whisks and cedar buckets hung along the plaster.':
+      '회벽에 걸린 대나무 솔과 삼나무 물통.',
+    'Rows of small drawers fitted into dark cedar chests.':
+      '짙은 삼나무 장에 줄지어 맞춘 작은 서랍들.',
+    'A wide cedar counter where accounts were once kept.':
+      '예전에 장부를 적던 널찍한 삼나무 계산대.',
+    'Smooth wooden treads rising cleanly toward the loft.':
+      '다락을 향해 곧게 올라가는 매끈한 나무 디딤판.',
+    'Faint ink brushstrokes on aged paper.': '세월이 밴 종이 위에 흐릿하게 남은 먹 붓자국.',
+    'Staggered cedar shelves set cleanly into the wall.':
+      '벽에 깔끔하게 짜 맞춘 삼나무 어긋난 선반.',
+    'Plain white paper doors closing off the side room.': '곁방을 가리고 있는 무늬 없는 흰 장지문.',
+    'Misty ink mountains painted across the paper screens.':
+      '장지문 가득 안개 낀 산수가 먹으로 그려져 있다.',
+    'Aged paper screens glowing softly in the winter light.':
+      '겨울 햇살을 받아 은은히 빛나는 낡은 창호지.',
+    'Flat river stones laid cleanly through the moss.': '이끼 사이로 반듯하게 놓인 납작한 강돌.',
+    'Thin woven cedar strips overhead, darkened by smoke.':
+      '연기에 그을려 짙어진 머리 위의 엮은 삼나무 천장.',
+    'A weathered stone lantern watching over the moss.':
+      '이끼 뜰을 지켜보듯 서 있는 비바람 맞은 석등.',
+    'Long polished floorboards running around the garden.':
+      '뜰을 둘러싸며 이어진 길고 윤기 나는 마룻바닥.',
+    'A round window framing the green garden beyond.': '너머의 푸른 정원을 둥글게 담아낸 창.',
+    'A plain wooden chest pushed tight against the plaster.':
+      '회벽에 바짝 붙여 놓은 소박한 나무 궤짝.',
   },
   he: {
     Letters: 'מכתבים',
@@ -460,5 +577,63 @@ export const t = gameTranslator({
     'An iron lantern on a chain.': 'פנס ברזל על שרשרת.',
     'A window as round as the moon.': 'חלון עגול כמו הירח.',
     'One small lamp, far down the passage.': 'מנורה קטנה אחת, הרחק במורד המעבר.',
+    '1F': 'ק1',
+    '2F': 'ק2',
+    Open: 'לפתוח',
+    Close: 'לסגור',
+    'Floor plan': 'תוכנית הבית',
+    'FLOOR PLAN': 'תוכנית הבית',
+    'House 1 · 1F': 'בית 1 · קומה 1',
+    'House 1 · 2F': 'בית 1 · קומה 2',
+    'House 2 · 1F': 'בית 2 · קומה 1',
+    'House 2 · 2F': 'בית 2 · קומה 2',
+    Tatami: 'טטאמי',
+    Passage: 'מעבר',
+    Veranda: 'מרפסת',
+    Garden: 'גן',
+    Stairs: 'מדרגות',
+    'Warm steam rises into the cool air.': 'אדים חמים עולים אל האוויר הקריר.',
+    'Cold water trembles in the stone.': 'מים קרים רועדים באגן האבן.',
+    'A clay stove by the earthen step, cool to the touch.':
+      'כיריים מחמר ליד מדרגת האדמה, קרים למגע.',
+    'Woven hats and straw sacks hung on wooden pegs.': 'כובעים קלועים ושקי קש תלויים על יתדות עץ.',
+    'A worn cedar shoe-stone before the raised mats.': 'מדרגת ארז שחוקה לפני מחצלות הטטאמי.',
+    'Bundles of dry straw tied under the dark eaves.': 'אלומות קש יבש קשורות מתחת למרזב החשוך.',
+    'Fine vertical latticework filtering the street light.': 'סבכת עץ עדינה המסננת את אור הרחוב.',
+    'Steep wooden stairs tucked behind the front room.':
+      'מדרגות עץ תלולות החבויות מאחורי החדר הקדמי.',
+    'A small lacquer tray rests quietly in the shadow.': 'מגש לכה קטן נח בשקט בצל.',
+    'A dark wooden chest with iron pulls along the wall.': 'שידת עץ כהה עם ידיות ברזל לאורך הקיר.',
+    'Shallow wooden shelves built right into the wall.': 'מדפי עץ רדודים הבנויים לתוך הקיר.',
+    'Smooth cedar rails worn dark by many hands.': 'מעקות ארז חלקים שהכהו ממגע ידיים רבות.',
+    'Tightly woven rush mats, cool underfoot.': 'מחצלות סוף ארוגות היטב, קרירות מתחת לרגליים.',
+    'An old pine leaning gracefully over the garden wall.': 'אורן עתיק הרוכן בחן מעל חומת הגן.',
+    'Heavy white plaster doors built to keep out fire.': 'דלתות טיח לבנות וכבדות שנועדו לעצור אש.',
+    'Steep wooden rungs leading into the dim loft.': 'שלבי עץ תלולים המובילים אל העלייה העמומה.',
+    'Split cedar kindling stacked dry beside the hearth.': 'עצי ארז מבוקעים ערומים יבשים ליד האח.',
+    'Bamboo whisks and cedar buckets hung along the plaster.':
+      'מברשות במבוק ודליי ארז תלויים לאורך הטיח.',
+    'Rows of small drawers fitted into dark cedar chests.':
+      'שורות של מגירות קטנות בשידות ארז כהות.',
+    'A wide cedar counter where accounts were once kept.':
+      'דלפק ארז רחב שעליו ניהלו פעם את החשבונות.',
+    'Smooth wooden treads rising cleanly toward the loft.':
+      'מדרגות עץ חלקות העולות בנקיות אל העלייה.',
+    'Faint ink brushstrokes on aged paper.': 'משיכות מכחול קלושות בדיו על נייר ישן.',
+    'Staggered cedar shelves set cleanly into the wall.': 'מדפי ארז מדורגים השקועים בנקיות בקיר.',
+    'Plain white paper doors closing off the side room.':
+      'דלתות נייר לבנות חלקות הסוגרות את החדר הצדדי.',
+    'Misty ink mountains painted across the paper screens.':
+      'הרי דיו ערפיליים מצוירים על פני דלתות הנייר.',
+    'Aged paper screens glowing softly in the winter light.':
+      'מסכי נייר ישנים הזוהרים ברכות באור החורף.',
+    'Flat river stones laid cleanly through the moss.': 'אבני נחל שטוחות המונחות בסדר בתוך האזוב.',
+    'Thin woven cedar strips overhead, darkened by smoke.':
+      'רצועות ארז דקות קלועות מעל הראש, כהות מעשן.',
+    'A weathered stone lantern watching over the moss.': 'פנס אבן למוד שנים המשקיף על האזוב.',
+    'Long polished floorboards running around the garden.':
+      'לוחות עץ ארוכים וממורקים הסובבים את הגן.',
+    'A round window framing the green garden beyond.': 'חלון עגול הממסגר את הגן הירוק שמעבר לו.',
+    'A plain wooden chest pushed tight against the plaster.': 'תיבת עץ פשוטה הצמודה אל קיר הטיח.',
   },
 });

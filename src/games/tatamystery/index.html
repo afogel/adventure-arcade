@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <title>Tatamystery</title>
     <link rel="stylesheet" href="../engine/font.css" />
@@ -17,6 +17,10 @@
         --yellow: #f2c879;
         --red: #7a2f22;
         --panel: #120e0ce6;
+        --safe-l: env(safe-area-inset-left, 0px);
+        --safe-r: env(safe-area-inset-right, 0px);
+        --safe-b: env(safe-area-inset-bottom, 0px);
+        --safe-t: env(safe-area-inset-top, 0px);
       }
       /* The houses are always seen sideways, as their rooms were drawn: the stage is the whole
          window, up to a very wide screen's 2.25:1. On an upright phone the stage is turned a
@@ -61,7 +65,8 @@
       }
       #hud {
         font-size: calc(var(--u) * 3.2);
-        padding: calc(var(--u) * 2.5);
+        padding: max(calc(var(--u) * 2.5), var(--safe-t)) max(calc(var(--u) * 2.5), var(--safe-r))
+          calc(var(--u) * 2.5) max(calc(var(--u) * 2.5), var(--safe-l));
         z-index: 2;
       }
       #hud .found {
@@ -148,7 +153,7 @@
       /* what the house tells you: the room you have come into, the thing you have found */
       #say {
         position: absolute;
-        inset: auto 6cqw calc(var(--u) * 9) 6cqw;
+        inset: auto 6cqw max(calc(var(--u) * 9), calc(var(--safe-b) + var(--u) * 4)) 6cqw;
         margin: 0;
         text-align: center;
         font-family: 'DotGothic16', 'Press Start 2P', monospace;
@@ -199,6 +204,88 @@
         box-shadow: none;
         color: #1a120c;
       }
+      #plan-btn {
+        position: absolute;
+        padding: 0;
+        border: 1px solid transparent;
+        background: transparent;
+        cursor: pointer;
+        z-index: 2;
+      }
+      #plan-btn:hover,
+      #plan-btn:focus-visible {
+        border-color: #ffe14d99;
+        outline: none;
+      }
+      #plan-btn[hidden] {
+        display: none;
+      }
+      #mapbook {
+        padding: calc(var(--u) * 3);
+      }
+      #mapbook .panel {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: calc(var(--u) * 1.4);
+        width: min(92cqw, 185cqh);
+        max-width: none;
+        max-height: 94cqh;
+        padding: calc(var(--u) * 2.5);
+      }
+      #mapbook h1 {
+        margin: 0;
+        font-size: calc(var(--u) * 3.8);
+      }
+      .map-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: calc(var(--u) * 1.4);
+      }
+      .map-tab {
+        font-family: 'DotGothic16', 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 2.6);
+        padding: calc(var(--u) * 0.8) calc(var(--u) * 2);
+        color: var(--ink);
+        background: #0006;
+        border: 0.18em solid #f3e9d866;
+        cursor: pointer;
+      }
+      .map-tab.active {
+        color: #1a120c;
+        background: var(--yellow);
+        border-color: var(--yellow);
+      }
+      #map-canvas {
+        width: 100%;
+        height: calc(var(--u) * 58);
+        display: block;
+      }
+      .map-legend {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: calc(var(--u) * 2.6);
+        font-size: calc(var(--u) * 2.4);
+        color: var(--ink);
+      }
+      .map-legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: calc(var(--u) * 1);
+      }
+      .map-swatch {
+        display: inline-block;
+        width: 0.9em;
+        height: 0.9em;
+        border: 1px solid #f3e7cf88;
+      }
+      #map-close {
+        margin-top: 0;
+        font-size: calc(var(--u) * 3);
+        padding: calc(var(--u) * 1.2) calc(var(--u) * 3.4);
+      }
     </style>
   </head>
   <body>
@@ -209,6 +296,13 @@
         data-i18n-attr="aria-label"
       ></canvas>
       <canvas id="marks"></canvas>
+      <button
+        id="plan-btn"
+        type="button"
+        hidden
+        aria-label="Floor plan"
+        data-i18n-attr="aria-label"
+      ></button>
       <div id="hud">
         <div class="row">
           <span class="found"><span id="found">0</span>/<span id="of">0</span></span>
@@ -259,6 +353,31 @@
           <h1 data-i18n>LETTERS</h1>
           <ol id="notebook"></ol>
           <button class="btn" id="fold" type="button" data-i18n>FOLD AWAY</button>
+        </div>
+      </div>
+      <div class="overlay" id="mapbook" hidden>
+        <div class="panel">
+          <h1 data-i18n>FLOOR PLAN</h1>
+          <div id="map-tabs" class="map-tabs"></div>
+          <canvas id="map-canvas"></canvas>
+          <div class="map-legend">
+            <span
+              ><i class="map-swatch" style="background: #c9b06a"></i><em data-i18n>Tatami</em></span
+            >
+            <span
+              ><i class="map-swatch" style="background: #8a6a4a"></i
+              ><em data-i18n>Passage</em></span
+            >
+            <span
+              ><i class="map-swatch" style="background: #9a6f45"></i
+              ><em data-i18n>Veranda</em></span
+            >
+            <span
+              ><i class="map-swatch" style="background: #5f8a4e"></i><em data-i18n>Garden</em></span
+            >
+            <span>&#9650; <em data-i18n>Stairs</em></span>
+          </div>
+          <button class="btn" id="map-close" type="button" data-i18n>FOLD AWAY</button>
         </div>
       </div>
       <div class="overlay" id="done" hidden>

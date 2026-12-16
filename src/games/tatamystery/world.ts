@@ -12,7 +12,7 @@ import type { Colour, WalkLamp, WalkPart, WalkStop } from '../engine/walk';
 import type { Vec3 } from '../engine/walk-math';
 import type { Hotspot, Place, WorldDef } from '../engine/world';
 import { DEPTHS, OPENED, PICTURES, STOPS as ROOMS_DATA } from './assets.js';
-import { roomOf } from './plan';
+import { planOf, roomOf } from './plan';
 
 /** Something in a picture that moves a little: leaves in the air, steam, a leaf coming down. */
 export interface Alive {
@@ -38,6 +38,13 @@ interface PartData {
   u?: number;
   v?: number;
   reach?: number;
+  /** Where to touch when already open, if not where `slide` moves it. */
+  closeU?: number;
+  closeV?: number;
+  closeReach?: number;
+  /** Sound played on opening (default `slide`), and on shutting (default `shut` for slides, or `sound`). */
+  sound?: string;
+  closeSound?: string;
   /** It opens and stays open, instead of opening and shutting. */
   once?: boolean;
   /** Said the first time it is opened. */
@@ -57,7 +64,7 @@ const doorOf = (way: object): string | undefined =>
   'door' in way && typeof way.door === 'string' ? way.door : undefined;
 
 /** What each room is called, said on coming into it. */
-const ROOMS: Readonly<Record<string, string>> = {
+export const ROOMS: Readonly<Record<string, string>> = {
   street: 'The street front',
   entrance: 'The entrance hall',
   passage: 'The earth-floor passage',
@@ -113,7 +120,7 @@ const ROOMS: Readonly<Record<string, string>> = {
 };
 
 /** What is said when each small thing is noticed. */
-const NOTICED: Readonly<Record<string, string>> = {
+export const NOTICED: Readonly<Record<string, string>> = {
   sign: 'A blank wooden signboard by the door.',
   bucket: 'A water bucket, still full.',
   jar: 'A dark jar with its lid tied down.',
@@ -228,22 +235,66 @@ export const STOPS: readonly WalkStop[] = ROOMS_DATA.map((room) => {
  * rippling water a basin or a spout, and neither a closed room, where the
  * house itself hums and the wind is only heard through the walls.
  */
-function airOf(alive: readonly Alive[]): { air: Record<string, number>; mood: string } {
+const DUSK_CRICKETS = new Set([
+  'garden',
+  'sidepath',
+  'gate',
+  'alley',
+  'bveranda',
+  'hanging',
+  'bcourt',
+]);
+
+const QUIET_LOFT = new Set([
+  'landing',
+  'upperhall',
+  'downstairs',
+  'upstairs',
+  'loft',
+  'storehouse',
+  'slant',
+  'ladderb',
+  'darkpass',
+  'bath',
+]);
+
+function airOf(
+  roomId: string,
+  alive: readonly Alive[],
+): { air: Record<string, number>; mood: string } {
   const has = (kind: string): boolean => alive.some((one) => one.kind === kind);
   const water = has('ripple');
+  const roomKey = roomOf(roomId);
+  const crickets = DUSK_CRICKETS.has(roomKey)
+    ? {
+        crickets: roomKey === 'alley' || roomKey === 'gate' || roomKey === 'sidepath' ? 0.35 : 0.24,
+      }
+    : {};
   if (has('leaves')) {
     return {
-      air: { wind: 0.5, leaves: 0.6, birds: 0.3, ...(water ? { water: 0.5, drips: 0.4 } : {}) },
+      air: {
+        wind: 0.5,
+        leaves: 0.6,
+        birds: 0.3,
+        ...crickets,
+        ...(water ? { water: 0.5, drips: 0.4 } : {}),
+      },
       mood: 'garden',
     };
   }
+  const mood = QUIET_LOFT.has(roomKey)
+    ? 'loft'
+    : planOf(roomKey)?.startsWith('two') === true
+      ? 'house2'
+      : 'house';
   return {
     air: {
-      room: 0.45,
-      wind: 0.12,
+      room: mood === 'loft' ? 0.5 : 0.45,
+      wind: mood === 'loft' ? 0.08 : 0.12,
+      ...crickets,
       ...(water ? { water: 0.35, drips: 0.5 } : {}),
     },
-    mood: 'house',
+    mood,
   };
 }
 
@@ -304,23 +355,27 @@ const places: Place[] = ROOMS_DATA.map((room) => {
       ],
     };
   });
-  const finds: Hotspot[] = room.finds.map((find) => ({
-    id: `find-${find.id}`,
-    kind: 'look',
-    u: find.u,
-    v: find.v,
-    ...('reach' in find ? { reach: find.reach } : {}),
-    // nothing marks it: the game draws a glint there now and then (main.ts)
-    hidden: true,
-    when: `!found-${find.id}`,
-    act: [
-      { set: `found-${find.id}` },
-      { add: 'found' },
-      { sound: 'noticed' },
-      { say: NOTICED[find.id] ?? '' },
-      { when: { fact: 'found', atLeast: TOTAL }, then: [{ end: 'seen' }] },
-    ],
-  }));
+  const finds: Hotspot[] = room.finds.map((find) => {
+    const rawReach = 'reach' in find ? find.reach : undefined;
+    const reach = 'ring' in room ? Math.max(rawReach ?? 0.032, 0.032) : rawReach;
+    return {
+      id: `find-${find.id}`,
+      kind: 'look',
+      u: find.u,
+      v: find.v,
+      ...(reach === undefined ? {} : { reach }),
+      // nothing marks it: the game draws a glint there now and then (main.ts)
+      hidden: true,
+      when: `!found-${find.id}`,
+      act: [
+        { set: `found-${find.id}` },
+        { add: 'found' },
+        { sound: 'noticed' },
+        { say: NOTICED[find.id] ?? '' },
+        { when: { fact: 'found', atLeast: TOTAL }, then: [{ end: 'seen' }] },
+      ],
+    };
+  });
   // one place to touch for each thing that opens, however many parts it is drawn in
   const things = new Map<string, PartData[]>();
   for (const part of partsOf(room)) {
@@ -338,9 +393,9 @@ const places: Place[] = ROOMS_DATA.map((room) => {
         reach: Math.max(0.03, (right - left) / 2),
       };
     };
+    const isRing = 'ring' in room;
     const placed = parts.find((part) => part.u !== undefined);
     const sliding = parts.filter((part) => part.slide !== undefined);
-    const resting = parts.filter((part) => part.slide === undefined);
     const shut = {
       ...middle(sliding.length > 0 ? sliding : parts),
       ...(placed?.u === undefined ? {} : { u: placed.u }),
@@ -350,14 +405,19 @@ const places: Place[] = ROOMS_DATA.map((room) => {
     const once = parts.some((part) => part.once === true);
     const says = parts.find((part) => part.says !== undefined)?.says;
     const note = parts.find((part) => part.note !== undefined)?.note;
+    const openSound = parts.find((part) => part.sound !== undefined)?.sound ?? 'slide';
+    const closeSound =
+      parts.find((part) => part.closeSound !== undefined)?.closeSound ??
+      (sliding.length > 0 ? 'shut' : openSound);
     const opening: Hotspot = {
       id: `part-${fact}`,
       kind: 'use',
       ...shut,
+      label: 'Open',
       when: `!${fact}`,
       act: [
         { set: fact },
-        { sound: 'slide' },
+        { sound: openSound },
         {
           when: `!opened-${fact}`,
           then: [
@@ -369,21 +429,43 @@ const places: Place[] = ROOMS_DATA.map((room) => {
       ],
     };
     if (once) return [opening];
-    // open, a door is shut again by its edge, where it has slid to: the doorway itself is for
-    // walking through
-    const first = resting[0];
-    const edge = first && sliding.length > 0 ? middle([first]) : shut;
-    return [
-      opening,
-      {
-        id: `part-${fact}-shut`,
-        kind: 'use',
-        ...edge,
-        hidden: true,
-        when: fact,
-        act: [{ set: fact, to: false }, { sound: 'slide' }],
-      },
-    ];
+    const clampSpot = (v: number): number => Math.max(0.04, Math.min(0.96, v));
+    const closeCustom = parts.filter((part) => part.closeU !== undefined);
+    const closeSpots: { u: number; v: number; reach: number }[] =
+      closeCustom.length > 0
+        ? closeCustom.map((part) => ({
+            u: part.closeU ?? shut.u,
+            v: part.closeV ?? shut.v,
+            reach: part.closeReach ?? shut.reach,
+          }))
+        : sliding.length > 0
+          ? sliding.map((part) => {
+              const dx = part.slide?.[0] ?? 0;
+              const dy = part.slide?.[1] ?? 0;
+              const left = (part.box[0] ?? 0) + dx;
+              const right = (part.box[2] ?? 1) + dx;
+              const top = (part.box[1] ?? 0) + dy;
+              const bottom = (part.box[3] ?? 1) + dy;
+              const rawU = (left + right) / 2;
+              return {
+                u: isRing ? rawU - Math.floor(rawU) : clampSpot(rawU),
+                v: clampSpot((top + bottom) / 2),
+                reach: Math.max(isRing ? 0.032 : 0.048, (right - left) * 0.55),
+              };
+            })
+          : [shut];
+    // open, a sliding door is shut again by where its panels slid to (leaving the doorway clear);
+    // a lid, drawer or hinged door closes where it sits
+    const closings: Hotspot[] = closeSpots.map((spot, i) => ({
+      id: i === 0 ? `part-${fact}-shut` : `part-${fact}-shut-${String(i)}`,
+      kind: 'use',
+      ...spot,
+      quiet: true,
+      label: 'Close',
+      when: fact,
+      act: [{ set: fact, to: false }, { sound: closeSound }],
+    }));
+    return [opening, ...closings];
   });
   const name = ROOMS[room.id];
   return {
@@ -394,9 +476,361 @@ const places: Place[] = ROOMS_DATA.map((room) => {
     // an open door's way before the door itself, so a touch on the doorway walks through it
     hotspots: [...finds, ...ways, ...opens],
     ...('turns' in room ? { turns: room.turns } : {}),
-    ...airOf(ALIVE.get(room.id) ?? []),
+    ...airOf(room.id, ALIVE.get(room.id) ?? []),
   };
 });
+
+/** A tactile detail in a room that rewards curious taps without changing the find count. */
+export interface Detail {
+  u: number;
+  v: number;
+  reach: number;
+  say: string;
+  sound: 'wood' | 'stone' | 'cloth' | 'metal';
+}
+
+export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
+  [
+    'entrance',
+    [
+      {
+        u: 0.56,
+        v: 0.68,
+        reach: 0.04,
+        say: 'A clay stove by the earthen step, cool to the touch.',
+        sound: 'stone',
+      },
+      {
+        u: 0.72,
+        v: 0.42,
+        reach: 0.04,
+        say: 'Woven hats and straw sacks hung on wooden pegs.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'passage',
+    [
+      {
+        u: 0.54,
+        v: 0.8,
+        reach: 0.04,
+        say: 'A worn cedar shoe-stone before the raised mats.',
+        sound: 'wood',
+      },
+      {
+        u: 0.77,
+        v: 0.25,
+        reach: 0.04,
+        say: 'Bundles of dry straw tied under the dark eaves.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'front',
+    [
+      {
+        u: 0.2,
+        v: 0.45,
+        reach: 0.09,
+        say: 'Fine vertical latticework filtering the street light.',
+        sound: 'wood',
+      },
+      {
+        u: 0.81,
+        v: 0.52,
+        reach: 0.09,
+        say: 'Steep wooden stairs tucked behind the front room.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'brazier',
+    [
+      {
+        u: 0.14,
+        v: 0.42,
+        reach: 0.04,
+        say: 'A small lacquer tray rests quietly in the shadow.',
+        sound: 'wood',
+      },
+      {
+        u: 0.73,
+        v: 0.6,
+        reach: 0.04,
+        say: 'A dark wooden chest with iron pulls along the wall.',
+        sound: 'metal',
+      },
+    ],
+  ],
+  [
+    'boxstairs',
+    [
+      {
+        u: 0.42,
+        v: 0.48,
+        reach: 0.04,
+        say: 'Shallow wooden shelves built right into the wall.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'landing',
+    [
+      {
+        u: 0.62,
+        v: 0.68,
+        reach: 0.04,
+        say: 'Smooth cedar rails worn dark by many hands.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'backroom',
+    [
+      {
+        u: 0.46,
+        v: 0.8,
+        reach: 0.04,
+        say: 'Tightly woven rush mats, cool underfoot.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'courtyard',
+    [
+      {
+        u: 0.33,
+        v: 0.42,
+        reach: 0.09,
+        say: 'An old pine leaning gracefully over the garden wall.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'steps',
+    [
+      {
+        u: 0.52,
+        v: 0.42,
+        reach: 0.04,
+        say: 'Heavy white plaster doors built to keep out fire.',
+        sound: 'stone',
+      },
+    ],
+  ],
+  [
+    'storehouse',
+    [
+      {
+        u: 0.06,
+        v: 0.64,
+        reach: 0.04,
+        say: 'Steep wooden rungs leading into the dim loft.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'wellcourt',
+    [
+      {
+        u: 0.19,
+        v: 0.76,
+        reach: 0.04,
+        say: 'Split cedar kindling stacked dry beside the hearth.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'kitchen',
+    [
+      {
+        u: 0.74,
+        v: 0.44,
+        reach: 0.04,
+        say: 'Bamboo whisks and cedar buckets hung along the plaster.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'bkitchen',
+    [
+      {
+        u: 0.15,
+        v: 0.5,
+        reach: 0.04,
+        say: 'Rows of small drawers fitted into dark cedar chests.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'cabinet',
+    [
+      {
+        u: 0.59,
+        v: 0.6,
+        reach: 0.04,
+        say: 'A wide cedar counter where accounts were once kept.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'stairs',
+    [
+      {
+        u: 0.45,
+        v: 0.55,
+        reach: 0.09,
+        say: 'Smooth wooden treads rising cleanly toward the loft.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'eightmat',
+    [
+      {
+        u: 0.31,
+        v: 0.36,
+        reach: 0.04,
+        say: 'Faint ink brushstrokes on aged paper.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'great',
+    [
+      {
+        u: 0.77,
+        v: 0.44,
+        reach: 0.04,
+        say: 'Staggered cedar shelves set cleanly into the wall.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'greatback',
+    [
+      {
+        u: 0.78,
+        v: 0.5,
+        reach: 0.09,
+        say: 'Plain white paper doors closing off the side room.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'altar',
+    [
+      {
+        u: 0.08,
+        v: 0.52,
+        reach: 0.04,
+        say: 'Misty ink mountains painted across the paper screens.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'sixmat',
+    [
+      {
+        u: 0.7,
+        v: 0.5,
+        reach: 0.09,
+        say: 'Aged paper screens glowing softly in the winter light.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'bcourt',
+    [
+      {
+        u: 0.38,
+        v: 0.74,
+        reach: 0.04,
+        say: 'Flat river stones laid cleanly through the moss.',
+        sound: 'stone',
+      },
+    ],
+  ],
+  [
+    'tea',
+    [
+      {
+        u: 0.5,
+        v: 0.14,
+        reach: 0.04,
+        say: 'Thin woven cedar strips overhead, darkened by smoke.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'bveranda',
+    [
+      {
+        u: 0.58,
+        v: 0.52,
+        reach: 0.04,
+        say: 'A weathered stone lantern watching over the moss.',
+        sound: 'stone',
+      },
+    ],
+  ],
+  [
+    'flowerwin',
+    [
+      {
+        u: 0.8,
+        v: 0.78,
+        reach: 0.04,
+        say: 'Long polished floorboards running around the garden.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'hanging',
+    [
+      {
+        u: 0.15,
+        v: 0.48,
+        reach: 0.09,
+        say: 'A round window framing the green garden beyond.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'darkpass',
+    [
+      {
+        u: 0.72,
+        v: 0.66,
+        reach: 0.04,
+        say: 'A plain wooden chest pushed tight against the plaster.',
+        sound: 'wood',
+      },
+    ],
+  ],
+]);
 
 export const WORLD: WorldDef = {
   start: places[0]?.id ?? '',

@@ -189,6 +189,8 @@ export interface Walk {
    * back how much of `dx` was left over because the view was already at its edge.
    */
   turn: (dx: number, dy: number) => number;
+  /** Sends a full-circle view coasting smoothly after a swipe, slowing down to rest. */
+  flick: (vx: number) => void;
   update: (dt: number) => void;
   draw: (time: number, frame?: WalkFrame) => void;
   /**
@@ -484,6 +486,7 @@ class Walker {
   /** In a ring: how far round to the right the player has turned, in radians, and will arrive. */
   spin = 0;
   nextSpin = 0;
+  spinVel = 0;
   readonly ready: Promise<void>;
   /** The lamp or leaves last touched, and how many seconds ago. */
   touched: { stop: Loaded; kind: 'lamp' | 'leaves'; index: number; age: number } | null = null;
@@ -491,12 +494,19 @@ class Walker {
   touch(u: number, v: number): 'lamp' | 'leaves' | null {
     if (this.to) return null;
     const stop = this.from;
-    const lamp = (stop.stop.lamps ?? []).findIndex((l) => Math.hypot(l.u - u, l.v - v) < 0.09);
+    const ring = stop.stop.ring === true;
+    const wrapped = ring ? u - Math.floor(u) : u;
+    const away = (a: number, b: number): number => {
+      const da = Math.abs(a - wrapped);
+      const du = ring ? Math.min(da, 1 - da) * 2.5 : da;
+      return Math.hypot(du, b - v);
+    };
+    const lamp = (stop.stop.lamps ?? []).findIndex((l) => away(l.u, l.v) < 0.09);
     if (lamp >= 0) {
       this.touched = { stop, kind: 'lamp', index: lamp, age: 0 };
       return 'lamp';
     }
-    const leaves = (stop.stop.sways ?? []).findIndex((s) => Math.hypot(s.u - u, s.v - v) < s.r);
+    const leaves = (stop.stop.sways ?? []).findIndex((s) => away(s.u, s.v) < s.r);
     if (leaves >= 0 && leaves < MAX_SWAYS) {
       this.touched = { stop, kind: 'leaves', index: leaves, age: 0 };
       return 'leaves';
@@ -564,6 +574,7 @@ class Walker {
     this.along = 0;
     this.spin = 0;
     this.nextSpin = 0;
+    this.spinVel = 0;
     this.lookX = 0;
     this.lookY = 0;
     this.wantX = 0;
@@ -606,6 +617,7 @@ class Walker {
   go(id: string, seconds: number, how: WalkHow, facing?: number): boolean {
     const stop = this.stops.get(id);
     if (!stop || this.to || stop === this.from) return false;
+    this.spinVel = 0;
     this.startLookX = this.lookX;
     this.startLookY = this.lookY;
     this.nextSpin = facing === undefined ? (how === 'change' ? this.spin : 0) : ringAngle(facing);
@@ -618,6 +630,7 @@ class Walker {
 
   turn(dx: number, dy: number): number {
     if (this.to !== null && this.how !== 'change') return 0;
+    this.spinVel = 0;
     if (!this.to && this.from.stop.ring === true) {
       // in a ring there is no edge: the view goes on round
       this.spin += dx * 0.9;
@@ -630,12 +643,25 @@ class Walker {
     return asked - this.wantX;
   }
 
+  flick(vx: number): void {
+    if ((this.to !== null && this.how !== 'change') || this.from.stop.ring !== true) {
+      this.spinVel = 0;
+      return;
+    }
+    this.spinVel = clamp(vx, -5.5, 5.5);
+  }
+
   update(dt: number): void {
     // the view follows the finger with a little weight, and settles
     if (this.to === null || this.how === 'change') {
       const follow = 1 - Math.exp(-dt * 14);
       this.lookX += (this.wantX - this.lookX) * follow;
       this.lookY += (this.wantY - this.lookY) * follow;
+      if (this.from.stop.ring === true && Math.abs(this.spinVel) > 0.004) {
+        this.spin += this.spinVel * dt;
+        this.spinVel *= Math.exp(-dt * 5.2);
+        if (Math.abs(this.spinVel) <= 0.004) this.spinVel = 0;
+      }
     }
     if (this.touched) {
       this.touched.age += dt;
@@ -769,6 +795,9 @@ function flatView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOption
     },
     go: (id, seconds = 1.6, how = 'step', facing) => walker.go(id, seconds, how, facing),
     turn: (dx, dy) => walker.turn(dx, dy),
+    flick: (vx) => {
+      walker.flick(vx);
+    },
     touch: (u, v) => walker.touch(u, v),
     open: (stop, part, amount) => {
       walker.setOpen(stop, part, amount);
@@ -1380,6 +1409,9 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
     },
     go: (id, seconds = 1.6, how = 'step', facing) => walker.go(id, seconds, how, facing),
     turn: (dx, dy) => walker.turn(dx, dy),
+    flick: (vx) => {
+      walker.flick(vx);
+    },
     touch: (u, v) => walker.touch(u, v),
     open: (stop, part, amount) => {
       walker.setOpen(stop, part, amount);
