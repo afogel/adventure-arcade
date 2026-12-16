@@ -81,6 +81,8 @@ export interface ExploreOptions {
   onEvents?: (events: readonly WorldEvent[]) => void;
   /** Called when a save from another device has been taken up before the visit began. */
   onSaveFound?: () => void;
+  /** Per-frame lighting adjustments passed to `walk.draw`. */
+  frame?: () => { bloom?: number; dust?: number; dusk?: number };
 }
 
 /** What a game's own marks are drawn with. */
@@ -113,6 +115,10 @@ export interface Explore {
   begin: (fresh?: boolean) => void;
   /** Stops taking touches and lets the sound fall away, until `begin` again. */
   pause: () => void;
+  /** Walks directly to a previously seen place (e.g. from the floor plan). */
+  travel: (placeId: string) => boolean;
+  /** Triggers a hotspot of the current place by id (e.g. after solving a modal puzzle). */
+  trigger: (hotspotId: string, inHand?: string | null) => boolean;
   /** Shows a line of words. */
   say: (words: string) => void;
   update: (dt: number) => void;
@@ -405,9 +411,14 @@ export function explore(options: ExploreOptions): Explore | null {
   };
 
   const touch = (hotspot: Hotspot): void => {
-    const events = world.touch(hotspot.id, held);
+    const using =
+      held ??
+      (hotspot.needs !== undefined && world.state.items.includes(hotspot.needs)
+        ? hotspot.needs
+        : null);
+    const events = world.touch(hotspot.id, using);
     // used and done with: the hand is empty again
-    if (hotspot.needs !== undefined && held === hotspot.needs) held = null;
+    if (hotspot.needs !== undefined && using === hotspot.needs) held = null;
     showBag();
     if (events.length > 0) show(events);
   };
@@ -424,7 +435,7 @@ export function explore(options: ExploreOptions): Explore | null {
     // the finger meant
     const here = world.hotspots();
     const isWay = (one: Hotspot): boolean => one.kind === 'go' || one.kind === 'back';
-    const things = here.filter((one) => !isWay(one));
+    const things = here.filter((one) => !isWay(one) && one.reach !== 0);
     const ways = here.filter(isWay).map((one) => ({ reach: 0.13, ...one }));
     // a ring joins up with itself: a spot by one end is also just past the other
     const across = rounds.has(walk.here) ? [at.u, at.u - 1, at.u + 1] : [at.u];
@@ -447,6 +458,10 @@ export function explore(options: ExploreOptions): Explore | null {
     vx: number;
     at: number;
   } | null = null;
+  const pointers = new Map<number, { x: number; y: number }>();
+  let pinchDist = 0;
+  let pinchZoom = 1;
+  let lastEmptyTap: { ms: number; at: number; x: number; y: number } | null = null;
 
   /**
    * Where on the canvas (0..1 across and down) a place on the page is. The page may have turned
@@ -466,6 +481,19 @@ export function explore(options: ExploreOptions): Explore | null {
     inside.stir();
     if (!exploring) return;
     walk.flick(0);
+    if (event.pointerType === 'touch') {
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pointers.size >= 2) {
+        const [a, b] = [...pointers.values()];
+        if (a && b) {
+          pinchDist = Math.hypot(b.x - a.x, b.y - a.y);
+          pinchZoom = walk.zoom;
+        }
+        finger = null;
+        canvas.style.cursor = 'grab';
+        return;
+      }
+    }
     const at = onCanvas(event.clientX, event.clientY);
     finger = {
       id: event.pointerId,
@@ -481,6 +509,17 @@ export function explore(options: ExploreOptions): Explore | null {
   });
 
   canvas.addEventListener('pointermove', (event) => {
+    if (event.pointerType === 'touch' && pointers.has(event.pointerId)) {
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pointers.size >= 2 && exploring && walk.bound === null) {
+        const [a, b] = [...pointers.values()];
+        if (a && b && pinchDist > 12) {
+          const dist = Math.hypot(b.x - a.x, b.y - a.y);
+          walk.setZoom(pinchZoom * (dist / pinchDist));
+        }
+        return;
+      }
+    }
     const at = onCanvas(event.clientX, event.clientY);
     if (finger?.id !== event.pointerId) {
       // a mouse with no button down: the pointer says what is under it
@@ -512,11 +551,12 @@ export function explore(options: ExploreOptions): Explore | null {
       hoveredTurn = null;
       canvas.style.cursor = 'grabbing';
       const stepDt = Math.max(0.016, clock - finger.at);
-      const dx = -(at.x - finger.x) * 2.4;
+      const zoomScale = 1 / Math.max(1, walk.zoom);
+      const dx = -(at.x - finger.x) * 2.4 * zoomScale;
       const inst = (dx * 0.9) / stepDt;
       finger.vx = finger.vx * 0.45 + inst * 0.55;
       finger.at = clock;
-      const over = walk.turn(dx, (at.y - finger.y) * 2.4);
+      const over = walk.turn(dx, (at.y - finger.y) * 2.4 * zoomScale);
       // dragging on past the edge of the picture turns to the next view of the place
       pushed = over === 0 || Math.sign(over) !== Math.sign(pushed) ? over : pushed + over;
       if (Math.abs(pushed) > 0.5 && turnTo(pushed > 0 ? 1 : -1)) {
@@ -554,26 +594,52 @@ export function explore(options: ExploreOptions): Explore | null {
     rings.push({ x, y, age: 0 });
     const hotspot = hotspotAt(x, y);
     if (hotspot) {
+      lastEmptyTap = null;
       touch(hotspot);
       return;
     }
     // the marks at the sides of the view turn to the place's other views
     const { turns } = world.place;
     if (turns && Math.abs(y - 0.5) < 0.24 && (x < 0.14 || x > 0.86)) {
-      if (turnTo(x > 0.5 ? 1 : -1)) return;
+      if (turnTo(x > 0.5 ? 1 : -1)) {
+        lastEmptyTap = null;
+        return;
+      }
     }
     // nothing there: the place answers with its lights, whatever the touch stirred, or room detail
     hinting = HINT;
     const at = walk.inPicture(x, y);
     const stirred = at ? walk.touch(at.u, at.v) : null;
-    if (stirred === 'lamp') beep(1320, 0.7, 'sine', 0.03, -30);
-    else if (stirred === 'leaves') {
+    if (stirred === 'lamp') {
+      lastEmptyTap = null;
+      beep(1320, 0.7, 'sine', 0.03, -30);
+    } else if (stirred === 'leaves') {
+      lastEmptyTap = null;
       for (let i = 0; i < 4; i++) beep(2400 + i * 310, 0.05, 'triangle', 0.012, -600, i * 0.045);
-    } else if (at && options.onTouch?.(at) === true) return;
-    else beep(180, 0.05, 'triangle', 0.02, -40);
+    } else if (at && options.onTouch?.(at) === true) {
+      lastEmptyTap = null;
+      return;
+    } else {
+      const nowMs = performance.now();
+      if (
+        lastEmptyTap !== null &&
+        (nowMs - lastEmptyTap.ms < 360 || clock - lastEmptyTap.at < 0.36) &&
+        Math.hypot(clientX - lastEmptyTap.x, clientY - lastEmptyTap.y) < 28
+      ) {
+        lastEmptyTap = null;
+        const zoomingIn = walk.zoom <= 1.15;
+        walk.setZoom(zoomingIn ? 1.75 : 1);
+        beep(zoomingIn ? 340 : 240, 0.08, 'sine', 0.025);
+        return;
+      }
+      lastEmptyTap = { ms: nowMs, at: clock, x: clientX, y: clientY };
+      beep(180, 0.05, 'triangle', 0.02, -40);
+    }
   };
 
   const release = (event: PointerEvent): void => {
+    pointers.delete(event.pointerId);
+    if (pointers.size < 2) pinchDist = 0;
     if (finger?.id !== event.pointerId) return;
     const wasTap = !finger.moved && event.type === 'pointerup';
     const current = finger;
@@ -602,9 +668,12 @@ export function explore(options: ExploreOptions): Explore | null {
       if (walk.turn(0.25, 0) !== 0) turnTo(1);
     } else if (event.key === 'ArrowUp') walk.turn(0, 0.25);
     else if (event.key === 'ArrowDown') walk.turn(0, -0.25);
+    else if (event.key === '+' || event.key === '=') walk.setZoom(walk.zoom + 0.3);
+    else if (event.key === '-' || event.key === '_') walk.setZoom(walk.zoom - 0.3);
+    else if (event.key === '0') walk.setZoom(1);
     else if (event.key === 'Tab') {
       // Tab goes round the things that can be touched; Enter touches the one chosen
-      const here = world.hotspots();
+      const here = world.hotspots().filter((one) => one.reach !== 0);
       if (here.length === 0) return;
       event.preventDefault();
       const index = here.findIndex((one) => one.id === chosen);
@@ -919,11 +988,64 @@ export function explore(options: ExploreOptions): Explore | null {
     pause: () => {
       exploring = false;
       finger = null;
+      pointers.clear();
+      pinchDist = 0;
       darkTo = WAITING;
       air.hush(1.5);
       score.stop(2);
       inside.leave();
       slot.flush();
+    },
+    travel: (placeId) => {
+      if (
+        !exploring ||
+        placeId === world.state.at ||
+        !world.state.seen.includes(placeId) ||
+        !placeById.has(placeId)
+      ) {
+        return false;
+      }
+      if (walk.bound !== null) walk.place(walk.bound);
+      const prevHere = walk.here;
+      const next = world.snapshot();
+      next.at = placeId;
+      if (!world.restore(next)) return false;
+      const view = world.view;
+      if (view !== prevHere) walk.go(view, 0.75, 'dark');
+      inside.stir();
+      lines.length = 0;
+      showLine();
+      settle(2);
+      chosen = null;
+      hovered = null;
+      hoveredTurn = null;
+      hinting = HINT + 0.75;
+      warmNearby();
+      moveParts(0, true);
+      save();
+      const { name } = world.place;
+      if (name !== undefined) say(name);
+      options.onEvents?.([
+        { type: 'moved', from: prevHere, to: placeId, how: 'dark', seconds: 0.75 },
+      ]);
+      return true;
+    },
+    trigger: (hotspotId, inHand) => {
+      if (!exploring) return false;
+      const hotspot = world.hotspots().find((one) => one.id === hotspotId);
+      if (!hotspot) return false;
+      const using =
+        inHand !== undefined
+          ? inHand
+          : (held ??
+            (hotspot.needs !== undefined && world.state.items.includes(hotspot.needs)
+              ? hotspot.needs
+              : null));
+      const events = world.touch(hotspot.id, using);
+      if (hotspot.needs !== undefined && using === hotspot.needs) held = null;
+      showBag();
+      if (events.length > 0) show(events);
+      return events.length > 0;
     },
     update: (dt) => {
       clock += dt;
@@ -943,7 +1065,13 @@ export function explore(options: ExploreOptions): Explore | null {
       dark += Math.max(-dt / pace, Math.min(dt / pace, darkTo - dark));
     },
     draw: () => {
-      walk.draw(clock, { dark, bloom: 0.7, dust: 0.5 });
+      const frame = options.frame?.();
+      walk.draw(clock, {
+        dark,
+        bloom: frame?.bloom ?? 0.7,
+        dust: frame?.dust ?? 0.5,
+        ...(frame?.dusk === undefined ? {} : { dusk: frame.dusk }),
+      });
       drawMarks();
     },
   };

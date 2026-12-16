@@ -69,8 +69,18 @@
           calc(var(--u) * 2.5) max(calc(var(--u) * 2.5), var(--safe-l));
         z-index: 2;
       }
-      #hud .found {
-        color: var(--yellow);
+      #hud .room-name {
+        color: var(--ink);
+        opacity: 0.72;
+        font-family: 'DotGothic16', 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 2.8);
+        text-shadow:
+          0 0 0.5em #000,
+          0.1em 0.1em 0 #000;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 58cqw;
       }
       /* the count and the buttons go when nothing has been touched for a while */
       #hud {
@@ -87,6 +97,7 @@
         gap: calc(var(--u) * 1.5);
       }
       #letters,
+      #opts-btn,
       #mute,
       #pause {
         pointer-events: auto;
@@ -99,33 +110,140 @@
       }
       /* the same size as the sound button, whatever is drawn in it */
       #letters,
+      #opts-btn,
       #pause {
         flex: none;
         box-sizing: border-box;
         width: 3.4em;
         min-width: 0;
         padding: 0;
-        overflow: hidden;
         line-height: 1;
       }
-      #letters[hidden] {
-        display: none;
+      #pause {
+        overflow: hidden;
+      }
+      #letters {
+        position: relative;
+        overflow: visible;
+      }
+      #letters.unread::after {
+        content: '';
+        position: absolute;
+        top: -0.25em;
+        right: -0.25em;
+        width: 0.65em;
+        height: 0.65em;
+        border-radius: 50%;
+        background: var(--yellow);
+        border: 0.12em solid #0a0809;
+        animation: unread-pulse 1.6s ease-in-out infinite;
+      }
+      @keyframes unread-pulse {
+        0%,
+        100% {
+          transform: scale(0.9);
+          opacity: 0.85;
+        }
+        50% {
+          transform: scale(1.2);
+          opacity: 1;
+        }
       }
       /* the letters found so far, in the hand they were written in */
       #notebook {
         margin: 0;
         padding: 0;
         list-style: none;
-        max-height: 50cqh;
+        max-height: 44cqh;
         overflow-y: auto;
         text-align: left;
         font-family: 'DotGothic16', 'Press Start 2P', monospace;
-        font-size: calc(var(--u) * 3.6);
-        line-height: 1.6;
+        font-size: calc(var(--u) * 3.2);
+        line-height: 1.5;
+      }
+      #notebook-empty {
+        margin: 0.5em 0;
+        text-align: center;
       }
       #letterbook .panel {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: calc(var(--u) * 1.4);
         width: min(86cqw, 150vh);
         max-width: none;
+        max-height: 92cqh;
+        padding: calc(var(--u) * 2.8);
+      }
+      #letterbook h1 {
+        margin: 0;
+        font-size: calc(var(--u) * 3.8);
+      }
+      #journal-letters,
+      #journal-observations {
+        width: 100%;
+      }
+      #journal-letters[hidden],
+      #journal-observations[hidden] {
+        display: none;
+      }
+      .journal-count {
+        margin: 0 0 calc(var(--u) * 1.2);
+        text-align: center;
+        color: var(--yellow);
+        font-family: 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 2.8);
+      }
+      #observations-list {
+        max-height: 44cqh;
+        overflow-y: auto;
+        text-align: left;
+        font-family: 'DotGothic16', 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 3.1);
+        line-height: 1.5;
+      }
+      #observations-list h2 {
+        margin: 0.7em 0 0.35em;
+        font-size: calc(var(--u) * 2.9);
+        color: var(--yellow);
+      }
+      #observations-list h2:first-child {
+        margin-top: 0;
+      }
+      #observations-list ul {
+        margin: 0 0 0.6em;
+        padding: 0;
+        list-style: none;
+      }
+      #observations-list li {
+        padding: 0.35em 0.6em;
+        margin-bottom: 0.35em;
+        background: #1d1612b0;
+        color: var(--ink);
+      }
+      #observations-list .obs-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.8em;
+        width: 100%;
+        text-align: left;
+        font: inherit;
+        color: var(--ink);
+        background: transparent;
+        border: 1px solid transparent;
+        padding: 0.2em 0.35em;
+        cursor: pointer;
+      }
+      #observations-list .obs-row:hover,
+      #observations-list .obs-row:focus-visible {
+        border-color: var(--yellow);
+        color: var(--yellow);
+        outline: none;
+      }
+      #observations-list .obs-arrow {
+        flex: none;
+        opacity: 0.72;
       }
       #notebook li {
         margin: 0 0 1em;
@@ -134,6 +252,7 @@
         color: #2a1c12;
       }
       #letters svg,
+      #opts-btn svg,
       #pause svg {
         display: block;
         height: 62%;
@@ -175,32 +294,38 @@
         position: absolute;
         background: #0a0809cc;
         z-index: 3;
-        padding: calc(var(--u) * 6);
+        padding: calc(var(--u) * 3.5);
       }
       .panel {
         max-width: calc(var(--u) * 86);
-        padding: calc(var(--u) * 5);
+        max-height: 92cqh;
+        padding: calc(var(--u) * 3.2) calc(var(--u) * 4.2);
         border-width: calc(var(--u) * 0.8);
         box-shadow: none;
         font-family: 'DotGothic16', 'Press Start 2P', monospace;
-        font-size: calc(var(--u) * 3.8);
+        font-size: calc(var(--u) * 3.4);
+        line-height: 1.5;
       }
       .panel h1 {
         font-family: 'Press Start 2P', monospace;
-        font-size: calc(var(--u) * 5.6);
+        font-size: calc(var(--u) * 4.6);
         text-shadow: 0.1em 0.1em 0 var(--red);
+      }
+      .panel p {
+        margin: 0 0 0.55em;
       }
       .panel .big {
         font-family: 'Press Start 2P', monospace;
-        font-size: calc(var(--u) * 6.5);
+        font-size: calc(var(--u) * 5.8);
       }
       .panel .dim {
-        font-size: calc(var(--u) * 3.2);
+        font-size: calc(var(--u) * 2.9);
       }
       .btn {
         font-family: 'Press Start 2P', monospace;
-        font-size: calc(var(--u) * 4.2);
-        border-width: calc(var(--u) * 0.8);
+        font-size: calc(var(--u) * 3.6);
+        padding: 0.55em 1.05em;
+        border-width: calc(var(--u) * 0.7);
         box-shadow: none;
         color: #1a120c;
       }
@@ -259,8 +384,9 @@
       }
       #map-canvas {
         width: 100%;
-        height: calc(var(--u) * 58);
+        height: calc(var(--u) * 48);
         display: block;
+        cursor: pointer;
       }
       .map-legend {
         display: flex;
@@ -281,10 +407,206 @@
         height: 0.9em;
         border: 1px solid #f3e7cf88;
       }
+      .map-foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: calc(var(--u) * 2);
+        width: 100%;
+      }
+      #map-info {
+        font-size: calc(var(--u) * 2.6);
+        text-align: center;
+        flex: 1 1 auto;
+        min-width: 12em;
+      }
+      #map-go,
       #map-close {
         margin-top: 0;
-        font-size: calc(var(--u) * 3);
-        padding: calc(var(--u) * 1.2) calc(var(--u) * 3.4);
+        font-size: calc(var(--u) * 2.8);
+        padding: calc(var(--u) * 1.1) calc(var(--u) * 2.8);
+      }
+      #hud {
+        display: flex;
+        flex-direction: column;
+        gap: calc(var(--u) * 1.4);
+      }
+      .hud-sub {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: calc(var(--u) * 1.4);
+        width: 100%;
+        pointer-events: none;
+      }
+      #zoom-reset {
+        pointer-events: auto;
+        font-family: 'DotGothic16', 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 2.5);
+        padding: calc(var(--u) * 0.7) calc(var(--u) * 1.8);
+        color: var(--yellow);
+        background: #1a120ccc;
+        border: 0.18em solid #f2c87988;
+        cursor: pointer;
+      }
+      #zoom-reset[hidden] {
+        display: none;
+      }
+      #bag {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        margin-left: auto;
+        gap: calc(var(--u) * 1.2);
+        pointer-events: auto;
+      }
+      #bag[hidden] {
+        display: none;
+      }
+      #bag .item {
+        pointer-events: auto;
+        font-family: 'DotGothic16', 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 2.5);
+        padding: calc(var(--u) * 0.7) calc(var(--u) * 1.8);
+        color: var(--ink);
+        background: #1a120ccc;
+        border: 0.18em solid #f3e9d877;
+        cursor: pointer;
+      }
+      #bag .item.held {
+        color: #1a120c;
+        background: var(--yellow);
+        border-color: var(--yellow);
+      }
+      #puzzlebox .panel {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: calc(var(--u) * 1.5);
+        width: min(84cqw, 148vh);
+        max-width: none;
+        max-height: 92cqh;
+        padding: calc(var(--u) * 2.8);
+      }
+      #puzzlebox h1 {
+        margin: 0;
+        font-size: calc(var(--u) * 3.8);
+      }
+      .puzzle-clues {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: calc(var(--u) * 0.5);
+        font-size: calc(var(--u) * 2.5);
+        color: #e9dcc0;
+        text-align: center;
+      }
+      .puzzle-dials {
+        display: flex;
+        gap: calc(var(--u) * 2.4);
+        justify-content: center;
+      }
+      .puzzle-dial {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: calc(var(--u) * 0.6);
+      }
+      .dial-step {
+        font-family: 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 2.2);
+        min-width: calc(var(--u) * 10);
+        padding: calc(var(--u) * 0.7) 0;
+        color: var(--ink);
+        background: #231811;
+        border: 0.18em solid #f3e9d866;
+        cursor: pointer;
+      }
+      .dial-digit {
+        min-width: calc(var(--u) * 10);
+        text-align: center;
+        padding: calc(var(--u) * 1) 0;
+        font-family: 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 4.2);
+        color: var(--yellow);
+        background: #0e0a08;
+        border: 0.18em solid #d5ab5988;
+      }
+      .puzzle-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: calc(var(--u) * 2);
+      }
+      .puzzle-actions .btn {
+        margin-top: 0;
+        font-size: calc(var(--u) * 2.8);
+        padding: calc(var(--u) * 1.1) calc(var(--u) * 2.8);
+      }
+      .epilogue {
+        max-width: 46ch;
+        font-size: calc(var(--u) * 3.1);
+        line-height: 1.55;
+        color: #e9dcc0;
+        margin: 0.4em auto 0.6em;
+      }
+      .quiet-score {
+        font-size: calc(var(--u) * 2.4);
+        opacity: 0.78;
+        margin: 0.2em 0 0.8em;
+      }
+      #optsbook .panel {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: calc(var(--u) * 1.6);
+        width: min(76cqw, 130vh);
+        max-width: none;
+        max-height: 92cqh;
+        padding: calc(var(--u) * 2.8);
+      }
+      #optsbook h1 {
+        margin: 0;
+        font-size: calc(var(--u) * 3.8);
+      }
+      .opts-list {
+        display: flex;
+        flex-direction: column;
+        gap: calc(var(--u) * 1.2);
+        width: 100%;
+      }
+      .opt-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: calc(var(--u) * 2);
+        font-size: calc(var(--u) * 2.9);
+        padding: calc(var(--u) * 0.8) calc(var(--u) * 1.6);
+        background: #1d1612b0;
+        border: 0.16em solid #f3e9d844;
+      }
+      .opt-toggle {
+        font-family: 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 2.4);
+        min-width: 4.5em;
+        padding: calc(var(--u) * 0.7) calc(var(--u) * 1.4);
+        color: var(--ink);
+        background: #0a0809;
+        border: 0.16em solid #f3e9d866;
+        cursor: pointer;
+      }
+      .opt-toggle[aria-pressed='true'] {
+        color: #1a120c;
+        background: var(--yellow);
+        border-color: var(--yellow);
+      }
+      #opts-close {
+        margin-top: 0;
+        font-size: calc(var(--u) * 2.8);
+        padding: calc(var(--u) * 1.1) calc(var(--u) * 2.8);
       }
     </style>
   </head>
@@ -305,17 +627,18 @@
       ></button>
       <div id="hud">
         <div class="row">
-          <span class="found"><span id="found">0</span>/<span id="of">0</span></span>
+          <span id="room-name" class="room-name"></span>
           <span class="buttons">
-            <button
-              id="letters"
-              type="button"
-              hidden
-              aria-label="Letters"
-              data-i18n-attr="aria-label"
-            >
+            <button id="letters" type="button" aria-label="Journal" data-i18n-attr="aria-label">
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M3 4h10v8H3zM3 4l5 4 5-4" />
+              </svg></button
+            ><button id="opts-btn" type="button" aria-label="Options" data-i18n-attr="aria-label">
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="8" cy="8" r="2.2" />
+                <path
+                  d="M8 2.2v1.6M8 12.2v1.6M2.2 8h1.6M12.2 8h1.6M3.9 3.9l1.1 1.1M11 11l1.1 1.1M12.1 3.9L11 5M5 11l-1.1 1.1"
+                />
               </svg></button
             ><button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
               SND</button
@@ -323,6 +646,10 @@
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4v8M10 4v8" /></svg>
             </button>
           </span>
+        </div>
+        <div class="hud-sub">
+          <button id="zoom-reset" type="button" hidden></button>
+          <div id="bag" hidden></div>
         </div>
       </div>
       <p id="say" aria-live="polite"></p>
@@ -350,8 +677,29 @@
       </div>
       <div class="overlay" id="letterbook" hidden>
         <div class="panel">
-          <h1 data-i18n>LETTERS</h1>
-          <ol id="notebook"></ol>
+          <h1 data-i18n>JOURNAL</h1>
+          <div id="journal-tabs" class="map-tabs">
+            <button
+              id="tab-letters"
+              class="map-tab active"
+              type="button"
+              aria-pressed="true"
+              data-i18n
+            >
+              Letters
+            </button>
+            <button id="tab-notes" class="map-tab" type="button" aria-pressed="false" data-i18n>
+              Observations
+            </button>
+          </div>
+          <div id="journal-letters">
+            <p id="notebook-empty" class="dim" data-i18n>No letters tucked away yet.</p>
+            <ol id="notebook"></ol>
+          </div>
+          <div id="journal-observations" hidden>
+            <p class="journal-count"><span id="found">0</span>/<span id="of">0</span></p>
+            <div id="observations-list"></div>
+          </div>
           <button class="btn" id="fold" type="button" data-i18n>FOLD AWAY</button>
         </div>
       </div>
@@ -377,15 +725,77 @@
             >
             <span>&#9650; <em data-i18n>Stairs</em></span>
           </div>
-          <button class="btn" id="map-close" type="button" data-i18n>FOLD AWAY</button>
+          <div class="map-foot">
+            <span id="map-info" class="dim"></span>
+            <button class="btn" id="map-go" type="button" hidden data-i18n>WALK HERE</button>
+            <button class="btn" id="map-close" type="button" data-i18n>FOLD AWAY</button>
+          </div>
+        </div>
+      </div>
+      <div class="overlay" id="puzzlebox" hidden>
+        <div class="panel">
+          <h1 data-i18n>CEDAR PUZZLE BOX</h1>
+          <ul class="puzzle-clues">
+            <li data-i18n>I. Four corners of the warm iron brazier</li>
+            <li data-i18n>II. Two merchant roofs linked by one alley</li>
+            <li data-i18n>III. Seven oak treads climbing beside the stair chest</li>
+          </ul>
+          <div class="puzzle-dials">
+            <div class="puzzle-dial">
+              <button class="dial-step" data-dial="0" data-dir="1" type="button">+</button>
+              <span class="dial-digit" id="dial-0">0</span>
+              <button class="dial-step" data-dial="0" data-dir="-1" type="button">-</button>
+            </div>
+            <div class="puzzle-dial">
+              <button class="dial-step" data-dial="1" data-dir="1" type="button">+</button>
+              <span class="dial-digit" id="dial-1">0</span>
+              <button class="dial-step" data-dial="1" data-dir="-1" type="button">-</button>
+            </div>
+            <div class="puzzle-dial">
+              <button class="dial-step" data-dial="2" data-dir="1" type="button">+</button>
+              <span class="dial-digit" id="dial-2">0</span>
+              <button class="dial-step" data-dial="2" data-dir="-1" type="button">-</button>
+            </div>
+          </div>
+          <div class="puzzle-actions">
+            <button class="btn" id="puzzle-try" type="button" data-i18n>SLIDE LID</button>
+            <button class="btn ghost" id="puzzle-close" type="button" data-i18n>FOLD AWAY</button>
+          </div>
+        </div>
+      </div>
+      <div class="overlay" id="optsbook" hidden>
+        <div class="panel">
+          <h1 data-i18n>OPTIONS</h1>
+          <div class="opts-list">
+            <div class="opt-row">
+              <span data-i18n>Subtle glints</span>
+              <button id="opt-glints" class="opt-toggle" type="button" aria-pressed="true"></button>
+            </div>
+            <div class="opt-row">
+              <span data-i18n>Music</span>
+              <button id="opt-music" class="opt-toggle" type="button" aria-pressed="true"></button>
+            </div>
+            <div class="opt-row">
+              <span data-i18n>Room ambience</span>
+              <button
+                id="opt-ambience"
+                class="opt-toggle"
+                type="button"
+                aria-pressed="true"
+              ></button>
+            </div>
+          </div>
+          <button class="btn" id="opts-close" type="button" data-i18n>FOLD AWAY</button>
         </div>
       </div>
       <div class="overlay" id="done" hidden>
         <div class="panel">
           <h1 data-i18n>EVERY ROOM SEEN</h1>
-          <p data-i18n>You noticed everything the house had to show.</p>
-          <p class="big" id="final">0</p>
-          <p class="dim"><span data-i18n>BEST</span> <span id="best">0</span></p>
+          <p id="epilogue" class="epilogue"></p>
+          <p class="dim quiet-score">
+            <span data-i18n>Score</span> <span id="final">0</span> · <span data-i18n>BEST</span>
+            <span id="best">0</span>
+          </p>
           <button class="btn" id="again" type="button" data-i18n>WALK AGAIN</button>
         </div>
       </div>

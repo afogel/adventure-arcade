@@ -324,17 +324,120 @@ const backFacing = (fromId: string, toId: string): number | undefined => {
   if (!dest || !('ring' in dest)) return undefined;
   const group = turnGroup(fromId);
   if ([...group].some((member) => roomOf(member) === roomOf(toId))) {
-    const entry = dest.ways.find((way) => group.has(way.to));
+    const direct = dest.ways.find((way) => way.to === fromId);
+    const entry = direct ?? dest.ways.find((way) => group.has(way.to));
     return entry?.u;
   }
   const recip = dest.ways.find((way) => way.to === fromId);
   return recip ? (recip.u + 0.5) % 1 : undefined;
 };
 
+/** An inscription or folded slip discovered once the kettle letter sets the visit in motion. */
+export interface Inscription {
+  id: string;
+  fact: string;
+  u: number;
+  v: number;
+  reach: number;
+  say: string;
+  note: string;
+}
+
+export const NOTES: ReadonlyMap<string, readonly Inscription[]> = new Map([
+  [
+    'downstairs',
+    [
+      {
+        id: 'note-scroll',
+        fact: 'read-scroll',
+        u: 0.5,
+        v: 0.38,
+        reach: 0.07,
+        say: 'Faint pencil words in the margin of the blank scroll.',
+        note: 'Margin of the stair scroll: "One half stayed where the ledger closes; the other crossed the alley to the house of lanterns."',
+      },
+    ],
+  ],
+  [
+    'upperhall',
+    [
+      {
+        id: 'note-models',
+        fact: 'read-models',
+        u: 0.4,
+        v: 0.56,
+        reach: 0.06,
+        say: 'Tiny brush strokes inked beneath the miniature eaves.',
+        note: 'Under the model townhouse: "Two roofs, one merchant name. Walk from the back gate to find the sister hall."',
+      },
+    ],
+  ],
+  [
+    'cabinet',
+    [
+      {
+        id: 'note-ledger',
+        fact: 'read-ledger',
+        u: 0.66,
+        v: 0.62,
+        reach: 0.04,
+        say: 'A winter entry slipped beside the shop counter.',
+        note: 'Shop counter slip: "Twelfth month, dusk. The seal was split before the shutters came down; keep the quiet rooms intact."',
+      },
+    ],
+  ],
+  [
+    'altar',
+    [
+      {
+        id: 'note-altar',
+        fact: 'read-altar',
+        u: 0.44,
+        v: 0.56,
+        reach: 0.035,
+        say: 'A folded paper resting on the low scroll table.',
+        note: 'Note by the altar: "Listen where water meets stone and steam rises from iron. The house remembers what the family hid."',
+      },
+    ],
+  ],
+]);
+
+/** Interactive lanterns whose WebGL2 shader power brightens when lit. */
+export interface LanternSpec {
+  readonly index: number;
+  readonly u: number;
+  readonly v: number;
+  readonly reach: number;
+  readonly off: number;
+  readonly lit: number;
+}
+
+export const LANTERNS: Readonly<Record<string, LanternSpec>> = {
+  front: { index: 0, u: 0.5, v: 0.25, reach: 0.08, off: 0.45, lit: 1.85 },
+  storehouse: { index: 0, u: 0.245, v: 0.25, reach: 0.035, off: 0.35, lit: 1.75 },
+  darkpass: { index: 0, u: 0.696, v: 0.38, reach: 0.035, off: 0.4, lit: 2.1 },
+  hanging: { index: 0, u: 0.51, v: 0.33, reach: 0.08, off: 0.35, lit: 1.9 },
+  slant: { index: 0, u: 0.13, v: 0.28, reach: 0.08, off: 0.35, lit: 1.75 },
+};
+
+/** Puzzle rooms and the fact that marks each puzzle resolved. */
+export const PUZZLE_ROOMS: Readonly<Record<string, string>> = {
+  boxstairs: 'box-solved',
+  gate: 'gate-open',
+  altar: 'seal-complete',
+};
+
 const places: Place[] = ROOMS_DATA.map((room) => {
   const ways: Hotspot[] = room.ways.map((way, index) => {
     const isBack = 'back' in way;
     const door = doorOf(way);
+    const gateLocked = room.id === 'gate' && way.to === 'alley';
+    const when =
+      gateLocked && door !== undefined
+        ? { all: [door, 'gate-open'] as const }
+        : gateLocked
+          ? 'gate-open'
+          : door;
     const facing = 'facing' in way ? way.facing : isBack ? backFacing(room.id, way.to) : undefined;
     const useStep = isBack && (!('ring' in room) || way.v >= 0.85);
     return {
@@ -342,7 +445,7 @@ const places: Place[] = ROOMS_DATA.map((room) => {
       kind: isBack ? 'back' : 'go',
       u: way.u,
       v: way.v,
-      ...(door === undefined ? {} : { when: door }),
+      ...(when === undefined ? {} : { when }),
       // a ring is a whole turn wide, so a doorway is a small share of it
       ...('ring' in room ? { reach: 0.035 } : {}),
       // visible exits in a ring walk out through the doorway; floor chevrons step back cleanly
@@ -467,6 +570,140 @@ const places: Place[] = ROOMS_DATA.map((room) => {
     }));
     return [opening, ...closings];
   });
+  const notes: Hotspot[] = (NOTES.get(room.id) ?? []).map((entry) => ({
+    id: entry.id,
+    kind: 'use',
+    u: entry.u,
+    v: entry.v,
+    reach: entry.reach,
+    quiet: true,
+    label: 'Read',
+    when: { all: ['opened-kettle-lid', `!${entry.fact}`] },
+    act: [{ set: entry.fact }, { sound: 'cloth' }, { say: entry.say }, { note: entry.note }],
+  }));
+  const puzzles: Hotspot[] = [];
+  if (room.id === 'boxstairs') {
+    puzzles.push(
+      {
+        id: 'puzzle-box',
+        kind: 'use',
+        u: 0.085,
+        v: 0.68,
+        reach: 0.035,
+        label: 'Puzzle box',
+        when: '!box-solved',
+        act: [{ sound: 'puzzlebox' }, { say: 'A cedar puzzle box with three brass wheels.' }],
+      },
+      {
+        id: 'claim-box',
+        kind: 'use',
+        u: 0.085,
+        v: 0.68,
+        reach: 0,
+        hidden: true,
+        when: '!box-solved',
+        act: [
+          { set: 'box-solved' },
+          { give: 'gate-key' },
+          { give: 'seal-half' },
+          { sound: 'unlock' },
+          {
+            say: 'The cedar box slides open. Inside rest an iron gate key and half of a split cedar seal.',
+          },
+          {
+            note: 'Cedar box (House 1 stairs): found an iron key for the back alley gate and the left half of a split family seal.',
+          },
+        ],
+      },
+    );
+  } else if (room.id === 'gate') {
+    puzzles.push({
+      id: 'gate-latch',
+      kind: 'use',
+      u: 0.5,
+      v: 0.56,
+      reach: 0.09,
+      label: 'Gate bolt',
+      when: '!gate-open',
+      needs: 'gate-key',
+      act: [
+        { set: 'gate-open' },
+        { take: 'gate-key' },
+        { sound: 'unlock' },
+        { say: 'The pine key turns in the iron bolt. The back alley lies open.' },
+        {
+          note: 'Back alley gate: unlocked the passage between the two houses. Beyond the alley waits the lantern house.',
+        },
+      ],
+      locked: [
+        { sound: 'wood' },
+        { say: 'An iron bolt holds the alley gate fast. An iron key might fit it.' },
+      ],
+    });
+  } else if (room.id === 'altar') {
+    puzzles.push({
+      id: 'puzzle-seal',
+      kind: 'use',
+      u: 0.62,
+      v: 0.64,
+      reach: 0.035,
+      label: 'Seal niche',
+      when: '!seal-complete',
+      needs: 'seal-half',
+      act: [
+        { take: 'seal-half' },
+        { give: 'family-seal' },
+        { set: 'seal-complete' },
+        { sound: 'chime' },
+        {
+          say: 'The two cedar halves lock together into the family seal. Warm lantern light lingers through the houses.',
+        },
+        {
+          note: 'Altar sanctuary (House 2): the two halves of the cedar crest joined into one seal beneath the evening lamp.',
+        },
+      ],
+      locked: [
+        { sound: 'wood' },
+        { say: 'A shallow cedar recess awaits the matching half of the family crest.' },
+      ],
+    });
+  }
+  const lanternSpec = LANTERNS[room.id];
+  const lanterns: Hotspot[] =
+    lanternSpec === undefined
+      ? []
+      : [
+          {
+            id: `lantern-${room.id}`,
+            kind: 'use',
+            u: lanternSpec.u,
+            v: lanternSpec.v,
+            reach: lanternSpec.reach,
+            quiet: true,
+            label: 'Light',
+            when: `!lit-${room.id}`,
+            act: [
+              { set: `lit-${room.id}` },
+              { sound: 'lantern' },
+              { say: 'Warm golden light fills the paper lantern.' },
+            ],
+          },
+          {
+            id: `lantern-${room.id}-off`,
+            kind: 'use',
+            u: lanternSpec.u,
+            v: lanternSpec.v,
+            reach: lanternSpec.reach,
+            quiet: true,
+            label: 'Snuff',
+            when: `lit-${room.id}`,
+            act: [
+              { set: `lit-${room.id}`, to: false },
+              { sound: 'shut' },
+              { say: 'You pinch out the lantern wick.' },
+            ],
+          },
+        ];
   const name = ROOMS[room.id];
   return {
     id: room.id,
@@ -474,7 +711,7 @@ const places: Place[] = ROOMS_DATA.map((room) => {
     view: room.id,
     // finds first: where one sits on a doorway, the touch notices it before walking through;
     // an open door's way before the door itself, so a touch on the doorway walks through it
-    hotspots: [...finds, ...ways, ...opens],
+    hotspots: [...finds, ...ways, ...opens, ...notes, ...puzzles, ...lanterns],
     ...('turns' in room ? { turns: room.turns } : {}),
     ...airOf(room.id, ALIVE.get(room.id) ?? []),
   };
@@ -830,11 +1067,327 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
       },
     ],
   ],
+  [
+    'street',
+    [
+      {
+        u: 0.43,
+        v: 0.72,
+        reach: 0.06,
+        say: 'A low wooden bench worn smooth beneath the lattice eaves.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'upstairs',
+    [
+      {
+        u: 0.65,
+        v: 0.65,
+        reach: 0.08,
+        say: 'Polished oak stair treads rising steeply into the rafters.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'upperhall',
+    [
+      {
+        u: 0.2,
+        v: 0.5,
+        reach: 0.09,
+        say: 'Warm winter light glowing softly through upper paper screens.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'downstairs',
+    [
+      {
+        u: 0.2,
+        v: 0.7,
+        reach: 0.08,
+        say: 'Thick diagonal timber braces supporting the steep stairwell.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'veranda',
+    [
+      {
+        u: 0.62,
+        v: 0.45,
+        reach: 0.09,
+        say: 'Weathered timber slats beneath the narrow upper window.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'bath',
+    [
+      {
+        u: 0.38,
+        v: 0.68,
+        reach: 0.09,
+        say: 'Smooth wooden floorboards laid beside the cedar bathing tub.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'pine',
+    [
+      {
+        u: 0.45,
+        v: 0.88,
+        reach: 0.09,
+        say: 'Damp moss and rounded stepping stones along the narrow garden.',
+        sound: 'stone',
+      },
+    ],
+  ],
+  [
+    'detached',
+    [
+      {
+        u: 0.65,
+        v: 0.52,
+        reach: 0.09,
+        say: 'A glimpse of the bamboo grove beyond the open garden screens.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'tearoom',
+    [
+      {
+        u: 0.35,
+        v: 0.42,
+        reach: 0.09,
+        say: 'Delicate vertical wooden slats softening the afternoon glare.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'loft',
+    [
+      {
+        u: 0.2,
+        v: 0.72,
+        reach: 0.09,
+        say: 'Dark cedar balusters guarding the narrow storehouse stairs.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'garden',
+    [
+      {
+        u: 0.82,
+        v: 0.82,
+        reach: 0.08,
+        say: 'A pair of straw sandals waiting on the stone step.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'sidepath',
+    [
+      {
+        u: 0.82,
+        v: 0.52,
+        reach: 0.09,
+        say: 'Charred cedar planks towering beside the quiet lane.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'gate',
+    [
+      {
+        u: 0.82,
+        v: 0.72,
+        reach: 0.09,
+        say: 'Moss creeping across the old stone and mortar boundary wall.',
+        sound: 'stone',
+      },
+    ],
+  ],
+  [
+    'covered',
+    [
+      {
+        u: 0.82,
+        v: 0.22,
+        reach: 0.09,
+        say: 'Exposed timber rafters carrying the long tile eaves.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'alley',
+    [
+      {
+        u: 0.82,
+        v: 0.72,
+        reach: 0.09,
+        say: 'Hooped wooden water barrels tucked along the plaster wall.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'entry',
+    [
+      {
+        u: 0.25,
+        v: 0.52,
+        reach: 0.09,
+        say: 'Heavy weathered gates closing off the main street.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'kitchenview',
+    [
+      {
+        u: 0.25,
+        v: 0.74,
+        reach: 0.09,
+        say: 'A lime-plastered cooking stove tucked behind the sliding screen.',
+        sound: 'stone',
+      },
+    ],
+  ],
+  [
+    'ladderb',
+    [
+      {
+        u: 0.3,
+        v: 0.62,
+        reach: 0.09,
+        say: 'Scuffed cedar steps rising steeply into the rafters.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'slant',
+    [
+      {
+        u: 0.38,
+        v: 0.45,
+        reach: 0.08,
+        say: 'A small lattice window looking down onto the tiles.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'tpassage',
+    [
+      {
+        u: 0.7,
+        v: 0.52,
+        reach: 0.08,
+        say: 'Staggered wooden shelves framing the alcove.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'blattice',
+    [
+      {
+        u: 0.2,
+        v: 0.52,
+        reach: 0.09,
+        say: 'Painted paper sliding doors dividing the adjacent hall.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'hooks',
+    [
+      {
+        u: 0.65,
+        v: 0.72,
+        reach: 0.09,
+        say: 'Neat green rush mats beneath the quiet wooden wall.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'shelves',
+    [
+      {
+        u: 0.7,
+        v: 0.72,
+        reach: 0.08,
+        say: 'An open ledger left resting beside the lacquered cabinet.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'greatalcove',
+    [
+      {
+        u: 0.8,
+        v: 0.5,
+        reach: 0.08,
+        say: 'Intricate carved wooden transom above the courtyard shoji.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'oldpost',
+    [
+      {
+        u: 0.26,
+        v: 0.45,
+        reach: 0.09,
+        say: 'Faint painted mountain peaks fading on the alcove scroll.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'roundroom',
+    [
+      {
+        u: 0.5,
+        v: 0.74,
+        reach: 0.09,
+        say: 'A low wooden table facing the peaceful garden view.',
+        sound: 'wood',
+      },
+    ],
+  ],
 ]);
 
 export const WORLD: WorldDef = {
   start: places[0]?.id ?? '',
-  items: {},
+  items: {
+    'gate-key': 'Iron Gate Key',
+    'seal-half': 'Split Cedar Seal',
+    'family-seal': 'Joined Family Seal',
+  },
   facts: { found: 0 },
   places,
 };

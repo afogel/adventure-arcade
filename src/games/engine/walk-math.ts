@@ -321,6 +321,33 @@ export function fitRing(lens: number, aspect: number, widest = radians(100)): Fi
   return { tanH, tanV, yawRange: Math.PI, pitchRange: Math.max(0, half - Math.atan(tanV)) * 0.9 };
 }
 
+/** Adjusts a fitted camera view for a lean-in `zoom` factor (1 = default framing, >1 = zoomed in). */
+export function zoomFit(
+  fit: Fit,
+  lens: readonly [number, number],
+  ring: boolean,
+  zoom: number,
+): Fit {
+  const z = clamp(zoom, 1, 2.2);
+  if (z <= 1) return fit;
+  const tanH = fit.tanH / z;
+  const tanV = fit.tanV / z;
+  if (ring) {
+    return {
+      tanH,
+      tanV,
+      yawRange: Math.PI,
+      pitchRange: Math.max(0, Math.atan(lens[1]) - Math.atan(tanV)) * 0.9,
+    };
+  }
+  return {
+    tanH,
+    tanV,
+    yawRange: Math.max(0, Math.atan(lens[0]) - Math.atan(tanH)) * 0.92,
+    pitchRange: Math.max(0, Math.atan(lens[1]) - Math.atan(tanV)) * 0.92,
+  };
+}
+
 /** A box in a picture: left, top, right and bottom, each 0..1. */
 export type Box = readonly [number, number, number, number];
 

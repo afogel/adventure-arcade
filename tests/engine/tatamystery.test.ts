@@ -4,9 +4,18 @@ import { test } from 'node:test';
 
 import { checkWorld, createWorld } from '../../src/games/engine/world';
 import type { World } from '../../src/games/engine/world';
-import { groundOf, planOf } from '../../src/games/tatamystery/plan';
+import { drawPlan, groundOf, planOf } from '../../src/games/tatamystery/plan';
+import type { PlanShortcutRect } from '../../src/games/tatamystery/plan';
 import { STOPS as RAW_STOPS } from '../../src/games/tatamystery/assets.js';
-import { ALIVE, DETAILS, FINDS, STOPS, TOTAL, WORLD } from '../../src/games/tatamystery/world';
+import {
+  ALIVE,
+  DETAILS,
+  FINDS,
+  LANTERNS,
+  STOPS,
+  TOTAL,
+  WORLD,
+} from '../../src/games/tatamystery/world';
 
 await test('the world has nothing wrong with it, and every room has a stop and a name', () => {
   assert.deepEqual(
@@ -34,39 +43,48 @@ await test('there is one small thing for each room, each with something to say',
   assert.equal([...FINDS.values()].flat().length, TOTAL);
 });
 
-/** Walks everywhere the ways and turns lead, noticing everything on the way. */
+/** Walks everywhere the ways and turns lead, solving the lock chain and noticing everything. */
 function wander(world: World): void {
-  const visited = new Set<string>();
-  /** Asked afresh each time: touching things is what ends the visit. */
   const over = (): boolean => world.state.ended !== null;
-  const visit = (): void => {
-    const here = world.state.at;
-    if (visited.has(here) || over()) return;
-    visited.add(here);
-    for (const hotspot of world.hotspots().filter((one) => one.kind === 'look')) {
-      world.touch(hotspot.id);
-    }
-    const ways = world
-      .hotspots()
-      .filter((one) => one.kind !== 'look')
-      .map((one) => one.id);
-    for (const way of ways) {
-      const before = world.snapshot();
-      world.touch(way);
-      visit();
-      if (over()) return;
-      // back to where this way began, keeping what was noticed beyond it
-      world.restore({ ...world.snapshot(), at: before.at });
-    }
-    for (const side of ['left', 'right'] as const) {
-      const before = world.snapshot();
-      if (world.turn(side).length === 0) continue;
-      visit();
-      if (over()) return;
-      world.restore({ ...world.snapshot(), at: before.at });
-    }
-  };
-  visit();
+  for (let pass = 0; pass < 3 && !over(); pass++) {
+    const visited = new Set<string>();
+    const progressBefore =
+      world.state.seen.length + world.state.items.length + (Number(world.fact('found')) || 0);
+    const visit = (): void => {
+      const here = world.state.at;
+      if (visited.has(here) || over()) return;
+      visited.add(here);
+      if (here === 'boxstairs' && world.fact('box-solved') !== true) {
+        world.touch('claim-box');
+      }
+      for (const hotspot of world.hotspots().filter((one) => one.kind === 'look')) {
+        world.touch(hotspot.id);
+      }
+      const ways = world.hotspots().filter((one) => one.kind !== 'look');
+      for (const way of ways) {
+        if (way.id === 'puzzle-box') continue;
+        const before = world.snapshot();
+        const inHand =
+          way.needs !== undefined && world.state.items.includes(way.needs) ? way.needs : null;
+        world.touch(way.id, inHand);
+        visit();
+        if (over()) return;
+        // back to where this way began, keeping what was noticed beyond it
+        world.restore({ ...world.snapshot(), at: before.at });
+      }
+      for (const side of ['left', 'right'] as const) {
+        const before = world.snapshot();
+        if (world.turn(side).length === 0) continue;
+        visit();
+        if (over()) return;
+        world.restore({ ...world.snapshot(), at: before.at });
+      }
+    };
+    visit();
+    const progressAfter =
+      world.state.seen.length + world.state.items.length + (Number(world.fact('found')) || 0);
+    if (progressAfter === progressBefore) break;
+  }
 }
 
 await test('walking every way and turn finds everything, and that ends the visit', () => {
@@ -115,10 +133,10 @@ await test('the front room doors are shut at first, and can be shut from either 
       .hotspots()
       .filter((one) => one.kind === 'go')
       .flatMap((one) => one.act.flatMap((effect) => ('go' in effect ? [effect.go] : [])));
-  assert.deepEqual(going(), []);
+  assert.deepEqual(going(), ['entrance']);
   world.touch('part-front-doors');
   assert.equal(world.fact('front-doors'), true);
-  assert.deepEqual(going(), ['brazier']);
+  assert.deepEqual(going(), ['brazier', 'entrance']);
   for (const shutId of ['part-front-doors-shut', 'part-front-doors-shut-1']) {
     const shut = world.hotspots().find((one) => one.id === shutId);
     assert.ok(shut, `expected ${shutId}`);
@@ -129,12 +147,12 @@ await test('the front room doors are shut at first, and can be shut from either 
   // shut from left open panel, then reopen and shut from right open panel
   world.touch('part-front-doors-shut');
   assert.equal(world.fact('front-doors'), false);
-  assert.deepEqual(going(), []);
+  assert.deepEqual(going(), ['entrance']);
   world.touch('part-front-doors');
   assert.equal(world.fact('front-doors'), true);
   world.touch('part-front-doors-shut-1');
   assert.equal(world.fact('front-doors'), false);
-  assert.deepEqual(going(), []);
+  assert.deepEqual(going(), ['entrance']);
 });
 
 await test('lifting the kettle lid finds the first letter once, and the lid can close again', () => {
@@ -204,8 +222,16 @@ await test('back ways into rings face naturally and visible ring exits walk thro
   assert.equal(upstairsToBoxstairs.how, 'step');
 
   const stairsToCabinet = checkWay('stairs', 'cabinet');
-  assert.ok(Math.abs((stairsToCabinet.facing ?? -1) - 0.7971) < 1e-4);
+  assert.ok(Math.abs((stairsToCabinet.facing ?? -1) - 0.61) < 1e-4);
   assert.equal(stairsToCabinet.how, 'step');
+
+  const kitchenviewToCabinet = checkWay('kitchenview', 'cabinet');
+  assert.ok(Math.abs((kitchenviewToCabinet.facing ?? -1) - 0.7971) < 1e-4);
+  assert.equal(kitchenviewToCabinet.how, 'step');
+
+  const ladderbToCabinet = checkWay('ladderb', 'cabinet');
+  assert.ok(Math.abs((ladderbToCabinet.facing ?? -1) - 0.61) < 1e-4);
+  assert.equal(ladderbToCabinet.how, 'step');
 
   assert.equal(checkWay('entrance', 'street').how, undefined);
   assert.equal(checkWay('front', 'passage').how, 'step');
@@ -344,4 +370,266 @@ await test('ground surfaces, lanterns, crickets, and spatial effects cover newly
       `${id} should have rising kettle/pot steam`,
     );
   }
+});
+
+await test('tactile details cover every stop across all 52 stops', () => {
+  assert.equal(STOPS.length, 52);
+  for (const stop of STOPS) {
+    assert.ok((DETAILS.get(stop.id)?.length ?? 0) > 0, `missing tactile DETAILS for ${stop.id}`);
+  }
+});
+
+await test('symmetric return doorways exist on front, bcourt, and great', () => {
+  for (const [from, to] of [
+    ['front', 'entrance'],
+    ['bcourt', 'bkitchen'],
+    ['great', 'sixmat'],
+  ] as const) {
+    const place = WORLD.places.find((one) => one.id === from);
+    assert.ok(place, `missing place ${from}`);
+    const hasWay = place.hotspots.some((one) => {
+      if (one.kind !== 'go' && one.kind !== 'back') return false;
+      const first = one.act[0];
+      return first !== undefined && 'go' in first && first.go === to;
+    });
+    assert.ok(hasWay, `missing doorway ${from} -> ${to}`);
+  }
+});
+
+await test('story inscriptions unlock after lifting kettle lid without altering TOTAL', () => {
+  assert.equal(TOTAL, 64);
+  for (const [stopId, id, fact] of [
+    ['downstairs', 'note-scroll', 'read-scroll'],
+    ['upperhall', 'note-models', 'read-models'],
+    ['cabinet', 'note-ledger', 'read-ledger'],
+    ['altar', 'note-altar', 'read-altar'],
+  ] as const) {
+    const world = createWorld(WORLD);
+    assert.ok(world.restore({ ...world.snapshot(), at: stopId }));
+    assert.equal(
+      world.hotspots().some((one) => one.id === id),
+      false,
+      `${id} stays hidden before kettle lid is lifted`,
+    );
+    assert.ok(world.restore({ ...world.snapshot(), facts: { 'opened-kettle-lid': true } }));
+    const spot = world.hotspots().find((one) => one.id === id);
+    assert.ok(spot, `${id} should appear once kettle lid is lifted`);
+    assert.equal(spot.label, 'Read');
+    const beforeNotes = world.state.notes.length;
+    const events = world.touch(id);
+    assert.ok(events.some((event) => event.type === 'noted'));
+    assert.equal(world.fact(fact), true);
+    assert.equal(world.state.notes.length, beforeNotes + 1);
+    assert.equal(
+      world.hotspots().some((one) => one.id === id),
+      false,
+      `${id} hides once read`,
+    );
+  }
+});
+
+await test('stair room arrivals keep stairs in view and ring entries never stare back out the entry door', () => {
+  const ringDelta = (a: number, b: number): number => Math.abs(((a - b + 1.5) % 1) - 0.5);
+  const stopById = new Map(STOPS.map((stop) => [stop.id, stop]));
+  const rawById = new Map(RAW_STOPS.map((stop) => [stop.id, stop]));
+  const world = createWorld(WORLD);
+
+  const facingFor = (fromId: string, toId: string): number => {
+    const place = WORLD.places.find((one) => one.id === fromId);
+    assert.ok(place, `missing place ${fromId}`);
+    for (const spot of place.hotspots) {
+      if (spot.kind !== 'go' && spot.kind !== 'back') continue;
+      const first = spot.act[0];
+      if (first !== undefined && 'go' in first && first.go === toId) {
+        return first.facing ?? 0.25;
+      }
+    }
+    assert.fail(`missing way ${fromId} -> ${toId}`);
+  };
+
+  for (const fromId of ['brazier', 'kitchen', 'downstairs']) {
+    const arrived = facingFor(fromId, 'boxstairs');
+    assert.ok(
+      ringDelta(arrived, 0.0773) <= 0.139,
+      `${fromId} -> boxstairs arrives at ${String(arrived)}, keeping upstairs (0.0773) in view`,
+    );
+  }
+
+  for (const fromId of ['upstairs', 'upperhall']) {
+    const arrived = facingFor(fromId, 'landing');
+    assert.ok(
+      ringDelta(arrived, 0.1342) <= 0.139 && ringDelta(arrived, 0.345) <= 0.139,
+      `${fromId} -> landing arrives at ${String(arrived)}, keeping both stairs (0.1342) and hall (0.345) in view`,
+    );
+  }
+
+  const stepsStore = facingFor('steps', 'storehouse');
+  assert.ok(
+    ringDelta(stepsStore, 0.05) <= 0.139,
+    `steps -> storehouse arrives at ${String(stepsStore)}, keeping loft ladder (0.05) in view`,
+  );
+
+  // symmetric doorway back from alley to stairs
+  const alley = world.def.places.find((one) => one.id === 'alley');
+  assert.ok(alley);
+  assert.ok(
+    alley.hotspots.some((spot) => {
+      const first = spot.act[0];
+      return first !== undefined && 'go' in first && first.go === 'stairs';
+    }),
+    'alley has symmetric doorway back to stairs',
+  );
+
+  // forward ring entries never drop the visitor staring straight out the reciprocal door
+  for (const [fromId, toId, minDelta] of [
+    ['front', 'entrance', 0.14],
+    ['brazier', 'passage', 0.14],
+    ['brazier', 'kitchen', 0.14],
+    ['boxstairs', 'kitchen', 0.14],
+    ['entry', 'bkitchen', 0.14],
+    ['great', 'altar', 0.11],
+  ] as const) {
+    const dest = rawById.get(toId);
+    const destStop = stopById.get(toId);
+    assert.ok(dest !== undefined && destStop !== undefined);
+    const recip = dest.ways.find((way) => way.to === fromId);
+    assert.ok(recip, `missing reciprocal way on ${toId} -> ${fromId}`);
+    const arrived = facingFor(fromId, toId);
+    assert.ok(
+      ringDelta(arrived, recip.u) >= minDelta,
+      `${fromId} -> ${toId} (f=${String(arrived)}) is too close to entry door ${String(recip.u)}`,
+    );
+  }
+});
+
+await test('Myst puzzle chain gates House 2 behind the cedar box and altar seal without changing TOTAL', () => {
+  assert.equal(TOTAL, 64);
+  const world = createWorld(WORLD);
+
+  // Back gate blocks alley until unlocked with gate-key
+  assert.ok(world.restore({ ...world.snapshot(), at: 'gate' }));
+  assert.equal(
+    world
+      .hotspots()
+      .some((spot) => spot.act.some((effect) => 'go' in effect && effect.go === 'alley')),
+    false,
+    'gate -> alley should be gated behind gate-open',
+  );
+  const lockedGate = world.touch('gate-latch');
+  assert.ok(lockedGate.some((event) => event.type === 'sound' && event.name === 'wood'));
+  assert.notEqual(world.fact('gate-open'), true);
+
+  // Inspect & unlock the cedar puzzle box in boxstairs
+  assert.ok(world.restore({ ...world.snapshot(), at: 'boxstairs' }));
+  const claimSpot = world.hotspots().find((one) => one.id === 'claim-box');
+  assert.ok(claimSpot);
+  assert.equal(claimSpot.hidden, true);
+  assert.equal(claimSpot.reach, 0);
+  const inspectBox = world.touch('puzzle-box');
+  assert.ok(inspectBox.some((event) => event.type === 'sound' && event.name === 'puzzlebox'));
+  world.touch('claim-box');
+  assert.equal(world.fact('box-solved'), true);
+  assert.deepEqual(world.state.items, ['gate-key', 'seal-half']);
+
+  // Unlock gate -> alley with gate-key
+  assert.ok(world.restore({ ...world.snapshot(), at: 'gate' }));
+  world.touch('gate-latch', 'gate-key');
+  assert.equal(world.fact('gate-open'), true);
+  assert.deepEqual(world.state.items, ['seal-half']);
+  assert.ok(
+    world
+      .hotspots()
+      .some((spot) => spot.act.some((effect) => 'go' in effect && effect.go === 'alley')),
+    'gate -> alley opens once gate-latch is unlocked',
+  );
+
+  // Complete the split family seal at the House 2 altar
+  assert.ok(world.restore({ ...world.snapshot(), at: 'altar' }));
+  const missingHalf = world.touch('puzzle-seal');
+  assert.ok(missingHalf.some((event) => event.type === 'sound' && event.name === 'wood'));
+  assert.notEqual(world.fact('seal-complete'), true);
+  world.touch('puzzle-seal', 'seal-half');
+  assert.equal(world.fact('seal-complete'), true);
+  assert.deepEqual(world.state.items, ['family-seal']);
+});
+
+await test('interactive lanterns toggle smoothly across all LANTERNS stops', () => {
+  const world = createWorld(WORLD);
+  for (const stopId of Object.keys(LANTERNS)) {
+    assert.ok(world.restore({ ...world.snapshot(), at: stopId }));
+    assert.notEqual(world.fact(`lit-${stopId}`), true);
+    const light = world.touch(`lantern-${stopId}`);
+    assert.ok(light.some((event) => event.type === 'sound' && event.name === 'lantern'));
+    assert.equal(world.fact(`lit-${stopId}`), true);
+    const snuff = world.touch(`lantern-${stopId}-off`);
+    assert.ok(snuff.some((event) => event.type === 'sound' && event.name === 'shut'));
+    assert.equal(world.fact(`lit-${stopId}`), false);
+  }
+});
+
+await test('detailed drawPlan collects clickable stair and cross-house shortcuts for visited rooms', () => {
+  const noop = (): void => {
+    /* mock canvas method */
+  };
+  const ctx = new Proxy(
+    {
+      measureText: (text: string) => ({ width: text.length * 7 }),
+      font: '10px monospace',
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      globalAlpha: 1,
+      textAlign: 'left',
+      textBaseline: 'top',
+    },
+    {
+      get(target, prop) {
+        if (prop in target) return target[prop as keyof typeof target];
+        return noop;
+      },
+      set(target, prop, value: unknown) {
+        (target as Record<string | symbol, unknown>)[prop] = value;
+        return true;
+      },
+    },
+  ) as unknown as CanvasRenderingContext2D;
+
+  let shortcuts: readonly PlanShortcutRect[] = [];
+  drawPlan(
+    ctx,
+    [10, 10, 520, 210],
+    'gate',
+    0,
+    new Set(['street', 'boxstairs', 'landing', 'gate', 'alley']),
+    {
+      plan: 'one',
+      detailed: true,
+      crossLabels: { gate: 'H2', alley: 'H1' },
+      onShortcuts: (list) => {
+        shortcuts = list;
+      },
+    },
+  );
+  assert.ok(
+    shortcuts.some(
+      (one) =>
+        one.kind === 'stair' &&
+        one.roomId === 'boxstairs' &&
+        one.targetPlan === 'one-up' &&
+        one.w > 0 &&
+        one.h > 0,
+    ),
+    'expected stair shortcut on boxstairs from one -> one-up',
+  );
+  assert.ok(
+    shortcuts.some(
+      (one) =>
+        one.kind === 'house' &&
+        one.roomId === 'gate' &&
+        one.targetPlan === 'two' &&
+        one.w > 0 &&
+        one.h > 0,
+    ),
+    'expected cross-house shortcut on gate from one -> two',
+  );
 });

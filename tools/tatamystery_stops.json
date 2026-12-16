@@ -171,6 +171,12 @@
           "u": 0.5,
           "v": 0.94,
           "back": true
+        },
+        {
+          "to": "entrance",
+          "u": 0.19,
+          "v": 0.6,
+          "facing": 0.82
         }
       ],
       "finds": [
@@ -273,19 +279,19 @@
           "to": "kitchen",
           "u": 0.258,
           "v": 0.6,
-          "facing": 0.2809
+          "facing": 0.62
         },
         {
           "to": "boxstairs",
           "u": 0.774,
           "v": 0.62,
-          "facing": 0.2762
+          "facing": 0.14
         },
         {
           "to": "passage",
           "u": 0.579,
           "v": 0.62,
-          "facing": 0.4027
+          "facing": 0.84
         },
         {
           "to": "front",
@@ -378,7 +384,7 @@
           "to": "kitchen",
           "u": 0.4807,
           "v": 0.62,
-          "facing": 0.2809
+          "facing": 0.72
         },
         {
           "to": "brazier",
@@ -430,7 +436,7 @@
           "to": "landing",
           "u": 0.5,
           "v": 0.42,
-          "facing": 0.3356
+          "facing": 0.23
         },
         {
           "to": "boxstairs",
@@ -520,6 +526,13 @@
           "to": "downstairs",
           "u": 0.72,
           "v": 0.74
+        },
+        {
+          "to": "landing",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true,
+          "facing": 0.23
         }
       ],
       "finds": [
@@ -555,7 +568,7 @@
           "to": "boxstairs",
           "u": 0.5,
           "v": 0.62,
-          "facing": 0.2762
+          "facing": 0.19
         }
       ],
       "finds": [
@@ -960,7 +973,7 @@
           "to": "storehouse",
           "u": 0.5157,
           "v": 0.53,
-          "facing": 0.35
+          "facing": 0.96
         },
         {
           "to": "pine",
@@ -1082,7 +1095,8 @@
           "to": "storehouse",
           "u": 0.12,
           "v": 0.9,
-          "back": true
+          "back": true,
+          "facing": 0.75
         }
       ],
       "finds": [
@@ -1424,7 +1438,7 @@
           "to": "boxstairs",
           "u": 0.37,
           "v": 0.55,
-          "facing": 0.981
+          "facing": 0.04
         }
       ],
       "finds": [
@@ -1478,6 +1492,11 @@
           "u": 0.5,
           "v": 0.94,
           "back": true
+        },
+        {
+          "to": "stairs",
+          "u": 0.3,
+          "v": 0.48
         }
       ],
       "finds": [
@@ -1524,7 +1543,7 @@
           "to": "bkitchen",
           "u": 0.52,
           "v": 0.5,
-          "facing": 0.2717
+          "facing": 0.68
         },
         {
           "to": "alley",
@@ -1671,8 +1690,8 @@
         },
         {
           "to": "stairs",
-          "u": 0.64,
-          "v": 0.58
+          "u": 0.61,
+          "v": 0.52
         }
       ],
       "finds": [
@@ -1707,7 +1726,7 @@
           "to": "bkitchen",
           "u": 0.5,
           "v": 0.72,
-          "facing": 0.2717
+          "facing": 0.14
         },
         {
           "to": "cabinet",
@@ -1800,7 +1819,8 @@
           "to": "cabinet",
           "u": 0.5,
           "v": 0.94,
-          "back": true
+          "back": true,
+          "facing": 0.61
         }
       ],
       "finds": [
@@ -2049,7 +2069,8 @@
         {
           "to": "altar",
           "u": 0.0571,
-          "v": 0.6
+          "v": 0.6,
+          "facing": 0.36
         },
         {
           "to": "eightmat",
@@ -2066,6 +2087,11 @@
           "to": "shelves",
           "u": 0.74,
           "v": 0.55
+        },
+        {
+          "to": "sixmat",
+          "u": 0.85,
+          "v": 0.56
         }
       ],
       "finds": [
@@ -2390,6 +2416,12 @@
           "u": 0.8556,
           "v": 0.68,
           "back": true
+        },
+        {
+          "to": "bkitchen",
+          "u": 0.62,
+          "v": 0.56,
+          "facing": 0.29
         }
       ],
       "finds": [

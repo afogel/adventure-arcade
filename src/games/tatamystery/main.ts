@@ -18,15 +18,65 @@ import { startLoop } from '../engine/loop';
 import { MOODS } from '../engine/music-score';
 import type { Mood } from '../engine/music-score';
 import { t } from './i18n';
-import { ALIVE, DETAILS, FINDS, NOTICED, ROOMS, STOPS, TOTAL, WORLD } from './world';
+import {
+  ALIVE,
+  DETAILS,
+  FINDS,
+  LANTERNS,
+  NOTICED,
+  NOTES,
+  PUZZLE_ROOMS,
+  ROOMS,
+  STOPS,
+  TOTAL,
+  WORLD,
+} from './world';
 import type { Detail } from './world';
 import { discoveredPlans, drawPlan, facing, groundOf, planOf, roomOf } from './plan';
-import type { PlanId } from './plan';
+import type { PlanId, PlanRoomRect, PlanShortcutRect } from './plan';
 
 /** Points for each thing noticed, and for doing it all without dawdling. */
 const PER_FIND = 20000;
 const QUICK = 100000;
 const QUICK_LOSS_PER_SECOND = 250;
+const PREFS_KEY = 'tatamystery.prefs';
+
+interface Prefs {
+  glints: boolean;
+  music: boolean;
+  ambience: boolean;
+}
+
+const prefs: Prefs = (() => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PREFS_KEY) ?? 'null') as Partial<Prefs> | null;
+    return {
+      glints: raw?.glints !== false,
+      music: raw?.music !== false,
+      ambience: raw?.ambience !== false,
+    };
+  } catch {
+    return { glints: true, music: true, ambience: true };
+  }
+})();
+
+function savePrefs(): void {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // a browser that keeps nothing
+  }
+}
+
+function haptic(ms: number): void {
+  try {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const nav = navigator as Navigator & { vibrate?: (pattern: number) => boolean };
+    if (typeof nav.vibrate === 'function') nav.vibrate(ms);
+  } catch {
+    // haptic feedback unavailable
+  }
+}
 
 /** The houses' music: quiet variations for House 1, House 2, upstairs/lofts, and the gardens. */
 const HOUSE_MOODS: Readonly<Record<string, Mood>> = {
@@ -62,8 +112,40 @@ const PLAN_LABELS: Readonly<Record<PlanId, string>> = {
   'two-up': 'House 2 · 2F',
 };
 
+const DUSK_OUTDOOR = new Set([
+  'garden',
+  'sidepath',
+  'gate',
+  'alley',
+  'bveranda',
+  'hanging',
+  'bcourt',
+  'darkpass',
+]);
+
 const puffs: { u: number; v: number; age: number }[] = [];
 const splashes: { u: number; v: number; age: number }[] = [];
+const lampPowers = new Map<string, number>();
+for (const [id, spec] of Object.entries(LANTERNS)) lampPowers.set(id, spec.off);
+const puzzleDigits = [0, 0, 0];
+
+function renderPuzzleDials(): void {
+  for (let i = 0; i < 3; i++) {
+    byId(`dial-${String(i)}`).textContent = String(puzzleDigits[i] ?? 0);
+  }
+}
+
+function openPuzzle(): void {
+  if (!game.exploring || world.fact('box-solved') === true) return;
+  puzzleDigits[0] = 0;
+  puzzleDigits[1] = 0;
+  puzzleDigits[2] = 0;
+  renderPuzzleDials();
+  byId('mapbook').hidden = true;
+  byId('letterbook').hidden = true;
+  byId('optsbook').hidden = true;
+  byId('puzzlebox').hidden = false;
+}
 
 function stepSound(from: string, to: string, turn: boolean, seconds: number): boolean {
   const ground = groundOf(to) ?? groundOf(from) ?? 'boards';
@@ -107,6 +189,13 @@ function detailSound(kind: Detail['sound']): void {
   }
 }
 
+function currentDusk(): number {
+  const progress = Math.min(1, Math.max(0, (Number(world.fact('found')) || 0) / TOTAL));
+  const sealBonus = world.fact('seal-complete') === true ? 0.2 : 0;
+  const placeBonus = DUSK_OUTDOOR.has(roomOf(world.state.at)) ? 0.12 : 0;
+  return Math.min(0.92, Math.max(0, progress * 0.72 + sealBonus + placeBonus));
+}
+
 const best = bestScore('tatamystery.best');
 const game = need(
   explore({
@@ -119,8 +208,7 @@ const game = need(
     marks: canvasById('marks'),
     say: byId('say'),
     notebook: byId('notebook'),
-    // nothing is carried in these houses, only noticed
-    bag: document.createElement('div'),
+    bag: byId('bag'),
     t,
     // the ways on are always lit: the houses are a walk, not a maze
     hints: 'always',
@@ -136,35 +224,73 @@ const game = need(
     moods: HOUSE_MOODS,
     sounds: {
       noticed: () => {
+        haptic(12);
         beep(660, 0.5, 'sine', 0.06);
         beep(990, 0.9, 'sine', 0.04, 0, 0.12);
       },
       // wood running in a wooden groove, and the soft stop at the end
       slide: () => {
+        haptic(10);
         for (let rub = 0; rub < 6; rub++)
           beep(120 + rub * 6, 0.09, 'triangle', 0.03, -10, rub * 0.09);
         beep(80, 0.1, 'triangle', 0.05, -30, 0.6);
       },
       // drawn back shut again along the same wooden groove
       shut: () => {
+        haptic(10);
         for (let rub = 0; rub < 6; rub++)
           beep(150 - rub * 6, 0.09, 'triangle', 0.03, -10, rub * 0.09);
         beep(95, 0.1, 'triangle', 0.05, -30, 0.6);
       },
       // cast-iron lid lifted or set quietly back down
       lid: () => {
+        haptic(10);
         beep(520, 0.14, 'sine', 0.035, -35);
         beep(780, 0.1, 'sine', 0.02, -40, 0.02);
       },
+      // paper slip or scroll margin rustled open
+      cloth: () => {
+        detailSound('cloth');
+      },
+      puzzlebox: () => {
+        detailSound('wood');
+        openPuzzle();
+      },
+      unlock: () => {
+        haptic(18);
+        beep(330, 0.08, 'triangle', 0.04, 40);
+        beep(520, 0.14, 'sine', 0.045, 0, 0.06);
+        beep(660, 0.28, 'sine', 0.03, 0, 0.14);
+      },
+      lantern: () => {
+        haptic(10);
+        beep(880, 0.04, 'triangle', 0.025, 160);
+        beep(240, 0.35, 'sine', 0.035, 20, 0.04);
+      },
+      chime: () => {
+        haptic(18);
+        beep(392, 0.7, 'sine', 0.045);
+        beep(587.3, 0.9, 'sine', 0.035, 0, 0.12);
+        beep(784, 1.1, 'sine', 0.025, 0, 0.24);
+      },
+    },
+    frame: () => {
+      const dusk = currentDusk();
+      return { dusk, bloom: 0.7 + dusk * 0.25, dust: 0.5 };
     },
     onMarks: drawLife,
     onTouch: handleRoomTouch,
     onStep: ({ from, to, turn, seconds }) => stepSound(from, to, turn, seconds),
     onEvents: (events) => {
+      if (events.some((event) => event.type === 'noted')) unreadNotes = true;
+      syncSeen();
       showFound();
       if (events.some((event) => event.type === 'ended')) finishSoon = 2.4;
     },
-    onSaveFound: showTitle,
+    onSaveFound: () => {
+      syncSeen();
+      showTitle();
+    },
   }),
   'a canvas to draw the house on',
 );
@@ -226,10 +352,108 @@ function handleRoomTouch(at: { u: number; v: number }): boolean {
   return false;
 }
 
+let unreadNotes = false;
+let journalTab: 'letters' | 'notes' = 'letters';
+
+function renderObservations(): void {
+  const houses: { title: string; rows: { stopId: string; text: string }[] }[] = [
+    { title: t('House 1'), rows: [] },
+    { title: t('House 2'), rows: [] },
+  ];
+  for (const stop of STOPS) {
+    const isTwo = planOf(stop.id)?.startsWith('two') === true;
+    const target = isTwo ? houses[1] : houses[0];
+    if (!target) continue;
+    for (const find of FINDS.get(stop.id) ?? []) {
+      if (world.fact(`found-${find.id}`) !== true) continue;
+      const roomTitle = t(ROOMS[stop.id] ?? stop.id);
+      const desc = t(NOTICED[find.id] ?? find.id);
+      target.rows.push({ stopId: stop.id, text: `${roomTitle} — ${desc}` });
+    }
+  }
+  const list = byId('observations-list');
+  const sections: HTMLElement[] = [];
+  for (const house of houses) {
+    if (house.rows.length === 0) continue;
+    const heading = document.createElement('h2');
+    heading.textContent = house.title;
+    sections.push(heading);
+    const ul = document.createElement('ul');
+    for (const row of house.rows) {
+      const li = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'obs-row';
+      const label = document.createElement('span');
+      label.textContent = row.text;
+      const arrow = document.createElement('span');
+      arrow.className = 'obs-arrow';
+      arrow.setAttribute('aria-hidden', 'true');
+      arrow.textContent = '›';
+      btn.replaceChildren(label, arrow);
+      btn.addEventListener('click', () => {
+        if (row.stopId === world.state.at || game.travel(row.stopId)) {
+          byId('letterbook').hidden = true;
+          showFound();
+        }
+      });
+      li.appendChild(btn);
+      ul.appendChild(li);
+    }
+    sections.push(ul);
+  }
+  if (sections.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'dim';
+    empty.textContent = t('Nothing noted yet.');
+    sections.push(empty);
+  }
+  list.replaceChildren(...sections);
+}
+
+function showJournalTab(tab: 'letters' | 'notes'): void {
+  journalTab = tab;
+  const lettersActive = tab === 'letters';
+  byId('journal-letters').hidden = !lettersActive;
+  byId('journal-observations').hidden = lettersActive;
+  const tabLetters = buttonById('tab-letters');
+  const tabNotes = buttonById('tab-notes');
+  tabLetters.classList.toggle('active', lettersActive);
+  tabNotes.classList.toggle('active', !lettersActive);
+  tabLetters.setAttribute('aria-pressed', String(lettersActive));
+  tabNotes.setAttribute('aria-pressed', String(!lettersActive));
+}
+
 function showFound(): void {
   byId('found').textContent = String(found());
-  // the letters button is there once there is a letter to read
-  byId('letters').hidden = world.state.notes.length === 0;
+  byId('room-name').textContent = t(ROOMS[world.state.at] ?? '');
+  byId('letters').classList.toggle('unread', unreadNotes);
+  byId('notebook-empty').hidden = world.state.notes.length > 0;
+  renderObservations();
+}
+
+function applyPrefs(): void {
+  game.music.volume(prefs.music ? 1 : 0, 0.4);
+  game.ambience.volume(prefs.ambience ? 1 : 0, 0.4);
+  const rows: readonly (readonly [string, boolean])[] = [
+    ['opt-glints', prefs.glints],
+    ['opt-music', prefs.music],
+    ['opt-ambience', prefs.ambience],
+  ];
+  for (const [id, on] of rows) {
+    const btn = buttonById(id);
+    btn.setAttribute('aria-pressed', String(on));
+    btn.textContent = t(on ? 'ON' : 'OFF');
+  }
+}
+
+function openOptions(): void {
+  if (!game.exploring) return;
+  applyPrefs();
+  byId('mapbook').hidden = true;
+  byId('letterbook').hidden = true;
+  byId('puzzlebox').hidden = true;
+  byId('optsbook').hidden = false;
 }
 
 function showTitle(): void {
@@ -238,17 +462,40 @@ function showTitle(): void {
   showFound();
 }
 
+function syncLanternsNow(): void {
+  for (const [id, spec] of Object.entries(LANTERNS)) {
+    const power = world.fact(`lit-${id}`) === true ? spec.lit : spec.off;
+    lampPowers.set(id, power);
+    walk.lamp(id, spec.index, power);
+  }
+}
+
 function begin(fresh: boolean): void {
   unlockAudio();
   byId('title').hidden = true;
   byId('done').hidden = true;
   byId('letterbook').hidden = true;
   byId('mapbook').hidden = true;
+  byId('puzzlebox').hidden = true;
+  byId('optsbook').hidden = true;
   finishSoon = 0;
   puffs.length = 0;
   splashes.length = 0;
+  if (fresh && asked === undefined) {
+    seen.clear();
+    try {
+      localStorage.removeItem(SEEN_KEY);
+    } catch {
+      // a browser that keeps nothing
+    }
+    unreadNotes = false;
+    journalTab = 'letters';
+  }
   if (fresh && asked !== undefined) world.restore({ at: asked });
   game.begin(fresh && asked === undefined);
+  syncSeen();
+  syncLanternsNow();
+  applyPrefs();
   spent = Number(world.fact('spent')) || 0;
   showFound();
 }
@@ -257,6 +504,8 @@ function pause(): void {
   game.pause();
   byId('mapbook').hidden = true;
   byId('letterbook').hidden = true;
+  byId('puzzlebox').hidden = true;
+  byId('optsbook').hidden = true;
   byId('leave').hidden = false;
   showTitle();
   byId('title').hidden = false;
@@ -265,6 +514,11 @@ function pause(): void {
 function finish(): void {
   const score = Math.round(found() * PER_FIND + Math.max(0, QUICK - spent * QUICK_LOSS_PER_SECOND));
   if (score > best.read()) best.save(score);
+  byId('epilogue').textContent = t(
+    world.fact('seal-complete') === true
+      ? 'Both roofs of Naramachi stand quiet at dusk. With the family seal joined beside the altar, the winter houses rest warm in memory.'
+      : 'Both merchant houses stand quiet in the falling dusk. Every corner has been noticed, though the cedar seal still waits by the altar.',
+  );
   byId('final').textContent = String(score);
   byId('best').textContent = String(best.read());
   byId('done').hidden = false;
@@ -312,6 +566,15 @@ function updateSpatialAudio(dt: number): void {
 function update(dt: number): void {
   game.update(dt);
   updateSpatialAudio(dt);
+  for (const [id, spec] of Object.entries(LANTERNS)) {
+    const target = world.fact(`lit-${id}`) === true ? spec.lit : spec.off;
+    const prev = lampPowers.get(id) ?? spec.off;
+    const next = prev + (target - prev) * Math.min(1, dt * 4.5);
+    lampPowers.set(id, next);
+    walk.lamp(id, spec.index, next);
+  }
+  const planTarget = byId('stage').classList.contains('quiet') ? 0.42 : 1;
+  planAlpha += (planTarget - planAlpha) * Math.min(1, dt * 3);
   for (const puff of puffs) puff.age += dt;
   while (puffs[0] && puffs[0].age > 1.4) puffs.shift();
   for (const splash of splashes) splash.age += dt;
@@ -346,12 +609,67 @@ const seen = new Set<string>(
 const planBtn = buttonById('plan-btn');
 let lastPlanBox = '';
 let mapPlan: PlanId = 'one';
+let lastMapRects: readonly PlanRoomRect[] = [];
+let lastMapShortcuts: readonly PlanShortcutRect[] = [];
+let selectedRoom: string | null = null;
+let planAlpha = 1;
+
+function syncSeen(): void {
+  let added = false;
+  for (const stopId of world.state.seen) {
+    const r = roomOf(stopId);
+    if (!seen.has(r)) {
+      seen.add(r);
+      added = true;
+    }
+  }
+  if (added) {
+    try {
+      localStorage.setItem(SEEN_KEY, [...seen].join(','));
+    } catch {
+      // a browser that keeps nothing
+    }
+  }
+}
+
+function pendingRooms(): Set<string> {
+  const out = new Set<string>();
+  for (const stop of STOPS) {
+    const room = roomOf(stop.id);
+    if (!seen.has(room)) continue;
+    const hasFind = (FINDS.get(stop.id) ?? []).some(
+      (item) => world.fact(`found-${item.id}`) !== true,
+    );
+    if (hasFind) {
+      out.add(room);
+      continue;
+    }
+    const puzzleFact = PUZZLE_ROOMS[stop.id];
+    if (puzzleFact !== undefined && world.fact(puzzleFact) !== true) {
+      out.add(room);
+      continue;
+    }
+    const place = WORLD.places.find((one) => one.id === stop.id);
+    const hasNote = (NOTES.get(stop.id) ?? []).some((entry) => {
+      const hotspot = place?.hotspots.find((one) => one.id === entry.id);
+      return hotspot !== undefined && world.holds(hotspot.when);
+    });
+    if (hasNote) out.add(room);
+  }
+  return out;
+}
+
+function resolveVisitedStop(roomId: string): string | null {
+  if (world.state.seen.includes(roomId)) return roomId;
+  return world.state.seen.find((stopId) => roomOf(stopId) === roomId) ?? null;
+}
 
 function renderMap(): void {
   const mapTabs = byId('map-tabs');
   const mapCanvas = canvasById('map-canvas');
   const plans = discoveredPlans(seen);
-  const current = planOf(walk.here);
+  const at = world.state.at;
+  const current = planOf(at);
   const list = current !== undefined && !plans.includes(current) ? [current, ...plans] : plans;
   mapTabs.replaceChildren(
     ...list.map((id) => {
@@ -362,6 +680,7 @@ function renderMap(): void {
       btn.setAttribute('aria-pressed', String(id === mapPlan));
       btn.addEventListener('click', () => {
         mapPlan = id;
+        selectedRoom = null;
         renderMap();
       });
       return btn;
@@ -377,24 +696,53 @@ function renderMap(): void {
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, wide, high);
   const looking = walk.inPicture(0.5, 0.5);
-  drawPlan(
+  const pending = pendingRooms();
+  lastMapShortcuts = [];
+  lastMapRects = drawPlan(
     ctx,
     [10, 10, wide - 20, high - 20],
-    walk.here,
-    facing(walk.here, looking?.u ?? 0.5),
+    at,
+    facing(at, looking?.u ?? 0.5),
     seen,
     {
       plan: mapPlan,
       detailed: true,
+      pendingRooms: pending,
+      selected: selectedRoom,
+      crossLabels: { gate: t('H2'), alley: t('H1') },
+      onShortcuts: (shortcuts) => {
+        lastMapShortcuts = shortcuts;
+      },
       label: (id) =>
         t(ROOMS[id] ?? id).replace(/^The ([a-z])/u, (_m, ch: string) => ch.toUpperCase()),
     },
   );
+  const mapInfo = byId('map-info');
+  const mapGo = buttonById('map-go');
+  if (selectedRoom === null) {
+    mapInfo.textContent = t('Tap a room to walk back.');
+    mapGo.hidden = true;
+  } else {
+    const label = t(ROOMS[selectedRoom] ?? selectedRoom).replace(
+      /^The ([a-z])/u,
+      (_m, ch: string) => ch.toUpperCase(),
+    );
+    const status = pending.has(selectedRoom)
+      ? t('Something small is still waiting here.')
+      : t('Everything here noticed.');
+    mapInfo.textContent = `${label} · ${status}`;
+    const dest = selectedRoom === roomOf(at) ? null : resolveVisitedStop(selectedRoom);
+    mapGo.hidden = dest === null;
+  }
 }
 
 function openMap(): void {
   if (!game.exploring) return;
-  mapPlan = planOf(walk.here) ?? discoveredPlans(seen)[0] ?? 'one';
+  syncSeen();
+  selectedRoom = null;
+  mapPlan = planOf(world.state.at) ?? discoveredPlans(seen)[0] ?? 'one';
+  byId('letterbook').hidden = true;
+  byId('optsbook').hidden = true;
   byId('mapbook').hidden = false;
   renderMap();
 }
@@ -439,6 +787,7 @@ function showPlan(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
   ];
   drawPlan(marks, box, walk.here, facing(walk.here, looking?.u ?? 0.5), seen, {
     floorTag: t(planOf(walk.here)?.endsWith('-up') === true ? '2F' : '1F'),
+    alpha: planAlpha,
   });
   const rectKey = `${String(Math.round(box[0]))},${String(Math.round(box[1]))},${String(Math.round(box[2]))},${String(Math.round(box[3]))}`;
   if (rectKey !== lastPlanBox) {
@@ -460,32 +809,82 @@ function drawLife(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
     byId('title').hidden === false ||
     byId('letterbook').hidden === false ||
     byId('mapbook').hidden === false ||
+    byId('puzzlebox').hidden === false ||
+    byId('optsbook').hidden === false ||
     byId('done').hidden === false;
   planBtn.hidden = !game.exploring || modalOpen;
+  const zoomBtn = buttonById('zoom-reset');
+  const zoomVisible = game.exploring && !modalOpen && walk.zoom > 1.06;
+  zoomBtn.hidden = !zoomVisible;
+  if (zoomVisible) zoomBtn.textContent = `${walk.zoom.toFixed(1)}× · ${t('Reset')}`;
   if (!game.exploring) return;
   showPlan(marks, frame);
   if (walking) return;
-  // something in the room catches the light now and then
-  for (const find of FINDS.get(walk.here) ?? []) {
-    if (world.fact(`found-${find.id}`) === true) continue;
-    const at = walk.onScreen(find.u, find.v);
-    if (at?.seen !== true) continue;
-    const glint = still ? 0.5 : 0.22 + 0.78 * Math.max(0, Math.sin(clock * 1.6 + find.u * 20)) ** 4;
-    if (glint < 0.02) continue;
-    const x = at.x * wide;
-    const y = at.y * high;
-    const arm = unit * 2.6 * glint;
-    marks.strokeStyle = `rgba(255,255,240,${String(0.9 * glint * clear)})`;
-    marks.lineWidth = unit * 0.35;
-    marks.beginPath();
-    marks.moveTo(x - arm, y);
-    marks.lineTo(x + arm, y);
-    marks.moveTo(x, y - arm);
-    marks.lineTo(x, y + arm);
-    marks.stroke();
+  const lantern = LANTERNS[walk.here];
+  if (lantern !== undefined && world.fact(`lit-${walk.here}`) === true) {
+    const at = walk.onScreen(lantern.u, lantern.v);
+    if (at?.seen === true) {
+      const pulse = still ? 1 : 0.9 + 0.1 * Math.sin(clock * 4.2);
+      const size = unit * 11 * pulse;
+      const halo = marks.createRadialGradient(
+        at.x * wide,
+        at.y * high,
+        0,
+        at.x * wide,
+        at.y * high,
+        size,
+      );
+      halo.addColorStop(0, `rgba(255,214,132,${String(0.28 * clear)})`);
+      halo.addColorStop(1, 'rgba(255,214,132,0)');
+      marks.fillStyle = halo;
+      marks.beginPath();
+      marks.arc(at.x * wide, at.y * high, size, 0, Math.PI * 2);
+      marks.fill();
+    }
+  }
+  if (prefs.glints) {
+    // something in the room catches the light now and then
+    for (const find of FINDS.get(walk.here) ?? []) {
+      if (world.fact(`found-${find.id}`) === true) continue;
+      const at = walk.onScreen(find.u, find.v);
+      if (at?.seen !== true) continue;
+      const glint = still
+        ? 0.5
+        : 0.22 + 0.78 * Math.max(0, Math.sin(clock * 1.6 + find.u * 20)) ** 4;
+      if (glint < 0.02) continue;
+      const x = at.x * wide;
+      const y = at.y * high;
+      const arm = unit * 2.6 * glint;
+      marks.strokeStyle = `rgba(255,255,240,${String(0.9 * glint * clear)})`;
+      marks.lineWidth = unit * 0.35;
+      marks.beginPath();
+      marks.moveTo(x - arm, y);
+      marks.lineTo(x + arm, y);
+      marks.moveTo(x, y - arm);
+      marks.lineTo(x, y + arm);
+      marks.stroke();
+    }
   }
   if (still) return;
-  for (const [n, one] of (ALIVE.get(walk.here) ?? []).entries()) {
+  const duskNow = currentDusk();
+  const roomAlive = ALIVE.get(walk.here) ?? [];
+  if (
+    duskNow > 0.25 &&
+    (DUSK_OUTDOOR.has(roomOf(walk.here)) || roomAlive.some((one) => one.kind === 'leaves'))
+  ) {
+    const haze = Math.min(1, (duskNow - 0.25) / 0.6) * clear;
+    for (let f = 0; f < 4; f++) {
+      const fx = ((Math.sin(clock * (0.28 + f * 0.07) + f * 2.1) + 1) * 0.38 + 0.12) * wide;
+      const fy = ((Math.cos(clock * (0.22 + f * 0.05) + f * 1.7) + 1) * 0.32 + 0.22) * high;
+      const shimmer = 0.25 + 0.75 * Math.max(0, Math.sin(clock * 2.1 + f * 1.9)) ** 2;
+      const rad = unit * (0.65 + 0.45 * shimmer);
+      marks.fillStyle = `rgba(246,226,136,${String(0.62 * shimmer * haze)})`;
+      marks.beginPath();
+      marks.arc(fx, fy, rad, 0, Math.PI * 2);
+      marks.fill();
+    }
+  }
+  for (const [n, one] of roomAlive.entries()) {
     if (one.kind === 'steam') {
       const at = walk.onScreen(one.u, one.v);
       if (at?.seen !== true) continue;
@@ -595,7 +994,45 @@ buttonById('again').addEventListener('click', () => {
 buttonById('leave').addEventListener('click', leaveGame);
 buttonById('pause').addEventListener('click', pause);
 buttonById('letters').addEventListener('click', () => {
+  unreadNotes = false;
+  byId('letters').classList.remove('unread');
+  showJournalTab(journalTab);
+  showFound();
+  byId('optsbook').hidden = true;
+  byId('mapbook').hidden = true;
   byId('letterbook').hidden = false;
+});
+buttonById('opts-btn').addEventListener('click', openOptions);
+buttonById('opt-glints').addEventListener('click', () => {
+  prefs.glints = !prefs.glints;
+  savePrefs();
+  applyPrefs();
+});
+buttonById('opt-music').addEventListener('click', () => {
+  prefs.music = !prefs.music;
+  savePrefs();
+  applyPrefs();
+});
+buttonById('opt-ambience').addEventListener('click', () => {
+  prefs.ambience = !prefs.ambience;
+  savePrefs();
+  applyPrefs();
+});
+buttonById('opts-close').addEventListener('click', () => {
+  byId('optsbook').hidden = true;
+});
+buttonById('zoom-reset').addEventListener('pointerdown', (event) => {
+  event.stopPropagation();
+});
+buttonById('zoom-reset').addEventListener('click', (event) => {
+  event.stopPropagation();
+  walk.setZoom(1);
+});
+buttonById('tab-letters').addEventListener('click', () => {
+  showJournalTab('letters');
+});
+buttonById('tab-notes').addEventListener('click', () => {
+  showJournalTab('notes');
 });
 buttonById('fold').addEventListener('click', () => {
   byId('letterbook').hidden = true;
@@ -607,10 +1044,76 @@ planBtn.addEventListener('click', (event) => {
   event.stopPropagation();
   openMap();
 });
+canvasById('map-canvas').addEventListener('click', (event) => {
+  const mapCanvas = canvasById('map-canvas');
+  const rect = mapCanvas.getBoundingClientRect();
+  if (rect.width === 0 || rect.height === 0) return;
+  const rx = (event.clientX - rect.left) / rect.width;
+  const ry = (event.clientY - rect.top) / rect.height;
+  const turned = mapCanvas.clientWidth > mapCanvas.clientHeight !== rect.width > rect.height;
+  const x = (turned ? ry : rx) * mapCanvas.clientWidth;
+  const y = (turned ? 1 - rx : ry) * mapCanvas.clientHeight;
+  const plans = discoveredPlans(seen);
+  const shortcut = lastMapShortcuts.find(
+    (one) =>
+      x >= one.x &&
+      x <= one.x + one.w &&
+      y >= one.y &&
+      y <= one.y + one.h &&
+      plans.includes(one.targetPlan),
+  );
+  if (shortcut) {
+    mapPlan = shortcut.targetPlan;
+    selectedRoom = null;
+    beep(480, 0.06, 'sine', 0.03);
+    renderMap();
+    return;
+  }
+  const hit = lastMapRects.find(
+    (one) =>
+      x >= one.x && x <= one.x + one.w && y >= one.y && y <= one.y + one.h && seen.has(one.id),
+  );
+  if (!hit) return;
+  selectedRoom = hit.id;
+  renderMap();
+});
+buttonById('map-go').addEventListener('click', () => {
+  if (selectedRoom === null) return;
+  const stop = resolveVisitedStop(selectedRoom);
+  if (stop === null) return;
+  if (game.travel(stop)) {
+    byId('mapbook').hidden = true;
+    showFound();
+  }
+});
 buttonById('map-close').addEventListener('click', () => {
   byId('mapbook').hidden = true;
 });
-for (const id of ['letterbook', 'mapbook'] as const) {
+for (const stepBtn of document.querySelectorAll<HTMLButtonElement>('#puzzlebox .dial-step')) {
+  stepBtn.addEventListener('click', () => {
+    const idx = Number(stepBtn.dataset.dial ?? -1);
+    const dir = Number(stepBtn.dataset.dir ?? 0);
+    if (idx < 0 || idx > 2) return;
+    puzzleDigits[idx] = ((puzzleDigits[idx] ?? 0) + dir + 10) % 10;
+    renderPuzzleDials();
+    beep(360 + (puzzleDigits[idx] ?? 0) * 28, 0.05, 'triangle', 0.03, -20);
+  });
+}
+buttonById('puzzle-try').addEventListener('click', () => {
+  if (puzzleDigits[0] === 4 && puzzleDigits[1] === 2 && puzzleDigits[2] === 7) {
+    byId('puzzlebox').hidden = true;
+    game.trigger('claim-box');
+    syncSeen();
+    showFound();
+  } else {
+    detailSound('wood');
+    game.say('The brass wheels catch. Count the house clues again.');
+  }
+});
+buttonById('puzzle-close').addEventListener('click', () => {
+  byId('puzzlebox').hidden = true;
+});
+for (const id of ['letterbook', 'mapbook', 'puzzlebox', 'optsbook'] as const) {
   const overlay = byId(id);
   overlay.addEventListener('click', (event) => {
     if (event.target === overlay) overlay.hidden = true;
@@ -620,6 +1123,14 @@ byId('hud').addEventListener('pointerdown', () => {
   game.immersion.stir();
 });
 addEventListener('keydown', (event) => {
+  if (byId('optsbook').hidden === false) {
+    if (event.key === 'Escape') byId('optsbook').hidden = true;
+    return;
+  }
+  if (byId('puzzlebox').hidden === false) {
+    if (event.key === 'Escape') byId('puzzlebox').hidden = true;
+    return;
+  }
   if (byId('mapbook').hidden === false) {
     if (event.key === 'Escape' || event.key === 'm' || event.key === 'M') {
       byId('mapbook').hidden = true;
@@ -646,5 +1157,6 @@ addEventListener('keydown', (event) => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && game.exploring) pause();
 });
+applyPrefs();
 showTitle();
 startLoop(update, game.draw, { pauseWhenHidden: true });

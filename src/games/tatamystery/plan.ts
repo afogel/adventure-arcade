@@ -285,6 +285,24 @@ export function facing(stop: string, u: number): number {
   return (FACES.get(stop) ?? 0) + (data ? across(data, u) : 0);
 }
 
+export interface PlanRoomRect {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+export interface PlanShortcutRect {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly targetPlan: PlanId;
+  readonly kind: 'stair' | 'house';
+  readonly roomId: string;
+}
+
 export interface DrawPlanOptions {
   /** Which floor to draw; defaults to the floor `here` is on. */
   plan?: PlanId;
@@ -294,6 +312,16 @@ export interface DrawPlanOptions {
   label?: (roomId: string) => string;
   /** Short floor tag for the mini-map badge (`1F`, `2F`). */
   floorTag?: string;
+  /** Rooms that still have an unfound item or unread note. */
+  pendingRooms?: ReadonlySet<string>;
+  /** Visited room selected for fast travel. */
+  selected?: string | null;
+  /** Labels drawn beside cross-house threshold walls (gate -> H2, alley -> H1). */
+  crossLabels?: Readonly<Record<string, string>>;
+  /** Receives clickable stair and cross-house badge bounds in detailed view. */
+  onShortcuts?: (shortcuts: readonly PlanShortcutRect[]) => void;
+  /** Overall opacity applied to every plan element (0..1). */
+  alpha?: number;
 }
 
 interface FittedLabel {
@@ -386,11 +414,12 @@ export function drawPlan(
   heading: number,
   seen: ReadonlySet<string>,
   options: DrawPlanOptions = {},
-): void {
+): readonly PlanRoomRect[] {
   const currentPlan = planOf(here);
   const activePlan = options.plan ?? currentPlan;
-  if (activePlan === undefined) return;
+  if (activePlan === undefined) return [];
   const detailed = options.detailed === true;
+  const a = options.alpha ?? 1;
   const rooms = Object.entries(ROOMS).filter(([, room]) => room.plan === activePlan);
   let left = Infinity;
   let right = -Infinity;
@@ -438,30 +467,40 @@ export function drawPlan(
 
   ctx.save();
   const topPad = detailed ? mat * 0.35 : mat * 0.55;
+  ctx.globalAlpha = a;
   ctx.fillStyle = detailed ? '#0d0a09e6' : '#0a0809ba';
   ctx.fillRect(ox - mat * 0.4, oy - topPad, drawW + mat * 0.8, drawH + topPad + mat * 0.4);
   ctx.strokeStyle = '#f3e7cf38';
   ctx.lineWidth = Math.max(1, line * 0.8);
   ctx.strokeRect(ox - mat * 0.4, oy - topPad, drawW + mat * 0.8, drawH + topPad + mat * 0.4);
 
+  const rects: PlanRoomRect[] = [];
+  const shortcuts: PlanShortcutRect[] = [];
   const currentRoom = roomOf(here);
   for (const [id, room] of rooms) {
     const [bx, by, bw, bh] = roomBox(...room.box);
+    rects.push({ id, x: bx, y: by, w: bw, h: bh });
     const walked = seen.has(id);
     const current = id === currentRoom;
+    const selected = detailed && walked && options.selected === id;
     const adj = !walked && adjacent.has(id);
     if (walked) {
-      ctx.globalAlpha = current ? 1 : 0.68;
+      ctx.globalAlpha = (current ? 1 : 0.68) * a;
       ctx.fillStyle = COLOURS[room.ground];
       ctx.fillRect(bx, by, bw, bh);
+      if (selected) {
+        ctx.globalAlpha = 0.2 * a;
+        ctx.fillStyle = '#ffe14d';
+        ctx.fillRect(bx, by, bw, bh);
+      }
     } else if (adj) {
-      ctx.globalAlpha = 0.1;
+      ctx.globalAlpha = 0.1 * a;
       ctx.fillStyle = '#f3e7cf';
       ctx.fillRect(bx, by, bw, bh);
     }
-    ctx.lineWidth = current ? line * 1.45 : line;
-    ctx.globalAlpha = current ? 1 : walked ? 0.88 : adj ? 0.55 : 0.22;
-    ctx.strokeStyle = current ? '#ffe14d' : '#f3e7cf';
+    ctx.lineWidth = selected ? line * 1.9 : current ? line * 1.45 : line;
+    ctx.globalAlpha = (selected || current ? 1 : walked ? 0.88 : adj ? 0.55 : 0.22) * a;
+    ctx.strokeStyle = selected ? '#fff6e4' : current ? '#ffe14d' : '#f3e7cf';
     const inset = ctx.lineWidth / 2;
     ctx.strokeRect(bx + inset, by + inset, bw - ctx.lineWidth, bh - ctx.lineWidth);
   }
@@ -481,7 +520,7 @@ export function drawPlan(
     const mx = (ax + bx) / 2;
     const my = (ay + by) / 2;
     const half = Math.min(len * 0.28, mat * 0.34);
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = a;
     ctx.strokeStyle = '#181210';
     ctx.lineWidth = line * 2.5;
     ctx.beginPath();
@@ -496,7 +535,7 @@ export function drawPlan(
     ctx.stroke();
   }
 
-  // stairs & cross-house gate markers
+  // stairs, pending markers & cross-house gate markers
   for (const [id, room] of rooms) {
     if (!seen.has(id)) continue;
     const [bx, by, bw, bh] = roomBox(...room.box);
@@ -506,7 +545,7 @@ export function drawPlan(
       const sh = Math.min(bh * 0.28, mat * 0.44);
       const sx = bx + bw - sw - line * 1.8;
       const sy = by + line * 1.8;
-      ctx.globalAlpha = 0.92;
+      ctx.globalAlpha = 0.92 * a;
       ctx.strokeStyle = '#fff4d6';
       ctx.lineWidth = Math.max(1, line * 0.85);
       for (let step = 0; step < 3; step++) {
@@ -523,18 +562,76 @@ export function drawPlan(
         ctx.textAlign = 'right';
         ctx.textBaseline = 'top';
         ctx.fillText(mark, sx - line, sy);
+        const targetPlan: PlanId =
+          activePlan === 'one'
+            ? 'one-up'
+            : activePlan === 'one-up'
+              ? 'one'
+              : activePlan === 'two'
+                ? 'two-up'
+                : 'two';
+        shortcuts.push({
+          x: sx - mat * 0.38,
+          y: sy - line,
+          w: sw + mat * 0.44,
+          h: sh + line * 2,
+          targetPlan,
+          kind: 'stair',
+          roomId: id,
+        });
       }
+    }
+    if (detailed && options.pendingRooms?.has(id) === true) {
+      const dotR = Math.max(2.2, mat * 0.1);
+      ctx.globalAlpha = 0.92 * a;
+      ctx.fillStyle = '#ffe14d';
+      ctx.beginPath();
+      ctx.arc(bx + bw - line * 2 - dotR, by + bh - line * 2 - dotR, dotR, 0, Math.PI * 2);
+      ctx.fill();
     }
     if (HOUSE_LINKS.has(id)) {
       const [rx, ry, rw, rh] = room.box;
       const wy = id === 'alley' ? ry : ry + rh;
-      ctx.globalAlpha = 0.95;
+      ctx.globalAlpha = 0.95 * a;
       ctx.strokeStyle = '#ffe14d';
       ctx.lineWidth = line * 2;
       ctx.beginPath();
       ctx.moveTo(px(rx + rw / 2 - 0.35, wy), py(rx + rw / 2 - 0.35, wy));
       ctx.lineTo(px(rx + rw / 2 + 0.35, wy), py(rx + rw / 2 + 0.35, wy));
       ctx.stroke();
+      const cross = detailed ? options.crossLabels?.[id] : undefined;
+      if (cross !== undefined) {
+        const barX = px(rx + rw / 2, wy);
+        const barY = py(rx + rw / 2, wy);
+        const tagPx = Math.max(8, Math.round(mat * 0.22));
+        ctx.save();
+        ctx.font = `bold ${String(tagPx)}px "DotGothic16", monospace`;
+        const pillW = ctx.measureText(cross).width + tagPx * 0.9;
+        const pillH = tagPx * 1.35;
+        const cx = Math.max(x + pillW / 2 + 2, Math.min(x + wide - pillW / 2 - 2, barX));
+        const nudgeY = rotate ? 0 : barY < by + bh / 2 ? -pillH * 0.7 : pillH * 0.7;
+        const cy = Math.max(y + pillH / 2 + 2, Math.min(y + high - pillH / 2 - 2, barY + nudgeY));
+        ctx.globalAlpha = 0.95 * a;
+        ctx.fillStyle = '#1a120ce6';
+        ctx.fillRect(cx - pillW / 2, cy - pillH / 2, pillW, pillH);
+        ctx.strokeStyle = '#ffe14d';
+        ctx.lineWidth = Math.max(1, line * 0.8);
+        ctx.strokeRect(cx - pillW / 2, cy - pillH / 2, pillW, pillH);
+        ctx.fillStyle = '#ffe14d';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(cross, cx, cy);
+        ctx.restore();
+        shortcuts.push({
+          x: cx - pillW / 2 - 4,
+          y: cy - pillH / 2 - 4,
+          w: pillW + 8,
+          h: pillH + 8,
+          targetPlan: id === 'gate' ? 'two' : 'one',
+          kind: 'house',
+          roomId: id,
+        });
+      }
     }
   }
 
@@ -546,7 +643,7 @@ export function drawPlan(
     const [cx, cy] = middle(mine);
     const size = mat * (detailed ? 0.34 : 0.7);
     ctx.save();
-    ctx.globalAlpha = detailed ? 0.85 : 1;
+    ctx.globalAlpha = (detailed ? 0.85 : 1) * a;
     ctx.translate(px(cx, cy), py(cx, cy));
     ctx.rotate(heading + (rotate ? Math.PI / 2 : 0));
     ctx.beginPath();
@@ -583,7 +680,7 @@ export function drawPlan(
       ctx.translate(bx + bw / 2, by + bh / 2);
       if (vertical) ctx.rotate(-Math.PI / 2);
       ctx.font = `${String(fontPx)}px "DotGothic16", monospace`;
-      ctx.globalAlpha = walked ? 0.95 : 0.6;
+      ctx.globalAlpha = (walked ? 0.95 : 0.6) * a;
       ctx.strokeStyle = '#0d0907e0';
       ctx.lineWidth = Math.max(2, fontPx * 0.24);
       ctx.fillStyle = walked ? '#fff6e4' : '#f3e7cf';
@@ -597,7 +694,7 @@ export function drawPlan(
   } else {
     const tag = options.floorTag ?? (activePlan.endsWith('-up') ? '2F' : '1F');
     const tagPx = Math.max(8, Math.round(mat * 0.5));
-    ctx.globalAlpha = 0.92;
+    ctx.globalAlpha = 0.92 * a;
     ctx.font = `bold ${String(tagPx)}px "DotGothic16", monospace`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
@@ -606,4 +703,6 @@ export function drawPlan(
     drawVisitor();
   }
   ctx.restore();
+  options.onShortcuts?.(shortcuts);
+  return rects;
 }
