@@ -70,8 +70,12 @@ uniform vec4 sway[${String(MAX_SWAYS)}];
 uniform float time;
 out vec4 colour;
 
+float distOf(vec2 p) {
+  return 1.0 / mix(lens.w, lens.z, textureLod(depthMap, p, 0.0).r);
+}
+
 vec3 placeOf(vec2 p) {
-  float z = 1.0 / mix(lens.w, lens.z, textureLod(depthMap, p, 0.0).r);
+  float z = distOf(p);
   if (ring > 0.5) {
     // the picture goes the whole way round: across it is an angle, not a place on a flat wall
     float angle = (p.x - 0.25) * 6.2831853;
@@ -100,8 +104,11 @@ void main() {
 
   // where a near thing ends and the far wall begins, the sheet is stretched thin between them:
   // it is marked as a guess, so the other stop's picture wins there when there is one
-  float here = -placeOf(uv).z;
-  float jump = max(abs(across.z), abs(down.z)) / here;
+  float here = distOf(uv);
+  float jump = max(
+    abs(distOf(uv + vec2(step.x, 0.0)) - distOf(uv - vec2(step.x, 0.0))),
+    abs(distOf(uv + vec2(0.0, step.y)) - distOf(uv - vec2(0.0, step.y)))
+  ) / here;
   float sure = 1.0 - 0.7 * smoothstep(0.12, 0.3, jump);
 
   vec3 light = ambient;
@@ -146,13 +153,15 @@ void main() {
   float t = along;
   if (kind > 1.5) {
     float x = side > 0.0 ? uv.x : 1.0 - uv.x;
-    float edge = 1.0 - along * 1.25;
-    t = smoothstep(edge, edge + 0.25, x);
+    float edge = 1.0 - along * 1.3;
+    t = smoothstep(edge, edge + 0.3, x);
   } else if (kind > 0.5) {
-    // the doorway is taller than it is wide, and has grown to fill the view by the end
-    float away = length((uv - door) * vec2(shape * 1.5, 1.0));
-    float open = pow(smoothstep(0.12, 1.0, along), 1.6) * 2.6;
-    t = 1.0 - smoothstep(open - 0.4, open, away);
+    // the next room opens out from 'door' and reaches every corner by the end
+    vec2 reach = max(door, 1.0 - door);
+    float farthest = max(length(reach * vec2(shape, 1.0)), 0.001);
+    float d = length((uv - door) * vec2(shape, 1.0)) / farthest;
+    float lead = 0.38;
+    t = smoothstep(0.0, 1.0, along * (1.0 + lead) - d * lead);
   }
   float wa = a.a * (1.0 - t);
   float wb = b.a * t;

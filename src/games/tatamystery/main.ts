@@ -188,9 +188,10 @@ function showPlan(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
  * into and the odd leaf coming down. Drawn over the view after the engine's own marks.
  */
 function drawLife(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
-  const { wide, high, unit, clock, clear, still } = frame;
+  const { wide, high, unit, clock, clear, still, walking } = frame;
   if (!game.exploring) return;
   showPlan(marks, frame);
+  if (walking) return;
   // something in the room catches the light now and then
   for (const find of FINDS.get(walk.here) ?? []) {
     if (world.fact(`found-${find.id}`) === true) continue;

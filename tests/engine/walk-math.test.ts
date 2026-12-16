@@ -19,10 +19,13 @@ import {
   ringLens,
   ringPoint,
   ringSpot,
+  safeBackup,
+  samePose,
   slidPart,
   spotAt,
   transform,
   turnBetween,
+  turnSwing,
   viewMatrix,
 } from '../../src/games/engine/walk-math';
 
@@ -177,4 +180,64 @@ await test('a sliding door keeps to its box and is gone once it has slid its own
   near(drawer.to[1], 0.3);
   near(drawer.to[3], 0.6);
   near(drawer.from[1], 0.6);
+});
+
+await test('samePose compares position, wrapped yaw, and pitch', () => {
+  const base = { at: [0, 1.5, 0] as const, yaw: 0, pitch: 0 };
+  assert.equal(samePose(base, { at: [0, 1.5, 0], yaw: Math.PI * 2, pitch: 0 }), true);
+  assert.equal(samePose(base, { at: [0.01, 1.5, 0], yaw: 0, pitch: 0 }), false);
+  assert.equal(samePose(base, { at: [0, 1.5, 0], yaw: radians(1), pitch: 0 }), false);
+  assert.equal(samePose(base, { at: [0, 1.5, 0], yaw: 0, pitch: radians(1) }), false);
+});
+
+await test('safeBackup keeps near picture edges strictly outside the view', () => {
+  for (const aspect of [0.46, 1.33, 2.16]) {
+    for (const fov of [62, 92]) {
+      const lens = lensOf(fov, 16, 9);
+      const fit = fitView(lens, aspect);
+      const near = 1.0;
+      const d = safeBackup(lens, fit, near, false);
+      assert.ok((lens[0] * near) / (near + d) > fit.tanH);
+      assert.ok((lens[1] * near) / (near + d) > fit.tanV);
+    }
+    const ring = [1, ringLens(1194, 336)] as const;
+    const fit = fitRing(ring[1], aspect);
+    const near = 2.2;
+    const d = safeBackup(ring, fit, near, true);
+    assert.ok((ring[1] * near) / (near + d) > fit.tanV);
+  }
+});
+
+await test('turnSwing covers the wipe band with zero gaps or edge seams from lookX = +1', () => {
+  for (const aspect of [0.46, 1.33, 1.8, 2.16]) {
+    for (const fov of [62, 92]) {
+      const lens = lensOf(fov, 16, 9);
+      const fit = fitView(lens, aspect);
+      const half = Math.atan(lens[0]);
+      const swing = turnSwing(lens, lens, fit, fit, false, false);
+      for (const along of [0, 0.25, 0.5, 0.75, 1]) {
+        const e = ease(along);
+        const leaveR = 0.5 + (0.5 * Math.tan(half - fit.yawRange - swing * e * e)) / fit.tanH;
+        const arriveL = 0.5 + (0.5 * Math.tan(-half + swing * (1 - e))) / fit.tanH;
+        const xHi = Math.min(1, 1.3 * (1 - along));
+        const xLo = Math.max(0, 1 - 1.3 * along);
+        assert.ok(
+          leaveR > arriveL,
+          `gap at fov=${String(fov)} aspect=${String(aspect)} along=${String(along)}`,
+        );
+        if (along < 1) {
+          assert.ok(
+            leaveR >= xHi,
+            `leave seam at fov=${String(fov)} aspect=${String(aspect)} along=${String(along)}`,
+          );
+        }
+        if (along > 0) {
+          assert.ok(
+            arriveL <= xLo,
+            `arrive seam at fov=${String(fov)} aspect=${String(aspect)} along=${String(along)}`,
+          );
+        }
+      }
+    }
+  }
 });

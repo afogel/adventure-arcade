@@ -128,3 +128,47 @@ await test('lifting the kettle lid finds the first letter, once', () => {
     false,
   );
 });
+
+await test('back ways into rings face naturally and visible ring exits walk through doorways', () => {
+  const rings = new Set(STOPS.filter((stop) => stop.ring === true).map((stop) => stop.id));
+  const checkWay = (
+    from: string,
+    to: string,
+  ): { facing: number | undefined; how: string | undefined } => {
+    const place = WORLD.places.find((one) => one.id === from);
+    assert.ok(place, `missing place ${from}`);
+    for (const hotspot of place.hotspots.filter((one) => one.kind === 'back')) {
+      const first = hotspot.act[0];
+      if (first && 'go' in first && first.go === to) {
+        return { facing: first.facing, how: first.how };
+      }
+    }
+    assert.fail(`missing back way ${from} -> ${to}`);
+  };
+  for (const place of WORLD.places) {
+    for (const hotspot of place.hotspots.filter((one) => one.kind === 'back')) {
+      const first = hotspot.act[0];
+      assert.ok(first && 'go' in first);
+      if (rings.has(first.go)) {
+        assert.ok(
+          first.facing !== undefined && first.facing >= 0 && first.facing < 1,
+          `${place.id} -> ${first.go} has ring facing`,
+        );
+      }
+    }
+  }
+  const passageToEntrance = checkWay('passage', 'entrance');
+  assert.ok(Math.abs((passageToEntrance.facing ?? -1) - 0.3488) < 1e-4);
+  assert.equal(passageToEntrance.how, undefined);
+
+  const upstairsToBoxstairs = checkWay('upstairs', 'boxstairs');
+  assert.ok(Math.abs((upstairsToBoxstairs.facing ?? -1) - 0.0773) < 1e-4);
+  assert.equal(upstairsToBoxstairs.how, 'step');
+
+  const stairsToCabinet = checkWay('stairs', 'cabinet');
+  assert.ok(Math.abs((stairsToCabinet.facing ?? -1) - 0.7971) < 1e-4);
+  assert.equal(stairsToCabinet.how, 'step');
+
+  assert.equal(checkWay('entrance', 'street').how, undefined);
+  assert.equal(checkWay('front', 'passage').how, 'step');
+});

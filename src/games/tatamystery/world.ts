@@ -12,6 +12,7 @@ import type { Colour, WalkLamp, WalkPart, WalkStop } from '../engine/walk';
 import type { Vec3 } from '../engine/walk-math';
 import type { Hotspot, Place, WorldDef } from '../engine/world';
 import { DEPTHS, OPENED, PICTURES, STOPS as ROOMS_DATA } from './assets.js';
+import { roomOf } from './plan';
 
 /** Something in a picture that moves a little: leaves in the air, steam, a leaf coming down. */
 export interface Alive {
@@ -246,10 +247,45 @@ function airOf(alive: readonly Alive[]): { air: Record<string, number>; mood: st
   };
 }
 
+type RoomData = (typeof ROOMS_DATA)[number];
+const BY_ID = new Map<string, RoomData>(ROOMS_DATA.map((room) => [room.id, room]));
+
+const turnsOf = (room: RoomData): { left?: string; right?: string } | undefined =>
+  'turns' in room ? room.turns : undefined;
+
+const turnGroup = (id: string): Set<string> => {
+  const seen = new Set<string>();
+  const queue = [id];
+  for (let current = queue.shift(); current !== undefined; current = queue.shift()) {
+    if (seen.has(current)) continue;
+    seen.add(current);
+    const room = BY_ID.get(current);
+    if (!room) continue;
+    const turns = turnsOf(room);
+    if (turns?.left !== undefined && !seen.has(turns.left)) queue.push(turns.left);
+    if (turns?.right !== undefined && !seen.has(turns.right)) queue.push(turns.right);
+  }
+  return seen;
+};
+
+const backFacing = (fromId: string, toId: string): number | undefined => {
+  const dest = BY_ID.get(toId);
+  if (!dest || !('ring' in dest)) return undefined;
+  const group = turnGroup(fromId);
+  if ([...group].some((member) => roomOf(member) === roomOf(toId))) {
+    const entry = dest.ways.find((way) => group.has(way.to));
+    return entry?.u;
+  }
+  const recip = dest.ways.find((way) => way.to === fromId);
+  return recip ? (recip.u + 0.5) % 1 : undefined;
+};
+
 const places: Place[] = ROOMS_DATA.map((room) => {
   const ways: Hotspot[] = room.ways.map((way, index) => {
     const isBack = 'back' in way;
     const door = doorOf(way);
+    const facing = 'facing' in way ? way.facing : isBack ? backFacing(room.id, way.to) : undefined;
+    const useStep = isBack && (!('ring' in room) || way.v >= 0.85);
     return {
       id: `way-${String(index)}`,
       kind: isBack ? 'back' : 'go',
@@ -258,11 +294,13 @@ const places: Place[] = ROOMS_DATA.map((room) => {
       ...(door === undefined ? {} : { when: door }),
       // a ring is a whole turn wide, so a doorway is a small share of it
       ...('ring' in room ? { reach: 0.035 } : {}),
-      // going back is a plain change of view and a shorter walk; going on walks in through the way
+      // visible exits in a ring walk out through the doorway; floor chevrons step back cleanly
       act: [
-        isBack
-          ? { go: way.to, how: 'step' }
-          : { go: way.to, ...('facing' in way ? { facing: way.facing } : {}) },
+        {
+          go: way.to,
+          ...(useStep ? { how: 'step' as const } : {}),
+          ...(facing === undefined ? {} : { facing }),
+        },
       ],
     };
   });
