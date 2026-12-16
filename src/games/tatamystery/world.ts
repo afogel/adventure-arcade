@@ -331,6 +331,76 @@ const backFacing = (fromId: string, toId: string): number | undefined => {
   return recip ? (recip.u + 0.5) % 1 : undefined;
 };
 
+/** An inscription or folded slip discovered once the kettle letter sets the visit in motion. */
+export interface Inscription {
+  id: string;
+  fact: string;
+  u: number;
+  v: number;
+  reach: number;
+  say: string;
+  note: string;
+}
+
+export const NOTES: ReadonlyMap<string, readonly Inscription[]> = new Map([
+  [
+    'downstairs',
+    [
+      {
+        id: 'note-scroll',
+        fact: 'read-scroll',
+        u: 0.5,
+        v: 0.38,
+        reach: 0.07,
+        say: 'Faint pencil words in the margin of the blank scroll.',
+        note: 'Margin of the stair scroll: "One half stayed where the ledger closes; the other crossed the alley to the house of lanterns."',
+      },
+    ],
+  ],
+  [
+    'upperhall',
+    [
+      {
+        id: 'note-models',
+        fact: 'read-models',
+        u: 0.4,
+        v: 0.56,
+        reach: 0.06,
+        say: 'Tiny brush strokes inked beneath the miniature eaves.',
+        note: 'Under the model townhouse: "Two roofs, one merchant name. Walk from the back gate to find the sister hall."',
+      },
+    ],
+  ],
+  [
+    'cabinet',
+    [
+      {
+        id: 'note-ledger',
+        fact: 'read-ledger',
+        u: 0.66,
+        v: 0.62,
+        reach: 0.04,
+        say: 'A winter entry slipped beside the shop counter.',
+        note: 'Shop counter slip: "Twelfth month, dusk. The seal was split before the shutters came down; keep the quiet rooms intact."',
+      },
+    ],
+  ],
+  [
+    'altar',
+    [
+      {
+        id: 'note-altar',
+        fact: 'read-altar',
+        u: 0.44,
+        v: 0.56,
+        reach: 0.035,
+        say: 'A folded paper resting on the low scroll table.',
+        note: 'Note by the altar: "Listen where water meets stone and steam rises from iron. The house remembers what the family hid."',
+      },
+    ],
+  ],
+]);
+
 const places: Place[] = ROOMS_DATA.map((room) => {
   const ways: Hotspot[] = room.ways.map((way, index) => {
     const isBack = 'back' in way;
@@ -467,6 +537,17 @@ const places: Place[] = ROOMS_DATA.map((room) => {
     }));
     return [opening, ...closings];
   });
+  const notes: Hotspot[] = (NOTES.get(room.id) ?? []).map((entry) => ({
+    id: entry.id,
+    kind: 'use',
+    u: entry.u,
+    v: entry.v,
+    reach: entry.reach,
+    quiet: true,
+    label: 'Read',
+    when: { all: ['opened-kettle-lid', `!${entry.fact}`] },
+    act: [{ set: entry.fact }, { sound: 'cloth' }, { say: entry.say }, { note: entry.note }],
+  }));
   const name = ROOMS[room.id];
   return {
     id: room.id,
@@ -474,7 +555,7 @@ const places: Place[] = ROOMS_DATA.map((room) => {
     view: room.id,
     // finds first: where one sits on a doorway, the touch notices it before walking through;
     // an open door's way before the door itself, so a touch on the doorway walks through it
-    hotspots: [...finds, ...ways, ...opens],
+    hotspots: [...finds, ...ways, ...opens, ...notes],
     ...('turns' in room ? { turns: room.turns } : {}),
     ...airOf(room.id, ALIVE.get(room.id) ?? []),
   };
@@ -826,6 +907,318 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
         v: 0.66,
         reach: 0.04,
         say: 'A plain wooden chest pushed tight against the plaster.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'street',
+    [
+      {
+        u: 0.43,
+        v: 0.72,
+        reach: 0.06,
+        say: 'A low wooden bench worn smooth beneath the lattice eaves.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'upstairs',
+    [
+      {
+        u: 0.65,
+        v: 0.65,
+        reach: 0.08,
+        say: 'Polished oak stair treads rising steeply into the rafters.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'upperhall',
+    [
+      {
+        u: 0.2,
+        v: 0.5,
+        reach: 0.09,
+        say: 'Warm winter light glowing softly through upper paper screens.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'downstairs',
+    [
+      {
+        u: 0.2,
+        v: 0.7,
+        reach: 0.08,
+        say: 'Thick diagonal timber braces supporting the steep stairwell.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'veranda',
+    [
+      {
+        u: 0.62,
+        v: 0.45,
+        reach: 0.09,
+        say: 'Weathered timber slats beneath the narrow upper window.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'bath',
+    [
+      {
+        u: 0.38,
+        v: 0.68,
+        reach: 0.09,
+        say: 'Smooth wooden floorboards laid beside the cedar bathing tub.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'pine',
+    [
+      {
+        u: 0.45,
+        v: 0.88,
+        reach: 0.09,
+        say: 'Damp moss and rounded stepping stones along the narrow garden.',
+        sound: 'stone',
+      },
+    ],
+  ],
+  [
+    'detached',
+    [
+      {
+        u: 0.65,
+        v: 0.52,
+        reach: 0.09,
+        say: 'A glimpse of the bamboo grove beyond the open garden screens.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'tearoom',
+    [
+      {
+        u: 0.35,
+        v: 0.42,
+        reach: 0.09,
+        say: 'Delicate vertical wooden slats softening the afternoon glare.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'loft',
+    [
+      {
+        u: 0.2,
+        v: 0.72,
+        reach: 0.09,
+        say: 'Dark cedar balusters guarding the narrow storehouse stairs.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'garden',
+    [
+      {
+        u: 0.82,
+        v: 0.82,
+        reach: 0.08,
+        say: 'A pair of straw sandals waiting on the stone step.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'sidepath',
+    [
+      {
+        u: 0.82,
+        v: 0.52,
+        reach: 0.09,
+        say: 'Charred cedar planks towering beside the quiet lane.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'gate',
+    [
+      {
+        u: 0.82,
+        v: 0.72,
+        reach: 0.09,
+        say: 'Moss creeping across the old stone and mortar boundary wall.',
+        sound: 'stone',
+      },
+    ],
+  ],
+  [
+    'covered',
+    [
+      {
+        u: 0.82,
+        v: 0.22,
+        reach: 0.09,
+        say: 'Exposed timber rafters carrying the long tile eaves.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'alley',
+    [
+      {
+        u: 0.82,
+        v: 0.72,
+        reach: 0.09,
+        say: 'Hooped wooden water barrels tucked along the plaster wall.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'entry',
+    [
+      {
+        u: 0.25,
+        v: 0.52,
+        reach: 0.09,
+        say: 'Heavy weathered gates closing off the main street.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'kitchenview',
+    [
+      {
+        u: 0.25,
+        v: 0.74,
+        reach: 0.09,
+        say: 'A lime-plastered cooking stove tucked behind the sliding screen.',
+        sound: 'stone',
+      },
+    ],
+  ],
+  [
+    'ladderb',
+    [
+      {
+        u: 0.3,
+        v: 0.62,
+        reach: 0.09,
+        say: 'Scuffed cedar steps rising steeply into the rafters.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'slant',
+    [
+      {
+        u: 0.38,
+        v: 0.45,
+        reach: 0.08,
+        say: 'A small lattice window looking down onto the tiles.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'tpassage',
+    [
+      {
+        u: 0.7,
+        v: 0.52,
+        reach: 0.08,
+        say: 'Staggered wooden shelves framing the alcove.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'blattice',
+    [
+      {
+        u: 0.2,
+        v: 0.52,
+        reach: 0.09,
+        say: 'Painted paper sliding doors dividing the adjacent hall.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'hooks',
+    [
+      {
+        u: 0.65,
+        v: 0.72,
+        reach: 0.09,
+        say: 'Neat green rush mats beneath the quiet wooden wall.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'shelves',
+    [
+      {
+        u: 0.7,
+        v: 0.72,
+        reach: 0.08,
+        say: 'An open ledger left resting beside the lacquered cabinet.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'greatalcove',
+    [
+      {
+        u: 0.8,
+        v: 0.5,
+        reach: 0.08,
+        say: 'Intricate carved wooden transom above the courtyard shoji.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'oldpost',
+    [
+      {
+        u: 0.26,
+        v: 0.45,
+        reach: 0.09,
+        say: 'Faint painted mountain peaks fading on the alcove scroll.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'roundroom',
+    [
+      {
+        u: 0.5,
+        v: 0.74,
+        reach: 0.09,
+        say: 'A low wooden table facing the peaceful garden view.',
         sound: 'wood',
       },
     ],
