@@ -378,8 +378,8 @@ export const NOTES: ReadonlyMap<string, readonly Inscription[]> = new Map([
       {
         id: 'note-ledger',
         fact: 'read-ledger',
-        u: 0.66,
-        v: 0.62,
+        u: 0.855,
+        v: 0.78,
         reach: 0.04,
         say: 'A winter entry slipped beside the shop counter.',
         note: 'Shop counter slip: "Twelfth month, dusk. The seal was split before the shutters came down; keep the quiet rooms intact."',
@@ -417,7 +417,7 @@ export const LANTERNS: Readonly<Record<string, LanternSpec>> = {
   storehouse: { index: 0, u: 0.245, v: 0.25, reach: 0.035, off: 0.35, lit: 1.75 },
   darkpass: { index: 0, u: 0.696, v: 0.38, reach: 0.035, off: 0.4, lit: 2.1 },
   hanging: { index: 0, u: 0.51, v: 0.33, reach: 0.08, off: 0.35, lit: 1.9 },
-  slant: { index: 0, u: 0.13, v: 0.28, reach: 0.08, off: 0.35, lit: 1.75 },
+  slant: { index: 0, u: 0.594, v: 0.374, reach: 0.07, off: 0.35, lit: 1.75 },
 };
 
 /** Puzzle rooms and the fact that marks each puzzle resolved. */
@@ -750,15 +750,15 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'passage',
     [
       {
-        u: 0.54,
-        v: 0.8,
+        u: 0.63,
+        v: 0.86,
         reach: 0.04,
         say: 'A worn cedar shoe-stone before the raised mats.',
         sound: 'wood',
       },
       {
-        u: 0.77,
-        v: 0.25,
+        u: 0.172,
+        v: 0.44,
         reach: 0.04,
         say: 'Bundles of dry straw tied under the dark eaves.',
         sound: 'cloth',
@@ -915,8 +915,8 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'cabinet',
     [
       {
-        u: 0.59,
-        v: 0.6,
+        u: 0.69,
+        v: 0.68,
         reach: 0.04,
         say: 'A wide cedar counter where accounts were once kept.',
         sound: 'wood',
@@ -1287,8 +1287,8 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'slant',
     [
       {
-        u: 0.38,
-        v: 0.45,
+        u: 0.4,
+        v: 0.49,
         reach: 0.08,
         say: 'A small lattice window looking down onto the tiles.',
         sound: 'wood',
