@@ -28,8 +28,8 @@ import { saveSlot } from './save';
 import { walkView } from './walk';
 import type { Walk, WalkHow, WalkOptions, WalkStop } from './walk';
 import { spotAt } from './walk-math';
-import { createWorld, explored } from './world';
-import type { Hotspot, World, WorldDef, WorldEvent } from './world';
+import { createWorld, explored, viewOf } from './world';
+import type { Effect, Hotspot, World, WorldDef, WorldEvent } from './world';
 
 export interface ExploreOptions {
   /** The game's slug: its save is kept under it. */
@@ -70,7 +70,7 @@ export interface ExploreOptions {
   hints?: 'touch' | 'always' | 'never';
   /**
    * Draws the game's own marks over the view, after the engine's: steam over a kettle, a glint
-   * on something not yet found. Only called while standing somewhere, not mid-walk.
+   * on something not yet found. Called every frame while exploring (`frame.walking` is true mid-walk).
    */
   onMarks?: (marks: CanvasRenderingContext2D, frame: MarksFrame) => void;
   /** Called with everything that happens, after the engine has shown it. */
@@ -91,6 +91,8 @@ export interface MarksFrame {
   clear: number;
   /** True when the player asked for less motion. */
   still: boolean;
+  /** True while walking or turning between stops. */
+  walking: boolean;
 }
 
 export interface Explore {
@@ -116,10 +118,11 @@ export interface Explore {
 /** Seconds a line of words stays up, and the marks stay lit after a tap on nothing. */
 const SAY = 4;
 const HINT = 3.5;
-/** Seconds a walk through a way takes, a step back, and a change of the same view. */
-const WALK = 2.2;
-const STEP = 1.3;
-const CHANGE = 1.4;
+/** Seconds a walk through a way takes, a step back, a turn, and a change of the same view. */
+const WALK = 1.05;
+const STEP = 0.75;
+const TURN = 0.65;
+const CHANGE = 0.85;
 /** Seconds a door takes to slide open or shut. */
 const PART = 0.7;
 /** How dark the place is behind the title, before a visit begins (1 = black). */
@@ -150,6 +153,8 @@ export function explore(options: ExploreOptions): Explore | null {
   /** 1 = black, easing to 0 as the place comes up out of the dark. */
   let dark = 1;
   let darkTo = WAITING;
+  /** 0 while moving, fading quickly up to 1 upon arriving so marks appear smoothly. */
+  let settled = 1;
   /** The lines waiting to be said, and seconds the one showing has left. */
   const lines: string[] = [];
   let saying = 0;
@@ -162,6 +167,32 @@ export function explore(options: ExploreOptions): Explore | null {
   const named = new Set<string>();
   /** Rings where a finger touched. */
   const rings: { x: number; y: number; age: number }[] = [];
+  const placeById = new Map(options.world.places.map((place) => [place.id, place]));
+  const warmNearby = (): void => {
+    const placeIds = new Set<string>();
+    const collect = (effects: readonly Effect[] | undefined): void => {
+      for (const effect of effects ?? []) {
+        if ('go' in effect) placeIds.add(effect.go);
+        else if ('when' in effect) {
+          collect(effect.then);
+          collect(effect.otherwise);
+        }
+      }
+    };
+    const here = world.place;
+    for (const hotspot of here.hotspots) {
+      collect(hotspot.act);
+      collect(hotspot.locked);
+    }
+    if (here.turns?.left !== undefined) placeIds.add(here.turns.left);
+    if (here.turns?.right !== undefined) placeIds.add(here.turns.right);
+    const viewIds: string[] = [];
+    for (const id of placeIds) {
+      const target = placeById.get(id);
+      if (target) viewIds.push(viewOf(target, world.state));
+    }
+    if (viewIds.length > 0) walk.warm(viewIds);
+  };
   /** Each view's picture's width over its height, once known. */
   /**
    * Moves the doors, drawers and lids of every stop to where the world says they are. A part is
@@ -284,7 +315,10 @@ export function explore(options: ExploreOptions): Explore | null {
         else if (event.how === 'left') how = { turn: -1 };
         else if (event.how === 'right') how = { turn: 1 };
         else how = event.how;
-        seconds = event.seconds ?? (event.how === 'in' ? WALK : STEP);
+        seconds =
+          event.how === 'left' || event.how === 'right'
+            ? TURN
+            : (event.seconds ?? (event.how === 'in' ? WALK : STEP));
       } else if (event.type === 'said') say(event.words);
       else if (event.type === 'noted') {
         say(event.words);
@@ -311,8 +345,9 @@ export function explore(options: ExploreOptions): Explore | null {
         beep(70, 0.12, 'triangle', 0.035, -20, 0.1);
       } else {
         // the soft sound of steps on the way
-        for (let step = 0; step < Math.round(seconds / 0.55); step++) {
-          beep(90, 0.09, 'triangle', 0.045, -40, 0.15 + step * 0.55);
+        const steps = Math.max(1, Math.floor(seconds / 0.45));
+        for (let step = 0; step < steps; step++) {
+          beep(90, 0.09, 'triangle', 0.045, -40, 0.12 + step * 0.38);
         }
       }
     }
@@ -324,6 +359,7 @@ export function explore(options: ExploreOptions): Explore | null {
       // a place is named the first time it is come to
       if (place.name !== undefined && !named.has(place.id)) say(place.name);
       named.add(place.id);
+      warmNearby();
       reportProgress(world.state.seen.length, options.world.places.length);
     }
     save();
@@ -522,79 +558,90 @@ export function explore(options: ExploreOptions): Explore | null {
       marks.arc(ring.x * wide, ring.y * high, unit * (1 + k * 5), 0, Math.PI * 2);
       marks.stroke();
     }
-    if (walk.bound !== null) return;
-    const lit = hints === 'never' ? 0 : hints === 'always' ? 1 : Math.min(1, hinting / 1.2);
-    const breath = reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 2.2);
-    for (const hotspot of world.hotspots()) {
-      const picked = hotspot.id === chosen;
-      if (hotspot.hidden === true && !picked) continue;
-      const show = (picked ? 1 : lit) * clear;
-      if (show <= 0.01) continue;
-      const at = walk.onScreen(hotspot.u, hotspot.v);
-      if (at?.seen !== true) continue;
-      const x = at.x * wide;
-      const y = at.y * high;
-      if (hotspot.kind === 'back') {
-        // the way back: a small mark pointing down, out of the picture
+    const frame: MarksFrame = {
+      wide,
+      high,
+      unit,
+      clock,
+      clear,
+      still: reduceMotion,
+      walking: walk.bound !== null,
+    };
+    if (walk.bound === null) {
+      const lit =
+        (hints === 'never' ? 0 : hints === 'always' ? 1 : Math.min(1, hinting / 1.2)) * settled;
+      const breath = reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 2.2);
+      for (const hotspot of world.hotspots()) {
+        const picked = hotspot.id === chosen;
+        if (hotspot.hidden === true && !picked) continue;
+        const show = (picked ? settled : lit) * clear;
+        if (show <= 0.01) continue;
+        const at = walk.onScreen(hotspot.u, hotspot.v);
+        if (at?.seen !== true) continue;
+        const x = at.x * wide;
+        const y = at.y * high;
+        if (hotspot.kind === 'back') {
+          // the way back: a small mark pointing down, out of the picture
+          const arm = unit * 2.2;
+          marks.strokeStyle = `rgba(255,240,205,${String((0.4 + breath * 0.2) * show)})`;
+          marks.lineWidth = unit * 0.5;
+          marks.beginPath();
+          marks.moveTo(x - arm, y - arm * 0.5);
+          marks.lineTo(x, y + arm * 0.5);
+          marks.lineTo(x + arm, y - arm * 0.5);
+          marks.stroke();
+        } else if (hotspot.kind === 'go') {
+          const size = unit * (3.2 + breath * 0.8);
+          const glow = marks.createRadialGradient(x, y, 0, x, y, size * 2.4);
+          glow.addColorStop(0, `rgba(255,236,190,${String(0.5 * show)})`);
+          glow.addColorStop(0.35, `rgba(255,214,150,${String(0.2 * show)})`);
+          glow.addColorStop(1, 'rgba(255,214,150,0)');
+          marks.fillStyle = glow;
+          marks.beginPath();
+          marks.arc(x, y, size * 2.4, 0, Math.PI * 2);
+          marks.fill();
+          marks.strokeStyle = `rgba(255,240,205,${String((0.55 + breath * 0.3) * show)})`;
+          marks.lineWidth = unit * 0.45;
+          marks.beginPath();
+          marks.arc(x, y, size, 0, Math.PI * 2);
+          marks.stroke();
+        } else {
+          // something to look at, take or use: a glint, brighter when an item is in hand for it
+          const keen = hotspot.kind === 'use' && held !== null ? 1.4 : 1;
+          const arm = unit * (1.6 + breath * 1.2) * keen;
+          marks.strokeStyle = `rgba(255,255,240,${String(Math.min(1, 0.75 * keen) * show)})`;
+          marks.lineWidth = unit * 0.35;
+          marks.beginPath();
+          marks.moveTo(x - arm, y);
+          marks.lineTo(x + arm, y);
+          marks.moveTo(x, y - arm);
+          marks.lineTo(x, y + arm);
+          marks.stroke();
+        }
+        if (picked) {
+          marks.strokeStyle = `rgba(255,255,255,${String(0.9 * clear)})`;
+          marks.lineWidth = unit * 0.3;
+          marks.strokeRect(x - unit * 5, y - unit * 5, unit * 10, unit * 10);
+        }
+      }
+      // where the place has more to see to the left and right, a mark at each side of the view
+      const { turns } = world.place;
+      if (turns && lit > 0.01) {
         const arm = unit * 2.2;
-        marks.strokeStyle = `rgba(255,240,205,${String((0.4 + breath * 0.2) * show)})`;
+        marks.strokeStyle = `rgba(255,240,205,${String((0.4 + breath * 0.25) * lit * clear)})`;
         marks.lineWidth = unit * 0.5;
-        marks.beginPath();
-        marks.moveTo(x - arm, y - arm * 0.5);
-        marks.lineTo(x, y + arm * 0.5);
-        marks.lineTo(x + arm, y - arm * 0.5);
-        marks.stroke();
-      } else if (hotspot.kind === 'go') {
-        const size = unit * (3.2 + breath * 0.8);
-        const glow = marks.createRadialGradient(x, y, 0, x, y, size * 2.4);
-        glow.addColorStop(0, `rgba(255,236,190,${String(0.5 * show)})`);
-        glow.addColorStop(0.35, `rgba(255,214,150,${String(0.2 * show)})`);
-        glow.addColorStop(1, 'rgba(255,214,150,0)');
-        marks.fillStyle = glow;
-        marks.beginPath();
-        marks.arc(x, y, size * 2.4, 0, Math.PI * 2);
-        marks.fill();
-        marks.strokeStyle = `rgba(255,240,205,${String((0.55 + breath * 0.3) * show)})`;
-        marks.lineWidth = unit * 0.45;
-        marks.beginPath();
-        marks.arc(x, y, size, 0, Math.PI * 2);
-        marks.stroke();
-      } else {
-        // something to look at, take or use: a glint, brighter when an item is in hand for it
-        const keen = hotspot.kind === 'use' && held !== null ? 1.4 : 1;
-        const arm = unit * (1.6 + breath * 1.2) * keen;
-        marks.strokeStyle = `rgba(255,255,240,${String(Math.min(1, 0.75 * keen) * show)})`;
-        marks.lineWidth = unit * 0.35;
-        marks.beginPath();
-        marks.moveTo(x - arm, y);
-        marks.lineTo(x + arm, y);
-        marks.moveTo(x, y - arm);
-        marks.lineTo(x, y + arm);
-        marks.stroke();
-      }
-      if (picked) {
-        marks.strokeStyle = `rgba(255,255,255,${String(0.9 * clear)})`;
-        marks.lineWidth = unit * 0.3;
-        marks.strokeRect(x - unit * 5, y - unit * 5, unit * 10, unit * 10);
+        for (const side of [-1, 1]) {
+          if ((side < 0 ? turns.left : turns.right) === undefined) continue;
+          const x = wide / 2 + side * (wide / 2 - unit * 5 - breath * unit * 0.6);
+          marks.beginPath();
+          marks.moveTo(x - side * arm * 0.5, high / 2 - arm);
+          marks.lineTo(x + side * arm * 0.5, high / 2);
+          marks.lineTo(x - side * arm * 0.5, high / 2 + arm);
+          marks.stroke();
+        }
       }
     }
-    // where the place has more to see to the left and right, a mark at each side of the view
-    const { turns } = world.place;
-    if (turns && lit > 0.01) {
-      const arm = unit * 2.2;
-      marks.strokeStyle = `rgba(255,240,205,${String((0.4 + breath * 0.25) * lit * clear)})`;
-      marks.lineWidth = unit * 0.5;
-      for (const side of [-1, 1]) {
-        if ((side < 0 ? turns.left : turns.right) === undefined) continue;
-        const x = wide / 2 + side * (wide / 2 - unit * 5 - breath * unit * 0.6);
-        marks.beginPath();
-        marks.moveTo(x - side * arm * 0.5, high / 2 - arm);
-        marks.lineTo(x + side * arm * 0.5, high / 2);
-        marks.lineTo(x - side * arm * 0.5, high / 2 + arm);
-        marks.stroke();
-      }
-    }
-    options.onMarks?.(marks, { wide, high, unit, clock, clear, still: reduceMotion });
+    options.onMarks?.(marks, frame);
   };
 
   /* ---------- another device's save ---------- */
@@ -632,12 +679,14 @@ export function explore(options: ExploreOptions): Explore | null {
       exploring = true;
       held = null;
       chosen = null;
+      settled = 1;
       lines.length = 0;
       showLine();
       dark = 1;
       darkTo = 0;
       hinting = HINT + 1.5;
       walk.place(world.view);
+      warmNearby();
       moveParts(0, true);
       showBag();
       showNotes();
@@ -662,6 +711,8 @@ export function explore(options: ExploreOptions): Explore | null {
       walk.update(dt);
       moveParts(dt);
       inside.update(dt);
+      if (walk.bound !== null) settled = 0;
+      else settled = reduceMotion ? 1 : Math.min(1, settled + dt / 0.25);
       for (const ring of rings) ring.age += dt;
       while (rings[0] && rings[0].age > 0.7) rings.shift();
       if (saying > 0) {

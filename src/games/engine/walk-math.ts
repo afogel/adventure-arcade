@@ -149,6 +149,17 @@ export function poseBetween(from: Pose, to: Pose, t: number): Pose {
   };
 }
 
+/** True when two stops' cameras stand at the same place and face the same way. */
+export function samePose(a: Pose, b: Pose): boolean {
+  return (
+    Math.abs(a.at[0] - b.at[0]) < 1e-4 &&
+    Math.abs(a.at[1] - b.at[1]) < 1e-4 &&
+    Math.abs(a.at[2] - b.at[2]) < 1e-4 &&
+    Math.abs(turnBetween(a.yaw, b.yaw)) < 1e-4 &&
+    Math.abs(a.pitch - b.pitch) < 1e-4
+  );
+}
+
 /**
  * How far away a spot in a stop's picture is, from the value its depth picture holds there
  * (0..1, 1 nearest). Depth pictures are even steps of 1/distance between the stop's nearest and
@@ -334,4 +345,40 @@ export function slidPart(
   const bottom = Math.min(box[3], box[3] + dy);
   if (right - left <= 1e-6 || bottom - top <= 1e-6) return null;
   return { from: [left - dx, top - dy, right - dx, bottom - dy], to: [left, top, right, bottom] };
+}
+
+/**
+ * Furthest a camera may back up behind a stop without pulling any edge of the picture inside the
+ * screen's view.
+ */
+export function safeBackup(
+  lens: readonly [number, number],
+  fit: Fit,
+  near: number,
+  ring: boolean,
+): number {
+  const hMargin = lens[0] / fit.tanH - 1;
+  const vMargin = lens[1] / fit.tanV - 1;
+  const margin = ring ? Math.max(0, vMargin) : Math.max(0, Math.min(hMargin, vMargin));
+  return Math.min(ring ? 0.55 : 0.45, near * margin * 0.72);
+}
+
+/** How far, in radians, each view swings in a turn on the spot without uncovering an edge. */
+export function turnSwing(
+  fromLens: readonly [number, number],
+  toLens: readonly [number, number],
+  fromFit: Fit,
+  toFit: Fit,
+  fromRing: boolean,
+  toRing: boolean,
+): number {
+  const fromHalf = fromRing ? Math.PI : Math.atan(fromLens[0]);
+  const toHalf = toRing ? Math.PI : Math.atan(toLens[0]);
+  return Math.min(
+    radians(28),
+    fromHalf * 0.85,
+    toHalf * 0.85,
+    Math.atan(fromFit.tanH) * 0.9,
+    Math.atan(toFit.tanH) * 0.9,
+  );
 }

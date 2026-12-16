@@ -37,8 +37,12 @@ import {
   ringLens,
   ringPoint,
   ringSpot,
+  safeBackup,
+  samePose,
   slidPart,
   transform,
+  turnBetween,
+  turnSwing,
   viewMatrix,
 } from './walk-math';
 import type { Box, Fit, Mat4, Pose, Vec3 } from './walk-math';
@@ -202,6 +206,8 @@ export interface Walk {
   onScreen: (u: number, v: number) => (Point & { seen: boolean }) | null;
   /** Which spot in the current stop's picture is under a place on the screen. */
   inPicture: (x: number, y: number) => { u: number; v: number } | null;
+  /** Pre-uploads the given stops' textures to the GPU while idle, one per frame. */
+  warm: (ids: readonly string[]) => void;
 }
 
 /** A stop with everything worked out from it. */
@@ -357,10 +363,8 @@ const DEFAULT_AMBIENT: Colour = [0.5, 0.46, 0.42];
 const DEFAULT_HAZE: Colour = [0.03, 0.025, 0.03];
 /** The sheet each picture is drawn on has this many points along each side. */
 const SHEET = 160;
-/** The furthest, in metres, the camera goes in on a spot when pushing in on it. */
-const PUSH = 2.4;
-/** How far, in radians, each of the two views swings in a turn on the spot. */
-const TURN = radians(64);
+/** The furthest, in metres, the camera goes in towards a doorway when walking through it. */
+const MAX_PUSH = 1.1;
 
 /** A picture for each part of a stop, loading each different one once. */
 function openImagesOf(stop: WalkStop): HTMLImageElement[] {
@@ -474,6 +478,9 @@ class Walker {
   lookY = 0;
   wantX = 0;
   wantY = 0;
+  /** Where the view was looking when the current transition began. */
+  startLookX = 0;
+  startLookY = 0;
   /** In a ring: how far round to the right the player has turned, in radians, and will arrive. */
   spin = 0;
   nextSpin = 0;
@@ -556,6 +563,13 @@ class Walker {
     this.to = null;
     this.along = 0;
     this.spin = 0;
+    this.nextSpin = 0;
+    this.lookX = 0;
+    this.lookY = 0;
+    this.wantX = 0;
+    this.wantY = 0;
+    this.startLookX = 0;
+    this.startLookY = 0;
   }
 
   /** How far round a ring's view is turned, for the stop being left or the one arrived at. */
@@ -578,10 +592,23 @@ class Walker {
     return typeof this.how === 'object' && 'turn' in this.how ? this.how.turn : 0;
   }
 
+  /** True when `step` walks between rings or uncalibrated stops, which each need their own camera. */
+  get separateStep(): boolean {
+    return (
+      this.to !== null &&
+      this.how === 'step' &&
+      (this.from.stop.ring === true ||
+        this.to.stop.ring === true ||
+        samePose(this.from.pose, this.to.pose))
+    );
+  }
+
   go(id: string, seconds: number, how: WalkHow, facing?: number): boolean {
     const stop = this.stops.get(id);
     if (!stop || this.to || stop === this.from) return false;
-    this.nextSpin = facing === undefined ? 0 : ringAngle(facing);
+    this.startLookX = this.lookX;
+    this.startLookY = this.lookY;
+    this.nextSpin = facing === undefined ? (how === 'change' ? this.spin : 0) : ringAngle(facing);
     this.to = stop;
     this.along = 0;
     this.seconds = Math.max(0.05, seconds);
@@ -590,6 +617,7 @@ class Walker {
   }
 
   turn(dx: number, dy: number): number {
+    if (this.to !== null && this.how !== 'change') return 0;
     if (!this.to && this.from.stop.ring === true) {
       // in a ring there is no edge: the view goes on round
       this.spin += dx * 0.9;
@@ -604,25 +632,31 @@ class Walker {
 
   update(dt: number): void {
     // the view follows the finger with a little weight, and settles
-    const follow = 1 - Math.exp(-dt * 14);
-    this.lookX += (this.wantX - this.lookX) * follow;
-    this.lookY += (this.wantY - this.lookY) * follow;
+    if (this.to === null || this.how === 'change') {
+      const follow = 1 - Math.exp(-dt * 14);
+      this.lookX += (this.wantX - this.lookX) * follow;
+      this.lookY += (this.wantY - this.lookY) * follow;
+    }
     if (this.touched) {
       this.touched.age += dt;
       if (this.touched.age > 4) this.touched = null;
     }
     if (!this.to) return;
     this.along += dt / this.seconds;
-    // walking on, the eyes come back to the way ahead
-    if (this.how !== 'change') {
-      this.wantX *= Math.exp(-dt * 3);
-      this.wantY *= Math.exp(-dt * 3);
-    }
     if (this.along >= 1) {
+      const changed = this.how === 'change';
       this.from = this.to;
       this.to = null;
       this.along = 0;
       this.spin = this.nextSpin;
+      if (!changed) {
+        this.lookX = 0;
+        this.lookY = 0;
+        this.wantX = 0;
+        this.wantY = 0;
+        this.startLookX = 0;
+        this.startLookY = 0;
+      }
     }
   }
 
@@ -645,9 +679,18 @@ function flatView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOption
   const haze = options.haze ?? DEFAULT_HAZE;
   const detail = options.detail ?? 240;
   const dark = `rgb(${haze.map((c) => String(Math.round(Math.sqrt(c) * 255))).join(',')})`;
+  const lookFor = (loaded: Loaded): { lookX: number; lookY: number } => {
+    if (walker.to !== null && walker.how !== 'change') {
+      return loaded === walker.from
+        ? { lookX: walker.startLookX, lookY: walker.startLookY }
+        : { lookX: 0, lookY: 0 };
+    }
+    return { lookX: walker.lookX, lookY: walker.lookY };
+  };
   const windowOf = (loaded: Loaded): { u: number; v: number; w: number; h: number } => {
     const fit = fitFor(loaded, canvas.width / canvas.height);
-    if (loaded.stop.ring !== true) return flatWindow(loaded.lens, fit, walker.lookX, walker.lookY);
+    const { lookX, lookY } = lookFor(loaded);
+    if (loaded.stop.ring !== true) return flatWindow(loaded.lens, fit, lookX, lookY);
     // a ring with no GPU: a window that slides round the strip, and wraps at its ends
     const w = Math.atan(fit.tanH) / Math.PI;
     const h = Math.min(1, fit.tanV / loaded.lens[1]);
@@ -655,13 +698,19 @@ function flatView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOption
     const u = middle - w / 2;
     return {
       u: u - Math.floor(u),
-      v: clamp(0.5 - h / 2 - (walker.lookY * (1 - h)) / 2, 0, 1 - h),
+      v: clamp(0.5 - h / 2 - (lookY * (1 - h)) / 2, 0, 1 - h),
       w,
       h,
     };
   };
-  /** Draws a stop's picture over the whole canvas, pushed in by `zoom` (0 = not at all). */
-  const show = (loaded: Loaded, alpha: number, zoom: number): void => {
+  /** Draws a stop's picture over the whole canvas, pushed in by `zoom` and optionally panned or aimed. */
+  const show = (
+    loaded: Loaded,
+    alpha: number,
+    zoom: number,
+    pan = 0,
+    focus?: { u: number; v: number },
+  ): void => {
     if (!loaded.image.complete || loaded.image.naturalWidth === 0 || alpha <= 0) return;
     const image = faceOf(loaded);
     const wide = loaded.image.naturalWidth;
@@ -670,8 +719,22 @@ function flatView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOption
     const w = win.w / (1 + zoom);
     const h = win.h / (1 + zoom);
     ctx.globalAlpha = alpha;
-    const left = win.u + (win.w - w) / 2;
-    const top = (win.v + (win.h - h) / 2) * high;
+    let left = win.u + (win.w - w) / 2;
+    let topRatio = win.v + (win.h - h) / 2;
+    if (focus !== undefined) {
+      const pull = clamp(zoom * 2.5, 0, 1);
+      if (loaded.stop.ring === true) {
+        const delta = ((focus.u - (win.u + win.w / 2) + 1.5) % 1) - 0.5;
+        left += delta * pull;
+      } else {
+        left = lerp(left, clamp(focus.u - w / 2, 0, 1 - w), pull);
+      }
+      topRatio = lerp(topRatio, clamp(focus.v - h / 2, 0, 1 - h), pull);
+    }
+    if (pan !== 0) {
+      left = loaded.stop.ring === true ? left + pan * w : clamp(left + pan * w, 0, 1 - w);
+    }
+    const top = topRatio * high;
     // a ring's window can run off the right end of the strip: the rest comes from the left end
     const first = loaded.stop.ring === true ? Math.min(w, 1 - (left - Math.floor(left))) : w;
     const start = loaded.stop.ring === true ? left - Math.floor(left) : left;
@@ -712,6 +775,7 @@ function flatView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOption
     },
     opened: (stop, part) => walker.openOf(stop, part),
     partAt: (u, v) => walker.partAt(u, v),
+    warm: () => undefined,
     update: (dt) => {
       walker.update(dt);
     },
@@ -724,10 +788,17 @@ function flatView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOption
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       const { to } = walker;
       if (to && !walker.fade) {
-        // a step with no GPU: push in on the picture being left as the next one comes up under it
         const e = ease(walker.along);
-        show(to, 1, 0);
-        show(walker.from, 1 - e, e * 0.35);
+        if (walker.turning !== 0) {
+          show(to, 1, 0, -walker.turning * (1 - e) * 0.25);
+          show(walker.from, 1 - e, 0, walker.turning * e * 0.25);
+        } else if (walker.toward !== null) {
+          show(to, 1, 0);
+          show(walker.from, 1 - e, e * 0.22, 0, walker.toward);
+        } else {
+          show(to, 1, 0);
+          show(walker.from, 1 - e, 0);
+        }
       } else show(walker.showing, 1, 0);
       const veil = Math.max(frame.dark ?? 0, walker.dip);
       if (veil > 0) {
@@ -953,6 +1024,7 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
   const detail = options.detail ?? 240;
   const still = options.still === true;
   let clock = 0;
+  const pending: Loaded[] = [];
 
   /** The camera just now: where it is, its lens, and how far the view may turn. */
   const camera = (of?: Loaded): { pose: Pose; fit: Fit; screen: Mat4; view: Mat4 } => {
@@ -962,26 +1034,60 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
     let pose = from.pose;
     let fit = fitFor(from, aspect);
     let shown = from;
+    let lookX = walker.lookX;
+    let lookY = walker.lookY;
+    let spin = walker.spinOf(from);
     if (to && spot) {
-      // pushing in: each stop has its own camera. The one being left goes towards the spot;
-      // the one arriving comes up from a little behind where it will stand.
+      // pushing in: each stop has its own camera. The one being left turns towards the doorway
+      // and walks in; the one arriving settles forward from just inside its margin.
       const e = ease(walker.along);
       const stop = of ?? (e < 0.5 ? from : to);
-      const bob = still ? 0 : Math.abs(Math.sin(e * Math.PI * 3)) * Math.sin(e * Math.PI) * 0.02;
+      const bob = still ? 0 : Math.abs(Math.sin(e * Math.PI * 2)) * Math.sin(e * Math.PI) * 0.014;
       fit = fitFor(stop, aspect);
       shown = stop;
       if (stop === from) {
         const [x, y, z] = worldOf(from, spot.u, spot.v);
         const [ax, ay, az] = from.pose.at;
         const far = Math.hypot(x - ax, y - ay, z - az);
-        const reach = (Math.min(PUSH, far * 0.6) * e) / Math.max(0.001, far);
-        pose = {
-          ...from.pose,
-          at: [ax + (x - ax) * reach, ay + (y - ay) * reach * 0.4 + bob, az + (z - az) * reach],
-        };
+        const travel = Math.min(MAX_PUSH, from.stop.near * 0.45, far * 0.35) * e;
+        if (from.stop.ring === true) {
+          spin = walker.spin + turnBetween(walker.spin, ringAngle(spot.u)) * e;
+          lookX = 0;
+          lookY = walker.startLookY * (1 - e);
+          const hFar = Math.hypot(x - ax, z - az) || 1;
+          const vy = clamp((y - ay) / Math.max(0.5, far), -0.2, 0.2);
+          pose = {
+            ...from.pose,
+            at: [
+              ax + ((x - ax) / hFar) * travel,
+              ay + vy * travel + bob,
+              az + ((z - az) / hFar) * travel,
+            ],
+          };
+        } else {
+          const alpha = Math.atan((spot.u * 2 - 1) * from.lens[0]);
+          const beta = Math.atan((1 - spot.v * 2) * from.lens[1]);
+          const targetX = fit.yawRange > 1e-4 ? clamp(alpha / fit.yawRange, -1, 1) : 0;
+          const targetY = fit.pitchRange > 1e-4 ? clamp(beta / fit.pitchRange, -1, 1) : 0;
+          lookX = lerp(walker.startLookX, targetX, e);
+          lookY = lerp(walker.startLookY, targetY, e);
+          spin = 0;
+          const fwd = direction(
+            poseMatrix({ at: [0, 0, 0], yaw: from.pose.yaw - lookX * fit.yawRange, pitch: 0 }),
+            [0, 0, -1],
+          );
+          pose = {
+            ...from.pose,
+            at: [ax + fwd[0] * travel, ay + bob, az + fwd[2] * travel],
+          };
+        }
       } else {
-        const back = direction(to.toWorld, [0, 0, 1]);
-        const left = Math.min(PUSH * 0.5, to.stop.near * 0.5) * (1 - e);
+        lookX = 0;
+        lookY = 0;
+        spin = walker.nextSpin;
+        const toYaw = to.pose.yaw - (to.stop.ring === true ? spin : 0);
+        const back = direction(poseMatrix({ at: [0, 0, 0], yaw: toYaw, pitch: 0 }), [0, 0, 1]);
+        const left = safeBackup(to.lens, fit, to.stop.near, to.stop.ring === true) * (1 - e);
         const [ax, ay, az] = to.pose.at;
         pose = { ...to.pose, at: [ax + back[0] * left, ay + bob, az + back[2] * left] };
       }
@@ -989,10 +1095,61 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
       // turning on the spot: the view being left swings away as the next swings in beside it
       const e = ease(walker.along);
       const stop = of ?? (e < 0.5 ? from : to);
-      const swing = walker.turning * TURN * (stop === from ? -e : 1 - e);
+      const fromFit = fitFor(from, aspect);
+      const toFit = fitFor(to, aspect);
+      const swing = turnSwing(
+        from.lens,
+        to.lens,
+        fromFit,
+        toFit,
+        from.stop.ring === true,
+        to.stop.ring === true,
+      );
+      fit = stop === from ? fromFit : toFit;
+      shown = stop;
+      if (stop === from) {
+        lookX = walker.startLookX;
+        lookY = walker.startLookY * (1 - e);
+        spin = walker.spin;
+        pose = { ...from.pose, yaw: from.pose.yaw - walker.turning * swing * e * e };
+      } else {
+        lookX = 0;
+        lookY = 0;
+        spin = walker.nextSpin;
+        pose = { ...to.pose, yaw: to.pose.yaw + walker.turning * swing * (1 - e) };
+      }
+    } else if (to && walker.separateStep) {
+      // stepping between rings or uncalibrated stops: each stop keeps its own camera and eases
+      // gently within its margin so no edge ever tears open
+      const e = ease(walker.along);
+      const stop = of ?? (e < 0.5 ? from : to);
       fit = fitFor(stop, aspect);
       shown = stop;
-      pose = { ...stop.pose, yaw: stop.pose.yaw + swing };
+      if (stop === from) {
+        lookX = walker.startLookX * (1 - e * 0.4);
+        lookY = walker.startLookY * (1 - e * 0.4);
+        spin = walker.spin;
+        const fromYaw = from.pose.yaw - (from.stop.ring === true ? spin : lookX * fit.yawRange);
+        const back = direction(poseMatrix({ at: [0, 0, 0], yaw: fromYaw, pitch: 0 }), [0, 0, 1]);
+        const edgeSlack = 1 - Math.max(Math.abs(walker.startLookX), Math.abs(walker.startLookY));
+        const dist =
+          Math.min(
+            0.25,
+            safeBackup(from.lens, fit, from.stop.near, from.stop.ring === true) * edgeSlack,
+          ) * e;
+        const [ax, ay, az] = from.pose.at;
+        pose = { ...from.pose, at: [ax + back[0] * dist, ay, az + back[2] * dist] };
+      } else {
+        lookX = 0;
+        lookY = 0;
+        spin = walker.nextSpin;
+        const toYaw = to.pose.yaw - (to.stop.ring === true ? spin : 0);
+        const back = direction(poseMatrix({ at: [0, 0, 0], yaw: toYaw, pitch: 0 }), [0, 0, 1]);
+        const dist =
+          Math.min(0.2, safeBackup(to.lens, fit, to.stop.near, to.stop.ring === true)) * (1 - e);
+        const [ax, ay, az] = to.pose.at;
+        pose = { ...to.pose, at: [ax + back[0] * dist, ay, az + back[2] * dist] };
+      }
     } else if (to && !walker.fade) {
       const e = ease(walker.along);
       const there = fitFor(to, aspect);
@@ -1006,21 +1163,27 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
       // a walker's head rises and falls a little with each of a few steps
       const bob = still ? 0 : Math.abs(Math.sin(e * Math.PI * 3)) * Math.sin(e * Math.PI) * 0.025;
       pose = { ...pose, at: [pose.at[0], pose.at[1] + bob, pose.at[2]] };
+      shown = of ?? (e < 0.5 ? from : to);
+      if (walker.how !== 'change') {
+        lookX = walker.startLookX * (1 - e);
+        lookY = walker.startLookY * (1 - e);
+      }
+      spin = walker.spinOf(shown);
     } else if (walker.showing !== from) {
       pose = walker.showing.pose;
       fit = fitFor(walker.showing, aspect);
       shown = walker.showing;
+      spin = walker.spinOf(shown);
     }
     // looking round also leans the head a little, and nobody stands perfectly still:
     // both move the eye, which is what makes near things slide over far ones
     const sway = still ? 0 : 1;
-    const lean = walker.lookX * 0.07 + Math.sin(clock * 0.47) * 0.012 * sway;
-    const rise = walker.lookY * 0.03 + Math.sin(clock * 0.31 + 1) * 0.008 * sway;
+    const lean = lookX * 0.07 + Math.sin(clock * 0.47) * 0.012 * sway;
+    const rise = lookY * 0.03 + Math.sin(clock * 0.31 + 1) * 0.008 * sway;
     const turned: Pose = {
       at: pose.at,
-      yaw:
-        pose.yaw - (shown.stop.ring === true ? walker.spinOf(shown) : walker.lookX * fit.yawRange),
-      pitch: pose.pitch + walker.lookY * fit.pitchRange,
+      yaw: pose.yaw - (shown.stop.ring === true ? spin : lookX * fit.yawRange),
+      pitch: pose.pitch + lookY * fit.pitchRange,
     };
     const side = direction(poseMatrix(turned), [1, 0, 0]);
     const eye: Pose = {
@@ -1039,6 +1202,7 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
   const spotOnScreen = (loaded: Loaded, spot: { u: number; v: number }): [number, number] => {
     const cam = camera(loaded);
     const at = transform(multiply(cam.screen, cam.view), worldOf(loaded, spot.u, spot.v));
+    if (at.w <= 0) return [0.5, 0.5];
     return [clamp(at.x * 0.5 + 0.5, 0, 1), clamp(at.y * 0.5 + 0.5, 0, 1)];
   };
 
@@ -1103,7 +1267,11 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
     const at = new Float32Array(MAX_LAMPS * 4);
     const glow = new Float32Array(MAX_LAMPS * 4);
     const { from, to } = walker;
-    const mixed = to !== null && (walker.how === 'step' || walker.how === 'change') && !only;
+    const mixed =
+      to !== null &&
+      (walker.how === 'step' || walker.how === 'change') &&
+      !walker.separateStep &&
+      !only;
     const e = mixed ? ease(walker.along) : 0;
     let n = 0;
     const add = (loaded: Loaded, share: number): void => {
@@ -1184,12 +1352,13 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
   };
 
   /** Where the shafts of light come from on the screen, and how strong they are. */
-  const sunOf = (cam: { screen: Mat4; view: Mat4 }): [number, number, number] => {
+  const sunOf = (): [number, number, number] => {
     const { to } = walker;
     const e = to && !walker.fade ? ease(walker.along) : 0;
     const loaded = e > 0.5 && to ? to : walker.showing;
     const sun = loaded.stop.sun;
     if (!sun) return [0.5, 0.5, 0];
+    const cam = camera(loaded);
     const at = transform(multiply(cam.screen, cam.view), worldOf(loaded, sun.u, sun.v));
     if (at.w <= 0) return [0.5, 0.5, 0];
     // mid-step one stop's window hands over to the next's
@@ -1217,6 +1386,12 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
     },
     opened: (stop, part) => walker.openOf(stop, part),
     partAt: (u, v) => walker.partAt(u, v),
+    warm: (ids) => {
+      for (const id of ids) {
+        const stop = walker.stops.get(id);
+        if (stop && !pending.includes(stop)) pending.push(stop);
+      }
+    },
     update: (dt) => {
       walker.update(dt);
       clock += dt;
@@ -1227,13 +1402,13 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
       fitTargets(r);
       const { leaving, arriving, scene } = r;
       if (!leaving || !arriving || !scene) return;
-      const cam = camera();
       const { to } = walker;
       const stepping = to !== null && !walker.fade;
-      if (stepping && (walker.toward !== null || walker.turning !== 0)) {
+      if (stepping && (walker.toward !== null || walker.turning !== 0 || walker.separateStep)) {
         drawRoom(r, leaving, walker.from, camera(walker.from), lamps(walker.from));
         drawRoom(r, arriving, to, camera(to), lamps(to));
       } else {
+        const cam = camera();
         const light = lamps();
         drawRoom(r, leaving, stepping ? walker.from : walker.showing, cam, light);
         if (stepping) drawRoom(r, arriving, to, cam, light);
@@ -1254,10 +1429,15 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
       // a doorway opens out from where it stood in the view; a turn wipes across; a plain step
       // changes over in the middle
       const door = walker.toward ? spotOnScreen(walker.from, walker.toward) : null;
-      g.uniform1f(
-        r.blend.at('along'),
-        door !== null || walker.turning !== 0 ? e : clamp((e - 0.3) / 0.4, 0, 1),
-      );
+      const blendAlong =
+        door !== null
+          ? clamp((e - 0.08) / 0.88, 0, 1)
+          : walker.turning !== 0
+            ? walker.along
+            : walker.separateStep
+              ? clamp((e - 0.06) / 0.88, 0, 1)
+              : clamp((e - 0.3) / 0.4, 0, 1);
+      g.uniform1f(r.blend.at('along'), blendAlong);
       g.uniform1f(r.blend.at('kind'), door ? 1 : walker.turning !== 0 ? 2 : 0);
       g.uniform2f(r.blend.at('door'), door?.[0] ?? 0.5, door?.[1] ?? 0.5);
       g.uniform1f(r.blend.at('side'), walker.turning);
@@ -1279,20 +1459,31 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
       g.uniform1f(r.finish.at('dark'), clamp(Math.max(frame.dark ?? 0, walker.dip), 0, 1));
       g.uniform1f(r.finish.at('bloom'), frame.bloom ?? 1);
       g.uniform1f(r.finish.at('dust'), still ? 0 : (frame.dust ?? 1));
-      g.uniform3f(r.finish.at('sun'), ...sunOf(cam));
+      g.uniform3f(r.finish.at('sun'), ...sunOf());
       g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
       g.bindVertexArray(null);
+
+      // pre-upload one queued neighbour per idle frame so transitions never hitch on arrival
+      if (!stepping) {
+        for (let tried = pending.length; tried > 0; tried--) {
+          const next = pending.shift();
+          if (!next || r.pictures.has(next)) continue;
+          if (picturesOf(r, next)) break;
+          if (!next.image.complete || !next.depthImage.complete) pending.push(next);
+        }
+      }
     },
     onScreen: (u, v) => {
-      const cam = camera();
-      const at = transform(multiply(cam.screen, cam.view), worldOf(walker.showing, u, v));
+      const loaded = walker.showing;
+      const cam = camera(loaded);
+      const at = transform(multiply(cam.screen, cam.view), worldOf(loaded, u, v));
       const x = at.x * 0.5 + 0.5;
       const y = 0.5 - at.y * 0.5;
       return { x, y, seen: at.w > 0 && x >= 0 && x <= 1 && y >= 0 && y <= 1 };
     },
     inPicture: (x, y) => {
-      const cam = camera();
       const loaded = walker.showing;
+      const cam = camera(loaded);
       // the way the eye looks through that place on the screen, as the stop's own camera sees it
       const out = direction(poseMatrix(cam.pose), [
         (x * 2 - 1) * cam.fit.tanH,
