@@ -4,7 +4,8 @@ import { test } from 'node:test';
 
 import { checkWorld, createWorld } from '../../src/games/engine/world';
 import type { World } from '../../src/games/engine/world';
-import { groundOf, planOf } from '../../src/games/tatamystery/plan';
+import { drawPlan, groundOf, planOf } from '../../src/games/tatamystery/plan';
+import type { PlanShortcutRect } from '../../src/games/tatamystery/plan';
 import { STOPS as RAW_STOPS } from '../../src/games/tatamystery/assets.js';
 import {
   ALIVE,
@@ -564,4 +565,71 @@ await test('interactive lanterns toggle smoothly across all LANTERNS stops', () 
     assert.ok(snuff.some((event) => event.type === 'sound' && event.name === 'shut'));
     assert.equal(world.fact(`lit-${stopId}`), false);
   }
+});
+
+await test('detailed drawPlan collects clickable stair and cross-house shortcuts for visited rooms', () => {
+  const noop = (): void => {
+    /* mock canvas method */
+  };
+  const ctx = new Proxy(
+    {
+      measureText: (text: string) => ({ width: text.length * 7 }),
+      font: '10px monospace',
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      globalAlpha: 1,
+      textAlign: 'left',
+      textBaseline: 'top',
+    },
+    {
+      get(target, prop) {
+        if (prop in target) return target[prop as keyof typeof target];
+        return noop;
+      },
+      set(target, prop, value: unknown) {
+        (target as Record<string | symbol, unknown>)[prop] = value;
+        return true;
+      },
+    },
+  ) as unknown as CanvasRenderingContext2D;
+
+  let shortcuts: readonly PlanShortcutRect[] = [];
+  drawPlan(
+    ctx,
+    [10, 10, 520, 210],
+    'gate',
+    0,
+    new Set(['street', 'boxstairs', 'landing', 'gate', 'alley']),
+    {
+      plan: 'one',
+      detailed: true,
+      crossLabels: { gate: 'H2', alley: 'H1' },
+      onShortcuts: (list) => {
+        shortcuts = list;
+      },
+    },
+  );
+  assert.ok(
+    shortcuts.some(
+      (one) =>
+        one.kind === 'stair' &&
+        one.roomId === 'boxstairs' &&
+        one.targetPlan === 'one-up' &&
+        one.w > 0 &&
+        one.h > 0,
+    ),
+    'expected stair shortcut on boxstairs from one -> one-up',
+  );
+  assert.ok(
+    shortcuts.some(
+      (one) =>
+        one.kind === 'house' &&
+        one.roomId === 'gate' &&
+        one.targetPlan === 'two' &&
+        one.w > 0 &&
+        one.h > 0,
+    ),
+    'expected cross-house shortcut on gate from one -> two',
+  );
 });
