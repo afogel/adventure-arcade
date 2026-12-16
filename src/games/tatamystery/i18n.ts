@@ -320,6 +320,14 @@ export const t = gameTranslator({
       '夕闇の降りるなか、二つの町家は静まりかえる。隅々まで見届けた今も、杉の家印だけは仏間で静かに待っている。',
     'The brass wheels catch. Count the house clues again.':
       '真鍮の車が引っかかる。家の手がかりをもう一度数えてみよう。',
+    Options: '設定',
+    OPTIONS: '設定',
+    'Subtle glints': '控えめなきらめき',
+    Music: '音楽',
+    'Room ambience': '部屋の環境音',
+    ON: '入',
+    OFF: '切',
+    Reset: '戻す',
   },
   ko: {
     Letters: '편지',
@@ -655,6 +663,14 @@ export const t = gameTranslator({
       '어스름이 내리는 속에 두 상인의 집은 고요하다. 구석구석을 다 살폈건만, 삼나무 인장은 아직 불단 곁에서 기다리고 있다.',
     'The brass wheels catch. Count the house clues again.':
       '황동 바퀴가 걸려 움직이지 않는다. 집 안의 단서를 다시 세어 보자.',
+    Options: '설정',
+    OPTIONS: '설정',
+    'Subtle glints': '은은한 반짝임',
+    Music: '음악',
+    'Room ambience': '방의 환경음',
+    ON: '켜짐',
+    OFF: '꺼짐',
+    Reset: '되돌리기',
   },
   he: {
     Letters: 'מכתבים',
@@ -982,5 +998,13 @@ export const t = gameTranslator({
       'שני בתי הסוחרים עומדים שקטים באפלולית הערב היורדת. כל פינה כבר נרשמה, אך חותם הארז עדיין ממתין לצד המזבח.',
     'The brass wheels catch. Count the house clues again.':
       'גלגלי הפליז נתקעים. ספרו שוב את הרמזים שברחבי הבית.',
+    Options: 'אפשרויות',
+    OPTIONS: 'אפשרויות',
+    'Subtle glints': 'נצנוצים עדינים',
+    Music: 'מוזיקה',
+    'Room ambience': 'אווירת החדר',
+    ON: 'פעיל',
+    OFF: 'כבוי',
+    Reset: 'איפוס',
   },
 });

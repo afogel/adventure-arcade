@@ -33,12 +33,50 @@ import {
 } from './world';
 import type { Detail } from './world';
 import { discoveredPlans, drawPlan, facing, groundOf, planOf, roomOf } from './plan';
-import type { PlanId, PlanRoomRect } from './plan';
+import type { PlanId, PlanRoomRect, PlanShortcutRect } from './plan';
 
 /** Points for each thing noticed, and for doing it all without dawdling. */
 const PER_FIND = 20000;
 const QUICK = 100000;
 const QUICK_LOSS_PER_SECOND = 250;
+const PREFS_KEY = 'tatamystery.prefs';
+
+interface Prefs {
+  glints: boolean;
+  music: boolean;
+  ambience: boolean;
+}
+
+const prefs: Prefs = (() => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PREFS_KEY) ?? 'null') as Partial<Prefs> | null;
+    return {
+      glints: raw?.glints !== false,
+      music: raw?.music !== false,
+      ambience: raw?.ambience !== false,
+    };
+  } catch {
+    return { glints: true, music: true, ambience: true };
+  }
+})();
+
+function savePrefs(): void {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // a browser that keeps nothing
+  }
+}
+
+function haptic(ms: number): void {
+  try {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const nav = navigator as Navigator & { vibrate?: (pattern: number) => boolean };
+    if (typeof nav.vibrate === 'function') nav.vibrate(ms);
+  } catch {
+    // haptic feedback unavailable
+  }
+}
 
 /** The houses' music: quiet variations for House 1, House 2, upstairs/lofts, and the gardens. */
 const HOUSE_MOODS: Readonly<Record<string, Mood>> = {
@@ -105,6 +143,7 @@ function openPuzzle(): void {
   renderPuzzleDials();
   byId('mapbook').hidden = true;
   byId('letterbook').hidden = true;
+  byId('optsbook').hidden = true;
   byId('puzzlebox').hidden = false;
 }
 
@@ -185,23 +224,27 @@ const game = need(
     moods: HOUSE_MOODS,
     sounds: {
       noticed: () => {
+        haptic(12);
         beep(660, 0.5, 'sine', 0.06);
         beep(990, 0.9, 'sine', 0.04, 0, 0.12);
       },
       // wood running in a wooden groove, and the soft stop at the end
       slide: () => {
+        haptic(10);
         for (let rub = 0; rub < 6; rub++)
           beep(120 + rub * 6, 0.09, 'triangle', 0.03, -10, rub * 0.09);
         beep(80, 0.1, 'triangle', 0.05, -30, 0.6);
       },
       // drawn back shut again along the same wooden groove
       shut: () => {
+        haptic(10);
         for (let rub = 0; rub < 6; rub++)
           beep(150 - rub * 6, 0.09, 'triangle', 0.03, -10, rub * 0.09);
         beep(95, 0.1, 'triangle', 0.05, -30, 0.6);
       },
       // cast-iron lid lifted or set quietly back down
       lid: () => {
+        haptic(10);
         beep(520, 0.14, 'sine', 0.035, -35);
         beep(780, 0.1, 'sine', 0.02, -40, 0.02);
       },
@@ -214,15 +257,18 @@ const game = need(
         openPuzzle();
       },
       unlock: () => {
+        haptic(18);
         beep(330, 0.08, 'triangle', 0.04, 40);
         beep(520, 0.14, 'sine', 0.045, 0, 0.06);
         beep(660, 0.28, 'sine', 0.03, 0, 0.14);
       },
       lantern: () => {
+        haptic(10);
         beep(880, 0.04, 'triangle', 0.025, 160);
         beep(240, 0.35, 'sine', 0.035, 20, 0.04);
       },
       chime: () => {
+        haptic(18);
         beep(392, 0.7, 'sine', 0.045);
         beep(587.3, 0.9, 'sine', 0.035, 0, 0.12);
         beep(784, 1.1, 'sine', 0.025, 0, 0.24);
@@ -310,7 +356,7 @@ let unreadNotes = false;
 let journalTab: 'letters' | 'notes' = 'letters';
 
 function renderObservations(): void {
-  const houses: { title: string; rows: string[] }[] = [
+  const houses: { title: string; rows: { stopId: string; text: string }[] }[] = [
     { title: t('House 1'), rows: [] },
     { title: t('House 2'), rows: [] },
   ];
@@ -322,7 +368,7 @@ function renderObservations(): void {
       if (world.fact(`found-${find.id}`) !== true) continue;
       const roomTitle = t(ROOMS[stop.id] ?? stop.id);
       const desc = t(NOTICED[find.id] ?? find.id);
-      target.rows.push(`${roomTitle} — ${desc}`);
+      target.rows.push({ stopId: stop.id, text: `${roomTitle} — ${desc}` });
     }
   }
   const list = byId('observations-list');
@@ -333,9 +379,25 @@ function renderObservations(): void {
     heading.textContent = house.title;
     sections.push(heading);
     const ul = document.createElement('ul');
-    for (const text of house.rows) {
+    for (const row of house.rows) {
       const li = document.createElement('li');
-      li.textContent = text;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'obs-row';
+      const label = document.createElement('span');
+      label.textContent = row.text;
+      const arrow = document.createElement('span');
+      arrow.className = 'obs-arrow';
+      arrow.setAttribute('aria-hidden', 'true');
+      arrow.textContent = '›';
+      btn.replaceChildren(label, arrow);
+      btn.addEventListener('click', () => {
+        if (row.stopId === world.state.at || game.travel(row.stopId)) {
+          byId('letterbook').hidden = true;
+          showFound();
+        }
+      });
+      li.appendChild(btn);
       ul.appendChild(li);
     }
     sections.push(ul);
@@ -370,6 +432,30 @@ function showFound(): void {
   renderObservations();
 }
 
+function applyPrefs(): void {
+  game.music.volume(prefs.music ? 1 : 0, 0.4);
+  game.ambience.volume(prefs.ambience ? 1 : 0, 0.4);
+  const rows: readonly (readonly [string, boolean])[] = [
+    ['opt-glints', prefs.glints],
+    ['opt-music', prefs.music],
+    ['opt-ambience', prefs.ambience],
+  ];
+  for (const [id, on] of rows) {
+    const btn = buttonById(id);
+    btn.setAttribute('aria-pressed', String(on));
+    btn.textContent = t(on ? 'ON' : 'OFF');
+  }
+}
+
+function openOptions(): void {
+  if (!game.exploring) return;
+  applyPrefs();
+  byId('mapbook').hidden = true;
+  byId('letterbook').hidden = true;
+  byId('puzzlebox').hidden = true;
+  byId('optsbook').hidden = false;
+}
+
 function showTitle(): void {
   byId('resume').hidden = !game.canResume;
   buttonById('enter').textContent = t(game.canResume ? 'BEGIN AGAIN' : 'STEP INSIDE');
@@ -391,6 +477,7 @@ function begin(fresh: boolean): void {
   byId('letterbook').hidden = true;
   byId('mapbook').hidden = true;
   byId('puzzlebox').hidden = true;
+  byId('optsbook').hidden = true;
   finishSoon = 0;
   puffs.length = 0;
   splashes.length = 0;
@@ -408,6 +495,7 @@ function begin(fresh: boolean): void {
   game.begin(fresh && asked === undefined);
   syncSeen();
   syncLanternsNow();
+  applyPrefs();
   spent = Number(world.fact('spent')) || 0;
   showFound();
 }
@@ -417,6 +505,7 @@ function pause(): void {
   byId('mapbook').hidden = true;
   byId('letterbook').hidden = true;
   byId('puzzlebox').hidden = true;
+  byId('optsbook').hidden = true;
   byId('leave').hidden = false;
   showTitle();
   byId('title').hidden = false;
@@ -521,6 +610,7 @@ const planBtn = buttonById('plan-btn');
 let lastPlanBox = '';
 let mapPlan: PlanId = 'one';
 let lastMapRects: readonly PlanRoomRect[] = [];
+let lastMapShortcuts: readonly PlanShortcutRect[] = [];
 let selectedRoom: string | null = null;
 let planAlpha = 1;
 
@@ -607,6 +697,7 @@ function renderMap(): void {
   ctx.clearRect(0, 0, wide, high);
   const looking = walk.inPicture(0.5, 0.5);
   const pending = pendingRooms();
+  lastMapShortcuts = [];
   lastMapRects = drawPlan(
     ctx,
     [10, 10, wide - 20, high - 20],
@@ -619,6 +710,9 @@ function renderMap(): void {
       pendingRooms: pending,
       selected: selectedRoom,
       crossLabels: { gate: t('H2'), alley: t('H1') },
+      onShortcuts: (shortcuts) => {
+        lastMapShortcuts = shortcuts;
+      },
       label: (id) =>
         t(ROOMS[id] ?? id).replace(/^The ([a-z])/u, (_m, ch: string) => ch.toUpperCase()),
     },
@@ -647,6 +741,8 @@ function openMap(): void {
   syncSeen();
   selectedRoom = null;
   mapPlan = planOf(world.state.at) ?? discoveredPlans(seen)[0] ?? 'one';
+  byId('letterbook').hidden = true;
+  byId('optsbook').hidden = true;
   byId('mapbook').hidden = false;
   renderMap();
 }
@@ -714,8 +810,13 @@ function drawLife(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
     byId('letterbook').hidden === false ||
     byId('mapbook').hidden === false ||
     byId('puzzlebox').hidden === false ||
+    byId('optsbook').hidden === false ||
     byId('done').hidden === false;
   planBtn.hidden = !game.exploring || modalOpen;
+  const zoomBtn = buttonById('zoom-reset');
+  const zoomVisible = game.exploring && !modalOpen && walk.zoom > 1.06;
+  zoomBtn.hidden = !zoomVisible;
+  if (zoomVisible) zoomBtn.textContent = `${walk.zoom.toFixed(1)}× · ${t('Reset')}`;
   if (!game.exploring) return;
   showPlan(marks, frame);
   if (walking) return;
@@ -741,24 +842,28 @@ function drawLife(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
       marks.fill();
     }
   }
-  // something in the room catches the light now and then
-  for (const find of FINDS.get(walk.here) ?? []) {
-    if (world.fact(`found-${find.id}`) === true) continue;
-    const at = walk.onScreen(find.u, find.v);
-    if (at?.seen !== true) continue;
-    const glint = still ? 0.5 : 0.22 + 0.78 * Math.max(0, Math.sin(clock * 1.6 + find.u * 20)) ** 4;
-    if (glint < 0.02) continue;
-    const x = at.x * wide;
-    const y = at.y * high;
-    const arm = unit * 2.6 * glint;
-    marks.strokeStyle = `rgba(255,255,240,${String(0.9 * glint * clear)})`;
-    marks.lineWidth = unit * 0.35;
-    marks.beginPath();
-    marks.moveTo(x - arm, y);
-    marks.lineTo(x + arm, y);
-    marks.moveTo(x, y - arm);
-    marks.lineTo(x, y + arm);
-    marks.stroke();
+  if (prefs.glints) {
+    // something in the room catches the light now and then
+    for (const find of FINDS.get(walk.here) ?? []) {
+      if (world.fact(`found-${find.id}`) === true) continue;
+      const at = walk.onScreen(find.u, find.v);
+      if (at?.seen !== true) continue;
+      const glint = still
+        ? 0.5
+        : 0.22 + 0.78 * Math.max(0, Math.sin(clock * 1.6 + find.u * 20)) ** 4;
+      if (glint < 0.02) continue;
+      const x = at.x * wide;
+      const y = at.y * high;
+      const arm = unit * 2.6 * glint;
+      marks.strokeStyle = `rgba(255,255,240,${String(0.9 * glint * clear)})`;
+      marks.lineWidth = unit * 0.35;
+      marks.beginPath();
+      marks.moveTo(x - arm, y);
+      marks.lineTo(x + arm, y);
+      marks.moveTo(x, y - arm);
+      marks.lineTo(x, y + arm);
+      marks.stroke();
+    }
   }
   if (still) return;
   const duskNow = currentDusk();
@@ -893,7 +998,35 @@ buttonById('letters').addEventListener('click', () => {
   byId('letters').classList.remove('unread');
   showJournalTab(journalTab);
   showFound();
+  byId('optsbook').hidden = true;
+  byId('mapbook').hidden = true;
   byId('letterbook').hidden = false;
+});
+buttonById('opts-btn').addEventListener('click', openOptions);
+buttonById('opt-glints').addEventListener('click', () => {
+  prefs.glints = !prefs.glints;
+  savePrefs();
+  applyPrefs();
+});
+buttonById('opt-music').addEventListener('click', () => {
+  prefs.music = !prefs.music;
+  savePrefs();
+  applyPrefs();
+});
+buttonById('opt-ambience').addEventListener('click', () => {
+  prefs.ambience = !prefs.ambience;
+  savePrefs();
+  applyPrefs();
+});
+buttonById('opts-close').addEventListener('click', () => {
+  byId('optsbook').hidden = true;
+});
+buttonById('zoom-reset').addEventListener('pointerdown', (event) => {
+  event.stopPropagation();
+});
+buttonById('zoom-reset').addEventListener('click', (event) => {
+  event.stopPropagation();
+  walk.setZoom(1);
 });
 buttonById('tab-letters').addEventListener('click', () => {
   showJournalTab('letters');
@@ -920,6 +1053,22 @@ canvasById('map-canvas').addEventListener('click', (event) => {
   const turned = mapCanvas.clientWidth > mapCanvas.clientHeight !== rect.width > rect.height;
   const x = (turned ? ry : rx) * mapCanvas.clientWidth;
   const y = (turned ? 1 - rx : ry) * mapCanvas.clientHeight;
+  const plans = discoveredPlans(seen);
+  const shortcut = lastMapShortcuts.find(
+    (one) =>
+      x >= one.x &&
+      x <= one.x + one.w &&
+      y >= one.y &&
+      y <= one.y + one.h &&
+      plans.includes(one.targetPlan),
+  );
+  if (shortcut) {
+    mapPlan = shortcut.targetPlan;
+    selectedRoom = null;
+    beep(480, 0.06, 'sine', 0.03);
+    renderMap();
+    return;
+  }
   const hit = lastMapRects.find(
     (one) =>
       x >= one.x && x <= one.x + one.w && y >= one.y && y <= one.y + one.h && seen.has(one.id),
@@ -964,7 +1113,7 @@ buttonById('puzzle-try').addEventListener('click', () => {
 buttonById('puzzle-close').addEventListener('click', () => {
   byId('puzzlebox').hidden = true;
 });
-for (const id of ['letterbook', 'mapbook', 'puzzlebox'] as const) {
+for (const id of ['letterbook', 'mapbook', 'puzzlebox', 'optsbook'] as const) {
   const overlay = byId(id);
   overlay.addEventListener('click', (event) => {
     if (event.target === overlay) overlay.hidden = true;
@@ -974,6 +1123,10 @@ byId('hud').addEventListener('pointerdown', () => {
   game.immersion.stir();
 });
 addEventListener('keydown', (event) => {
+  if (byId('optsbook').hidden === false) {
+    if (event.key === 'Escape') byId('optsbook').hidden = true;
+    return;
+  }
   if (byId('puzzlebox').hidden === false) {
     if (event.key === 'Escape') byId('puzzlebox').hidden = true;
     return;
@@ -1004,5 +1157,6 @@ addEventListener('keydown', (event) => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && game.exploring) pause();
 });
+applyPrefs();
 showTitle();
 startLoop(update, game.draw, { pauseWhenHidden: true });
