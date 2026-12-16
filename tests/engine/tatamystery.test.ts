@@ -115,10 +115,10 @@ await test('the front room doors are shut at first, and can be shut from either 
       .hotspots()
       .filter((one) => one.kind === 'go')
       .flatMap((one) => one.act.flatMap((effect) => ('go' in effect ? [effect.go] : [])));
-  assert.deepEqual(going(), []);
+  assert.deepEqual(going(), ['entrance']);
   world.touch('part-front-doors');
   assert.equal(world.fact('front-doors'), true);
-  assert.deepEqual(going(), ['brazier']);
+  assert.deepEqual(going(), ['brazier', 'entrance']);
   for (const shutId of ['part-front-doors-shut', 'part-front-doors-shut-1']) {
     const shut = world.hotspots().find((one) => one.id === shutId);
     assert.ok(shut, `expected ${shutId}`);
@@ -129,12 +129,12 @@ await test('the front room doors are shut at first, and can be shut from either 
   // shut from left open panel, then reopen and shut from right open panel
   world.touch('part-front-doors-shut');
   assert.equal(world.fact('front-doors'), false);
-  assert.deepEqual(going(), []);
+  assert.deepEqual(going(), ['entrance']);
   world.touch('part-front-doors');
   assert.equal(world.fact('front-doors'), true);
   world.touch('part-front-doors-shut-1');
   assert.equal(world.fact('front-doors'), false);
-  assert.deepEqual(going(), []);
+  assert.deepEqual(going(), ['entrance']);
 });
 
 await test('lifting the kettle lid finds the first letter once, and the lid can close again', () => {
@@ -342,6 +342,62 @@ await test('ground surfaces, lanterns, crickets, and spatial effects cover newly
     assert.ok(
       (ALIVE.get(id) ?? []).some((one) => one.kind === 'steam'),
       `${id} should have rising kettle/pot steam`,
+    );
+  }
+});
+
+await test('tactile details cover every stop across all 52 stops', () => {
+  assert.equal(STOPS.length, 52);
+  for (const stop of STOPS) {
+    assert.ok((DETAILS.get(stop.id)?.length ?? 0) > 0, `missing tactile DETAILS for ${stop.id}`);
+  }
+});
+
+await test('symmetric return doorways exist on front, bcourt, and great', () => {
+  for (const [from, to] of [
+    ['front', 'entrance'],
+    ['bcourt', 'bkitchen'],
+    ['great', 'sixmat'],
+  ] as const) {
+    const place = WORLD.places.find((one) => one.id === from);
+    assert.ok(place, `missing place ${from}`);
+    const hasWay = place.hotspots.some((one) => {
+      if (one.kind !== 'go' && one.kind !== 'back') return false;
+      const first = one.act[0];
+      return first !== undefined && 'go' in first && first.go === to;
+    });
+    assert.ok(hasWay, `missing doorway ${from} -> ${to}`);
+  }
+});
+
+await test('story inscriptions unlock after lifting kettle lid without altering TOTAL', () => {
+  assert.equal(TOTAL, 64);
+  for (const [stopId, id, fact] of [
+    ['downstairs', 'note-scroll', 'read-scroll'],
+    ['upperhall', 'note-models', 'read-models'],
+    ['cabinet', 'note-ledger', 'read-ledger'],
+    ['altar', 'note-altar', 'read-altar'],
+  ] as const) {
+    const world = createWorld(WORLD);
+    assert.ok(world.restore({ ...world.snapshot(), at: stopId }));
+    assert.equal(
+      world.hotspots().some((one) => one.id === id),
+      false,
+      `${id} stays hidden before kettle lid is lifted`,
+    );
+    assert.ok(world.restore({ ...world.snapshot(), facts: { 'opened-kettle-lid': true } }));
+    const spot = world.hotspots().find((one) => one.id === id);
+    assert.ok(spot, `${id} should appear once kettle lid is lifted`);
+    assert.equal(spot.label, 'Read');
+    const beforeNotes = world.state.notes.length;
+    const events = world.touch(id);
+    assert.ok(events.some((event) => event.type === 'noted'));
+    assert.equal(world.fact(fact), true);
+    assert.equal(world.state.notes.length, beforeNotes + 1);
+    assert.equal(
+      world.hotspots().some((one) => one.id === id),
+      false,
+      `${id} hides once read`,
     );
   }
 });

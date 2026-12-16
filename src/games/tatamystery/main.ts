@@ -18,10 +18,10 @@ import { startLoop } from '../engine/loop';
 import { MOODS } from '../engine/music-score';
 import type { Mood } from '../engine/music-score';
 import { t } from './i18n';
-import { ALIVE, DETAILS, FINDS, NOTICED, ROOMS, STOPS, TOTAL, WORLD } from './world';
+import { ALIVE, DETAILS, FINDS, NOTICED, NOTES, ROOMS, STOPS, TOTAL, WORLD } from './world';
 import type { Detail } from './world';
 import { discoveredPlans, drawPlan, facing, groundOf, planOf, roomOf } from './plan';
-import type { PlanId } from './plan';
+import type { PlanId, PlanRoomRect } from './plan';
 
 /** Points for each thing noticed, and for doing it all without dawdling. */
 const PER_FIND = 20000;
@@ -156,15 +156,24 @@ const game = need(
         beep(520, 0.14, 'sine', 0.035, -35);
         beep(780, 0.1, 'sine', 0.02, -40, 0.02);
       },
+      // paper slip or scroll margin rustled open
+      cloth: () => {
+        detailSound('cloth');
+      },
     },
     onMarks: drawLife,
     onTouch: handleRoomTouch,
     onStep: ({ from, to, turn, seconds }) => stepSound(from, to, turn, seconds),
     onEvents: (events) => {
+      if (events.some((event) => event.type === 'noted')) unreadNotes = true;
+      syncSeen();
       showFound();
       if (events.some((event) => event.type === 'ended')) finishSoon = 2.4;
     },
-    onSaveFound: showTitle,
+    onSaveFound: () => {
+      syncSeen();
+      showTitle();
+    },
   }),
   'a canvas to draw the house on',
 );
@@ -226,10 +235,68 @@ function handleRoomTouch(at: { u: number; v: number }): boolean {
   return false;
 }
 
+let unreadNotes = false;
+let journalTab: 'letters' | 'notes' = 'letters';
+
+function renderObservations(): void {
+  const houses: { title: string; rows: string[] }[] = [
+    { title: t('House 1'), rows: [] },
+    { title: t('House 2'), rows: [] },
+  ];
+  for (const stop of STOPS) {
+    const isTwo = planOf(stop.id)?.startsWith('two') === true;
+    const target = isTwo ? houses[1] : houses[0];
+    if (!target) continue;
+    for (const find of FINDS.get(stop.id) ?? []) {
+      if (world.fact(`found-${find.id}`) !== true) continue;
+      const roomTitle = t(ROOMS[stop.id] ?? stop.id);
+      const desc = t(NOTICED[find.id] ?? find.id);
+      target.rows.push(`${roomTitle} — ${desc}`);
+    }
+  }
+  const list = byId('observations-list');
+  const sections: HTMLElement[] = [];
+  for (const house of houses) {
+    if (house.rows.length === 0) continue;
+    const heading = document.createElement('h2');
+    heading.textContent = house.title;
+    sections.push(heading);
+    const ul = document.createElement('ul');
+    for (const text of house.rows) {
+      const li = document.createElement('li');
+      li.textContent = text;
+      ul.appendChild(li);
+    }
+    sections.push(ul);
+  }
+  if (sections.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'dim';
+    empty.textContent = t('Nothing noted yet.');
+    sections.push(empty);
+  }
+  list.replaceChildren(...sections);
+}
+
+function showJournalTab(tab: 'letters' | 'notes'): void {
+  journalTab = tab;
+  const lettersActive = tab === 'letters';
+  byId('journal-letters').hidden = !lettersActive;
+  byId('journal-observations').hidden = lettersActive;
+  const tabLetters = buttonById('tab-letters');
+  const tabNotes = buttonById('tab-notes');
+  tabLetters.classList.toggle('active', lettersActive);
+  tabNotes.classList.toggle('active', !lettersActive);
+  tabLetters.setAttribute('aria-pressed', String(lettersActive));
+  tabNotes.setAttribute('aria-pressed', String(!lettersActive));
+}
+
 function showFound(): void {
   byId('found').textContent = String(found());
-  // the letters button is there once there is a letter to read
-  byId('letters').hidden = world.state.notes.length === 0;
+  byId('room-name').textContent = t(ROOMS[world.state.at] ?? '');
+  byId('letters').classList.toggle('unread', unreadNotes);
+  byId('notebook-empty').hidden = world.state.notes.length > 0;
+  renderObservations();
 }
 
 function showTitle(): void {
@@ -247,8 +314,19 @@ function begin(fresh: boolean): void {
   finishSoon = 0;
   puffs.length = 0;
   splashes.length = 0;
+  if (fresh && asked === undefined) {
+    seen.clear();
+    try {
+      localStorage.removeItem(SEEN_KEY);
+    } catch {
+      // a browser that keeps nothing
+    }
+    unreadNotes = false;
+    journalTab = 'letters';
+  }
   if (fresh && asked !== undefined) world.restore({ at: asked });
   game.begin(fresh && asked === undefined);
+  syncSeen();
   spent = Number(world.fact('spent')) || 0;
   showFound();
 }
@@ -312,6 +390,8 @@ function updateSpatialAudio(dt: number): void {
 function update(dt: number): void {
   game.update(dt);
   updateSpatialAudio(dt);
+  const planTarget = byId('stage').classList.contains('quiet') ? 0.42 : 1;
+  planAlpha += (planTarget - planAlpha) * Math.min(1, dt * 3);
   for (const puff of puffs) puff.age += dt;
   while (puffs[0] && puffs[0].age > 1.4) puffs.shift();
   for (const splash of splashes) splash.age += dt;
@@ -346,12 +426,61 @@ const seen = new Set<string>(
 const planBtn = buttonById('plan-btn');
 let lastPlanBox = '';
 let mapPlan: PlanId = 'one';
+let lastMapRects: readonly PlanRoomRect[] = [];
+let selectedRoom: string | null = null;
+let planAlpha = 1;
+
+function syncSeen(): void {
+  let added = false;
+  for (const stopId of world.state.seen) {
+    const r = roomOf(stopId);
+    if (!seen.has(r)) {
+      seen.add(r);
+      added = true;
+    }
+  }
+  if (added) {
+    try {
+      localStorage.setItem(SEEN_KEY, [...seen].join(','));
+    } catch {
+      // a browser that keeps nothing
+    }
+  }
+}
+
+function pendingRooms(): Set<string> {
+  const out = new Set<string>();
+  for (const stop of STOPS) {
+    const room = roomOf(stop.id);
+    if (!seen.has(room)) continue;
+    const hasFind = (FINDS.get(stop.id) ?? []).some(
+      (item) => world.fact(`found-${item.id}`) !== true,
+    );
+    if (hasFind) {
+      out.add(room);
+      continue;
+    }
+    const place = WORLD.places.find((one) => one.id === stop.id);
+    const hasNote = (NOTES.get(stop.id) ?? []).some((entry) => {
+      const hotspot = place?.hotspots.find((one) => one.id === entry.id);
+      return hotspot !== undefined && world.holds(hotspot.when);
+    });
+    if (hasNote) out.add(room);
+  }
+  return out;
+}
+
+function resolveVisitedStop(roomId: string): string | null {
+  if (world.state.seen.includes(roomId)) return roomId;
+  return world.state.seen.find((stopId) => roomOf(stopId) === roomId) ?? null;
+}
 
 function renderMap(): void {
   const mapTabs = byId('map-tabs');
   const mapCanvas = canvasById('map-canvas');
   const plans = discoveredPlans(seen);
-  const current = planOf(walk.here);
+  const at = world.state.at;
+  const current = planOf(at);
   const list = current !== undefined && !plans.includes(current) ? [current, ...plans] : plans;
   mapTabs.replaceChildren(
     ...list.map((id) => {
@@ -362,6 +491,7 @@ function renderMap(): void {
       btn.setAttribute('aria-pressed', String(id === mapPlan));
       btn.addEventListener('click', () => {
         mapPlan = id;
+        selectedRoom = null;
         renderMap();
       });
       return btn;
@@ -377,24 +507,47 @@ function renderMap(): void {
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, wide, high);
   const looking = walk.inPicture(0.5, 0.5);
-  drawPlan(
+  const pending = pendingRooms();
+  lastMapRects = drawPlan(
     ctx,
     [10, 10, wide - 20, high - 20],
-    walk.here,
-    facing(walk.here, looking?.u ?? 0.5),
+    at,
+    facing(at, looking?.u ?? 0.5),
     seen,
     {
       plan: mapPlan,
       detailed: true,
+      pendingRooms: pending,
+      selected: selectedRoom,
+      crossLabels: { gate: t('H2'), alley: t('H1') },
       label: (id) =>
         t(ROOMS[id] ?? id).replace(/^The ([a-z])/u, (_m, ch: string) => ch.toUpperCase()),
     },
   );
+  const mapInfo = byId('map-info');
+  const mapGo = buttonById('map-go');
+  if (selectedRoom === null) {
+    mapInfo.textContent = t('Tap a room to walk back.');
+    mapGo.hidden = true;
+  } else {
+    const label = t(ROOMS[selectedRoom] ?? selectedRoom).replace(
+      /^The ([a-z])/u,
+      (_m, ch: string) => ch.toUpperCase(),
+    );
+    const status = pending.has(selectedRoom)
+      ? t('Something small is still waiting here.')
+      : t('Everything here noticed.');
+    mapInfo.textContent = `${label} · ${status}`;
+    const dest = selectedRoom === roomOf(at) ? null : resolveVisitedStop(selectedRoom);
+    mapGo.hidden = dest === null;
+  }
 }
 
 function openMap(): void {
   if (!game.exploring) return;
-  mapPlan = planOf(walk.here) ?? discoveredPlans(seen)[0] ?? 'one';
+  syncSeen();
+  selectedRoom = null;
+  mapPlan = planOf(world.state.at) ?? discoveredPlans(seen)[0] ?? 'one';
   byId('mapbook').hidden = false;
   renderMap();
 }
@@ -439,6 +592,7 @@ function showPlan(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
   ];
   drawPlan(marks, box, walk.here, facing(walk.here, looking?.u ?? 0.5), seen, {
     floorTag: t(planOf(walk.here)?.endsWith('-up') === true ? '2F' : '1F'),
+    alpha: planAlpha,
   });
   const rectKey = `${String(Math.round(box[0]))},${String(Math.round(box[1]))},${String(Math.round(box[2]))},${String(Math.round(box[3]))}`;
   if (rectKey !== lastPlanBox) {
@@ -595,7 +749,17 @@ buttonById('again').addEventListener('click', () => {
 buttonById('leave').addEventListener('click', leaveGame);
 buttonById('pause').addEventListener('click', pause);
 buttonById('letters').addEventListener('click', () => {
+  unreadNotes = false;
+  byId('letters').classList.remove('unread');
+  showJournalTab(journalTab);
+  showFound();
   byId('letterbook').hidden = false;
+});
+buttonById('tab-letters').addEventListener('click', () => {
+  showJournalTab('letters');
+});
+buttonById('tab-notes').addEventListener('click', () => {
+  showJournalTab('notes');
 });
 buttonById('fold').addEventListener('click', () => {
   byId('letterbook').hidden = true;
@@ -606,6 +770,32 @@ planBtn.addEventListener('pointerdown', (event) => {
 planBtn.addEventListener('click', (event) => {
   event.stopPropagation();
   openMap();
+});
+canvasById('map-canvas').addEventListener('click', (event) => {
+  const mapCanvas = canvasById('map-canvas');
+  const rect = mapCanvas.getBoundingClientRect();
+  if (rect.width === 0 || rect.height === 0) return;
+  const rx = (event.clientX - rect.left) / rect.width;
+  const ry = (event.clientY - rect.top) / rect.height;
+  const turned = mapCanvas.clientWidth > mapCanvas.clientHeight !== rect.width > rect.height;
+  const x = (turned ? ry : rx) * mapCanvas.clientWidth;
+  const y = (turned ? 1 - rx : ry) * mapCanvas.clientHeight;
+  const hit = lastMapRects.find(
+    (one) =>
+      x >= one.x && x <= one.x + one.w && y >= one.y && y <= one.y + one.h && seen.has(one.id),
+  );
+  if (!hit) return;
+  selectedRoom = hit.id;
+  renderMap();
+});
+buttonById('map-go').addEventListener('click', () => {
+  if (selectedRoom === null) return;
+  const stop = resolveVisitedStop(selectedRoom);
+  if (stop === null) return;
+  if (game.travel(stop)) {
+    byId('mapbook').hidden = true;
+    showFound();
+  }
 });
 buttonById('map-close').addEventListener('click', () => {
   byId('mapbook').hidden = true;

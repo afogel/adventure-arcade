@@ -207,6 +207,80 @@ export const t = gameTranslator({
     'A round window framing the green garden beyond.': '緑の庭を丸く切り取る丸窓。',
     'A plain wooden chest pushed tight against the plaster.':
       '漆喰壁にぴったり寄せられた素朴な木箱。',
+    Read: '読む',
+    Journal: '手帳',
+    JOURNAL: '手帳',
+    Observations: '見つけたもの',
+    'House 1': '格子の家',
+    'House 2': 'にぎわいの家',
+    'WALK HERE': 'ここへ移動',
+    'No letters tucked away yet.': 'まだ手紙は見つかっていない。',
+    'Nothing noted yet.': 'まだ書き留めたものはない。',
+    'Tap a room to walk back.': '歩いた部屋を押すと戻れます。',
+    'Something small is still waiting here.': 'この部屋にはまだ何かが残っている。',
+    'Everything here noticed.': 'ここはすべて見届けた。',
+    H1: '格子',
+    H2: 'にぎわい',
+    'Faint pencil words in the margin of the blank scroll.':
+      '白紙の掛け軸の余白に、細い墨書が隠れている。',
+    'Margin of the stair scroll: "One half stayed where the ledger closes; the other crossed the alley to the house of lanterns."':
+      '階段の軸の余白：「半分は帳場の閉まる方に残り、もう半分は路地を渡って灯りの家へ向かった」',
+    'Tiny brush strokes inked beneath the miniature eaves.':
+      '小さな模型町家の軒下に、細い筆文字が添えられている。',
+    'Under the model townhouse: "Two roofs, one merchant name. Walk from the back gate to find the sister hall."':
+      '模型町家の裏書き：「屋根はふたつ、屋号はひとつ。裏木戸を抜けて、向かいの座敷を尋ねよ」',
+    'A winter entry slipped beside the shop counter.': '帳場の傍らに挟まれた冬の書きつけ。',
+    'Shop counter slip: "Twelfth month, dusk. The seal was split before the shutters came down; keep the quiet rooms intact."':
+      '帳場の書きつけ：「師走の暮れ。雨戸を下ろす前に印を分けたり。静かな間はそのままに保つこと」',
+    'A folded paper resting on the low scroll table.':
+      '低い経机の上に折りたたまれた紙が置かれている。',
+    'Note by the altar: "Listen where water meets stone and steam rises from iron. The house remembers what the family hid."':
+      '仏間の書き置き：「石に落ちる水音と鉄瓶の湯気に耳を澄ませよ。家は家族の隠したものを覚えている」',
+    'A low wooden bench worn smooth beneath the lattice eaves.':
+      '格子の軒下で角が丸くなるまで使い込まれた低い木縁台。',
+    'Polished oak stair treads rising steeply into the rafters.':
+      '梁へ向かって急角度に伸びる磨き込まれた楢の階段。',
+    'Warm winter light glowing softly through upper paper screens.':
+      '二階の障子越しに柔らかく差し込む冬の陽ざし。',
+    'Thick diagonal timber braces supporting the steep stairwell.':
+      '急な階段まわりを斜めに支える太い筋交い。',
+    'Weathered timber slats beneath the narrow upper window.':
+      '細い高窓の下に組まれた風雪に晒された木連格子。',
+    'Smooth wooden floorboards laid beside the cedar bathing tub.':
+      '槙や杉の湯船の脇に敷かれた滑らかな板敷き。',
+    'Damp moss and rounded stepping stones along the narrow garden.':
+      '細い坪庭に続く湿った苔と丸い飛び石。',
+    'A glimpse of the bamboo grove beyond the open garden screens.':
+      '開いた雪見障子の向こうに覗く竹林の気配。',
+    'Delicate vertical wooden slats softening the afternoon glare.':
+      '午後の強い日差しをやわらげる繊細な縦格子。',
+    'Dark cedar balusters guarding the narrow storehouse stairs.':
+      '狭い蔵の階段を守る黒ずんだ杉の手すり子。',
+    'A pair of straw sandals waiting on the stone step.': '沓脱ぎ石の上で主を待つ一足の草履。',
+    'Charred cedar planks towering beside the quiet lane.':
+      '静かな小道に沿って高く続く焼き杉板の塀。',
+    'Moss creeping across the old stone and mortar boundary wall.':
+      '古い石積みと漆喰の境塀に這う苔。',
+    'Exposed timber rafters carrying the long tile eaves.': '長い瓦庇を支えて並ぶむき出しの垂木。',
+    'Hooped wooden water barrels tucked along the plaster wall.':
+      '漆喰壁に沿って控えめに置かれた木桶の水樽。',
+    'Heavy weathered gates closing off the main street.':
+      '表通りを静かに隔てる年季の入った重い大戸。',
+    'A lime-plastered cooking stove tucked behind the sliding screen.':
+      '戸の向こうに控えめに収まる白漆喰のかまど。',
+    'Scuffed cedar steps rising steeply into the rafters.':
+      '小屋裏へと急勾配で伸びる擦り減った杉のはしご段。',
+    'A small lattice window looking down onto the tiles.': '瓦屋根を見下ろす小さな格子窓。',
+    'Staggered wooden shelves framing the alcove.': '床脇を端正に縁取る木の違い棚。',
+    'Painted paper sliding doors dividing the adjacent hall.': '隣の間を隔てる絵入りの襖。',
+    'Neat green rush mats beneath the quiet wooden wall.': '静かな木壁の下に整然と敷かれた青畳。',
+    'An open ledger left resting beside the lacquered cabinet.':
+      '漆塗りの戸棚の傍らに開かれたまま残る大福帳。',
+    'Intricate carved wooden transom above the courtyard shoji.':
+      '中庭側の障子の上に嵌められた精巧な透かし彫りの欄間。',
+    'Faint painted mountain peaks fading on the alcove scroll.':
+      '床の間の掛け軸に淡く薄れゆく水墨の山並み。',
+    'A low wooden table facing the peaceful garden view.': '穏やかな庭の眺めに向き合う低い木机。',
   },
   ko: {
     Letters: '편지',
@@ -424,6 +498,84 @@ export const t = gameTranslator({
     'A round window framing the green garden beyond.': '너머의 푸른 정원을 둥글게 담아낸 창.',
     'A plain wooden chest pushed tight against the plaster.':
       '회벽에 바짝 붙여 놓은 소박한 나무 궤짝.',
+    Read: '읽기',
+    Journal: '수첩',
+    JOURNAL: '수첩',
+    Observations: '관찰 기록',
+    'House 1': '격자의 집',
+    'House 2': '활기의 집',
+    'WALK HERE': '이곳으로 가기',
+    'No letters tucked away yet.': '아직 챙겨 둔 편지가 없습니다.',
+    'Nothing noted yet.': '아직 기록한 것이 없습니다.',
+    'Tap a room to walk back.': '가 보았던 방을 누르면 그곳으로 돌아갑니다.',
+    'Something small is still waiting here.': '이곳에는 아직 작은 무언가가 기다리고 있습니다.',
+    'Everything here noticed.': '이 방의 것은 모두 살펴보았습니다.',
+    H1: '집1',
+    H2: '집2',
+    'Faint pencil words in the margin of the blank scroll.':
+      '빈 족자 가장자리에 연필로 적은 흐릿한 글씨가 보인다.',
+    'Margin of the stair scroll: "One half stayed where the ledger closes; the other crossed the alley to the house of lanterns."':
+      '계단 족자의 여백 메모: "반쪽은 장부가 닫히는 곳에 남고, 나머지 반쪽은 골목을 건너 등불의 집으로 갔다."',
+    'Tiny brush strokes inked beneath the miniature eaves.':
+      '작은 모형 집 처마 아래 먹으로 적은 붓글씨가 숨어 있다.',
+    'Under the model townhouse: "Two roofs, one merchant name. Walk from the back gate to find the sister hall."':
+      '모형 마치야 아래의 글: "두 지붕, 하나의 상가 이름. 뒷문을 지나 자매처럼 이어진 방을 찾아가라."',
+    'A winter entry slipped beside the shop counter.': '가게 계산대 곁에 끼워진 겨울 장부 쪽지.',
+    'Shop counter slip: "Twelfth month, dusk. The seal was split before the shutters came down; keep the quiet rooms intact."':
+      '계산대 쪽지: "섣달 해질녘. 덧문을 내리기 전에 인장을 둘로 나누었다. 고요한 방들은 그대로 두어라."',
+    'A folded paper resting on the low scroll table.': '낮은 탁자 위에 조용히 놓인 접힌 종이.',
+    'Note by the altar: "Listen where water meets stone and steam rises from iron. The house remembers what the family hid."':
+      '불단 곁의 쪽지: "물이 돌을 적시고 쇠 주전자에서 김이 오르는 곳에 귀를 기울여라. 집은 가족이 숨긴 것을 기억한다."',
+    'A low wooden bench worn smooth beneath the lattice eaves.':
+      '격자 처마 아래 반질반질 닳아 있는 낮은 나무 평상.',
+    'Polished oak stair treads rising steeply into the rafters.':
+      '서까래를 향해 가파르게 이어지는 윤기 나는 참나무 계단.',
+    'Warm winter light glowing softly through upper paper screens.':
+      '위층 창호지를 투과해 부드럽게 번지는 따스한 겨울 햇살.',
+    'Thick diagonal timber braces supporting the steep stairwell.':
+      '가파른 계단실 벽을 단단히 받치고 있는 굵은 빗장 나무.',
+    'Weathered timber slats beneath the narrow upper window.':
+      '좁은 위쪽 창 아래 비바람을 견딘 낡은 나무 살.',
+    'Smooth wooden floorboards laid beside the cedar bathing tub.':
+      '삼나무 욕조 곁에 가지런히 깔린 매끈한 마룻바닥.',
+    'Damp moss and rounded stepping stones along the narrow garden.':
+      '좁은 뜰을 따라 놓인 둥근 디딤돌과 촉촉한 이끼.',
+    'A glimpse of the bamboo grove beyond the open garden screens.':
+      '열린 정원 창호지 너머로 살짝 비치는 대나무 숲.',
+    'Delicate vertical wooden slats softening the afternoon glare.':
+      '오후의 눈부심을 부드럽게 가려 주는 섬세한 세로 나무 살.',
+    'Dark cedar balusters guarding the narrow storehouse stairs.':
+      '좁은 곳간 계단을 지키는 짙은 삼나무 난간 기둥.',
+    'A pair of straw sandals waiting on the stone step.':
+      '디딤돌 위에 누군가를 기다리듯 놓인 짚신 한 켤레.',
+    'Charred cedar planks towering beside the quiet lane.':
+      '조용한 골목길 옆에 높게 둘러쳐진 그을린 삼나무 판자.',
+    'Moss creeping across the old stone and mortar boundary wall.':
+      '오래된 돌과 회벽 담장을 타고 번지는 이끼.',
+    'Exposed timber rafters carrying the long tile eaves.':
+      '긴 기와 처마를 묵묵히 떠받치는 드러난 서까래.',
+    'Hooped wooden water barrels tucked along the plaster wall.':
+      '회벽을 따라 나란히 세워 둔 테 두른 나무 물통.',
+    'Heavy weathered gates closing off the main street.':
+      '큰길 쪽을 굳게 닫아건 세월 묻은 묵직한 대문.',
+    'A lime-plastered cooking stove tucked behind the sliding screen.':
+      '미닫이문 뒤편에 아담하게 자리한 회반죽 부뚜막.',
+    'Scuffed cedar steps rising steeply into the rafters.':
+      '지붕 들보 사이로 가파르게 오르는 발자국 닳은 삼나무 층계.',
+    'A small lattice window looking down onto the tiles.': '기와지붕을 내려다보는 작은 격자 창.',
+    'Staggered wooden shelves framing the alcove.': '도코노마를 단정히 감싸는 어긋난 나무 선반.',
+    'Painted paper sliding doors dividing the adjacent hall.':
+      '옆방과 경계를 나누는 그림 그려진 장지 미닫이문.',
+    'Neat green rush mats beneath the quiet wooden wall.':
+      '조용한 나무 벽 아래 단정히 깔린 푸른 다다미.',
+    'An open ledger left resting beside the lacquered cabinet.':
+      '옻칠한 수납장 옆에 펼쳐진 채 놓여 있는 장부.',
+    'Intricate carved wooden transom above the courtyard shoji.':
+      '안뜰 쪽 창호지 위로 정교하게 투각된 나무 란마.',
+    'Faint painted mountain peaks fading on the alcove scroll.':
+      '도코노마 족자에 세월 따라 흐려진 수묵 산봉우리.',
+    'A low wooden table facing the peaceful garden view.':
+      '평온한 정원 풍경을 마주하고 놓인 낮은 나무 탁자.',
   },
   he: {
     Letters: 'מכתבים',
@@ -635,5 +787,81 @@ export const t = gameTranslator({
       'לוחות עץ ארוכים וממורקים הסובבים את הגן.',
     'A round window framing the green garden beyond.': 'חלון עגול הממסגר את הגן הירוק שמעבר לו.',
     'A plain wooden chest pushed tight against the plaster.': 'תיבת עץ פשוטה הצמודה אל קיר הטיח.',
+    Read: 'לקרוא',
+    Journal: 'יומן',
+    JOURNAL: 'יומן',
+    Observations: 'תצפיות',
+    'House 1': 'בית 1',
+    'House 2': 'בית 2',
+    'WALK HERE': 'ללכת לכאן',
+    'No letters tucked away yet.': 'עדיין לא נאספו מכתבים.',
+    'Nothing noted yet.': 'עדיין לא נרשמה תצפית.',
+    'Tap a room to walk back.': 'הקישו על חדר כדי לחזור אליו.',
+    'Something small is still waiting here.': 'משהו קטן עדיין מחכה כאן.',
+    'Everything here noticed.': 'הכול כאן כבר נרשם.',
+    H1: 'ב1',
+    H2: 'ב2',
+    'Faint pencil words in the margin of the blank scroll.':
+      'מילות עיפרון קלושות בשולי המגילה הריקה.',
+    'Margin of the stair scroll: "One half stayed where the ledger closes; the other crossed the alley to the house of lanterns."':
+      'שולי מגילת המדרגות: "חצי אחד נשאר במקום שבו נסגר ספר החשבונות; החצי האחר חצה את הסמטה אל בית הפנסים."',
+    'Tiny brush strokes inked beneath the miniature eaves.':
+      'משיכות מכחול זעירות בדיו מתחת למרזב הזעיר.',
+    'Under the model townhouse: "Two roofs, one merchant name. Walk from the back gate to find the sister hall."':
+      'מתחת לדגם הבית: "שני גגות, שם סוחר אחד. צאו מהשער האחורי כדי למצוא את האולם התאום."',
+    'A winter entry slipped beside the shop counter.': 'רישום חורף תחוב ליד דלפק החנות.',
+    'Shop counter slip: "Twelfth month, dusk. The seal was split before the shutters came down; keep the quiet rooms intact."':
+      'פתק בדלפק החנות: "חודש שנים עשר, בין ערביים. החותם פוצל לפני שהתריסים הורדו; שמרו על החדרים השקטים כפי שהם."',
+    'A folded paper resting on the low scroll table.': 'נייר מקופל נח על שולחן המגילה הנמוך.',
+    'Note by the altar: "Listen where water meets stone and steam rises from iron. The house remembers what the family hid."':
+      'פתק ליד המזבח: "הקשיבו במקום שבו מים פוגשים אבן ואדים עולים מברזל. הבית זוכר את מה שהמשפחה הסתירה."',
+    'A low wooden bench worn smooth beneath the lattice eaves.':
+      'ספסל עץ נמוך ושחוק מתחת לגגון הסבכה.',
+    'Polished oak stair treads rising steeply into the rafters.':
+      'מדרגות אלון ממורקות העולות בתלילות אל קורות הגג.',
+    'Warm winter light glowing softly through upper paper screens.':
+      'אור חורף חמים הזוהר ברכות מבעד למסכי הנייר העליונים.',
+    'Thick diagonal timber braces supporting the steep stairwell.':
+      'תומכות עץ אלכסוניות עבות המחזיקות את חדר המדרגות התלול.',
+    'Weathered timber slats beneath the narrow upper window.':
+      'שלבי עץ למודי מזג אוויר מתחת לחלון העליון הצר.',
+    'Smooth wooden floorboards laid beside the cedar bathing tub.':
+      'לוחות עץ חלקים המונחים לצד אמבט הארז.',
+    'Damp moss and rounded stepping stones along the narrow garden.':
+      'אזוב לח ואבני מדרך עגולות לאורך הגן הצר.',
+    'A glimpse of the bamboo grove beyond the open garden screens.':
+      'מבט אל חורשת הבמבוק שמעבר למסכי הגן הפתוחים.',
+    'Delicate vertical wooden slats softening the afternoon glare.':
+      'שלבי עץ אנכיים עדינים המרככים את בוהק אחר הצהריים.',
+    'Dark cedar balusters guarding the narrow storehouse stairs.':
+      'עמודי מעקה מארז כהה השומרים על מדרגות המחסן הצרות.',
+    'A pair of straw sandals waiting on the stone step.': 'זוג סנדלי קש הממתינים על מדרגת האבן.',
+    'Charred cedar planks towering beside the quiet lane.':
+      'לוחות ארז חרוכים המתנשאים לצד הסמטה השקטה.',
+    'Moss creeping across the old stone and mortar boundary wall.':
+      'אזוב המתפשט על פני חומת האבן והטיח הישנה.',
+    'Exposed timber rafters carrying the long tile eaves.':
+      'קורות עץ חשופות הנושאות את שולי גג הרעפים הארוך.',
+    'Hooped wooden water barrels tucked along the plaster wall.':
+      'חביות מים מעץ עם חישוקים הסדורות לאורך קיר הטיח.',
+    'Heavy weathered gates closing off the main street.':
+      'שערים כבדים ולמודי שנים הסוגרים את הרחוב הראשי.',
+    'A lime-plastered cooking stove tucked behind the sliding screen.':
+      'כיריים מטויחות בסיד החבויות מאחורי דלת ההזזה.',
+    'Scuffed cedar steps rising steeply into the rafters.':
+      'מדרגות ארז שחוקות העולות בתלילות אל הקורות.',
+    'A small lattice window looking down onto the tiles.': 'חלון סבכה קטן המשקיף מטה אל הרעפים.',
+    'Staggered wooden shelves framing the alcove.': 'מדפי עץ מדורגים הממסגרים את הגומחה.',
+    'Painted paper sliding doors dividing the adjacent hall.':
+      'דלתות הזזה מנייר מצויר המפרידות בין האולמות הסמוכים.',
+    'Neat green rush mats beneath the quiet wooden wall.':
+      'מחצלות סוף ירוקות ומסודרות מתחת לקיר העץ השקט.',
+    'An open ledger left resting beside the lacquered cabinet.':
+      'ספר חשבונות פתוח שהונח לצד הארון המצופה לכה.',
+    'Intricate carved wooden transom above the courtyard shoji.':
+      'סבכת עץ מגולפת ומורכבת מעל דלתות הנייר של החצר.',
+    'Faint painted mountain peaks fading on the alcove scroll.':
+      'פסגות הרים מצוירות הדוהות על מגילת הגומחה.',
+    'A low wooden table facing the peaceful garden view.': 'שולחן עץ נמוך הפונה אל נוף הגן השלו.',
   },
 });

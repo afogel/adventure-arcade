@@ -113,6 +113,8 @@ export interface Explore {
   begin: (fresh?: boolean) => void;
   /** Stops taking touches and lets the sound fall away, until `begin` again. */
   pause: () => void;
+  /** Walks directly to a previously seen place (e.g. from the floor plan). */
+  travel: (placeId: string) => boolean;
   /** Shows a line of words. */
   say: (words: string) => void;
   update: (dt: number) => void;
@@ -924,6 +926,40 @@ export function explore(options: ExploreOptions): Explore | null {
       score.stop(2);
       inside.leave();
       slot.flush();
+    },
+    travel: (placeId) => {
+      if (
+        !exploring ||
+        placeId === world.state.at ||
+        !world.state.seen.includes(placeId) ||
+        !placeById.has(placeId)
+      ) {
+        return false;
+      }
+      if (walk.bound !== null) walk.place(walk.bound);
+      const prevHere = walk.here;
+      const next = world.snapshot();
+      next.at = placeId;
+      if (!world.restore(next)) return false;
+      const view = world.view;
+      if (view !== prevHere) walk.go(view, 0.75, 'dark');
+      inside.stir();
+      lines.length = 0;
+      showLine();
+      settle(2);
+      chosen = null;
+      hovered = null;
+      hoveredTurn = null;
+      hinting = HINT + 0.75;
+      warmNearby();
+      moveParts(0, true);
+      save();
+      const { name } = world.place;
+      if (name !== undefined) say(name);
+      options.onEvents?.([
+        { type: 'moved', from: prevHere, to: placeId, how: 'dark', seconds: 0.75 },
+      ]);
+      return true;
     },
     update: (dt) => {
       clock += dt;

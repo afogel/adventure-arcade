@@ -69,8 +69,18 @@
           calc(var(--u) * 2.5) max(calc(var(--u) * 2.5), var(--safe-l));
         z-index: 2;
       }
-      #hud .found {
-        color: var(--yellow);
+      #hud .room-name {
+        color: var(--ink);
+        opacity: 0.72;
+        font-family: 'DotGothic16', 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 2.8);
+        text-shadow:
+          0 0 0.5em #000,
+          0.1em 0.1em 0 #000;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 58cqw;
       }
       /* the count and the buttons go when nothing has been touched for a while */
       #hud {
@@ -105,27 +115,109 @@
         width: 3.4em;
         min-width: 0;
         padding: 0;
-        overflow: hidden;
         line-height: 1;
       }
-      #letters[hidden] {
-        display: none;
+      #pause {
+        overflow: hidden;
+      }
+      #letters {
+        position: relative;
+        overflow: visible;
+      }
+      #letters.unread::after {
+        content: '';
+        position: absolute;
+        top: -0.25em;
+        right: -0.25em;
+        width: 0.65em;
+        height: 0.65em;
+        border-radius: 50%;
+        background: var(--yellow);
+        border: 0.12em solid #0a0809;
+        animation: unread-pulse 1.6s ease-in-out infinite;
+      }
+      @keyframes unread-pulse {
+        0%,
+        100% {
+          transform: scale(0.9);
+          opacity: 0.85;
+        }
+        50% {
+          transform: scale(1.2);
+          opacity: 1;
+        }
       }
       /* the letters found so far, in the hand they were written in */
       #notebook {
         margin: 0;
         padding: 0;
         list-style: none;
-        max-height: 50cqh;
+        max-height: 44cqh;
         overflow-y: auto;
         text-align: left;
         font-family: 'DotGothic16', 'Press Start 2P', monospace;
-        font-size: calc(var(--u) * 3.6);
-        line-height: 1.6;
+        font-size: calc(var(--u) * 3.2);
+        line-height: 1.5;
+      }
+      #notebook-empty {
+        margin: 0.5em 0;
+        text-align: center;
       }
       #letterbook .panel {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: calc(var(--u) * 1.4);
         width: min(86cqw, 150vh);
         max-width: none;
+        max-height: 92cqh;
+        padding: calc(var(--u) * 2.8);
+      }
+      #letterbook h1 {
+        margin: 0;
+        font-size: calc(var(--u) * 3.8);
+      }
+      #journal-letters,
+      #journal-observations {
+        width: 100%;
+      }
+      #journal-letters[hidden],
+      #journal-observations[hidden] {
+        display: none;
+      }
+      .journal-count {
+        margin: 0 0 calc(var(--u) * 1.2);
+        text-align: center;
+        color: var(--yellow);
+        font-family: 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 2.8);
+      }
+      #observations-list {
+        max-height: 44cqh;
+        overflow-y: auto;
+        text-align: left;
+        font-family: 'DotGothic16', 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 3.1);
+        line-height: 1.5;
+      }
+      #observations-list h2 {
+        margin: 0.7em 0 0.35em;
+        font-size: calc(var(--u) * 2.9);
+        color: var(--yellow);
+      }
+      #observations-list h2:first-child {
+        margin-top: 0;
+      }
+      #observations-list ul {
+        margin: 0 0 0.6em;
+        padding: 0;
+        list-style: none;
+      }
+      #observations-list li {
+        padding: 0.35em 0.6em;
+        margin-bottom: 0.35em;
+        background: #1d1612b0;
+        color: var(--ink);
       }
       #notebook li {
         margin: 0 0 1em;
@@ -259,8 +351,9 @@
       }
       #map-canvas {
         width: 100%;
-        height: calc(var(--u) * 58);
+        height: calc(var(--u) * 48);
         display: block;
+        cursor: pointer;
       }
       .map-legend {
         display: flex;
@@ -281,10 +374,25 @@
         height: 0.9em;
         border: 1px solid #f3e7cf88;
       }
+      .map-foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: calc(var(--u) * 2);
+        width: 100%;
+      }
+      #map-info {
+        font-size: calc(var(--u) * 2.6);
+        text-align: center;
+        flex: 1 1 auto;
+        min-width: 12em;
+      }
+      #map-go,
       #map-close {
         margin-top: 0;
-        font-size: calc(var(--u) * 3);
-        padding: calc(var(--u) * 1.2) calc(var(--u) * 3.4);
+        font-size: calc(var(--u) * 2.8);
+        padding: calc(var(--u) * 1.1) calc(var(--u) * 2.8);
       }
     </style>
   </head>
@@ -305,15 +413,9 @@
       ></button>
       <div id="hud">
         <div class="row">
-          <span class="found"><span id="found">0</span>/<span id="of">0</span></span>
+          <span id="room-name" class="room-name"></span>
           <span class="buttons">
-            <button
-              id="letters"
-              type="button"
-              hidden
-              aria-label="Letters"
-              data-i18n-attr="aria-label"
-            >
+            <button id="letters" type="button" aria-label="Journal" data-i18n-attr="aria-label">
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M3 4h10v8H3zM3 4l5 4 5-4" />
               </svg></button
@@ -350,8 +452,29 @@
       </div>
       <div class="overlay" id="letterbook" hidden>
         <div class="panel">
-          <h1 data-i18n>LETTERS</h1>
-          <ol id="notebook"></ol>
+          <h1 data-i18n>JOURNAL</h1>
+          <div id="journal-tabs" class="map-tabs">
+            <button
+              id="tab-letters"
+              class="map-tab active"
+              type="button"
+              aria-pressed="true"
+              data-i18n
+            >
+              Letters
+            </button>
+            <button id="tab-notes" class="map-tab" type="button" aria-pressed="false" data-i18n>
+              Observations
+            </button>
+          </div>
+          <div id="journal-letters">
+            <p id="notebook-empty" class="dim" data-i18n>No letters tucked away yet.</p>
+            <ol id="notebook"></ol>
+          </div>
+          <div id="journal-observations" hidden>
+            <p class="journal-count"><span id="found">0</span>/<span id="of">0</span></p>
+            <div id="observations-list"></div>
+          </div>
           <button class="btn" id="fold" type="button" data-i18n>FOLD AWAY</button>
         </div>
       </div>
@@ -377,7 +500,11 @@
             >
             <span>&#9650; <em data-i18n>Stairs</em></span>
           </div>
-          <button class="btn" id="map-close" type="button" data-i18n>FOLD AWAY</button>
+          <div class="map-foot">
+            <span id="map-info" class="dim"></span>
+            <button class="btn" id="map-go" type="button" hidden data-i18n>WALK HERE</button>
+            <button class="btn" id="map-close" type="button" data-i18n>FOLD AWAY</button>
+          </div>
         </div>
       </div>
       <div class="overlay" id="done" hidden>
