@@ -293,6 +293,16 @@ export interface PlanRoomRect {
   readonly h: number;
 }
 
+export interface PlanShortcutRect {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly targetPlan: PlanId;
+  readonly kind: 'stair' | 'house';
+  readonly roomId: string;
+}
+
 export interface DrawPlanOptions {
   /** Which floor to draw; defaults to the floor `here` is on. */
   plan?: PlanId;
@@ -308,6 +318,8 @@ export interface DrawPlanOptions {
   selected?: string | null;
   /** Labels drawn beside cross-house threshold walls (gate -> H2, alley -> H1). */
   crossLabels?: Readonly<Record<string, string>>;
+  /** Receives clickable stair and cross-house badge bounds in detailed view. */
+  onShortcuts?: (shortcuts: readonly PlanShortcutRect[]) => void;
   /** Overall opacity applied to every plan element (0..1). */
   alpha?: number;
 }
@@ -463,6 +475,7 @@ export function drawPlan(
   ctx.strokeRect(ox - mat * 0.4, oy - topPad, drawW + mat * 0.8, drawH + topPad + mat * 0.4);
 
   const rects: PlanRoomRect[] = [];
+  const shortcuts: PlanShortcutRect[] = [];
   const currentRoom = roomOf(here);
   for (const [id, room] of rooms) {
     const [bx, by, bw, bh] = roomBox(...room.box);
@@ -549,6 +562,23 @@ export function drawPlan(
         ctx.textAlign = 'right';
         ctx.textBaseline = 'top';
         ctx.fillText(mark, sx - line, sy);
+        const targetPlan: PlanId =
+          activePlan === 'one'
+            ? 'one-up'
+            : activePlan === 'one-up'
+              ? 'one'
+              : activePlan === 'two'
+                ? 'two-up'
+                : 'two';
+        shortcuts.push({
+          x: sx - mat * 0.38,
+          y: sy - line,
+          w: sw + mat * 0.44,
+          h: sh + line * 2,
+          targetPlan,
+          kind: 'stair',
+          roomId: id,
+        });
       }
     }
     if (detailed && options.pendingRooms?.has(id) === true) {
@@ -592,6 +622,15 @@ export function drawPlan(
         ctx.textBaseline = 'middle';
         ctx.fillText(cross, cx, cy);
         ctx.restore();
+        shortcuts.push({
+          x: cx - pillW / 2 - 4,
+          y: cy - pillH / 2 - 4,
+          w: pillW + 8,
+          h: pillH + 8,
+          targetPlan: id === 'gate' ? 'two' : 'one',
+          kind: 'house',
+          roomId: id,
+        });
       }
     }
   }
@@ -664,5 +703,6 @@ export function drawPlan(
     drawVisitor();
   }
   ctx.restore();
+  options.onShortcuts?.(shortcuts);
   return rects;
 }

@@ -44,6 +44,7 @@ import {
   turnBetween,
   turnSwing,
   viewMatrix,
+  zoomFit,
 } from './walk-math';
 import type { Box, Fit, Mat4, Pose, Vec3 } from './walk-math';
 import {
@@ -179,6 +180,10 @@ export interface Walk {
   readonly here: string;
   /** The stop being walked to, or null when standing still. */
   readonly bound: string | null;
+  /** Current FOV lean-in zoom factor (1 = default framing). */
+  readonly zoom: number;
+  /** Sets target FOV zoom factor (clamped to 1..2.2). */
+  setZoom: (level: number) => void;
   /** Puts the player at a stop at once. */
   place: (id: string) => void;
   /**
@@ -363,8 +368,10 @@ function pointIn(loaded: Loaded, u: number, v: number, distance: number): Vec3 {
 }
 
 /** How much of a stop's picture a view of this shape takes in. */
-function fitFor(loaded: Loaded, aspect: number): Fit {
-  return loaded.stop.ring === true ? fitRing(loaded.lens[1], aspect) : fitView(loaded.lens, aspect);
+function fitFor(loaded: Loaded, aspect: number, zoom = 1): Fit {
+  const ring = loaded.stop.ring === true;
+  const base = ring ? fitRing(loaded.lens[1], aspect) : fitView(loaded.lens, aspect);
+  return zoom > 1 ? zoomFit(base, loaded.lens, ring, zoom) : base;
 }
 
 const DEFAULT_AMBIENT: Colour = [0.5, 0.46, 0.42];
@@ -494,9 +501,17 @@ class Walker {
   spin = 0;
   nextSpin = 0;
   spinVel = 0;
+  /** FOV lean-in zoom factor (1 = default) and target/start values for easing. */
+  zoom = 1;
+  wantZoom = 1;
+  startZoom = 1;
   readonly ready: Promise<void>;
   /** The lamp or leaves last touched, and how many seconds ago. */
   touched: { stop: Loaded; kind: 'lamp' | 'leaves'; index: number; age: number } | null = null;
+
+  setZoom(level: number): void {
+    this.wantZoom = clamp(level, 1, 2.2);
+  }
 
   touch(u: number, v: number): 'lamp' | 'leaves' | null {
     if (this.to) return null;
@@ -594,6 +609,9 @@ class Walker {
     this.wantY = 0;
     this.startLookX = 0;
     this.startLookY = 0;
+    this.zoom = 1;
+    this.wantZoom = 1;
+    this.startZoom = 1;
   }
 
   /** How far round a ring's view is turned, for the stop being left or the one arrived at. */
@@ -633,6 +651,10 @@ class Walker {
     this.spinVel = 0;
     this.startLookX = this.lookX;
     this.startLookY = this.lookY;
+    if (how !== 'change') {
+      this.startZoom = this.zoom;
+      this.wantZoom = 1;
+    }
     this.nextSpin = facing === undefined ? (how === 'change' ? this.spin : 0) : ringAngle(facing);
     this.to = stop;
     this.along = 0;
@@ -670,6 +692,9 @@ class Walker {
       const follow = 1 - Math.exp(-dt * 14);
       this.lookX += (this.wantX - this.lookX) * follow;
       this.lookY += (this.wantY - this.lookY) * follow;
+      const zFollow = 1 - Math.exp(-dt * 12);
+      this.zoom += (this.wantZoom - this.zoom) * zFollow;
+      if (Math.abs(this.wantZoom - this.zoom) < 0.002) this.zoom = this.wantZoom;
       if (this.from.stop.ring === true && Math.abs(this.spinVel) > 0.004) {
         this.spin += this.spinVel * dt;
         this.spinVel *= Math.exp(-dt * 5.2);
@@ -695,6 +720,9 @@ class Walker {
         this.wantY = 0;
         this.startLookX = 0;
         this.startLookY = 0;
+        this.zoom = 1;
+        this.wantZoom = 1;
+        this.startZoom = 1;
       }
     }
   }
@@ -727,7 +755,11 @@ function flatView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOption
     return { lookX: walker.lookX, lookY: walker.lookY };
   };
   const windowOf = (loaded: Loaded): { u: number; v: number; w: number; h: number } => {
-    const fit = fitFor(loaded, canvas.width / canvas.height);
+    const z =
+      walker.to !== null && walker.how !== 'change'
+        ? lerp(walker.startZoom, 1, ease(walker.along))
+        : walker.zoom;
+    const fit = fitFor(loaded, canvas.width / canvas.height, z);
     const { lookX, lookY } = lookFor(loaded);
     if (loaded.stop.ring !== true) return flatWindow(loaded.lens, fit, lookX, lookY);
     // a ring with no GPU: a window that slides round the strip, and wraps at its ends
@@ -802,6 +834,12 @@ function flatView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOption
     },
     get bound() {
       return walker.to?.stop.id ?? null;
+    },
+    get zoom() {
+      return walker.zoom;
+    },
+    setZoom: (level) => {
+      walker.setZoom(level);
     },
     place: (id) => {
       walker.place(id);
@@ -1082,8 +1120,12 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
     const aspect = canvas.width / Math.max(1, canvas.height);
     const { from, to } = walker;
     const spot = walker.toward;
+    const activeZoom =
+      to !== null && walker.how !== 'change'
+        ? lerp(walker.startZoom, 1, ease(walker.along))
+        : walker.zoom;
     let pose = from.pose;
-    let fit = fitFor(from, aspect);
+    let fit = fitFor(from, aspect, activeZoom);
     let shown = from;
     let lookX = walker.lookX;
     let lookY = walker.lookY;
@@ -1094,7 +1136,7 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
       const e = ease(walker.along);
       const stop = of ?? (e < 0.5 ? from : to);
       const bob = still ? 0 : Math.abs(Math.sin(e * Math.PI * 2)) * Math.sin(e * Math.PI) * 0.014;
-      fit = fitFor(stop, aspect);
+      fit = fitFor(stop, aspect, stop === from ? activeZoom : 1);
       shown = stop;
       if (stop === from) {
         const [x, y, z] = worldOf(from, spot.u, spot.v);
@@ -1146,7 +1188,7 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
       // turning on the spot: the view being left swings away as the next swings in beside it
       const e = ease(walker.along);
       const stop = of ?? (e < 0.5 ? from : to);
-      const fromFit = fitFor(from, aspect);
+      const fromFit = fitFor(from, aspect, activeZoom);
       const toFit = fitFor(to, aspect);
       const swing = turnSwing(
         from.lens,
@@ -1174,7 +1216,7 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
       // gently within its margin so no edge ever tears open
       const e = ease(walker.along);
       const stop = of ?? (e < 0.5 ? from : to);
-      fit = fitFor(stop, aspect);
+      fit = fitFor(stop, aspect, stop === from ? activeZoom : 1);
       shown = stop;
       if (stop === from) {
         lookX = walker.startLookX * (1 - e * 0.4);
@@ -1222,7 +1264,7 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
       spin = walker.spinOf(shown);
     } else if (walker.showing !== from) {
       pose = walker.showing.pose;
-      fit = fitFor(walker.showing, aspect);
+      fit = fitFor(walker.showing, aspect, activeZoom);
       shown = walker.showing;
       spin = walker.spinOf(shown);
     }
@@ -1426,6 +1468,12 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
     },
     get bound() {
       return walker.to?.stop.id ?? null;
+    },
+    get zoom() {
+      return walker.zoom;
+    },
+    setZoom: (level) => {
+      walker.setZoom(level);
     },
     place: (id) => {
       walker.place(id);

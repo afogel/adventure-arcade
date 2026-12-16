@@ -27,6 +27,7 @@ import {
   turnBetween,
   turnSwing,
   viewMatrix,
+  zoomFit,
 } from '../../src/games/engine/walk-math';
 
 const near = (a: number, b: number, by = 1e-5): void => {
@@ -240,4 +241,33 @@ await test('turnSwing covers the wipe band with zero gaps or edge seams from loo
       }
     }
   }
+});
+
+await test('zoomFit narrows FOV while preserving aspect and clamping within source picture', () => {
+  const flat = lensOf(90, 16, 9);
+  const baseFlat = fitView(flat, 16 / 9);
+  assert.equal(zoomFit(baseFlat, flat, false, 1), baseFlat);
+  assert.equal(zoomFit(baseFlat, flat, false, 0.5), baseFlat);
+
+  const zoomed = zoomFit(baseFlat, flat, false, 1.8);
+  near(zoomed.tanH, baseFlat.tanH / 1.8);
+  near(zoomed.tanV, baseFlat.tanV / 1.8);
+  near(zoomed.tanH / zoomed.tanV, 16 / 9, 1e-6);
+  assert.ok(zoomed.yawRange > baseFlat.yawRange);
+  assert.ok(zoomed.pitchRange > baseFlat.pitchRange);
+  assert.ok(Math.atan(zoomed.tanH) + zoomed.yawRange <= Math.atan(flat[0]) + 1e-9);
+  assert.ok(Math.atan(zoomed.tanV) + zoomed.pitchRange <= Math.atan(flat[1]) + 1e-9);
+
+  const clampedMax = zoomFit(baseFlat, flat, false, 2.2);
+  const overZoom = zoomFit(baseFlat, flat, false, 5);
+  assert.deepEqual(overZoom, clampedMax);
+
+  const ring = [1, ringLens(1194, 336)] as const;
+  const baseRing = fitRing(ring[1], 16 / 9);
+  const zoomedRing = zoomFit(baseRing, ring, true, 1.75);
+  near(zoomedRing.tanH, baseRing.tanH / 1.75);
+  near(zoomedRing.tanV, baseRing.tanV / 1.75);
+  assert.equal(zoomedRing.yawRange, Math.PI);
+  assert.ok(zoomedRing.pitchRange > baseRing.pitchRange);
+  assert.ok(Math.atan(zoomedRing.tanV) + zoomedRing.pitchRange <= Math.atan(ring[1]) + 1e-9);
 });
