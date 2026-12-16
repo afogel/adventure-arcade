@@ -222,15 +222,15 @@ await test('back ways into rings face naturally and visible ring exits walk thro
   assert.equal(upstairsToBoxstairs.how, 'step');
 
   const stairsToCabinet = checkWay('stairs', 'cabinet');
-  assert.ok(Math.abs((stairsToCabinet.facing ?? -1) - 0.61) < 1e-4);
+  assert.ok(Math.abs((stairsToCabinet.facing ?? -1) - 0.425) < 1e-4);
   assert.equal(stairsToCabinet.how, 'step');
 
   const kitchenviewToCabinet = checkWay('kitchenview', 'cabinet');
-  assert.ok(Math.abs((kitchenviewToCabinet.facing ?? -1) - 0.7971) < 1e-4);
+  assert.ok(Math.abs((kitchenviewToCabinet.facing ?? -1) - 0.635) < 1e-4);
   assert.equal(kitchenviewToCabinet.how, 'step');
 
   const ladderbToCabinet = checkWay('ladderb', 'cabinet');
-  assert.ok(Math.abs((ladderbToCabinet.facing ?? -1) - 0.61) < 1e-4);
+  assert.ok(Math.abs((ladderbToCabinet.facing ?? -1) - 0.425) < 1e-4);
   assert.equal(ladderbToCabinet.how, 'step');
 
   assert.equal(checkWay('entrance', 'street').how, undefined);
@@ -468,6 +468,21 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
     ringDelta(stepsStore, 0.05) <= 0.139,
     `steps -> storehouse arrives at ${String(stepsStore)}, keeping loft ladder (0.05) in view`,
   );
+
+  const bkitchenCabinet = facingFor('bkitchen', 'cabinet');
+  assert.ok(
+    ringDelta(bkitchenCabinet, 0.425) <= 0.139,
+    `bkitchen -> cabinet arrives at ${String(bkitchenCabinet)}, keeping box-stairs (0.425) in view`,
+  );
+
+  const slantStop = stopById.get('slant');
+  const slantLamp = slantStop?.lamps?.[0];
+  const slantLantern = LANTERNS.slant;
+  assert.ok(slantLamp !== undefined && slantLantern !== undefined);
+  assert.equal(slantLamp.u, slantLantern.u);
+  assert.equal(slantLamp.v, slantLantern.v);
+  assert.equal(slantLantern.u, 0.594);
+  assert.equal(slantLantern.v, 0.374);
 
   // symmetric doorway back from alley to stairs
   const alley = world.def.places.find((one) => one.id === 'alley');
