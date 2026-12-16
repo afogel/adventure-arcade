@@ -267,32 +267,38 @@
         position: absolute;
         background: #0a0809cc;
         z-index: 3;
-        padding: calc(var(--u) * 6);
+        padding: calc(var(--u) * 3.5);
       }
       .panel {
         max-width: calc(var(--u) * 86);
-        padding: calc(var(--u) * 5);
+        max-height: 92cqh;
+        padding: calc(var(--u) * 3.2) calc(var(--u) * 4.2);
         border-width: calc(var(--u) * 0.8);
         box-shadow: none;
         font-family: 'DotGothic16', 'Press Start 2P', monospace;
-        font-size: calc(var(--u) * 3.8);
+        font-size: calc(var(--u) * 3.4);
+        line-height: 1.5;
       }
       .panel h1 {
         font-family: 'Press Start 2P', monospace;
-        font-size: calc(var(--u) * 5.6);
+        font-size: calc(var(--u) * 4.6);
         text-shadow: 0.1em 0.1em 0 var(--red);
+      }
+      .panel p {
+        margin: 0 0 0.55em;
       }
       .panel .big {
         font-family: 'Press Start 2P', monospace;
-        font-size: calc(var(--u) * 6.5);
+        font-size: calc(var(--u) * 5.8);
       }
       .panel .dim {
-        font-size: calc(var(--u) * 3.2);
+        font-size: calc(var(--u) * 2.9);
       }
       .btn {
         font-family: 'Press Start 2P', monospace;
-        font-size: calc(var(--u) * 4.2);
-        border-width: calc(var(--u) * 0.8);
+        font-size: calc(var(--u) * 3.6);
+        padding: 0.55em 1.05em;
+        border-width: calc(var(--u) * 0.7);
         box-shadow: none;
         color: #1a120c;
       }
@@ -394,6 +400,116 @@
         font-size: calc(var(--u) * 2.8);
         padding: calc(var(--u) * 1.1) calc(var(--u) * 2.8);
       }
+      #hud {
+        display: flex;
+        flex-direction: column;
+        gap: calc(var(--u) * 1.4);
+      }
+      #bag {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        align-self: flex-end;
+        gap: calc(var(--u) * 1.2);
+        pointer-events: auto;
+      }
+      #bag[hidden] {
+        display: none;
+      }
+      #bag .item {
+        pointer-events: auto;
+        font-family: 'DotGothic16', 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 2.5);
+        padding: calc(var(--u) * 0.7) calc(var(--u) * 1.8);
+        color: var(--ink);
+        background: #1a120ccc;
+        border: 0.18em solid #f3e9d877;
+        cursor: pointer;
+      }
+      #bag .item.held {
+        color: #1a120c;
+        background: var(--yellow);
+        border-color: var(--yellow);
+      }
+      #puzzlebox .panel {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: calc(var(--u) * 1.5);
+        width: min(84cqw, 148vh);
+        max-width: none;
+        max-height: 92cqh;
+        padding: calc(var(--u) * 2.8);
+      }
+      #puzzlebox h1 {
+        margin: 0;
+        font-size: calc(var(--u) * 3.8);
+      }
+      .puzzle-clues {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: calc(var(--u) * 0.5);
+        font-size: calc(var(--u) * 2.5);
+        color: #e9dcc0;
+        text-align: center;
+      }
+      .puzzle-dials {
+        display: flex;
+        gap: calc(var(--u) * 2.4);
+        justify-content: center;
+      }
+      .puzzle-dial {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: calc(var(--u) * 0.6);
+      }
+      .dial-step {
+        font-family: 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 2.2);
+        min-width: calc(var(--u) * 10);
+        padding: calc(var(--u) * 0.7) 0;
+        color: var(--ink);
+        background: #231811;
+        border: 0.18em solid #f3e9d866;
+        cursor: pointer;
+      }
+      .dial-digit {
+        min-width: calc(var(--u) * 10);
+        text-align: center;
+        padding: calc(var(--u) * 1) 0;
+        font-family: 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 4.2);
+        color: var(--yellow);
+        background: #0e0a08;
+        border: 0.18em solid #d5ab5988;
+      }
+      .puzzle-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: calc(var(--u) * 2);
+      }
+      .puzzle-actions .btn {
+        margin-top: 0;
+        font-size: calc(var(--u) * 2.8);
+        padding: calc(var(--u) * 1.1) calc(var(--u) * 2.8);
+      }
+      .epilogue {
+        max-width: 46ch;
+        font-size: calc(var(--u) * 3.1);
+        line-height: 1.55;
+        color: #e9dcc0;
+        margin: 0.4em auto 0.6em;
+      }
+      .quiet-score {
+        font-size: calc(var(--u) * 2.4);
+        opacity: 0.78;
+        margin: 0.2em 0 0.8em;
+      }
     </style>
   </head>
   <body>
@@ -426,6 +542,7 @@
             </button>
           </span>
         </div>
+        <div id="bag" hidden></div>
       </div>
       <p id="say" aria-live="polite"></p>
       <div class="overlay" id="title">
@@ -507,12 +624,45 @@
           </div>
         </div>
       </div>
+      <div class="overlay" id="puzzlebox" hidden>
+        <div class="panel">
+          <h1 data-i18n>CEDAR PUZZLE BOX</h1>
+          <ul class="puzzle-clues">
+            <li data-i18n>I. Four corners of the warm iron brazier</li>
+            <li data-i18n>II. Two merchant roofs linked by one alley</li>
+            <li data-i18n>III. Seven oak treads climbing beside the stair chest</li>
+          </ul>
+          <div class="puzzle-dials">
+            <div class="puzzle-dial">
+              <button class="dial-step" data-dial="0" data-dir="1" type="button">+</button>
+              <span class="dial-digit" id="dial-0">0</span>
+              <button class="dial-step" data-dial="0" data-dir="-1" type="button">-</button>
+            </div>
+            <div class="puzzle-dial">
+              <button class="dial-step" data-dial="1" data-dir="1" type="button">+</button>
+              <span class="dial-digit" id="dial-1">0</span>
+              <button class="dial-step" data-dial="1" data-dir="-1" type="button">-</button>
+            </div>
+            <div class="puzzle-dial">
+              <button class="dial-step" data-dial="2" data-dir="1" type="button">+</button>
+              <span class="dial-digit" id="dial-2">0</span>
+              <button class="dial-step" data-dial="2" data-dir="-1" type="button">-</button>
+            </div>
+          </div>
+          <div class="puzzle-actions">
+            <button class="btn" id="puzzle-try" type="button" data-i18n>SLIDE LID</button>
+            <button class="btn ghost" id="puzzle-close" type="button" data-i18n>FOLD AWAY</button>
+          </div>
+        </div>
+      </div>
       <div class="overlay" id="done" hidden>
         <div class="panel">
           <h1 data-i18n>EVERY ROOM SEEN</h1>
-          <p data-i18n>You noticed everything the house had to show.</p>
-          <p class="big" id="final">0</p>
-          <p class="dim"><span data-i18n>BEST</span> <span id="best">0</span></p>
+          <p id="epilogue" class="epilogue"></p>
+          <p class="dim quiet-score">
+            <span data-i18n>Score</span> <span id="final">0</span> · <span data-i18n>BEST</span>
+            <span id="best">0</span>
+          </p>
           <button class="btn" id="again" type="button" data-i18n>WALK AGAIN</button>
         </div>
       </div>

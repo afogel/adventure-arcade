@@ -181,6 +181,7 @@ uniform float time;
 uniform float dark;
 uniform float bloom;
 uniform float dust;
+uniform float dusk;
 uniform vec3 sun;
 out vec4 colour;
 
@@ -229,7 +230,11 @@ void main() {
 
   vec2 air = vec2(uv.x * shape, uv.y);
   float specks = motes(air, 9.0, 1.0) + motes(air + 4.3, 17.0, -0.7) * 0.6;
-  lit += halo * bloom + rays + specks * dust * (wide * 1.6 + rays * 4.0 + 0.012);
+  float twilight = clamp(dusk, 0.0, 1.0);
+  float basePeak = min(max(lit.r, max(lit.g, lit.b)), 1.0);
+  vec3 duskBase = lit * vec3(0.74, 0.79, 0.96) + vec3(0.010, 0.014, 0.038) * (1.0 - basePeak);
+  lit = mix(lit, duskBase, twilight);
+  lit += halo * (bloom + twilight * 0.25) + rays * (1.0 - twilight * 0.55) + specks * dust * (wide * 1.6 + rays * 4.0 + 0.012);
 
   // roll off towards white instead of clipping, keeping the hue
   float peak = max(lit.r, max(lit.g, lit.b));

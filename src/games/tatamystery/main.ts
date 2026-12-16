@@ -18,7 +18,19 @@ import { startLoop } from '../engine/loop';
 import { MOODS } from '../engine/music-score';
 import type { Mood } from '../engine/music-score';
 import { t } from './i18n';
-import { ALIVE, DETAILS, FINDS, NOTICED, NOTES, ROOMS, STOPS, TOTAL, WORLD } from './world';
+import {
+  ALIVE,
+  DETAILS,
+  FINDS,
+  LANTERNS,
+  NOTICED,
+  NOTES,
+  PUZZLE_ROOMS,
+  ROOMS,
+  STOPS,
+  TOTAL,
+  WORLD,
+} from './world';
 import type { Detail } from './world';
 import { discoveredPlans, drawPlan, facing, groundOf, planOf, roomOf } from './plan';
 import type { PlanId, PlanRoomRect } from './plan';
@@ -62,8 +74,39 @@ const PLAN_LABELS: Readonly<Record<PlanId, string>> = {
   'two-up': 'House 2 · 2F',
 };
 
+const DUSK_OUTDOOR = new Set([
+  'garden',
+  'sidepath',
+  'gate',
+  'alley',
+  'bveranda',
+  'hanging',
+  'bcourt',
+  'darkpass',
+]);
+
 const puffs: { u: number; v: number; age: number }[] = [];
 const splashes: { u: number; v: number; age: number }[] = [];
+const lampPowers = new Map<string, number>();
+for (const [id, spec] of Object.entries(LANTERNS)) lampPowers.set(id, spec.off);
+const puzzleDigits = [0, 0, 0];
+
+function renderPuzzleDials(): void {
+  for (let i = 0; i < 3; i++) {
+    byId(`dial-${String(i)}`).textContent = String(puzzleDigits[i] ?? 0);
+  }
+}
+
+function openPuzzle(): void {
+  if (!game.exploring || world.fact('box-solved') === true) return;
+  puzzleDigits[0] = 0;
+  puzzleDigits[1] = 0;
+  puzzleDigits[2] = 0;
+  renderPuzzleDials();
+  byId('mapbook').hidden = true;
+  byId('letterbook').hidden = true;
+  byId('puzzlebox').hidden = false;
+}
 
 function stepSound(from: string, to: string, turn: boolean, seconds: number): boolean {
   const ground = groundOf(to) ?? groundOf(from) ?? 'boards';
@@ -107,6 +150,13 @@ function detailSound(kind: Detail['sound']): void {
   }
 }
 
+function currentDusk(): number {
+  const progress = Math.min(1, Math.max(0, (Number(world.fact('found')) || 0) / TOTAL));
+  const sealBonus = world.fact('seal-complete') === true ? 0.2 : 0;
+  const placeBonus = DUSK_OUTDOOR.has(roomOf(world.state.at)) ? 0.12 : 0;
+  return Math.min(0.92, Math.max(0, progress * 0.72 + sealBonus + placeBonus));
+}
+
 const best = bestScore('tatamystery.best');
 const game = need(
   explore({
@@ -119,8 +169,7 @@ const game = need(
     marks: canvasById('marks'),
     say: byId('say'),
     notebook: byId('notebook'),
-    // nothing is carried in these houses, only noticed
-    bag: document.createElement('div'),
+    bag: byId('bag'),
     t,
     // the ways on are always lit: the houses are a walk, not a maze
     hints: 'always',
@@ -160,6 +209,28 @@ const game = need(
       cloth: () => {
         detailSound('cloth');
       },
+      puzzlebox: () => {
+        detailSound('wood');
+        openPuzzle();
+      },
+      unlock: () => {
+        beep(330, 0.08, 'triangle', 0.04, 40);
+        beep(520, 0.14, 'sine', 0.045, 0, 0.06);
+        beep(660, 0.28, 'sine', 0.03, 0, 0.14);
+      },
+      lantern: () => {
+        beep(880, 0.04, 'triangle', 0.025, 160);
+        beep(240, 0.35, 'sine', 0.035, 20, 0.04);
+      },
+      chime: () => {
+        beep(392, 0.7, 'sine', 0.045);
+        beep(587.3, 0.9, 'sine', 0.035, 0, 0.12);
+        beep(784, 1.1, 'sine', 0.025, 0, 0.24);
+      },
+    },
+    frame: () => {
+      const dusk = currentDusk();
+      return { dusk, bloom: 0.7 + dusk * 0.25, dust: 0.5 };
     },
     onMarks: drawLife,
     onTouch: handleRoomTouch,
@@ -305,12 +376,21 @@ function showTitle(): void {
   showFound();
 }
 
+function syncLanternsNow(): void {
+  for (const [id, spec] of Object.entries(LANTERNS)) {
+    const power = world.fact(`lit-${id}`) === true ? spec.lit : spec.off;
+    lampPowers.set(id, power);
+    walk.lamp(id, spec.index, power);
+  }
+}
+
 function begin(fresh: boolean): void {
   unlockAudio();
   byId('title').hidden = true;
   byId('done').hidden = true;
   byId('letterbook').hidden = true;
   byId('mapbook').hidden = true;
+  byId('puzzlebox').hidden = true;
   finishSoon = 0;
   puffs.length = 0;
   splashes.length = 0;
@@ -327,6 +407,7 @@ function begin(fresh: boolean): void {
   if (fresh && asked !== undefined) world.restore({ at: asked });
   game.begin(fresh && asked === undefined);
   syncSeen();
+  syncLanternsNow();
   spent = Number(world.fact('spent')) || 0;
   showFound();
 }
@@ -335,6 +416,7 @@ function pause(): void {
   game.pause();
   byId('mapbook').hidden = true;
   byId('letterbook').hidden = true;
+  byId('puzzlebox').hidden = true;
   byId('leave').hidden = false;
   showTitle();
   byId('title').hidden = false;
@@ -343,6 +425,11 @@ function pause(): void {
 function finish(): void {
   const score = Math.round(found() * PER_FIND + Math.max(0, QUICK - spent * QUICK_LOSS_PER_SECOND));
   if (score > best.read()) best.save(score);
+  byId('epilogue').textContent = t(
+    world.fact('seal-complete') === true
+      ? 'Both roofs of Naramachi stand quiet at dusk. With the family seal joined beside the altar, the winter houses rest warm in memory.'
+      : 'Both merchant houses stand quiet in the falling dusk. Every corner has been noticed, though the cedar seal still waits by the altar.',
+  );
   byId('final').textContent = String(score);
   byId('best').textContent = String(best.read());
   byId('done').hidden = false;
@@ -390,6 +477,13 @@ function updateSpatialAudio(dt: number): void {
 function update(dt: number): void {
   game.update(dt);
   updateSpatialAudio(dt);
+  for (const [id, spec] of Object.entries(LANTERNS)) {
+    const target = world.fact(`lit-${id}`) === true ? spec.lit : spec.off;
+    const prev = lampPowers.get(id) ?? spec.off;
+    const next = prev + (target - prev) * Math.min(1, dt * 4.5);
+    lampPowers.set(id, next);
+    walk.lamp(id, spec.index, next);
+  }
   const planTarget = byId('stage').classList.contains('quiet') ? 0.42 : 1;
   planAlpha += (planTarget - planAlpha) * Math.min(1, dt * 3);
   for (const puff of puffs) puff.age += dt;
@@ -457,6 +551,11 @@ function pendingRooms(): Set<string> {
       (item) => world.fact(`found-${item.id}`) !== true,
     );
     if (hasFind) {
+      out.add(room);
+      continue;
+    }
+    const puzzleFact = PUZZLE_ROOMS[stop.id];
+    if (puzzleFact !== undefined && world.fact(puzzleFact) !== true) {
       out.add(room);
       continue;
     }
@@ -614,11 +713,34 @@ function drawLife(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
     byId('title').hidden === false ||
     byId('letterbook').hidden === false ||
     byId('mapbook').hidden === false ||
+    byId('puzzlebox').hidden === false ||
     byId('done').hidden === false;
   planBtn.hidden = !game.exploring || modalOpen;
   if (!game.exploring) return;
   showPlan(marks, frame);
   if (walking) return;
+  const lantern = LANTERNS[walk.here];
+  if (lantern !== undefined && world.fact(`lit-${walk.here}`) === true) {
+    const at = walk.onScreen(lantern.u, lantern.v);
+    if (at?.seen === true) {
+      const pulse = still ? 1 : 0.9 + 0.1 * Math.sin(clock * 4.2);
+      const size = unit * 11 * pulse;
+      const halo = marks.createRadialGradient(
+        at.x * wide,
+        at.y * high,
+        0,
+        at.x * wide,
+        at.y * high,
+        size,
+      );
+      halo.addColorStop(0, `rgba(255,214,132,${String(0.28 * clear)})`);
+      halo.addColorStop(1, 'rgba(255,214,132,0)');
+      marks.fillStyle = halo;
+      marks.beginPath();
+      marks.arc(at.x * wide, at.y * high, size, 0, Math.PI * 2);
+      marks.fill();
+    }
+  }
   // something in the room catches the light now and then
   for (const find of FINDS.get(walk.here) ?? []) {
     if (world.fact(`found-${find.id}`) === true) continue;
@@ -639,7 +761,25 @@ function drawLife(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
     marks.stroke();
   }
   if (still) return;
-  for (const [n, one] of (ALIVE.get(walk.here) ?? []).entries()) {
+  const duskNow = currentDusk();
+  const roomAlive = ALIVE.get(walk.here) ?? [];
+  if (
+    duskNow > 0.25 &&
+    (DUSK_OUTDOOR.has(roomOf(walk.here)) || roomAlive.some((one) => one.kind === 'leaves'))
+  ) {
+    const haze = Math.min(1, (duskNow - 0.25) / 0.6) * clear;
+    for (let f = 0; f < 4; f++) {
+      const fx = ((Math.sin(clock * (0.28 + f * 0.07) + f * 2.1) + 1) * 0.38 + 0.12) * wide;
+      const fy = ((Math.cos(clock * (0.22 + f * 0.05) + f * 1.7) + 1) * 0.32 + 0.22) * high;
+      const shimmer = 0.25 + 0.75 * Math.max(0, Math.sin(clock * 2.1 + f * 1.9)) ** 2;
+      const rad = unit * (0.65 + 0.45 * shimmer);
+      marks.fillStyle = `rgba(246,226,136,${String(0.62 * shimmer * haze)})`;
+      marks.beginPath();
+      marks.arc(fx, fy, rad, 0, Math.PI * 2);
+      marks.fill();
+    }
+  }
+  for (const [n, one] of roomAlive.entries()) {
     if (one.kind === 'steam') {
       const at = walk.onScreen(one.u, one.v);
       if (at?.seen !== true) continue;
@@ -800,7 +940,31 @@ buttonById('map-go').addEventListener('click', () => {
 buttonById('map-close').addEventListener('click', () => {
   byId('mapbook').hidden = true;
 });
-for (const id of ['letterbook', 'mapbook'] as const) {
+for (const stepBtn of document.querySelectorAll<HTMLButtonElement>('#puzzlebox .dial-step')) {
+  stepBtn.addEventListener('click', () => {
+    const idx = Number(stepBtn.dataset.dial ?? -1);
+    const dir = Number(stepBtn.dataset.dir ?? 0);
+    if (idx < 0 || idx > 2) return;
+    puzzleDigits[idx] = ((puzzleDigits[idx] ?? 0) + dir + 10) % 10;
+    renderPuzzleDials();
+    beep(360 + (puzzleDigits[idx] ?? 0) * 28, 0.05, 'triangle', 0.03, -20);
+  });
+}
+buttonById('puzzle-try').addEventListener('click', () => {
+  if (puzzleDigits[0] === 4 && puzzleDigits[1] === 2 && puzzleDigits[2] === 7) {
+    byId('puzzlebox').hidden = true;
+    game.trigger('claim-box');
+    syncSeen();
+    showFound();
+  } else {
+    detailSound('wood');
+    game.say('The brass wheels catch. Count the house clues again.');
+  }
+});
+buttonById('puzzle-close').addEventListener('click', () => {
+  byId('puzzlebox').hidden = true;
+});
+for (const id of ['letterbook', 'mapbook', 'puzzlebox'] as const) {
   const overlay = byId(id);
   overlay.addEventListener('click', (event) => {
     if (event.target === overlay) overlay.hidden = true;
@@ -810,6 +974,10 @@ byId('hud').addEventListener('pointerdown', () => {
   game.immersion.stir();
 });
 addEventListener('keydown', (event) => {
+  if (byId('puzzlebox').hidden === false) {
+    if (event.key === 'Escape') byId('puzzlebox').hidden = true;
+    return;
+  }
   if (byId('mapbook').hidden === false) {
     if (event.key === 'Escape' || event.key === 'm' || event.key === 'M') {
       byId('mapbook').hidden = true;

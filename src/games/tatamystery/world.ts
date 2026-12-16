@@ -402,10 +402,42 @@ export const NOTES: ReadonlyMap<string, readonly Inscription[]> = new Map([
   ],
 ]);
 
+/** Interactive lanterns whose WebGL2 shader power brightens when lit. */
+export interface LanternSpec {
+  readonly index: number;
+  readonly u: number;
+  readonly v: number;
+  readonly reach: number;
+  readonly off: number;
+  readonly lit: number;
+}
+
+export const LANTERNS: Readonly<Record<string, LanternSpec>> = {
+  front: { index: 0, u: 0.5, v: 0.25, reach: 0.08, off: 0.45, lit: 1.85 },
+  storehouse: { index: 0, u: 0.245, v: 0.25, reach: 0.035, off: 0.35, lit: 1.75 },
+  darkpass: { index: 0, u: 0.696, v: 0.38, reach: 0.035, off: 0.4, lit: 2.1 },
+  hanging: { index: 0, u: 0.51, v: 0.33, reach: 0.08, off: 0.35, lit: 1.9 },
+  slant: { index: 0, u: 0.13, v: 0.28, reach: 0.08, off: 0.35, lit: 1.75 },
+};
+
+/** Puzzle rooms and the fact that marks each puzzle resolved. */
+export const PUZZLE_ROOMS: Readonly<Record<string, string>> = {
+  boxstairs: 'box-solved',
+  gate: 'gate-open',
+  altar: 'seal-complete',
+};
+
 const places: Place[] = ROOMS_DATA.map((room) => {
   const ways: Hotspot[] = room.ways.map((way, index) => {
     const isBack = 'back' in way;
     const door = doorOf(way);
+    const gateLocked = room.id === 'gate' && way.to === 'alley';
+    const when =
+      gateLocked && door !== undefined
+        ? { all: [door, 'gate-open'] as const }
+        : gateLocked
+          ? 'gate-open'
+          : door;
     const facing = 'facing' in way ? way.facing : isBack ? backFacing(room.id, way.to) : undefined;
     const useStep = isBack && (!('ring' in room) || way.v >= 0.85);
     return {
@@ -413,7 +445,7 @@ const places: Place[] = ROOMS_DATA.map((room) => {
       kind: isBack ? 'back' : 'go',
       u: way.u,
       v: way.v,
-      ...(door === undefined ? {} : { when: door }),
+      ...(when === undefined ? {} : { when }),
       // a ring is a whole turn wide, so a doorway is a small share of it
       ...('ring' in room ? { reach: 0.035 } : {}),
       // visible exits in a ring walk out through the doorway; floor chevrons step back cleanly
@@ -549,6 +581,129 @@ const places: Place[] = ROOMS_DATA.map((room) => {
     when: { all: ['opened-kettle-lid', `!${entry.fact}`] },
     act: [{ set: entry.fact }, { sound: 'cloth' }, { say: entry.say }, { note: entry.note }],
   }));
+  const puzzles: Hotspot[] = [];
+  if (room.id === 'boxstairs') {
+    puzzles.push(
+      {
+        id: 'puzzle-box',
+        kind: 'use',
+        u: 0.085,
+        v: 0.68,
+        reach: 0.035,
+        label: 'Puzzle box',
+        when: '!box-solved',
+        act: [{ sound: 'puzzlebox' }, { say: 'A cedar puzzle box with three brass wheels.' }],
+      },
+      {
+        id: 'claim-box',
+        kind: 'use',
+        u: 0.085,
+        v: 0.68,
+        reach: 0,
+        hidden: true,
+        when: '!box-solved',
+        act: [
+          { set: 'box-solved' },
+          { give: 'gate-key' },
+          { give: 'seal-half' },
+          { sound: 'unlock' },
+          {
+            say: 'The cedar box slides open. Inside rest an iron gate key and half of a split cedar seal.',
+          },
+          {
+            note: 'Cedar box (House 1 stairs): found an iron key for the back alley gate and the left half of a split family seal.',
+          },
+        ],
+      },
+    );
+  } else if (room.id === 'gate') {
+    puzzles.push({
+      id: 'gate-latch',
+      kind: 'use',
+      u: 0.5,
+      v: 0.56,
+      reach: 0.09,
+      label: 'Gate bolt',
+      when: '!gate-open',
+      needs: 'gate-key',
+      act: [
+        { set: 'gate-open' },
+        { take: 'gate-key' },
+        { sound: 'unlock' },
+        { say: 'The pine key turns in the iron bolt. The back alley lies open.' },
+        {
+          note: 'Back alley gate: unlocked the passage between the two houses. Beyond the alley waits the lantern house.',
+        },
+      ],
+      locked: [
+        { sound: 'wood' },
+        { say: 'An iron bolt holds the alley gate fast. An iron key might fit it.' },
+      ],
+    });
+  } else if (room.id === 'altar') {
+    puzzles.push({
+      id: 'puzzle-seal',
+      kind: 'use',
+      u: 0.62,
+      v: 0.64,
+      reach: 0.035,
+      label: 'Seal niche',
+      when: '!seal-complete',
+      needs: 'seal-half',
+      act: [
+        { take: 'seal-half' },
+        { give: 'family-seal' },
+        { set: 'seal-complete' },
+        { sound: 'chime' },
+        {
+          say: 'The two cedar halves lock together into the family seal. Warm lantern light lingers through the houses.',
+        },
+        {
+          note: 'Altar sanctuary (House 2): the two halves of the cedar crest joined into one seal beneath the evening lamp.',
+        },
+      ],
+      locked: [
+        { sound: 'wood' },
+        { say: 'A shallow cedar recess awaits the matching half of the family crest.' },
+      ],
+    });
+  }
+  const lanternSpec = LANTERNS[room.id];
+  const lanterns: Hotspot[] =
+    lanternSpec === undefined
+      ? []
+      : [
+          {
+            id: `lantern-${room.id}`,
+            kind: 'use',
+            u: lanternSpec.u,
+            v: lanternSpec.v,
+            reach: lanternSpec.reach,
+            quiet: true,
+            label: 'Light',
+            when: `!lit-${room.id}`,
+            act: [
+              { set: `lit-${room.id}` },
+              { sound: 'lantern' },
+              { say: 'Warm golden light fills the paper lantern.' },
+            ],
+          },
+          {
+            id: `lantern-${room.id}-off`,
+            kind: 'use',
+            u: lanternSpec.u,
+            v: lanternSpec.v,
+            reach: lanternSpec.reach,
+            quiet: true,
+            label: 'Snuff',
+            when: `lit-${room.id}`,
+            act: [
+              { set: `lit-${room.id}`, to: false },
+              { sound: 'shut' },
+              { say: 'You pinch out the lantern wick.' },
+            ],
+          },
+        ];
   const name = ROOMS[room.id];
   return {
     id: room.id,
@@ -556,7 +711,7 @@ const places: Place[] = ROOMS_DATA.map((room) => {
     view: room.id,
     // finds first: where one sits on a doorway, the touch notices it before walking through;
     // an open door's way before the door itself, so a touch on the doorway walks through it
-    hotspots: [...finds, ...ways, ...opens, ...notes],
+    hotspots: [...finds, ...ways, ...opens, ...notes, ...puzzles, ...lanterns],
     ...('turns' in room ? { turns: room.turns } : {}),
     ...airOf(room.id, ALIVE.get(room.id) ?? []),
   };
@@ -1228,7 +1383,11 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
 
 export const WORLD: WorldDef = {
   start: places[0]?.id ?? '',
-  items: {},
+  items: {
+    'gate-key': 'Iron Gate Key',
+    'seal-half': 'Split Cedar Seal',
+    'family-seal': 'Joined Family Seal',
+  },
   facts: { found: 0 },
   places,
 };

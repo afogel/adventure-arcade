@@ -166,6 +166,8 @@ export interface WalkFrame {
   dark?: number;
   bloom?: number;
   dust?: number;
+  /** 0 = winter afternoon, 1 = evening twilight. */
+  dusk?: number;
 }
 
 export interface Walk {
@@ -210,6 +212,8 @@ export interface Walk {
   inPicture: (x: number, y: number) => { u: number; v: number } | null;
   /** Pre-uploads the given stops' textures to the GPU while idle, one per frame. */
   warm: (ids: readonly string[]) => void;
+  /** Overrides a stop lamp's power at runtime (for interactive lanterns). */
+  lamp: (stop: string, index: number, power: number) => void;
 }
 
 /** A stop with everything worked out from it. */
@@ -228,6 +232,8 @@ interface Loaded {
   openImages: HTMLImageElement[];
   /** How far open each part is, in the order of the stop's `parts`. */
   open: number[];
+  /** Per-lamp power overrides set via `Walk.lamp`. */
+  lampPower: Map<number, number>;
   /** The picture as it stands with its parts where they are, once any has moved. */
   face: HTMLCanvasElement | null;
   /** Each sliding part cut out of the picture, made when it first moves. */
@@ -393,6 +399,7 @@ function loadedOf(stop: WalkStop): Loaded {
     toWorld: poseMatrix(pose),
     openImages: openImagesOf(stop),
     open: (stop.parts ?? []).map(() => 0),
+    lampPower: new Map(),
     face: null,
     doors: [],
     faceTurn: 0,
@@ -529,6 +536,12 @@ class Walker {
     const loaded = this.stops.get(stopId);
     const index = loaded?.stop.parts?.findIndex((p) => p.id === partId) ?? -1;
     return loaded?.open[index] ?? 0;
+  }
+
+  lampOf(stopId: string, index: number, power: number): void {
+    const loaded = this.stops.get(stopId);
+    if (!loaded) return;
+    loaded.lampPower.set(index, power);
   }
 
   partAt(u: number, v: number): WalkPart | null {
@@ -805,6 +818,9 @@ function flatView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOption
     opened: (stop, part) => walker.openOf(stop, part),
     partAt: (u, v) => walker.partAt(u, v),
     warm: () => undefined,
+    lamp: (stop, index, power) => {
+      walker.lampOf(stop, index, power);
+    },
     update: (dt) => {
       walker.update(dt);
     },
@@ -829,6 +845,12 @@ function flatView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOption
           show(walker.from, 1 - e, 0);
         }
       } else show(walker.showing, 1, 0);
+      if ((frame.dusk ?? 0) > 0) {
+        ctx.globalAlpha = clamp((frame.dusk ?? 0) * 0.16, 0, 0.25);
+        ctx.fillStyle = '#0e1630';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.globalAlpha = 1;
+      }
       const veil = Math.max(frame.dark ?? 0, walker.dip);
       if (veil > 0) {
         ctx.globalAlpha = clamp(veil, 0, 1);
@@ -1317,7 +1339,8 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
                 Math.sin(clock * 3.1 + n) * 0.07 +
                 Math.sin(clock * 17 + n * 5) * 0.025);
         at.set([where[0], where[1], where[2], lamp.reach], n * 4);
-        glow.set([...lamp.colour, (lamp.power ?? 1) * share * (1 + wobble) * flare], n * 4);
+        const power = loaded.lampPower.get(index) ?? lamp.power ?? 1;
+        glow.set([...lamp.colour, power * share * (1 + wobble) * flare], n * 4);
         n++;
       }
     };
@@ -1424,6 +1447,9 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
         if (stop && !pending.includes(stop)) pending.push(stop);
       }
     },
+    lamp: (stop, index, power) => {
+      walker.lampOf(stop, index, power);
+    },
     update: (dt) => {
       walker.update(dt);
       clock += dt;
@@ -1491,6 +1517,7 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
       g.uniform1f(r.finish.at('dark'), clamp(Math.max(frame.dark ?? 0, walker.dip), 0, 1));
       g.uniform1f(r.finish.at('bloom'), frame.bloom ?? 1);
       g.uniform1f(r.finish.at('dust'), still ? 0 : (frame.dust ?? 1));
+      g.uniform1f(r.finish.at('dusk'), frame.dusk ?? 0);
       g.uniform3f(r.finish.at('sun'), ...sunOf());
       g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
       g.bindVertexArray(null);

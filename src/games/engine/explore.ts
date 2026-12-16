@@ -81,6 +81,8 @@ export interface ExploreOptions {
   onEvents?: (events: readonly WorldEvent[]) => void;
   /** Called when a save from another device has been taken up before the visit began. */
   onSaveFound?: () => void;
+  /** Per-frame lighting adjustments passed to `walk.draw`. */
+  frame?: () => { bloom?: number; dust?: number; dusk?: number };
 }
 
 /** What a game's own marks are drawn with. */
@@ -115,6 +117,8 @@ export interface Explore {
   pause: () => void;
   /** Walks directly to a previously seen place (e.g. from the floor plan). */
   travel: (placeId: string) => boolean;
+  /** Triggers a hotspot of the current place by id (e.g. after solving a modal puzzle). */
+  trigger: (hotspotId: string, inHand?: string | null) => boolean;
   /** Shows a line of words. */
   say: (words: string) => void;
   update: (dt: number) => void;
@@ -407,9 +411,14 @@ export function explore(options: ExploreOptions): Explore | null {
   };
 
   const touch = (hotspot: Hotspot): void => {
-    const events = world.touch(hotspot.id, held);
+    const using =
+      held ??
+      (hotspot.needs !== undefined && world.state.items.includes(hotspot.needs)
+        ? hotspot.needs
+        : null);
+    const events = world.touch(hotspot.id, using);
     // used and done with: the hand is empty again
-    if (hotspot.needs !== undefined && held === hotspot.needs) held = null;
+    if (hotspot.needs !== undefined && using === hotspot.needs) held = null;
     showBag();
     if (events.length > 0) show(events);
   };
@@ -426,7 +435,7 @@ export function explore(options: ExploreOptions): Explore | null {
     // the finger meant
     const here = world.hotspots();
     const isWay = (one: Hotspot): boolean => one.kind === 'go' || one.kind === 'back';
-    const things = here.filter((one) => !isWay(one));
+    const things = here.filter((one) => !isWay(one) && one.reach !== 0);
     const ways = here.filter(isWay).map((one) => ({ reach: 0.13, ...one }));
     // a ring joins up with itself: a spot by one end is also just past the other
     const across = rounds.has(walk.here) ? [at.u, at.u - 1, at.u + 1] : [at.u];
@@ -606,7 +615,7 @@ export function explore(options: ExploreOptions): Explore | null {
     else if (event.key === 'ArrowDown') walk.turn(0, -0.25);
     else if (event.key === 'Tab') {
       // Tab goes round the things that can be touched; Enter touches the one chosen
-      const here = world.hotspots();
+      const here = world.hotspots().filter((one) => one.reach !== 0);
       if (here.length === 0) return;
       event.preventDefault();
       const index = here.findIndex((one) => one.id === chosen);
@@ -961,6 +970,23 @@ export function explore(options: ExploreOptions): Explore | null {
       ]);
       return true;
     },
+    trigger: (hotspotId, inHand) => {
+      if (!exploring) return false;
+      const hotspot = world.hotspots().find((one) => one.id === hotspotId);
+      if (!hotspot) return false;
+      const using =
+        inHand !== undefined
+          ? inHand
+          : (held ??
+            (hotspot.needs !== undefined && world.state.items.includes(hotspot.needs)
+              ? hotspot.needs
+              : null));
+      const events = world.touch(hotspot.id, using);
+      if (hotspot.needs !== undefined && using === hotspot.needs) held = null;
+      showBag();
+      if (events.length > 0) show(events);
+      return events.length > 0;
+    },
     update: (dt) => {
       clock += dt;
       walk.update(dt);
@@ -979,7 +1005,13 @@ export function explore(options: ExploreOptions): Explore | null {
       dark += Math.max(-dt / pace, Math.min(dt / pace, darkTo - dark));
     },
     draw: () => {
-      walk.draw(clock, { dark, bloom: 0.7, dust: 0.5 });
+      const frame = options.frame?.();
+      walk.draw(clock, {
+        dark,
+        bloom: frame?.bloom ?? 0.7,
+        dust: frame?.dust ?? 0.5,
+        ...(frame?.dusk === undefined ? {} : { dusk: frame.dusk }),
+      });
       drawMarks();
     },
   };
