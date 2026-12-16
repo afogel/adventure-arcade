@@ -62,6 +62,7 @@ const ROOMS: Readonly<Record<string, Room>> = {
 /** Views that are another look at a room already on the plan. */
 const SAME: Readonly<Record<string, string>> = {
   upstairs: 'boxstairs',
+  boxdrawers: 'boxstairs',
   downstairs: 'landing',
   veranda: 'courtyard',
   pine: 'courtyard',

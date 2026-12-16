@@ -71,6 +71,7 @@ export const ROOMS: Readonly<Record<string, string>> = {
   front: 'The front room',
   brazier: 'The brazier room',
   boxstairs: 'The box-stair room',
+  boxdrawers: 'The stair drawers',
   upstairs: 'The foot of the stairs',
   landing: 'The upstairs landing',
   upperhall: 'The upper hall',
@@ -587,9 +588,9 @@ const places: Place[] = ROOMS_DATA.map((room) => {
       {
         id: 'puzzle-box',
         kind: 'use',
-        u: 0.085,
-        v: 0.68,
-        reach: 0.035,
+        u: 0.122,
+        v: 0.67,
+        reach: 0.028,
         label: 'Puzzle box',
         when: '!box-solved',
         act: [{ sound: 'puzzlebox' }, { say: 'A cedar puzzle box with three brass wheels.' }],
@@ -597,21 +598,76 @@ const places: Place[] = ROOMS_DATA.map((room) => {
       {
         id: 'claim-box',
         kind: 'use',
-        u: 0.085,
-        v: 0.68,
+        u: 0.122,
+        v: 0.67,
         reach: 0,
         hidden: true,
         when: '!box-solved',
         act: [
           { set: 'box-solved' },
-          { give: 'gate-key' },
           { give: 'seal-half' },
           { sound: 'unlock' },
           {
-            say: 'The cedar box slides open. Inside rest an iron gate key and half of a split cedar seal.',
+            say: 'The cedar box slides open. Inside rests half of a split cedar seal.',
           },
           {
-            note: 'Cedar box (House 1 stairs): found an iron key for the back alley gate and the left half of a split family seal.',
+            note: 'Cedar box (House 1 stairs): found the left half of a split family seal.',
+          },
+        ],
+      },
+    );
+  } else if (room.id === 'boxdrawers') {
+    puzzles.push(
+      {
+        id: 'drawer-letter',
+        kind: 'use',
+        u: 0.496,
+        v: 0.405,
+        reach: 0.065,
+        label: 'Letter',
+        when: '!read-drawer-letter',
+        act: [
+          { set: 'read-drawer-letter' },
+          { sound: 'cloth' },
+          { say: 'A folded letter tucked inside the second stair drawer.' },
+          {
+            note: 'Stair drawer letter: "Father hid the brass gate key under the leaf pull, and winter incense in the bottom drawer for the altar across the alley."',
+          },
+        ],
+      },
+      {
+        id: 'drawer-key',
+        kind: 'use',
+        u: 0.5,
+        v: 0.617,
+        reach: 0.065,
+        label: 'Brass key',
+        when: { all: ['!took-drawer-key', '!gate-open'] },
+        act: [
+          { set: 'took-drawer-key' },
+          { give: 'gate-key' },
+          { sound: 'unlock' },
+          { say: 'A small brass key resting beneath the leaf pull.' },
+          {
+            note: 'Stair drawers (House 1): took the brass key for the back alley gate.',
+          },
+        ],
+      },
+      {
+        id: 'drawer-incense',
+        kind: 'use',
+        u: 0.495,
+        v: 0.806,
+        reach: 0.065,
+        label: 'Incense',
+        when: { all: ['!took-incense', '!incense-lit'] },
+        act: [
+          { set: 'took-incense' },
+          { give: 'incense' },
+          { sound: 'cloth' },
+          { say: 'A twine-tied bundle of cedar incense from the bottom drawer.' },
+          {
+            note: 'Stair drawers (House 1): gathered a bundle of winter cedar incense.',
           },
         ],
       },
@@ -630,43 +686,70 @@ const places: Place[] = ROOMS_DATA.map((room) => {
         { set: 'gate-open' },
         { take: 'gate-key' },
         { sound: 'unlock' },
-        { say: 'The pine key turns in the iron bolt. The back alley lies open.' },
+        { say: 'The brass key turns in the iron bolt. The back alley lies open.' },
         {
           note: 'Back alley gate: unlocked the passage between the two houses. Beyond the alley waits the lantern house.',
         },
       ],
       locked: [
         { sound: 'wood' },
-        { say: 'An iron bolt holds the alley gate fast. An iron key might fit it.' },
+        {
+          say: 'An iron bolt holds the alley gate fast. A brass key from the stair drawers might fit it.',
+        },
       ],
     });
   } else if (room.id === 'altar') {
-    puzzles.push({
-      id: 'puzzle-seal',
-      kind: 'use',
-      u: 0.62,
-      v: 0.64,
-      reach: 0.035,
-      label: 'Seal niche',
-      when: '!seal-complete',
-      needs: 'seal-half',
-      act: [
-        { take: 'seal-half' },
-        { give: 'family-seal' },
-        { set: 'seal-complete' },
-        { sound: 'chime' },
-        {
-          say: 'The two cedar halves lock together into the family seal. Warm lantern light lingers through the houses.',
-        },
-        {
-          note: 'Altar sanctuary (House 2): the two halves of the cedar crest joined into one seal beneath the evening lamp.',
-        },
-      ],
-      locked: [
-        { sound: 'wood' },
-        { say: 'A shallow cedar recess awaits the matching half of the family crest.' },
-      ],
-    });
+    puzzles.push(
+      {
+        id: 'puzzle-seal',
+        kind: 'use',
+        u: 0.62,
+        v: 0.64,
+        reach: 0.035,
+        label: 'Seal niche',
+        when: '!seal-complete',
+        needs: 'seal-half',
+        act: [
+          { take: 'seal-half' },
+          { give: 'family-seal' },
+          { set: 'seal-complete' },
+          { sound: 'chime' },
+          {
+            say: 'The two cedar halves lock together into the family seal. Warm lantern light lingers through the houses.',
+          },
+          {
+            note: 'Altar sanctuary (House 2): the two halves of the cedar crest joined into one seal beneath the evening lamp.',
+          },
+        ],
+        locked: [
+          { sound: 'wood' },
+          { say: 'A shallow cedar recess awaits the matching half of the family crest.' },
+        ],
+      },
+      {
+        id: 'altar-incense',
+        kind: 'use',
+        u: 0.351,
+        v: 0.66,
+        reach: 0.035,
+        label: 'Offer incense',
+        when: '!incense-lit',
+        needs: 'incense',
+        act: [
+          { take: 'incense' },
+          { set: 'incense-lit' },
+          { sound: 'chime' },
+          { say: 'A thin thread of cedar incense rises from the brass burner.' },
+          {
+            note: 'Altar sanctuary (House 2): lit the winter cedar incense in the brass burner before the family shrine.',
+          },
+        ],
+        locked: [
+          { sound: 'wood' },
+          { say: 'A cold brass incense burner sits between the altar candles.' },
+        ],
+      },
+    );
   }
   const lanternSpec = LANTERNS[room.id];
   const lanterns: Hotspot[] =
@@ -811,6 +894,39 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
         v: 0.48,
         reach: 0.04,
         say: 'Shallow wooden shelves built right into the wall.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'boxdrawers',
+    [
+      {
+        u: 0.5,
+        v: 0.22,
+        reach: 0.07,
+        say: 'An empty cedar drawer with a smooth iron ring pull.',
+        sound: 'wood',
+      },
+      {
+        u: 0.496,
+        v: 0.405,
+        reach: 0.065,
+        say: 'A neatly folded cream envelope resting inside the second drawer.',
+        sound: 'cloth',
+      },
+      {
+        u: 0.5,
+        v: 0.617,
+        reach: 0.065,
+        say: 'A carved iron leaf pull set into the third stair drawer.',
+        sound: 'wood',
+      },
+      {
+        u: 0.495,
+        v: 0.806,
+        reach: 0.065,
+        say: 'Fine cedar dust lines the bottom drawer beneath the stairs.',
         sound: 'wood',
       },
     ],
@@ -1384,7 +1500,8 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
 export const WORLD: WorldDef = {
   start: places[0]?.id ?? '',
   items: {
-    'gate-key': 'Iron Gate Key',
+    'gate-key': 'Brass Gate Key',
+    incense: 'Cedar Incense',
     'seal-half': 'Split Cedar Seal',
     'family-seal': 'Joined Family Seal',
   },

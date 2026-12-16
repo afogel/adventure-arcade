@@ -391,6 +391,11 @@
           "u": 0.9448,
           "v": 0.6,
           "back": true
+        },
+        {
+          "to": "boxdrawers",
+          "u": 0.088,
+          "v": 0.71
         }
       ],
       "finds": [
@@ -410,6 +415,26 @@
       "alive": [],
       "sheets": ["406.png", ["407.png", 0.19, 1]],
       "ring": true
+    },
+    {
+      "id": "boxdrawers",
+      "sheet": "581.png",
+      "fov": 62,
+      "near": 0.8,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "boxstairs",
+          "u": 0.22,
+          "v": 0.75,
+          "back": true
+        }
+      ],
+      "finds": []
     },
     {
       "id": "upstairs",
