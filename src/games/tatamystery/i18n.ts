@@ -281,22 +281,38 @@ export const t = gameTranslator({
     'Faint painted mountain peaks fading on the alcove scroll.':
       '床の間の掛け軸に淡く薄れゆく水墨の山並み。',
     'A low wooden table facing the peaceful garden view.': '穏やかな庭の眺めに向き合う低い木机。',
-    'Iron Gate Key': '鉄の門鍵',
+    'The stair drawers': '階段の引き出し',
+    'Brass Gate Key': '真鍮の門鍵',
+    'Cedar Incense': '杉のお香',
     'Split Cedar Seal': '割れた杉の印',
     'Joined Family Seal': '合わさった家印',
     'Puzzle box': 'からくり箱',
     'A cedar puzzle box with three brass wheels.': '真鍮の車が三つ並んだ杉のからくり箱。',
-    'The cedar box slides open. Inside rest an iron gate key and half of a split cedar seal.':
-      '杉箱のふたがすっと開く。中には鉄の門鍵と、二つに割れた杉の家印の片割れ。',
-    'Cedar box (House 1 stairs): found an iron key for the back alley gate and the left half of a split family seal.':
-      '階段の杉箱（一の家）：裏路地の門を開く鉄鍵と、割れた家印の片割れを見つけた。',
+    'The cedar box slides open. Inside rests half of a split cedar seal.':
+      '杉箱のふたがすっと開く。中には二つに割れた杉の家印の片割れが収まっている。',
+    'Cedar box (House 1 stairs): found the left half of a split family seal.':
+      '階段の杉箱（一の家）：割れた家印の左半身を見つけた。',
+    Letter: '手紙',
+    'A folded letter tucked inside the second stair drawer.':
+      '二段目の引き出しにそっと収められた畳み手紙。',
+    'Stair drawer letter: "Father hid the brass gate key under the leaf pull, and winter incense in the bottom drawer for the altar across the alley."':
+      '引き出しの手紙：「父上は真鍮の門鍵を葉の引手の下に、路地向こうの仏壇へ供える冬のお香を一番下の段にしまわれた。」',
+    'Brass key': '真鍮の鍵',
+    'A small brass key resting beneath the leaf pull.': '葉の引手の下に眠る小さな真鍮の鍵。',
+    'Stair drawers (House 1): took the brass key for the back alley gate.':
+      '階段の引き出し（一の家）：裏路地の門を開く真鍮の鍵を手に取った。',
+    Incense: 'お香',
+    'A twine-tied bundle of cedar incense from the bottom drawer.':
+      '一番下の段から取り出した麻ひも結びの杉のお香。',
+    'Stair drawers (House 1): gathered a bundle of winter cedar incense.':
+      '階段の引き出し（一の家）：冬用の杉のお香を一束預かった。',
     'Gate bolt': '門のかんぬき',
-    'The pine key turns in the iron bolt. The back alley lies open.':
-      '鉄鍵がかんぬきを回し、裏路地への道が開いた。',
+    'The brass key turns in the iron bolt. The back alley lies open.':
+      '真鍮の鍵がかんぬきを回し、裏路地への道が開いた。',
     'Back alley gate: unlocked the passage between the two houses. Beyond the alley waits the lantern house.':
       '裏口の木戸：二軒をつなぐ路地を開いた。その先には灯りの家が待っている。',
-    'An iron bolt holds the alley gate fast. An iron key might fit it.':
-      '鉄のかんぬきが路地の門を閉ざしている。合う鉄鍵がありそうだ。',
+    'An iron bolt holds the alley gate fast. A brass key from the stair drawers might fit it.':
+      '鉄のかんぬきが路地の門を閉ざしている。階段の引き出しの真鍮鍵が合いそうだ。',
     'Seal niche': '印のくぼみ',
     'The two cedar halves lock together into the family seal. Warm lantern light lingers through the houses.':
       '二つの杉片がひとつの家印にかみ合い、家々の奥に柔らかな灯りがともり続ける。',
@@ -304,6 +320,21 @@ export const t = gameTranslator({
       '仏間（二の家）：夕暮れの灯りの下で、分かれていた杉の家印がひとつに合わさった。',
     'A shallow cedar recess awaits the matching half of the family crest.':
       '浅い杉の彫り込みが、対になるもう半分の家印を待っている。',
+    'Offer incense': 'お香を焚く',
+    'A thin thread of cedar incense rises from the brass burner.':
+      '真鍮の香炉から一筋の細い杉香の煙が立ちのぼる。',
+    'Altar sanctuary (House 2): lit the winter cedar incense in the brass burner before the family shrine.':
+      '仏間（二の家）：仏壇の真鍮の香炉に、冬のお香をそっと焚いた。',
+    'A cold brass incense burner sits between the altar candles.':
+      '燭台の間に冷たい真鍮の香炉が置かれている。',
+    'An empty cedar drawer with a smooth iron ring pull.':
+      '滑らかな鉄環の引手がついた空の杉引き出し。',
+    'A neatly folded cream envelope resting inside the second drawer.':
+      '二段目の奥に端正に畳まれた生成りの封筒。',
+    'A carved iron leaf pull set into the third stair drawer.':
+      '三段目の引き出しに据えられた木の葉彫りの鉄引手。',
+    'Fine cedar dust lines the bottom drawer beneath the stairs.':
+      '階段下の一番奥の底に微かな杉の木屑が積もっている。',
     Light: '灯す',
     'Warm golden light fills the paper lantern.': '柔らかな金色の光が和紙の行灯を満たす。',
     Snuff: '消す',
@@ -623,22 +654,39 @@ export const t = gameTranslator({
       '도코노마 족자에 세월 따라 흐려진 수묵 산봉우리.',
     'A low wooden table facing the peaceful garden view.':
       '평온한 정원 풍경을 마주하고 놓인 낮은 나무 탁자.',
-    'Iron Gate Key': '철문 열쇠',
+    'The stair drawers': '계단 서랍',
+    'Brass Gate Key': '황동 문 열쇠',
+    'Cedar Incense': '삼나무 향',
     'Split Cedar Seal': '갈라진 삼나무 인장',
     'Joined Family Seal': '하나 된 가문 인장',
     'Puzzle box': '비밀 상자',
     'A cedar puzzle box with three brass wheels.': '황동 바퀴 셋이 달린 삼나무 비밀 상자.',
-    'The cedar box slides open. Inside rest an iron gate key and half of a split cedar seal.':
-      '삼나무 상자의 뚜껑이 스르르 열린다. 안에는 쇠문 열쇠와 갈라진 가문 인장의 한쪽이 놓여 있다.',
-    'Cedar box (House 1 stairs): found an iron key for the back alley gate and the left half of a split family seal.':
-      '계단 상자(첫째 집): 뒷골목 문을 여는 쇠 열쇠와 둘로 나뉜 가문 인장의 반쪽을 찾았다.',
+    'The cedar box slides open. Inside rests half of a split cedar seal.':
+      '삼나무 상자의 뚜껑이 스르르 열린다. 안에는 갈라진 삼나무 가문 인장의 한쪽이 놓여 있다.',
+    'Cedar box (House 1 stairs): found the left half of a split family seal.':
+      '계단 상자(첫째 집): 둘로 나뉜 가문 인장의 왼쪽 반쪽을 찾았다.',
+    Letter: '편지',
+    'A folded letter tucked inside the second stair drawer.':
+      '둘째 계단 서랍 안에 접혀 들어 있는 편지 한 통.',
+    'Stair drawer letter: "Father hid the brass gate key under the leaf pull, and winter incense in the bottom drawer for the altar across the alley."':
+      '계단 서랍 편지: "아버지는 황동 문 열쇠를 잎사귀 손잡이 아래에, 골목 건너 불단에 올릴 겨울 향은 맨 아래 서랍에 두셨다."',
+    'Brass key': '황동 열쇠',
+    'A small brass key resting beneath the leaf pull.':
+      '잎사귀 손잡이 아래 놓여 있는 작은 황동 열쇠.',
+    'Stair drawers (House 1): took the brass key for the back alley gate.':
+      '계단 서랍(첫째 집): 뒷골목 문에 맞는 황동 열쇠를 챙겼다.',
+    Incense: '향',
+    'A twine-tied bundle of cedar incense from the bottom drawer.':
+      '맨 아래 서랍에서 꺼낸 삼끈으로 묶은 삼나무 향 다발.',
+    'Stair drawers (House 1): gathered a bundle of winter cedar incense.':
+      '계단 서랍(첫째 집): 겨울 삼나무 향 한 묶음을 챙겼다.',
     'Gate bolt': '문 빗장',
-    'The pine key turns in the iron bolt. The back alley lies open.':
-      '열쇠가 쇠 빗장을 돌리자 뒷골목으로 가는 문이 열린다.',
+    'The brass key turns in the iron bolt. The back alley lies open.':
+      '황동 열쇠가 쇠 빗장을 돌리자 뒷골목으로 가는 문이 열린다.',
     'Back alley gate: unlocked the passage between the two houses. Beyond the alley waits the lantern house.':
       '뒷골목 문: 두 집을 잇는 통로를 열었다. 골목 너머에는 등불의 집이 기다린다.',
-    'An iron bolt holds the alley gate fast. An iron key might fit it.':
-      '쇠 빗장이 골목 문을 단단히 잠그고 있다. 맞는 열쇠가 있을 것이다.',
+    'An iron bolt holds the alley gate fast. A brass key from the stair drawers might fit it.':
+      '쇠 빗장이 골목 문을 단단히 잠그고 있다. 계단 서랍의 황동 열쇠가 맞을지도 모른다.',
     'Seal niche': '인장 홈',
     'The two cedar halves lock together into the family seal. Warm lantern light lingers through the houses.':
       '두 삼나무 조각이 하나의 가문 인장으로 맞물리며 집 안 가득 따스한 등불 빛이 머문다.',
@@ -646,6 +694,21 @@ export const t = gameTranslator({
       '불단(둘째 집): 저녁 등불 아래 나뉘어 있던 삼나무 가문 인장이 다시 하나가 되었다.',
     'A shallow cedar recess awaits the matching half of the family crest.':
       '얕게 파인 삼나무 홈이 짝이 맞는 나머지 반쪽 인장을 기다리고 있다.',
+    'Offer incense': '향 피우기',
+    'A thin thread of cedar incense rises from the brass burner.':
+      '황동 향로에서 가느다란 삼나무 향 연기가 피어오른다.',
+    'Altar sanctuary (House 2): lit the winter cedar incense in the brass burner before the family shrine.':
+      '불단(둘째 집): 가문의 불단 앞 황동 향로에 겨울 삼나무 향을 피웠다.',
+    'A cold brass incense burner sits between the altar candles.':
+      '불단 촛대 사이에 식은 황동 향로가 놓여 있다.',
+    'An empty cedar drawer with a smooth iron ring pull.':
+      '매끈한 쇠 고리 손잡이가 달린 빈 삼나무 서랍.',
+    'A neatly folded cream envelope resting inside the second drawer.':
+      '둘째 서랍 안에 단정히 접혀 놓인 미색 편지 봉투.',
+    'A carved iron leaf pull set into the third stair drawer.':
+      '셋째 계단 서랍에 박힌 나뭇잎 모양의 무쇠 손잡이.',
+    'Fine cedar dust lines the bottom drawer beneath the stairs.':
+      '계단 아래 맨 밑 서랍 바닥에 고운 삼나무 가루가 묻어 있다.',
     Light: '켜기',
     'Warm golden light fills the paper lantern.': '따스한 금빛 불빛이 한지 등불을 채운다.',
     Snuff: '끄기',
@@ -958,22 +1021,38 @@ export const t = gameTranslator({
     'Faint painted mountain peaks fading on the alcove scroll.':
       'פסגות הרים מצוירות הדוהות על מגילת הגומחה.',
     'A low wooden table facing the peaceful garden view.': 'שולחן עץ נמוך הפונה אל נוף הגן השלו.',
-    'Iron Gate Key': 'מפתח שער הברזל',
+    'The stair drawers': 'מגירות המדרגות',
+    'Brass Gate Key': 'מפתח שער הפליז',
+    'Cedar Incense': 'קטורת ארז',
     'Split Cedar Seal': 'חצי חותם הארז',
     'Joined Family Seal': 'חותם המשפחה המאוחד',
     'Puzzle box': 'תיבת חידה',
     'A cedar puzzle box with three brass wheels.': 'תיבת חידה מעץ ארז ובה שלושה גלגלי פליז.',
-    'The cedar box slides open. Inside rest an iron gate key and half of a split cedar seal.':
-      'מכסה תיבת הארז מחליק ונפתח. בפנים מונחים מפתח ברזל לשער וחצי מחותם המשפחה.',
-    'Cedar box (House 1 stairs): found an iron key for the back alley gate and the left half of a split family seal.':
-      'תיבת המדרגות (בית 1): נמצאו מפתח ברזל לשער הסמטה האחורית והחצי השמאלי של חותם המשפחה.',
+    'The cedar box slides open. Inside rests half of a split cedar seal.':
+      'מכסה תיבת הארז מחליק ונפתח. בפנים מונח חצי מחותם הארז המפוצל.',
+    'Cedar box (House 1 stairs): found the left half of a split family seal.':
+      'תיבת המדרגות (בית 1): נמצא החצי השמאלי של חותם המשפחה המפוצל.',
+    Letter: 'מכתב',
+    'A folded letter tucked inside the second stair drawer.':
+      'מכתב מקופל הטמון בתוך מגירת המדרגות השנייה.',
+    'Stair drawer letter: "Father hid the brass gate key under the leaf pull, and winter incense in the bottom drawer for the altar across the alley."':
+      'מכתב ממגירת המדרגות: "אבא הסתיר את מפתח הפליז של השער מתחת לידית העלה, וקטורת חורף במגירה התחתונה למזבח שמעבר לסמטה."',
+    'Brass key': 'מפתח פליז',
+    'A small brass key resting beneath the leaf pull.': 'מפתח פליז קטן המונח מתחת לידית העלה.',
+    'Stair drawers (House 1): took the brass key for the back alley gate.':
+      'מגירות המדרגות (בית 1): נלקח מפתח הפליז לשער הסמטה האחורית.',
+    Incense: 'קטורת',
+    'A twine-tied bundle of cedar incense from the bottom drawer.':
+      'צרור מקלות קטורת ארז קשור בחבל מן המגירה התחתונה.',
+    'Stair drawers (House 1): gathered a bundle of winter cedar incense.':
+      'מגירות המדרגות (בית 1): נאסף צרור קטורת ארז של חורף.',
     'Gate bolt': 'בריח השער',
-    'The pine key turns in the iron bolt. The back alley lies open.':
-      'המפתח מסובב את בריח הברזל, והסמטה האחורית נפתחת.',
+    'The brass key turns in the iron bolt. The back alley lies open.':
+      'מפתח הפליז מסובב את בריח הברזל, והסמטה האחורית נפתחת.',
     'Back alley gate: unlocked the passage between the two houses. Beyond the alley waits the lantern house.':
       'שער הסמטה האחורית: המעבר בין שני הבתים נפתח. מעבר לסמטה ממתין בית הפנסים.',
-    'An iron bolt holds the alley gate fast. An iron key might fit it.':
-      'בריח ברזל נועל את שער הסמטה. ייתכן שמפתח הברזל יתאים לו.',
+    'An iron bolt holds the alley gate fast. A brass key from the stair drawers might fit it.':
+      'בריח ברזל נועל את שער הסמטה. מפתח פליז ממגירות המדרגות עשוי להתאים לו.',
     'Seal niche': 'שקע החותם',
     'The two cedar halves lock together into the family seal. Warm lantern light lingers through the houses.':
       'שני חצאי הארז ננעלים יחד לחותם המשפחה. אור פנסים חמים נותר שרוי ברחבי הבתים.',
@@ -981,6 +1060,21 @@ export const t = gameTranslator({
       'מקדש המזבח (בית 2): שני חצאי סמל הארז התחברו לחותם אחד מתחת למנורת הערב.',
     'A shallow cedar recess awaits the matching half of the family crest.':
       'שקע רדוד בעץ הארז ממתין לחצי התואם של סמל המשפחה.',
+    'Offer incense': 'הדלקת קטורת',
+    'A thin thread of cedar incense rises from the brass burner.':
+      'חוט דקיק של עשן קטורת ארז עולה מתוך מבער הפליז.',
+    'Altar sanctuary (House 2): lit the winter cedar incense in the brass burner before the family shrine.':
+      'מקדש המזבח (בית 2): הודלקה קטורת הארז של החורף במבער הפליז שלפני מקדש המשפחה.',
+    'A cold brass incense burner sits between the altar candles.':
+      'מבער קטורת קר מפליז ניצב בין נרות המזבח.',
+    'An empty cedar drawer with a smooth iron ring pull.':
+      'מגירת ארז ריקה בעלת טבעת משיכה חלקה מברזל.',
+    'A neatly folded cream envelope resting inside the second drawer.':
+      'מעטפה בהירה מקופלת בקפידה המונחת במגירה השנייה.',
+    'A carved iron leaf pull set into the third stair drawer.':
+      'ידית ברזל מגולפת בצורת עלה הקבועה במגירת המדרגות השלישית.',
+    'Fine cedar dust lines the bottom drawer beneath the stairs.':
+      'אבקת עץ ארז עדינה מרופדת בתחתית המגירה שמתחת למדרגות.',
     Light: 'הדלקה',
     'Warm golden light fills the paper lantern.': 'אור זהוב חמים ממלא את פנס הנייר.',
     Snuff: 'כיבוי',

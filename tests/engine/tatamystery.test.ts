@@ -221,6 +221,10 @@ await test('back ways into rings face naturally and visible ring exits walk thro
   assert.ok(Math.abs((upstairsToBoxstairs.facing ?? -1) - 0.0773) < 1e-4);
   assert.equal(upstairsToBoxstairs.how, 'step');
 
+  const boxdrawersToBoxstairs = checkWay('boxdrawers', 'boxstairs');
+  assert.ok(Math.abs((boxdrawersToBoxstairs.facing ?? -1) - 0.088) < 1e-4);
+  assert.equal(boxdrawersToBoxstairs.how, 'step');
+
   const stairsToCabinet = checkWay('stairs', 'cabinet');
   assert.ok(Math.abs((stairsToCabinet.facing ?? -1) - 0.425) < 1e-4);
   assert.equal(stairsToCabinet.how, 'step');
@@ -372,8 +376,8 @@ await test('ground surfaces, lanterns, crickets, and spatial effects cover newly
   }
 });
 
-await test('tactile details cover every stop across all 52 stops', () => {
-  assert.equal(STOPS.length, 52);
+await test('tactile details cover every stop across all 53 stops', () => {
+  assert.equal(STOPS.length, 53);
   for (const stop of STOPS) {
     assert.ok((DETAILS.get(stop.id)?.length ?? 0) > 0, `missing tactile DETAILS for ${stop.id}`);
   }
@@ -517,11 +521,11 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
   }
 });
 
-await test('Myst puzzle chain gates House 2 behind the cedar box and altar seal without changing TOTAL', () => {
+await test('Myst puzzle chain gates House 2 behind the stair drawers, cedar box, and altar seal without changing TOTAL', () => {
   assert.equal(TOTAL, 64);
   const world = createWorld(WORLD);
 
-  // Back gate blocks alley until unlocked with gate-key
+  // Back gate blocks alley until unlocked with gate-key from the stair drawers
   assert.ok(world.restore({ ...world.snapshot(), at: 'gate' }));
   assert.equal(
     world
@@ -534,7 +538,18 @@ await test('Myst puzzle chain gates House 2 behind the cedar box and altar seal 
   assert.ok(lockedGate.some((event) => event.type === 'sound' && event.name === 'wood'));
   assert.notEqual(world.fact('gate-open'), true);
 
-  // Inspect & unlock the cedar puzzle box in boxstairs
+  // Inspect stair drawers close-up: folded letter, brass key, and cedar incense
+  assert.ok(world.restore({ ...world.snapshot(), at: 'boxdrawers' }));
+  const letterEvents = world.touch('drawer-letter');
+  assert.ok(letterEvents.some((event) => event.type === 'noted'));
+  assert.equal(world.fact('read-drawer-letter'), true);
+  world.touch('drawer-key');
+  assert.equal(world.fact('took-drawer-key'), true);
+  world.touch('drawer-incense');
+  assert.equal(world.fact('took-incense'), true);
+  assert.deepEqual(world.state.items, ['gate-key', 'incense']);
+
+  // Inspect & unlock the cedar puzzle box in boxstairs for split seal half
   assert.ok(world.restore({ ...world.snapshot(), at: 'boxstairs' }));
   const claimSpot = world.hotspots().find((one) => one.id === 'claim-box');
   assert.ok(claimSpot);
@@ -544,13 +559,13 @@ await test('Myst puzzle chain gates House 2 behind the cedar box and altar seal 
   assert.ok(inspectBox.some((event) => event.type === 'sound' && event.name === 'puzzlebox'));
   world.touch('claim-box');
   assert.equal(world.fact('box-solved'), true);
-  assert.deepEqual(world.state.items, ['gate-key', 'seal-half']);
+  assert.deepEqual(world.state.items, ['gate-key', 'incense', 'seal-half']);
 
-  // Unlock gate -> alley with gate-key
+  // Unlock gate -> alley with brass gate-key
   assert.ok(world.restore({ ...world.snapshot(), at: 'gate' }));
   world.touch('gate-latch', 'gate-key');
   assert.equal(world.fact('gate-open'), true);
-  assert.deepEqual(world.state.items, ['seal-half']);
+  assert.deepEqual(world.state.items, ['incense', 'seal-half']);
   assert.ok(
     world
       .hotspots()
@@ -558,11 +573,13 @@ await test('Myst puzzle chain gates House 2 behind the cedar box and altar seal 
     'gate -> alley opens once gate-latch is unlocked',
   );
 
-  // Complete the split family seal at the House 2 altar
+  // Light winter cedar incense & complete the split family seal at the House 2 altar
   assert.ok(world.restore({ ...world.snapshot(), at: 'altar' }));
   const missingHalf = world.touch('puzzle-seal');
   assert.ok(missingHalf.some((event) => event.type === 'sound' && event.name === 'wood'));
   assert.notEqual(world.fact('seal-complete'), true);
+  world.touch('altar-incense', 'incense');
+  assert.equal(world.fact('incense-lit'), true);
   world.touch('puzzle-seal', 'seal-half');
   assert.equal(world.fact('seal-complete'), true);
   assert.deepEqual(world.state.items, ['family-seal']);

@@ -884,6 +884,24 @@ function drawLife(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
       marks.fill();
     }
   }
+  if (walk.here === 'altar' && world.fact('incense-lit') === true) {
+    const at = walk.onScreen(0.351, 0.575);
+    if (at?.seen === true) {
+      for (let wisp = 0; wisp < 5; wisp++) {
+        const k = (clock * 0.18 + wisp / 5) % 1;
+        const x = at.x * wide + Math.sin(k * 6 + wisp * 2.1 + clock * 0.5) * unit * (0.8 + k * 2.4);
+        const y = at.y * high - k * unit * 15;
+        const size = unit * (0.9 + k * 2.6);
+        const mist = marks.createRadialGradient(x, y, 0, x, y, size);
+        mist.addColorStop(0, `rgba(242,236,248,${String(0.2 * Math.sin(k * Math.PI) * clear)})`);
+        mist.addColorStop(1, 'rgba(242,236,248,0)');
+        marks.fillStyle = mist;
+        marks.beginPath();
+        marks.arc(x, y, size, 0, Math.PI * 2);
+        marks.fill();
+      }
+    }
+  }
   for (const [n, one] of roomAlive.entries()) {
     if (one.kind === 'steam') {
       const at = walk.onScreen(one.u, one.v);
