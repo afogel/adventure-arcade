@@ -9,7 +9,7 @@ import { STOPS } from './assets.js';
 
 export type PlanId = 'one' | 'one-up' | 'two' | 'two-up';
 
-type Ground = 'mats' | 'earth' | 'garden' | 'boards';
+export type Ground = 'mats' | 'earth' | 'garden' | 'boards';
 
 interface Room {
   /** Which plan it is on: a house and a floor. */
@@ -92,6 +92,9 @@ export const roomOf = (stop: string): string => SAME[stop] ?? stop;
 
 /** Which floor plan a stop sits on. */
 export const planOf = (stop: string): PlanId | undefined => ROOMS[roomOf(stop)]?.plan;
+
+/** What floor surface a stop has: tatami, earth, wood boards, or garden. */
+export const groundOf = (stop: string): Ground | undefined => ROOMS[roomOf(stop)]?.ground;
 
 /** Every floor plan touched by the visited rooms, in house and floor order. */
 export function discoveredPlans(seen: ReadonlySet<string>): PlanId[] {

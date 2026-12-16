@@ -12,7 +12,7 @@ import type { Colour, WalkLamp, WalkPart, WalkStop } from '../engine/walk';
 import type { Vec3 } from '../engine/walk-math';
 import type { Hotspot, Place, WorldDef } from '../engine/world';
 import { DEPTHS, OPENED, PICTURES, STOPS as ROOMS_DATA } from './assets.js';
-import { roomOf } from './plan';
+import { planOf, roomOf } from './plan';
 
 /** Something in a picture that moves a little: leaves in the air, steam, a leaf coming down. */
 export interface Alive {
@@ -235,22 +235,66 @@ export const STOPS: readonly WalkStop[] = ROOMS_DATA.map((room) => {
  * rippling water a basin or a spout, and neither a closed room, where the
  * house itself hums and the wind is only heard through the walls.
  */
-function airOf(alive: readonly Alive[]): { air: Record<string, number>; mood: string } {
+const DUSK_CRICKETS = new Set([
+  'garden',
+  'sidepath',
+  'gate',
+  'alley',
+  'bveranda',
+  'hanging',
+  'bcourt',
+]);
+
+const QUIET_LOFT = new Set([
+  'landing',
+  'upperhall',
+  'downstairs',
+  'upstairs',
+  'loft',
+  'storehouse',
+  'slant',
+  'ladderb',
+  'darkpass',
+  'bath',
+]);
+
+function airOf(
+  roomId: string,
+  alive: readonly Alive[],
+): { air: Record<string, number>; mood: string } {
   const has = (kind: string): boolean => alive.some((one) => one.kind === kind);
   const water = has('ripple');
+  const roomKey = roomOf(roomId);
+  const crickets = DUSK_CRICKETS.has(roomKey)
+    ? {
+        crickets: roomKey === 'alley' || roomKey === 'gate' || roomKey === 'sidepath' ? 0.35 : 0.24,
+      }
+    : {};
   if (has('leaves')) {
     return {
-      air: { wind: 0.5, leaves: 0.6, birds: 0.3, ...(water ? { water: 0.5, drips: 0.4 } : {}) },
+      air: {
+        wind: 0.5,
+        leaves: 0.6,
+        birds: 0.3,
+        ...crickets,
+        ...(water ? { water: 0.5, drips: 0.4 } : {}),
+      },
       mood: 'garden',
     };
   }
+  const mood = QUIET_LOFT.has(roomKey)
+    ? 'loft'
+    : planOf(roomKey)?.startsWith('two') === true
+      ? 'house2'
+      : 'house';
   return {
     air: {
-      room: 0.45,
-      wind: 0.12,
+      room: mood === 'loft' ? 0.5 : 0.45,
+      wind: mood === 'loft' ? 0.08 : 0.12,
+      ...crickets,
       ...(water ? { water: 0.35, drips: 0.5 } : {}),
     },
-    mood: 'house',
+    mood,
   };
 }
 
@@ -432,7 +476,7 @@ const places: Place[] = ROOMS_DATA.map((room) => {
     // an open door's way before the door itself, so a touch on the doorway walks through it
     hotspots: [...finds, ...ways, ...opens],
     ...('turns' in room ? { turns: room.turns } : {}),
-    ...airOf(ALIVE.get(room.id) ?? []),
+    ...airOf(room.id, ALIVE.get(room.id) ?? []),
   };
 });
 

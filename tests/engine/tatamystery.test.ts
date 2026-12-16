@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { checkWorld, createWorld } from '../../src/games/engine/world';
 import type { World } from '../../src/games/engine/world';
-import { planOf } from '../../src/games/tatamystery/plan';
+import { groundOf, planOf } from '../../src/games/tatamystery/plan';
 import { STOPS as RAW_STOPS } from '../../src/games/tatamystery/assets.js';
 import { ALIVE, DETAILS, FINDS, STOPS, TOTAL, WORLD } from '../../src/games/tatamystery/world';
 
@@ -94,7 +94,13 @@ await test('a thing is noticed once, counted once, and its glint goes', () => {
 
 await test('every room has a sound and a mood, open air where leaves fall', () => {
   for (const place of WORLD.places) {
-    assert.ok(place.mood === 'house' || place.mood === 'garden', place.id);
+    assert.ok(
+      place.mood === 'house' ||
+        place.mood === 'house2' ||
+        place.mood === 'loft' ||
+        place.mood === 'garden',
+      place.id,
+    );
     const outdoors = (ALIVE.get(place.id) ?? []).some((one) => one.kind === 'leaves');
     assert.equal(place.mood === 'garden', outdoors, place.id);
     assert.ok(Object.keys(place.air ?? {}).length > 0, place.id);
@@ -313,5 +319,29 @@ await test('every non-once openable part has visible closing hotspots', () => {
         );
       }
     }
+  }
+});
+
+await test('ground surfaces, lanterns, crickets, and spatial effects cover newly outfitted rooms', () => {
+  for (const stop of STOPS) {
+    assert.notEqual(groundOf(stop.id), undefined, `missing ground surface for ${stop.id}`);
+  }
+  const bcourt = WORLD.places.find((one) => one.id === 'bcourt');
+  assert.ok(bcourt);
+  assert.equal(bcourt.mood, 'garden');
+  assert.ok((bcourt.air?.crickets ?? 0) > 0);
+  const bcourtAlive = ALIVE.get('bcourt') ?? [];
+  assert.ok(bcourtAlive.some((one) => one.kind === 'ripple'));
+  assert.ok(bcourtAlive.some((one) => one.kind === 'leaves'));
+
+  for (const id of ['darkpass', 'steps', 'hanging']) {
+    const stop = STOPS.find((one) => one.id === id);
+    assert.ok((stop?.lamps?.length ?? 0) > 0, `${id} should have warm lamp lighting`);
+  }
+  for (const id of ['bkitchen', 'wellcourt']) {
+    assert.ok(
+      (ALIVE.get(id) ?? []).some((one) => one.kind === 'steam'),
+      `${id} should have rising kettle/pot steam`,
+    );
   }
 });

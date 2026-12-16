@@ -20,7 +20,7 @@ import type { Mood } from '../engine/music-score';
 import { t } from './i18n';
 import { ALIVE, DETAILS, FINDS, NOTICED, ROOMS, STOPS, TOTAL, WORLD } from './world';
 import type { Detail } from './world';
-import { discoveredPlans, drawPlan, facing, planOf, roomOf } from './plan';
+import { discoveredPlans, drawPlan, facing, groundOf, planOf, roomOf } from './plan';
 import type { PlanId } from './plan';
 
 /** Points for each thing noticed, and for doing it all without dawdling. */
@@ -28,9 +28,30 @@ const PER_FIND = 20000;
 const QUICK = 100000;
 const QUICK_LOSS_PER_SECOND = 250;
 
-/** The houses' music: one mood indoors, one for the courtyards and gardens. Winter, both. */
+/** The houses' music: quiet variations for House 1, House 2, upstairs/lofts, and the gardens. */
 const HOUSE_MOODS: Readonly<Record<string, Mood>> = {
   house: { ...MOODS.shrine, bellEvery: 0, flute: 0.45, seed: 41 },
+  house2: {
+    ...MOODS.shrine,
+    scale: 'ritsu',
+    root: 52,
+    bellEvery: 0,
+    flute: 0.4,
+    koto: 0.55,
+    shade: 0.35,
+    seed: 73,
+  },
+  loft: {
+    ...MOODS.shrine,
+    scale: 'in',
+    root: 47,
+    phrase: 22,
+    flute: 0.25,
+    koto: 0.3,
+    bellEvery: 0,
+    shade: 0.72,
+    seed: 89,
+  },
   garden: { ...MOODS.garden, scale: 'hirajoshi', phrase: 20, shade: 0.45, seed: 19 },
 };
 
@@ -43,6 +64,34 @@ const PLAN_LABELS: Readonly<Record<PlanId, string>> = {
 
 const puffs: { u: number; v: number; age: number }[] = [];
 const splashes: { u: number; v: number; age: number }[] = [];
+
+function stepSound(from: string, to: string, turn: boolean, seconds: number): boolean {
+  const ground = groundOf(to) ?? groundOf(from) ?? 'boards';
+  const stairs = planOf(from) !== planOf(to);
+  const count = turn ? 1 : Math.max(1, Math.floor(seconds / 0.42));
+  for (let i = 0; i < count; i++) {
+    const at = turn ? 0.08 : 0.1 + i * 0.36;
+    if (ground === 'mats') {
+      beep(68 + (i % 2) * 6, 0.08, 'sine', turn ? 0.022 : 0.032, -16, at);
+    } else if (ground === 'earth') {
+      beep(155 - (i % 2) * 12, 0.06, 'triangle', turn ? 0.026 : 0.036, -65, at);
+    } else if (ground === 'garden') {
+      beep(270 + (i % 2) * 35, 0.05, 'triangle', turn ? 0.018 : 0.025, -110, at);
+      beep(140, 0.06, 'sine', 0.02, -45, at + 0.015);
+    } else {
+      beep(
+        115 + (i % 2) * 14 + (stairs ? i * 18 : 0),
+        0.08,
+        'triangle',
+        turn ? 0.028 : 0.04,
+        -35,
+        at,
+      );
+      beep(195, 0.04, 'sine', 0.015, -45, at + 0.01);
+    }
+  }
+  return true;
+}
 
 function detailSound(kind: Detail['sound']): void {
   if (kind === 'wood') {
@@ -79,6 +128,7 @@ const game = need(
       wind: 'wind',
       leaves: 'leaves',
       birds: 'birds',
+      crickets: 'crickets',
       water: { kind: 'water', pan: 0.3 },
       drips: 'drips',
       room: { kind: 'hum', tone: 0.8 },
@@ -109,6 +159,7 @@ const game = need(
     },
     onMarks: drawLife,
     onTouch: handleRoomTouch,
+    onStep: ({ from, to, turn, seconds }) => stepSound(from, to, turn, seconds),
     onEvents: (events) => {
       showFound();
       if (events.some((event) => event.type === 'ended')) finishSoon = 2.4;
@@ -220,8 +271,47 @@ function finish(): void {
   reportScore(score);
 }
 
+let panTimer = 0;
+function panLayer(name: string, targetU: number, hereU: number, ring: boolean): void {
+  const raw = targetU - hereU;
+  const delta = ring ? ((raw + 1.5) % 1) - 0.5 : raw;
+  const side = ring
+    ? Math.sin(delta * Math.PI * 2) * 0.85
+    : Math.max(-0.75, Math.min(0.75, delta * 2.2));
+  game.ambience.pan(name, side);
+}
+
+function updateSpatialAudio(dt: number): void {
+  if (!game.exploring || walk.bound !== null) return;
+  panTimer -= dt;
+  if (panTimer > 0) return;
+  panTimer = 0.18;
+  const center = walk.inPicture(0.5, 0.5);
+  if (!center) return;
+  const stop = STOPS.find((one) => one.id === walk.here);
+  const ring = stop?.ring === true;
+  const alive = ALIVE.get(walk.here) ?? [];
+  const ripple = alive.find((one) => one.kind === 'ripple');
+  if (ripple) {
+    panLayer('water', ripple.u, center.u, ring);
+    panLayer('drips', ripple.u, center.u, ring);
+  } else {
+    game.ambience.pan('water', 0);
+    game.ambience.pan('drips', 0);
+  }
+  const breeze = alive.find((one) => one.kind === 'leaves' || one.kind === 'sway') ?? stop?.sun;
+  if (breeze) {
+    panLayer('leaves', breeze.u, center.u, ring);
+    panLayer('birds', breeze.u, center.u, ring);
+  } else {
+    game.ambience.pan('leaves', 0);
+    game.ambience.pan('birds', 0);
+  }
+}
+
 function update(dt: number): void {
   game.update(dt);
+  updateSpatialAudio(dt);
   for (const puff of puffs) puff.age += dt;
   while (puffs[0] && puffs[0].age > 1.4) puffs.shift();
   for (const splash of splashes) splash.age += dt;
@@ -309,6 +399,22 @@ function openMap(): void {
   renderMap();
 }
 
+/** Safe-area insets in CSS pixels, read from :root when available. */
+let safeL = 0;
+let safeB = 0;
+const refreshSafe = (): void => {
+  const probe = document.createElement('div');
+  probe.style.cssText =
+    'position:fixed;left:var(--safe-l,0px);bottom:var(--safe-b,0px);width:0;height:0;pointer-events:none;visibility:hidden';
+  document.body.appendChild(probe);
+  const style = getComputedStyle(probe);
+  safeL = Number.parseFloat(style.left) || 0;
+  safeB = Number.parseFloat(style.bottom) || 0;
+  probe.remove();
+};
+refreshSafe();
+addEventListener('resize', refreshSafe);
+
 /** The plan of the floor, small in the bottom left corner, clear of the words in the middle. */
 function showPlan(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
   const { high, unit } = frame;
@@ -323,9 +429,11 @@ function showPlan(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
   }
   const looking = walk.inPicture(0.5, 0.5);
   const tall = unit * 36;
+  const insetL = Math.max(unit * 4, safeL);
+  const insetB = Math.max(unit * 4, safeB);
   const box: readonly [number, number, number, number] = [
-    unit * 4,
-    high - tall - unit * 4,
+    insetL,
+    high - tall - insetB,
     unit * 20,
     tall,
   ];
