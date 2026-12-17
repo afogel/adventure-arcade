@@ -18,6 +18,8 @@ const ASSETS = 'arcade-assets-v1';
 const CURRENT = [PAGES, ASSETS];
 /** On hotel wifi a request can hang for ages: give up on the network after this and use the cache. */
 const NETWORK_TIMEOUT_MS = 4000;
+/** Large self-contained game bundles (/cabinet/*) need longer before falling back to cache. */
+const CABINET_TIMEOUT_MS = 15000;
 /** Responses the server marks with this header (previews of unreleased games) are never stored. */
 const SKIP_HEADER = 'x-arcade-offline';
 /** Where the version of the site the saved pages came from is remembered. */
@@ -54,17 +56,23 @@ async function store(cacheName, request, response) {
 
 async function networkFirst(request) {
   const cached = caches.match(request, { ignoreSearch: true, ignoreVary: true });
-  try {
-    const response = await Promise.race([
-      fetch(request),
-      new Promise((resolve, reject) => {
-        setTimeout(() => {
-          reject(new Error('slow network'));
-        }, NETWORK_TIMEOUT_MS);
-      }),
-    ]);
+  const timeoutMs = new URL(request.url).pathname.startsWith('/cabinet/')
+    ? CABINET_TIMEOUT_MS
+    : NETWORK_TIMEOUT_MS;
+  const fetching = fetch(request).then(async (response) => {
     await store(PAGES, request, response.clone());
     return response;
+  });
+  void fetching.catch(() => undefined);
+  try {
+    return await Promise.race([
+      fetching,
+      new Promise((_, reject) => {
+        setTimeout(() => {
+          reject(new Error('slow network'));
+        }, timeoutMs);
+      }),
+    ]);
   } catch (error) {
     const fallback = await cached;
     if (fallback !== undefined) return fallback;

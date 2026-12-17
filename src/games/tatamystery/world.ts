@@ -12,7 +12,7 @@ import type { Colour, WalkLamp, WalkPart, WalkStop } from '../engine/walk';
 import type { Vec3 } from '../engine/walk-math';
 import type { Hotspot, Place, WorldDef } from '../engine/world';
 import { DEPTHS, OPENED, PICTURES, STOPS as ROOMS_DATA } from './assets.js';
-import { planOf, roomOf } from './plan';
+import { doorwayBearing, planOf, ringUForHeading, roomOf } from './plan';
 
 /** Something in a picture that moves a little: leaves in the air, steam, a leaf coming down. */
 export interface Alive {
@@ -313,6 +313,11 @@ const backFacing = (fromId: string, toId: string): number | undefined => {
     return entry?.u;
   }
   const recip = dest.ways.find((way) => way.to === fromId);
+  if (planOf(fromId) === planOf(toId)) {
+    const ideal = ringUForHeading(toId, doorwayBearing(fromId, toId));
+    const ringDelta = (a: number, b: number): number => Math.abs(((a - b + 1.5) % 1) - 0.5);
+    if (ideal !== undefined && (!recip || ringDelta(ideal, recip.u) >= 0.14)) return ideal;
+  }
   return recip ? (recip.u + 0.5) % 1 : undefined;
 };
 
@@ -434,6 +439,7 @@ const places: Place[] = ROOMS_DATA.map((room) => {
           ...(useStep ? { how: 'step' as const } : {}),
           ...(facing === undefined ? {} : { facing }),
         },
+        ...(room.id === 'brazier' && way.to === 'front' ? [{ set: 'front-doors' }] : []),
       ],
     };
   });

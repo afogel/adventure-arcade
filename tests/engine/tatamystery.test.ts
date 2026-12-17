@@ -11,6 +11,7 @@ import {
   facing,
   groundOf,
   planOf,
+  ringUForHeading,
   roomOf,
 } from '../../src/games/tatamystery/plan';
 import type { PlanShortcutRect } from '../../src/games/tatamystery/plan';
@@ -222,7 +223,7 @@ await test('back ways into rings face naturally and visible ring exits walk thro
     }
   }
   const passageToEntrance = checkWay('passage', 'entrance');
-  assert.ok(Math.abs((passageToEntrance.facing ?? -1) - 0.0217) < 1e-4);
+  assert.ok(Math.abs((passageToEntrance.facing ?? -1) - 0.0771) < 1e-4);
   assert.equal(passageToEntrance.how, undefined);
 
   const upstairsToBoxstairs = checkWay('upstairs', 'boxstairs');
@@ -811,4 +812,108 @@ await test('compass orientation matches every doorway bearing and pans smoothly 
       );
     }
   }
+});
+
+await test('ringUForHeading round-trips ring headings and cross-room ring transitions face forward', () => {
+  const angleDiff = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  assert.equal(ringUForHeading('loft', 0), undefined);
+  let anchored = 0;
+  for (const stop of RAW_STOPS) {
+    if (!('ring' in stop) || stop.id === 'loft') continue;
+    anchored++;
+    for (let k = 0; k < 24; k++) {
+      const heading = (k / 24) * Math.PI * 2;
+      const u = ringUForHeading(stop.id, heading);
+      assert.ok(u !== undefined, `missing ringUForHeading for ${stop.id}`);
+      const roundTrip = facing(stop.id, u);
+      const err = Math.abs(angleDiff(roundTrip, heading));
+      assert.ok(
+        err < 1e-3,
+        `${stop.id} round-trip heading error ${String((err * 180) / Math.PI)}°`,
+      );
+    }
+  }
+  assert.equal(anchored, 27);
+
+  for (const [fromId, toId] of [
+    ['boxstairs', 'brazier'],
+    ['great', 'eightmat'],
+    ['sixmat', 'eightmat'],
+    ['bveranda', 'great'],
+    ['bcourt', 'sixmat'],
+    ['garden', 'detached'],
+    ['wellcourt', 'kitchen'],
+    ['bkitchen', 'entry'],
+    ['great', 'bveranda'],
+    ['great', 'altar'],
+    ['greatback', 'altar'],
+    ['bveranda', 'flowerwin'],
+    ['great', 'flowerwin'],
+    ['hanging', 'flowerwin'],
+    ['wellcourt', 'backroom'],
+    ['backroom', 'wellcourt'],
+    ['storehouse', 'garden'],
+    ['garden', 'storehouse'],
+    ['bkitchen', 'sixmat'],
+    ['sixmat', 'bkitchen'],
+    ['cabinet', 'eightmat'],
+    ['darkpass', 'eightmat'],
+    ['bveranda', 'hanging'],
+    ['flowerwin', 'hanging'],
+    ['darkpass', 'hanging'],
+  ] as const) {
+    const place = WORLD.places.find((one) => one.id === fromId);
+    assert.ok(place, `missing place ${fromId}`);
+    const way = place.hotspots.find(
+      (one) => one.act[0] !== undefined && 'go' in one.act[0] && one.act[0].go === toId,
+    );
+    assert.ok(way, `missing way ${fromId} -> ${toId}`);
+    const effect = way.act[0];
+    assert.ok(effect && 'go' in effect);
+    const arrU = effect.facing ?? 0.25;
+    const err = Math.abs(angleDiff(facing(toId, arrU), doorwayBearing(fromId, toId)));
+    assert.ok(
+      err <= (25 * Math.PI) / 180,
+      `${fromId} -> ${toId} arrival heading error ${String((err * 180) / Math.PI)}°`,
+    );
+  }
+});
+
+await test('natural return navigation wires covered->wellcourt and auto-opens front-doors from brazier', () => {
+  const covered = WORLD.places.find((one) => one.id === 'covered');
+  assert.ok(covered);
+  const coveredBack = covered.hotspots.find(
+    (one) =>
+      one.kind === 'back' &&
+      one.act[0] !== undefined &&
+      'go' in one.act[0] &&
+      one.act[0].go === 'wellcourt',
+  );
+  assert.ok(coveredBack, 'covered must have a direct back hotspot to wellcourt');
+  const firstEffect = coveredBack.act[0];
+  assert.ok(firstEffect && 'go' in firstEffect);
+  assert.equal(firstEffect.how, 'step');
+  assert.ok(Math.abs((firstEffect.facing ?? -1) - 0.8104) < 1e-4);
+
+  const directFront = createWorld(WORLD);
+  directFront.restore({ ...directFront.snapshot(), at: 'front' });
+  assert.notEqual(directFront.fact('front-doors'), true);
+
+  const world = createWorld(WORLD);
+  assert.ok(world.restore({ ...world.snapshot(), at: 'brazier' }));
+  const brazier = WORLD.places.find((one) => one.id === 'brazier');
+  assert.ok(brazier);
+  const toFront = brazier.hotspots.find(
+    (one) => one.act[0] !== undefined && 'go' in one.act[0] && one.act[0].go === 'front',
+  );
+  assert.ok(toFront);
+  world.touch(toFront.id);
+  assert.equal(world.state.at, 'front');
+  assert.equal(world.fact('front-doors'), true);
+  assert.ok(
+    world
+      .hotspots()
+      .some((one) => one.act[0] !== undefined && 'go' in one.act[0] && one.act[0].go === 'brazier'),
+    'front -> brazier must remain open immediately after entering from brazier',
+  );
 });
