@@ -393,7 +393,7 @@ export interface LanternSpec {
 
 export const LANTERNS: Readonly<Record<string, LanternSpec>> = {
   front: { index: 0, u: 0.5, v: 0.25, reach: 0.08, off: 0.45, lit: 1.85 },
-  storehouse: { index: 0, u: 0.245, v: 0.25, reach: 0.035, off: 0.35, lit: 1.75 },
+  storehouse: { index: 0, u: 0.2663, v: 0.25, reach: 0.035, off: 0.35, lit: 1.75 },
   darkpass: { index: 0, u: 0.696, v: 0.38, reach: 0.035, off: 0.4, lit: 2.1 },
   hanging: { index: 0, u: 0.288, v: 0.3, reach: 0.035, off: 0.35, lit: 1.9 },
   slant: { index: 0, u: 0.594, v: 0.374, reach: 0.07, off: 0.35, lit: 1.75 },
@@ -792,14 +792,14 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'entrance',
     [
       {
-        u: 0.56,
+        u: 0.5802,
         v: 0.68,
         reach: 0.04,
         say: 'A clay stove by the earthen step, cool to the touch.',
         sound: 'stone',
       },
       {
-        u: 0.72,
+        u: 0.746,
         v: 0.42,
         reach: 0.04,
         say: 'Woven hats and straw sacks hung on wooden pegs.',
@@ -913,7 +913,7 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'landing',
     [
       {
-        u: 0.62,
+        u: 0.6694,
         v: 0.68,
         reach: 0.04,
         say: 'Smooth cedar rails worn dark by many hands.',
@@ -975,7 +975,7 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'storehouse',
     [
       {
-        u: 0.06,
+        u: 0.0652,
         v: 0.64,
         reach: 0.04,
         say: 'Steep wooden rungs leading into the dim loft.',
@@ -987,7 +987,7 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'wellcourt',
     [
       {
-        u: 0.19,
+        u: 0.2018,
         v: 0.76,
         reach: 0.04,
         say: 'Split cedar kindling stacked dry beside the hearth.',
@@ -999,7 +999,7 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'kitchen',
     [
       {
-        u: 0.74,
+        u: 0.7614,
         v: 0.44,
         reach: 0.04,
         say: 'Bamboo whisks and cedar buckets hung along the plaster.',
@@ -1047,7 +1047,7 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'eightmat',
     [
       {
-        u: 0.31,
+        u: 0.3235,
         v: 0.36,
         reach: 0.04,
         say: 'Faint ink brushstrokes on aged paper.',
@@ -1095,14 +1095,14 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'sixmat',
     [
       {
-        u: 0.15,
+        u: 0.1775,
         v: 0.5,
         reach: 0.035,
         say: 'Aged paper screens glowing softly in the winter light.',
         sound: 'cloth',
       },
       {
-        u: 0.242,
+        u: 0.2864,
         v: 0.47,
         reach: 0.035,
         say: 'Faint painted mountain peaks fading on the alcove scroll.',
@@ -1126,7 +1126,7 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'tea',
     [
       {
-        u: 0.5,
+        u: 0.565,
         v: 0.14,
         reach: 0.04,
         say: 'Thin woven cedar strips overhead, darkened by smoke.',
@@ -1138,7 +1138,7 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'bveranda',
     [
       {
-        u: 0.58,
+        u: 0.7079,
         v: 0.52,
         reach: 0.04,
         say: 'A weathered stone lantern watching over the moss.',

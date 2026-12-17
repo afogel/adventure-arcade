@@ -4,7 +4,13 @@ import { test } from 'node:test';
 
 import { checkWorld, createWorld } from '../../src/games/engine/world';
 import type { World } from '../../src/games/engine/world';
-import { drawPlan, groundOf, planOf } from '../../src/games/tatamystery/plan';
+import {
+  canWalkDirectly,
+  drawPlan,
+  groundOf,
+  planOf,
+  roomOf,
+} from '../../src/games/tatamystery/plan';
 import type { PlanShortcutRect } from '../../src/games/tatamystery/plan';
 import { STOPS as RAW_STOPS } from '../../src/games/tatamystery/assets.js';
 import {
@@ -131,7 +137,7 @@ await test('the front room doors are shut at first, and can be shut from either 
   const going = (): string[] =>
     world
       .hotspots()
-      .filter((one) => one.kind === 'go')
+      .filter((one) => one.kind === 'go' || one.kind === 'back')
       .flatMap((one) => one.act.flatMap((effect) => ('go' in effect ? [effect.go] : [])));
   assert.deepEqual(going(), ['entrance']);
   world.touch('part-front-doors');
@@ -214,7 +220,7 @@ await test('back ways into rings face naturally and visible ring exits walk thro
     }
   }
   const passageToEntrance = checkWay('passage', 'entrance');
-  assert.ok(Math.abs((passageToEntrance.facing ?? -1) - 0.3488) < 1e-4);
+  assert.ok(Math.abs((passageToEntrance.facing ?? -1) - 0.0217) < 1e-4);
   assert.equal(passageToEntrance.how, undefined);
 
   const upstairsToBoxstairs = checkWay('upstairs', 'boxstairs');
@@ -238,7 +244,7 @@ await test('back ways into rings face naturally and visible ring exits walk thro
   assert.equal(ladderbToCabinet.how, 'step');
 
   assert.equal(checkWay('entrance', 'street').how, undefined);
-  assert.equal(checkWay('front', 'passage').how, 'step');
+  assert.equal(checkWay('front', 'entrance').how, 'step');
 });
 
 await test('every stop sits on a floor plan and turning stays on the same floor', () => {
@@ -276,23 +282,27 @@ await test('newly connected doorways and brazier front height are wired in the w
 
   const doors: readonly (readonly [string, string])[] = [
     ['entrance', 'front'],
+    ['entrance', 'passage'],
     ['passage', 'brazier'],
     ['brazier', 'passage'],
-    ['kitchen', 'brazier'],
-    ['brazier', 'kitchen'],
+    ['wellcourt', 'kitchen'],
+    ['wellcourt', 'courtyard'],
+    ['courtyard', 'wellcourt'],
     ['kitchen', 'boxstairs'],
     ['boxstairs', 'kitchen'],
     ['wellcourt', 'backroom'],
+    ['backroom', 'wellcourt'],
     ['storehouse', 'garden'],
-    ['bkitchen', 'bcourt'],
+    ['garden', 'storehouse'],
+    ['bkitchen', 'sixmat'],
+    ['sixmat', 'bkitchen'],
     ['cabinet', 'stairs'],
     ['stairs', 'slant'],
     ['eightmat', 'darkpass'],
     ['darkpass', 'eightmat'],
     ['great', 'shelves'],
-    ['sixmat', 'great'],
-    ['bveranda', 'tea'],
-    ['tea', 'bveranda'],
+    ['bcourt', 'hanging'],
+    ['hanging', 'bcourt'],
     ['flowerwin', 'great'],
     ['greatback', 'flowerwin'],
   ];
@@ -384,11 +394,14 @@ await test('tactile details cover every stop across all 46 stops', () => {
   }
 });
 
-await test('symmetric return doorways exist on front, bcourt, and great', () => {
+await test('symmetric return doorways exist across sequential rooms', () => {
   for (const [from, to] of [
     ['front', 'entrance'],
-    ['bcourt', 'bkitchen'],
-    ['great', 'sixmat'],
+    ['bcourt', 'hanging'],
+    ['sixmat', 'bkitchen'],
+    ['courtyard', 'wellcourt'],
+    ['backroom', 'wellcourt'],
+    ['garden', 'storehouse'],
   ] as const) {
     const place = WORLD.places.find((one) => one.id === from);
     assert.ok(place, `missing place ${from}`);
@@ -398,6 +411,36 @@ await test('symmetric return doorways exist on front, bcourt, and great', () => 
       return first !== undefined && 'go' in first && first.go === to;
     });
     assert.ok(hasWay, `missing doorway ${from} -> ${to}`);
+  }
+});
+
+await test('every doorway connects physically adjacent rooms sequentially with no skipping', () => {
+  const roomEdges = new Map<string, readonly [string, string]>();
+  for (const place of WORLD.places) {
+    const dests: string[] = [];
+    for (const hotspot of place.hotspots) {
+      if (hotspot.kind !== 'go' && hotspot.kind !== 'back') continue;
+      const first = hotspot.act[0];
+      assert.ok(first && 'go' in first, `missing go on ${place.id}.${hotspot.id}`);
+      dests.push(first.go);
+      assert.equal(
+        canWalkDirectly(place.id, first.go),
+        true,
+        `non-sequential doorway ${place.id} -> ${first.go}`,
+      );
+      const ra = roomOf(place.id);
+      const rb = roomOf(first.go);
+      if (ra !== rb) roomEdges.set(`${ra}->${rb}`, [ra, rb]);
+    }
+    assert.equal(
+      new Set(dests).size,
+      dests.length,
+      `duplicate doorway destinations on ${place.id}`,
+    );
+  }
+  for (const [a, b] of roomEdges.values()) {
+    if (a === 'flowerwin' && b === 'hanging') continue;
+    assert.ok(roomEdges.has(`${b}->${a}`), `missing reciprocal doorway ${b} -> ${a}`);
   }
 });
 
@@ -452,7 +495,7 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
     assert.fail(`missing way ${fromId} -> ${toId}`);
   };
 
-  for (const fromId of ['brazier', 'kitchen', 'upperhall', 'landing']) {
+  for (const fromId of ['brazier', 'kitchen', 'landing']) {
     const arrived = facingFor(fromId, 'boxstairs');
     assert.ok(
       ringDelta(arrived, 0.0773) <= 0.139,
@@ -463,15 +506,15 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
   for (const fromId of ['upstairs', 'upperhall']) {
     const arrived = facingFor(fromId, 'landing');
     assert.ok(
-      ringDelta(arrived, 0.1342) <= 0.139 && ringDelta(arrived, 0.345) <= 0.139,
-      `${fromId} -> landing arrives at ${String(arrived)}, keeping both stairs (0.1342) and hall (0.345) in view`,
+      ringDelta(arrived, 0.1449) <= 0.139 && ringDelta(arrived, 0.3725) <= 0.139,
+      `${fromId} -> landing arrives at ${String(arrived)}, keeping both stairs (0.1449) and hall (0.3725) in view`,
     );
   }
 
   const stepsStore = facingFor('steps', 'storehouse');
   assert.ok(
-    ringDelta(stepsStore, 0.05) <= 0.139,
-    `steps -> storehouse arrives at ${String(stepsStore)}, keeping loft ladder (0.05) in view`,
+    ringDelta(stepsStore, 0.0543) <= 0.139,
+    `steps -> storehouse arrives at ${String(stepsStore)}, keeping loft ladder (0.0543) in view`,
   );
 
   const bkitchenCabinet = facingFor('bkitchen', 'cabinet');
@@ -503,10 +546,20 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
   // forward ring entries never drop the visitor staring straight out the reciprocal door
   for (const [fromId, toId, minDelta] of [
     ['front', 'entrance', 0.14],
+    ['entrance', 'passage', 0.14],
     ['brazier', 'passage', 0.14],
-    ['brazier', 'kitchen', 0.14],
+    ['kitchen', 'wellcourt', 0.14],
+    ['wellcourt', 'courtyard', 0.14],
+    ['courtyard', 'wellcourt', 0.14],
+    ['backroom', 'wellcourt', 0.14],
+    ['garden', 'storehouse', 0.14],
     ['boxstairs', 'kitchen', 0.14],
     ['entry', 'bkitchen', 0.14],
+    ['bkitchen', 'sixmat', 0.14],
+    ['sixmat', 'bkitchen', 0.14],
+    ['hanging', 'bcourt', 0.14],
+    ['bcourt', 'hanging', 0.14],
+    ['bcourt', 'tea', 0.14],
     ['great', 'altar', 0.11],
     ['backroom', 'courtyard', 0.14],
     ['landing', 'upperhall', 0.14],
