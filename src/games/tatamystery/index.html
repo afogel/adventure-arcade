@@ -154,7 +154,7 @@
         margin: 0;
         padding: 0;
         list-style: none;
-        max-height: 44cqh;
+        max-height: 50cqh;
         overflow-y: auto;
         text-align: left;
         font-family: 'DotGothic16', 'Press Start 2P', monospace;
@@ -170,7 +170,7 @@
         flex-direction: column;
         align-items: center;
         gap: calc(var(--u) * 1.4);
-        width: min(86cqw, 150vh);
+        width: min(92cqw, 200cqh);
         max-width: none;
         max-height: 92cqh;
         padding: calc(var(--u) * 2.8);
@@ -195,7 +195,7 @@
         font-size: calc(var(--u) * 2.8);
       }
       #observations-list {
-        max-height: 44cqh;
+        max-height: 50cqh;
         overflow-y: auto;
         text-align: left;
         font-family: 'DotGothic16', 'Press Start 2P', monospace;
@@ -294,12 +294,14 @@
         position: absolute;
         background: #0a0809cc;
         z-index: 3;
-        padding: calc(var(--u) * 3.5);
+        padding: max(calc(var(--u) * 2.4), var(--safe-t)) max(calc(var(--u) * 3), var(--safe-r))
+          max(calc(var(--u) * 2.4), var(--safe-b)) max(calc(var(--u) * 3), var(--safe-l));
       }
       .panel {
-        max-width: calc(var(--u) * 86);
+        width: min(88cqw, 175cqh);
+        max-width: none;
         max-height: 92cqh;
-        padding: calc(var(--u) * 3.2) calc(var(--u) * 4.2);
+        padding: calc(var(--u) * 3) calc(var(--u) * 4.4);
         border-width: calc(var(--u) * 0.8);
         box-shadow: none;
         font-family: 'DotGothic16', 'Press Start 2P', monospace;
@@ -346,14 +348,15 @@
         display: none;
       }
       #mapbook {
-        padding: calc(var(--u) * 3);
+        padding: max(calc(var(--u) * 2.2), var(--safe-t)) max(calc(var(--u) * 2.6), var(--safe-r))
+          max(calc(var(--u) * 2.2), var(--safe-b)) max(calc(var(--u) * 2.6), var(--safe-l));
       }
       #mapbook .panel {
         display: flex;
         flex-direction: column;
         align-items: center;
         gap: calc(var(--u) * 1.4);
-        width: min(92cqw, 185cqh);
+        width: min(94cqw, 210cqh);
         max-width: none;
         max-height: 94cqh;
         padding: calc(var(--u) * 2.5);
@@ -384,7 +387,7 @@
       }
       #map-canvas {
         width: 100%;
-        height: calc(var(--u) * 48);
+        height: calc(var(--u) * 50);
         display: block;
         cursor: pointer;
       }
@@ -484,7 +487,7 @@
         flex-direction: column;
         align-items: center;
         gap: calc(var(--u) * 1.5);
-        width: min(84cqw, 148vh);
+        width: min(88cqw, 185cqh);
         max-width: none;
         max-height: 92cqh;
         padding: calc(var(--u) * 2.8);
@@ -547,7 +550,7 @@
         padding: calc(var(--u) * 1.1) calc(var(--u) * 2.8);
       }
       .epilogue {
-        max-width: 46ch;
+        max-width: 62ch;
         font-size: calc(var(--u) * 3.1);
         line-height: 1.55;
         color: #e9dcc0;
@@ -563,7 +566,7 @@
         flex-direction: column;
         align-items: center;
         gap: calc(var(--u) * 1.6);
-        width: min(76cqw, 130vh);
+        width: min(82cqw, 170cqh);
         max-width: none;
         max-height: 92cqh;
         padding: calc(var(--u) * 2.8);

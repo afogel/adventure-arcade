@@ -90,6 +90,28 @@ export const planOf = (stop: string): PlanId | undefined => ROOMS[roomOf(stop)]?
 /** What floor surface a stop has: tatami, earth, wood boards, or garden. */
 export const groundOf = (stop: string): Ground | undefined => ROOMS[roomOf(stop)]?.ground;
 
+/** Whether a direct step between two stops respects the floor plan without skipping rooms. */
+export function canWalkDirectly(from: string, to: string): boolean {
+  const a = roomOf(from);
+  const b = roomOf(to);
+  if (a === b) return true;
+  const ra = ROOMS[a];
+  const rb = ROOMS[b];
+  if (!ra || !rb) return false;
+  if ((a === 'gate' && b === 'alley') || (a === 'alley' && b === 'gate')) return true;
+  const [ax, ay, aw, ah] = ra.box;
+  const [bx, by, bw, bh] = rb.box;
+  const ox = Math.min(ax + aw, bx + bw) - Math.max(ax, bx);
+  const oy = Math.min(ay + ah, by + bh) - Math.max(ay, by);
+  if (ra.plan === rb.plan) {
+    const eps = 1e-6;
+    return (Math.abs(ox) < eps && oy >= 0.25) || (Math.abs(oy) < eps && ox >= 0.25);
+  }
+  const houseA = ra.plan.replace('-up', '');
+  const houseB = rb.plan.replace('-up', '');
+  return houseA === houseB && ox > 1e-6 && oy > 1e-6;
+}
+
 /** Every floor plan touched by the visited rooms, in house and floor order. */
 export function discoveredPlans(seen: ReadonlySet<string>): PlanId[] {
   const order: readonly PlanId[] = ['one', 'one-up', 'two', 'two-up'];
