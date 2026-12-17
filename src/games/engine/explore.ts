@@ -29,7 +29,7 @@ import { walkView } from './walk';
 import type { Walk, WalkHow, WalkOptions, WalkStop } from './walk';
 import { spotAt } from './walk-math';
 import { createWorld, explored, viewOf } from './world';
-import type { Effect, Hotspot, World, WorldDef, WorldEvent } from './world';
+import type { Effect, Hotspot, Passage, World, WorldDef, WorldEvent } from './world';
 
 export interface ExploreOptions {
   /** The game's slug: its save is kept under it. */
@@ -111,10 +111,16 @@ export interface Explore {
   readonly canResume: boolean;
   /** True from `begin` until the visit ends or `pause`. */
   readonly exploring: boolean;
+  /** True when there is a previous stop on this walk to step back to. */
+  readonly canBack: boolean;
+  /** The place most recently left, or null when at the start of the walk. */
+  readonly lastPlace: string | null;
   /** Starts a visit: afresh, or (the default) from where the last one was left. */
   begin: (fresh?: boolean) => void;
   /** Stops taking touches and lets the sound fall away, until `begin` again. */
   pause: () => void;
+  /** Walks back to the previous stop along the current trail. */
+  stepBack: () => boolean;
   /** Walks directly to a previously seen place (e.g. from the floor plan). */
   travel: (placeId: string) => boolean;
   /** Triggers a hotspot of the current place by id (e.g. after solving a modal puzzle). */
@@ -180,16 +186,31 @@ export function explore(options: ExploreOptions): Explore | null {
   /** Rings where a finger touched. */
   const rings: { x: number; y: number; age: number }[] = [];
   const placeById = new Map(options.world.places.map((place) => [place.id, place]));
-  const findGo = (effects: readonly Effect[] | undefined): string | undefined => {
+  /** Places recently left during this visit, for one-tap retracing of steps. */
+  interface TrailStep {
+    readonly place: string;
+    readonly u?: number;
+    readonly turnBack?: 1 | -1;
+  }
+  const MAX_TRAIL = 64;
+  const trail: TrailStep[] = [];
+  const pushTrail = (step: TrailStep): void => {
+    trail.push(step);
+    if (trail.length > MAX_TRAIL) trail.shift();
+  };
+  type GoEffect = Extract<Effect, { go: string }>;
+  const findGoEffect = (effects: readonly Effect[] | undefined): GoEffect | undefined => {
     for (const effect of effects ?? []) {
-      if ('go' in effect) return effect.go;
+      if ('go' in effect) return effect;
       if ('when' in effect) {
-        const hit = findGo(effect.then) ?? findGo(effect.otherwise);
+        const hit = findGoEffect(effect.then) ?? findGoEffect(effect.otherwise);
         if (hit !== undefined) return hit;
       }
     }
     return undefined;
   };
+  const findGo = (effects: readonly Effect[] | undefined): string | undefined =>
+    findGoEffect(effects)?.go;
   const targetName = (hotspot: Hotspot): string | undefined => {
     const id = findGo(hotspot.act);
     return id === undefined ? undefined : placeById.get(id)?.name;
@@ -326,8 +347,34 @@ export function explore(options: ExploreOptions): Explore | null {
     slot.save(world.snapshot(), explored(options.world, world.state));
   };
 
+  /** Transitions the walk view and plays the matching step/turn audio. */
+  const playMove = (
+    prevHere: string,
+    view: string,
+    how: WalkHow,
+    seconds: number,
+    facing?: number,
+  ): void => {
+    if (view !== prevHere && walk.go(view, seconds, how, facing) && how !== 'dark') {
+      const isTurn = typeof how === 'object' && 'turn' in how;
+      if (options.onStep?.({ from: prevHere, to: view, turn: isTurn, seconds }) !== true) {
+        if (isTurn) {
+          // a turn on the spot: one shift of the feet
+          beep(70, 0.12, 'triangle', 0.035, -20, 0.1);
+        } else {
+          // the soft sound of steps on the way
+          const steps = Math.max(1, Math.floor(seconds / 0.45));
+          for (let step = 0; step < steps; step++) {
+            beep(90, 0.09, 'triangle', 0.045, -40, 0.12 + step * 0.38);
+          }
+        }
+      }
+    }
+  };
+
   /** Shows what a touch did. */
   const show = (events: readonly WorldEvent[]): void => {
+    const lookingU = walk.inPicture(0.5, 0.5)?.u;
     let how: WalkHow = 'change';
     let seconds = CHANGE;
     let moved = false;
@@ -336,6 +383,15 @@ export function explore(options: ExploreOptions): Explore | null {
       if (event.type === 'moved') {
         moved = true;
         ({ facing } = event);
+        if (event.from !== event.to) {
+          const turnBack: 1 | -1 | undefined =
+            event.how === 'left' ? 1 : event.how === 'right' ? -1 : undefined;
+          pushTrail({
+            place: event.from,
+            ...(lookingU === undefined ? {} : { u: lookingU }),
+            ...(turnBack === undefined ? {} : { turnBack }),
+          });
+        }
         const { spot } = event;
         if (event.how === 'in') how = spot ? { u: spot.u, v: spot.v } : 'step';
         else if (event.how === 'left') how = { turn: -1 };
@@ -366,21 +422,8 @@ export function explore(options: ExploreOptions): Explore | null {
     }
     const prevHere = walk.here;
     const view = world.view;
-    if (view !== walk.here && walk.go(view, seconds, how, facing) && moved && how !== 'dark') {
-      const isTurn = typeof how === 'object' && 'turn' in how;
-      if (options.onStep?.({ from: prevHere, to: view, turn: isTurn, seconds }) !== true) {
-        if (isTurn) {
-          // a turn on the spot: one shift of the feet
-          beep(70, 0.12, 'triangle', 0.035, -20, 0.1);
-        } else {
-          // the soft sound of steps on the way
-          const steps = Math.max(1, Math.floor(seconds / 0.45));
-          for (let step = 0; step < steps; step++) {
-            beep(90, 0.09, 'triangle', 0.045, -40, 0.12 + step * 0.38);
-          }
-        }
-      }
-    }
+    if (moved) playMove(prevHere, view, how, seconds, facing);
+    else if (view !== prevHere) walk.go(view, seconds, how, facing);
     if (moved) {
       settle(seconds + 1.5);
       chosen = null;
@@ -733,7 +776,9 @@ export function explore(options: ExploreOptions): Explore | null {
         if (at?.seen !== true) continue;
         const x = at.x * wide;
         const y = at.y * high;
-        if (hotspot.kind === 'back') {
+        const isFloorBack =
+          hotspot.kind === 'back' && (!rounds.has(walk.here) || hotspot.v >= 0.85);
+        if (isFloorBack) {
           ways.push({ hotspot, x, y, nx: at.x, ny: at.y });
           // the way back: a small mark pointing down, out of the picture
           const arm = unit * 2.2;
@@ -744,7 +789,7 @@ export function explore(options: ExploreOptions): Explore | null {
           marks.lineTo(x, y + arm * 0.5);
           marks.lineTo(x + arm, y - arm * 0.5);
           marks.stroke();
-        } else if (hotspot.kind === 'go') {
+        } else if (hotspot.kind === 'go' || hotspot.kind === 'back') {
           ways.push({ hotspot, x, y, nx: at.x, ny: at.y });
           const size = unit * (3.2 + breath * 0.8);
           const glow = marks.createRadialGradient(x, y, 0, x, y, size * 2.4);
@@ -958,10 +1003,17 @@ export function explore(options: ExploreOptions): Explore | null {
     get exploring() {
       return exploring;
     },
+    get canBack() {
+      return trail.length > 0;
+    },
+    get lastPlace() {
+      return trail[trail.length - 1]?.place ?? null;
+    },
     say,
     begin: (fresh = false) => {
       if (fresh || world.state.ended !== null) {
         world.reset();
+        trail.length = 0;
         save();
       }
       exploring = true;
@@ -996,6 +1048,57 @@ export function explore(options: ExploreOptions): Explore | null {
       inside.leave();
       slot.flush();
     },
+    stepBack: () => {
+      if (!exploring || trail.length === 0) return false;
+      if (walk.bound !== null) walk.place(walk.bound);
+      let prev = trail.pop();
+      while (prev !== undefined && (prev.place === world.state.at || !placeById.has(prev.place))) {
+        prev = trail.pop();
+      }
+      if (prev === undefined) return false;
+      const fromPlace = world.state.at;
+      const prevHere = walk.here;
+      const directSpot = world.place.hotspots.find(
+        (spot) => findGoEffect(spot.act)?.go === prev.place,
+      );
+      const directGo = directSpot ? findGoEffect(directSpot.act) : undefined;
+      const destPlace = placeById.get(prev.place);
+      const reverseSpot = destPlace?.hotspots.find(
+        (spot) => findGoEffect(spot.act)?.go === fromPlace,
+      );
+      const next = world.snapshot();
+      next.at = prev.place;
+      next.moves += 1;
+      if (!world.restore(next)) return false;
+      const view = world.view;
+      const isTurn = prev.turnBack !== undefined;
+      const adjacent = isTurn || directSpot !== undefined || reverseSpot !== undefined;
+      const how: WalkHow =
+        prev.turnBack !== undefined ? { turn: prev.turnBack } : adjacent ? 'step' : 'dark';
+      const seconds = isTurn ? TURN : STEP;
+      const facing =
+        !rounds.has(view) || isTurn
+          ? undefined
+          : (directGo?.facing ?? (reverseSpot !== undefined ? (reverseSpot.u + 0.5) % 1 : prev.u));
+      playMove(prevHere, view, how, seconds, facing);
+      inside.stir();
+      lines.length = 0;
+      showLine();
+      settle(seconds + 1.5);
+      chosen = null;
+      hovered = null;
+      hoveredTurn = null;
+      hinting = HINT + seconds;
+      warmNearby();
+      moveParts(0, true);
+      save();
+      const movedHow: Passage =
+        prev.turnBack === -1 ? 'left' : prev.turnBack === 1 ? 'right' : adjacent ? 'step' : 'dark';
+      options.onEvents?.([
+        { type: 'moved', from: fromPlace, to: prev.place, how: movedHow, seconds },
+      ]);
+      return true;
+    },
     travel: (placeId) => {
       if (
         !exploring ||
@@ -1006,10 +1109,13 @@ export function explore(options: ExploreOptions): Explore | null {
         return false;
       }
       if (walk.bound !== null) walk.place(walk.bound);
+      const prevPlace = world.state.at;
+      const prevU = walk.inPicture(0.5, 0.5)?.u;
       const prevHere = walk.here;
       const next = world.snapshot();
       next.at = placeId;
       if (!world.restore(next)) return false;
+      pushTrail({ place: prevPlace, ...(prevU === undefined ? {} : { u: prevU }) });
       const view = world.view;
       if (view !== prevHere) walk.go(view, 0.75, 'dark');
       inside.stir();

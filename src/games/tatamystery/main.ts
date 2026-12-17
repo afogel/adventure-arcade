@@ -144,6 +144,7 @@ function openPuzzle(): void {
   byId('letterbook').hidden = true;
   byId('optsbook').hidden = true;
   byId('puzzlebox').hidden = false;
+  syncBack(true);
 }
 
 function stepSound(from: string, to: string, turn: boolean, seconds: number): boolean {
@@ -429,6 +430,7 @@ function showFound(): void {
   byId('letters').classList.toggle('unread', unreadNotes);
   byId('notebook-empty').hidden = world.state.notes.length > 0;
   renderObservations();
+  syncBack();
 }
 
 function applyPrefs(): void {
@@ -453,6 +455,7 @@ function openOptions(): void {
   byId('letterbook').hidden = true;
   byId('puzzlebox').hidden = true;
   byId('optsbook').hidden = false;
+  syncBack(true);
 }
 
 function showTitle(): void {
@@ -508,6 +511,7 @@ function pause(): void {
   byId('leave').hidden = false;
   showTitle();
   byId('title').hidden = false;
+  syncBack(true);
 }
 
 function finish(): void {
@@ -606,12 +610,21 @@ const seen = new Set<string>(
 );
 
 const planBtn = buttonById('plan-btn');
+const backBtn = buttonById('back-btn');
+const backLabel = byId('back-label');
 let lastPlanBox = '';
 let mapPlan: PlanId = 'one';
 let lastMapRects: readonly PlanRoomRect[] = [];
 let lastMapShortcuts: readonly PlanShortcutRect[] = [];
 let selectedRoom: string | null = null;
 let planAlpha = 1;
+
+function syncBack(modalOpen = false): void {
+  const prev = game.lastPlace;
+  const visible = game.exploring && !modalOpen && game.canBack && prev !== null;
+  backBtn.hidden = !visible;
+  if (visible) backLabel.textContent = t(ROOMS[prev] ?? prev);
+}
 
 function syncSeen(): void {
   let added = false;
@@ -743,6 +756,7 @@ function openMap(): void {
   byId('letterbook').hidden = true;
   byId('optsbook').hidden = true;
   byId('mapbook').hidden = false;
+  syncBack(true);
   renderMap();
 }
 
@@ -812,6 +826,7 @@ function drawLife(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
     byId('optsbook').hidden === false ||
     byId('done').hidden === false;
   planBtn.hidden = !game.exploring || modalOpen;
+  syncBack(modalOpen);
   const zoomBtn = buttonById('zoom-reset');
   const zoomVisible = game.exploring && !modalOpen && walk.zoom > 1.06;
   zoomBtn.hidden = !zoomVisible;
@@ -1061,6 +1076,16 @@ planBtn.addEventListener('click', (event) => {
   event.stopPropagation();
   openMap();
 });
+backBtn.addEventListener('pointerdown', (event) => {
+  event.stopPropagation();
+});
+backBtn.addEventListener('click', (event) => {
+  event.stopPropagation();
+  if (game.stepBack()) {
+    syncSeen();
+    showFound();
+  }
+});
 canvasById('map-canvas').addEventListener('click', (event) => {
   const mapCanvas = canvasById('map-canvas');
   const rect = mapCanvas.getBoundingClientRect();
@@ -1159,6 +1184,14 @@ addEventListener('keydown', (event) => {
     return;
   }
   if (game.exploring) {
+    if (event.key === 'Backspace' && game.canBack) {
+      event.preventDefault();
+      if (game.stepBack()) {
+        syncSeen();
+        showFound();
+      }
+      return;
+    }
     if (event.key === 'm' || event.key === 'M') {
       openMap();
       return;

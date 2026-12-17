@@ -812,3 +812,44 @@ await test('compass orientation matches every doorway bearing and pans smoothly 
     }
   }
 });
+
+await test('retracing steps works cleanly across covered->wellcourt and brazier->front sliding doors', () => {
+  const covered = WORLD.places.find((one) => one.id === 'covered');
+  assert.ok(covered);
+  const coveredBack = covered.hotspots.find(
+    (one) =>
+      one.kind === 'back' &&
+      one.act[0] !== undefined &&
+      'go' in one.act[0] &&
+      one.act[0].go === 'wellcourt',
+  );
+  assert.ok(coveredBack, 'covered must have a direct back hotspot to wellcourt');
+  const firstEffect = coveredBack.act[0];
+  assert.ok(firstEffect && 'go' in firstEffect);
+  assert.equal(firstEffect.how, 'step');
+  assert.ok(Math.abs((firstEffect.facing ?? -1) - 0.8104) < 1e-4);
+
+  // Starting directly in front still keeps sliding doors shut at first
+  const directFront = createWorld(WORLD);
+  directFront.restore({ ...directFront.snapshot(), at: 'front' });
+  assert.notEqual(directFront.fact('front-doors'), true);
+
+  // Walking brazier -> front leaves front-doors open so the visitor is never trapped behind them
+  const world = createWorld(WORLD);
+  assert.ok(world.restore({ ...world.snapshot(), at: 'brazier' }));
+  const brazier = WORLD.places.find((one) => one.id === 'brazier');
+  assert.ok(brazier);
+  const toFront = brazier.hotspots.find(
+    (one) => one.act[0] !== undefined && 'go' in one.act[0] && one.act[0].go === 'front',
+  );
+  assert.ok(toFront);
+  world.touch(toFront.id);
+  assert.equal(world.state.at, 'front');
+  assert.equal(world.fact('front-doors'), true);
+  assert.ok(
+    world
+      .hotspots()
+      .some((one) => one.act[0] !== undefined && 'go' in one.act[0] && one.act[0].go === 'brazier'),
+    'front -> brazier must remain open immediately after entering from brazier',
+  );
+});

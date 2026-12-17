@@ -352,6 +352,7 @@ export const t = gameTranslator({
     ON: '入',
     OFF: '切',
     Reset: '戻す',
+    'Step back': 'ひとつ戻る',
   },
   ko: {
     Letters: '편지',
@@ -720,6 +721,7 @@ export const t = gameTranslator({
     ON: '켜짐',
     OFF: '꺼짐',
     Reset: '되돌리기',
+    'Step back': '이전으로',
   },
   he: {
     Letters: 'מכתבים',
@@ -1079,5 +1081,6 @@ export const t = gameTranslator({
     ON: 'פעיל',
     OFF: 'כבוי',
     Reset: 'איפוס',
+    'Step back': 'חזרה צעד אחורה',
   },
 });

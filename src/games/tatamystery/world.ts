@@ -434,6 +434,7 @@ const places: Place[] = ROOMS_DATA.map((room) => {
           ...(useStep ? { how: 'step' as const } : {}),
           ...(facing === undefined ? {} : { facing }),
         },
+        ...(room.id === 'brazier' && way.to === 'front' ? [{ set: 'front-doors' }] : []),
       ],
     };
   });

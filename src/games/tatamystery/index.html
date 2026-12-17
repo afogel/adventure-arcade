@@ -347,6 +347,55 @@
       #plan-btn[hidden] {
         display: none;
       }
+      #back-btn {
+        position: absolute;
+        right: max(calc(var(--u) * 3.5), var(--safe-r));
+        bottom: max(calc(var(--u) * 3.5), var(--safe-b));
+        z-index: 2;
+        display: inline-flex;
+        align-items: center;
+        gap: calc(var(--u) * 1.1);
+        max-width: 36cqw;
+        font-family: 'DotGothic16', 'Press Start 2P', monospace;
+        font-size: calc(var(--u) * 2.6);
+        padding: calc(var(--u) * 0.9) calc(var(--u) * 2);
+        color: var(--ink);
+        background: #0a0809cc;
+        border: 0.18em solid #f3e9d877;
+        cursor: pointer;
+        transition:
+          opacity 0.6s ease-out,
+          border-color 0.2s,
+          color 0.2s;
+      }
+      #back-btn[hidden] {
+        display: none;
+      }
+      #stage.quiet #back-btn {
+        opacity: 0.55;
+      }
+      #back-btn:hover,
+      #back-btn:focus-visible {
+        opacity: 1;
+        border-color: var(--yellow);
+        color: var(--yellow);
+        outline: none;
+      }
+      #back-btn svg {
+        flex: none;
+        width: 1.1em;
+        height: 1.1em;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: square;
+        stroke-linejoin: miter;
+      }
+      #back-label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
       #mapbook {
         padding: max(calc(var(--u) * 2.2), var(--safe-t)) max(calc(var(--u) * 2.6), var(--safe-r))
           max(calc(var(--u) * 2.2), var(--safe-b)) max(calc(var(--u) * 2.6), var(--safe-l));
@@ -628,6 +677,12 @@
         aria-label="Floor plan"
         data-i18n-attr="aria-label"
       ></button>
+      <button id="back-btn" type="button" hidden aria-label="Step back" data-i18n-attr="aria-label">
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M6.5 4.5 3 8l3.5 3.5M3.5 8H10a3 3 0 0 1 0 6H8" />
+        </svg>
+        <span id="back-label"></span>
+      </button>
       <div id="hud">
         <div class="row">
           <span id="room-name" class="room-name"></span>
