@@ -376,8 +376,9 @@ await test('ground surfaces, lanterns, crickets, and spatial effects cover newly
   }
 });
 
-await test('tactile details cover every stop across all 53 stops', () => {
-  assert.equal(STOPS.length, 53);
+await test('tactile details cover every stop across all 46 stops', () => {
+  assert.equal(STOPS.length, 46);
+  assert.equal(STOPS.filter((stop) => stop.ring === true).length, 28);
   for (const stop of STOPS) {
     assert.ok((DETAILS.get(stop.id)?.length ?? 0) > 0, `missing tactile DETAILS for ${stop.id}`);
   }
@@ -403,7 +404,7 @@ await test('symmetric return doorways exist on front, bcourt, and great', () => 
 await test('story inscriptions unlock after lifting kettle lid without altering TOTAL', () => {
   assert.equal(TOTAL, 64);
   for (const [stopId, id, fact] of [
-    ['downstairs', 'note-scroll', 'read-scroll'],
+    ['upperhall', 'note-scroll', 'read-scroll'],
     ['upperhall', 'note-models', 'read-models'],
     ['cabinet', 'note-ledger', 'read-ledger'],
     ['altar', 'note-altar', 'read-altar'],
@@ -451,7 +452,7 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
     assert.fail(`missing way ${fromId} -> ${toId}`);
   };
 
-  for (const fromId of ['brazier', 'kitchen', 'downstairs']) {
+  for (const fromId of ['brazier', 'kitchen', 'upperhall', 'landing']) {
     const arrived = facingFor(fromId, 'boxstairs');
     assert.ok(
       ringDelta(arrived, 0.0773) <= 0.139,
@@ -507,6 +508,14 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
     ['boxstairs', 'kitchen', 0.14],
     ['entry', 'bkitchen', 0.14],
     ['great', 'altar', 0.11],
+    ['backroom', 'courtyard', 0.14],
+    ['landing', 'upperhall', 0.14],
+    ['storehouse', 'loft', 0.14],
+    ['eightmat', 'sixmat', 0.14],
+    ['bveranda', 'hanging', 0.14],
+    ['alley', 'entry', 0.14],
+    ['detached', 'garden', 0.14],
+    ['pine', 'detached', 0.14],
   ] as const) {
     const dest = rawById.get(toId);
     const destStop = stopById.get(toId);
