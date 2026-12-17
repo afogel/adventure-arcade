@@ -6,7 +6,9 @@ import { checkWorld, createWorld } from '../../src/games/engine/world';
 import type { World } from '../../src/games/engine/world';
 import {
   canWalkDirectly,
+  doorwayBearing,
   drawPlan,
+  facing,
   groundOf,
   planOf,
   roomOf,
@@ -304,7 +306,19 @@ await test('newly connected doorways and brazier front height are wired in the w
     ['bcourt', 'hanging'],
     ['hanging', 'bcourt'],
     ['flowerwin', 'great'],
-    ['greatback', 'flowerwin'],
+    ['great', 'flowerwin'],
+    ['detached', 'steps'],
+    ['steps', 'detached'],
+    ['bkitchen', 'tea'],
+    ['tea', 'bkitchen'],
+    ['cabinet', 'alley'],
+    ['cabinet', 'altar'],
+    ['altar', 'cabinet'],
+    ['sixmat', 'darkpass'],
+    ['darkpass', 'sixmat'],
+    ['bveranda', 'darkpass'],
+    ['darkpass', 'bveranda'],
+    ['hanging', 'flowerwin'],
   ];
   for (const [from, to] of doors) {
     assert.notEqual(findDoor(from, to), undefined, `expected doorway ${from} -> ${to}`);
@@ -439,7 +453,6 @@ await test('every doorway connects physically adjacent rooms sequentially with n
     );
   }
   for (const [a, b] of roomEdges.values()) {
-    if (a === 'flowerwin' && b === 'hanging') continue;
     assert.ok(roomEdges.has(`${b}->${a}`), `missing reciprocal doorway ${b} -> ${a}`);
   }
 });
@@ -569,6 +582,21 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
     ['alley', 'entry', 0.14],
     ['detached', 'garden', 0.14],
     ['pine', 'detached', 0.14],
+    ['detached', 'steps', 0.14],
+    ['steps', 'detached', 0.14],
+    ['bkitchen', 'tea', 0.14],
+    ['tea', 'bkitchen', 0.14],
+    ['cabinet', 'altar', 0.14],
+    ['altar', 'cabinet', 0.14],
+    ['sixmat', 'darkpass', 0.14],
+    ['darkpass', 'sixmat', 0.14],
+    ['bveranda', 'darkpass', 0.14],
+    ['darkpass', 'bveranda', 0.14],
+    ['great', 'flowerwin', 0.14],
+    ['flowerwin', 'hanging', 0.14],
+    ['hanging', 'flowerwin', 0.14],
+    ['front', 'brazier', 0.14],
+    ['passage', 'brazier', 0.14],
   ] as const) {
     const dest = rawById.get(toId);
     const destStop = stopById.get(toId);
@@ -726,4 +754,61 @@ await test('detailed drawPlan collects clickable stair and cross-house shortcuts
     ),
     'expected cross-house shortcut on gate from one -> two',
   );
+});
+
+await test('compass orientation matches every doorway bearing and pans smoothly clockwise across every ring', () => {
+  const angleDiff = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  const full = Math.PI * 2;
+
+  for (const stop of RAW_STOPS) {
+    if (!('ring' in stop)) continue;
+    const herePlan = planOf(stop.id);
+    const hereRoom = roomOf(stop.id);
+    for (const way of stop.ways) {
+      if (roomOf(way.to) === hereRoom || planOf(way.to) !== herePlan) continue;
+      const err = Math.abs(angleDiff(facing(stop.id, way.u), doorwayBearing(stop.id, way.to)));
+      assert.ok(
+        err < 1e-3,
+        `${stop.id} -> ${way.to} (u=${String(way.u)}) compass error ${String((err * 180) / Math.PI)}°`,
+      );
+    }
+    let totalStep = 0;
+    for (let k = 0; k < 360; k++) {
+      const a0 = facing(stop.id, k / 360);
+      const a1 = facing(stop.id, ((k + 1) % 360) / 360);
+      const step = (((a1 - a0) % full) + full) % full;
+      assert.ok(
+        step > 0 && step < Math.PI / 6,
+        `${stop.id} non-clockwise or discontinuous step at k=${String(k)}: ${String(step)}`,
+      );
+      totalStep += step;
+    }
+    assert.ok(
+      Math.abs(totalStep - full) < 1e-3,
+      `${stop.id} total sweep ${String(totalStep)} !== 2π`,
+    );
+  }
+
+  // Exact cardinal directions in the brazier room
+  assert.ok(Math.abs(angleDiff(facing('brazier', 0.258), Math.PI / 2)) < 1e-3);
+  assert.ok(Math.abs(angleDiff(facing('brazier', 0.595), Math.PI)) < 1e-3);
+  assert.ok(Math.abs(angleDiff(facing('brazier', 0.785), 0)) < 1e-3);
+
+  for (const id of ['street', 'front', 'greatback', 'covered', 'kitchenview', 'stairs', 'alley']) {
+    const stop = RAW_STOPS.find((one) => one.id === id);
+    assert.ok(stop, `missing stop ${id}`);
+    const herePlan = planOf(stop.id);
+    const hereRoom = roomOf(stop.id);
+    const forward = stop.ways.filter(
+      (way) => !('back' in way) && roomOf(way.to) !== hereRoom && planOf(way.to) === herePlan,
+    );
+    const tol = forward.length === 1 ? 1e-3 : (20 * Math.PI) / 180;
+    for (const way of forward) {
+      const err = Math.abs(angleDiff(facing(stop.id, way.u), doorwayBearing(stop.id, way.to)));
+      assert.ok(
+        err < tol,
+        `non-ring ${stop.id} -> ${way.to} compass error ${String((err * 180) / Math.PI)}°`,
+      );
+    }
+  }
 });

@@ -850,9 +850,9 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     [
       {
         u: 0.14,
-        v: 0.42,
-        reach: 0.04,
-        say: 'A small lacquer tray rests quietly in the shadow.',
+        v: 0.56,
+        reach: 0.06,
+        say: 'A quiet family shrine tucked into the gilded alcove, with a low offering table.',
         sound: 'wood',
       },
       {
@@ -861,6 +861,13 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
         reach: 0.04,
         say: 'A dark wooden chest with iron pulls along the wall.',
         sound: 'metal',
+      },
+      {
+        u: 0.92,
+        v: 0.6,
+        reach: 0.05,
+        say: 'Rolled rush mats and woven baskets stacked neatly in the storage alcove.',
+        sound: 'wood',
       },
     ],
   ],
@@ -1173,6 +1180,13 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
         v: 0.72,
         reach: 0.035,
         say: 'A low wooden table facing the peaceful garden view.',
+        sound: 'wood',
+      },
+      {
+        u: 0.94,
+        v: 0.58,
+        reach: 0.05,
+        say: 'The narrow veranda ends quietly at the west garden wall.',
         sound: 'wood',
       },
     ],

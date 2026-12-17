@@ -145,9 +145,13 @@ def ring_of(names: list, fresh: bool) -> tuple[Image.Image, Image.Image]:
 
 
 def main() -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
     fresh = "--fresh" in sys.argv
     stops = json.loads(STOPS.read_text())["stops"]
-    pictures, depths, opened, listed = {}, {}, {}, []
+    raw_items: list[tuple[str, Image.Image, Image.Image]] = []
+    opened_imgs: dict[str, Image.Image] = {}
+    listed = []
     strip = []
     for stop in stops:
         if "sheets" in stop:
@@ -157,15 +161,22 @@ def main() -> None:
             sheet = Image.open(SHEETS / name)
             picture = picture_of(sheet)
             depth = depth_for(name, sheet, fresh)
-        pictures[stop["id"]] = webp_uri(picture)
+        raw_items.append((stop["id"], picture, depth))
         for part in stop.get("parts", []):
             # the same view with this door, drawer or lid open
-            if part["sheet"] not in opened:
-                opened[part["sheet"]] = webp_uri(picture_of(Image.open(SHEETS / part["sheet"])))
-        depths[stop["id"]] = webp_uri(depth)
+            if part["sheet"] not in opened_imgs:
+                opened_imgs[part["sheet"]] = picture_of(Image.open(SHEETS / part["sheet"]))
         listed.append(stop)
         side = picture.convert("RGB").resize((picture.width * 160 // picture.height, 160))
         strip += [side, depth.convert("RGB").resize(side.size)]
+
+    with ThreadPoolExecutor() as pool:
+        pic_uris = pool.map(webp_uri, [p for _, p, _ in raw_items])
+        dep_uris = pool.map(webp_uri, [d for _, _, d in raw_items])
+        open_uris = pool.map(webp_uri, list(opened_imgs.values()))
+        pictures = {sid: uri for (sid, _, _), uri in zip(raw_items, pic_uris)}
+        depths = {sid: uri for (sid, _, _), uri in zip(raw_items, dep_uris)}
+        opened = {key: uri for key, uri in zip(opened_imgs.keys(), open_uris)}
     sheet_wide = sum(image.width for image in strip)
     preview = Image.new("RGB", (sheet_wide, 160))
     x = 0

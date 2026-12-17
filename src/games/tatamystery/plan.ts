@@ -120,6 +120,10 @@ export function discoveredPlans(seen: ReadonlySet<string>): PlanId[] {
   );
 }
 
+const TAU = Math.PI * 2;
+const mod1 = (u: number): number => ((u % 1) + 1) % 1;
+const modTau = (rad: number): number => ((rad % TAU) + TAU) % TAU;
+
 const middle = (room: Room): readonly [number, number] => [
   room.box[0] + room.box[2] / 2,
   room.box[1] + room.box[3] / 2,
@@ -134,88 +138,13 @@ function bearing(from: Room, to: Room): number {
 
 /** How far round a spot across a stop's picture is from the picture's own middle. */
 function across(stop: (typeof STOPS)[number], u: number): number {
-  return 'ring' in stop ? (u - 0.25) * Math.PI * 2 : ((u - 0.5) * stop.fov * Math.PI) / 180;
+  return 'ring' in stop ? (u - 0.25) * TAU : ((u - 0.5) * stop.fov * Math.PI) / 180;
 }
 
 const turnsOf = (stop: (typeof STOPS)[number]): { left?: string; right?: string } | undefined =>
   'turns' in stop ? stop.turns : undefined;
 
-/**
- * Which way on the plan the middle of each stop's picture looks. Worked out from the stop's
- * own doorways, and propagated to dead-end/turn views that have no cross-room doorway of their own.
- */
-const FACES = ((): Map<string, number> => {
-  const faces = new Map<string, number>();
-  const known = new Set<string>();
-  for (const stop of STOPS) {
-    const from = ROOMS[roomOf(stop.id)];
-    const hasForward =
-      !('ring' in stop) &&
-      stop.ways.some((way) => {
-        if ('back' in way) return false;
-        const to = ROOMS[roomOf(way.to)];
-        return from !== undefined && to !== undefined && to !== from && to.plan === from.plan;
-      });
-    let east = 0;
-    let north = 0;
-    for (const way of stop.ways) {
-      if (hasForward && 'back' in way) continue;
-      const to = ROOMS[roomOf(way.to)];
-      if (!from || !to || to === from || to.plan !== from.plan) continue;
-      const behind = 'back' in way && !('ring' in stop);
-      const face = behind ? bearing(from, to) + Math.PI : bearing(from, to) - across(stop, way.u);
-      east += Math.sin(face);
-      north += Math.cos(face);
-    }
-    if (east !== 0 || north !== 0) {
-      faces.set(stop.id, Math.atan2(east, north));
-      known.add(stop.id);
-    }
-  }
-  for (let pass = 0; pass < 4; pass++) {
-    let added = false;
-    for (const stop of STOPS) {
-      if (known.has(stop.id)) continue;
-      const hereRoom = ROOMS[roomOf(stop.id)];
-      if (!hereRoom) continue;
-      let resolved: number | undefined;
-      for (const parent of STOPS) {
-        if (!known.has(parent.id)) continue;
-        const parentRoom = ROOMS[roomOf(parent.id)];
-        if (parentRoom?.plan !== hereRoom.plan) continue;
-        const entry = parent.ways.find((way) => way.to === stop.id);
-        if (entry) {
-          resolved =
-            parentRoom === hereRoom
-              ? (faces.get(parent.id) ?? 0) + across(parent, entry.u)
-              : bearing(parentRoom, hereRoom);
-          break;
-        }
-        const turns = turnsOf(parent);
-        if (turns?.right === stop.id) {
-          const delta = turns.left === stop.id ? Math.PI : Math.PI / 2;
-          resolved = (faces.get(parent.id) ?? 0) + delta;
-          break;
-        }
-        if (turns?.left === stop.id) {
-          const delta = turns.right === stop.id ? Math.PI : -Math.PI / 2;
-          resolved = (faces.get(parent.id) ?? 0) + delta;
-          break;
-        }
-      }
-      if (resolved !== undefined) {
-        faces.set(stop.id, resolved);
-        known.add(stop.id);
-        added = true;
-      }
-    }
-    if (!added) break;
-  }
-  for (const stop of STOPS) {
-    if (!faces.has(stop.id)) faces.set(stop.id, 0);
-  }
-  return faces;
-})();
+const BY_ID = new Map(STOPS.map((stop) => [stop.id, stop]));
 
 interface DoorEdge {
   plan: PlanId;
@@ -293,10 +222,243 @@ const { DOORS, NEIGHBORS, STAIRS, HOUSE_LINKS } = ((): {
   };
 })();
 
-const BY_ID = new Map(STOPS.map((stop) => [stop.id, stop]));
+interface WallInfo {
+  side: 'N' | 'E' | 'S' | 'W';
+  base: number;
+  cwPos: number;
+}
+
+function sharedWallInfo(a: Room, b: Room): WallInfo | null {
+  if (a.plan !== b.plan) return null;
+  const [ax, ay, aw, ah] = a.box;
+  const [bx, by, bw, bh] = b.box;
+  const eps = 1e-4;
+  if (Math.abs(ay + ah - by) < eps) {
+    const lo = Math.max(ax, bx);
+    const hi = Math.min(ax + aw, bx + bw);
+    if (hi - lo >= 0.25 - eps) return { side: 'N', base: 0, cwPos: (lo + hi) / 2 };
+  }
+  if (Math.abs(ax + aw - bx) < eps) {
+    const lo = Math.max(ay, by);
+    const hi = Math.min(ay + ah, by + bh);
+    if (hi - lo >= 0.25 - eps) return { side: 'E', base: Math.PI / 2, cwPos: -(lo + hi) / 2 };
+  }
+  if (Math.abs(ay - (by + bh)) < eps) {
+    const lo = Math.max(ax, bx);
+    const hi = Math.min(ax + aw, bx + bw);
+    if (hi - lo >= 0.25 - eps) return { side: 'S', base: Math.PI, cwPos: -(lo + hi) / 2 };
+  }
+  if (Math.abs(ax - (bx + bw)) < eps) {
+    const lo = Math.max(ay, by);
+    const hi = Math.min(ay + ah, by + bh);
+    if (hi - lo >= 0.25 - eps) return { side: 'W', base: (3 * Math.PI) / 2, cwPos: (lo + hi) / 2 };
+  }
+  return null;
+}
+
+/** True compass heading on the plan from `fromStop`'s room to `toStop`'s room (shared-wall normal with clockwise slot offset). */
+export function doorwayBearing(fromStop: string, toStop: string): number {
+  const a = roomOf(fromStop);
+  const b = roomOf(toStop);
+  const ra = ROOMS[a];
+  const rb = ROOMS[b];
+  if (!ra || !rb) return 0;
+  const info = sharedWallInfo(ra, rb);
+  if (!info) return modTau(bearing(ra, rb));
+  const sameWall: { id: string; cwPos: number }[] = [{ id: b, cwPos: info.cwPos }];
+  for (const neighbor of NEIGHBORS.get(a) ?? []) {
+    if (neighbor === b) continue;
+    const rn = ROOMS[neighbor];
+    if (!rn) continue;
+    const nInfo = sharedWallInfo(ra, rn);
+    if (nInfo?.side === info.side) sameWall.push({ id: neighbor, cwPos: nInfo.cwPos });
+  }
+  if (sameWall.length <= 1) return info.base;
+  sameWall.sort((x, y) => x.cwPos - y.cwPos);
+  const idx = sameWall.findIndex((one) => one.id === b);
+  const spread = ((sameWall.length === 2 ? 18 : 22) * Math.PI) / 180;
+  const offset = ((2 * idx) / (sameWall.length - 1) - 1) * spread;
+  return modTau(info.base + offset);
+}
+
+interface RingAnchor {
+  u: number;
+  angle: number;
+}
+
+/** Clockwise doorway anchors (u in [0, 1), angle in [0, 2pi)) for each full-circle ring stop. */
+const RING_ANCHORS = ((): Map<string, readonly RingAnchor[]> => {
+  const map = new Map<string, readonly RingAnchor[]>();
+  for (const stop of STOPS) {
+    if (!('ring' in stop)) continue;
+    const hereRoom = roomOf(stop.id);
+    const from = ROOMS[hereRoom];
+    if (!from) continue;
+    const anchors: RingAnchor[] = [];
+    const anchoredRooms = new Set<string>();
+    for (const way of stop.ways) {
+      const destRoom = roomOf(way.to);
+      if (destRoom === hereRoom) continue;
+      const to = ROOMS[destRoom];
+      if (to?.plan !== from.plan) continue;
+      anchors.push({ u: mod1(way.u), angle: doorwayBearing(stop.id, way.to) });
+      anchoredRooms.add(destRoom);
+    }
+    for (const way of stop.ways) {
+      if ('back' in way || roomOf(way.to) !== hereRoom || way.to === stop.id) continue;
+      const viewStop = BY_ID.get(way.to);
+      if (!viewStop) continue;
+      const angles: number[] = [];
+      for (const vw of viewStop.ways) {
+        if ('back' in vw) continue;
+        const destRoom = roomOf(vw.to);
+        if (destRoom === hereRoom || anchoredRooms.has(destRoom)) continue;
+        const to = ROOMS[destRoom];
+        if (to?.plan === from.plan) angles.push(doorwayBearing(hereRoom, destRoom));
+      }
+      if (angles.length > 0) {
+        const east = angles.reduce((sum, angle) => sum + Math.sin(angle), 0);
+        const north = angles.reduce((sum, angle) => sum + Math.cos(angle), 0);
+        anchors.push({ u: mod1(way.u), angle: modTau(Math.atan2(east, north)) });
+      }
+    }
+    if (anchors.length === 0) continue;
+    anchors.sort((a, b) => a.u - b.u);
+    const deduped: RingAnchor[] = [];
+    for (const anchor of anchors) {
+      const prev = deduped[deduped.length - 1];
+      if (!prev || Math.abs(anchor.u - prev.u) > 1e-6) deduped.push(anchor);
+    }
+    if (deduped.length >= 2) {
+      let valid = true;
+      let total = 0;
+      for (let i = 0; i < deduped.length; i++) {
+        const curr = deduped[i];
+        const next = deduped[(i + 1) % deduped.length];
+        if (!curr || !next) continue;
+        const delta = modTau(next.angle - curr.angle);
+        if (delta <= 1e-4) {
+          valid = false;
+          break;
+        }
+        total += delta;
+      }
+      if (!valid || Math.abs(total - TAU) > 1e-3) continue;
+    }
+    map.set(stop.id, deduped);
+  }
+  return map;
+})();
+
+function ringFacing(stopId: string, u: number): number | undefined {
+  const anchors = RING_ANCHORS.get(stopId);
+  if (!anchors || anchors.length === 0) return undefined;
+  const nu = mod1(u);
+  const first = anchors[0];
+  if (!first) return undefined;
+  if (anchors.length === 1) return modTau(first.angle + (nu - first.u) * TAU);
+  let idx = anchors.length - 1;
+  for (let i = 0; i < anchors.length - 1; i++) {
+    const a = anchors[i];
+    const b = anchors[i + 1];
+    if (a && b && nu >= a.u && nu < b.u) {
+      idx = i;
+      break;
+    }
+  }
+  const curr = anchors[idx];
+  const next = anchors[(idx + 1) % anchors.length];
+  if (!curr || !next) return undefined;
+  const spanU = mod1(next.u - curr.u);
+  const du = mod1(nu - curr.u);
+  const t = spanU > 1e-6 ? du / spanU : 0;
+  const spanA = modTau(next.angle - curr.angle);
+  return modTau(curr.angle + t * spanA);
+}
+
+/**
+ * Which way on the plan the middle of each stop's picture looks. Worked out from the stop's
+ * own doorways, and propagated to dead-end/turn views that have no cross-room doorway of their own.
+ */
+const FACES = ((): Map<string, number> => {
+  const faces = new Map<string, number>();
+  const known = new Set<string>();
+  for (const stop of STOPS) {
+    const from = ROOMS[roomOf(stop.id)];
+    const hasForward =
+      !('ring' in stop) &&
+      stop.ways.some((way) => {
+        if ('back' in way) return false;
+        const to = ROOMS[roomOf(way.to)];
+        return from !== undefined && to !== undefined && to !== from && to.plan === from.plan;
+      });
+    let east = 0;
+    let north = 0;
+    for (const way of stop.ways) {
+      if (hasForward && 'back' in way) continue;
+      const to = ROOMS[roomOf(way.to)];
+      if (!from || !to || to === from || to.plan !== from.plan) continue;
+      const behind = 'back' in way && !('ring' in stop);
+      const b = doorwayBearing(stop.id, way.to);
+      const face = behind ? b + Math.PI : b - across(stop, way.u);
+      east += Math.sin(face);
+      north += Math.cos(face);
+    }
+    if (east !== 0 || north !== 0) {
+      faces.set(stop.id, Math.atan2(east, north));
+      known.add(stop.id);
+    }
+  }
+  for (let pass = 0; pass < 4; pass++) {
+    let added = false;
+    for (const stop of STOPS) {
+      if (known.has(stop.id)) continue;
+      const hereRoom = ROOMS[roomOf(stop.id)];
+      if (!hereRoom) continue;
+      let resolved: number | undefined;
+      for (const parent of STOPS) {
+        if (!known.has(parent.id) && !RING_ANCHORS.has(parent.id)) continue;
+        const parentRoom = ROOMS[roomOf(parent.id)];
+        if (parentRoom?.plan !== hereRoom.plan) continue;
+        const entry = parent.ways.find((way) => way.to === stop.id);
+        if (entry) {
+          resolved =
+            parentRoom === hereRoom
+              ? (ringFacing(parent.id, entry.u) ??
+                (faces.get(parent.id) ?? 0) + across(parent, entry.u))
+              : doorwayBearing(parent.id, stop.id);
+          break;
+        }
+        const turns = turnsOf(parent);
+        if (turns?.right === stop.id) {
+          const delta = turns.left === stop.id ? Math.PI : Math.PI / 2;
+          resolved = (faces.get(parent.id) ?? 0) + delta;
+          break;
+        }
+        if (turns?.left === stop.id) {
+          const delta = turns.right === stop.id ? Math.PI : -Math.PI / 2;
+          resolved = (faces.get(parent.id) ?? 0) + delta;
+          break;
+        }
+      }
+      if (resolved !== undefined) {
+        faces.set(stop.id, resolved);
+        known.add(stop.id);
+        added = true;
+      }
+    }
+    if (!added) break;
+  }
+  for (const stop of STOPS) {
+    if (!faces.has(stop.id)) faces.set(stop.id, 0);
+  }
+  return faces;
+})();
 
 /** Which way on the plan a visitor faces, looking at `u` across the picture of `stop`. */
 export function facing(stop: string, u: number): number {
+  const ring = ringFacing(stop, u);
+  if (ring !== undefined) return ring;
   const data = BY_ID.get(stop);
   return (FACES.get(stop) ?? 0) + (data ? across(data, u) : 0);
 }
