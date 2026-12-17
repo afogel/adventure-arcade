@@ -30,13 +30,11 @@ const ROOMS: Readonly<Record<string, Room>> = {
   passage: { plan: 'one', box: [4, 2, 2, 2], ground: 'earth' },
   kitchen: { plan: 'one', box: [4, 4, 2, 2], ground: 'earth' },
   wellcourt: { plan: 'one', box: [4, 6, 2, 2], ground: 'earth' },
-  courtyard: { plan: 'one', box: [0, 8, 4, 2], ground: 'garden' },
-  bath: { plan: 'one', box: [4, 8, 2, 2], ground: 'boards' },
+  courtyard: { plan: 'one', box: [0, 8, 6, 2], ground: 'garden' },
   detached: { plan: 'one', box: [0, 10, 3.5, 2], ground: 'mats' },
   steps: { plan: 'one', box: [3.5, 10, 2.5, 1], ground: 'earth' },
   storehouse: { plan: 'one', box: [3.5, 11, 2.5, 2], ground: 'boards' },
   garden: { plan: 'one', box: [0, 12, 3.5, 2], ground: 'garden' },
-  sidepath: { plan: 'one', box: [3.5, 13, 2.5, 1], ground: 'garden' },
   gate: { plan: 'one', box: [2, 14, 2.5, 0.9], ground: 'earth' },
   landing: { plan: 'one-up', box: [0, 4, 4, 2], ground: 'boards' },
   upperhall: { plan: 'one-up', box: [0, 2, 4, 2], ground: 'mats' },
@@ -63,10 +61,7 @@ const ROOMS: Readonly<Record<string, Room>> = {
 const SAME: Readonly<Record<string, string>> = {
   upstairs: 'boxstairs',
   boxdrawers: 'boxstairs',
-  downstairs: 'landing',
-  veranda: 'courtyard',
   pine: 'courtyard',
-  tearoom: 'detached',
   covered: 'wellcourt',
   kitchenview: 'cabinet',
   stairs: 'cabinet',
@@ -77,8 +72,6 @@ const SAME: Readonly<Record<string, string>> = {
   greatback: 'great',
   shelves: 'great',
   greatalcove: 'great',
-  oldpost: 'sixmat',
-  roundroom: 'hanging',
 };
 
 const COLOURS: Readonly<Record<Ground, string>> = {

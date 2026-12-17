@@ -75,21 +75,16 @@ export const ROOMS: Readonly<Record<string, string>> = {
   upstairs: 'The foot of the stairs',
   landing: 'The upstairs landing',
   upperhall: 'The upper hall',
-  downstairs: 'The head of the stairs',
   backroom: 'The back room',
   courtyard: 'The courtyard',
-  veranda: 'The veranda corner',
   pine: 'The courtyard pine',
   steps: 'The storehouse steps',
   storehouse: 'The storehouse',
   garden: 'The back garden',
   wellcourt: 'The well court',
   kitchen: 'The kitchen passage',
-  bath: 'The bath closet',
   detached: 'The garden room',
-  tearoom: 'The hearth room',
   loft: 'The storehouse loft',
-  sidepath: 'The side path',
   gate: 'The back gate',
   covered: 'The covered passage',
   alley: 'The side alley',
@@ -110,13 +105,11 @@ export const ROOMS: Readonly<Record<string, string>> = {
   greatalcove: 'The great alcove',
   altar: 'The altar room',
   sixmat: 'The six-mat room',
-  oldpost: 'The alcove with the old post',
   bcourt: 'The inner courtyard',
   tea: 'The tea room',
   bveranda: 'The moss garden',
   flowerwin: 'The flower window',
   hanging: 'The hanging lantern',
-  roundroom: 'The round window room',
   darkpass: 'The dim passage',
 };
 
@@ -236,27 +229,17 @@ export const STOPS: readonly WalkStop[] = ROOMS_DATA.map((room) => {
  * rippling water a basin or a spout, and neither a closed room, where the
  * house itself hums and the wind is only heard through the walls.
  */
-const DUSK_CRICKETS = new Set([
-  'garden',
-  'sidepath',
-  'gate',
-  'alley',
-  'bveranda',
-  'hanging',
-  'bcourt',
-]);
+const DUSK_CRICKETS = new Set(['garden', 'gate', 'alley', 'bveranda', 'hanging', 'bcourt']);
 
 const QUIET_LOFT = new Set([
   'landing',
   'upperhall',
-  'downstairs',
   'upstairs',
   'loft',
   'storehouse',
   'slant',
   'ladderb',
   'darkpass',
-  'bath',
 ]);
 
 function airOf(
@@ -268,7 +251,7 @@ function airOf(
   const roomKey = roomOf(roomId);
   const crickets = DUSK_CRICKETS.has(roomKey)
     ? {
-        crickets: roomKey === 'alley' || roomKey === 'gate' || roomKey === 'sidepath' ? 0.35 : 0.24,
+        crickets: roomKey === 'alley' || roomKey === 'gate' ? 0.35 : 0.24,
       }
     : {};
   if (has('leaves')) {
@@ -346,28 +329,23 @@ export interface Inscription {
 
 export const NOTES: ReadonlyMap<string, readonly Inscription[]> = new Map([
   [
-    'downstairs',
+    'upperhall',
     [
       {
         id: 'note-scroll',
         fact: 'read-scroll',
-        u: 0.5,
-        v: 0.38,
-        reach: 0.07,
+        u: 0.403,
+        v: 0.54,
+        reach: 0.03,
         say: 'Faint pencil words in the margin of the blank scroll.',
         note: 'Margin of the stair scroll: "One half stayed where the ledger closes; the other crossed the alley to the house of lanterns."',
       },
-    ],
-  ],
-  [
-    'upperhall',
-    [
       {
         id: 'note-models',
         fact: 'read-models',
-        u: 0.4,
-        v: 0.56,
-        reach: 0.06,
+        u: 0.24,
+        v: 0.5,
+        reach: 0.035,
         say: 'Tiny brush strokes inked beneath the miniature eaves.',
         note: 'Under the model townhouse: "Two roofs, one merchant name. Walk from the back gate to find the sister hall."',
       },
@@ -417,7 +395,7 @@ export const LANTERNS: Readonly<Record<string, LanternSpec>> = {
   front: { index: 0, u: 0.5, v: 0.25, reach: 0.08, off: 0.45, lit: 1.85 },
   storehouse: { index: 0, u: 0.245, v: 0.25, reach: 0.035, off: 0.35, lit: 1.75 },
   darkpass: { index: 0, u: 0.696, v: 0.38, reach: 0.035, off: 0.4, lit: 2.1 },
-  hanging: { index: 0, u: 0.51, v: 0.33, reach: 0.08, off: 0.35, lit: 1.9 },
+  hanging: { index: 0, u: 0.288, v: 0.3, reach: 0.035, off: 0.35, lit: 1.9 },
   slant: { index: 0, u: 0.594, v: 0.374, reach: 0.07, off: 0.35, lit: 1.75 },
 };
 
@@ -959,10 +937,24 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'courtyard',
     [
       {
-        u: 0.33,
+        u: 0.105,
         v: 0.42,
-        reach: 0.09,
+        reach: 0.035,
         say: 'An old pine leaning gracefully over the garden wall.',
+        sound: 'wood',
+      },
+      {
+        u: 0.38,
+        v: 0.46,
+        reach: 0.035,
+        say: 'Weathered timber slats beneath the narrow upper window.',
+        sound: 'wood',
+      },
+      {
+        u: 0.4,
+        v: 0.78,
+        reach: 0.035,
+        say: 'Smooth wooden floorboards laid beside the cedar bathing tub.',
         sound: 'wood',
       },
     ],
@@ -1103,10 +1095,17 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'sixmat',
     [
       {
-        u: 0.7,
+        u: 0.15,
         v: 0.5,
-        reach: 0.09,
+        reach: 0.035,
         say: 'Aged paper screens glowing softly in the winter light.',
+        sound: 'cloth',
+      },
+      {
+        u: 0.242,
+        v: 0.47,
+        reach: 0.035,
+        say: 'Faint painted mountain peaks fading on the alcove scroll.',
         sound: 'cloth',
       },
     ],
@@ -1163,10 +1162,17 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'hanging',
     [
       {
-        u: 0.15,
+        u: 0.81,
         v: 0.48,
-        reach: 0.09,
+        reach: 0.035,
         say: 'A round window framing the green garden beyond.',
+        sound: 'wood',
+      },
+      {
+        u: 0.75,
+        v: 0.72,
+        reach: 0.035,
+        say: 'A low wooden table facing the peaceful garden view.',
         sound: 'wood',
       },
     ],
@@ -1211,46 +1217,17 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'upperhall',
     [
       {
-        u: 0.2,
-        v: 0.5,
-        reach: 0.09,
+        u: 0.09,
+        v: 0.46,
+        reach: 0.035,
         say: 'Warm winter light glowing softly through upper paper screens.',
         sound: 'cloth',
       },
-    ],
-  ],
-  [
-    'downstairs',
-    [
       {
-        u: 0.2,
-        v: 0.7,
-        reach: 0.08,
+        u: 0.34,
+        v: 0.72,
+        reach: 0.035,
         say: 'Thick diagonal timber braces supporting the steep stairwell.',
-        sound: 'wood',
-      },
-    ],
-  ],
-  [
-    'veranda',
-    [
-      {
-        u: 0.62,
-        v: 0.45,
-        reach: 0.09,
-        say: 'Weathered timber slats beneath the narrow upper window.',
-        sound: 'wood',
-      },
-    ],
-  ],
-  [
-    'bath',
-    [
-      {
-        u: 0.38,
-        v: 0.68,
-        reach: 0.09,
-        say: 'Smooth wooden floorboards laid beside the cedar bathing tub.',
         sound: 'wood',
       },
     ],
@@ -1271,21 +1248,16 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'detached',
     [
       {
-        u: 0.65,
+        u: 0.88,
         v: 0.52,
-        reach: 0.09,
+        reach: 0.035,
         say: 'A glimpse of the bamboo grove beyond the open garden screens.',
         sound: 'wood',
       },
-    ],
-  ],
-  [
-    'tearoom',
-    [
       {
-        u: 0.35,
-        v: 0.42,
-        reach: 0.09,
+        u: 0.291,
+        v: 0.45,
+        reach: 0.035,
         say: 'Delicate vertical wooden slats softening the afternoon glare.',
         sound: 'wood',
       },
@@ -1295,9 +1267,9 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'loft',
     [
       {
-        u: 0.2,
+        u: 0.19,
         v: 0.72,
-        reach: 0.09,
+        reach: 0.035,
         say: 'Dark cedar balusters guarding the narrow storehouse stairs.',
         sound: 'wood',
       },
@@ -1307,21 +1279,16 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'garden',
     [
       {
-        u: 0.82,
-        v: 0.82,
-        reach: 0.08,
+        u: 0.388,
+        v: 0.88,
+        reach: 0.035,
         say: 'A pair of straw sandals waiting on the stone step.',
         sound: 'cloth',
       },
-    ],
-  ],
-  [
-    'sidepath',
-    [
       {
-        u: 0.82,
+        u: 0.91,
         v: 0.52,
-        reach: 0.09,
+        reach: 0.035,
         say: 'Charred cedar planks towering beside the quiet lane.',
         sound: 'wood',
       },
@@ -1367,9 +1334,9 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'entry',
     [
       {
-        u: 0.25,
+        u: 0.805,
         v: 0.52,
-        reach: 0.09,
+        reach: 0.035,
         say: 'Heavy weathered gates closing off the main street.',
         sound: 'wood',
       },
@@ -1467,30 +1434,6 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
         v: 0.5,
         reach: 0.08,
         say: 'Intricate carved wooden transom above the courtyard shoji.',
-        sound: 'wood',
-      },
-    ],
-  ],
-  [
-    'oldpost',
-    [
-      {
-        u: 0.26,
-        v: 0.45,
-        reach: 0.09,
-        say: 'Faint painted mountain peaks fading on the alcove scroll.',
-        sound: 'cloth',
-      },
-    ],
-  ],
-  [
-    'roundroom',
-    [
-      {
-        u: 0.5,
-        v: 0.74,
-        reach: 0.09,
-        say: 'A low wooden table facing the peaceful garden view.',
         sound: 'wood',
       },
     ],

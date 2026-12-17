@@ -114,7 +114,6 @@ const PLAN_LABELS: Readonly<Record<PlanId, string>> = {
 
 const DUSK_OUTDOOR = new Set([
   'garden',
-  'sidepath',
   'gate',
   'alley',
   'bveranda',
