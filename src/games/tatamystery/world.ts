@@ -67,6 +67,7 @@ const doorOf = (way: object): string | undefined =>
 export const ROOMS: Readonly<Record<string, string>> = {
   street: 'The street front',
   entrance: 'The entrance hall',
+  toolswall: 'The wall of tools',
   passage: 'The earth-floor passage',
   front: 'The front room',
   brazier: 'The brazier room',
@@ -76,13 +77,17 @@ export const ROOMS: Readonly<Record<string, string>> = {
   landing: 'The upstairs landing',
   upperhall: 'The upper hall',
   backroom: 'The back room',
+  scrollclose: 'The alcove scroll',
   courtyard: 'The courtyard',
   pine: 'The courtyard pine',
   steps: 'The storehouse steps',
+  storelock: 'The storehouse padlock',
   storehouse: 'The storehouse',
   garden: 'The back garden',
   wellcourt: 'The well court',
+  wellclose: 'The stone well',
   kitchen: 'The kitchen passage',
+  kitchenjars: 'The kitchen shelves',
   detached: 'The garden room',
   loft: 'The storehouse loft',
   gate: 'The back gate',
@@ -96,6 +101,7 @@ export const ROOMS: Readonly<Record<string, string>> = {
   ladderb: 'The loft stairs',
   slant: 'The upstairs room',
   eightmat: 'The eight-mat room',
+  kamidana: 'The household shrine',
   tpassage: 'The room with the alcove',
   blattice: 'The lattice panel',
   hooks: 'The corner with the hooks',
@@ -104,9 +110,12 @@ export const ROOMS: Readonly<Record<string, string>> = {
   shelves: 'The staggered shelves',
   greatalcove: 'The great alcove',
   altar: 'The altar room',
+  altarclose: 'The family altar',
   sixmat: 'The six-mat room',
   bcourt: 'The inner courtyard',
+  waterbasin: 'The stone water basin',
   tea: 'The tea room',
+  hearthclose: 'The sunken hearth',
   bveranda: 'The moss garden',
   flowerwin: 'The flower window',
   hanging: 'The hanging lantern',
@@ -404,24 +413,46 @@ export const LANTERNS: Readonly<Record<string, LanternSpec>> = {
   slant: { index: 0, u: 0.594, v: 0.374, reach: 0.07, off: 0.35, lit: 1.75 },
 };
 
+/** Alternate state-specific view stops that share a parent place via `view`. */
+export const VIEW_ONLY = new Set([
+  'boxdrawers-shut',
+  'storelock-open',
+  'kamidana-open',
+  'waterbasin-full',
+  'wellclose-drawn',
+  'hearthclose-tea',
+  'altarclose-complete',
+]);
+
+const PLACE_VIEWS: Readonly<Record<string, readonly { when?: string; view: string }[]>> = {
+  boxdrawers: [{ when: 'drawers-open', view: 'boxdrawers' }, { view: 'boxdrawers-shut' }],
+  storelock: [{ when: 'storehouse-unlocked', view: 'storelock-open' }, { view: 'storelock' }],
+  kamidana: [{ when: 'shrine-open', view: 'kamidana-open' }, { view: 'kamidana' }],
+  waterbasin: [{ when: 'basin-flowing', view: 'waterbasin-full' }, { view: 'waterbasin' }],
+  wellclose: [{ when: 'pulled-well-rope', view: 'wellclose-drawn' }, { view: 'wellclose' }],
+  hearthclose: [{ when: 'tea-prepared', view: 'hearthclose-tea' }, { view: 'hearthclose' }],
+  altarclose: [{ when: 'seal-complete', view: 'altarclose-complete' }, { view: 'altarclose' }],
+};
+
 /** Puzzle rooms and the fact that marks each puzzle resolved. */
 export const PUZZLE_ROOMS: Readonly<Record<string, string>> = {
   boxstairs: 'box-solved',
+  steps: 'storehouse-unlocked',
   gate: 'gate-open',
   altar: 'seal-complete',
 };
 
-const places: Place[] = ROOMS_DATA.map((room) => {
+const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map((room) => {
   const ways: Hotspot[] = room.ways.map((way, index) => {
     const isBack = 'back' in way;
     const door = doorOf(way);
     const gateLocked = room.id === 'gate' && way.to === 'alley';
+    const storeLocked =
+      (room.id === 'steps' || room.id === 'storelock' || room.id === 'garden') &&
+      way.to === 'storehouse';
+    const lock = gateLocked ? 'gate-open' : storeLocked ? 'storehouse-unlocked' : undefined;
     const when =
-      gateLocked && door !== undefined
-        ? { all: [door, 'gate-open'] as const }
-        : gateLocked
-          ? 'gate-open'
-          : door;
+      lock !== undefined && door !== undefined ? { all: [door, lock] as const } : (lock ?? door);
     const facing = 'facing' in way ? way.facing : isBack ? backFacing(room.id, way.to) : undefined;
     const useStep = isBack && (!('ring' in room) || way.v >= 0.85);
     return {
@@ -603,13 +634,27 @@ const places: Place[] = ROOMS_DATA.map((room) => {
   } else if (room.id === 'boxdrawers') {
     puzzles.push(
       {
+        id: 'open-drawers',
+        kind: 'use',
+        u: 0.45,
+        v: 0.55,
+        reach: 0.14,
+        label: 'Pull open',
+        when: '!drawers-open',
+        act: [
+          { set: 'drawers-open' },
+          { sound: 'slide' },
+          { say: 'All four stair drawers slide smoothly open on their runners.' },
+        ],
+      },
+      {
         id: 'drawer-letter',
         kind: 'use',
         u: 0.496,
         v: 0.405,
         reach: 0.065,
         label: 'Letter',
-        when: '!read-drawer-letter',
+        when: { all: ['drawers-open', '!read-drawer-letter'] },
         act: [
           { set: 'read-drawer-letter' },
           { sound: 'cloth' },
@@ -626,7 +671,7 @@ const places: Place[] = ROOMS_DATA.map((room) => {
         v: 0.617,
         reach: 0.065,
         label: 'Brass key',
-        when: { all: ['!took-drawer-key', '!gate-open'] },
+        when: { all: ['drawers-open', '!took-drawer-key', '!gate-open'] },
         act: [
           { set: 'took-drawer-key' },
           { give: 'gate-key' },
@@ -641,10 +686,10 @@ const places: Place[] = ROOMS_DATA.map((room) => {
         id: 'drawer-incense',
         kind: 'use',
         u: 0.495,
-        v: 0.806,
-        reach: 0.065,
+        v: 0.765,
+        reach: 0.075,
         label: 'Incense',
-        when: { all: ['!took-incense', '!incense-lit'] },
+        when: { all: ['drawers-open', '!took-incense', '!incense-lit'] },
         act: [
           { set: 'took-incense' },
           { give: 'incense' },
@@ -654,6 +699,17 @@ const places: Place[] = ROOMS_DATA.map((room) => {
             note: 'Stair drawers (House 1): gathered a bundle of winter cedar incense.',
           },
         ],
+      },
+      {
+        id: 'close-drawers',
+        kind: 'use',
+        u: 0.78,
+        v: 0.48,
+        reach: 0.08,
+        quiet: true,
+        label: 'Close',
+        when: 'drawers-open',
+        act: [{ set: 'drawers-open', to: false }, { sound: 'shut' }],
       },
     );
   } else if (room.id === 'gate') {
@@ -734,6 +790,328 @@ const places: Place[] = ROOMS_DATA.map((room) => {
         ],
       },
     );
+  } else if (room.id === 'kitchenjars') {
+    puzzles.push({
+      id: 'jar-red-cord',
+      kind: 'use',
+      u: 0.635,
+      v: 0.6,
+      reach: 0.08,
+      label: 'Untie cord',
+      when: { all: ['!took-storehouse-key', '!storehouse-unlocked'] },
+      act: [
+        { set: 'took-storehouse-key' },
+        { give: 'storehouse-key' },
+        { sound: 'unlock' },
+        { say: 'A heavy iron key with a gourd-shaped bow lies inside the fourth stoneware jar.' },
+        {
+          note: 'Kitchen shelves (House 1): untied the red cord around the fourth stoneware jar and found a heavy iron key for the storehouse padlock.',
+        },
+      ],
+    });
+  } else if (room.id === 'storelock') {
+    puzzles.push({
+      id: 'padlock-bar',
+      kind: 'use',
+      u: 0.6,
+      v: 0.64,
+      reach: 0.12,
+      label: 'Padlock',
+      when: '!storehouse-unlocked',
+      needs: 'storehouse-key',
+      act: [
+        { set: 'storehouse-unlocked' },
+        { take: 'storehouse-key' },
+        { sound: 'unlock' },
+        { say: 'The iron key turns in the gourd keyhole and the heavy bar slides free.' },
+        {
+          note: 'Storehouse door (House 1): unlocked the gourd-keyhole padlock and drew back the iron bar.',
+        },
+      ],
+      locked: [
+        { sound: 'wood' },
+        {
+          say: 'A square iron padlock with a gourd-shaped keyhole bars the black-and-white storehouse door.',
+        },
+      ],
+    });
+  } else if (room.id === 'kamidana') {
+    puzzles.push(
+      {
+        id: 'open-shrine',
+        kind: 'use',
+        u: 0.5,
+        v: 0.57,
+        reach: 0.1,
+        label: 'Open doors',
+        when: '!shrine-open',
+        act: [
+          { set: 'shrine-open' },
+          { sound: 'wood' },
+          { say: 'The tiny cedar doors swing open, revealing half of a broken wooden seal.' },
+        ],
+      },
+      {
+        id: 'inspect-shrine-seal',
+        kind: 'use',
+        u: 0.505,
+        v: 0.58,
+        reach: 0.08,
+        label: 'Broken seal',
+        when: { all: ['shrine-open', '!seen-shrine-seal'] },
+        act: [
+          { set: 'seen-shrine-seal' },
+          { sound: 'chime' },
+          { say: 'Half of a round carved wooden seal rests inside the household shrine.' },
+          {
+            note: 'Household shrine (House 2): half of the broken round wooden seal rests behind the tiny cedar doors, matching the split crest in House 1.',
+          },
+        ],
+      },
+      {
+        id: 'close-shrine',
+        kind: 'use',
+        u: 0.68,
+        v: 0.56,
+        reach: 0.08,
+        quiet: true,
+        label: 'Close',
+        when: 'shrine-open',
+        act: [{ set: 'shrine-open', to: false }, { sound: 'wood' }],
+      },
+    );
+  } else if (room.id === 'waterbasin') {
+    puzzles.push(
+      {
+        id: 'turn-spout',
+        kind: 'use',
+        u: 0.6,
+        v: 0.29,
+        reach: 0.1,
+        label: 'Turn water',
+        when: '!basin-flowing',
+        act: [
+          { set: 'basin-flowing' },
+          { sound: 'water' },
+          { say: 'Clear water runs from the bamboo spout, filling the stone basin to the brim.' },
+        ],
+      },
+      {
+        id: 'inspect-maple',
+        kind: 'use',
+        u: 0.57,
+        v: 0.54,
+        reach: 0.07,
+        label: 'Maple leaf',
+        when: { all: ['basin-flowing', '!seen-maple-leaf'] },
+        act: [
+          { set: 'seen-maple-leaf' },
+          { sound: 'water' },
+          { say: 'A single red maple leaf drifts quietly across the brimming stone basin.' },
+          {
+            note: 'Garden water basin (House 2): clear spring water brims beneath the bamboo ladle, carrying one red maple leaf.',
+          },
+        ],
+      },
+      {
+        id: 'shut-spout',
+        kind: 'use',
+        u: 0.6,
+        v: 0.29,
+        reach: 0.1,
+        quiet: true,
+        label: 'Close',
+        when: 'basin-flowing',
+        act: [{ set: 'basin-flowing', to: false }, { sound: 'wood' }],
+      },
+    );
+  } else if (room.id === 'toolswall') {
+    puzzles.push({
+      id: 'empty-peg',
+      kind: 'use',
+      u: 0.55,
+      v: 0.3,
+      reach: 0.08,
+      label: 'Empty peg',
+      when: '!seen-empty-peg',
+      act: [
+        { set: 'seen-empty-peg' },
+        { sound: 'wood' },
+        {
+          say: 'One wooden peg in the middle of the row stands empty, a pale mark left in the plaster dust.',
+        },
+        {
+          note: 'Entrance tool wall (House 1): every tool hangs on its peg except one bare peg in the middle of the row.',
+        },
+      ],
+    });
+  } else if (room.id === 'scrollclose') {
+    puzzles.push({
+      id: 'scroll-birds',
+      kind: 'use',
+      u: 0.56,
+      v: 0.26,
+      reach: 0.08,
+      label: 'Pine & birds',
+      when: '!seen-scroll-birds',
+      act: [
+        { set: 'seen-scroll-birds' },
+        { sound: 'cloth' },
+        { say: 'Three tiny ink birds fly past a twisted pine rooted on a mountain rock.' },
+        {
+          note: 'Alcove scroll (House 1): three ink birds crossing a twisted pine above the blue-and-white flower vase.',
+        },
+      ],
+    });
+  } else if (room.id === 'wellclose') {
+    puzzles.push(
+      {
+        id: 'well-rope',
+        kind: 'use',
+        u: 0.49,
+        v: 0.3,
+        reach: 0.09,
+        label: 'Draw water',
+        when: '!pulled-well-rope',
+        act: [
+          { set: 'pulled-well-rope' },
+          { sound: 'water' },
+          {
+            say: 'The wooden pulley creaks as the cedar bucket rises brimming with cold spring water.',
+          },
+          {
+            when: '!noted-well-water',
+            then: [
+              { set: 'noted-well-water' },
+              {
+                note: 'Stone well (House 1): drew up a cedar bucket brimming with cold, clear spring water from the mossy shaft.',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'lower-bucket',
+        kind: 'use',
+        u: 0.84,
+        v: 0.56,
+        reach: 0.09,
+        quiet: true,
+        label: 'Lower bucket',
+        when: 'pulled-well-rope',
+        act: [{ set: 'pulled-well-rope', to: false }, { sound: 'water' }],
+      },
+    );
+  } else if (room.id === 'hearthclose') {
+    puzzles.push(
+      {
+        id: 'stir-hearth',
+        kind: 'use',
+        u: 0.69,
+        v: 0.52,
+        reach: 0.09,
+        label: 'Stir ash',
+        when: '!stirred-hearth',
+        act: [
+          { set: 'stirred-hearth' },
+          { sound: 'wood' },
+          {
+            say: 'Iron chopsticks part the pale ash; faint warmth still lingers beneath the black kettle.',
+          },
+          {
+            note: 'Tea room hearth (House 2): pale ash and charcoal still hold gentle warmth beneath the iron kettle and wooden fish hook.',
+          },
+        ],
+      },
+      {
+        id: 'prepare-tea',
+        kind: 'use',
+        u: 0.5,
+        v: 0.52,
+        reach: 0.1,
+        label: 'Prepare tea',
+        when: { all: ['stirred-hearth', '!tea-prepared'] },
+        act: [
+          { set: 'tea-prepared' },
+          { sound: 'water' },
+          {
+            say: 'You ladle hot water from the iron kettle and whisk a fragrant bowl of green matcha.',
+          },
+          {
+            when: '!noted-tea-ceremony',
+            then: [
+              { set: 'noted-tea-ceremony' },
+              {
+                note: 'Tea room hearth (House 2): whisked a quiet bowl of matcha beside the sunken hearth while dusk settled over the garden.',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'clear-tea',
+        kind: 'use',
+        u: 0.25,
+        v: 0.72,
+        reach: 0.1,
+        quiet: true,
+        label: 'Tidy tea set',
+        when: 'tea-prepared',
+        act: [{ set: 'tea-prepared', to: false }, { sound: 'cloth' }],
+      },
+    );
+  } else if (room.id === 'altarclose') {
+    puzzles.push(
+      {
+        id: 'altarclose-seal',
+        kind: 'use',
+        u: 0.5,
+        v: 0.72,
+        reach: 0.075,
+        label: 'Seal niche',
+        when: '!seal-complete',
+        needs: 'seal-half',
+        act: [
+          { take: 'seal-half' },
+          { give: 'family-seal' },
+          { set: 'seal-complete' },
+          { sound: 'chime' },
+          {
+            say: 'The two cedar halves lock together into the family seal. Warm lantern light lingers through the houses.',
+          },
+          {
+            note: 'Altar sanctuary (House 2): the two halves of the cedar crest joined into one seal beneath the evening lamp.',
+          },
+        ],
+        locked: [
+          { sound: 'wood' },
+          { say: 'A shallow cedar recess awaits the matching half of the family crest.' },
+        ],
+      },
+      {
+        id: 'altarclose-incense',
+        kind: 'use',
+        u: 0.5,
+        v: 0.61,
+        reach: 0.08,
+        label: 'Offer incense',
+        when: '!incense-lit',
+        needs: 'incense',
+        act: [
+          { take: 'incense' },
+          { set: 'incense-lit' },
+          { sound: 'chime' },
+          { say: 'A thin thread of cedar incense rises from the brass burner.' },
+          {
+            note: 'Altar sanctuary (House 2): lit the winter cedar incense in the brass burner before the family shrine.',
+          },
+        ],
+        locked: [
+          { sound: 'wood' },
+          { say: 'A cold brass incense burner sits between the altar candles.' },
+        ],
+      },
+    );
   }
   const lanternSpec = LANTERNS[room.id];
   const lanterns: Hotspot[] =
@@ -775,7 +1153,7 @@ const places: Place[] = ROOMS_DATA.map((room) => {
   return {
     id: room.id,
     ...(name === undefined ? {} : { name }),
-    view: room.id,
+    view: PLACE_VIEWS[room.id] ?? room.id,
     // finds first: where one sits on a doorway, the touch notices it before walking through;
     // an open door's way before the door itself, so a touch on the doorway walks through it
     hotspots: [...finds, ...ways, ...opens, ...notes, ...puzzles, ...lanterns],
@@ -1493,12 +1871,219 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
       },
     ],
   ],
+  [
+    'boxdrawers-shut',
+    [
+      {
+        u: 0.25,
+        v: 0.24,
+        reach: 0.08,
+        say: 'A hammered iron ring pull set into the top cedar drawer.',
+        sound: 'wood',
+      },
+      {
+        u: 0.26,
+        v: 0.72,
+        reach: 0.08,
+        say: 'The carved iron leaf pull guarding the lower stair drawer.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'storelock',
+    [
+      {
+        u: 0.22,
+        v: 0.45,
+        reach: 0.08,
+        say: 'Thick lime plaster framing the iron-plated door jamb.',
+        sound: 'stone',
+      },
+    ],
+  ],
+  [
+    'storelock-open',
+    [
+      {
+        u: 0.35,
+        v: 0.22,
+        reach: 0.08,
+        say: 'Heavy wrought-iron studs across the painted steel door.',
+        sound: 'stone',
+      },
+    ],
+  ],
+  [
+    'kamidana',
+    [
+      {
+        u: 0.3,
+        v: 0.65,
+        reach: 0.07,
+        say: 'Fresh green sakaki leaves standing beside the miniature shrine.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'kamidana-open',
+    [
+      {
+        u: 0.24,
+        v: 0.67,
+        reach: 0.07,
+        say: 'White porcelain vases flanking the open cedar sanctuary.',
+        sound: 'stone',
+      },
+    ],
+  ],
+  [
+    'waterbasin',
+    [
+      {
+        u: 0.72,
+        v: 0.34,
+        reach: 0.07,
+        say: 'A bamboo ladle resting dry across the rough stone rim.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'waterbasin-full',
+    [
+      {
+        u: 0.35,
+        v: 0.39,
+        reach: 0.07,
+        say: 'A carved bamboo ladle bridged over the brimming water basin.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'toolswall',
+    [
+      {
+        u: 0.18,
+        v: 0.5,
+        reach: 0.08,
+        say: 'A woven straw rain cape hanging against lime-washed plaster.',
+        sound: 'cloth',
+      },
+      {
+        u: 0.72,
+        v: 0.5,
+        reach: 0.08,
+        say: 'Coiled hemp rope looped neatly upon its cedar peg.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'kitchenjars',
+    [
+      {
+        u: 0.24,
+        v: 0.62,
+        reach: 0.08,
+        say: 'Cool glazed stoneware jars lined cleanly along the cedar shelf.',
+        sound: 'stone',
+      },
+    ],
+  ],
+  [
+    'scrollclose',
+    [
+      {
+        u: 0.5,
+        v: 0.74,
+        reach: 0.07,
+        say: 'Cut flowers resting in a blue-and-white vase beneath the scroll.',
+        sound: 'stone',
+      },
+    ],
+  ],
+  [
+    'wellclose',
+    [
+      {
+        u: 0.85,
+        v: 0.62,
+        reach: 0.08,
+        say: 'A hooped cedar bucket waiting beside the square well curb.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'wellclose-drawn',
+    [
+      {
+        u: 0.72,
+        v: 0.28,
+        reach: 0.08,
+        say: 'Damp hemp rope coiled neatly beside the wooden pulley.',
+        sound: 'cloth',
+      },
+    ],
+  ],
+  [
+    'hearthclose',
+    [
+      {
+        u: 0.5,
+        v: 0.18,
+        reach: 0.07,
+        say: 'A carved wooden carp sliding smoothly along the kettle hook.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'hearthclose-tea',
+    [
+      {
+        u: 0.5,
+        v: 0.18,
+        reach: 0.07,
+        say: 'A carved wooden carp sliding smoothly along the kettle hook.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'altarclose',
+    [
+      {
+        u: 0.2,
+        v: 0.5,
+        reach: 0.08,
+        say: 'Open black lacquer doors inlaid with delicate gold latticework.',
+        sound: 'wood',
+      },
+    ],
+  ],
+  [
+    'altarclose-complete',
+    [
+      {
+        u: 0.5,
+        v: 0.8,
+        reach: 0.08,
+        say: 'The joined cedar crest rests flush in the lacquer dais beneath warm candle flame.',
+        sound: 'wood',
+      },
+    ],
+  ],
 ]);
 
 export const WORLD: WorldDef = {
   start: places[0]?.id ?? '',
   items: {
     'gate-key': 'Brass Gate Key',
+    'storehouse-key': 'Gourd Iron Key',
     incense: 'Cedar Incense',
     'seal-half': 'Split Cedar Seal',
     'family-seal': 'Joined Family Seal',

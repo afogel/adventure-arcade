@@ -62,6 +62,11 @@
           "to": "front",
           "u": 0.3212,
           "v": 0.58
+        },
+        {
+          "to": "toolswall",
+          "u": 0.7533,
+          "v": 0.5
         }
       ],
       "finds": [
@@ -413,8 +418,8 @@
       "ways": [
         {
           "to": "boxstairs",
-          "u": 0.22,
-          "v": 0.7,
+          "u": 0.24,
+          "v": 0.94,
           "back": true
         }
       ],
@@ -623,6 +628,11 @@
           "u": 0.3,
           "v": 0.56,
           "facing": 0.9985
+        },
+        {
+          "to": "scrollclose",
+          "u": 0.1785,
+          "v": 0.46
         }
       ],
       "finds": [
@@ -921,6 +931,11 @@
           "u": 0.22,
           "v": 0.56,
           "facing": 0.081
+        },
+        {
+          "to": "storelock",
+          "u": 0.48,
+          "v": 0.59
         }
       ],
       "finds": [
@@ -1231,6 +1246,11 @@
           "u": 0.9446,
           "v": 0.5,
           "facing": 0.25
+        },
+        {
+          "to": "wellclose",
+          "u": 0.5469,
+          "v": 0.61
         }
       ],
       "finds": [
@@ -1350,6 +1370,11 @@
           "u": 0.22,
           "v": 0.56,
           "facing": 0.04
+        },
+        {
+          "to": "kitchenjars",
+          "u": 0.782,
+          "v": 0.54
         }
       ],
       "finds": [
@@ -1851,6 +1876,11 @@
           "u": 0.5838,
           "v": 0.6,
           "facing": 0.5476
+        },
+        {
+          "to": "kamidana",
+          "u": 0.7767,
+          "v": 0.49
         }
       ],
       "finds": [
@@ -2224,6 +2254,11 @@
           "u": 0.553,
           "v": 0.58,
           "facing": 0.555
+        },
+        {
+          "to": "altarclose",
+          "u": 0.342,
+          "v": 0.52
         }
       ],
       "finds": [
@@ -2354,6 +2389,11 @@
           "u": 0.3222,
           "v": 0.58,
           "facing": 0.755
+        },
+        {
+          "to": "waterbasin",
+          "u": 0.46,
+          "v": 0.64
         }
       ],
       "finds": [
@@ -2419,6 +2459,11 @@
           "u": 0.83,
           "v": 0.58,
           "facing": 0.2935
+        },
+        {
+          "to": "hearthclose",
+          "u": 0.2768,
+          "v": 0.69
         }
       ],
       "finds": [
@@ -2792,6 +2837,376 @@
         "v": 0.45,
         "strength": 0.38
       }
+    },
+    {
+      "id": "toolswall",
+      "sheet": "588.png",
+      "fov": 62,
+      "near": 0.8,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.85, 0.82, 0.79],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "entrance",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": []
+    },
+    {
+      "id": "boxdrawers-shut",
+      "sheet": "593.png",
+      "fov": 62,
+      "near": 0.8,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.85, 0.82, 0.79],
+      "lamps": [],
+      "ways": [],
+      "finds": []
+    },
+    {
+      "id": "scrollclose",
+      "sheet": "590.png",
+      "fov": 62,
+      "near": 0.8,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.85, 0.82, 0.79],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "backroom",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": []
+    },
+    {
+      "id": "storelock",
+      "sheet": "582.png",
+      "fov": 62,
+      "near": 0.8,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.85, 0.82, 0.79],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "steps",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        },
+        {
+          "to": "storehouse",
+          "u": 0.5,
+          "v": 0.42,
+          "facing": 0.9565
+        }
+      ],
+      "finds": []
+    },
+    {
+      "id": "storelock-open",
+      "sheet": "583.png",
+      "fov": 62,
+      "near": 0.8,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.85, 0.82, 0.79],
+      "lamps": [],
+      "ways": [],
+      "finds": []
+    },
+    {
+      "id": "wellclose",
+      "sheet": "591.png",
+      "fov": 62,
+      "near": 0.8,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.85, 0.82, 0.79],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "wellcourt",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": [],
+      "alive": [
+        {
+          "kind": "ripple",
+          "u": 0.5,
+          "v": 0.59,
+          "r": 0.06
+        }
+      ]
+    },
+    {
+      "id": "wellclose-drawn",
+      "sheet": "594.png",
+      "fov": 62,
+      "near": 0.8,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.85, 0.82, 0.79],
+      "lamps": [],
+      "ways": [],
+      "finds": [],
+      "alive": [
+        {
+          "kind": "ripple",
+          "u": 0.84,
+          "v": 0.56,
+          "r": 0.045
+        },
+        {
+          "kind": "ripple",
+          "u": 0.5,
+          "v": 0.59,
+          "r": 0.05
+        }
+      ]
+    },
+    {
+      "id": "kitchenjars",
+      "sheet": "589.png",
+      "fov": 62,
+      "near": 0.8,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.85, 0.82, 0.79],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "kitchen",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": []
+    },
+    {
+      "id": "kamidana",
+      "sheet": "584.png",
+      "fov": 62,
+      "near": 0.8,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.85, 0.82, 0.79],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "eightmat",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": []
+    },
+    {
+      "id": "kamidana-open",
+      "sheet": "585.png",
+      "fov": 62,
+      "near": 0.8,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.85, 0.82, 0.79],
+      "lamps": [],
+      "ways": [],
+      "finds": []
+    },
+    {
+      "id": "waterbasin",
+      "sheet": "586.png",
+      "fov": 62,
+      "near": 0.8,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.85, 0.82, 0.79],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "bcourt",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": [],
+      "alive": [
+        {
+          "kind": "leaves",
+          "u": 0.5,
+          "v": 0.2,
+          "r": 0.3
+        }
+      ]
+    },
+    {
+      "id": "waterbasin-full",
+      "sheet": "587.png",
+      "fov": 62,
+      "near": 0.8,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.85, 0.82, 0.79],
+      "lamps": [],
+      "ways": [],
+      "finds": [],
+      "alive": [
+        {
+          "kind": "ripple",
+          "u": 0.5,
+          "v": 0.52,
+          "r": 0.08
+        },
+        {
+          "kind": "leaves",
+          "u": 0.5,
+          "v": 0.2,
+          "r": 0.3
+        }
+      ]
+    },
+    {
+      "id": "hearthclose",
+      "sheet": "592.png",
+      "fov": 62,
+      "near": 0.8,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.85, 0.82, 0.79],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "tea",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": [],
+      "alive": [
+        {
+          "kind": "steam",
+          "u": 0.48,
+          "v": 0.39,
+          "r": 0.04
+        }
+      ]
+    },
+    {
+      "id": "hearthclose-tea",
+      "sheet": "595.png",
+      "fov": 62,
+      "near": 0.8,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.85, 0.82, 0.79],
+      "lamps": [],
+      "ways": [],
+      "finds": [],
+      "alive": [
+        {
+          "kind": "steam",
+          "u": 0.48,
+          "v": 0.39,
+          "r": 0.04
+        },
+        {
+          "kind": "steam",
+          "u": 0.28,
+          "v": 0.74,
+          "r": 0.03
+        }
+      ]
+    },
+    {
+      "id": "altarclose",
+      "sheet": "596.png",
+      "fov": 92,
+      "near": 0.8,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.84, 0.81, 0.78],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "altar",
+          "u": 0.24,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": []
+    },
+    {
+      "id": "altarclose-complete",
+      "sheet": "597.png",
+      "fov": 92,
+      "near": 0.8,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.86, 0.82, 0.78],
+      "lamps": [
+        {
+          "u": 0.37,
+          "v": 0.54,
+          "colour": [1, 0.76, 0.42],
+          "reach": 2.6,
+          "power": 0.38,
+          "flicker": 0.45,
+          "lift": 0.3
+        },
+        {
+          "u": 0.63,
+          "v": 0.54,
+          "colour": [1, 0.76, 0.42],
+          "reach": 2.6,
+          "power": 0.38,
+          "flicker": 0.45,
+          "lift": 0.3
+        }
+      ],
+      "ways": [],
+      "finds": [],
+      "alive": [
+        {
+          "kind": "steam",
+          "u": 0.5,
+          "v": 0.48,
+          "r": 0.04
+        }
+      ]
     }
   ]
 }

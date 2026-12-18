@@ -251,6 +251,15 @@ const game = need(
       cloth: () => {
         detailSound('cloth');
       },
+      wood: () => {
+        detailSound('wood');
+      },
+      water: () => {
+        haptic(10);
+        beep(420, 0.08, 'sine', 0.03, 180);
+        beep(620, 0.12, 'sine', 0.025, -140, 0.06);
+        beep(520, 0.1, 'sine', 0.02, -90, 0.14);
+      },
       puzzlebox: () => {
         detailSound('wood');
         openPuzzle();
