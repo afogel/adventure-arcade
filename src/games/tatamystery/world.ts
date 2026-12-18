@@ -1483,14 +1483,14 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'landing',
     [
       {
-        u: 0.6694,
-        v: 0.68,
+        u: 0.56,
+        v: 0.63,
         reach: 0.04,
         say: 'Smooth cedar rails worn dark by many hands.',
         sound: 'wood',
       },
       {
-        u: 0.85,
+        u: 0.78,
         v: 0.55,
         reach: 0.045,
         say: 'A quiet upstairs hall ending at built-in cedar wall cupboards.',
@@ -1571,7 +1571,7 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'wellcourt',
     [
       {
-        u: 0.2018,
+        u: 0.1549,
         v: 0.76,
         reach: 0.04,
         say: 'Split cedar kindling stacked dry beside the hearth.',
@@ -1705,8 +1705,8 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'bveranda',
     [
       {
-        u: 0.7079,
-        v: 0.52,
+        u: 0.4495,
+        v: 0.54,
         reach: 0.04,
         say: 'A weathered stone lantern watching over the moss.',
         sound: 'stone',

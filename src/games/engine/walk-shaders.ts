@@ -176,6 +176,7 @@ export const FINISH_FRAGMENT = `${HEAD}
 in vec2 uv;
 uniform sampler2D scene;
 uniform vec2 grid;
+uniform float smoothScene;
 uniform float shape;
 uniform float time;
 uniform float dark;
@@ -209,7 +210,8 @@ float motes(vec2 at, float size, float speed) {
 
 void main() {
   // the picture keeps its pixels; the air over it is smooth, at the screen's own sharpness
-  vec3 lit = lightOf((floor(uv * grid) + 0.5) / grid, 0.0);
+  vec2 sampleUv = smoothScene > 0.5 ? uv : (floor(uv * grid) + 0.5) / grid;
+  vec3 lit = lightOf(sampleUv, 0.0);
   vec3 soft = lightOf(uv, 2.5);
   vec3 wide = lightOf(uv, 4.5);
   vec3 halo = max(soft - 0.3, 0.0) * 0.8 + max(wide - 0.16, 0.0) * 0.9;

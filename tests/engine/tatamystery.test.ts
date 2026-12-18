@@ -529,8 +529,8 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
   for (const fromId of ['boxstairs', 'upperhall']) {
     const arrived = facingFor(fromId, 'landing');
     assert.ok(
-      ringDelta(arrived, 0.1449) <= 0.139 && ringDelta(arrived, 0.3725) <= 0.139,
-      `${fromId} -> landing arrives at ${String(arrived)}, keeping both stairs (0.1449) and hall (0.3725) in view`,
+      ringDelta(arrived, 0.1) <= 0.139 && ringDelta(arrived, 0.257) <= 0.139,
+      `${fromId} -> landing arrives at ${String(arrived)}, keeping both stairs (0.1) and hall (0.257) in view`,
     );
   }
 
