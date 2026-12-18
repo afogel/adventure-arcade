@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import {
   DEAL_IDS,
   DEALS,
+  FEVER_FULL,
   FOOD_IDS,
   FOODS,
   LEVELS,
@@ -25,12 +26,16 @@ import {
   createGame,
   finalScore,
   type GameState,
+  nightGoalProgress,
   rankFor,
   rubBilliken,
   signNextCost,
+  sizzleGriddle,
   stepNight,
+  tapStreet,
   triggerCallout,
   triggerDeal,
+  triggerFever,
 } from '../../src/games/signsekai/rules';
 
 function seeded(seed: number): () => number {
@@ -117,8 +122,10 @@ function simulateBalanced(levelIndex: number, seed: number): GameState {
         adjustPrice(state, -1);
       }
 
+      if (state.fever >= FEVER_FULL) triggerFever(state, rng);
       if (state.calloutCooldown <= 0) triggerCallout(state);
       if (state.signs.billiken >= 1 && state.billikenCooldown <= 0) rubBilliken(state);
+      sizzleGriddle(state);
 
       stepNight(state, dt, rng);
     }
@@ -260,6 +267,189 @@ await test('callout and Billiken foot rub respect cooldowns and advanceNight res
   assert.equal(advanceNight(state, rng), true);
   assert.equal(state.night, 2);
   assert.equal(state.leftRival.open, true);
+});
+
+await test('combos scale tips, emit milestone banners, and reset on tourist trap or timeout', () => {
+  const rng = seeded(101);
+  const state = createGame(1, rng);
+  state.cash = 10_000;
+  buyFood(state, 'fresh_tako');
+  buyFood(state, 'griddle_pro');
+  state.shoppers = [];
+  for (let i = 0; i < 3; i += 1) {
+    state.shoppers.push({
+      id: 90 + i,
+      kind: 'tourist',
+      x: 150 + i * 10,
+      y: 185,
+      vx: 42,
+      dir: 1,
+      targetX: 150,
+      targetSide: 'player',
+      stage: 'queue',
+      mood: 'neutral',
+      waitTimer: 0,
+      maxWait: 10,
+      eatTimer: 0,
+      walkPhase: 0,
+      hooked: false,
+    });
+  }
+
+  for (let step = 0; step < 50 && state.combo < 3; step += 1) {
+    stepNight(state, 0.1, rng);
+  }
+  assert.equal(state.combo, 3);
+  assert.equal(state.bestCombo, 3);
+  assert.ok(
+    state.events.some((ev) => ev.kind === 'banner' && ev.key === 'SIZZLING! x{n}'),
+    'should emit SIZZLING! x{n} banner at combo 3',
+  );
+
+  // Letting combo timer expire resets active combo cleanly
+  for (let step = 0; step < 55; step += 1) {
+    state.shoppers = [];
+    stepNight(state, 0.1, rng);
+  }
+  assert.equal(state.combo, 0);
+  assert.ok(
+    state.events.some((ev) => ev.kind === 'sfx' && ev.id === 'combo_drop'),
+    'should emit combo_drop SFX when losing >=3 combo',
+  );
+});
+
+await test('tapStreet handles Billiken rub, tout shoo, shopper steal, griddle sizzle, and callout', () => {
+  const rng = seeded(202);
+  const state = createGame(1, rng);
+  state.cash = 10_000;
+  buySign(state, 'billiken');
+  state.leftRival.open = true;
+  state.leftRival.toutActive = true;
+  state.leftRival.toutX = 74;
+  state.leftRival.adTimer = 4;
+
+  // 1) Billiken rub
+  const beforeBilliken = state.cash;
+  assert.equal(tapStreet(state, 215, 160, rng), 'billiken');
+  assert.equal(state.cash, beforeBilliken + 60);
+
+  // 2) Rival tout shoo
+  const beforeShoo = state.cash;
+  assert.equal(tapStreet(state, 74, 168, rng), 'shoo');
+  assert.equal(state.cash, beforeShoo + 80);
+  assert.equal(state.leftRival.toutStun, 3.0);
+  assert.ok(state.leftRival.adTimer < 4);
+
+  // 3) Steal rival-bound strolling shopper
+  state.shoppers = [
+    {
+      id: 500,
+      kind: 'tourist',
+      x: 138,
+      y: 190,
+      vx: 40,
+      dir: -1,
+      targetX: 48,
+      targetSide: 'left',
+      stage: 'stroll',
+      mood: 'neutral',
+      waitTimer: 0,
+      maxWait: 5,
+      eatTimer: 0,
+      walkPhase: 0,
+      hooked: false,
+    },
+  ];
+  assert.equal(tapStreet(state, 138, 177, rng), 'hook');
+  assert.equal(state.shoppers[0]?.targetSide, 'player');
+  assert.equal(state.shoppers[0].hooked, true);
+
+  // 4) Griddle sizzle speeds queued serving
+  state.shoppers.push({
+    id: 501,
+    kind: 'local',
+    x: 160,
+    y: 185,
+    vx: 40,
+    dir: 1,
+    targetX: 160,
+    targetSide: 'player',
+    stage: 'queue',
+    mood: 'neutral',
+    waitTimer: 0,
+    maxWait: 8,
+    eatTimer: 0,
+    walkPhase: 0,
+    hooked: false,
+  });
+  const serveBefore = state.serveClock;
+  assert.equal(tapStreet(state, 160, 148, rng), 'sizzle');
+  assert.ok(state.serveClock > serveBefore);
+
+  // 5) Fallback callout on empty curb
+  assert.equal(tapStreet(state, 20, 40, rng), 'callout');
+});
+
+await test('triggerFever launches Matsuri Fever, persists gauge across nights, and awards goal bonuses', () => {
+  const rng = seeded(303);
+  const state = createGame(1, rng);
+  state.cash = 10_000;
+  buyFood(state, 'fresh_tako');
+  buyFood(state, 'griddle_pro');
+
+  state.leftRival.open = true;
+  state.leftRival.adTimer = 4;
+  state.leftRival.toutActive = true;
+  state.fever = FEVER_FULL;
+  const pullBefore = computeShopStats(state).playerPull;
+  const speedBefore = computeShopStats(state).serveTime;
+
+  assert.equal(triggerFever(state, rng), true);
+  assert.equal(state.fever, 0);
+  assert.ok(state.feverTimer > 0);
+  assert.equal(state.feverCount, 1);
+  assert.equal(state.leftRival.adTimer, 0);
+  assert.equal(state.leftRival.toutStun, 3.0);
+  const statsDuring = computeShopStats(state);
+  assert.ok(statsDuring.playerPull > pullBefore);
+  assert.ok(statsDuring.serveTime < speedBefore);
+
+  // Complete Night 1 serve goal (6 serves -> +¥350 bonus)
+  for (let i = 0; i < 7; i += 1) {
+    state.shoppers.push({
+      id: 700 + i,
+      kind: 'tourist',
+      x: 155,
+      y: 185,
+      vx: 45,
+      dir: 1,
+      targetX: 155,
+      targetSide: 'player',
+      stage: 'queue',
+      mood: 'neutral',
+      waitTimer: 0,
+      maxWait: 10,
+      eatTimer: 0,
+      walkPhase: 0,
+      hooked: true,
+    });
+  }
+  while (state.phase === 'night') {
+    stepNight(state, 0.1, rng);
+  }
+  const settledStats = computeShopStats(state);
+  assert.equal(nightGoalProgress(state, settledStats).done, true);
+  assert.equal(state.nightGoalDone, true);
+  assert.equal(state.nightGoalBonus, 350);
+  assert.equal(state.lastLedger?.goalMet, true);
+  assert.equal(state.lastLedger.goalBonus, 350);
+
+  // Verify Fever charge persists across advanceNight while feverTimer/goal reset
+  state.fever = 42;
+  assert.equal(advanceNight(state, rng), true);
+  assert.equal(state.fever, 42);
+  assert.equal(state.feverTimer, 0);
+  assert.equal(state.nightGoalDone, false);
 });
 
 await test('balanced strategy outperforms passive and sign-spam runs across all difficulty levels', () => {

@@ -9,9 +9,12 @@ export const NIGHT_DURATION = 20;
 export const BASE_TASTE = 1;
 export const BASE_COGS = 220;
 export const BASE_CAPACITY = 3;
-export const BASE_SERVE_TIME = 1.75;
+export const BASE_SERVE_TIME = 1.55;
 export const BASE_STALL_ATTN = 4;
 export const WALK_BY_WEIGHT = 30;
+export const COMBO_WINDOW = 4.6;
+export const FEVER_FULL = 100;
+export const FEVER_DURATION = 7.0;
 
 export interface GameLevel extends Level {
   startCash: number;
@@ -139,8 +142,8 @@ export const SIGNS: Readonly<Record<SignId, SignDef>> = {
     name: 'GOLDEN BILLIKEN',
     short: 'BILLIKEN',
     tag: '+35% tips & foot rub',
-    cost: 3800,
-    upgradeCost: 3600,
+    cost: 3400,
+    upgradeCost: 3200,
     attnLv1: 28,
     attnLv2: 44,
     upkeepLv1: 150,
@@ -156,8 +159,8 @@ export const SIGNS: Readonly<Record<SignId, SignDef>> = {
     name: 'GIANT 3D OCTOPUS',
     short: '3D OCTOPUS',
     tag: 'Huge tourist magnet',
-    cost: 6500,
-    upgradeCost: 6000,
+    cost: 5200,
+    upgradeCost: 4800,
     attnLv1: 62,
     attnLv2: 95,
     upkeepLv1: 420,
@@ -173,8 +176,8 @@ export const SIGNS: Readonly<Record<SignId, SignDef>> = {
     name: 'NEBUTA FLOAT SIGN',
     short: 'NEBUTA',
     tag: '40% ad shield + icon',
-    cost: 11500,
-    upgradeCost: 10500,
+    cost: 8800,
+    upgradeCost: 8000,
     attnLv1: 105,
     attnLv2: 160,
     upkeepLv1: 750,
@@ -281,7 +284,7 @@ export const FOODS: Readonly<Record<FoodId, FoodDef>> = {
     name: 'FLAME YAKITORI',
     short: 'YAKITORI',
     tag: 'Taste +1★, VIP magnet',
-    cost: 5800,
+    cost: 5200,
     taste: 1,
     cogs: 80,
     valueBonus: 180,
@@ -296,7 +299,7 @@ export const FOODS: Readonly<Record<FoodId, FoodDef>> = {
     name: 'SECRET GOLD SAUCE',
     short: 'GOLD SAUCE',
     tag: 'No trap & 2x VIP rush',
-    cost: 9500,
+    cost: 7200,
     taste: 1,
     cogs: 35,
     valueBonus: 220,
@@ -379,6 +382,8 @@ export const DEALS: Readonly<Record<DealId, DealDef>> = {
 export const PRICE_TIERS = [450, 650, 850, 1050, 1300] as const;
 export const DEFAULT_PRICE_INDEX = 1; // ¥650
 
+export type NightGoalKind = 'serve' | 'share' | 'combo' | 'vip';
+
 export interface NightScript {
   night: number;
   title: string;
@@ -394,6 +399,9 @@ export interface NightScript {
   rightLevel: 0 | 1 | 2 | 3;
   rightBasePull: number;
   rightAdInterval: number;
+  goalKind: NightGoalKind;
+  goalTarget: number;
+  goalBonus: number;
 }
 
 export const NIGHT_SCRIPTS: readonly NightScript[] = [
@@ -401,7 +409,7 @@ export const NIGHT_SCRIPTS: readonly NightScript[] = [
     night: 1,
     title: 'GRAND OPENING',
     hint: 'Calm street—build signs & taste early!',
-    spawnRate: 0.62,
+    spawnRate: 0.74,
     touristShare: 0.45,
     vipChance: 0,
     leftOpen: false,
@@ -412,12 +420,15 @@ export const NIGHT_SCRIPTS: readonly NightScript[] = [
     rightLevel: 0,
     rightBasePull: 0,
     rightAdInterval: 0,
+    goalKind: 'serve',
+    goalTarget: 6,
+    goalBonus: 350,
   },
   {
     night: 2,
     title: 'DARUMA MOVES IN',
     hint: 'Daruma Katsu opens on the left plot!',
-    spawnRate: 0.72,
+    spawnRate: 0.84,
     touristShare: 0.48,
     vipChance: 0.04,
     leftOpen: true,
@@ -428,12 +439,15 @@ export const NIGHT_SCRIPTS: readonly NightScript[] = [
     rightLevel: 0,
     rightBasePull: 0,
     rightAdInterval: 0,
+    goalKind: 'share',
+    goalTarget: 50,
+    goalBonus: 450,
   },
   {
     night: 3,
     title: 'FLYER TOUT WAR',
     hint: 'Daruma hires a megaphone tout to steal guests!',
-    spawnRate: 0.78,
+    spawnRate: 0.9,
     touristShare: 0.5,
     vipChance: 0.06,
     leftOpen: true,
@@ -444,12 +458,15 @@ export const NIGHT_SCRIPTS: readonly NightScript[] = [
     rightLevel: 0,
     rightBasePull: 0,
     rightAdInterval: 0,
+    goalKind: 'combo',
+    goalTarget: 4,
+    goalBonus: 550,
   },
   {
     night: 4,
     title: 'SHOWA NEON OPENS',
     hint: 'Showa Yakiniku opens right; Daruma upgrades!',
-    spawnRate: 0.88,
+    spawnRate: 1.0,
     touristShare: 0.52,
     vipChance: 0.08,
     leftOpen: true,
@@ -460,12 +477,15 @@ export const NIGHT_SCRIPTS: readonly NightScript[] = [
     rightLevel: 1,
     rightBasePull: 28,
     rightAdInterval: 0,
+    goalKind: 'serve',
+    goalTarget: 10,
+    goalBonus: 700,
   },
   {
     night: 5,
     title: 'INFLUENCER WAVE',
     hint: 'VIP bloggers hit Shinsekai—earn Viral Rush!',
-    spawnRate: 0.96,
+    spawnRate: 1.08,
     touristShare: 0.56,
     vipChance: 0.16,
     leftOpen: true,
@@ -476,12 +496,15 @@ export const NIGHT_SCRIPTS: readonly NightScript[] = [
     rightLevel: 1,
     rightBasePull: 34,
     rightAdInterval: 11,
+    goalKind: 'vip',
+    goalTarget: 2,
+    goalBonus: 900,
   },
   {
     night: 6,
     title: 'NEON ARMS RACE',
     hint: 'Both rivals go huge—upgrade signs & griddle!',
-    spawnRate: 1.05,
+    spawnRate: 1.18,
     touristShare: 0.58,
     vipChance: 0.12,
     leftOpen: true,
@@ -492,12 +515,15 @@ export const NIGHT_SCRIPTS: readonly NightScript[] = [
     rightLevel: 2,
     rightBasePull: 52,
     rightAdInterval: 10,
+    goalKind: 'combo',
+    goalTarget: 6,
+    goalBonus: 1100,
   },
   {
     night: 7,
     title: 'RIVAL PRICE BLITZ',
     hint: 'Coordinated rival ads! Keep Counter Blitz ready!',
-    spawnRate: 1.12,
+    spawnRate: 1.26,
     touristShare: 0.6,
     vipChance: 0.14,
     leftOpen: true,
@@ -508,12 +534,15 @@ export const NIGHT_SCRIPTS: readonly NightScript[] = [
     rightLevel: 3,
     rightBasePull: 76,
     rightAdInterval: 8.0,
+    goalKind: 'share',
+    goalTarget: 55,
+    goalBonus: 1300,
   },
   {
     night: 8,
     title: 'SHINSEKAI FESTIVAL',
     hint: 'Massive festival crowd! Claim the crown!',
-    spawnRate: 1.38,
+    spawnRate: 1.52,
     touristShare: 0.68,
     vipChance: 0.18,
     leftOpen: true,
@@ -524,6 +553,9 @@ export const NIGHT_SCRIPTS: readonly NightScript[] = [
     rightLevel: 3,
     rightBasePull: 84,
     rightAdInterval: 7.5,
+    goalKind: 'serve',
+    goalTarget: 14,
+    goalBonus: 1800,
   },
 ];
 

@@ -7,9 +7,12 @@ import {
   BASE_SERVE_TIME,
   BASE_STALL_ATTN,
   BASE_TASTE,
+  COMBO_WINDOW,
   DEAL_IDS,
   DEALS,
   DEFAULT_PRICE_INDEX,
+  FEVER_DURATION,
+  FEVER_FULL,
   FOOD_IDS,
   FOODS,
   LEVELS,
@@ -23,6 +26,7 @@ import {
   type DealId,
   type FoodId,
   type GameLevel,
+  type NightGoalKind,
   type SignId,
 } from './catalog';
 
@@ -40,7 +44,14 @@ export interface TickerMsg {
 export type GameEvent =
   | { kind: 'cash'; x: number; y: number; amount: number; viral: boolean }
   | { kind: 'popup'; x: number; y: number; key: string; tone: 'good' | 'warn' | 'bad' | 'gold' }
-  | { kind: 'sfx'; id: SfxId };
+  | { kind: 'sfx'; id: SfxId; combo?: number }
+  | {
+      kind: 'banner';
+      key: string;
+      vars?: Readonly<Record<string, string | number>>;
+      tone: 'gold' | 'cyan' | 'green' | 'pink';
+      jolt: number;
+    };
 
 export type SfxId =
   | 'cash'
@@ -54,7 +65,14 @@ export type SfxId =
   | 'trap'
   | 'price'
   | 'night_clear'
-  | 'game_over';
+  | 'game_over'
+  | 'fever_ready'
+  | 'fever'
+  | 'hook'
+  | 'shoo'
+  | 'sizzle'
+  | 'goal'
+  | 'combo_drop';
 
 export interface Shopper {
   id: number;
@@ -71,6 +89,7 @@ export interface Shopper {
   maxWait: number;
   eatTimer: number;
   walkPhase: number;
+  hooked: boolean;
 }
 
 export interface RivalState {
@@ -84,6 +103,7 @@ export interface RivalState {
   adStrength: number;
   toutActive: boolean;
   toutX: number;
+  toutStun: number;
 }
 
 export interface NightSummary {
@@ -96,6 +116,9 @@ export interface NightSummary {
   netProfit: number;
   sharePct: number;
   cashAfter: number;
+  goalBonus: number;
+  goalMet: boolean;
+  maxCombo: number;
 }
 
 export interface ShopStats {
@@ -152,6 +175,18 @@ export interface GameState {
   billikenCooldown: number;
   billikenPulse: number;
   serveClock: number;
+  combo: number;
+  comboTimer: number;
+  bestCombo: number;
+  nightBestCombo: number;
+  fever: number;
+  feverTimer: number;
+  feverCount: number;
+  sizzleCooldown: number;
+  nightVipServed: number;
+  nightGoalDone: boolean;
+  nightGoalBonus: number;
+  nightGoalsCleared: number;
   leftRival: RivalState;
   rightRival: RivalState;
   shoppers: Shopper[];
@@ -181,6 +216,7 @@ function makeRivalsForNight(night: number): { left: RivalState; right: RivalStat
       adStrength: 28,
       toutActive: sc.leftAdInterval > 0,
       toutX: 74,
+      toutStun: 0,
     },
     right: {
       side: 'right',
@@ -193,6 +229,7 @@ function makeRivalsForNight(night: number): { left: RivalState; right: RivalStat
       adStrength: 30,
       toutActive: sc.rightAdInterval > 0,
       toutX: 246,
+      toutStun: 0,
     },
   };
 }
@@ -243,6 +280,18 @@ export function createGame(levelIndex: number, rng: () => number): GameState {
     billikenCooldown: 0,
     billikenPulse: 0,
     serveClock: 0,
+    combo: 0,
+    comboTimer: 0,
+    bestCombo: 0,
+    nightBestCombo: 0,
+    fever: 0,
+    feverTimer: 0,
+    feverCount: 0,
+    sizzleCooldown: 0,
+    nightVipServed: 0,
+    nightGoalDone: false,
+    nightGoalBonus: 0,
+    nightGoalsCleared: 0,
     leftRival: rivals.left,
     rightRival: rivals.right,
     shoppers: [],
@@ -261,12 +310,83 @@ export function createGame(levelIndex: number, rng: () => number): GameState {
   return state;
 }
 
+function addFever(state: GameState, amount: number): void {
+  if (state.feverTimer > 0 || amount <= 0) return;
+  const was = state.fever;
+  state.fever = Math.min(FEVER_FULL, state.fever + amount);
+  if (was < FEVER_FULL && state.fever >= FEVER_FULL) {
+    state.ticker = { key: 'FEVER FULL! TAP MATSURI FEVER!' };
+    state.events.push({ kind: 'sfx', id: 'fever_ready' });
+    state.events.push({ kind: 'banner', key: 'FEVER READY!', tone: 'pink', jolt: 4 });
+  }
+}
+
+export function nightGoalProgress(
+  state: GameState,
+  stats: ShopStats,
+): { current: number; target: number; kind: NightGoalKind; bonus: number; done: boolean } {
+  const sc = nightScript(state.night);
+  let current = 0;
+  switch (sc.goalKind) {
+    case 'serve':
+      current = state.nightServed;
+      break;
+    case 'share':
+      current = stats.sharePct;
+      break;
+    case 'combo':
+      current = state.nightBestCombo;
+      break;
+    case 'vip':
+      current = state.nightVipServed;
+      break;
+  }
+  return {
+    current,
+    target: sc.goalTarget,
+    kind: sc.goalKind,
+    bonus: sc.goalBonus,
+    done: state.nightGoalDone,
+  };
+}
+
+function checkNightGoal(state: GameState, stats: ShopStats): void {
+  if (state.nightGoalDone) return;
+  const prog = nightGoalProgress(state, stats);
+  if (prog.current < prog.target) return;
+  state.nightGoalDone = true;
+  state.nightGoalBonus = prog.bonus;
+  state.nightGoalsCleared += 1;
+  state.cash += prog.bonus;
+  state.nightRevenue += prog.bonus;
+  state.hotspot = Math.min(100, state.hotspot + 8);
+  state.peakHotspot = Math.max(state.peakHotspot, state.hotspot);
+  addFever(state, 10);
+  state.ticker = { key: 'NIGHT GOAL CLEAR! +¥{n}', vars: { n: prog.bonus } };
+  state.events.push({ kind: 'sfx', id: 'goal' });
+  state.events.push({ kind: 'cash', x: 160, y: 124, amount: prog.bonus, viral: true });
+  state.events.push({
+    kind: 'banner',
+    key: 'GOAL CLEAR! +¥{n}',
+    vars: { n: prog.bonus },
+    tone: 'green',
+    jolt: 5,
+  });
+}
+
 export function computeRivalPull(rival: RivalState, state: GameState, resist: number): number {
   if (!rival.open) return 0;
   const counterSuppress = state.dealTimers.counter_ad > 0 ? 0.55 : 1;
+  const stunSuppress = rival.toutStun > 0 ? 0.75 : 1;
+  const feverSuppress = state.feverTimer > 0 ? 0.45 : 1;
   const adAdd =
     rival.adTimer > 0 && state.dealTimers.counter_ad <= 0 ? rival.adStrength * (1 - resist) : 0;
-  return (rival.basePull * state.level.rivalScale + adAdd) * counterSuppress;
+  return (
+    (rival.basePull * state.level.rivalScale + adAdd) *
+    counterSuppress *
+    stunSuppress *
+    feverSuppress
+  );
 }
 
 export function computeShopStats(state: GameState): ShopStats {
@@ -325,7 +445,12 @@ export function computeShopStats(state: GameState): ShopStats {
     synergies.push('OSAKA SOUL');
   }
 
-  const tipMultiplier = 1 + hypeBonus + (osakaSoul ? 0.1 : 0);
+  const inFever = state.feverTimer > 0;
+  if (inFever) {
+    speedMult *= 1.4;
+  }
+
+  const tipMultiplier = (1 + hypeBonus + (osakaSoul ? 0.1 : 0)) * (inFever ? 1.5 : 1);
   const expectedTaste = Math.min(5, 1 + Math.floor(signAttention / 56));
   const touristTrapActive =
     signAttention >= 50 && taste < expectedTaste && !state.foods.master_sauce;
@@ -337,9 +462,10 @@ export function computeShopStats(state: GameState): ShopStats {
   const viralPull = state.viralTimer > 0 ? (state.foods.master_sauce ? 68 : 40) : 0;
   const calloutPull = state.calloutPulse > 0 ? 26 : 0;
   const hotspotPull = Math.round(state.hotspot * 0.65);
+  const feverPull = inFever ? 75 : 0;
 
   const playerPull =
-    BASE_STALL_ATTN + signAttention + hotspotPull + dealPull + viralPull + calloutPull;
+    BASE_STALL_ATTN + signAttention + hotspotPull + dealPull + viralPull + calloutPull + feverPull;
   const leftPull = computeRivalPull(state.leftRival, state, adResist);
   const rightPull = computeRivalPull(state.rightRival, state, adResist);
 
@@ -418,6 +544,16 @@ export function buySign(state: GameState, id: SignId): boolean {
     key: nextLv === 1 ? def.short : `${def.short} LV2`,
     tone: 'gold',
   });
+  if (nextLv === 2 || id === 'octopus' || id === 'nebuta' || id === 'billiken') {
+    state.events.push({
+      kind: 'banner',
+      key: nextLv === 2 ? 'UPGRADED {name} TO LV2!' : 'BOUGHT {name}!',
+      vars: { name: def.short },
+      tone: 'gold',
+      jolt: nextLv === 2 || id === 'nebuta' ? 5 : 3,
+    });
+  }
+  addFever(state, nextLv === 2 ? 6 : 4);
   return true;
 }
 
@@ -432,6 +568,16 @@ export function buyFood(state: GameState, id: FoodId): boolean {
   state.ticker = { key: 'BOUGHT {name}!', vars: { name: def.short } };
   state.events.push({ kind: 'sfx', id: 'upgrade' });
   state.events.push({ kind: 'popup', x: 160, y: 126, key: def.short, tone: 'good' });
+  if (id === 'master_sauce') {
+    state.events.push({
+      kind: 'banner',
+      key: 'BOUGHT {name}!',
+      vars: { name: def.short },
+      tone: 'gold',
+      jolt: 5,
+    });
+  }
+  addFever(state, 4);
   return true;
 }
 
@@ -447,6 +593,7 @@ export function triggerDeal(state: GameState, id: DealId): boolean {
     state.ticker = { key: 'BOUGHT {name}!', vars: { name: def.short } };
     state.events.push({ kind: 'sfx', id: 'deal' });
     state.events.push({ kind: 'popup', x: 160, y: 124, key: def.short, tone: 'gold' });
+    addFever(state, 4);
     return true;
   }
 
@@ -466,12 +613,19 @@ export function triggerDeal(state: GameState, id: DealId): boolean {
       : { key: 'ACTIVATED {name}!', vars: { name: def.short } };
     state.events.push({ kind: 'sfx', id: 'counter_ad' });
     state.events.push({ kind: 'popup', x: 160, y: 112, key: def.short, tone: 'gold' });
+    if (crushed) {
+      state.events.push({ kind: 'banner', key: 'COUNTER BLITZ!', tone: 'cyan', jolt: 6 });
+      addFever(state, 6);
+    } else {
+      addFever(state, 3);
+    }
     return true;
   }
 
   state.ticker = { key: 'ACTIVATED {name}!', vars: { name: def.short } };
   state.events.push({ kind: 'sfx', id: 'deal' });
   state.events.push({ kind: 'popup', x: 160, y: 118, key: def.short, tone: 'gold' });
+  addFever(state, 3);
   return true;
 }
 
@@ -491,13 +645,15 @@ export function triggerCallout(state: GameState): boolean {
   state.ticker = { key: 'IRASSHAIMASE! +26 PULL!' };
   state.events.push({ kind: 'sfx', id: 'callout' });
   state.events.push({ kind: 'popup', x: 160, y: 122, key: 'SHOUT!', tone: 'gold' });
-  // Rally up to 2 uncommitted passersby within range toward our stall
+  addFever(state, 3);
+  // Rally up to 3 uncommitted passersby within range toward our stall
   let rallied = 0;
   for (const s of state.shoppers) {
-    if (rallied >= 2) break;
-    if (s.stage === 'stroll' && s.targetSide === 'pass' && s.x >= 72 && s.x <= 248) {
+    if (rallied >= 3) break;
+    if (s.stage === 'stroll' && s.targetSide === 'pass' && s.x >= 56 && s.x <= 264) {
       s.targetSide = 'player';
       s.targetX = 136 + ((s.id * 17) % 48);
+      s.hooked = true;
       rallied += 1;
     }
   }
@@ -514,10 +670,151 @@ export function rubBilliken(state: GameState): boolean {
   state.nightRevenue += 60;
   state.hotspot = Math.min(100, state.hotspot + 6);
   state.peakHotspot = Math.max(state.peakHotspot, state.hotspot);
+  if (state.combo > 0) {
+    state.comboTimer = Math.max(state.comboTimer, COMBO_WINDOW);
+  }
+  addFever(state, 4);
   state.ticker = { key: 'BILLIKEN RUBBED! +6 HYPE +¥60' };
   state.events.push({ kind: 'sfx', id: 'billiken' });
   state.events.push({ kind: 'popup', x: 204, y: 146, key: 'RUB! +¥60', tone: 'gold' });
   return true;
+}
+
+export function sizzleGriddle(state: GameState, x = 160): boolean {
+  if (state.phase !== 'night' || state.sizzleCooldown > 0) return false;
+  const hasQueue = state.shoppers.some((s) => s.stage === 'queue');
+  if (!hasQueue) return false;
+  const stats = computeShopStats(state);
+  state.sizzleCooldown = 0.35;
+  state.serveClock += stats.serveTime * 0.28;
+  state.events.push({ kind: 'sfx', id: 'sizzle' });
+  state.events.push({ kind: 'popup', x, y: 144, key: 'SIZZLE!', tone: 'gold' });
+  return true;
+}
+
+export function triggerFever(state: GameState, rng: () => number): boolean {
+  if (state.phase !== 'night' || state.fever < FEVER_FULL || state.feverTimer > 0) {
+    return false;
+  }
+  state.fever = 0;
+  state.feverTimer = FEVER_DURATION;
+  state.feverCount += 1;
+  if (state.combo > 0) {
+    state.comboTimer = Math.max(state.comboTimer, 6.0);
+  }
+  state.leftRival.adTimer = 0;
+  state.rightRival.adTimer = 0;
+  if (state.leftRival.toutActive)
+    state.leftRival.toutStun = Math.max(state.leftRival.toutStun, 3.0);
+  if (state.rightRival.toutActive) {
+    state.rightRival.toutStun = Math.max(state.rightRival.toutStun, 3.0);
+  }
+
+  const stats = computeShopStats(state);
+  const festivalSpawns: readonly { kind: ShopperKind; x: number }[] = [
+    { kind: 'vip', x: 24 },
+    { kind: 'tourist', x: 296 },
+    { kind: 'tourist', x: 52 },
+  ];
+  for (const spec of festivalSpawns) {
+    if (state.shoppers.length < 28) {
+      pushShopper(state, stats, rng, {
+        initX: spec.x,
+        forcedKind: spec.kind,
+        forcePlayer: true,
+        hooked: true,
+      });
+    }
+  }
+
+  state.ticker = { key: 'MATSURI FEVER!! 2X SPEED & TIPS!' };
+  state.events.push({ kind: 'sfx', id: 'fever' });
+  state.events.push({ kind: 'banner', key: 'MATSURI FEVER!!', tone: 'pink', jolt: 9 });
+  return true;
+}
+
+export function tapStreet(
+  state: GameState,
+  x: number,
+  y: number,
+  rng: () => number,
+): 'billiken' | 'shoo' | 'hook' | 'sizzle' | 'callout' | 'none' {
+  if (state.phase !== 'night') return 'none';
+
+  // 1) Golden Billiken curb rub
+  if (
+    state.signs.billiken >= 1 &&
+    state.billikenCooldown <= 0 &&
+    x >= 196 &&
+    x <= 242 &&
+    y >= 136 &&
+    y <= 184
+  ) {
+    if (rubBilliken(state)) return 'billiken';
+  }
+
+  // 2) Shoo open rival's megaphone tout
+  for (const rival of [state.leftRival, state.rightRival]) {
+    if (!rival.open || !rival.toutActive || rival.toutStun > 0) continue;
+    if (Math.hypot(x - rival.toutX, y - 168) <= 24) {
+      const wasAd = rival.adTimer > 0;
+      rival.toutStun = 3.0;
+      rival.adTimer = Math.max(0, rival.adTimer - 2.5);
+      state.cash += 80;
+      state.nightRevenue += 80;
+      state.hotspot = Math.min(100, state.hotspot + 5);
+      state.peakHotspot = Math.max(state.peakHotspot, state.hotspot);
+      if (state.combo > 0) {
+        state.comboTimer += 1.0;
+      }
+      addFever(state, 5);
+      state.ticker = { key: 'SHOOED RIVAL TOUT! +¥80' };
+      state.events.push({ kind: 'sfx', id: 'shoo' });
+      state.events.push({ kind: 'popup', x: rival.toutX, y: 150, key: 'SHOO! +¥80', tone: 'gold' });
+      if (wasAd) {
+        state.events.push({ kind: 'banner', key: 'OUT-SHOUTED!', tone: 'gold', jolt: 4 });
+      }
+      return 'shoo';
+    }
+  }
+
+  // 3) Hook / steal nearest strolling shopper not already headed to our stall
+  let nearest: Shopper | null = null;
+  let bestDist = 24;
+  for (const s of state.shoppers) {
+    if (s.stage !== 'stroll' || s.targetSide === 'player') continue;
+    const dist = Math.hypot(x - s.x, y - (s.y - 13));
+    if (dist <= bestDist) {
+      bestDist = dist;
+      nearest = s;
+    }
+  }
+  if (nearest !== null) {
+    const wasRival = nearest.targetSide === 'left' || nearest.targetSide === 'right';
+    nearest.targetSide = 'player';
+    nearest.targetX = 124 + ((nearest.id * 17) % 72);
+    nearest.hooked = true;
+    nearest.vx = Math.max(nearest.vx, 50 + rng() * 10);
+    addFever(state, wasRival || nearest.kind === 'vip' ? 4 : 2);
+    state.events.push({ kind: 'sfx', id: 'hook' });
+    state.events.push({
+      kind: 'popup',
+      x: nearest.x,
+      y: nearest.y - 26,
+      key: wasRival ? 'STEAL!' : 'HOOKED!',
+      tone: 'gold',
+    });
+    return 'hook';
+  }
+
+  // 4) Tap the central griddle/counter to speed-cook the queue
+  if (x >= 96 && x <= 224 && y >= 118 && y <= 178) {
+    if (sizzleGriddle(state, x)) return 'sizzle';
+  }
+
+  // 5) Fallback: shout callout across the street
+  if (triggerCallout(state)) return 'callout';
+  return 'none';
 }
 
 function chooseTarget(
@@ -554,24 +851,33 @@ function chooseTarget(
   return 'pass';
 }
 
-function spawnShopper(state: GameState, stats: ShopStats, rng: () => number, initX?: number): void {
+function pushShopper(
+  state: GameState,
+  stats: ShopStats,
+  rng: () => number,
+  opts?: { initX?: number; forcedKind?: ShopperKind; forcePlayer?: boolean; hooked?: boolean },
+): void {
   const sc = nightScript(state.night);
-  const fromLeft = rng() < 0.5;
+  const fromLeft = opts?.initX !== undefined ? opts.initX < 160 : rng() < 0.5;
   const dir: 1 | -1 = fromLeft ? 1 : -1;
-  const x = initX ?? (fromLeft ? -10 : 330);
+  const x = opts?.initX ?? (fromLeft ? -10 : 330);
   const y = 181 + rng() * 19;
 
-  const vipChance = sc.vipChance + (state.hotspot >= 50 ? 0.08 : 0) + stats.vipBonus * 0.08;
-  const touristRate = Math.min(
-    0.84,
-    sc.touristShare * (state.dealTimers.lucky_stamp > 0 ? 1.35 : 1),
-  );
-  const kindRoll = rng();
   let kind: ShopperKind = 'local';
-  if (kindRoll < vipChance) kind = 'vip';
-  else if (kindRoll < vipChance + touristRate * (1 - vipChance)) kind = 'tourist';
+  if (opts?.forcedKind !== undefined) {
+    kind = opts.forcedKind;
+  } else {
+    const vipChance = sc.vipChance + (state.hotspot >= 50 ? 0.08 : 0) + stats.vipBonus * 0.08;
+    const touristRate = Math.min(
+      0.84,
+      sc.touristShare * (state.dealTimers.lucky_stamp > 0 ? 1.35 : 1),
+    );
+    const kindRoll = rng();
+    if (kindRoll < vipChance) kind = 'vip';
+    else if (kindRoll < vipChance + touristRate * (1 - vipChance)) kind = 'tourist';
+  }
 
-  const targetSide = chooseTarget(kind, stats, state, rng);
+  const targetSide = opts?.forcePlayer === true ? 'player' : chooseTarget(kind, stats, state, rng);
   let targetX = dir > 0 ? 340 : -20;
   if (targetSide === 'player') {
     targetX = 124 + rng() * 72;
@@ -586,7 +892,7 @@ function spawnShopper(state: GameState, stats: ShopStats, rng: () => number, ini
     kind,
     x,
     y,
-    vx: 40 + rng() * 14,
+    vx: (opts?.hooked === true ? 52 : 40) + rng() * 14,
     dir,
     targetX,
     targetSide,
@@ -596,8 +902,13 @@ function spawnShopper(state: GameState, stats: ShopStats, rng: () => number, ini
     maxWait: (4.4 + rng() * 1.4) * state.level.patienceMult,
     eatTimer: 0,
     walkPhase: rng() * Math.PI * 2,
+    hooked: opts?.hooked ?? false,
   });
   state.nextShopperId += 1;
+}
+
+function spawnShopper(state: GameState, stats: ShopStats, rng: () => number, initX?: number): void {
+  pushShopper(state, stats, rng, initX !== undefined ? { initX } : undefined);
 }
 
 function seedInitialCrowd(state: GameState, rng: () => number): void {
@@ -612,6 +923,23 @@ function maxWillingFor(kind: ShopperKind, stats: ShopStats, state: GameState): n
   return state.dealTimers.happy_hour > 0 ? raw + 80 : raw;
 }
 
+function dropCombo(state: GameState): void {
+  if (state.combo >= 3) {
+    state.events.push({ kind: 'sfx', id: 'combo_drop' });
+  }
+  state.combo = 0;
+  state.comboTimer = 0;
+}
+
+function comboBannerFor(combo: number): { key: string; jolt: number } | null {
+  if (combo === 3) return { key: 'SIZZLING! x{n}', jolt: 2 };
+  if (combo === 5) return { key: 'HOT STREAK! x{n}', jolt: 4 };
+  if (combo === 8) return { key: 'PACKED HOUSE! x{n}', jolt: 6 };
+  if (combo === 12) return { key: 'OSAKA RUSH! x{n}', jolt: 7 };
+  if (combo >= 16 && combo % 4 === 0) return { key: 'SIGNSEKAI!! x{n}', jolt: 9 };
+  return null;
+}
+
 function serveCustomer(
   state: GameState,
   shopper: Shopper,
@@ -623,27 +951,15 @@ function serveCustomer(
     : 0;
   const trapped = trapChance > 0 && rng() < trapChance;
 
-  const comboSpend = state.drinkCombo ? 240 : 0;
-  let tips = 0;
-  if (!trapped) {
-    const baseTip =
-      Math.round((state.hotspot / 100) * 90) +
-      (shopper.kind === 'vip' ? 160 : shopper.kind === 'tourist' ? 45 : 20) +
-      (state.dealTimers.lucky_stamp > 0 ? (state.signs.billiken >= 1 ? 180 : 120) : 0);
-    tips = Math.round(baseTip * stats.tipMultiplier);
-  }
-
-  const plateRev = stats.effectivePrice + comboSpend + tips;
-  state.cash += plateRev - stats.cogs;
-  state.nightServed += 1;
-  state.totalServed += 1;
-  state.nightRevenue += plateRev;
-  state.nightCogs += stats.cogs;
-
-  shopper.stage = 'eating';
-  shopper.eatTimer = 0.85;
-
   if (trapped) {
+    dropCombo(state);
+    state.cash += stats.effectivePrice + (state.drinkCombo ? 240 : 0) - stats.cogs;
+    state.nightServed += 1;
+    state.totalServed += 1;
+    state.nightRevenue += stats.effectivePrice + (state.drinkCombo ? 240 : 0);
+    state.nightCogs += stats.cogs;
+    shopper.stage = 'eating';
+    shopper.eatTimer = 0.85;
     shopper.mood = 'trap';
     state.hotspot = Math.max(0, state.hotspot - 8);
     state.ticker = { key: 'TOURIST TRAP! UPGRADE FOOD QUALITY!' };
@@ -652,6 +968,32 @@ function serveCustomer(
     return;
   }
 
+  state.combo += 1;
+  state.comboTimer = state.feverTimer > 0 ? Math.max(COMBO_WINDOW, 6.0) : COMBO_WINDOW;
+  state.bestCombo = Math.max(state.bestCombo, state.combo);
+  state.nightBestCombo = Math.max(state.nightBestCombo, state.combo);
+
+  const comboTipMult = 1 + Math.min(1.0, (state.combo - 1) * 0.1);
+  const comboSpend = state.drinkCombo ? 240 : 0;
+  const baseTip =
+    Math.round((state.hotspot / 100) * 90) +
+    (shopper.kind === 'vip' ? 160 : shopper.kind === 'tourist' ? 45 : 20) +
+    (state.dealTimers.lucky_stamp > 0 ? (state.signs.billiken >= 1 ? 180 : 120) : 0);
+  const tips = Math.round(baseTip * stats.tipMultiplier * comboTipMult);
+
+  const plateRev = stats.effectivePrice + comboSpend + tips;
+  state.cash += plateRev - stats.cogs;
+  state.nightServed += 1;
+  state.totalServed += 1;
+  state.nightRevenue += plateRev;
+  state.nightCogs += stats.cogs;
+  if (shopper.kind === 'vip') {
+    state.nightVipServed += 1;
+  }
+
+  shopper.stage = 'eating';
+  shopper.eatTimer = 0.85;
+
   const happyGain =
     (shopper.kind === 'vip' ? 12 : shopper.kind === 'tourist' ? 4 : 3) *
     (state.dealTimers.happy_hour > 0 ? 1.5 : 1) *
@@ -659,25 +1001,45 @@ function serveCustomer(
   state.hotspot = Math.min(100, Math.round(state.hotspot + happyGain));
   state.peakHotspot = Math.max(state.peakHotspot, state.hotspot);
 
+  addFever(state, (shopper.kind === 'vip' ? 6 : 2) + Math.min(2, Math.floor(state.combo / 4)));
+
+  const milestone = comboBannerFor(state.combo);
+  if (milestone !== null) {
+    addFever(state, 3);
+    state.events.push({
+      kind: 'banner',
+      key: milestone.key,
+      vars: { n: state.combo },
+      tone: 'gold',
+      jolt: milestone.jolt,
+    });
+  }
+
   if (shopper.kind === 'vip') {
     shopper.mood = 'viral';
     state.viralTimer = state.foods.master_sauce ? 7.5 : 5.5;
     state.ticker = { key: 'VIP VIRAL RUSH!! +40 PULL!' };
-    state.events.push({ kind: 'sfx', id: 'viral' });
+    state.events.push({ kind: 'sfx', id: 'viral', combo: state.combo });
     state.events.push({ kind: 'cash', x: shopper.x, y: 154, amount: plateRev, viral: true });
     state.events.push({ kind: 'popup', x: shopper.x, y: 144, key: 'VIRAL!', tone: 'gold' });
+    state.events.push({ kind: 'banner', key: 'VIP VIRAL RUSH!', tone: 'cyan', jolt: 5 });
   } else {
     shopper.mood = 'happy';
-    state.events.push({ kind: 'sfx', id: 'cash' });
+    state.events.push({ kind: 'sfx', id: 'cash', combo: state.combo });
     state.events.push({ kind: 'cash', x: shopper.x, y: 156, amount: plateRev, viral: false });
     if (stats.taste >= 4 && rng() < 0.45) {
       state.events.push({ kind: 'popup', x: shopper.x, y: 146, key: 'UMAI!', tone: 'good' });
     }
   }
+
+  checkNightGoal(state, stats);
 }
 
 function stepRival(rival: RivalState, adInterval: number, state: GameState, dt: number): void {
   if (!rival.open) return;
+  if (rival.toutStun > 0) {
+    rival.toutStun = Math.max(0, rival.toutStun - dt);
+  }
   if (rival.adTimer > 0) {
     rival.adTimer = Math.max(0, rival.adTimer - dt);
   }
@@ -686,7 +1048,7 @@ function stepRival(rival: RivalState, adInterval: number, state: GameState, dt: 
       rival.adCooldown -= dt;
       if (rival.adCooldown <= 0) {
         rival.adCooldown = adInterval;
-        if (state.dealTimers.counter_ad <= 0) {
+        if (state.dealTimers.counter_ad <= 0 && state.feverTimer <= 0) {
           rival.adTimer = 5.5;
           state.hotspot = Math.max(0, state.hotspot - (state.signs.nebuta >= 1 ? 2 : 5));
           state.ticker = {
@@ -697,7 +1059,7 @@ function stepRival(rival: RivalState, adInterval: number, state: GameState, dt: 
       }
     }
   }
-  if (rival.toutActive) {
+  if (rival.toutActive && rival.toutStun <= 0) {
     const base = rival.side === 'left' ? 76 : 244;
     const sweep = Math.sin(state.animClock * 2.1 + (rival.side === 'left' ? 0 : 1.7)) * 18;
     rival.toutX = base + sweep;
@@ -723,6 +1085,9 @@ function settleNight(state: GameState, stats: ShopStats): void {
     netProfit,
     sharePct: avgShare,
     cashAfter: state.cash,
+    goalBonus: state.nightGoalBonus,
+    goalMet: state.nightGoalDone,
+    maxCombo: state.nightBestCombo,
   };
 
   if (state.cash < 0) {
@@ -749,6 +1114,15 @@ export function stepNight(state: GameState, dt: number, rng: () => number): void
   }
   if (state.billikenPulse > 0) state.billikenPulse = Math.max(0, state.billikenPulse - dt);
   if (state.viralTimer > 0) state.viralTimer = Math.max(0, state.viralTimer - dt);
+  if (state.feverTimer > 0) state.feverTimer = Math.max(0, state.feverTimer - dt);
+  if (state.sizzleCooldown > 0) state.sizzleCooldown = Math.max(0, state.sizzleCooldown - dt);
+
+  if (state.combo > 0) {
+    state.comboTimer -= dt;
+    if (state.comboTimer <= 0) {
+      dropCombo(state);
+    }
+  }
 
   for (const id of DEAL_IDS) {
     if (id === 'drink_combo') continue;
@@ -764,14 +1138,16 @@ export function stepNight(state: GameState, dt: number, rng: () => number): void
   const stats = computeShopStats(state);
   state.shareSamplesSum += stats.sharePct;
   state.shareSamplesCount += 1;
+  checkNightGoal(state, stats);
 
-  // Spawn pedestrians steadily based on night pace + hotspot buzz + lucky raffle
+  // Spawn pedestrians steadily based on night pace + hotspot buzz + lucky raffle + Matsuri Fever
   const spawnMult =
-    1 + (state.hotspot >= 60 ? 0.16 : 0) + (state.dealTimers.lucky_stamp > 0 ? 0.25 : 0);
+    (1 + (state.hotspot >= 60 ? 0.16 : 0) + (state.dealTimers.lucky_stamp > 0 ? 0.25 : 0)) *
+    (state.feverTimer > 0 ? 1.55 : 1);
   state.spawnAccum += dt * sc.spawnRate * spawnMult;
   while (state.spawnAccum >= 1) {
     state.spawnAccum -= 1;
-    if (state.shoppers.length < 22) {
+    if (state.shoppers.length < 24) {
       spawnShopper(state, stats, rng);
     }
   }
@@ -800,6 +1176,7 @@ export function stepNight(state: GameState, dt: number, rng: () => number): void
               s.mood = 'pricey';
               s.dir = rng() < 0.5 ? -1 : 1;
               state.hotspot = Math.max(0, state.hotspot - 2);
+              dropCombo(state);
               state.events.push({
                 kind: 'popup',
                 x: s.x,
@@ -811,6 +1188,7 @@ export function stepNight(state: GameState, dt: number, rng: () => number): void
               s.stage = 'leave';
               s.mood = 'impatient';
               s.dir = rng() < 0.5 ? -1 : 1;
+              dropCombo(state);
             } else {
               s.stage = 'queue';
               s.waitTimer = 0;
@@ -833,6 +1211,7 @@ export function stepNight(state: GameState, dt: number, rng: () => number): void
         s.mood = 'impatient';
         s.dir = rng() < 0.5 ? -1 : 1;
         state.hotspot = Math.max(0, state.hotspot - 3);
+        dropCombo(state);
       }
     } else if (s.stage === 'eating' || s.stage === 'rival') {
       s.eatTimer -= dt;
@@ -876,6 +1255,14 @@ export function advanceNight(state: GameState, rng: () => number): boolean {
   state.nightServed = 0;
   state.nightRevenue = 0;
   state.nightCogs = 0;
+  state.nightVipServed = 0;
+  state.nightBestCombo = 0;
+  state.nightGoalDone = false;
+  state.nightGoalBonus = 0;
+  state.combo = 0;
+  state.comboTimer = 0;
+  state.feverTimer = 0;
+  state.sizzleCooldown = 0;
   state.shareSamplesSum = 0;
   state.shareSamplesCount = 0;
   state.serveClock = 0;
@@ -903,12 +1290,15 @@ export function advanceNight(state: GameState, rng: () => number): boolean {
 }
 
 export function baseScoreOf(state: GameState): number {
-  const winBonus = state.phase === 'won' ? 6000 : 0;
+  const winBonus = state.phase === 'won' ? 5000 : 0;
   const raw =
-    Math.max(0, state.totalProfit) * 0.55 +
-    Math.max(0, state.cash) * 0.3 +
-    state.peakHotspot * 70 +
-    state.totalServed * 50 +
+    Math.max(0, state.totalProfit) * 0.1 +
+    Math.max(0, state.cash) * 0.05 +
+    state.peakHotspot * 30 +
+    state.totalServed * 35 +
+    state.bestCombo * 120 +
+    state.nightGoalsCleared * 500 +
+    state.feverCount * 450 +
     winBonus;
   return Math.max(0, Math.round(raw));
 }
