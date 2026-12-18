@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Signsekai!</title>
+    <link rel="stylesheet" href="../engine/font.css" />
+    <link rel="stylesheet" href="../engine/base.css" />
+    <style>
+      /* Osaka Shinsekai at night: lantern amber, takoyaki red, neon cyan & lucky gold. */
+      :root {
+        --bg: #120a18;
+        --ink: #fff4df;
+        --red: #e8443a;
+        --yellow: #ffd257;
+        --panel: #221329;
+        --cyan: #58e3ff;
+        --green: #8fd14f;
+      }
+
+      #stage {
+        touch-action: manipulation;
+        background: var(--bg);
+      }
+
+      /* Top 45% live street canvas (320x216 at 2x = 640x432) */
+      #game {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 67.5cqw;
+        cursor: pointer;
+      }
+
+      #hud {
+        z-index: 3;
+        height: 6.4cqw;
+        padding: 1.1cqw 2cqw;
+        font-size: 2.55cqw;
+        background: linear-gradient(180deg, #0b0718e6 0%, #0b071877 78%, transparent 100%);
+      }
+      #hud .row {
+        gap: 1.4cqw;
+      }
+      #night {
+        color: var(--yellow);
+      }
+      #cash {
+        color: var(--green);
+      }
+      #clock {
+        color: var(--cyan);
+      }
+      #mute {
+        font-size: 2.15cqw;
+        border: 0.35cqw solid var(--ink);
+        padding: 0.35em 0.55em;
+      }
+
+      /* Bottom 55% fixed-height management console */
+      #console {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 67.5cqw;
+        height: 82.5cqw;
+        padding: 1.3cqw 2cqw 1.6cqw;
+        display: flex;
+        flex-direction: column;
+        gap: 1.1cqw;
+        background: #140c1a;
+        border-top: 0.7cqw solid var(--ink);
+      }
+      #console[hidden] {
+        display: none;
+      }
+
+      #ticker {
+        height: 5.2cqw;
+        min-height: 5.2cqw;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        font-size: 1.9cqw;
+        line-height: 1.15;
+        padding: 0 1cqw;
+        background: #1d1024;
+        border: 0.45cqw solid #6d4b7a;
+        color: var(--yellow);
+        overflow: hidden;
+        white-space: nowrap;
+      }
+      #ticker.warn {
+        border-color: var(--red);
+        color: #ff8f85;
+      }
+
+      #kpis {
+        height: 8.6cqw;
+        min-height: 8.6cqw;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 1cqw;
+        overflow: hidden;
+      }
+      .kpi {
+        min-width: 0;
+        height: 100%;
+        background: #201329;
+        border: 0.45cqw solid #5a3c68;
+        padding: 0.7cqw 0.6cqw;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        overflow: hidden;
+      }
+      .kpi .kl {
+        font-size: 1.55cqw;
+        line-height: 1.1;
+        color: #cdb8da;
+        white-space: nowrap;
+      }
+      .kpi .kv {
+        font-size: 2.35cqw;
+        line-height: 1.1;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+      .kpi .kv.trap {
+        color: #ff6e66;
+      }
+      .kpi .kv.hot {
+        color: var(--yellow);
+      }
+      .kpi .kv.good {
+        color: var(--green);
+      }
+
+      #tabs {
+        height: 7.4cqw;
+        min-height: 7.4cqw;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 1cqw;
+        overflow: hidden;
+      }
+      .tab {
+        font: inherit;
+        height: 100%;
+        min-width: 0;
+        font-size: 2.25cqw;
+        line-height: 1.1;
+        color: #d8c7e4;
+        background: #23152d;
+        border: 0.5cqw solid #7b5e8a;
+        box-shadow: 0.4cqw 0.4cqw 0 #000;
+        cursor: pointer;
+        padding: 0 0.4cqw;
+        overflow: hidden;
+        white-space: nowrap;
+      }
+      .tab.active {
+        color: #1c1014;
+        background: var(--yellow);
+        border-color: var(--ink);
+      }
+      .tab.alert {
+        border-color: var(--red);
+        color: #ff9a90;
+      }
+      .tab.active.alert {
+        color: #1c1014;
+      }
+
+      #pane {
+        height: 44.5cqw;
+        min-height: 44.5cqw;
+        overflow: hidden;
+      }
+
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: repeat(3, minmax(0, 1fr));
+        gap: 1.1cqw;
+        height: 100%;
+      }
+      .card {
+        font: inherit;
+        min-width: 0;
+        min-height: 0;
+        height: 100%;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        text-align: start;
+        padding: 0.75cqw 0.95cqw;
+        color: var(--ink);
+        background: #261731;
+        border: 0.5cqw solid #8b749c;
+        box-shadow: 0.45cqw 0.45cqw 0 #000;
+        cursor: pointer;
+      }
+      .card:active:not(:disabled) {
+        transform: translate(0.3cqw, 0.3cqw);
+        box-shadow: 0.15cqw 0.15cqw 0 #000;
+      }
+      .card.afford {
+        border-color: var(--yellow);
+        background: #2e1d3b;
+      }
+      .card.owned {
+        border-color: var(--green);
+        background: #1b2a22;
+      }
+      .card.active-deal {
+        border-color: var(--cyan);
+        background: #162836;
+      }
+      .card:disabled {
+        opacity: 0.56;
+        cursor: default;
+      }
+      .card.owned:disabled,
+      .card.active-deal:disabled {
+        opacity: 0.92;
+      }
+
+      .c-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6cqw;
+        height: 3.1cqw;
+        overflow: hidden;
+      }
+      .c-title {
+        font-size: 1.85cqw;
+        line-height: 1.1;
+        color: var(--yellow);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .c-lv {
+        flex: none;
+        font-size: 1.45cqw;
+        line-height: 1.1;
+        padding: 0.25cqw 0.45cqw;
+        background: #140b19;
+        border: 0.25cqw solid #8b749c;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+      .c-mid {
+        display: flex;
+        align-items: center;
+        gap: 0.85cqw;
+        height: 5.5cqw;
+        overflow: hidden;
+      }
+      .c-ico {
+        flex: none;
+        width: 5.2cqw;
+        height: 5.2cqw;
+        background-repeat: no-repeat;
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+      }
+      .c-info {
+        min-width: 0;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 0.45cqw;
+        overflow: hidden;
+      }
+      .c-fx {
+        font-size: 1.55cqw;
+        line-height: 1.15;
+        color: var(--cyan);
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .c-sub {
+        font-size: 1.42cqw;
+        line-height: 1.15;
+        color: #d6c3e2;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .c-bot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6cqw;
+        height: 3cqw;
+        overflow: hidden;
+        border-top: 0.25cqw solid #ffffff1c;
+        padding-top: 0.35cqw;
+      }
+      .c-cost {
+        font-size: 1.75cqw;
+        line-height: 1.1;
+        color: var(--green);
+        white-space: nowrap;
+      }
+      .c-act {
+        font-size: 1.5cqw;
+        line-height: 1.1;
+        color: var(--yellow);
+        white-space: nowrap;
+      }
+
+      /* Pricing & Balance Pane */
+      .price-pane {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 1.1cqw;
+        overflow: hidden;
+      }
+      .price-hero {
+        height: 11.4cqw;
+        min-height: 11.4cqw;
+        display: flex;
+        align-items: center;
+        gap: 1.2cqw;
+        background: #241630;
+        border: 0.5cqw solid var(--yellow);
+        padding: 1cqw 1.2cqw;
+        overflow: hidden;
+      }
+      .p-step {
+        font: inherit;
+        width: 11cqw;
+        height: 100%;
+        font-size: 4cqw;
+        color: #1c1014;
+        background: var(--yellow);
+        border: 0.5cqw solid var(--ink);
+        box-shadow: 0.45cqw 0.45cqw 0 #000;
+        cursor: pointer;
+      }
+      .p-step:disabled {
+        opacity: 0.42;
+        cursor: default;
+      }
+      .p-mid {
+        flex: 1;
+        min-width: 0;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        gap: 0.6cqw;
+        overflow: hidden;
+      }
+      .p-lbl {
+        font-size: 1.6cqw;
+        color: #d6c3e2;
+        white-space: nowrap;
+      }
+      .p-val {
+        font-size: 3.4cqw;
+        color: var(--yellow);
+        white-space: nowrap;
+      }
+      .p-vibe {
+        font-size: 1.7cqw;
+        color: var(--cyan);
+        white-space: nowrap;
+      }
+      .p-grid {
+        height: 23.6cqw;
+        min-height: 23.6cqw;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: repeat(2, minmax(0, 1fr));
+        gap: 1.1cqw;
+        overflow: hidden;
+      }
+      .p-box {
+        min-height: 0;
+        background: #201329;
+        border: 0.45cqw solid #6b4e7d;
+        padding: 1cqw 1.2cqw;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        overflow: hidden;
+      }
+      .p-box.bad {
+        border-color: var(--red);
+        background: #2d121a;
+      }
+      .p-box.good {
+        border-color: var(--green);
+        background: #172720;
+      }
+      .p-box .l {
+        font-size: 1.6cqw;
+        color: #cdb8da;
+        white-space: nowrap;
+      }
+      .p-box .v {
+        font-size: 2.25cqw;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+      .p-synergy {
+        height: 7.3cqw;
+        min-height: 7.3cqw;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0 1.2cqw;
+        font-size: 1.75cqw;
+        color: var(--yellow);
+        background: #1c1125;
+        border: 0.45cqw solid #5c4070;
+        text-align: center;
+        overflow: hidden;
+        white-space: nowrap;
+      }
+
+      /* Bottom quick bar */
+      #bar {
+        height: 8.8cqw;
+        min-height: 8.8cqw;
+        display: flex;
+        align-items: stretch;
+        gap: 1.1cqw;
+        overflow: hidden;
+      }
+      .qbtn {
+        font: inherit;
+        height: 100%;
+        border: 0.55cqw solid var(--ink);
+        box-shadow: 0.5cqw 0.5cqw 0 #000;
+        cursor: pointer;
+        overflow: hidden;
+        white-space: nowrap;
+      }
+      .qbtn:active:not(:disabled) {
+        transform: translate(0.35cqw, 0.35cqw);
+        box-shadow: 0.15cqw 0.15cqw 0 #000;
+      }
+      #shout {
+        flex: 1.7;
+        font-size: 2.3cqw;
+        color: #1c1014;
+        background: #ff9a4a;
+      }
+      #shout.ready {
+        background: var(--yellow);
+      }
+      #shout:disabled {
+        opacity: 0.6;
+        cursor: default;
+      }
+      #pminus,
+      #pplus {
+        flex: 0.38;
+        font-size: 3cqw;
+        color: var(--ink);
+        background: #2f1d3e;
+      }
+      #pminus:disabled,
+      #pplus:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      #ppill {
+        flex: 0.65;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 2.15cqw;
+        color: var(--cyan);
+        background: #1a1024;
+        border: 0.45cqw solid #6b4e7d;
+        white-space: nowrap;
+      }
+
+      /* Overlays */
+      .overlay {
+        position: absolute;
+        z-index: 4;
+        background: #0c0612dd;
+        padding: 3cqw;
+      }
+      .panel {
+        padding: 3.4cqw 2.8cqw;
+      }
+      .panel h1 {
+        font-size: 6.2cqw;
+      }
+      .panel .goal,
+      .panel .rules {
+        font-size: 2.35cqw;
+        line-height: 1.7;
+        margin: 0 0 0.8em;
+      }
+      .panel .keys {
+        font-size: 2cqw;
+        color: #b9a5c7;
+      }
+      .lvl {
+        font-size: 2.55cqw;
+        padding: 0.7em 0.25em;
+        color: #1c1014;
+      }
+      .lvl small {
+        display: block;
+        font-size: 1.65cqw;
+        line-height: 1.35;
+        margin-top: 0.55em;
+      }
+      .lvl.l0 {
+        background: #8fd14f;
+      }
+      .lvl.l2 {
+        background: #ff6b6b;
+      }
+      .btn.ghost {
+        background: #2a1a38;
+        color: var(--ink);
+        border-color: #b79fd0;
+      }
+      #bestline {
+        margin: 0.8em 0 0;
+        font-size: 2.4cqw;
+        color: var(--yellow);
+      }
+
+      /* Nightly P&L Ledger */
+      #ledger-rows {
+        list-style: none;
+        margin: 0.8em 0 1em;
+        padding: 0;
+        font-size: 2.45cqw;
+        line-height: 1.85;
+      }
+      #ledger-rows li {
+        display: flex;
+        justify-content: space-between;
+        gap: 1em;
+        border-bottom: 0.25cqw dashed #ffffff24;
+      }
+      #ledger-rows li.net {
+        border-top: 0.45cqw solid var(--ink);
+        border-bottom: none;
+        margin-top: 0.4em;
+        padding-top: 0.3em;
+        font-size: 2.8cqw;
+      }
+      #scout {
+        font-size: 2.15cqw;
+        line-height: 1.55;
+        background: #170d20;
+        border: 0.45cqw solid #6b4e7d;
+        padding: 1.2cqw;
+        margin: 0 0 1.2em;
+        color: var(--cyan);
+      }
+
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <canvas
+        id="game"
+        width="640"
+        height="432"
+        aria-label="Osaka Shinsekai street-food and 3D signage management game"
+        data-i18n-attr="aria-label"
+      ></canvas>
+
+      <div id="hud">
+        <div class="row">
+          <span id="night">NIGHT 1/8</span>
+          <span id="cash">¥1,900</span>
+          <span id="clock">20s</span>
+          <button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+            SND
+          </button>
+        </div>
+      </div>
+
+      <div id="console" hidden>
+        <div id="ticker" aria-live="polite"></div>
+
+        <div id="kpis">
+          <div class="kpi">
+            <span class="kl" data-i18n>SHARE %</span><span class="kv" id="k-share">0%</span>
+          </div>
+          <div class="kpi">
+            <span class="kl" data-i18n>HYPE</span><span class="kv" id="k-hype">22</span>
+          </div>
+          <div class="kpi">
+            <span class="kl" data-i18n>TASTE ★</span><span class="kv" id="k-taste">1★</span>
+          </div>
+          <div class="kpi">
+            <span class="kl" data-i18n>PROFIT/P</span><span class="kv" id="k-margin">¥430</span>
+          </div>
+        </div>
+
+        <div id="tabs">
+          <button class="tab active" id="tab-signs" data-tab="signs" type="button" data-i18n>
+            SIGNS
+          </button>
+          <button class="tab" id="tab-food" data-tab="food" type="button" data-i18n>FOOD</button>
+          <button class="tab" id="tab-deals" data-tab="deals" type="button" data-i18n>DEALS</button>
+          <button class="tab" id="tab-price" data-tab="price" type="button" data-i18n>PRICE</button>
+        </div>
+
+        <div id="pane"></div>
+
+        <div id="bar">
+          <button class="qbtn ready" id="shout" type="button" data-i18n>IRASSHAIMASE!</button>
+          <button class="qbtn" id="pminus" type="button">-</button>
+          <div id="ppill">¥650</div>
+          <button class="qbtn" id="pplus" type="button">+</button>
+        </div>
+      </div>
+
+      <div class="overlay" id="title">
+        <div class="panel">
+          <h1 data-i18n>SIGNSEKAI!</h1>
+          <p class="pink" data-i18n="pink">
+            Shinsekai night in Osaka.<br />Flashy 3D signs &amp; delicious food win the street!
+          </p>
+          <p class="goal" data-i18n="goal">
+            <span class="y">GOAL</span> survive 8 nights in profit<br />and claim
+            <span class="g">#1 in Shinsekai!</span>
+          </p>
+          <p class="rules" data-i18n="rules">
+            <span class="y">TOWERING SIGNS</span> mount 3D octopus &amp; neon signs (Lv2 doubles
+            glow)!<br /><span class="b">FOOD VS HYPE</span> huge signs + weak food triggers
+            <span class="r">TOURIST TRAP</span>!<br /><span class="b">DEALS &amp; BILLIKEN</span>
+            counter rival flyer ads &amp; spark <span class="y">VIP VIRAL RUSH</span>!
+          </p>
+          <p class="rules keys" data-i18n="keys">
+            KEYS: 1-4 TABS, Q-Y BUY, -/+, SPACE SHOUT, ENTER NEXT
+          </p>
+          <p class="pick" data-i18n>PICK A LEVEL</p>
+          <div class="lvls">
+            <button class="btn lvl l0" id="start" data-level="0" type="button" data-i18n>
+              ALLEY <span>x1</span><small data-i18n>gentle rent</small></button
+            ><button class="btn lvl l1" data-level="1" type="button" data-i18n>
+              SHINSEKAI <span>x1.5</span><small data-i18n>true osaka</small></button
+            ><button class="btn lvl l2" data-level="2" type="button" data-i18n>
+              DOTONBORI <span>x2</span><small data-i18n>cutthroat street</small>
+            </button>
+          </div>
+          <p id="bestline"><span data-i18n>BEST</span> <span id="bestval">0</span></p>
+        </div>
+      </div>
+
+      <div class="overlay" id="ledger" hidden>
+        <div class="panel">
+          <h1 id="ledger-head">NIGHT 1 SETTLED</h1>
+          <ul id="ledger-rows"></ul>
+          <div id="scout"></div>
+          <button class="btn" id="nextnight" type="button">OPEN NIGHT 2</button>
+        </div>
+      </div>
+
+      <div class="overlay" id="over" hidden>
+        <div class="panel">
+          <h1 id="verdict" data-i18n>SHINSEKAI LEGEND!</h1>
+          <p data-i18n>
+            SCORE<br /><span class="big" id="final">0</span><br /><span
+              class="pink"
+              id="rank"
+            ></span>
+          </p>
+          <p class="dim" id="stats"></p>
+          <p class="dim" id="mode"></p>
+          <button class="btn" id="again" type="button" data-i18n>AGAIN</button>
+          <button class="btn ghost" id="levels" type="button" data-i18n>LEVELS</button>
+        </div>
+      </div>
+
+      <p class="sr" id="sr-log" aria-live="polite"></p>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

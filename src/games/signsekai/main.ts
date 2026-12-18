@@ -1,0 +1,903 @@
+// signsekai: entry point, SNES console UI wiring, input handling & frame loop.
+
+import {
+  bestScore,
+  levelLabel,
+  onLevelPick,
+  reportPlaying,
+  reportProgress,
+  reportScore,
+} from '../engine/arcade';
+import { muteButton, unlockAudio } from '../engine/audio';
+import { buttonById, byId, canvasById, context2d } from '../engine/dom';
+import { img, prefersReducedMotion } from '../engine/draw';
+import { worldPoint } from '../engine/input';
+import { startLoop } from '../engine/loop';
+import {
+  BILLIKEN_HIT,
+  drawScene,
+  H,
+  type Popup,
+  SCALE,
+  type SignsekaiSprites,
+  type Spark,
+  W,
+} from './art';
+import { CAST_IMG, FOOD_IMG, SIGNS_IMG, STREET_IMG } from './assets';
+import {
+  DEAL_IDS,
+  DEALS,
+  FOOD_IDS,
+  FOODS,
+  LEVELS,
+  NIGHT_DURATION,
+  nightScript,
+  PRICE_TIERS,
+  SIGN_IDS,
+  SIGNS,
+  TOTAL_NIGHTS,
+  type DealId,
+  type FoodId,
+  type SignId,
+} from './catalog';
+import { t } from './i18n';
+import {
+  adjustPrice,
+  advanceNight,
+  buyFood,
+  buySign,
+  computeShopStats,
+  createGame,
+  finalScore,
+  type GameState,
+  rankFor,
+  rubBilliken,
+  type ScreenPhase,
+  signNextCost,
+  stepNight,
+  triggerCallout,
+  triggerDeal,
+  type ValueVibe,
+} from './rules';
+import { playGameSfx, sfxTap } from './sfx';
+
+type Tab = 'signs' | 'food' | 'deals' | 'price';
+
+const BEST_STORE = bestScore('signsekai.best');
+
+const canvas = canvasById('game');
+const ctx = context2d(canvas);
+ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+ctx.imageSmoothingEnabled = false;
+
+const nightEl = byId('night');
+const cashEl = byId('cash');
+const clockEl = byId('clock');
+const consoleEl = byId('console');
+const tickerEl = byId('ticker');
+const kShareEl = byId('k-share');
+const kHypeEl = byId('k-hype');
+const kTasteEl = byId('k-taste');
+const kMarginEl = byId('k-margin');
+const paneEl = byId('pane');
+const shoutBtn = buttonById('shout');
+const pMinusBtn = buttonById('pminus');
+const pPillEl = byId('ppill');
+const pPlusBtn = buttonById('pplus');
+
+const tabBtns: Readonly<Record<Tab, HTMLButtonElement>> = {
+  signs: buttonById('tab-signs'),
+  food: buttonById('tab-food'),
+  deals: buttonById('tab-deals'),
+  price: buttonById('tab-price'),
+};
+
+const titleOverlay = byId('title');
+const bestValEl = byId('bestval');
+const ledgerOverlay = byId('ledger');
+const ledgerHeadEl = byId('ledger-head');
+const ledgerRowsEl = byId('ledger-rows');
+const scoutEl = byId('scout');
+const nextNightBtn = buttonById('nextnight');
+const overOverlay = byId('over');
+const verdictEl = byId('verdict');
+const finalEl = byId('final');
+const rankEl = byId('rank');
+const statsEl = byId('stats');
+const modeEl = byId('mode');
+const againBtn = buttonById('again');
+const levelsBtn = buttonById('levels');
+const srLogEl = byId('sr-log');
+
+const reduceMotion = prefersReducedMotion();
+muteButton(buttonById('mute'));
+
+const sprites: SignsekaiSprites = {
+  street: img(STREET_IMG),
+  signs: img(SIGNS_IMG),
+  cast: img(CAST_IMG),
+  food: img(FOOD_IMG),
+};
+
+let game: GameState = createGame(1, Math.random);
+game.phase = 'title';
+let activeTab: Tab = 'signs';
+let lastUiPhase: ScreenPhase = 'title';
+let builtTab: Tab | null = null;
+let bestSoFar = BEST_STORE.read();
+let popups: Popup[] = [];
+let sparks: Spark[] = [];
+
+interface CardSlot {
+  btn: HTMLButtonElement;
+  title: HTMLElement;
+  lv: HTMLElement;
+  ico: HTMLElement;
+  fx: HTMLElement;
+  sub: HTMLElement;
+  cost: HTMLElement;
+  act: HTMLElement;
+}
+
+interface PriceDom {
+  minus: HTMLButtonElement;
+  plus: HTMLButtonElement;
+  val: HTMLElement;
+  vibe: HTMLElement;
+  cogs: HTMLElement;
+  margin: HTMLElement;
+  fixed: HTMLElement;
+  balanceBox: HTMLElement;
+  balanceVal: HTMLElement;
+  synergy: HTMLElement;
+}
+
+let cardSlots: CardSlot[] = [];
+let priceDom: PriceDom | null = null;
+
+function formatYen(amount: number): string {
+  const sign = amount < 0 ? '-' : '';
+  return `${sign}¥${Math.abs(Math.round(amount)).toLocaleString('en-US')}`;
+}
+
+function setText(el: HTMLElement, text: string): void {
+  if (el.textContent !== text) el.textContent = text;
+}
+
+function setClass(el: HTMLElement, cls: string): void {
+  if (el.className !== cls) el.className = cls;
+}
+
+function vibeLabel(vibe: ValueVibe): string {
+  switch (vibe) {
+    case 'bargain':
+      return t('VALUE: BARGAIN');
+    case 'fair':
+      return t('VALUE: FAIR');
+    case 'steep':
+      return t('VALUE: STEEP');
+    case 'ripoff':
+      return t('VALUE: RIPOFF');
+  }
+}
+
+function emitSparks(x: number, y: number, count: number, viral: boolean): void {
+  if (reduceMotion) return;
+  const palette = viral
+    ? ['#ffd257', '#ff6fae', '#58e3ff', '#92ec64']
+    : ['#ffd257', '#fff4df', '#ff9a4a'];
+  for (let i = 0; i < count; i += 1) {
+    const ang = (Math.PI * 2 * i) / count + Math.random() * 0.6;
+    const spd = 18 + Math.random() * 28;
+    sparks.push({
+      x,
+      y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd - 14,
+      life: 0.45 + Math.random() * 0.25,
+      color: palette[i % palette.length] ?? '#ffd257',
+      size: viral ? 2 : 1,
+    });
+  }
+}
+
+function pushPopup(x: number, y: number, text: string, color: string): void {
+  popups.push({
+    x,
+    y,
+    vy: reduceMotion ? 0 : -15,
+    life: 1.05,
+    maxLife: 1.05,
+    text,
+    color,
+  });
+}
+
+function drainEvents(): void {
+  if (game.events.length === 0) return;
+  for (const ev of game.events) {
+    if (ev.kind === 'sfx') {
+      playGameSfx(ev.id);
+    } else if (ev.kind === 'cash') {
+      pushPopup(ev.x, ev.y, `+${formatYen(ev.amount)}`, ev.viral ? '#58e3ff' : '#ffd257');
+      emitSparks(ev.x, ev.y, ev.viral ? 9 : 4, ev.viral);
+    } else {
+      const color =
+        ev.tone === 'bad'
+          ? '#ff6e66'
+          : ev.tone === 'warn'
+            ? '#ff9a4a'
+            : ev.tone === 'good'
+              ? '#8fd14f'
+              : '#ffd257';
+      pushPopup(ev.x, ev.y, t(ev.key), color);
+      if (ev.tone === 'gold') emitSparks(ev.x, ev.y, 6, false);
+    }
+  }
+  game.events.length = 0;
+}
+
+function setSpriteIcon(el: HTMLElement, kind: 'sign' | 'food' | 'cast', col: number): void {
+  if (kind === 'sign') {
+    el.style.backgroundImage = `url(${SIGNS_IMG})`;
+    el.style.backgroundSize = '800% 100%';
+    el.style.backgroundPosition = `${String((col / 7) * 100)}% 0%`;
+  } else if (kind === 'food') {
+    el.style.backgroundImage = `url(${FOOD_IMG})`;
+    el.style.backgroundSize = '600% 100%';
+    el.style.backgroundPosition = `${String((col / 5) * 100)}% 0%`;
+  } else {
+    el.style.backgroundImage = `url(${CAST_IMG})`;
+    el.style.backgroundSize = '600% 100%';
+    el.style.backgroundPosition = `${String((col / 5) * 100)}% 0%`;
+  }
+}
+
+function handleSlotClick(index: number): void {
+  unlockAudio();
+  if (game.phase !== 'night') return;
+  let acted = false;
+  if (activeTab === 'signs') {
+    const id: SignId | undefined = SIGN_IDS[index];
+    if (id !== undefined) acted = buySign(game, id);
+  } else if (activeTab === 'food') {
+    const id: FoodId | undefined = FOOD_IDS[index];
+    if (id !== undefined) acted = buyFood(game, id);
+  } else if (activeTab === 'deals') {
+    if (index < DEAL_IDS.length) {
+      const id: DealId | undefined = DEAL_IDS[index];
+      if (id !== undefined) acted = triggerDeal(game, id);
+    } else if (game.signs.billiken >= 1) {
+      acted = rubBilliken(game);
+    } else {
+      acted = triggerCallout(game);
+    }
+  }
+  if (acted) {
+    drainEvents();
+    syncUi();
+  }
+}
+
+function appendKids(parent: Node, ...kids: readonly Node[]): void {
+  for (const kid of kids) parent.appendChild(kid);
+}
+
+function ensureTabDom(): void {
+  if (builtTab === activeTab) return;
+  builtTab = activeTab;
+  paneEl.innerHTML = '';
+  cardSlots = [];
+  priceDom = null;
+
+  if (activeTab === 'price') {
+    const wrap = document.createElement('div');
+    wrap.className = 'price-pane';
+
+    const hero = document.createElement('div');
+    hero.className = 'price-hero';
+    const minus = document.createElement('button');
+    minus.type = 'button';
+    minus.className = 'p-step';
+    minus.textContent = '-';
+    minus.addEventListener('click', () => {
+      unlockAudio();
+      if (adjustPrice(game, -1)) {
+        drainEvents();
+        syncUi();
+      }
+    });
+
+    const mid = document.createElement('div');
+    mid.className = 'p-mid';
+    const lbl = document.createElement('span');
+    lbl.className = 'p-lbl';
+    lbl.textContent = t('PLATE PRICE');
+    const val = document.createElement('span');
+    val.className = 'p-val';
+    const vibe = document.createElement('span');
+    vibe.className = 'p-vibe';
+    appendKids(mid, lbl, val, vibe);
+
+    const plus = document.createElement('button');
+    plus.type = 'button';
+    plus.className = 'p-step';
+    plus.textContent = '+';
+    plus.addEventListener('click', () => {
+      unlockAudio();
+      if (adjustPrice(game, 1)) {
+        drainEvents();
+        syncUi();
+      }
+    });
+
+    appendKids(hero, minus, mid, plus);
+
+    const grid = document.createElement('div');
+    grid.className = 'p-grid';
+    const makeBox = (label: string): { box: HTMLElement; valEl: HTMLElement } => {
+      const box = document.createElement('div');
+      box.className = 'p-box';
+      const l = document.createElement('span');
+      l.className = 'l';
+      l.textContent = label;
+      const v = document.createElement('span');
+      v.className = 'v';
+      appendKids(box, l, v);
+      grid.appendChild(box);
+      return { box, valEl: v };
+    };
+
+    const cogsBox = makeBox(t('COGS / PLATE'));
+    const marginBox = makeBox(t('MARGIN / PLATE'));
+    const fixedBox = makeBox(t('NIGHTLY FIXED'));
+    const balanceBox = makeBox(t('BALANCE STATUS'));
+
+    const synergy = document.createElement('div');
+    synergy.className = 'p-synergy';
+
+    appendKids(wrap, hero, grid, synergy);
+    paneEl.appendChild(wrap);
+
+    priceDom = {
+      minus,
+      plus,
+      val,
+      vibe,
+      cogs: cogsBox.valEl,
+      margin: marginBox.valEl,
+      fixed: fixedBox.valEl,
+      balanceBox: balanceBox.box,
+      balanceVal: balanceBox.valEl,
+      synergy,
+    };
+    return;
+  }
+
+  const grid = document.createElement('div');
+  grid.className = 'cards';
+  for (let i = 0; i < 6; i += 1) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'card';
+    btn.addEventListener('click', () => {
+      handleSlotClick(i);
+    });
+
+    const top = document.createElement('div');
+    top.className = 'c-top';
+    const title = document.createElement('span');
+    title.className = 'c-title';
+    const lv = document.createElement('span');
+    lv.className = 'c-lv';
+    appendKids(top, title, lv);
+
+    const mid = document.createElement('div');
+    mid.className = 'c-mid';
+    const ico = document.createElement('div');
+    ico.className = 'c-ico';
+    const info = document.createElement('div');
+    info.className = 'c-info';
+    const fx = document.createElement('span');
+    fx.className = 'c-fx';
+    const sub = document.createElement('span');
+    sub.className = 'c-sub';
+    appendKids(info, fx, sub);
+    appendKids(mid, ico, info);
+
+    const bot = document.createElement('div');
+    bot.className = 'c-bot';
+    const cost = document.createElement('span');
+    cost.className = 'c-cost';
+    const act = document.createElement('span');
+    act.className = 'c-act';
+    appendKids(bot, cost, act);
+
+    appendKids(btn, top, mid, bot);
+    grid.appendChild(btn);
+    cardSlots.push({ btn, title, lv, ico, fx, sub, cost, act });
+  }
+  paneEl.appendChild(grid);
+}
+
+function syncCards(): void {
+  if (activeTab === 'signs') {
+    for (let i = 0; i < SIGN_IDS.length; i += 1) {
+      const id = SIGN_IDS[i];
+      const slot = cardSlots[i];
+      if (id === undefined || slot === undefined) continue;
+      const def = SIGNS[id];
+      const lv = game.signs[id];
+      const nextCost = signNextCost(game, id);
+      const canBuy = nextCost !== null && game.cash >= nextCost;
+
+      setText(slot.title, t(def.short));
+      setText(slot.lv, lv === 0 ? '--' : t('LV.{lv}', { lv }));
+      setSpriteIcon(slot.ico, 'sign', def.spriteCol);
+      const nextAttn = lv === 0 ? def.attnLv1 : def.attnLv2;
+      const nextUpkeep = lv === 0 ? def.upkeepLv1 : def.upkeepLv2;
+      setText(slot.fx, t('ATTN +{n}', { n: nextAttn }));
+      setText(slot.sub, lv === 2 ? t(def.tag) : t('UPKEEP -¥{n}/N', { n: nextUpkeep }));
+      if (nextCost === null) {
+        setText(slot.cost, t('MAXED'));
+        setText(slot.act, t('LV.{lv}', { lv: 2 }));
+        setClass(slot.btn, 'card owned');
+        slot.btn.disabled = true;
+      } else {
+        setText(slot.cost, formatYen(nextCost));
+        setText(slot.act, lv === 0 ? t('BUY') : t('UPGRADE'));
+        setClass(slot.btn, canBuy ? 'card afford' : 'card');
+        slot.btn.disabled = !canBuy;
+      }
+    }
+    return;
+  }
+
+  if (activeTab === 'food') {
+    for (let i = 0; i < FOOD_IDS.length; i += 1) {
+      const id = FOOD_IDS[i];
+      const slot = cardSlots[i];
+      if (id === undefined || slot === undefined) continue;
+      const def = FOODS[id];
+      const owned = game.foods[id];
+      const canBuy = !owned && game.cash >= def.cost;
+
+      setText(slot.title, t(def.short));
+      setText(slot.lv, owned ? '★' : '--');
+      setSpriteIcon(slot.ico, 'food', def.spriteCol);
+      setText(slot.fx, t(def.tag));
+      setText(slot.sub, `+${formatYen(def.cogs)} ${t('FOOD COST')}`);
+      if (owned) {
+        setText(slot.cost, t('OWNED'));
+        setText(slot.act, '✓');
+        setClass(slot.btn, 'card owned');
+        slot.btn.disabled = true;
+      } else {
+        setText(slot.cost, formatYen(def.cost));
+        setText(slot.act, t('BUY'));
+        setClass(slot.btn, canBuy ? 'card afford' : 'card');
+        slot.btn.disabled = !canBuy;
+      }
+    }
+    return;
+  }
+
+  if (activeTab === 'deals') {
+    for (let i = 0; i < DEAL_IDS.length; i += 1) {
+      const id = DEAL_IDS[i];
+      const slot = cardSlots[i];
+      if (id === undefined || slot === undefined) continue;
+      const def = DEALS[id];
+      setText(slot.title, t(def.short));
+      setSpriteIcon(
+        slot.ico,
+        id === 'drink_combo' ? 'food' : 'sign',
+        id === 'drink_combo' ? 4 : id === 'counter_ad' ? 3 : id === 'lucky_stamp' ? 4 : 0,
+      );
+      setText(slot.fx, t(def.tag));
+      setText(slot.sub, def.permanent ? t('PERMANENT') : `${String(def.duration)}s`);
+
+      if (id === 'drink_combo') {
+        const canBuy = !game.drinkCombo && game.cash >= def.cost;
+        setText(slot.lv, game.drinkCombo ? '★' : '--');
+        if (game.drinkCombo) {
+          setText(slot.cost, t('OWNED'));
+          setText(slot.act, '✓');
+          setClass(slot.btn, 'card owned');
+          slot.btn.disabled = true;
+        } else {
+          setText(slot.cost, formatYen(def.cost));
+          setText(slot.act, t('BUY'));
+          setClass(slot.btn, canBuy ? 'card afford' : 'card');
+          slot.btn.disabled = !canBuy;
+        }
+      } else {
+        const rem = game.dealTimers[id];
+        const canBuy = rem <= 0 && game.cash >= def.cost;
+        if (rem > 0) {
+          setText(slot.lv, `${String(Math.ceil(rem))}s`);
+          setText(slot.cost, t('ACTIVE {s}s', { s: Math.ceil(rem) }));
+          setText(slot.act, '★');
+          setClass(slot.btn, 'card active-deal');
+          slot.btn.disabled = true;
+        } else {
+          setText(slot.lv, '--');
+          setText(slot.cost, formatYen(def.cost));
+          setText(slot.act, t('ACTIVATE'));
+          setClass(slot.btn, canBuy ? 'card afford' : 'card');
+          slot.btn.disabled = !canBuy;
+        }
+      }
+    }
+
+    // Slot 6: Billiken Foot Rub (if owned) or Street Callout Boost
+    const extra = cardSlots[5];
+    if (extra !== undefined) {
+      if (game.signs.billiken >= 1) {
+        const ready = game.billikenCooldown <= 0;
+        setText(extra.title, t('BILLIKEN'));
+        setText(extra.lv, ready ? '★' : `${String(Math.ceil(game.billikenCooldown))}s`);
+        setSpriteIcon(extra.ico, 'sign', SIGNS.billiken.spriteCol);
+        setText(extra.fx, t('RUB BILLIKEN!'));
+        setText(extra.sub, t('RUB! +¥60'));
+        setText(extra.cost, ready ? '¥0' : `${String(Math.ceil(game.billikenCooldown))}s`);
+        setText(extra.act, ready ? t('ACTIVATE') : '...');
+        setClass(extra.btn, ready ? 'card afford' : 'card');
+        extra.btn.disabled = !ready;
+      } else {
+        const ready = game.calloutCooldown <= 0;
+        setText(extra.title, t('SHOUT!'));
+        setText(extra.lv, ready ? '★' : `${String(Math.ceil(game.calloutCooldown))}s`);
+        setSpriteIcon(extra.ico, 'cast', 0);
+        setText(extra.fx, t('IRASSHAIMASE!'));
+        setText(extra.sub, t('ATTN +{n}', { n: 26 }));
+        setText(extra.cost, ready ? '¥0' : `${String(Math.ceil(game.calloutCooldown))}s`);
+        setText(extra.act, ready ? t('ACTIVATE') : '...');
+        setClass(extra.btn, ready ? 'card afford' : 'card');
+        extra.btn.disabled = !ready;
+      }
+    }
+  }
+}
+
+function syncPricePane(): void {
+  if (priceDom === null) return;
+  const stats = computeShopStats(game);
+  priceDom.minus.disabled = game.priceIndex <= 0;
+  priceDom.plus.disabled = game.priceIndex >= PRICE_TIERS.length - 1;
+  setText(priceDom.val, formatYen(stats.effectivePrice));
+  setText(priceDom.vibe, vibeLabel(stats.valueVibe));
+  setText(priceDom.cogs, formatYen(stats.cogs));
+  setText(priceDom.margin, formatYen(stats.plateMargin));
+  setText(
+    priceDom.fixed,
+    `${formatYen(stats.fixedCost)} (${formatYen(stats.rent)}+${formatYen(stats.signUpkeep)})`,
+  );
+  setClass(priceDom.balanceBox, stats.touristTrapActive ? 'p-box bad' : 'p-box good');
+  setText(priceDom.balanceVal, stats.touristTrapActive ? t('TOURIST TRAP!') : t('BALANCED HIT'));
+  const synText =
+    stats.synergies.length > 0 ? stats.synergies.map((s) => t(s)).join(' · ') : t('NONE YET');
+  setText(priceDom.synergy, t('SYNERGY: {list}', { list: synText }));
+}
+
+function syncUi(): void {
+  const stats = computeShopStats(game);
+
+  setText(nightEl, t('NIGHT {n}/{of}', { n: game.night, of: TOTAL_NIGHTS }));
+  setText(cashEl, formatYen(game.cash));
+  const remSec = Math.max(0, Math.ceil(NIGHT_DURATION - game.nightClock));
+  setText(clockEl, `${String(remSec)}s`);
+
+  const tickerText = t(game.ticker.key, game.ticker.vars);
+  setText(tickerEl, tickerText);
+  const hasRivalAd =
+    (game.leftRival.adTimer > 0 || game.rightRival.adTimer > 0) && game.dealTimers.counter_ad <= 0;
+  setClass(tickerEl, stats.touristTrapActive || hasRivalAd ? 'warn' : '');
+
+  setText(kShareEl, `${String(stats.sharePct)}%`);
+  setClass(kShareEl, stats.sharePct >= 45 ? 'kv good' : 'kv');
+  setText(kHypeEl, String(game.hotspot));
+  setClass(kHypeEl, game.hotspot >= 60 ? 'kv hot' : 'kv');
+  setText(kTasteEl, `${String(stats.taste)}★`);
+  setClass(kTasteEl, stats.touristTrapActive ? 'kv trap' : 'kv good');
+  setText(kMarginEl, formatYen(stats.plateMargin));
+  setClass(kMarginEl, stats.plateMargin > 0 ? 'kv good' : 'kv trap');
+
+  for (const tabKey of ['signs', 'food', 'deals', 'price'] as const) {
+    const btn = tabBtns[tabKey];
+    const isAct = activeTab === tabKey;
+    const alert =
+      (tabKey === 'food' && stats.touristTrapActive) || (tabKey === 'deals' && hasRivalAd);
+    setClass(btn, `tab${isAct ? ' active' : ''}${alert ? ' alert' : ''}`);
+  }
+
+  ensureTabDom();
+  if (activeTab === 'price') syncPricePane();
+  else syncCards();
+
+  // Bottom bar controls
+  const shoutReady = game.calloutCooldown <= 0;
+  setClass(shoutBtn, shoutReady ? 'qbtn ready' : 'qbtn');
+  shoutBtn.disabled = !shoutReady;
+  setText(
+    shoutBtn,
+    shoutReady
+      ? t('IRASSHAIMASE!')
+      : game.calloutPulse > 0
+        ? t('SHOUTING!')
+        : `${t('IRASSHAIMASE!')} (${String(Math.ceil(game.calloutCooldown))}s)`,
+  );
+  pMinusBtn.disabled = game.priceIndex <= 0;
+  pPlusBtn.disabled = game.priceIndex >= PRICE_TIERS.length - 1;
+  setText(pPillEl, formatYen(stats.effectivePrice));
+}
+
+function showLedger(): void {
+  const ledger = game.lastLedger;
+  if (ledger === null) return;
+  consoleEl.hidden = true;
+  ledgerOverlay.hidden = false;
+
+  setText(ledgerHeadEl, t('NIGHT {n} SETTLED', { n: ledger.night }));
+
+  const rows: { label: string; value: string; cls?: string }[] = [
+    { label: t('REVENUE ({n} SERVED)', { n: ledger.served }), value: formatYen(ledger.revenue) },
+    { label: t('FOOD COST'), value: `-${formatYen(ledger.cogs)}`, cls: 'r' },
+    { label: t('STALL RENT'), value: `-${formatYen(ledger.rent)}`, cls: 'r' },
+    { label: t('SIGN POWER'), value: `-${formatYen(ledger.upkeep)}`, cls: 'r' },
+    {
+      label: t('NET PROFIT'),
+      value: `${ledger.netProfit >= 0 ? '+' : ''}${formatYen(ledger.netProfit)}`,
+      cls: `net ${ledger.netProfit >= 0 ? 'g' : 'r'}`,
+    },
+    { label: t('STREET SHARE'), value: `${String(ledger.sharePct)}%` },
+    { label: t('CASH ON HAND'), value: formatYen(ledger.cashAfter), cls: 'y' },
+  ];
+
+  ledgerRowsEl.innerHTML = '';
+  for (const row of rows) {
+    const li = document.createElement('li');
+    if (row.cls !== undefined) li.className = row.cls;
+    const l = document.createElement('span');
+    l.textContent = row.label;
+    const v = document.createElement('span');
+    v.textContent = row.value;
+    appendKids(li, l, v);
+    ledgerRowsEl.appendChild(li);
+  }
+
+  const next = nightScript(game.night + 1);
+  let scoutText = t('NEXT: {title} — {hint}', {
+    title: t(next.title),
+    hint: t(next.hint),
+  });
+  if (next.leftAdInterval > 0) {
+    scoutText += ` · ${t('WATCH: {name} AD BLITZ', { name: t('DARUMA KATSU') })}`;
+  }
+  setText(scoutEl, scoutText);
+  setText(nextNightBtn, t('OPEN NIGHT {n}', { n: game.night + 1 }));
+  setText(srLogEl, `${ledgerHeadEl.textContent} ${formatYen(ledger.netProfit)}`);
+}
+
+function showOver(): void {
+  consoleEl.hidden = true;
+  ledgerOverlay.hidden = true;
+  overOverlay.hidden = false;
+
+  const won = game.phase === 'won';
+  const score = finalScore(game);
+  if (score > bestSoFar) {
+    bestSoFar = score;
+    BEST_STORE.save(score);
+  }
+  reportScore(score);
+  reportPlaying(false);
+  reportProgress(game.night, TOTAL_NIGHTS);
+
+  setText(verdictEl, won ? t('SHINSEKAI LEGEND!') : t('SHUTTERED!'));
+  setText(finalEl, score.toLocaleString('en-US'));
+  setText(rankEl, t(rankFor(game)));
+  setText(
+    statsEl,
+    t('TOTAL PROFIT ¥{p}  SERVED {s}', {
+      p: Math.round(game.totalProfit).toLocaleString('en-US'),
+      s: game.totalServed,
+    }),
+  );
+  setText(
+    modeEl,
+    levelLabel({ n: t(game.level.n), m: game.level.m }, Math.round(score / game.level.m)),
+  );
+  setText(srLogEl, `${verdictEl.textContent} ${String(score)}`);
+}
+
+function startRun(level: (typeof LEVELS)[number]): void {
+  unlockAudio();
+  const idx = LEVELS.indexOf(level);
+  game = createGame(idx >= 0 ? idx : 1, Math.random);
+  activeTab = 'signs';
+  builtTab = null;
+  lastUiPhase = 'night';
+  popups = [];
+  sparks = [];
+  titleOverlay.hidden = true;
+  ledgerOverlay.hidden = true;
+  overOverlay.hidden = true;
+  consoleEl.hidden = false;
+  reportPlaying(true);
+  reportProgress(0, TOTAL_NIGHTS);
+  drainEvents();
+  syncUi();
+}
+
+function switchTab(tab: Tab): void {
+  if (activeTab === tab) return;
+  sfxTap();
+  activeTab = tab;
+  syncUi();
+}
+
+for (const tabKey of ['signs', 'food', 'deals', 'price'] as const) {
+  tabBtns[tabKey].addEventListener('click', () => {
+    unlockAudio();
+    switchTab(tabKey);
+  });
+}
+
+canvas.addEventListener('click', (e) => {
+  unlockAudio();
+  if (game.phase !== 'night') return;
+  const pt = worldPoint(canvas, e, W, H);
+  const hitBilliken =
+    game.signs.billiken >= 1 &&
+    pt.x >= BILLIKEN_HIT.x &&
+    pt.x <= BILLIKEN_HIT.x + BILLIKEN_HIT.w &&
+    pt.y >= BILLIKEN_HIT.y &&
+    pt.y <= BILLIKEN_HIT.y + BILLIKEN_HIT.h;
+  const acted = hitBilliken ? rubBilliken(game) : triggerCallout(game);
+  if (acted) {
+    drainEvents();
+    syncUi();
+  }
+});
+
+shoutBtn.addEventListener('click', () => {
+  unlockAudio();
+  if (triggerCallout(game)) {
+    drainEvents();
+    syncUi();
+  }
+});
+
+pMinusBtn.addEventListener('click', () => {
+  unlockAudio();
+  if (adjustPrice(game, -1)) {
+    drainEvents();
+    syncUi();
+  }
+});
+
+pPlusBtn.addEventListener('click', () => {
+  unlockAudio();
+  if (adjustPrice(game, 1)) {
+    drainEvents();
+    syncUi();
+  }
+});
+
+nextNightBtn.addEventListener('click', () => {
+  unlockAudio();
+  if (!advanceNight(game, Math.random)) return;
+  lastUiPhase = 'night';
+  popups = [];
+  sparks = [];
+  ledgerOverlay.hidden = true;
+  consoleEl.hidden = false;
+  reportProgress(game.night - 1, TOTAL_NIGHTS);
+  drainEvents();
+  syncUi();
+});
+
+againBtn.addEventListener('click', () => {
+  const lvl = LEVELS[game.levelIndex] ?? LEVELS[1];
+  startRun(lvl);
+});
+
+levelsBtn.addEventListener('click', () => {
+  unlockAudio();
+  game.phase = 'title';
+  lastUiPhase = 'title';
+  consoleEl.hidden = true;
+  ledgerOverlay.hidden = true;
+  overOverlay.hidden = true;
+  titleOverlay.hidden = false;
+  setText(bestValEl, bestSoFar.toLocaleString('en-US'));
+  reportPlaying(false);
+});
+
+document.addEventListener('keydown', (e) => {
+  if (game.phase === 'night') {
+    if (e.key === '1') switchTab('signs');
+    else if (e.key === '2') switchTab('food');
+    else if (e.key === '3') switchTab('deals');
+    else if (e.key === '4') switchTab('price');
+    else if (e.key === '-' || e.key === '_' || e.key === 'ArrowLeft') {
+      if (adjustPrice(game, -1)) {
+        drainEvents();
+        syncUi();
+      }
+    } else if (e.key === '=' || e.key === '+' || e.key === 'ArrowRight') {
+      if (adjustPrice(game, 1)) {
+        drainEvents();
+        syncUi();
+      }
+    } else if (e.key === ' ') {
+      if (triggerCallout(game)) {
+        drainEvents();
+        syncUi();
+      }
+    } else {
+      const slotKeys = ['q', 'w', 'e', 'r', 't', 'y'];
+      const idx = slotKeys.indexOf(e.key.toLowerCase());
+      if (idx !== -1) {
+        handleSlotClick(idx);
+      }
+    }
+  } else if (e.key === 'Enter' && game.phase === 'ledger') {
+    nextNightBtn.click();
+  }
+});
+
+onLevelPick(LEVELS, startRun);
+setText(bestValEl, bestSoFar.toLocaleString('en-US'));
+
+function phaseOf(state: GameState): ScreenPhase {
+  return state.phase;
+}
+
+function update(dt: number): void {
+  if (phaseOf(game) === 'night') {
+    stepNight(game, dt, Math.random);
+    drainEvents();
+    const after = phaseOf(game);
+    if (after === 'ledger' && lastUiPhase === 'night') {
+      lastUiPhase = 'ledger';
+      syncUi();
+      showLedger();
+    } else if ((after === 'won' || after === 'lost') && lastUiPhase === 'night') {
+      lastUiPhase = after;
+      syncUi();
+      showOver();
+    } else {
+      syncUi();
+    }
+  } else {
+    game.animClock += dt;
+  }
+
+  for (const pop of popups) {
+    pop.y += pop.vy * dt;
+    pop.life -= dt;
+  }
+  popups = popups.filter((p) => p.life > 0);
+
+  for (const sp of sparks) {
+    sp.x += sp.vx * dt;
+    sp.y += sp.vy * dt;
+    sp.vy += 40 * dt;
+    sp.life -= dt;
+  }
+  sparks = sparks.filter((s) => s.life > 0);
+}
+
+function draw(): void {
+  drawScene(ctx, {
+    game,
+    sprites,
+    popups,
+    sparks,
+    reduceMotion,
+  });
+}
+
+startLoop(update, draw, { pauseWhenHidden: true });
