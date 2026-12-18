@@ -76,6 +76,7 @@ const PAGES: Dicts = {
     'Meiji Jingu': '明治神宮',
     Hakone: '箱根',
     Osaka: '大阪',
+    'Mt. Hiei': '比叡山',
     // Player
     'YOUR NAME?': 'なまえは？',
     "WHO'S PLAYING?": 'だれがあそぶ？',
@@ -227,6 +228,7 @@ const PAGES: Dicts = {
     'Meiji Jingu': '메이지 신궁',
     Hakone: '하코네',
     Osaka: '오사카',
+    'Mt. Hiei': '히에이산',
     // Player
     'YOUR NAME?': '이름은?',
     "WHO'S PLAYING?": '누가 플레이해요?',
@@ -377,6 +379,7 @@ const PAGES: Dicts = {
     'Meiji Jingu': "מקדש מייג'י",
     Hakone: 'האקונה',
     Osaka: 'אוסקה',
+    'Mt. Hiei': 'הר הייאי',
     // Player
     'YOUR NAME?': 'מה השם?',
     "WHO'S PLAYING?": 'מי משחק?',

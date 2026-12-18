@@ -272,6 +272,20 @@ export const GAMES: readonly GameDef[] = [
     color: '#2f8f5b',
     maxScore: 200_000,
   },
+  {
+    slug: 'kirieizan',
+    title: 'Kirieizan',
+    localTitle: 'キリエイザン',
+    tagline:
+      'A misty mountain walk up Mount Hiei. Sweep the clouds aside, linger at the shrines, and let the forest answer.',
+    country: 'japan',
+    stop: 'Mt. Hiei',
+    flag: '🇯🇵',
+    emoji: '🌲',
+    color: '#5c7c68',
+    maxScore: 200_000,
+    landscape: true,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {
