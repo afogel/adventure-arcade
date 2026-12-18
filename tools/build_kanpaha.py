@@ -2,16 +2,20 @@
 
     python3 tools/build_kanpaha.py
 
-Sheets 700-707:
-- 700-kanpaha-cast.jpg: Kenta (col 2), Mama Reiko (col 3), Taisho Daiki (col 5).
+Sheets 700-711:
+- 700-kanpaha-cast.jpg: Kenta (col 2), Mama Reiko (col 3), Taisho Daiki (col 5),
+  Oyaji Goro (col 6).
 - 704-kanpaha-cast-v2.jpg: Ariel (col 0), Arielle (col 1), Master Kenjiro with double
-  thumbs-up (col 2), Master Tetsu with topknot (col 3). Merged into a 780x1036 atlas
-  of 156x148 cells (7 rows x 5 expression columns).
-- 701-kanpaha-drinks.jpg: 6 drinks (beer, cocktail, water, highball, sake, chuhai), cut into a
-  336x56 atlas of 56x56 cells, bottom-aligned.
+  thumbs-up (col 2), Master Tetsu with topknot (col 3).
+- 711-kanpaha-hana.jpg: Okami Hana (5 expressions in 1 row).
+  Merged into a 780x1332 atlas of 156x148 cells (9 rows x 5 expression columns).
+- 701-kanpaha-drinks.jpg: 6 drinks (beer, cocktail, water, highball, sake, chuhai).
+- 708-kanpaha-foods.jpg: 4 foods (yakitori, edamame, gyoza, karaage), cut into a
+  560x56 atlas of 56x56 cells, bottom-aligned.
 - 702-kanpaha-bar.jpg / 705-kanpaha-bar-osaka.jpg / 706-kanpaha-bar-tokyo.jpg /
-  707-kanpaha-bar-speakeasy.jpg: 4 regional bar interiors cropped so their counter tops
-  align along rows 256..296 (640x296 JPEG).
+  707-kanpaha-bar-speakeasy.jpg / 709-kanpaha-bar-yakitori.jpg /
+  710-kanpaha-bar-izakaya.jpg: 6 regional bar & izakaya interiors cropped so their
+  counter tops align along rows 256..296 (640x296 JPEG).
 - 703-kanpaha-cover.jpg: square cover resized to 320x320 PNG.
 
 Writes previews to art/preview/, cover to public/covers/kanpaha.png, and embedded data URIs
@@ -33,8 +37,10 @@ COVER = ROOT / "public/covers/kanpaha.png"
 FACE_W, FACE_H = 156, 148
 BOX700_W, BOX700_H = 320, 304
 BOX704_W, BOX704_H = 374, 355
+BOX711_W, BOX711_H = 544, 516
 CUP = 56
 CUP_BOX = 520
+FOOD_BOX = 540
 BAR_SIZE = (640, 296)
 
 
@@ -101,6 +107,35 @@ def cut_portrait_row(
     return cells
 
 
+def cut_horizontal_portrait_row(
+    sheet: Image.Image,
+    cols: list[tuple[int, int]],
+    rows: list[tuple[int, int]],
+    backdrop: np.ndarray,
+    box_w: int,
+    box_h: int,
+    tol: int,
+) -> list[Image.Image]:
+    top, bottom = rows[0]
+    cells: list[Image.Image] = []
+    for col_idx, (left, right) in enumerate(cols[:5]):
+        cx = (left + right) // 2
+        prev_r = cols[col_idx - 1][1] if col_idx > 0 else 0
+        next_l = cols[col_idx + 1][0] if col_idx + 1 < len(cols) else sheet.width
+        x0 = max((prev_r + left) // 2, cx - box_w // 2, 0)
+        x1 = min((right + next_l) // 2, cx + box_w // 2, sheet.width)
+        y1 = min(sheet.height, bottom)
+        y0 = max(top - 16, y1 - box_h, 0)
+        cut = cutout(sheet, (x0, y0, x1, y1), tolerance=tol, colours=backdrop, lines=0)
+        cut = despeckled(cut, 160)
+        frame = Image.new("RGBA", (box_w, box_h), (0, 0, 0, 0))
+        paste_x = (box_w - cut.width) // 2
+        paste_y = box_h - cut.height
+        frame.alpha_composite(cut, (paste_x, paste_y))
+        cells.append(frame.resize((FACE_W, FACE_H), Image.Resampling.LANCZOS))
+    return cells
+
+
 def faces() -> Image.Image:
     s700 = load("700-kanpaha-cast.jpg")
     c700, r700 = layout(s700)
@@ -112,7 +147,12 @@ def faces() -> Image.Image:
     assert len(c704) >= 4 and len(r704) >= 5, f"unexpected 704 grid {len(c704)}x{len(r704)}"
     b704 = sheet_backdrop(s704)
 
-    # Row order matches art.ts: ariel, arielle, kenta, reiko, kenjiro, daiki, tetsu
+    s711 = load("711-kanpaha-hana.jpg")
+    c711, r711 = layout(s711)
+    assert len(c711) >= 5 and len(r711) >= 1, f"unexpected 711 grid {len(c711)}x{len(r711)}"
+    b711 = sheet_backdrop(s711)
+
+    # Row order matches art.ts: ariel, arielle, kenta, reiko, kenjiro, daiki, tetsu, goro, hana
     sources = [
         (s704, c704, r704, b704, 0, BOX704_W, BOX704_H, 18),  # ariel
         (s704, c704, r704, b704, 1, BOX704_W, BOX704_H, 18),  # arielle
@@ -121,43 +161,61 @@ def faces() -> Image.Image:
         (s704, c704, r704, b704, 2, BOX704_W, BOX704_H, 12),  # kenjiro (double thumbs-up)
         (s700, c700, r700, b700, 5, BOX700_W, BOX700_H, 18),  # daiki
         (s704, c704, r704, b704, 3, BOX704_W, BOX704_H, 12),  # tetsu (topknot apron)
+        (s700, c700, r700, b700, 6, BOX700_W, BOX700_H, 16),  # goro (veteran yakitori master)
     ]
 
-    atlas = Image.new("RGBA", (FACE_W * 5, FACE_H * len(sources)))
+    hana_cells = cut_horizontal_portrait_row(s711, c711, r711, b711, BOX711_W, BOX711_H, 12)
+    atlas = Image.new("RGBA", (FACE_W * 5, FACE_H * (len(sources) + 1)))
     for out_row, (sheet, cols, rows, bg, col_idx, bw, bh, tol) in enumerate(sources):
         row_cells = cut_portrait_row(sheet, cols, rows, bg, col_idx, bw, bh, tol)
         for mood, cell in enumerate(row_cells):
             atlas.alpha_composite(cell, (mood * FACE_W, out_row * FACE_H))
+    for mood, cell in enumerate(hana_cells):
+        atlas.alpha_composite(cell, (mood * FACE_W, len(sources) * FACE_H))
 
     return hard(atlas, 256)
 
 
-def drinks() -> Image.Image:
-    sheet = load("701-kanpaha-drinks.jpg")
+def cut_row_items(
+    filename: str,
+    count: int,
+    box_size: int,
+    pad_y: int,
+    tol: int,
+) -> list[Image.Image]:
+    sheet = load(filename)
     columns, rows = layout(sheet)
-    assert len(columns) >= 6 and len(rows) >= 1, f"unexpected drink grid {len(columns)}x{len(rows)}"
+    assert len(columns) >= count and len(rows) >= 1, (
+        f"unexpected item grid in {filename}: {len(columns)}x{len(rows)}"
+    )
     backdrop = sheet_backdrop(sheet)
     _top, bottom = rows[0]
-    atlas = Image.new("RGBA", (CUP * 6, CUP))
-
-    cols = columns[:6]
+    cells: list[Image.Image] = []
+    cols = columns[:count]
     for idx, (left, right) in enumerate(cols):
         prev_r = cols[idx - 1][1] if idx > 0 else 0
         next_l = cols[idx + 1][0] if idx + 1 < len(cols) else sheet.width
         x0 = max((prev_r + left) // 2, left - 24)
         x1 = min((right + next_l) // 2, right + 24)
-        y1 = min(sheet.height, bottom + 14)
-        y0 = max(0, y1 - CUP_BOX)
-        # Keep pale ice / beer foam highlights crisp with tight tolerance
-        cut = cutout(sheet, (x0, y0, x1, y1), tolerance=10, colours=backdrop, lines=0)
+        y1 = min(sheet.height, bottom + pad_y)
+        y0 = max(0, y1 - box_size)
+        cut = cutout(sheet, (x0, y0, x1, y1), tolerance=tol, colours=backdrop, lines=0)
         cut = despeckled(cut, 80)
-        frame = Image.new("RGBA", (CUP_BOX, CUP_BOX), (0, 0, 0, 0))
-        paste_x = (CUP_BOX - cut.width) // 2
-        paste_y = CUP_BOX - cut.height
+        frame = Image.new("RGBA", (box_size, box_size), (0, 0, 0, 0))
+        paste_x = (box_size - cut.width) // 2
+        paste_y = box_size - cut.height
         frame.alpha_composite(cut, (paste_x, paste_y))
-        scaled = frame.resize((CUP, CUP), Image.Resampling.LANCZOS)
-        atlas.alpha_composite(scaled, (idx * CUP, 0))
+        cells.append(frame.resize((CUP, CUP), Image.Resampling.LANCZOS))
+    return cells
 
+
+def drinks() -> Image.Image:
+    drink_cells = cut_row_items("701-kanpaha-drinks.jpg", 6, CUP_BOX, 14, 10)
+    food_cells = cut_row_items("708-kanpaha-foods.jpg", 4, FOOD_BOX, 24, 10)
+    all_cells = drink_cells + food_cells
+    atlas = Image.new("RGBA", (CUP * len(all_cells), CUP))
+    for idx, cell in enumerate(all_cells):
+        atlas.alpha_composite(cell, (idx * CUP, 0))
     return hard(atlas, 256)
 
 
@@ -173,6 +231,8 @@ def main() -> None:
     bar_tokyo = crop_bar("706-kanpaha-bar-tokyo.jpg", (0, 168, 2720, 1426))
     bar_kyoto = crop_bar("702-kanpaha-bar.jpg", (320, 12, 2400, 974))
     bar_speakeasy = crop_bar("707-kanpaha-bar-speakeasy.jpg", (80, 180, 2640, 1364))
+    bar_yakitori = crop_bar("709-kanpaha-bar-yakitori.jpg", (0, 137, 2720, 1395))
+    bar_izakaya = crop_bar("710-kanpaha-bar-izakaya.jpg", (0, 137, 2720, 1395))
 
     face_atlas.save(PREVIEW / "kanpaha-faces.png")
     drink_atlas.save(PREVIEW / "kanpaha-drinks.png")
@@ -180,6 +240,8 @@ def main() -> None:
     bar_tokyo.save(PREVIEW / "kanpaha-bar-tokyo.png")
     bar_kyoto.save(PREVIEW / "kanpaha-bar.png")
     bar_speakeasy.save(PREVIEW / "kanpaha-bar-speakeasy.png")
+    bar_yakitori.save(PREVIEW / "kanpaha-bar-yakitori.png")
+    bar_izakaya.save(PREVIEW / "kanpaha-bar-izakaya.png")
 
     cover = load("703-kanpaha-cover.jpg").resize((320, 320), Image.Resampling.LANCZOS)
     cover.save(COVER, optimize=True)
@@ -193,6 +255,8 @@ def main() -> None:
             "BAR_TOKYO_IMG": data_uri(bar_tokyo, "JPEG", 80),
             "BAR_KYOTO_IMG": data_uri(bar_kyoto, "JPEG", 80),
             "BAR_SPEAKEASY_IMG": data_uri(bar_speakeasy, "JPEG", 80),
+            "BAR_YAKITORI_IMG": data_uri(bar_yakitori, "JPEG", 80),
+            "BAR_IZAKAYA_IMG": data_uri(bar_izakaya, "JPEG", 80),
         },
         "tools/build_kanpaha.py",
     )
@@ -201,4 +265,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

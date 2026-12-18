@@ -3,7 +3,7 @@
 
 import { clamp, pixelPainter, textPainter } from '../engine/draw';
 import type { BartenderId, BarState, Mood } from './rules';
-import type { DrinkArt } from './vocab';
+import type { ItemArt } from './vocab';
 
 export const W = 160;
 export const H = 240;
@@ -29,6 +29,8 @@ const BARTENDER_ROW: Readonly<Record<BartenderId, number>> = {
   kenjiro: 4,
   daiki: 5,
   tetsu: 6,
+  goro: 7,
+  hana: 8,
 };
 
 const MOOD_COL: Readonly<Record<Mood, number>> = {
@@ -47,13 +49,17 @@ const COUPLE_COL: Readonly<Record<CoupleMood, number>> = {
   flustered: 4,
 };
 
-const DRINK_COL: Readonly<Record<DrinkArt, number>> = {
+const ITEM_COL: Readonly<Record<ItemArt, number>> = {
   biiru: 0,
   kakuteru: 1,
   omizu: 2,
   haibooru: 3,
   nihonshu: 4,
   chuuhai: 5,
+  yakitori: 6,
+  edamame: 7,
+  gyoza: 8,
+  karaage: 9,
 };
 
 export interface Popup {
@@ -113,8 +119,8 @@ const PALETTE: Readonly<Record<string, string>> = {
   d: '#3e241b', // walnut wood
 };
 
-// 10x12 pixel drink icons
-const DRINK_SPRITES: Readonly<Record<DrinkArt, readonly string[]>> = {
+// 10x12 pixel drink & izakaya dish icons
+const DRINK_SPRITES: Readonly<Record<ItemArt, readonly string[]>> = {
   biiru: [
     '..wwwwww..',
     '.wwwwwwww.',
@@ -199,6 +205,62 @@ const DRINK_SPRITES: Readonly<Record<DrinkArt, readonly string[]>> = {
     '..........',
     '..........',
   ],
+  yakitori: [
+    '.......yy.',
+    '..kbbkbby.',
+    '.kbbobbbk.',
+    '.kykkkkk..',
+    '..kbbkbbk.',
+    '.kbbobbbk.',
+    '.kwwwwwwk.',
+    'kwwwwwwwwk',
+    '.kcccccck.',
+    '..kkkkkk..',
+    '..........',
+    '..........',
+  ],
+  edamame: [
+    '..........',
+    '...keeek..',
+    '..kewewek.',
+    '.keeeeeeek',
+    'kdkeeedkdk',
+    'kddddddddk',
+    '.kddddddk.',
+    '..kddddk..',
+    '...kkkk...',
+    '..........',
+    '..........',
+    '..........',
+  ],
+  gyoza: [
+    '..........',
+    '..........',
+    '...kk.kk..',
+    '..kyykkyyk',
+    '.kyokkyok.',
+    '.kwwykwwyk',
+    'kwwwwwwwwk',
+    'kwccccccwk',
+    '.kkkkkkkk.',
+    '..........',
+    '..........',
+    '..........',
+  ],
+  karaage: [
+    '..........',
+    '...kbbk...',
+    '..kboobk..',
+    '.kbaoaabk.',
+    '.kbbobyyk.',
+    'kwwbkywwyk',
+    'kwwwwwwwwk',
+    '.kcccccck.',
+    '..kkkkkk..',
+    '..........',
+    '..........',
+    '..........',
+  ],
 };
 
 // 16x18 base torso/head templates per bartender (drawn at 2x = 32x36 world px),
@@ -223,6 +285,13 @@ const LOOKS: Readonly<Record<BartenderId, BartenderLooks>> = {
     apron: 'r',
     headband: 'r',
   },
+  goro: {
+    hair: 'm',
+    skin: 't',
+    shirt: 'c',
+    apron: 'b',
+    mustache: true,
+  },
   reiko: {
     hair: 'h',
     skin: 's',
@@ -237,6 +306,13 @@ const LOOKS: Readonly<Record<BartenderId, BartenderLooks>> = {
     apron: 'k',
     mustache: true,
     bowtie: true,
+  },
+  hana: {
+    hair: 'h',
+    skin: 's',
+    shirt: 'c',
+    apron: 'n',
+    headband: 'u',
   },
   daiki: {
     hair: 'b',
@@ -453,6 +529,53 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, id: BartenderId, time: numb
       }
       break;
     }
+    case 'goro': {
+      // Shinjuku yakitori izakaya: warm smoked cedar, hanging menu slats, glowing charcoal grill
+      px('#241311', 0, 12, W, 62);
+      for (let x = 0; x < W; x += 18) px('#190d0c', x, 12, 1, 62);
+      // Hanging wooden menu tags
+      for (let i = 0; i < 6; i++) {
+        px('#d9b683', 48 + i * 14, 18, 8, 16);
+        px('#3e241b', 51 + i * 14, 21, 2, 10);
+      }
+      // Charcoal yakitori grill & rising smoke
+      px('#3c3f4a', 44, 56, 56, 16);
+      px('#e24646', 48, 59, 48, 5);
+      px('#ffd257', 52, 60, 40, 2);
+      for (let s = 0; s < 3; s++) {
+        const sy = Math.floor((time * 8 + s * 6) % 14);
+        px('#c9c4be', 56 + s * 14 + (sy % 2), 53 - sy, 3, 4);
+      }
+      // Lantern alley doorway on right
+      px('#101933', 132, 20, 24, 52);
+      px('#e24646', 140, 26, 8, 10);
+      px('#ffd257', 142, 28, 4, 6);
+      break;
+    }
+    case 'hana': {
+      // Yokohama izakaya: warm timber wall, komodaru sake casks, navy noren, copper oden pot
+      px('#251814', 0, 12, W, 62);
+      // Upper cask shelf
+      px('#4d3022', 42, 34, 88, 3);
+      for (let i = 0; i < 3; i++) {
+        px('#d9c7a3', 48 + i * 24, 19, 16, 15);
+        px('#233658', 53 + i * 24, 24, 6, 6);
+      }
+      // Navy noren below shelf
+      for (let i = 0; i < 4; i++) {
+        px('#233658', 46 + i * 20, 37, 17, 13);
+        px('#fff3dc', 52 + i * 20, 41, 5, 4);
+      }
+      // Steaming copper oden pot & warm paper lanterns
+      px('#c46a35', 52, 58, 34, 13);
+      px('#ffd257', 56, 60, 26, 3);
+      const st = Math.floor((time * 6) % 10);
+      px('#e8f4ff', 62, 55 - st, 2, 4);
+      px('#e8f4ff', 72, 53 - st, 2, 4);
+      px('#ff9b42', 18, 18, 10, 12);
+      px('#ffd257', 20, 20, 6, 8);
+      break;
+    }
   }
 }
 
@@ -636,6 +759,26 @@ function drawBarAtmosphere(ctx: CanvasRenderingContext2D, id: BartenderId, time:
       }
       break;
     }
+    case 'goro': {
+      // Binchotan ember pulse and gentle grill smoke wisps
+      const ember = 0.05 + 0.03 * Math.sin(time * 6);
+      px(`rgba(255, 110, 45, ${ember.toFixed(3)})`, 34, 52, 54, 24);
+      for (let i = 0; i < 3; i++) {
+        const sy = Math.floor((time * 7 + i * 6) % 16);
+        px('rgba(255, 240, 224, 0.24)', 48 + i * 10 + (sy % 2), 62 - sy, 2, 2);
+      }
+      break;
+    }
+    case 'hana': {
+      // Warm amber lantern glow and rising oden pot steam
+      const glow = 0.05 + 0.02 * Math.sin(time * 3.5);
+      px(`rgba(255, 185, 90, ${glow.toFixed(3)})`, 0, 12, W, 64);
+      for (let i = 0; i < 3; i++) {
+        const lift = Math.floor((time * 5 + i * 5) % 14);
+        px('rgba(255, 246, 232, 0.22)', 44 + i * 7 + (lift % 2), 64 - lift, 2, 2);
+      }
+      break;
+    }
   }
 }
 
@@ -657,7 +800,7 @@ function drawCounterTopAndDrinks(ctx: CanvasRenderingContext2D, state: RenderSta
     px('#5a3320', 0, 83, W, 3);
   }
 
-  // Served drinks resting along the counter between bartender and Ariel & Arielle
+  // Served drinks & dishes resting along the counter between bartender and Ariel & Arielle
   const visible = bar.drinks.slice(-5);
   for (let i = 0; i < visible.length; i++) {
     const item = visible[i];
@@ -666,7 +809,7 @@ function drawCounterTopAndDrinks(ctx: CanvasRenderingContext2D, state: RenderSta
     const slideOffset = isNewest ? Math.round(drinkSlide * -16) : 0;
     if (drinksImg !== undefined) {
       const dx = 37 + i * 13 + slideOffset;
-      const sx = DRINK_COL[item.art] * CUP_SIZE * SCALE;
+      const sx = ITEM_COL[item.art] * CUP_SIZE * SCALE;
       px('rgba(22, 13, 18, 0.45)', dx + 2, 79, 10, 2);
       ctx.drawImage(
         drinksImg,

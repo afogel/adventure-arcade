@@ -22,10 +22,12 @@ import {
   type Spark,
 } from './art';
 import {
+  BAR_IZAKAYA_IMG,
   BAR_KYOTO_IMG,
   BAR_OSAKA_IMG,
   BAR_SPEAKEASY_IMG,
   BAR_TOKYO_IMG,
+  BAR_YAKITORI_IMG,
   DRINKS_IMG,
   FACES_IMG,
 } from './assets';
@@ -59,7 +61,7 @@ import {
   sfxTap,
   sfxWaterSparkle,
 } from './sfx';
-import { WORD_LIST, WORDS, type WordId, type WordRole } from './vocab';
+import { WORD_LIST, WORDS, type WordId } from './vocab';
 
 const MAX_SCORE = 200_000;
 const BEST_STORE = bestScore('kanpaha.best');
@@ -86,6 +88,7 @@ const trayEl = byId('tray');
 const clearBtn = buttonById('clear');
 const swapBtn = buttonById('swap');
 const speakBtn = buttonById('speak');
+
 const titleOverlay = byId('title');
 const bookOverlay = byId('book');
 const bookSubEl = byId('book-sub');
@@ -109,16 +112,20 @@ const srLogEl = byId('sr-log');
 const reduceMotion = prefersReducedMotion();
 muteButton(buttonById('mute'));
 const barOsaka = img(BAR_OSAKA_IMG);
+const barYakitori = img(BAR_YAKITORI_IMG);
 const barTokyo = img(BAR_TOKYO_IMG);
 const barKyoto = img(BAR_KYOTO_IMG);
+const barIzakaya = img(BAR_IZAKAYA_IMG);
 const barSpeakeasy = img(BAR_SPEAKEASY_IMG);
 const sprites: KanpahaSprites = {
   faces: img(FACES_IMG),
   drinks: img(DRINKS_IMG),
   bars: {
     kenta: barOsaka,
+    goro: barYakitori,
     reiko: barTokyo,
     kenjiro: barKyoto,
+    hana: barIzakaya,
     daiki: barOsaka,
     tetsu: barSpeakeasy,
   },
@@ -156,10 +163,14 @@ function stanceLabel(stance: Stance): string {
   switch (stance) {
     case 'warm':
       return t('STANCE: WARM');
+    case 'grill':
+      return t('STANCE: GRILL');
     case 'dry':
       return t('STANCE: DRY');
     case 'strict':
       return t('STANCE: STRICT');
+    case 'host':
+      return t('STANCE: HOST');
     case 'riff':
       return t('STANCE: MANZAI');
     case 'stiff':
@@ -183,17 +194,18 @@ function syntaxHintFor(): string {
   }
   switch (bar.beat) {
     case 'welcome':
-      return t('ORDER: [DRINK] -> [O] -> [COUNT] -> [PLEASE]');
+    case 'encore':
+      return bar.spec.venue === 'izakaya'
+        ? t('ORDER: [DRINK/FOOD] -> [O] -> [COUNT] -> [PLEASE]')
+        : t('ORDER: [DRINK] -> [O] -> [COUNT] -> [PLEASE]');
     case 'served':
       return t('TASTE: [DRINK] -> [WA/GA] -> [BOOSTER] -> [UMAI!]');
     case 'banter':
       return bar.spec.id === 'kenta'
         ? t('BANTER: [HONMA] -> [BOCHI BOCHI] -> [DENNA!]')
         : t('TASTE: [DRINK] -> [WA/GA] -> [BOOSTER] -> [UMAI!]');
-    case 'encore':
-      return t('ORDER: [DRINK] -> [O] -> [COUNT] -> [PLEASE]');
     case 'last_call':
-      return t('BILL / ASK: [OKAIKEI] -> [ONEGAISHIMASU / NANBO?]');
+      return t('CLOSE: [OKAIKEI/OAISO] + [PLEASE] or [GOCHISOUSAMA] + [OYASUMI]');
   }
 }
 
@@ -390,7 +402,11 @@ function handleSpeak(): void {
   const outcome = resolveTurn(run, phraseIds, Math.random);
   strip = [];
 
-  if (outcome.parsed.drinks.length > 0 || outcome.parsed.intent === 'encore') {
+  if (
+    outcome.parsed.drinks.length > 0 ||
+    outcome.parsed.foods.length > 0 ||
+    outcome.parsed.intent === 'encore'
+  ) {
     drinkSlide = 1;
     sfxPour();
   }
@@ -415,7 +431,13 @@ function handleSpeak(): void {
   } else if (outcome.blockedByGuard || outcome.stale || outcome.yopparaiPenalty) {
     sfxStern();
     shake = 0.35;
-  } else if (outcome.whiplashMult > 1 || outcome.osakaBonanza || outcome.laughGain >= 40) {
+  } else if (
+    outcome.whiplashMult > 1 ||
+    outcome.osakaBonanza ||
+    outcome.izakayaPairApplied ||
+    outcome.gochisousamaApplied ||
+    outcome.laughGain >= 40
+  ) {
     sfxBakuwarai();
     burstLaughSparks();
   } else if (outcome.laughGain > 0) {
@@ -427,6 +449,8 @@ function handleSpeak(): void {
   } else if (
     outcome.whiplashMult > 1 ||
     outcome.osakaBonanza ||
+    outcome.izakayaPairApplied ||
+    outcome.gochisousamaApplied ||
     outcome.barCleared ||
     outcome.laughGain >= 30
   ) {
@@ -435,7 +459,10 @@ function handleSpeak(): void {
 
   if (outcome.callout !== '') {
     const col =
-      outcome.whiplashMult > 1 || outcome.osakaBonanza
+      outcome.whiplashMult > 1 ||
+      outcome.osakaBonanza ||
+      outcome.izakayaPairApplied ||
+      outcome.gochisousamaApplied
         ? '#ffd257'
         : outcome.blockedByGuard ||
             outcome.stale ||
@@ -462,7 +489,12 @@ function handleSpeak(): void {
       : 'bad'
     : outcome.blockedByGuard || outcome.stale || outcome.yopparaiPenalty
       ? 'bad'
-      : outcome.laughGain >= 24 || outcome.guardBroken > 0 || outcome.yawaragiApplied
+      : outcome.laughGain >= 24 ||
+          outcome.guardBroken > 0 ||
+          outcome.yawaragiApplied ||
+          outcome.izakayaPairApplied ||
+          outcome.gochisousamaApplied ||
+          outcome.closingCallApplied
         ? 'good'
         : 'neutral';
 
@@ -551,7 +583,7 @@ function finishRun(): void {
   verdictEl.style.color = won ? 'var(--yellow)' : '#ff7a6a';
   finalEl.textContent = String(finalScore);
   rankEl.textContent = t(rankFor(finalScore, run.barsCleared, run.discovered.length));
-  statsEl.textContent = t('BARS CRACKED {n}/5  WORDS {w}/36', {
+  statsEl.textContent = t('STOPS CRACKED {n}/7  WORDS {w}/44', {
     n: run.barsCleared,
     w: run.discovered.length,
   });
@@ -569,12 +601,13 @@ function renderBook(): void {
   );
   bookListEl.replaceChildren();
 
-  const sections: { role: WordRole; title: string }[] = [
-    { role: 'noun', title: t('DRINKS & BAR') },
-    { role: 'count', title: t('COUNTERS') },
-    { role: 'glue', title: t('PARTICLES & BOOSTERS') },
-    { role: 'polite', title: t('POLITE PHRASES') },
-    { role: 'slang', title: t('SLANG & REACTIONS') },
+  const sections: { title: string; filter: (w: (typeof WORD_LIST)[number]) => boolean }[] = [
+    { title: t('DRINKS & BAR'), filter: (w) => w.role === 'noun' && w.food === undefined },
+    { title: t('IZAKAYA FOOD'), filter: (w) => w.food !== undefined },
+    { title: t('COUNTERS'), filter: (w) => w.role === 'count' },
+    { title: t('PARTICLES & BOOSTERS'), filter: (w) => w.role === 'glue' },
+    { title: t('POLITE PHRASES'), filter: (w) => w.role === 'polite' },
+    { title: t('SLANG & REACTIONS'), filter: (w) => w.role === 'slang' },
   ];
 
   for (const sec of sections) {
@@ -584,7 +617,7 @@ function renderBook(): void {
     h3.textContent = sec.title;
     box.appendChild(h3);
 
-    for (const def of WORD_LIST.filter((w) => w.role === sec.role)) {
+    for (const def of WORD_LIST.filter(sec.filter)) {
       const known = run.discovered.includes(def.id);
       const row = document.createElement('div');
       row.className = known ? 'book-row' : 'book-row locked';

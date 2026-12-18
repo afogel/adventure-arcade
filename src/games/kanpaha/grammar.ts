@@ -1,18 +1,28 @@
 // kanpaha: pure Japanese word-order grammar parser and Order-Flip teacher.
 // Kept free of DOM / i18n imports so unit tests run directly in Node.
 
-import { WORDS, isDrinkWord, type Region, type Register, type WordId } from './vocab';
+import {
+  WORDS,
+  isDrinkWord,
+  isFoodWord,
+  isOrderableWord,
+  type Region,
+  type Register,
+  type WordId,
+} from './vocab';
 
 export const MAX_PHRASE = 5;
 
 export type Intent =
   | 'order'
+  | 'food_order'
   | 'water'
   | 'combo_order'
   | 'encore'
   | 'bill'
   | 'ask'
   | 'thanks'
+  | 'farewell'
   | 'taste'
   | 'banter'
   | 'toast'
@@ -27,11 +37,15 @@ export interface ParseResult {
   register: Register;
   regions: readonly Region[];
   drinks: readonly WordId[];
+  foods: readonly WordId[];
   quantity: number;
   usedStrictCounter: boolean;
   usedParticle: boolean;
   isComboDrink: boolean;
+  isIzakayaPair: boolean;
   isSharedToast: boolean;
+  hasGochisousama: boolean;
+  hasGoodNight: boolean;
   isOrderFlip: boolean;
   lesson: string;
   romaji: string;
@@ -76,11 +90,15 @@ interface MatchedPhrase {
   quality: Exclude<Quality, 'invalid'>;
   register: Register;
   drinks: WordId[];
+  foods: WordId[];
   quantity: number;
   usedStrictCounter: boolean;
   usedParticle: boolean;
   isComboDrink: boolean;
+  isIzakayaPair: boolean;
   isSharedToast: boolean;
+  hasGochisousama: boolean;
+  hasGoodNight: boolean;
 }
 
 function registerOf(tiles: readonly WordId[], fallback: Register): Register {
@@ -132,11 +150,15 @@ function matchOrderOrToast(tiles: readonly WordId[]): MatchedPhrase | null {
       quality: isFormal ? 'formal' : isClean ? 'combo' : 'clean',
       register: isFormal ? 'formal' : closer === 'kudasai' || hasOpener ? 'polite' : 'casual',
       drinks: [],
+      foods: [],
       quantity: 1,
       usedStrictCounter: true,
       usedParticle: false,
       isComboDrink: false,
+      isIzakayaPair: false,
       isSharedToast: false,
+      hasGochisousama: false,
+      hasGoodNight: false,
     };
   }
 
@@ -165,29 +187,36 @@ function matchOrderOrToast(tiles: readonly WordId[]): MatchedPhrase | null {
       quality: qty >= 2 || hasOokini ? 'combo' : 'clean',
       register: hasOokini ? 'slang' : 'casual',
       drinks: [],
+      foods: [],
       quantity: qty,
       usedStrictCounter:
         isCount(maybeCountOrKanpai) && WORDS[maybeCountOrKanpai].strictCounter === true,
       usedParticle: false,
       isComboDrink: false,
+      isIzakayaPair: false,
       isSharedToast: qty >= 2,
+      hasGochisousama: false,
+      hasGoodNight: false,
     };
   }
 
-  // Drink head: <drink> | <drink1> to <drink2>
+  // Orderable head: <item> | <item1> to <item2>
   const first = tiles[idx];
-  if (first === undefined || !isDrinkWord(first)) return null;
-  const drinks: WordId[] = [first];
+  if (first === undefined || !isOrderableWord(first)) return null;
+  const items: WordId[] = [first];
   idx += 1;
 
-  let isComboDrink = false;
   if (idx + 1 < n && tiles[idx] === 'to') {
     const second = tiles[idx + 1];
-    if (second === undefined || !isDrinkWord(second) || second === first) return null;
-    drinks.push(second);
-    isComboDrink = true;
+    if (second === undefined || !isOrderableWord(second) || second === first) return null;
+    items.push(second);
     idx += 2;
   }
+
+  const drinks = items.filter((item) => isDrinkWord(item));
+  const foods = items.filter((item) => isFoodWord(item));
+  const isComboItem = items.length > 1;
+  const isIzakayaPair = drinks.length > 0 && foods.length > 0;
 
   let usedParticle = false;
   if (idx < n && tiles[idx] === 'o') {
@@ -224,23 +253,27 @@ function matchOrderOrToast(tiles: readonly WordId[]): MatchedPhrase | null {
   if (usedParticle && !hasCount && closer === undefined) return null;
   // "biiru o kanpai" is unnatural; kanpai shouldn't follow particle "o"
   if (usedParticle && closer === 'kanpai') return null;
+  // Food cannot take glass counters (ippai / nihai / mou ippai) or kanpai toast
+  if (foods.length > 0 && (usedStrictCounter || closer === 'kanpai')) return null;
 
-  const isWater = drinks.length === 1 && drinks[0] === 'omizu';
+  const isWater = drinks.length === 1 && foods.length === 0 && drinks[0] === 'omizu';
   const intent: Exclude<Intent, 'invalid'> =
     closer === 'kanpai'
       ? 'toast'
-      : isComboDrink
+      : isComboItem
         ? 'combo_order'
         : hasEncoreWord
           ? 'encore'
-          : isWater
-            ? 'water'
-            : 'order';
+          : foods.length > 0
+            ? 'food_order'
+            : isWater
+              ? 'water'
+              : 'order';
 
   let quality: Exclude<Quality, 'invalid'> = 'broken';
   if (closer === 'onegaishimasu') {
     quality = usedParticle || hasOpener || usedStrictCounter ? 'formal' : 'clean';
-  } else if (isComboDrink || hasEncoreWord || (closer === 'kanpai' && quantity >= 2)) {
+  } else if (isComboItem || hasEncoreWord || (closer === 'kanpai' && quantity >= 2)) {
     quality = 'combo';
   } else if (closer === 'kudasai' || closer === 'kanpai') {
     quality = 'clean';
@@ -258,11 +291,15 @@ function matchOrderOrToast(tiles: readonly WordId[]): MatchedPhrase | null {
     quality,
     register: registerOf(tiles, fallbackReg),
     drinks,
+    foods,
     quantity,
     usedStrictCounter,
     usedParticle,
-    isComboDrink,
+    isComboDrink: isComboItem,
+    isIzakayaPair,
     isSharedToast: closer === 'kanpai' && quantity >= 2,
+    hasGochisousama: false,
+    hasGoodNight: false,
   };
 }
 
@@ -279,19 +316,24 @@ function matchBillOrAsk(tiles: readonly WordId[]): MatchedPhrase | null {
   if (idx >= n) return null;
 
   const head = tiles[idx];
-  if (head === 'okaikei') {
+  if (head === 'okaikei' || head === 'oaiso') {
+    const isOaiso = head === 'oaiso';
     idx += 1;
     if (idx === n) {
       return {
         intent: 'bill',
         quality: hasOpener ? 'clean' : 'broken',
-        register: hasOpener ? 'polite' : 'casual',
+        register: hasOpener ? 'polite' : isOaiso ? 'slang' : 'casual',
         drinks: [],
+        foods: [],
         quantity: 0,
         usedStrictCounter: false,
         usedParticle: false,
         isComboDrink: false,
+        isIzakayaPair: false,
         isSharedToast: false,
+        hasGochisousama: false,
+        hasGoodNight: false,
       };
     }
     let usedParticle = false;
@@ -307,13 +349,17 @@ function matchBillOrAsk(tiles: readonly WordId[]): MatchedPhrase | null {
       return {
         intent: 'bill',
         quality: next === 'onegaishimasu' ? 'formal' : 'clean',
-        register: next === 'onegaishimasu' ? 'formal' : 'polite',
+        register: isOaiso ? 'polite' : next === 'onegaishimasu' ? 'formal' : 'polite',
         drinks: [],
+        foods: [],
         quantity: 0,
         usedStrictCounter: false,
         usedParticle,
         isComboDrink: false,
+        isIzakayaPair: false,
         isSharedToast: false,
+        hasGochisousama: false,
+        hasGoodNight: false,
       };
     }
     if (next === 'nanbo') {
@@ -327,11 +373,15 @@ function matchBillOrAsk(tiles: readonly WordId[]): MatchedPhrase | null {
         quality: hasDesu ? 'combo' : 'clean',
         register: 'slang',
         drinks: [],
+        foods: [],
         quantity: 0,
         usedStrictCounter: false,
         usedParticle,
         isComboDrink: false,
+        isIzakayaPair: false,
         isSharedToast: false,
+        hasGochisousama: false,
+        hasGoodNight: false,
       };
     }
     return null;
@@ -345,11 +395,15 @@ function matchBillOrAsk(tiles: readonly WordId[]): MatchedPhrase | null {
         quality: hasOpener ? 'clean' : 'broken',
         register: hasOpener ? 'polite' : 'casual',
         drinks: [],
+        foods: [],
         quantity: 0,
         usedStrictCounter: false,
         usedParticle: false,
         isComboDrink: false,
+        isIzakayaPair: false,
         isSharedToast: false,
+        hasGochisousama: false,
+        hasGoodNight: false,
       };
     }
     let usedParticle = false;
@@ -369,15 +423,19 @@ function matchBillOrAsk(tiles: readonly WordId[]): MatchedPhrase | null {
       quality: end === 'onegaishimasu' ? 'formal' : 'clean',
       register: end === 'onegaishimasu' ? 'formal' : 'polite',
       drinks: [],
+      foods: [],
       quantity: 0,
       usedStrictCounter: false,
       usedParticle,
       isComboDrink: false,
+      isIzakayaPair: false,
       isSharedToast: false,
+      hasGochisousama: false,
+      hasGoodNight: false,
     };
   }
 
-  // "<drink> [wa]? nanbo [desu_ka?]" or "<drink> [wa]? desu_ka" or "nanbo [desu_ka?]"
+  // "<item> [wa]? nanbo [desu_ka?]" or "<item> [wa]? desu_ka" or "nanbo [desu_ka?]"
   if (head === 'nanbo') {
     idx += 1;
     if (idx < n && tiles[idx] === 'desu_ka') idx += 1;
@@ -387,15 +445,19 @@ function matchBillOrAsk(tiles: readonly WordId[]): MatchedPhrase | null {
       quality: 'clean',
       register: 'slang',
       drinks: [],
+      foods: [],
       quantity: 0,
       usedStrictCounter: false,
       usedParticle: false,
       isComboDrink: false,
+      isIzakayaPair: false,
       isSharedToast: false,
+      hasGochisousama: false,
+      hasGoodNight: false,
     };
   }
 
-  if (head !== undefined && isDrinkWord(head)) {
+  if (head !== undefined && isOrderableWord(head)) {
     idx += 1;
     let usedParticle = false;
     if (idx < n && tiles[idx] === 'wa') {
@@ -412,11 +474,15 @@ function matchBillOrAsk(tiles: readonly WordId[]): MatchedPhrase | null {
         quality: 'combo',
         register: 'slang',
         drinks: [],
+        foods: [],
         quantity: 0,
         usedStrictCounter: false,
         usedParticle,
         isComboDrink: false,
+        isIzakayaPair: false,
         isSharedToast: false,
+        hasGochisousama: false,
+        hasGoodNight: false,
       };
     }
     if (tiles[idx] === 'desu_ka') {
@@ -427,11 +493,15 @@ function matchBillOrAsk(tiles: readonly WordId[]): MatchedPhrase | null {
         quality: 'clean',
         register: 'polite',
         drinks: [],
+        foods: [],
         quantity: 0,
         usedStrictCounter: false,
         usedParticle,
         isComboDrink: false,
+        isIzakayaPair: false,
         isSharedToast: false,
+        hasGochisousama: false,
+        hasGoodNight: false,
       };
     }
   }
@@ -461,14 +531,18 @@ function matchThanks(tiles: readonly WordId[]): MatchedPhrase | null {
     if (idx !== n) return null;
     return {
       intent: 'thanks',
-      quality: hasGozaimasu ? 'formal' : hasOpener ? 'clean' : 'clean',
+      quality: hasGozaimasu ? 'formal' : 'clean',
       register: hasGozaimasu ? 'formal' : hasOpener ? 'polite' : 'casual',
       drinks: [],
+      foods: [],
       quantity: 0,
       usedStrictCounter: false,
       usedParticle: false,
       isComboDrink: false,
+      isIzakayaPair: false,
       isSharedToast: false,
+      hasGochisousama: false,
+      hasGoodNight: false,
     };
   }
 
@@ -504,11 +578,15 @@ function matchThanks(tiles: readonly WordId[]): MatchedPhrase | null {
     quality: hasHonma || hasTaste || hasBooster ? 'combo' : 'clean',
     register: 'slang',
     drinks: [],
+    foods: [],
     quantity: 0,
     usedStrictCounter: false,
     usedParticle: false,
     isComboDrink: false,
+    isIzakayaPair: false,
     isSharedToast: false,
+    hasGochisousama: false,
+    hasGoodNight: false,
   };
 }
 
@@ -520,7 +598,7 @@ function matchTaste(tiles: readonly WordId[]): MatchedPhrase | null {
   let hasSubject = false;
   let usedParticle = false;
   const first = tiles[idx];
-  if (first !== undefined && isDrinkWord(first)) {
+  if (first !== undefined && isOrderableWord(first)) {
     hasSubject = true;
     idx += 1;
     if (idx < n && (tiles[idx] === 'wa' || tiles[idx] === 'ga')) {
@@ -562,11 +640,15 @@ function matchTaste(tiles: readonly WordId[]): MatchedPhrase | null {
     quality: isCombo ? 'combo' : 'clean',
     register: registerOf(tiles, fallbackReg),
     drinks: [],
+    foods: [],
     quantity: 0,
     usedStrictCounter: false,
     usedParticle,
     isComboDrink: false,
+    isIzakayaPair: false,
     isSharedToast: false,
+    hasGochisousama: false,
+    hasGoodNight: false,
   };
 }
 
@@ -595,12 +677,174 @@ function matchBanter(tiles: readonly WordId[]): MatchedPhrase | null {
     quality: hasHonma || hasDenna ? 'combo' : 'clean',
     register: 'slang',
     drinks: [],
+    foods: [],
     quantity: 0,
     usedStrictCounter: false,
     usedParticle: false,
     isComboDrink: false,
+    isIzakayaPair: false,
     isSharedToast: false,
+    hasGochisousama: false,
+    hasGoodNight: false,
   };
+}
+
+function matchFarewell(tiles: readonly WordId[]): MatchedPhrase | null {
+  let idx = 0;
+  const n = tiles.length;
+  if (n === 0) return null;
+
+  let hasHonma = false;
+  if (tiles[idx] === 'honma') {
+    hasHonma = true;
+    idx += 1;
+  }
+  if (idx >= n) return null;
+
+  const head = tiles[idx];
+  // Pattern A: "[honma?] gochisousama [oyasumi?] [mata_ne?]"
+  if (head === 'gochisousama') {
+    idx += 1;
+    let hasOyasumi = false;
+    if (idx < n && tiles[idx] === 'oyasumi') {
+      hasOyasumi = true;
+      idx += 1;
+    }
+    let hasMataNe = false;
+    if (idx < n && tiles[idx] === 'mata_ne') {
+      hasMataNe = true;
+      idx += 1;
+    }
+    if (idx !== n) return null;
+    return {
+      intent: 'farewell',
+      quality: hasHonma || hasOyasumi || hasMataNe ? 'combo' : 'formal',
+      register: hasHonma ? 'slang' : hasMataNe ? 'casual' : 'formal',
+      drinks: [],
+      foods: [],
+      quantity: 0,
+      usedStrictCounter: false,
+      usedParticle: false,
+      isComboDrink: false,
+      isIzakayaPair: false,
+      isSharedToast: false,
+      hasGochisousama: true,
+      hasGoodNight: hasOyasumi || hasMataNe,
+    };
+  }
+
+  // Pattern B1: "arigatou [gozaimasu?] (oyasumi [mata_ne?] | mata_ne)" (no leading honma)
+  if (!hasHonma && head === 'arigatou') {
+    idx += 1;
+    let hasGozaimasu = false;
+    if (idx < n && tiles[idx] === 'gozaimasu') {
+      hasGozaimasu = true;
+      idx += 1;
+    }
+    let hasOyasumi = false;
+    if (idx < n && tiles[idx] === 'oyasumi') {
+      hasOyasumi = true;
+      idx += 1;
+    }
+    let hasMataNe = false;
+    if (idx < n && tiles[idx] === 'mata_ne') {
+      hasMataNe = true;
+      idx += 1;
+    }
+    if ((!hasOyasumi && !hasMataNe) || idx !== n) return null;
+    return {
+      intent: 'farewell',
+      quality: 'combo',
+      register: hasGozaimasu ? (hasMataNe ? 'polite' : 'formal') : hasMataNe ? 'casual' : 'polite',
+      drinks: [],
+      foods: [],
+      quantity: 0,
+      usedStrictCounter: false,
+      usedParticle: false,
+      isComboDrink: false,
+      isIzakayaPair: false,
+      isSharedToast: false,
+      hasGochisousama: false,
+      hasGoodNight: true,
+    };
+  }
+
+  // Pattern B2: "[honma?] ookini (oyasumi [mata_ne?] | mata_ne)"
+  if (head === 'ookini') {
+    idx += 1;
+    let hasOyasumi = false;
+    if (idx < n && tiles[idx] === 'oyasumi') {
+      hasOyasumi = true;
+      idx += 1;
+    }
+    let hasMataNe = false;
+    if (idx < n && tiles[idx] === 'mata_ne') {
+      hasMataNe = true;
+      idx += 1;
+    }
+    if ((!hasOyasumi && !hasMataNe) || idx !== n) return null;
+    return {
+      intent: 'farewell',
+      quality: 'combo',
+      register: 'slang',
+      drinks: [],
+      foods: [],
+      quantity: 0,
+      usedStrictCounter: false,
+      usedParticle: false,
+      isComboDrink: false,
+      isIzakayaPair: false,
+      isSharedToast: false,
+      hasGochisousama: false,
+      hasGoodNight: true,
+    };
+  }
+
+  // Pattern C: "oyasumi [mata_ne?]" or "mata_ne" (no leading honma)
+  if (!hasHonma && head === 'oyasumi') {
+    idx += 1;
+    let hasMataNe = false;
+    if (idx < n && tiles[idx] === 'mata_ne') {
+      hasMataNe = true;
+      idx += 1;
+    }
+    if (idx !== n) return null;
+    return {
+      intent: 'farewell',
+      quality: hasMataNe ? 'combo' : 'clean',
+      register: hasMataNe ? 'casual' : 'polite',
+      drinks: [],
+      foods: [],
+      quantity: 0,
+      usedStrictCounter: false,
+      usedParticle: false,
+      isComboDrink: false,
+      isIzakayaPair: false,
+      isSharedToast: false,
+      hasGochisousama: false,
+      hasGoodNight: true,
+    };
+  }
+
+  if (!hasHonma && head === 'mata_ne' && idx + 1 === n) {
+    return {
+      intent: 'farewell',
+      quality: 'clean',
+      register: 'casual',
+      drinks: [],
+      foods: [],
+      quantity: 0,
+      usedStrictCounter: false,
+      usedParticle: false,
+      isComboDrink: false,
+      isIzakayaPair: false,
+      isSharedToast: false,
+      hasGochisousama: false,
+      hasGoodNight: true,
+    };
+  }
+
+  return null;
 }
 
 function matchValid(tiles: readonly WordId[]): MatchedPhrase | null {
@@ -608,6 +852,7 @@ function matchValid(tiles: readonly WordId[]): MatchedPhrase | null {
     matchOrderOrToast(tiles) ??
     matchBillOrAsk(tiles) ??
     matchThanks(tiles) ??
+    matchFarewell(tiles) ??
     matchTaste(tiles) ??
     matchBanter(tiles)
   );
@@ -652,6 +897,25 @@ function diagnoseFlip(wrong: readonly WordId[], fixed: readonly WordId[]): strin
   ) {
     return 'arigatou comes BEFORE gozaimasu!';
   }
+  const closingIdx = wrong.findIndex((id) => id === 'oyasumi' || id === 'mata_ne');
+  if (
+    wrong.includes('gochisousama') &&
+    closingIdx >= 0 &&
+    indexOfWrong('gochisousama') > closingIdx
+  ) {
+    return 'Say gochisousama BEFORE oyasumi or mata ne!';
+  }
+  const thanksIdx = wrong.findIndex((id) => id === 'arigatou' || id === 'ookini');
+  if (thanksIdx >= 0 && closingIdx >= 0 && thanksIdx > closingIdx) {
+    return 'Say thanks BEFORE oyasumi or mata ne!';
+  }
+  if (
+    wrong.includes('oyasumi') &&
+    wrong.includes('mata_ne') &&
+    indexOfWrong('mata_ne') < indexOfWrong('oyasumi')
+  ) {
+    return 'Say oyasumi BEFORE mata ne!';
+  }
   if (
     wrong.includes('bochi_bochi') &&
     wrong.includes('denna') &&
@@ -687,24 +951,30 @@ function diagnoseFlip(wrong: readonly WordId[], fixed: readonly WordId[]): strin
     }
   }
   if (wrong.includes('to') && indexOfWrong('to') !== indexOfFixed('to')) {
-    return 'to goes BETWEEN two drinks!';
+    return 'to goes BETWEEN two drinks or dishes!';
   }
   const countIdx = wrong.findIndex((id) => isCount(id));
-  const drinkIdx = wrong.findIndex((id) => isDrinkWord(id));
-  if (countIdx >= 0 && drinkIdx >= 0 && countIdx < drinkIdx) {
-    return 'Count words go AFTER the drink!';
+  const itemIdx = wrong.findIndex((id) => isOrderableWord(id));
+  if (countIdx >= 0 && itemIdx >= 0 && countIdx < itemIdx) {
+    return 'Count words go AFTER the drink or food!';
   }
   return 'Try Japanese word order: [Thing] + [Count] + [Please]!';
 }
 
 function diagnoseInvalid(tiles: readonly WordId[]): string {
   if (tiles.length === 0) return 'Tap word tiles to build a Japanese phrase!';
-  const drinks = tiles.filter((id) => isDrinkWord(id));
-  if (drinks.length >= 2 && !tiles.includes('to')) {
-    return 'Use to (and) BETWEEN two drinks!';
+  if (tiles.some(isFoodWord) && tiles.some((id) => WORDS[id].strictCounter === true)) {
+    return 'ippai / nihai are for drinks! Count food with hitotsu or futatsu!';
+  }
+  if (tiles.some(isFoodWord) && !tiles.some(isDrinkWord) && tiles.includes('kanpai')) {
+    return 'kanpai! is for drinks—toast with a glass!';
+  }
+  const items = tiles.filter((id) => isOrderableWord(id));
+  if (items.length >= 2 && !tiles.includes('to')) {
+    return 'Use to (and) BETWEEN two drinks or dishes!';
   }
   if (tiles[0] === 'to' || tiles[tiles.length - 1] === 'to') {
-    return 'to joins TWO nouns: [Drink] + to + [Drink]!';
+    return 'to joins TWO nouns: [Item] + to + [Item]!';
   }
   const onlyGlueOrCount = tiles.every(
     (id) =>
@@ -719,17 +989,24 @@ function diagnoseInvalid(tiles: readonly WordId[]): string {
       isCount(id),
   );
   if (onlyGlueOrCount) {
-    return 'Pick a drink or reaction word first!';
+    return 'Pick a drink, food, or reaction word first!';
   }
-  return 'Try [Drink] + [Count] + [kudasai] or [Booster] + [umai]!';
+  return 'Try [Item] + [Count] + [kudasai] or [Booster] + [umai]!';
 }
 
 function lessonForValid(m: MatchedPhrase): string {
   switch (m.intent) {
     case 'water':
       return 'Order O-MIZU (water): polite and refreshing!';
+    case 'food_order':
+      if (m.quality === 'formal') return 'Polite izakaya food order! Food cools buzz (-1).';
+      if (m.quality === 'clean')
+        return 'Clean izakaya order! Food cools buzz (-1) and warms hosts.';
+      return 'Blunt food order—understood, though kudasai lands better!';
     case 'combo_order':
-      return 'Combo order! Two items linked cleanly with to.';
+      return m.isIzakayaPair
+        ? 'Izakaya pairing! Drink + food joined cleanly with to!'
+        : 'Combo order! Two items linked cleanly with to.';
     case 'encore':
       return 'Encore! Calling mou ippai like a neighborhood regular.';
     case 'bill':
@@ -742,6 +1019,17 @@ function lessonForValid(m: MatchedPhrase): string {
         : m.register === 'slang'
           ? 'Warm local gratitude!'
           : 'Friendly thanks!';
+    case 'farewell':
+      if (m.hasGochisousama && m.hasGoodNight) {
+        return 'Classy send-off! Meal thanks before good night.';
+      }
+      if (m.hasGochisousama) {
+        return 'Heartfelt gochisousama—true Japanese dining gratitude!';
+      }
+      if (m.quality === 'combo') {
+        return 'Warm Japanese farewell! Thanks or good night before parting.';
+      }
+      return 'Friendly good night! Shines brightest at last call.';
     case 'taste':
       return m.quality === 'combo'
         ? 'Punchy reaction! Booster right before the taste word.'
@@ -771,11 +1059,15 @@ export function parsePhrase(tiles: readonly WordId[]): ParseResult {
       register: 'casual',
       regions,
       drinks: [],
+      foods: [],
       quantity: 0,
       usedStrictCounter: false,
       usedParticle: false,
       isComboDrink: false,
+      isIzakayaPair: false,
       isSharedToast: false,
+      hasGochisousama: false,
+      hasGoodNight: false,
       isOrderFlip: false,
       lesson: diagnoseInvalid(tiles),
       romaji,
@@ -792,11 +1084,15 @@ export function parsePhrase(tiles: readonly WordId[]): ParseResult {
       register: matched.register,
       regions,
       drinks: matched.drinks,
+      foods: matched.foods,
       quantity: matched.quantity,
       usedStrictCounter: matched.usedStrictCounter,
       usedParticle: matched.usedParticle,
       isComboDrink: matched.isComboDrink,
+      isIzakayaPair: matched.isIzakayaPair,
       isSharedToast: matched.isSharedToast,
+      hasGochisousama: matched.hasGochisousama,
+      hasGoodNight: matched.hasGoodNight,
       isOrderFlip: false,
       lesson: lessonForValid(matched),
       romaji,
@@ -813,11 +1109,15 @@ export function parsePhrase(tiles: readonly WordId[]): ParseResult {
       register: 'casual',
       regions,
       drinks: [],
+      foods: [],
       quantity: 0,
       usedStrictCounter: false,
       usedParticle: false,
       isComboDrink: false,
+      isIzakayaPair: false,
       isSharedToast: false,
+      hasGochisousama: false,
+      hasGoodNight: false,
       isOrderFlip: true,
       lesson: diagnoseFlip(tiles, fixed),
       romaji,
@@ -832,11 +1132,15 @@ export function parsePhrase(tiles: readonly WordId[]): ParseResult {
     register: 'casual',
     regions,
     drinks: [],
+    foods: [],
     quantity: 0,
     usedStrictCounter: false,
     usedParticle: false,
     isComboDrink: false,
+    isIzakayaPair: false,
     isSharedToast: false,
+    hasGochisousama: false,
+    hasGoodNight: false,
     isOrderFlip: false,
     lesson: diagnoseInvalid(tiles),
     romaji,
