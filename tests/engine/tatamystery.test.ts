@@ -1183,3 +1183,41 @@ await test('every visible doorway fits default landscape viewports and front<->u
     'expected stair shortcut on upperhall from one-up -> one',
   );
 });
+
+await test('wellcourt compass headings space exits evenly with zero doorways visible facing due east', () => {
+  const angleDiff = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  const ringDelta = (a: number, b: number): number => Math.abs(((a - b + 1.5) % 1) - 0.5);
+  const eastU = ringUForHeading('wellcourt', Math.PI / 2);
+  assert.ok(eastU !== undefined);
+  assert.ok(Math.abs(angleDiff(facing('wellcourt', eastU), Math.PI / 2)) < 1e-3);
+
+  const wellStop = RAW_STOPS.find((one) => one.id === 'wellcourt');
+  assert.ok(wellStop);
+  const exits = wellStop.ways
+    .filter((way) => roomOf(way.to) !== 'wellcourt' && planOf(way.to) === planOf('wellcourt'))
+    .map((way) => ({
+      to: way.to,
+      u: way.u,
+      deg: ((((doorwayBearing('wellcourt', way.to) * 180) / Math.PI) % 360) + 360) % 360,
+    }))
+    .sort((a, b) => a.u - b.u);
+
+  for (const exit of exits) {
+    assert.ok(
+      ringDelta(eastU, exit.u) >= 0.2,
+      `wellcourt east facing u=${String(eastU)} is too close to ${exit.to} at u=${String(exit.u)}`,
+    );
+  }
+  for (let i = 0; i < exits.length; i++) {
+    const a = exits[i];
+    const b = exits[(i + 1) % exits.length];
+    assert.ok(a && b);
+    const du = (b.u - a.u + 1) % 1 || 1;
+    const da = (b.deg - a.deg + 360) % 360 || 360;
+    const rate = da / (du * 360);
+    assert.ok(
+      rate <= 1.4,
+      `wellcourt interval ${a.to}->${b.to} compass distortion rate ${String(rate)} > 1.4`,
+    );
+  }
+});
