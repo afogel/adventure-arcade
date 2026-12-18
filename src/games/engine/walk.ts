@@ -1310,6 +1310,7 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
         // a door has moved since the picture was sent
         g.bindTexture(g.TEXTURE_2D, have.picture);
         g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, g.RGBA, g.UNSIGNED_BYTE, loaded.face);
+        if (options.smooth === true) g.generateMipmap(g.TEXTURE_2D);
         have.turn = loaded.faceTurn;
       }
       return have;
@@ -1319,13 +1320,16 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
     const send = (
       source: HTMLImageElement | HTMLCanvasElement,
       smooth: boolean,
+      mipmap = false,
     ): WebGLTexture | null => {
       const texture = g.createTexture();
       g.bindTexture(g.TEXTURE_2D, texture);
       g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, source);
-      const filter = smooth ? g.LINEAR : g.NEAREST;
-      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, filter);
-      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, filter);
+      if (mipmap) g.generateMipmap(g.TEXTURE_2D);
+      const minFilter = mipmap ? g.LINEAR_MIPMAP_LINEAR : smooth ? g.LINEAR : g.NEAREST;
+      const magFilter = mipmap || smooth ? g.LINEAR : g.NEAREST;
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, minFilter);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, magFilter);
       // a ring joins up with itself across its ends
       const round = loaded.stop.ring === true ? g.REPEAT : g.CLAMP_TO_EDGE;
       g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, round);
@@ -1333,8 +1337,8 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
       return texture;
     };
     const sent = {
-      picture: send(faceOf(loaded), options.smooth === true),
-      depth: send(depthImage, true),
+      picture: send(faceOf(loaded), options.smooth === true, options.smooth === true),
+      depth: send(depthImage, true, false),
       turn: loaded.faceTurn,
     };
     r.pictures.set(loaded, sent);
@@ -1560,6 +1564,7 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
       g.generateMipmap(g.TEXTURE_2D);
       g.uniform1i(r.finish.at('scene'), 0);
       g.uniform2f(r.finish.at('grid'), scene.wide, scene.high);
+      g.uniform1f(r.finish.at('smoothScene'), options.smooth === true ? 1 : 0);
       g.uniform1f(r.finish.at('shape'), canvas.width / Math.max(1, canvas.height));
       g.uniform1f(r.finish.at('time'), still ? 0 : time % 3600);
       g.uniform1f(r.finish.at('dark'), clamp(Math.max(frame.dark ?? 0, walker.dip), 0, 1));

@@ -13,15 +13,17 @@ both, as data URIs, with the stops themselves, to src/games/tatamystery/assets.j
 The pictures in art/sheets/tatamystery/ named photo-*.jpg are photographs standing in until the
 painted pixel art for that stop arrives (see the art prompts in the project's machiya/ folder).
 """
+import base64
 import hashlib
 import io
 import json
 import sys
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
-from sprites import data_uri, write_assets
+from sprites import write_assets
 from walk_depth import depth_of
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -30,29 +32,39 @@ DEPTHS = ROOT / "art/depth/tatamystery"
 PREVIEW = ROOT / "art/preview"
 ASSETS = ROOT / "src/games/tatamystery/assets.js"
 STOPS = Path(__file__).with_name("tatamystery_stops.json")
-# The picture's height in the game. A phone held upright shows a picture's whole height, so the
-# height is what sets the grain: a 16-bit game's backgrounds, with a wide room's width to pan over.
-HIGH = 336
-COLOURS = 64
+# The picture's height in the game (matching the sheets' native 576p height) so every room
+# keeps full 24-bit colour and crisp pixel detail without palette quantization.
+HIGH = 576
+PICTURE_QUALITY = 80
+OPENED_QUALITY = 88
 
 
-def webp_uri(image: Image.Image) -> str:
-    """The image as a data: URI of lossless WebP, which packs flat pixel art tighter than PNG."""
-    import base64
-    import io
-
+def webp_bytes(image: Image.Image, *, lossless: bool = False, quality: int = PICTURE_QUALITY) -> bytes:
+    """Encode image as WebP bytes (lossless for depth maps, high-quality full-colour WebP for art)."""
     buffer = io.BytesIO()
-    image.convert("L" if image.mode == "L" else "RGB").save(
-        buffer, "WEBP", lossless=True, quality=100, method=6
-    )
-    return "data:image/webp;base64," + base64.b64encode(buffer.getvalue()).decode()
+    if lossless or image.mode == "L":
+        image.convert("L" if image.mode == "L" else "RGB").save(
+            buffer, "WEBP", lossless=True, quality=100, method=6
+        )
+    else:
+        image.convert("RGB").save(buffer, "WEBP", lossless=False, quality=quality, method=6)
+    return buffer.getvalue()
+
+
+def webp_uri(image: Image.Image, *, lossless: bool = False, quality: int = PICTURE_QUALITY) -> str:
+    """The image as a data: URI of WebP."""
+    return "data:image/webp;base64," + base64.b64encode(
+        webp_bytes(image, lossless=lossless, quality=quality)
+    ).decode()
 
 
 def picture_of(sheet: Image.Image) -> Image.Image:
-    """The sheet at the game's size, in a small palette so it packs small."""
-    size = (round(sheet.width * HIGH / sheet.height), HIGH)
-    small = sheet.convert("RGB").resize(size, Image.Resampling.BOX)
-    return small.quantize(COLOURS, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    """The sheet at the game's size, keeping full 24-bit RGB colour."""
+    rgb = sheet.convert("RGB")
+    if rgb.height == HIGH:
+        return rgb
+    size = (round(rgb.width * HIGH / rgb.height), HIGH)
+    return rgb.resize(size, Image.Resampling.LANCZOS)
 
 
 def depth_for(name: str, sheet: Image.Image, fresh: bool) -> Image.Image:
@@ -74,7 +86,7 @@ def depth_for(name: str, sheet: Image.Image, fresh: bool) -> Image.Image:
     return image
 
 
-POST_WIDE = 14
+POST_WIDE = 24
 POST_WOOD = [(58, 40, 30), (86, 60, 42), (98, 70, 49), (90, 63, 44), (76, 53, 38), (44, 30, 23)]
 
 
@@ -90,7 +102,7 @@ def post(strip: Image.Image, at: int) -> None:
         else:
             band = 1 + min(3, (i - 2) * 4 // (POST_WIDE - 3))
         for y in range(strip.height):
-            grain = (x * 7 + (y // 9) * 13 + (y // 23) * 5) % 11 == 0
+            grain = (x * 7 + (y // 15) * 13 + (y // 39) * 5) % 11 == 0
             strip.putpixel((x, y), POST_WOOD[min(4, band + 1) if grain and 0 < band < 5 else band])
 
 
@@ -111,14 +123,14 @@ def _stitch_pictures(pictures: list[Image.Image]) -> Image.Image:
     for p in pictures:
         post(strip, x)
         x += p.width
-    return strip.quantize(COLOURS, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    return strip
 
 
 def stitch_picture(names: list) -> Image.Image:
-    """Stitch panoramic sheets (full or [name, from, to]) into one palette picture without depth."""
+    """Stitch panoramic sheets (full or [name, from, to]) into one full-colour picture without depth."""
     parts = [(n, 0.0, 1.0) if isinstance(n, str) else (n[0], n[1], n[2]) for n in names]
     pictures = [
-        _crop_part(picture_of(Image.open(SHEETS / name)).convert("RGB"), a, b)
+        _crop_part(picture_of(Image.open(SHEETS / name)), a, b)
         for name, a, b in parts
     ]
     return _stitch_pictures(pictures)
@@ -135,7 +147,7 @@ def ring_of(names: list, fresh: bool) -> tuple[Image.Image, Image.Image]:
     parts = [(n, 0.0, 1.0) if isinstance(n, str) else (n[0], n[1], n[2]) for n in names]
     halves = [Image.open(SHEETS / name) for name, _, _ in parts]
     pictures = [
-        _crop_part(picture_of(half).convert("RGB"), a, b) for half, (_, a, b) in zip(halves, parts)
+        _crop_part(picture_of(half), a, b) for half, (_, a, b) in zip(halves, parts)
     ]
     depths = [
         _crop_part(depth_for(name, half, fresh), a, b) for half, (name, a, b) in zip(halves, parts)
@@ -165,6 +177,7 @@ def main() -> None:
     stops = json.loads(STOPS.read_text())["stops"]
     raw_items: list[tuple[str, Image.Image, Image.Image]] = []
     opened_imgs: dict[str, Image.Image] = {}
+    part_parent: dict[str, str] = {}
     listed = []
     strip = []
     for stop in stops:
@@ -179,6 +192,7 @@ def main() -> None:
         for part in stop.get("parts", []):
             # the same view with this door, drawer or lid open
             opened_sheets = part.pop("opened_sheets", None)
+            part_parent[part["sheet"]] = stop["id"]
             if part["sheet"] not in opened_imgs:
                 opened_imgs[part["sheet"]] = (
                     stitch_picture(opened_sheets)
@@ -190,12 +204,41 @@ def main() -> None:
         strip += [side, depth.convert("RGB").resize(side.size)]
 
     with ThreadPoolExecutor() as pool:
-        pic_uris = pool.map(webp_uri, [p for _, p, _ in raw_items])
-        dep_uris = pool.map(webp_uri, [d for _, _, d in raw_items])
-        open_uris = pool.map(webp_uri, list(opened_imgs.values()))
-        pictures = {sid: uri for (sid, _, _), uri in zip(raw_items, pic_uris)}
-        depths = {sid: uri for (sid, _, _), uri in zip(raw_items, dep_uris)}
-        opened = {key: uri for key, uri in zip(opened_imgs.keys(), open_uris)}
+        pic_blobs = list(pool.map(webp_bytes, [p for _, p, _ in raw_items]))
+        dep_blobs = list(
+            pool.map(lambda d: webp_bytes(d, lossless=True, quality=100), [d for _, _, d in raw_items])
+        )
+        pictures = {
+            sid: "data:image/webp;base64," + base64.b64encode(blob).decode()
+            for (sid, _, _), blob in zip(raw_items, pic_blobs)
+        }
+        depths = {
+            sid: "data:image/webp;base64," + base64.b64encode(blob).decode()
+            for (sid, _, _), blob in zip(raw_items, dep_blobs)
+        }
+        # Align unchanged pixels in opened part images to the decoded base stop WebP so
+        # walk.ts cutOut() sees zero lossy compression delta outside moving doors/lids.
+        stop_pairs = {
+            sid: (
+                np.asarray(raw_pic.convert("RGB"), dtype=np.int16),
+                np.asarray(Image.open(io.BytesIO(blob)).convert("RGB"), dtype=np.uint8),
+            )
+            for (sid, raw_pic, _), blob in zip(raw_items, pic_blobs)
+        }
+        aligned_open = []
+        for key, open_im in opened_imgs.items():
+            base_raw, base_dec = stop_pairs[part_parent[key]]
+            open_raw = np.asarray(open_im.convert("RGB"), dtype=np.int16)
+            same = np.abs(open_raw - base_raw).sum(axis=-1) < 8
+            merged = np.where(same[..., None], base_dec, open_raw.astype(np.uint8))
+            aligned_open.append(Image.fromarray(merged, "RGB"))
+        open_blobs = list(
+            pool.map(lambda im: webp_bytes(im, lossless=False, quality=OPENED_QUALITY), aligned_open)
+        )
+        opened = {
+            key: "data:image/webp;base64," + base64.b64encode(blob).decode()
+            for key, blob in zip(opened_imgs.keys(), open_blobs)
+        }
     sheet_wide = sum(image.width for image in strip)
     preview = Image.new("RGB", (sheet_wide, 160))
     x = 0

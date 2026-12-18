@@ -280,6 +280,7 @@ const game = need(
     t,
     // the ways on are always lit: the houses are a walk, not a maze
     hints: 'always',
+    walk: { detail: 576, smooth: true },
     layers: {
       wind: 'wind',
       leaves: 'leaves',
