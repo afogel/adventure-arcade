@@ -3,7 +3,17 @@
 // Kept free of DOM / i18n imports so unit tests run directly in Node.
 
 import { parsePhrase, type Intent, type ParseResult } from './grammar';
-import { STARTER_WORDS, WORD_LIST, WORDS, type DrinkArt, type Region, type WordId } from './vocab';
+import {
+  isFoodWord,
+  STARTER_WORDS,
+  WORD_LIST,
+  WORDS,
+  type ItemArt,
+  type Region,
+  type WordId,
+} from './vocab';
+
+export type GlossMode = 'always' | 'scaffold' | 'none';
 
 export interface LevelSpec {
   id: number;
@@ -12,8 +22,7 @@ export interface LevelSpec {
   turns: number;
   swaps: number;
   goalScale: number;
-  showStarterGloss: boolean;
-  showDiscoveredGloss: boolean;
+  glossMode: GlossMode;
   showSyntaxHint: boolean;
   foreignerPass: boolean;
   strictGrammar: boolean;
@@ -29,8 +38,7 @@ export const LEVELS: readonly [LevelSpec, LevelSpec, LevelSpec] = [
     turns: 6,
     swaps: 3,
     goalScale: 0.85,
-    showStarterGloss: true,
-    showDiscoveredGloss: true,
+    glossMode: 'always',
     showSyntaxHint: true,
     foreignerPass: true,
     strictGrammar: false,
@@ -44,8 +52,7 @@ export const LEVELS: readonly [LevelSpec, LevelSpec, LevelSpec] = [
     turns: 5,
     swaps: 2,
     goalScale: 1.0,
-    showStarterGloss: false,
-    showDiscoveredGloss: false,
+    glossMode: 'scaffold',
     showSyntaxHint: false,
     foreignerPass: false,
     strictGrammar: false,
@@ -59,8 +66,7 @@ export const LEVELS: readonly [LevelSpec, LevelSpec, LevelSpec] = [
     turns: 5,
     swaps: 2,
     goalScale: 1.2,
-    showStarterGloss: false,
-    showDiscoveredGloss: false,
+    glossMode: 'none',
     showSyntaxHint: false,
     foreignerPass: false,
     strictGrammar: true,
@@ -69,11 +75,14 @@ export const LEVELS: readonly [LevelSpec, LevelSpec, LevelSpec] = [
   },
 ];
 
-export type BartenderId = 'kenta' | 'reiko' | 'kenjiro' | 'daiki' | 'tetsu';
+export type BartenderId = 'kenta' | 'goro' | 'reiko' | 'kenjiro' | 'hana' | 'daiki' | 'tetsu';
 
 export type Beat = 'welcome' | 'served' | 'banter' | 'encore' | 'last_call';
 
-export type Stance = 'warm' | 'dry' | 'strict' | 'riff' | 'stiff' | 'banter' | 'test' | 'last_call';
+export type Stance =
+  'warm' | 'grill' | 'dry' | 'strict' | 'host' | 'riff' | 'stiff' | 'banter' | 'test' | 'last_call';
+
+export type VenueKind = 'bar' | 'izakaya';
 
 export type Mood = 'guarded' | 'confused' | 'smirk' | 'laugh' | 'stern';
 
@@ -91,6 +100,7 @@ export interface BartenderSpec {
   barName: string;
   city: string;
   region: Region;
+  venue: VenueKind;
   startGuard: number;
   baseGoal: number;
   quirkTitle: string;
@@ -105,6 +115,7 @@ export const BARTENDERS: readonly BartenderSpec[] = [
     barName: 'Dotonbori Stand',
     city: 'Osaka',
     region: 'kansai',
+    venue: 'bar',
     startGuard: 1,
     baseGoal: 100,
     quirkTitle: 'CALL & RESPONSE',
@@ -148,11 +159,62 @@ export const BARTENDERS: readonly BartenderSpec[] = [
     ],
   },
   {
+    id: 'goro',
+    name: 'OYAJI GORO',
+    barName: 'Omoide Yakitori',
+    city: 'Shinjuku',
+    region: 'tokyo',
+    venue: 'izakaya',
+    startGuard: 1,
+    baseGoal: 110,
+    quirkTitle: 'CHARCOAL & PAIRINGS',
+    quirkTip:
+      'Yakitori grill master! Pair drink + food with "to" (count food with hitotsu/futatsu), and close with oaiso or gochisousama!',
+    prompts: [
+      {
+        jp: 'いらっしゃい！焼き鳥焼くよ、何にする？',
+        romaji: 'Irasshai! Yakitori yaku yo, nani ni suru?',
+        en: "Welcome! Grill's hot—what drink or yakitori?",
+        beat: 'welcome',
+        stance: 'grill',
+      },
+      {
+        jp: '熱いうちにどうぞ！お味は？',
+        romaji: 'Atsui uchi ni douzo! Oaji wa?',
+        en: "Eat while it's hot! How does it taste?",
+        beat: 'served',
+        stance: 'grill',
+      },
+      {
+        jp: '酒とつまみ、最高だろ？',
+        romaji: 'Sake to tsumami, saikou daro?',
+        en: 'Drinks and skewers—best combo, right?',
+        beat: 'banter',
+        stance: 'banter',
+      },
+      {
+        jp: 'おかわり？焼き鳥もう一皿いく？',
+        romaji: 'Okawari? Yakitori mou hitosara iku?',
+        en: 'Another drink, water, or more skewers?',
+        beat: 'encore',
+        stance: 'grill',
+      },
+      {
+        jp: '今日はここまで！おあいそにするかい？',
+        romaji: 'Kyou wa kore made! Oaiso ni suru kai?',
+        en: 'All done tonight! Ready for the bill & good night?',
+        beat: 'last_call',
+        stance: 'last_call',
+      },
+    ],
+  },
+  {
     id: 'reiko',
     name: 'MAMA REIKO',
     barName: 'Golden Gai Bar',
     city: 'Tokyo',
     region: 'tokyo',
+    venue: 'bar',
     startGuard: 2,
     baseGoal: 120,
     quirkTitle: 'DRY POKER FACE',
@@ -202,6 +264,7 @@ export const BARTENDERS: readonly BartenderSpec[] = [
     barName: 'Pontocho Salon',
     city: 'Kyoto',
     region: 'kansai',
+    venue: 'bar',
     startGuard: 3,
     baseGoal: 135,
     quirkTitle: 'STRICT FORMAL GATE',
@@ -246,11 +309,62 @@ export const BARTENDERS: readonly BartenderSpec[] = [
     ],
   },
   {
+    id: 'hana',
+    name: 'OKAMI HANA',
+    barName: 'Noge Izakaya',
+    city: 'Yokohama',
+    region: 'tokyo',
+    venue: 'izakaya',
+    startGuard: 2,
+    baseGoal: 145,
+    quirkTitle: 'FULL COURSE',
+    quirkTip:
+      'Izakaya hospitality! Food cracks her Guard; praise the meal, then close with okaikei/oaiso or gochisousama + oyasumi!',
+    prompts: [
+      {
+        jp: 'おかえりなさい！まず一杯とおつまみは？',
+        romaji: 'Okaerinasai! Mazu ippai to otsumami wa?',
+        en: 'Welcome home! First drink and a snack?',
+        beat: 'welcome',
+        stance: 'host',
+      },
+      {
+        jp: 'できたてよ！おいしく召し上がれ！',
+        romaji: 'Dekitate yo! Oishiku meshiagare!',
+        en: "Fresh from the kitchen! How's the flavor?",
+        beat: 'served',
+        stance: 'host',
+      },
+      {
+        jp: 'お腹いっぱい食べて笑ってってね！',
+        romaji: 'Onaka ippai tabete waratte tte ne!',
+        en: 'Eat hearty and share a laugh with us!',
+        beat: 'banter',
+        stance: 'banter',
+      },
+      {
+        jp: 'からあげ？餃子？それともお水？',
+        romaji: 'Karaage? Gyoza? Sore tomo o-mizu?',
+        en: 'Karaage, gyoza, another drink, or water?',
+        beat: 'encore',
+        stance: 'host',
+      },
+      {
+        jp: 'そろそろ閉めるわね！お会計とご挨拶は？',
+        romaji: 'Sorosoro shimeru wa ne! Okaikei to goaisatsu wa?',
+        en: 'Closing up soon! Check please or good night?',
+        beat: 'last_call',
+        stance: 'last_call',
+      },
+    ],
+  },
+  {
     id: 'daiki',
     name: 'TAISHO DAIKI',
     barName: 'Nakasu Yatai',
     city: 'Fukuoka',
     region: 'hakata',
+    venue: 'bar',
     startGuard: 2,
     baseGoal: 150,
     quirkTitle: 'MANZAI STREAK',
@@ -300,6 +414,7 @@ export const BARTENDERS: readonly BartenderSpec[] = [
     barName: 'Susukino Lodge',
     city: 'Sapporo',
     region: 'hokkaido',
+    venue: 'bar',
     startGuard: 3,
     baseGoal: 165,
     quirkTitle: 'LIVE STANCE SHIFT',
@@ -346,7 +461,7 @@ export const BARTENDERS: readonly BartenderSpec[] = [
 ];
 
 export interface ServedDrink {
-  art: DrinkArt;
+  art: ItemArt;
   qty: number;
 }
 
@@ -382,8 +497,20 @@ export interface RunState {
   bestStreak: number;
   barsCleared: number;
   discovered: WordId[];
+  practiced: WordId[];
   bar: BarState;
   finished: boolean;
+}
+
+export function showGlossFor(run: Pick<RunState, 'level' | 'practiced'>, id: WordId): boolean {
+  switch (run.level.glossMode) {
+    case 'always':
+      return true;
+    case 'scaffold':
+      return !run.practiced.includes(id);
+    case 'none':
+      return false;
+  }
 }
 
 export interface TurnOutcome {
@@ -394,6 +521,10 @@ export interface TurnOutcome {
   whiplashMult: number;
   horoyoiApplied: boolean;
   yawaragiApplied: boolean;
+  izakayaPairApplied: boolean;
+  otsumamiApplied: boolean;
+  gochisousamaApplied: boolean;
+  closingCallApplied: boolean;
   sharedToastApplied: boolean;
   osakaBonanza: boolean;
   yopparaiPenalty: boolean;
@@ -487,10 +618,13 @@ export function dealTray(
   };
 
   const alcoholDrinks: readonly WordId[] = ['biiru', 'kakuteru', 'haibooru', 'nihonshu', 'chuuhai'];
+  const foodItems: readonly WordId[] = ['yakitori', 'edamame', 'gyoza', 'karaage'];
   const counts: readonly WordId[] =
-    bar.spec.id === 'kenjiro' || bar.spec.id === 'tetsu'
-      ? ['ippai', 'nihai', 'mou_ippai', 'hitotsu', 'futatsu']
-      : ['hitotsu', 'futatsu', 'ippai', 'nihai', 'mou_ippai'];
+    bar.spec.venue === 'izakaya'
+      ? ['hitotsu', 'futatsu', 'ippai', 'nihai', 'mou_ippai']
+      : bar.spec.id === 'kenjiro' || bar.spec.id === 'tetsu'
+        ? ['ippai', 'nihai', 'mou_ippai', 'hitotsu', 'futatsu']
+        : ['hitotsu', 'futatsu', 'ippai', 'nihai', 'mou_ippai'];
   const politeClosers: readonly WordId[] =
     bar.guard > 0 || bar.spec.id === 'kenjiro'
       ? ['onegaishimasu', 'kudasai']
@@ -501,8 +635,26 @@ export function dealTray(
   if (buzz >= 3 || bar.beat === 'encore' || bar.stance === 'test') {
     add('omizu');
   }
+  if (bar.spec.venue === 'izakaya') {
+    if (
+      bar.spec.id === 'goro' &&
+      (bar.beat === 'welcome' || bar.beat === 'encore' || bar.beat === 'banter')
+    ) {
+      pickInto(['yakitori']);
+    }
+    pickInto(foodItems);
+  }
   if (bar.beat === 'last_call' || bar.stance === 'last_call') {
-    add('okaikei');
+    if (bar.spec.venue === 'izakaya' || bar.spec.id === 'reiko') {
+      pickInto(['oaiso', 'okaikei']);
+    } else {
+      add('okaikei');
+    }
+    if (hasFoodServed(bar) || bar.spec.venue === 'izakaya') {
+      pickInto(['gochisousama', 'oyasumi']);
+    } else {
+      pickInto(['oyasumi', 'mata_ne', 'gochisousama']);
+    }
   }
   if (bar.spec.id === 'kenta' && bar.beat === 'banter') {
     add('bochi_bochi');
@@ -527,7 +679,7 @@ export function dealTray(
   // 2. Core grammar coverage: >=1 alcoholic drink, >=1 count, >=1 polite closer, >=1 particle/glue
   if (!hasAny(alcoholDrinks)) {
     const regionalAlcohol: WordId =
-      bar.spec.id === 'reiko'
+      bar.spec.id === 'reiko' || bar.spec.id === 'goro'
         ? 'haibooru'
         : bar.spec.id === 'kenjiro'
           ? 'nihonshu'
@@ -559,6 +711,13 @@ export function dealTray(
     if (w.starter) weight += 1;
     if (bar.guard > 0 && (w.register === 'formal' || w.register === 'polite')) weight += 3;
     if (bar.guard === 0 && (w.register === 'slang' || w.booster === true)) weight += 3;
+    if (bar.spec.venue === 'izakaya') {
+      if (w.food !== undefined) weight += 4;
+      if (w.id === 'to' || w.id === 'oaiso' || w.id === 'gochisousama' || w.id === 'oyasumi') {
+        weight += 3;
+      }
+    }
+    if (buzz >= 2 && w.food !== undefined) weight += 2;
     if (bar.spec.id === 'daiki' && (w.id === 'to' || w.id === 'mou_ippai' || w.region === 'hakata'))
       weight += 3;
     if (
@@ -573,7 +732,14 @@ export function dealTray(
       weight += 2;
     if (
       bar.beat === 'last_call' &&
-      (w.id === 'okaikei' || w.id === 'arigatou' || w.id === 'gozaimasu' || w.id === 'ookini')
+      (w.id === 'okaikei' ||
+        w.id === 'oaiso' ||
+        w.id === 'gochisousama' ||
+        w.id === 'oyasumi' ||
+        w.id === 'mata_ne' ||
+        w.id === 'arigatou' ||
+        w.id === 'gozaimasu' ||
+        w.id === 'ookini')
     )
       weight += 3;
     if (avoidSet.has(w.id)) weight = 1;
@@ -599,9 +765,17 @@ export function dealTray(
     for (const inj of injectables) {
       if (countValidCombos([...heldTiles, ...tray]) >= 2) break;
       if (chosen.has(inj)) continue;
-      // Replace the last tile that isn't omizu / okaikei / bochi_bochi / denna
       const replaceIdx = tray.findIndex(
-        (t) => t !== 'omizu' && t !== 'okaikei' && t !== 'bochi_bochi' && t !== 'denna',
+        (t) =>
+          t !== 'omizu' &&
+          t !== 'okaikei' &&
+          t !== 'oaiso' &&
+          t !== 'gochisousama' &&
+          t !== 'oyasumi' &&
+          t !== 'yakitori' &&
+          t !== 'bochi_bochi' &&
+          t !== 'denna' &&
+          !(bar.spec.venue === 'izakaya' && isFoodWord(t)),
       );
       if (replaceIdx >= 0) {
         const old = tray[replaceIdx];
@@ -663,6 +837,7 @@ export function createRun(levelIndex: number, rng: () => number): RunState {
     bestStreak: 0,
     barsCleared: 0,
     discovered: [...STARTER_WORDS],
+    practiced: [],
     bar: makeBarState(firstSpec, level, buzz, rng),
     finished: false,
   };
@@ -707,18 +882,31 @@ function pickWobblyIndices(count: number, rng: () => number): number[] {
   return [a, b];
 }
 
-function lastAlcoholDrink(bar: BarState): DrinkArt {
+function isFoodArt(art: ItemArt): boolean {
+  return art === 'yakitori' || art === 'edamame' || art === 'gyoza' || art === 'karaage';
+}
+
+function hasFoodServed(bar: Pick<BarState, 'drinks'>): boolean {
+  return bar.drinks.some((item) => isFoodArt(item.art));
+}
+
+function lastAlcoholDrink(bar: BarState): ItemArt {
   for (let i = bar.drinks.length - 1; i >= 0; i--) {
     const d = bar.drinks[i];
-    if (d !== undefined && d.art !== 'omizu') return d.art;
+    if (d !== undefined && d.art !== 'omizu' && !isFoodArt(d.art)) return d.art;
   }
   return 'biiru';
 }
 
-function buzzForDrinkArt(art: DrinkArt): number {
+function buzzForItemArt(art: ItemArt): number {
   switch (art) {
     case 'omizu':
       return -2;
+    case 'yakitori':
+    case 'edamame':
+    case 'gyoza':
+    case 'karaage':
+      return -1;
     case 'kakuteru':
     case 'nihonshu':
       return 2;
@@ -742,7 +930,9 @@ function beatMatches(bar: BarState, parsed: ParseResult): boolean {
     case 'welcome':
       return (
         parsed.drinks.length > 0 ||
+        parsed.foods.length > 0 ||
         parsed.intent === 'order' ||
+        parsed.intent === 'food_order' ||
         parsed.intent === 'combo_order' ||
         parsed.intent === 'ask'
       );
@@ -758,12 +948,15 @@ function beatMatches(bar: BarState, parsed: ParseResult): boolean {
       return (
         parsed.intent === 'encore' ||
         parsed.intent === 'water' ||
+        parsed.intent === 'food_order' ||
         parsed.intent === 'combo_order' ||
-        parsed.drinks.length > 0
+        parsed.drinks.length > 0 ||
+        parsed.foods.length > 0
       );
     case 'last_call':
       return (
         parsed.intent === 'bill' ||
+        parsed.intent === 'farewell' ||
         parsed.intent === 'thanks' ||
         parsed.intent === 'toast' ||
         parsed.intent === 'encore'
@@ -788,6 +981,10 @@ export function resolveTurn(
     whiplashMult: 1,
     horoyoiApplied: false,
     yawaragiApplied: false,
+    izakayaPairApplied: false,
+    otsumamiApplied: false,
+    gochisousamaApplied: false,
+    closingCallApplied: false,
     sharedToastApplied: false,
     osakaBonanza: false,
     yopparaiPenalty: false,
@@ -816,6 +1013,11 @@ export function resolveTurn(
   let whiplashMult = 1;
   let horoyoiApplied = false;
   let yawaragiApplied = false;
+  let izakayaPairApplied = false;
+  let otsumamiApplied = false;
+  let gochisousamaApplied = false;
+  let closingCallApplied = false;
+  let warmSendOffApplied = false;
   let sharedToastApplied = false;
   let osakaBonanza = false;
   let yopparaiPenalty = false;
@@ -855,40 +1057,56 @@ export function resolveTurn(
         newlyDiscovered.push(id);
         scoreGain += 150;
       }
+      if (!run.practiced.includes(id)) {
+        run.practiced.push(id);
+      }
     }
 
-    // 2. Drinks & Buzz resolution
+    // 2. Drinks, Food & Buzz resolution
     const qty = Math.max(1, parsed.quantity);
     let buzzDelta = 0;
     const servedList: ServedDrink[] = [];
     const preBuzz = run.buzz;
 
-    if (parsed.drinks.length > 0) {
+    if (parsed.drinks.length > 0 || parsed.foods.length > 0) {
       for (const drinkId of parsed.drinks) {
         const art = WORDS[drinkId].drink;
         if (art !== undefined) {
-          buzzDelta += buzzForDrinkArt(art) * qty;
+          buzzDelta += buzzForItemArt(art) * qty;
+          servedList.push({ art, qty });
+        }
+      }
+      for (const foodId of parsed.foods) {
+        const art = WORDS[foodId].food;
+        if (art !== undefined) {
+          buzzDelta += buzzForItemArt(art) * qty;
           servedList.push({ art, qty });
         }
       }
     } else if (parsed.intent === 'encore') {
       const art = lastAlcoholDrink(bar);
-      buzzDelta += buzzForDrinkArt(art) * qty;
+      buzzDelta += buzzForItemArt(art) * qty;
       servedList.push({ art, qty });
     }
 
-    const hadAlcoholServed = servedList.length > 0;
-    if (hadAlcoholServed) {
+    if (servedList.length > 0) {
       for (const item of servedList) bar.drinks.push(item);
       if (bar.drinks.length > 5) bar.drinks.splice(0, bar.drinks.length - 5);
     }
 
+    const hasFood = hasFoodServed(bar) || parsed.foods.length > 0;
     yawaragiApplied = preBuzz >= 2 && includesOmizu;
+    izakayaPairApplied = parsed.isIzakayaPair;
+    otsumamiApplied = parsed.foods.length > 0 && preBuzz >= 2;
+    gochisousamaApplied = parsed.hasGochisousama && hasFood;
+    closingCallApplied =
+      (parsed.intent === 'bill' || parsed.intent === 'farewell') &&
+      (bar.beat === 'last_call' || bar.turnsLeft <= 1);
     sharedToastApplied = parsed.isSharedToast;
     run.buzz = clamp(run.buzz + buzzDelta, 0, MAX_BUZZ);
 
-    // 3. Yopparai check: if already at Buzz 5 and NOT ordering water
-    if (preBuzz >= MAX_BUZZ && !includesOmizu) {
+    // 3. Yopparai check: if already at Buzz 5 and NOT ordering water or soaking food
+    if (preBuzz >= MAX_BUZZ && !includesOmizu && parsed.foods.length === 0) {
       yopparaiPenalty = true;
     }
 
@@ -906,8 +1124,9 @@ export function resolveTurn(
         breakPower = 0;
       }
       if (breakPower > 0) {
+        const before = bar.guard;
         bar.guard = Math.max(0, bar.guard - breakPower);
-        guardBroken += guardBefore - bar.guard;
+        guardBroken += before - bar.guard;
         bar.setup = Math.min(2, bar.setup + (parsed.register === 'formal' ? 2 : 1));
       }
     }
@@ -923,9 +1142,25 @@ export function resolveTurn(
       bar.guard = Math.max(0, bar.guard - 1);
       guardBroken += b - bar.guard;
     }
+    if (izakayaPairApplied && bar.spec.venue === 'izakaya' && bar.guard > 0) {
+      const b = bar.guard;
+      bar.guard = Math.max(0, bar.guard - 1);
+      guardBroken += b - bar.guard;
+      bar.setup = Math.min(2, bar.setup + 1);
+    }
+    if (bar.spec.id === 'hana' && parsed.foods.length > 0 && bar.guard > 0) {
+      const b = bar.guard;
+      bar.guard = Math.max(0, bar.guard - 1);
+      guardBroken += b - bar.guard;
+      bar.setup = Math.min(2, bar.setup + 1);
+    }
 
     // Master strict grammar check on bare 1-word broken orders
-    if (level.strictGrammar && parsed.quality === 'broken' && parsed.intent === 'order') {
+    if (
+      level.strictGrammar &&
+      parsed.quality === 'broken' &&
+      (parsed.intent === 'order' || parsed.intent === 'food_order')
+    ) {
       bar.guard = Math.min(bar.spec.startGuard, bar.guard + 1);
     }
 
@@ -934,6 +1169,11 @@ export function resolveTurn(
       parsed.register === 'slang' ||
       parsed.intent === 'banter' ||
       (parsed.intent === 'taste' && parsed.quality === 'combo');
+    const isWhiplashCloser =
+      isComedyOrSlang ||
+      (parsed.intent === 'farewell' &&
+        parsed.quality === 'combo' &&
+        (parsed.register === 'slang' || parsed.register === 'casual'));
 
     if (
       bar.spec.id === 'kenjiro' &&
@@ -964,21 +1204,30 @@ export function resolveTurn(
     // 6. Compute Laugh
     if (!blockedByGuard) {
       let base = 14;
-      if (
-        parsed.intent === 'order' ||
-        parsed.intent === 'water' ||
-        parsed.intent === 'bill' ||
-        parsed.intent === 'ask'
-      ) {
+      if (parsed.intent === 'order' || parsed.intent === 'water' || parsed.intent === 'ask') {
         if (parsed.quality === 'formal') base = 16;
         else if (parsed.quality === 'clean') base = 14;
         else if (parsed.quality === 'combo') base = 24;
+        else base = level.strictGrammar ? 4 : 10;
+      } else if (parsed.intent === 'food_order') {
+        if (parsed.quality === 'formal') base = 20;
+        else if (parsed.quality === 'clean') base = 16;
+        else if (parsed.quality === 'combo') base = 26;
+        else base = level.strictGrammar ? 4 : 10;
+      } else if (parsed.intent === 'bill') {
+        if (parsed.quality === 'formal') base = 18;
+        else if (parsed.quality === 'combo') base = 26;
+        else if (parsed.quality === 'clean') base = 16;
         else base = level.strictGrammar ? 4 : 10;
       } else if (parsed.intent === 'combo_order' || parsed.intent === 'encore') {
         base = parsed.quality === 'formal' ? 24 : 26;
       } else if (parsed.intent === 'thanks') {
         if (parsed.register === 'slang') base = parsed.quality === 'combo' ? 40 : 30;
         else base = parsed.quality === 'formal' ? 16 : 14;
+      } else if (parsed.intent === 'farewell') {
+        if (parsed.quality === 'combo') base = 34;
+        else if (parsed.quality === 'formal') base = 24;
+        else base = 20;
       } else if (parsed.intent === 'taste') {
         if (parsed.quality === 'combo') base = parsed.register === 'slang' ? 38 : 28;
         else base = parsed.register === 'polite' ? 14 : 22;
@@ -1001,11 +1250,30 @@ export function resolveTurn(
         bonusFlat += 22;
         scoreGain += 150;
       }
+      if (izakayaPairApplied) {
+        bonusFlat += 20;
+        scoreGain += 150;
+      }
+      if (otsumamiApplied) {
+        bonusFlat += 12;
+        scoreGain += 100;
+      }
+      if (gochisousamaApplied) {
+        bonusFlat += 18;
+        scoreGain += 150;
+      }
+      if (closingCallApplied) {
+        bonusFlat += 10;
+        scoreGain += 150;
+      }
+      if (bar.spec.id === 'goro' && parsed.foods.includes('yakitori')) {
+        bonusFlat += 6;
+      }
 
       let mult = 1.0;
 
       // Whiplash: Furi (Setup) -> Ochi (Slang / Comedy closer) when Guard is 0!
-      if (guardBefore === 0 && bar.setup > 0 && isComedyOrSlang) {
+      if (guardBefore === 0 && bar.setup > 0 && isWhiplashCloser) {
         whiplashMult = bar.setup >= 2 ? 2.4 : 2.0;
         mult *= whiplashMult;
         bar.setup = 0;
@@ -1020,6 +1288,32 @@ export function resolveTurn(
       // Beat match
       if (beatMatches(bar, parsed)) {
         mult *= 1.25;
+      }
+
+      // Shinjuku Oyaji Goro yakitori & pairing affinity + closing multiplier
+      if (bar.spec.id === 'goro') {
+        if (parsed.foods.length > 0 || parsed.isIzakayaPair) {
+          mult *= 1.35;
+        }
+        if (closingCallApplied) {
+          mult *= 1.4;
+        }
+      }
+
+      // Yokohama Okami Hana full-course warm send-off multiplier
+      if (
+        bar.spec.id === 'hana' &&
+        (parsed.intent === 'bill' || parsed.intent === 'farewell') &&
+        hasFood
+      ) {
+        warmSendOffApplied = true;
+        mult *= 1.5;
+      }
+
+      // Early farewell before eating/drinking
+      if (parsed.intent === 'farewell' && bar.drinks.length === 0) {
+        mult *= 0.35;
+        feedback = 'Order a drink or snack before saying good night!';
       }
 
       // Osaka call-and-response bonanza
@@ -1056,10 +1350,10 @@ export function resolveTurn(
         mult *= 0.4;
       }
 
-      // Tasting before any drink served
+      // Tasting before anything served
       if (parsed.intent === 'taste' && bar.drinks.length === 0) {
         mult *= 0.25;
-        feedback = 'Order a drink before tasting it!';
+        feedback = 'Order a drink or snack before tasting it!';
       }
 
       // Stale-joke memory (Netagire) on slang / comedy closers
@@ -1071,7 +1365,8 @@ export function resolveTurn(
           id === 'ookini' ||
           id === 'bochi_bochi' ||
           id === 'denna' ||
-          id === 'yoka',
+          id === 'yoka' ||
+          id === 'mata_ne',
       );
       if (jokeKeys.length > 0 && jokeKeys.every((k) => bar.usedJokes.includes(k))) {
         stale = true;
@@ -1097,23 +1392,49 @@ export function resolveTurn(
       } else if (yopparaiPenalty) {
         bar.mood = 'confused';
         callout = 'TOO DRUNK!';
-        feedback = 'Too drunk! Order O-MIZU (water) to sober up!';
+        feedback = 'Too drunk! Order O-MIZU (water) or food to sober up!';
       } else if (osakaBonanza) {
         bar.mood = 'laugh';
         callout = 'OSAKA BONANZA!';
         feedback = 'Aha! "Bochi bochi denna!" Classic Osaka comedy!';
+      } else if (warmSendOffApplied) {
+        bar.mood = 'laugh';
+        callout = 'WARM SEND-OFF!';
+        feedback = 'Okami Hana beams at your full-course izakaya farewell!';
       } else if (whiplashMult > 1) {
         bar.mood = 'laugh';
         callout = `WHIPLASH x${String(whiplashMult)}!`;
         feedback = 'Perfect polite setup into punchy local slang!';
+      } else if (izakayaPairApplied) {
+        bar.mood = 'laugh';
+        callout = 'IZAKAYA PAIR!';
+        feedback = 'Cold drink and hot izakaya food—classic pairing!';
+      } else if (gochisousamaApplied) {
+        bar.mood = 'laugh';
+        callout = 'GOCHISOUSAMA!';
+        feedback = 'Heartfelt gratitude for the meal melts the host!';
       } else if (yawaragiApplied) {
         bar.mood = 'smirk';
         callout = 'YAWARAGI-MIZU!';
-        feedback = 'Chaser water! Bartender respects your bar manners.';
+        feedback = 'Chaser water! Host respects your izakaya manners.';
       } else if (sharedToastApplied) {
         bar.mood = 'smirk';
         callout = 'SHARED ROUND!';
         feedback = 'Two glasses raised together—instant warmth!';
+      } else if (closingCallApplied) {
+        if (parsed.intent === 'farewell') {
+          bar.mood = 'laugh';
+          callout = 'GOOD NIGHT!';
+          feedback = 'Warm good-night send-off to wrap the evening!';
+        } else {
+          bar.mood = 'smirk';
+          callout = 'CHECK PLEASE!';
+          feedback = 'Clean closing check request—ready to wrap up!';
+        }
+      } else if (otsumamiApplied) {
+        bar.mood = 'smirk';
+        callout = 'OTSUMAMI!';
+        feedback = 'Snack time (-1 buzz)! Soaks up alcohol nicely.';
       } else if (guardBroken > 0) {
         bar.mood = bar.guard === 0 ? 'smirk' : 'guarded';
         callout = bar.guard === 0 ? 'GUARD BROKEN!' : `GUARD -${String(guardBroken)}!`;
@@ -1200,6 +1521,10 @@ export function resolveTurn(
     whiplashMult,
     horoyoiApplied,
     yawaragiApplied,
+    izakayaPairApplied,
+    otsumamiApplied,
+    gochisousamaApplied,
+    closingCallApplied,
     sharedToastApplied,
     osakaBonanza,
     yopparaiPenalty,
@@ -1233,9 +1558,9 @@ export function advanceBar(run: RunState, rng: () => number): boolean {
 }
 
 export function rankFor(score: number, barsCleared: number, discoveredCount: number): string {
-  if (barsCleared >= 5 && score >= 12_000) return 'KANSAI COMEDY LEGEND';
-  if (barsCleared >= 5) return 'NEIGHBORHOOD REGULAR';
-  if (barsCleared >= 3 || discoveredCount >= 24) return 'TIPSILY FLUENT';
-  if (barsCleared >= 1 || discoveredCount >= 14) return 'PHRASEBOOK ROOKIE';
+  if (barsCleared >= 7 && score >= 16_000) return 'KANSAI COMEDY LEGEND';
+  if (barsCleared >= 7) return 'NEIGHBORHOOD REGULAR';
+  if (barsCleared >= 4 || discoveredCount >= 28) return 'TIPSILY FLUENT';
+  if (barsCleared >= 2 || discoveredCount >= 16) return 'PHRASEBOOK ROOKIE';
   return 'SILENT TOURIST';
 }

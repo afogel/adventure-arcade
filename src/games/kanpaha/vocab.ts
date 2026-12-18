@@ -1,4 +1,4 @@
-// kanpaha: the 36 curated Japanese bar words, roles, regions, and grammar metadata.
+// kanpaha: the 44 curated Japanese bar & izakaya words, roles, regions, and grammar metadata.
 // Kept free of DOM / i18n imports so rules and grammar tests run directly in Node.
 
 export type WordRole = 'noun' | 'count' | 'glue' | 'polite' | 'slang';
@@ -9,6 +9,10 @@ export type Register = 'formal' | 'polite' | 'casual' | 'slang';
 
 export type DrinkArt = 'biiru' | 'kakuteru' | 'omizu' | 'haibooru' | 'nihonshu' | 'chuuhai';
 
+export type FoodArt = 'yakitori' | 'edamame' | 'gyoza' | 'karaage';
+
+export type ItemArt = DrinkArt | FoodArt;
+
 export type WordId =
   | 'biiru'
   | 'kakuteru'
@@ -16,8 +20,13 @@ export type WordId =
   | 'haibooru'
   | 'nihonshu'
   | 'chuuhai'
+  | 'yakitori'
+  | 'edamame'
+  | 'gyoza'
+  | 'karaage'
   | 'osusume'
   | 'okaikei'
+  | 'oaiso'
   | 'hitotsu'
   | 'futatsu'
   | 'ippai'
@@ -37,6 +46,8 @@ export type WordId =
   | 'onegaishimasu'
   | 'arigatou'
   | 'gozaimasu'
+  | 'gochisousama'
+  | 'oyasumi'
   | 'desu_ka'
   | 'umai'
   | 'oishii'
@@ -45,7 +56,8 @@ export type WordId =
   | 'bochi_bochi'
   | 'denna'
   | 'nanbo'
-  | 'yoka';
+  | 'yoka'
+  | 'mata_ne';
 
 export interface WordDef {
   id: WordId;
@@ -58,6 +70,7 @@ export interface WordDef {
   note: string;
   starter: boolean;
   drink?: DrinkArt;
+  food?: FoodArt;
   buzz?: number;
   isWater?: boolean;
   qty?: number;
@@ -490,6 +503,102 @@ export const WORDS: Readonly<Record<WordId, WordDef>> = {
     note: 'Warm Hakata dialect "good/great!". Unlocks big laughs in Fukuoka.',
     starter: false,
   },
+  yakitori: {
+    id: 'yakitori',
+    romaji: 'yakitori',
+    kana: 'やきとり',
+    role: 'noun',
+    region: 'tokyo',
+    register: 'casual',
+    gloss: 'grilled skewers',
+    note: 'Charcoal-grilled chicken skewers (-1 buzz). Count with hitotsu/futatsu, not ippai!',
+    starter: false,
+    food: 'yakitori',
+    buzz: -1,
+  },
+  edamame: {
+    id: 'edamame',
+    romaji: 'edamame',
+    kana: 'えだまめ',
+    role: 'noun',
+    region: 'standard',
+    register: 'casual',
+    gloss: 'salted soybeans',
+    note: 'Classic izakaya starter snack (-1 buzz). Helps keep buzz in the sweet spot!',
+    starter: false,
+    food: 'edamame',
+    buzz: -1,
+  },
+  gyoza: {
+    id: 'gyoza',
+    romaji: 'gyoza',
+    kana: 'ぎょうざ',
+    role: 'noun',
+    region: 'standard',
+    register: 'casual',
+    gloss: 'pan-fried dumplings',
+    note: 'Crispy pan-fried dumplings (-1 buzz). Classic pairing with biiru using to!',
+    starter: false,
+    food: 'gyoza',
+    buzz: -1,
+  },
+  karaage: {
+    id: 'karaage',
+    romaji: 'karaage',
+    kana: 'からあげ',
+    role: 'noun',
+    region: 'standard',
+    register: 'casual',
+    gloss: 'fried chicken',
+    note: 'Crispy Japanese fried chicken (-1 buzz). Legendary combo with haibooru!',
+    starter: false,
+    food: 'karaage',
+    buzz: -1,
+  },
+  oaiso: {
+    id: 'oaiso',
+    romaji: 'oaiso',
+    kana: 'おあいそ',
+    role: 'noun',
+    region: 'tokyo',
+    register: 'slang',
+    gloss: 'the bill (izakaya)',
+    note: 'Classic Tokyo izakaya & counter word for the check! Pair with onegaishimasu or kudasai.',
+    starter: false,
+  },
+  gochisousama: {
+    id: 'gochisousama',
+    romaji: 'gochisousama',
+    kana: 'ごちそうさま',
+    role: 'polite',
+    region: 'standard',
+    register: 'formal',
+    gloss: 'thanks for the meal',
+    note: 'Heartfelt thanks after food & drinks! Pair before oyasumi or mata ne at closing.',
+    starter: false,
+  },
+  oyasumi: {
+    id: 'oyasumi',
+    romaji: 'oyasumi',
+    kana: 'おやすみ',
+    role: 'polite',
+    region: 'standard',
+    register: 'polite',
+    gloss: 'good night',
+    note: 'Warm "good night!" — put AFTER gochisousama, arigatou, or ookini at last call!',
+    starter: false,
+  },
+  mata_ne: {
+    id: 'mata_ne',
+    romaji: 'mata ne!',
+    kana: 'またね！',
+    role: 'slang',
+    region: 'standard',
+    register: 'casual',
+    gloss: 'see you again!',
+    note: 'Friendly parting closer! Follow oyasumi, gochisousama, or ookini with mata ne!',
+    starter: false,
+  },
 };
 
 export const WORD_LIST: readonly WordDef[] = Object.values(WORDS);
@@ -502,4 +611,12 @@ export function wordOf(id: WordId): WordDef {
 
 export function isDrinkWord(id: WordId): boolean {
   return WORDS[id].drink !== undefined;
+}
+
+export function isFoodWord(id: WordId): boolean {
+  return WORDS[id].food !== undefined;
+}
+
+export function isOrderableWord(id: WordId): boolean {
+  return isDrinkWord(id) || isFoodWord(id);
 }

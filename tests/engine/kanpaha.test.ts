@@ -10,10 +10,11 @@ import {
   createRun,
   dealTray,
   resolveTurn,
+  showGlossFor,
   swapTray,
   type BarState,
 } from '../../src/games/kanpaha/rules';
-import { WORD_LIST, WORDS, type WordId } from '../../src/games/kanpaha/vocab';
+import { isFoodWord, WORD_LIST, WORDS, type WordId } from '../../src/games/kanpaha/vocab';
 
 function seeded(seed: number): () => number {
   let a = seed >>> 0;
@@ -42,12 +43,20 @@ await test('pixel art grids have valid widths and palette keys', () => {
   assert.deepEqual(artProblems(), []);
 });
 
-await test('vocabulary contains 36 curated bar words including required Japanese & slang terms', () => {
-  assert.equal(WORD_LIST.length, 36);
+await test('vocabulary contains 44 curated bar & izakaya words including required Japanese & slang terms', () => {
+  assert.equal(WORD_LIST.length, 44);
   const required: readonly WordId[] = [
     'biiru',
     'kakuteru',
     'omizu',
+    'yakitori',
+    'edamame',
+    'gyoza',
+    'karaage',
+    'oaiso',
+    'gochisousama',
+    'oyasumi',
+    'mata_ne',
     'hitotsu',
     'futatsu',
     'ippai',
@@ -71,30 +80,44 @@ await test('vocabulary contains 36 curated bar words including required Japanese
   }
 });
 
-await test('grammar accepts valid Japanese orders, thanks, tastes, banter, toasts, and bills', () => {
+await test('grammar accepts valid Japanese orders, food, pairings, thanks, farewells, tastes, banter, toasts, and bills', () => {
   const validCases: { tiles: WordId[]; intent: string }[] = [
     { tiles: ['biiru', 'kudasai'], intent: 'order' },
     { tiles: ['biiru', 'hitotsu', 'kudasai'], intent: 'order' },
     { tiles: ['sumimasen', 'biiru', 'o', 'ippai', 'onegaishimasu'], intent: 'order' },
     { tiles: ['kakuteru', 'o', 'nihai', 'kudasai'], intent: 'order' },
     { tiles: ['omizu', 'futatsu', 'kudasai'], intent: 'water' },
+    { tiles: ['yakitori', 'kudasai'], intent: 'food_order' },
+    { tiles: ['yakitori', 'hitotsu', 'kudasai'], intent: 'food_order' },
+    { tiles: ['gyoza', 'o', 'futatsu', 'onegaishimasu'], intent: 'food_order' },
     { tiles: ['biiru', 'to', 'omizu', 'kudasai'], intent: 'combo_order' },
+    { tiles: ['biiru', 'to', 'yakitori', 'kudasai'], intent: 'combo_order' },
+    { tiles: ['haibooru', 'to', 'karaage', 'hitotsu', 'onegaishimasu'], intent: 'combo_order' },
     { tiles: ['mou_ippai', 'onegaishimasu'], intent: 'encore' },
     { tiles: ['arigatou'], intent: 'thanks' },
     { tiles: ['arigatou', 'gozaimasu'], intent: 'thanks' },
     { tiles: ['ookini'], intent: 'thanks' },
     { tiles: ['honma', 'ookini'], intent: 'thanks' },
+    { tiles: ['gochisousama'], intent: 'farewell' },
+    { tiles: ['oyasumi'], intent: 'farewell' },
+    { tiles: ['gochisousama', 'oyasumi'], intent: 'farewell' },
+    { tiles: ['arigatou', 'oyasumi', 'mata_ne'], intent: 'farewell' },
+    { tiles: ['ookini', 'mata_ne'], intent: 'farewell' },
     { tiles: ['meccha', 'umai'], intent: 'taste' },
     { tiles: ['honma', 'meccha', 'umai'], intent: 'taste' },
     { tiles: ['bari', 'yoka'], intent: 'taste' },
     { tiles: ['namara', 'umai'], intent: 'taste' },
     { tiles: ['biiru', 'ga', 'umai'], intent: 'taste' },
+    { tiles: ['yakitori', 'ga', 'umai'], intent: 'taste' },
+    { tiles: ['edamame', 'wa', 'meccha', 'umai'], intent: 'taste' },
     { tiles: ['bochi_bochi'], intent: 'banter' },
     { tiles: ['bochi_bochi', 'denna'], intent: 'banter' },
     { tiles: ['kanpai'], intent: 'toast' },
     { tiles: ['biiru', 'futatsu', 'kanpai'], intent: 'toast' },
     { tiles: ['okaikei', 'onegaishimasu'], intent: 'bill' },
     { tiles: ['okaikei', 'nanbo'], intent: 'bill' },
+    { tiles: ['oaiso', 'onegaishimasu'], intent: 'bill' },
+    { tiles: ['oaiso', 'kudasai'], intent: 'bill' },
     { tiles: ['osusume', 'wa', 'desu_ka'], intent: 'ask' },
   ];
   for (const tc of validCases) {
@@ -103,12 +126,16 @@ await test('grammar accepts valid Japanese orders, thanks, tastes, banter, toast
     assert.equal(res.intent, tc.intent, `intent for ${tc.tiles.join(' ')}`);
     assert.equal(res.isOrderFlip, false);
   }
+  assert.equal(parsePhrase(['biiru', 'to', 'yakitori', 'kudasai']).isIzakayaPair, true);
 });
 
 await test('grammar flags English word-order flips with targeted order lessons', () => {
   const flips: { tiles: WordId[]; lessonMatch: RegExp }[] = [
     { tiles: ['kudasai', 'biiru'], lessonMatch: /END/u },
     { tiles: ['gozaimasu', 'arigatou'], lessonMatch: /arigatou comes BEFORE gozaimasu/u },
+    { tiles: ['oyasumi', 'gochisousama'], lessonMatch: /gochisousama BEFORE/u },
+    { tiles: ['mata_ne', 'oyasumi'], lessonMatch: /oyasumi BEFORE/u },
+    { tiles: ['mata_ne', 'arigatou'], lessonMatch: /thanks BEFORE/u },
     { tiles: ['umai', 'meccha'], lessonMatch: /BEFORE the taste word/u },
     { tiles: ['denna', 'bochi_bochi'], lessonMatch: /bochi bochi comes BEFORE denna/u },
     { tiles: ['o', 'biiru', 'kudasai'], lessonMatch: /RIGHT AFTER the noun/u },
@@ -181,7 +208,7 @@ await test('Osaka Kenta rewards bochi bochi denna on banter beat', () => {
 
 await test('Tokyo Mama Reiko blocks Kansai slang while guarded and rewards it after Guard = 0', () => {
   const rng = seeded(404);
-  const run = advanceToBar(1, 1, rng);
+  const run = advanceToBar(2, 1, rng);
   assert.equal(run.bar.spec.id, 'reiko');
   const blocked = resolveTurn(run, ['honma', 'ookini'], rng);
   assert.equal(blocked.blockedByGuard, true);
@@ -197,14 +224,14 @@ await test('Tokyo Mama Reiko blocks Kansai slang while guarded and rewards it af
 await test('Kyoto Kenjiro blocks casual/slang while guarded and Native-Bartender Master balance holds', () => {
   // 1. Guard block check
   const rng1 = seeded(505);
-  const kyotoBlocked = advanceToBar(2, 2, rng1); // Master Kyoto
+  const kyotoBlocked = advanceToBar(3, 2, rng1); // Master Kyoto
   const early = resolveTurn(kyotoBlocked, ['umai'], rng1);
   assert.equal(early.blockedByGuard, true);
   assert.equal(early.laughGain, 0);
 
   // 2. Pure polite textbook autopilot on MASTER breaks Guard to 0 but FAILS to clear goal
   const rng2 = seeded(606);
-  const autopilot = advanceToBar(2, 2, rng2);
+  const autopilot = advanceToBar(3, 2, rng2);
   const politeLines: WordId[][] = [
     ['sumimasen', 'nihonshu', 'o', 'ippai', 'onegaishimasu'],
     ['arigatou', 'gozaimasu'],
@@ -225,7 +252,7 @@ await test('Kyoto Kenjiro blocks casual/slang while guarded and Native-Bartender
 
   // 3. Strategic Setup -> Horoyoi -> Whiplash sequence CLEARS Master Kyoto within 4 turns
   const rng3 = seeded(707);
-  const strategic = advanceToBar(2, 2, rng3);
+  const strategic = advanceToBar(3, 2, rng3);
   resolveTurn(strategic, ['sumimasen', 'nihonshu', 'o', 'ippai', 'onegaishimasu'], rng3);
   resolveTurn(strategic, ['arigatou', 'gozaimasu'], rng3);
   const whiplash = resolveTurn(strategic, ['honma', 'meccha', 'umai'], rng3);
@@ -242,7 +269,7 @@ await test('Kyoto Kenjiro blocks casual/slang while guarded and Native-Bartender
 
 await test('Fukuoka Daiki builds Manzai streak on alternating intents and resets on repeat', () => {
   const rng = seeded(808);
-  const run = advanceToBar(3, 1, rng);
+  const run = advanceToBar(5, 1, rng);
   assert.equal(run.bar.spec.id, 'daiki');
   resolveTurn(run, ['biiru', 'kudasai'], rng);
   assert.equal(run.bar.intentStreak, 0);
@@ -256,7 +283,7 @@ await test('Fukuoka Daiki builds Manzai streak on alternating intents and resets
 
 await test('Sapporo Tetsu shifts live stance across turns', () => {
   const rng = seeded(909);
-  const run = advanceToBar(4, 1, rng);
+  const run = advanceToBar(6, 1, rng);
   assert.equal(run.bar.spec.id, 'tetsu');
   const seen = [run.bar.stance];
   for (let i = 0; i < 4; i++) {
@@ -285,7 +312,9 @@ await test('Stale-joke memory (netagire) slashes repeated slang on Regular and z
   assert.equal(m2.laughGain, 0);
 });
 
-await test('500-seed dealTray stress test across bars, beats, and buzz levels', () => {
+await test('500-seed dealTray stress test across stops, beats, and buzz levels', () => {
+  const stopCount = BARTENDERS.length;
+  assert.equal(stopCount, 7);
   const beats = ['welcome', 'served', 'banter', 'encore', 'last_call'] as const;
   const rng = seeded(12345);
   for (let seed = 0; seed < 500; seed++) {
@@ -314,6 +343,25 @@ await test('500-seed dealTray stress test across bars, beats, and buzz levels', 
       assert.ok(pool.includes('bochi_bochi'), 'Osaka banter should include bochi_bochi');
       assert.ok(pool.includes('denna'), 'Osaka banter should include denna');
     }
+    if (spec.venue === 'izakaya') {
+      assert.ok(
+        pool.some((id) => isFoodWord(id)),
+        `${spec.id}/${beat} izakaya deal should include food`,
+      );
+    }
+    if (spec.id === 'goro' && (beat === 'welcome' || beat === 'encore' || beat === 'banter')) {
+      assert.ok(pool.includes('yakitori'), `Goro ${beat} should include yakitori`);
+    }
+    if (beat === 'last_call') {
+      assert.ok(
+        pool.some((id) => id === 'okaikei' || id === 'oaiso'),
+        `${spec.id} last_call should include bill word`,
+      );
+      assert.ok(
+        pool.some((id) => id === 'gochisousama' || id === 'oyasumi' || id === 'mata_ne'),
+        `${spec.id} last_call should include farewell word`,
+      );
+    }
 
     let validPhrases = 0;
     for (let i = 0; i < pool.length && validPhrases < 2; i++) {
@@ -341,4 +389,109 @@ await test('Hold-swap preserves held strip words and consumes a swap charge', ()
   for (const h of held) {
     assert.equal(run.bar.tray.includes(h), false);
   }
+});
+
+await test('word gloss scaffolding covers new words on Tourist/Regular and fades after practice on Regular', () => {
+  const rng = seeded(1337);
+  const tourist = createRun(0, rng);
+  assert.equal(showGlossFor(tourist, 'omizu'), true);
+  assert.equal(showGlossFor(tourist, 'meccha'), true);
+
+  const regular = createRun(1, seeded(1337));
+  assert.equal(showGlossFor(regular, 'omizu'), true);
+  assert.equal(showGlossFor(regular, 'hitotsu'), true);
+  assert.equal(showGlossFor(regular, 'kudasai'), true);
+  assert.equal(showGlossFor(regular, 'meccha'), true);
+
+  // Invalid phrases do not clear scaffolding for unpracticed words
+  const badOutcome = resolveTurn(regular, ['kudasai', 'omizu'], rng);
+  assert.equal(badOutcome.parsed.valid, false);
+  assert.equal(showGlossFor(regular, 'kudasai'), true);
+  assert.equal(showGlossFor(regular, 'omizu'), true);
+
+  // Valid phrases fade glosses only for the practiced words
+  const goodOutcome = resolveTurn(regular, ['omizu', 'hitotsu', 'kudasai'], rng);
+  assert.equal(goodOutcome.parsed.valid, true);
+  assert.equal(showGlossFor(regular, 'omizu'), false);
+  assert.equal(showGlossFor(regular, 'hitotsu'), false);
+  assert.equal(showGlossFor(regular, 'kudasai'), false);
+  assert.equal(showGlossFor(regular, 'meccha'), true);
+
+  // Tourist keeps glosses even after practicing words
+  resolveTurn(tourist, ['omizu', 'hitotsu', 'kudasai'], rng);
+  assert.equal(showGlossFor(tourist, 'omizu'), true);
+
+  // Master hides all word glosses from the start
+  const master = createRun(2, seeded(1337));
+  assert.equal(showGlossFor(master, 'omizu'), false);
+  assert.equal(showGlossFor(master, 'meccha'), false);
+});
+
+await test('Izakaya food soaks -1 buzz (OTSUMAMI!), avoids drink counters, and breaks Yopparai', () => {
+  const badCounter = parsePhrase(['yakitori', 'ippai', 'kudasai']);
+  assert.equal(badCounter.valid, false);
+  assert.match(badCounter.lesson, /hitotsu or futatsu/u);
+
+  const badKanpai = parsePhrase(['yakitori', 'kanpai']);
+  assert.equal(badKanpai.valid, false);
+  assert.match(badKanpai.lesson, /kanpai! is for drinks/u);
+
+  const rng = seeded(2424);
+  const run = advanceToBar(1, 1, rng); // Regular Oyaji Goro
+  assert.equal(run.bar.spec.id, 'goro');
+  assert.equal(run.bar.spec.venue, 'izakaya');
+
+  // Climb to buzz 4 then hit Yopparai at buzz 5
+  resolveTurn(run, ['kakuteru', 'nihai', 'onegaishimasu'], rng); // +4 buzz
+  resolveTurn(run, ['biiru', 'kudasai'], rng); // +1 buzz -> 5
+  assert.equal(run.buzz, 5);
+
+  // Ordering yakitori at buzz 5 avoids Yopparai penalty, triggers OTSUMAMI!, and cools -1 buzz
+  const foodTurn = resolveTurn(run, ['yakitori', 'hitotsu', 'kudasai'], rng);
+  assert.equal(foodTurn.yopparaiPenalty, false);
+  assert.equal(foodTurn.otsumamiApplied, true);
+  assert.equal(run.buzz, 4);
+  assert.equal(
+    run.bar.drinks.some((d) => d.art === 'yakitori'),
+    true,
+  );
+});
+
+await test('Shinjuku Oyaji Goro rewards drink+food to pairings and last-call closing phrases', () => {
+  const rng = seeded(2525);
+  const run = advanceToBar(1, 1, rng);
+  assert.equal(run.bar.spec.id, 'goro');
+
+  const pair = resolveTurn(run, ['haibooru', 'to', 'yakitori', 'kudasai'], rng);
+  assert.equal(pair.parsed.isIzakayaPair, true);
+  assert.equal(pair.izakayaPairApplied, true);
+  assert.equal(run.buzz, 0); // +1 (haibooru) - 1 (yakitori) = 0 net buzz!
+
+  // Force last_call beat to verify closingCallApplied + bill bonus
+  run.bar.beat = 'last_call';
+  const closing = resolveTurn(run, ['oaiso', 'onegaishimasu'], rng);
+  assert.equal(closing.closingCallApplied, true);
+  assert.equal(closing.callout, 'CHECK PLEASE!');
+  assert.ok(closing.laughGain >= 40);
+});
+
+await test('Yokohama Okami Hana cracks Guard on food and honors GOCHISOUSAMA & WARM SEND-OFF!', () => {
+  const rng = seeded(2626);
+  const run = advanceToBar(4, 1, rng);
+  assert.equal(run.bar.spec.id, 'hana');
+  assert.equal(run.bar.spec.venue, 'izakaya');
+  const startGuard = run.bar.guard;
+
+  const foodOrder = resolveTurn(run, ['gyoza', 'hitotsu', 'kudasai'], rng);
+  assert.ok(run.bar.guard < startGuard);
+  assert.equal(foodOrder.parsed.intent, 'food_order');
+
+  // After breaking remaining guard, gochisousama + oyasumi at last call gives WARM SEND-OFF!
+  run.bar.guard = 0;
+  run.bar.beat = 'last_call';
+  const sendOff = resolveTurn(run, ['gochisousama', 'oyasumi'], rng);
+  assert.equal(sendOff.gochisousamaApplied, true);
+  assert.equal(sendOff.closingCallApplied, true);
+  assert.equal(sendOff.callout, 'WARM SEND-OFF!');
+  assert.ok(sendOff.laughGain >= 65);
 });
