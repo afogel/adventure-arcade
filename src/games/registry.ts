@@ -264,7 +264,7 @@ export const GAMES: readonly GameDef[] = [
     title: 'Kanpaha!',
     localTitle: 'カンパハ！',
     tagline:
-      "Ariel & Arielle bar-hop Japan in broken Japanese. Order drinks, drop local slang, and crack the bartender's poker face.",
+      "Ariel & Arielle hop bars and yakitori izakayas across Japan. Order drinks and food, drop local slang, settle the bill, and crack every host's poker face.",
     country: 'japan',
     stop: 'Osaka',
     flag: '🇯🇵',

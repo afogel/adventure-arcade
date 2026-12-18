@@ -59,29 +59,17 @@ const ROOMS: Readonly<Record<string, Room>> = {
 
 /** Views that are another look at a room already on the plan. */
 const SAME: Readonly<Record<string, string>> = {
-  upstairs: 'boxstairs',
   boxdrawers: 'boxstairs',
   'boxdrawers-shut': 'boxstairs',
-  pine: 'courtyard',
   storelock: 'steps',
   'storelock-open': 'steps',
-  covered: 'wellcourt',
   toolswall: 'entrance',
   kitchenjars: 'kitchen',
   scrollclose: 'backroom',
   wellclose: 'wellcourt',
   'wellclose-drawn': 'wellcourt',
-  kitchenview: 'cabinet',
-  stairs: 'cabinet',
-  ladderb: 'cabinet',
-  tpassage: 'eightmat',
-  blattice: 'eightmat',
-  hooks: 'eightmat',
   kamidana: 'eightmat',
   'kamidana-open': 'eightmat',
-  greatback: 'great',
-  shelves: 'great',
-  greatalcove: 'great',
   waterbasin: 'bcourt',
   'waterbasin-full': 'bcourt',
   hearthclose: 'tea',
@@ -157,8 +145,13 @@ function across(stop: (typeof STOPS)[number], u: number): number {
   return 'ring' in stop ? (u - 0.25) * TAU : ((u - 0.5) * stop.fov * Math.PI) / 180;
 }
 
-const turnsOf = (stop: (typeof STOPS)[number]): { left?: string; right?: string } | undefined =>
-  'turns' in stop ? stop.turns : undefined;
+interface TurnLinks {
+  left?: string;
+  right?: string;
+}
+
+const turnsOf = (stop: object): TurnLinks | undefined =>
+  'turns' in stop && typeof stop.turns === 'object' && stop.turns !== null ? stop.turns : undefined;
 
 const BY_ID = new Map(STOPS.map((stop) => [stop.id, stop]));
 

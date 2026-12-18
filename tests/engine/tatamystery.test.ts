@@ -72,12 +72,21 @@ function wander(world: World): void {
       if (here === 'boxstairs' && world.fact('box-solved') !== true) {
         world.touch('claim-box');
       }
+      if (here === 'kamidana') {
+        if (world.fact('shrine-unlocked') !== true) world.touch('claim-shrine');
+        if (world.fact('took-shrine-seal') !== true) world.touch('take-shrine-seal');
+      }
+      if (here === 'hearthclose' && world.fact('tea-prepared') !== true) {
+        world.touch('claim-tea');
+      }
       for (const hotspot of world.hotspots().filter((one) => one.kind === 'look')) {
         world.touch(hotspot.id);
       }
       const ways = world.hotspots().filter((one) => one.kind !== 'look');
       for (const way of ways) {
-        if (way.id === 'puzzle-box') continue;
+        if (way.id === 'puzzle-box' || way.id === 'open-shrine' || way.id === 'prepare-tea') {
+          continue;
+        }
         const before = world.snapshot();
         const inHand =
           way.needs !== undefined && world.state.items.includes(way.needs) ? way.needs : null;
@@ -230,25 +239,13 @@ await test('back ways into rings face naturally and visible ring exits walk thro
   assert.ok(Math.abs((passageToEntrance.facing ?? -1) - 0.0771) < 1e-4);
   assert.equal(passageToEntrance.how, undefined);
 
-  const upstairsToBoxstairs = checkWay('upstairs', 'boxstairs');
-  assert.ok(Math.abs((upstairsToBoxstairs.facing ?? -1) - 0.0773) < 1e-4);
-  assert.equal(upstairsToBoxstairs.how, 'step');
-
   const boxdrawersToBoxstairs = checkWay('boxdrawers', 'boxstairs');
   assert.ok(Math.abs((boxdrawersToBoxstairs.facing ?? -1) - 0.088) < 1e-4);
   assert.equal(boxdrawersToBoxstairs.how, 'step');
 
-  const stairsToCabinet = checkWay('stairs', 'cabinet');
-  assert.ok(Math.abs((stairsToCabinet.facing ?? -1) - 0.425) < 1e-4);
-  assert.equal(stairsToCabinet.how, 'step');
-
-  const kitchenviewToCabinet = checkWay('kitchenview', 'cabinet');
-  assert.ok(Math.abs((kitchenviewToCabinet.facing ?? -1) - 0.635) < 1e-4);
-  assert.equal(kitchenviewToCabinet.how, 'step');
-
-  const ladderbToCabinet = checkWay('ladderb', 'cabinet');
-  assert.ok(Math.abs((ladderbToCabinet.facing ?? -1) - 0.425) < 1e-4);
-  assert.equal(ladderbToCabinet.how, 'step');
+  const slantToCabinet = checkWay('slant', 'cabinet');
+  assert.ok(Math.abs((slantToCabinet.facing ?? -1) - 0.25) < 1e-4);
+  assert.equal(slantToCabinet.how, undefined);
 
   assert.equal(checkWay('entrance', 'street').how, undefined);
   assert.equal(checkWay('front', 'entrance').how, 'step');
@@ -303,11 +300,17 @@ await test('newly connected doorways and brazier front height are wired in the w
     ['garden', 'storehouse'],
     ['bkitchen', 'sixmat'],
     ['sixmat', 'bkitchen'],
-    ['cabinet', 'stairs'],
-    ['stairs', 'slant'],
+    ['boxstairs', 'landing'],
+    ['landing', 'boxstairs'],
+    ['courtyard', 'detached'],
+    ['detached', 'courtyard'],
+    ['courtyard', 'steps'],
+    ['steps', 'courtyard'],
+    ['cabinet', 'slant'],
+    ['slant', 'cabinet'],
+    ['alley', 'cabinet'],
     ['eightmat', 'darkpass'],
     ['darkpass', 'eightmat'],
-    ['great', 'shelves'],
     ['bcourt', 'hanging'],
     ['hanging', 'bcourt'],
     ['flowerwin', 'great'],
@@ -405,11 +408,11 @@ await test('ground surfaces, lanterns, crickets, and spatial effects cover newly
   }
 });
 
-await test('tactile details cover every stop across all 62 stops', () => {
-  assert.equal(STOPS.length, 62);
-  assert.equal(WORLD.places.length, 55);
+await test('tactile details cover every stop across all 50 stops', () => {
+  assert.equal(STOPS.length, 50);
+  assert.equal(WORLD.places.length, 43);
   assert.equal(VIEW_ONLY.size, 7);
-  assert.equal(STOPS.filter((stop) => stop.ring === true).length, 28);
+  assert.equal(STOPS.filter((stop) => stop.ring === true).length, 31);
   for (const stop of STOPS) {
     assert.ok((DETAILS.get(stop.id)?.length ?? 0) > 0, `missing tactile DETAILS for ${stop.id}`);
   }
@@ -523,7 +526,7 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
     );
   }
 
-  for (const fromId of ['upstairs', 'upperhall']) {
+  for (const fromId of ['boxstairs', 'upperhall']) {
     const arrived = facingFor(fromId, 'landing');
     assert.ok(
       ringDelta(arrived, 0.1449) <= 0.139 && ringDelta(arrived, 0.3725) <= 0.139,
@@ -539,8 +542,8 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
 
   const bkitchenCabinet = facingFor('bkitchen', 'cabinet');
   assert.ok(
-    ringDelta(bkitchenCabinet, 0.425) <= 0.139,
-    `bkitchen -> cabinet arrives at ${String(bkitchenCabinet)}, keeping box-stairs (0.425) in view`,
+    ringDelta(bkitchenCabinet, 0.082) <= 0.139,
+    `bkitchen -> cabinet arrives at ${String(bkitchenCabinet)}, keeping box-stairs (0.082) in view`,
   );
 
   const slantStop = stopById.get('slant');
@@ -549,18 +552,18 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
   assert.ok(slantLamp !== undefined && slantLantern !== undefined);
   assert.equal(slantLamp.u, slantLantern.u);
   assert.equal(slantLamp.v, slantLantern.v);
-  assert.equal(slantLantern.u, 0.594);
+  assert.equal(slantLantern.u, 0.297);
   assert.equal(slantLantern.v, 0.374);
 
-  // symmetric doorway back from alley to stairs
+  // symmetric doorway back from alley to cabinet
   const alley = world.def.places.find((one) => one.id === 'alley');
   assert.ok(alley);
   assert.ok(
     alley.hotspots.some((spot) => {
       const first = spot.act[0];
-      return first !== undefined && 'go' in first && first.go === 'stairs';
+      return first !== undefined && 'go' in first && first.go === 'cabinet';
     }),
-    'alley has symmetric doorway back to stairs',
+    'alley has symmetric doorway back to cabinet',
   );
 
   // forward ring entries never drop the visitor staring straight out the reciprocal door
@@ -573,8 +576,13 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
     ['courtyard', 'wellcourt', 0.14],
     ['backroom', 'wellcourt', 0.14],
     ['garden', 'storehouse', 0.14],
+    ['garden', 'gate', 0.14],
+    ['gate', 'garden', 0.14],
     ['boxstairs', 'kitchen', 0.14],
     ['entry', 'bkitchen', 0.14],
+    ['entry', 'alley', 0.14],
+    ['cabinet', 'alley', 0.14],
+    ['alley', 'cabinet', 0.14],
     ['bkitchen', 'sixmat', 0.14],
     ['sixmat', 'bkitchen', 0.14],
     ['hanging', 'bcourt', 0.14],
@@ -588,7 +596,8 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
     ['bveranda', 'hanging', 0.14],
     ['alley', 'entry', 0.14],
     ['detached', 'garden', 0.14],
-    ['pine', 'detached', 0.14],
+    ['courtyard', 'detached', 0.14],
+    ['courtyard', 'steps', 0.14],
     ['detached', 'steps', 0.14],
     ['steps', 'detached', 0.14],
     ['bkitchen', 'tea', 0.14],
@@ -688,15 +697,57 @@ await test('Myst puzzle chain gates House 2 behind the stair drawers, cedar box,
     'garden -> storehouse opens once storehouse-unlocked is set',
   );
 
-  // Household shrine and stone water basin close-up toggles
+  // Storehouse chest opens to reveal merchant ledger; eightmat cupboard & great fusuma slide open and shut
+  assert.ok(world.restore({ ...world.snapshot(), at: 'storehouse' }));
+  assert.equal(
+    world.hotspots().some((spot) => spot.id === 'storehouse-ledger'),
+    false,
+    'storehouse-ledger stays hidden while chest lid is shut',
+  );
+  world.touch('part-storehouse-chest');
+  assert.equal(world.fact('storehouse-chest'), true);
+  assert.ok(world.hotspots().some((spot) => spot.id === 'storehouse-ledger'));
+  const ledgerNotes = world.state.notes.length;
+  world.touch('storehouse-ledger');
+  assert.equal(world.fact('read-storehouse-ledger'), true);
+  assert.equal(world.state.notes.length, ledgerNotes + 1);
+  world.touch('part-storehouse-chest-shut');
+  assert.equal(world.fact('storehouse-chest'), false);
+
+  assert.ok(world.restore({ ...world.snapshot(), at: 'eightmat' }));
+  world.touch('part-eightmat-cupboard');
+  assert.equal(world.fact('eightmat-cupboard'), true);
+  world.touch('part-eightmat-cupboard-shut');
+  assert.equal(world.fact('eightmat-cupboard'), false);
+
+  assert.ok(world.restore({ ...world.snapshot(), at: 'great' }));
+  world.touch('part-great-fusuma');
+  assert.equal(world.fact('great-fusuma'), true);
+  world.touch('part-great-fusuma-shut');
+  assert.equal(world.fact('great-fusuma'), false);
+
+  assert.ok(world.restore({ ...world.snapshot(), at: 'loft' }));
+  world.touch('loft-tea-slip');
+  assert.equal(world.fact('read-loft-tea-note'), true);
+  assert.equal(world.state.notes.length, ledgerNotes + 2);
+
+  // Household shrine requires unlocking latch before swinging open and giving right seal half
   assert.ok(world.restore({ ...world.snapshot(), at: 'kamidana' }));
   assert.equal(world.view, 'kamidana');
-  world.touch('open-shrine');
+  const askLatch = world.touch('open-shrine');
+  assert.ok(askLatch.some((event) => event.type === 'sound' && event.name === 'shrinelock'));
+  assert.equal(world.view, 'kamidana');
+  world.touch('claim-shrine');
+  assert.equal(world.fact('shrine-unlocked'), true);
   assert.equal(world.view, 'kamidana-open');
-  world.touch('inspect-shrine-seal');
+  world.touch('take-shrine-seal');
+  assert.equal(world.fact('took-shrine-seal'), true);
   assert.equal(world.fact('seen-shrine-seal'), true);
+  assert.ok(world.state.items.includes('seal-half-right'));
   world.touch('close-shrine');
   assert.equal(world.view, 'kamidana');
+  world.touch('reopen-shrine');
+  assert.equal(world.view, 'kamidana-open');
 
   assert.ok(world.restore({ ...world.snapshot(), at: 'waterbasin' }));
   assert.equal(world.view, 'waterbasin');
@@ -707,7 +758,7 @@ await test('Myst puzzle chain gates House 2 behind the stair drawers, cedar box,
   world.touch('shut-spout');
   assert.equal(world.view, 'waterbasin');
 
-  // Stone well close-up toggles cleanly between wellclose and wellclose-drawn without duplicating notes
+  // Stone well draws water -> grants Spring Water flask -> can lower bucket
   assert.ok(world.restore({ ...world.snapshot(), at: 'wellclose' }));
   assert.equal(world.view, 'wellclose');
   const firstWellNotes = world.state.notes.length;
@@ -715,29 +766,37 @@ await test('Myst puzzle chain gates House 2 behind the stair drawers, cedar box,
   assert.equal(world.fact('pulled-well-rope'), true);
   assert.equal(world.view, 'wellclose-drawn');
   assert.equal(world.state.notes.length, firstWellNotes + 1);
+  world.touch('scoop-water');
+  assert.equal(world.fact('took-spring-water'), true);
+  assert.ok(world.state.items.includes('spring-water'));
+  assert.equal(world.state.notes.length, firstWellNotes + 2);
   world.touch('lower-bucket');
   assert.equal(world.view, 'wellclose');
   world.touch('well-rope');
   assert.equal(world.view, 'wellclose-drawn');
-  assert.equal(world.state.notes.length, firstWellNotes + 1);
+  assert.equal(world.state.notes.length, firstWellNotes + 2);
 
-  // Sunken hearth close-up transitions from stir-hearth -> prepare-tea -> clear-tea
+  // Sunken hearth close-up triggers tea ceremony modal -> claim-tea consumes spring water
   assert.ok(world.restore({ ...world.snapshot(), at: 'hearthclose' }));
   assert.equal(world.view, 'hearthclose');
   world.touch('stir-hearth');
   assert.equal(world.fact('stirred-hearth'), true);
+  const openTea = world.touch('prepare-tea');
+  assert.ok(openTea.some((event) => event.type === 'sound' && event.name === 'teaceremony'));
   const preTeaNotes = world.state.notes.length;
-  world.touch('prepare-tea');
+  world.touch('claim-tea');
   assert.equal(world.fact('tea-prepared'), true);
+  assert.equal(world.fact('tea-spring-water'), true);
+  assert.equal(world.state.items.includes('spring-water'), false);
   assert.equal(world.view, 'hearthclose-tea');
   assert.equal(world.state.notes.length, preTeaNotes + 1);
   world.touch('clear-tea');
   assert.equal(world.view, 'hearthclose');
-  world.touch('prepare-tea');
+  world.touch('claim-tea');
   assert.equal(world.view, 'hearthclose-tea');
   assert.equal(world.state.notes.length, preTeaNotes + 1);
 
-  // Inspect & unlock the cedar puzzle box in boxstairs for split seal half
+  // Inspect & unlock the cedar puzzle box in boxstairs for split left seal half
   assert.ok(world.restore({ ...world.snapshot(), at: 'boxstairs' }));
   const claimSpot = world.hotspots().find((one) => one.id === 'claim-box');
   assert.ok(claimSpot);
@@ -747,13 +806,13 @@ await test('Myst puzzle chain gates House 2 behind the stair drawers, cedar box,
   assert.ok(inspectBox.some((event) => event.type === 'sound' && event.name === 'puzzlebox'));
   world.touch('claim-box');
   assert.equal(world.fact('box-solved'), true);
-  assert.deepEqual(world.state.items, ['gate-key', 'incense', 'seal-half']);
+  assert.deepEqual(world.state.items, ['gate-key', 'incense', 'seal-half-right', 'seal-half']);
 
   // Unlock gate -> alley with brass gate-key
   assert.ok(world.restore({ ...world.snapshot(), at: 'gate' }));
   world.touch('gate-latch', 'gate-key');
   assert.equal(world.fact('gate-open'), true);
-  assert.deepEqual(world.state.items, ['incense', 'seal-half']);
+  assert.deepEqual(world.state.items, ['incense', 'seal-half-right', 'seal-half']);
   assert.ok(
     world
       .hotspots()
@@ -761,15 +820,15 @@ await test('Myst puzzle chain gates House 2 behind the stair drawers, cedar box,
     'gate -> alley opens once gate-latch is unlocked',
   );
 
-  // Altar close-up shares state with the altar room and transitions cleanly to altarclose-complete
+  // Altar close-up shares state with the altar room, rejects unlit incense, and completes with both halves
   assert.ok(world.restore({ ...world.snapshot(), at: 'altarclose' }));
   assert.equal(world.view, 'altarclose');
-  const missingHalf = world.touch('altarclose-seal');
-  assert.ok(missingHalf.some((event) => event.type === 'sound' && event.name === 'wood'));
+  const coldAltar = world.touch('altarclose-seal');
+  assert.ok(coldAltar.some((event) => event.type === 'sound' && event.name === 'wood'));
   assert.notEqual(world.fact('seal-complete'), true);
   world.touch('altarclose-incense', 'incense');
   assert.equal(world.fact('incense-lit'), true);
-  world.touch('altarclose-seal', 'seal-half');
+  world.touch('altarclose-seal');
   assert.equal(world.fact('seal-complete'), true);
   assert.equal(world.view, 'altarclose-complete');
   assert.deepEqual(world.state.items, ['family-seal']);
@@ -894,7 +953,7 @@ await test('compass orientation matches every doorway bearing and pans smoothly 
   assert.ok(Math.abs(angleDiff(facing('brazier', 0.595), Math.PI)) < 1e-3);
   assert.ok(Math.abs(angleDiff(facing('brazier', 0.785), 0)) < 1e-3);
 
-  for (const id of ['street', 'front', 'greatback', 'covered', 'kitchenview', 'stairs', 'alley']) {
+  for (const id of ['street', 'front']) {
     const stop = RAW_STOPS.find((one) => one.id === id);
     assert.ok(stop, `missing stop ${id}`);
     const herePlan = planOf(stop.id);
@@ -916,9 +975,10 @@ await test('compass orientation matches every doorway bearing and pans smoothly 
 await test('ringUForHeading round-trips ring headings and cross-room ring transitions face forward', () => {
   const angleDiff = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Math.cos(a - b));
   assert.equal(ringUForHeading('loft', 0), undefined);
+  assert.equal(ringUForHeading('slant', 0), undefined);
   let anchored = 0;
   for (const stop of RAW_STOPS) {
-    if (!('ring' in stop) || stop.id === 'loft') continue;
+    if (!('ring' in stop) || stop.id === 'loft' || stop.id === 'slant') continue;
     anchored++;
     for (let k = 0; k < 24; k++) {
       const heading = (k / 24) * Math.PI * 2;
@@ -932,7 +992,7 @@ await test('ringUForHeading round-trips ring headings and cross-room ring transi
       );
     }
   }
-  assert.equal(anchored, 27);
+  assert.equal(anchored, 29);
 
   for (const [fromId, toId] of [
     ['boxstairs', 'brazier'],
@@ -945,7 +1005,6 @@ await test('ringUForHeading round-trips ring headings and cross-room ring transi
     ['bkitchen', 'entry'],
     ['great', 'bveranda'],
     ['great', 'altar'],
-    ['greatback', 'altar'],
     ['bveranda', 'flowerwin'],
     ['great', 'flowerwin'],
     ['hanging', 'flowerwin'],
@@ -978,22 +1037,7 @@ await test('ringUForHeading round-trips ring headings and cross-room ring transi
   }
 });
 
-await test('natural return navigation wires covered->wellcourt and auto-opens front-doors from brazier', () => {
-  const covered = WORLD.places.find((one) => one.id === 'covered');
-  assert.ok(covered);
-  const coveredBack = covered.hotspots.find(
-    (one) =>
-      one.kind === 'back' &&
-      one.act[0] !== undefined &&
-      'go' in one.act[0] &&
-      one.act[0].go === 'wellcourt',
-  );
-  assert.ok(coveredBack, 'covered must have a direct back hotspot to wellcourt');
-  const firstEffect = coveredBack.act[0];
-  assert.ok(firstEffect && 'go' in firstEffect);
-  assert.equal(firstEffect.how, 'step');
-  assert.ok(Math.abs((firstEffect.facing ?? -1) - 0.8104) < 1e-4);
-
+await test('natural return navigation auto-opens front-doors from brazier', () => {
   const directFront = createWorld(WORLD);
   directFront.restore({ ...directFront.snapshot(), at: 'front' });
   assert.notEqual(directFront.fact('front-doors'), true);
@@ -1080,10 +1124,8 @@ await test('every visible doorway fits default landscape viewports and front<->u
   };
   findRawWay('front', 'upperhall');
   findRawWay('upperhall', 'front');
-  findRawWay('blattice', 'darkpass');
-  assert.ok(findRawWay('eightmat', 'tpassage').u < 0.35);
   assert.ok(Math.abs(findRawWay('sixmat', 'eightmat').u - 0.815) < 1e-4);
-  assert.ok(findRawWay('slant', 'ladderb').v < 0.8);
+  assert.ok(findRawWay('slant', 'cabinet').v < 0.8);
 
   const noop = (): void => {
     /* mock canvas method */

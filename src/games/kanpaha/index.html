@@ -10,24 +10,24 @@
     <link rel="stylesheet" href="../engine/font.css" />
     <link rel="stylesheet" href="../engine/base.css" />
     <style>
-      /* Kanpaha!: bar-hop Japan in broken Japanese, crack every bartender's poker face. */
+      /* Kanpaha!: Oshinagaki izakaya counter & hanging wooden menu plaques across Japan. */
       :root {
-        --bg: #140b0e;
+        --bg: #110d0b;
         --ink: #fff4df;
-        --red: #e24646;
+        --red: #d43d32;
         --yellow: #ffd257;
-        --panel: #27151b;
+        --panel: #221611;
       }
       #stage {
         touch-action: manipulation;
       }
       #game {
-        background: #1a0f12;
+        background: #18100c;
       }
       #hud {
         z-index: 3;
-        padding: 1.6cqw 2.2cqw;
-        font-size: 3.1cqw;
+        padding: 1.4cqw 2cqw;
+        font-size: 3cqw;
       }
       #hud .row {
         gap: 1.4cqw;
@@ -42,31 +42,45 @@
       #bookbtn {
         pointer-events: auto;
         font: inherit;
-        font-size: 2.7cqw;
+        font-size: 2.55cqw;
         color: var(--ink);
-        background: #000b;
-        border: 0.35em solid var(--ink);
-        padding: 0.35em 0.55em;
+        background: #0d121acc;
+        border: 0.3cqw solid #f0dfc0;
+        padding: 0.32em 0.52em;
         cursor: pointer;
       }
       #bookbtn[hidden] {
         display: none;
       }
 
-      /* Bartender speech bubble on the upper-right bar wall above Ariel & Arielle */
-      #say {
+      /* Lower Oshinagaki board below the counter & compact wooden meter fascia */
+      #board {
         position: absolute;
-        left: 23.5cqw;
-        right: 2.4cqw;
-        top: 8.2cqw;
-        max-height: 25.5cqw;
-        overflow: hidden;
+        left: 0;
+        right: 0;
+        top: 62.5cqw;
+        bottom: 1.4cqw;
         z-index: 2;
-        background: #fff6e6;
-        color: #1c1014;
-        border: 0.7cqw solid #1c1014;
-        box-shadow: 0.7cqw 0.7cqw 0 #0008;
-        padding: 1cqw 1.35cqw;
+        padding: 0 2.1cqw;
+        display: flex;
+        flex-direction: column;
+        gap: 0.9cqw;
+      }
+      #board[hidden] {
+        display: none;
+      }
+
+      /* Charcoal-slate izakaya host speech banner below the counter */
+      #say {
+        height: 11.8cqw;
+        min-height: 11.8cqw;
+        overflow: hidden;
+        background: #182127;
+        color: #f7efe0;
+        border: 0.45cqw solid #7a5436;
+        border-left: 1.1cqw solid #c84333;
+        box-shadow: 0.45cqw 0.45cqw 0 #0009;
+        padding: 0.8cqw 1.3cqw;
         font-size: 1.9cqw;
         line-height: 1.32;
       }
@@ -78,64 +92,61 @@
         justify-content: space-between;
         align-items: center;
         gap: 1cqw;
-        margin-bottom: 0.45cqw;
-        font-size: 1.7cqw;
+        margin-bottom: 0.32cqw;
+        font-size: 1.58cqw;
       }
       #say-who {
-        color: #b5302a;
+        color: #ff9e64;
       }
       #say-stance {
-        color: #fff6e6;
-        background: #2b1d28;
-        padding: 0.3cqw 0.7cqw;
-        font-size: 1.55cqw;
+        color: #f7efe0;
+        background: #2a3c48;
+        border: 0.25cqw solid #6b889c;
+        padding: 0.2cqw 0.58cqw;
+        font-size: 1.38cqw;
       }
       #say-jp {
-        font-size: 2.15cqw;
-        line-height: 1.25;
-        color: #1c1014;
-        margin-bottom: 0.25cqw;
+        font-size: 1.98cqw;
+        line-height: 1.22;
+        color: #fff8eb;
+        margin-bottom: 0.2cqw;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       #say-romaji {
-        font-size: 1.65cqw;
-        color: #704030;
-        margin-bottom: 0.25cqw;
+        font-size: 1.5cqw;
+        line-height: 1.2;
+        color: #e2c79d;
+        margin-bottom: 0.2cqw;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       #say-en {
-        font-size: 1.6cqw;
-        color: #324f70;
+        font-size: 1.46cqw;
+        line-height: 1.2;
+        color: #9ecae8;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       #say-en[hidden] {
         display: none;
       }
 
-      /* Lower interactive board */
-      #board {
-        position: absolute;
-        left: 0;
-        right: 0;
-        top: 45.2%;
-        bottom: 1.5cqw;
-        z-index: 2;
-        padding: 0 2.2cqw;
-        display: flex;
-        flex-direction: column;
-        gap: 1.15cqw;
-      }
-      #board[hidden] {
-        display: none;
-      }
       #hintbar {
-        height: 4.3cqw;
+        height: 4.5cqw;
+        min-height: 4.5cqw;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 1.85cqw;
-        line-height: 1.2;
-        color: var(--yellow);
-        background: #13090c;
-        border: 0.4cqw solid #5a343b;
-        padding: 0 1.1cqw;
+        font-size: 1.52cqw;
+        line-height: 1.24;
+        color: #f6d57a;
+        background: #1a110d;
+        border: 0.35cqw solid #5c3c28;
+        padding: 0.2cqw 0.9cqw;
         text-align: center;
         overflow: hidden;
       }
@@ -143,93 +154,126 @@
         display: none;
       }
 
-      /* Japanese Sentence Strip */
+      /* Japanese Sentence Strip — Lacquer Obon Serving Tray */
       #strip {
-        height: 11.4cqw;
-        min-height: 11.4cqw;
-        background: #12080b;
-        border: 0.65cqw solid var(--ink);
-        box-shadow: 0.6cqw 0.6cqw 0 #000;
-        padding: 0.85cqw 1cqw;
+        height: 9.6cqw;
+        min-height: 9.6cqw;
+        background: #140d0c;
+        border: 0.55cqw solid #b83a2d;
+        box-shadow:
+          inset 0 0 0 0.3cqw #3b1c18,
+          0.5cqw 0.5cqw 0 #000;
+        padding: 0.8cqw 0.9cqw;
         display: flex;
         align-items: stretch;
-        gap: 0.9cqw;
+        gap: 0.85cqw;
         overflow-x: auto;
+      }
+      #stage[data-primed='1'] #strip {
+        border-color: #ffd257;
+        box-shadow:
+          inset 0 0 0 0.3cqw #8a5614,
+          0 0 1.4cqw #ffd25780,
+          0.5cqw 0.5cqw 0 #000;
       }
       #strip .placeholder {
         width: 100%;
         align-self: center;
         text-align: center;
-        font-size: 2cqw;
-        color: #a68c8f;
+        font-size: 1.85cqw;
+        color: #b59a86;
       }
       .chip {
         font: inherit;
         flex: 0 1 auto;
         height: 100%;
-        min-width: 6.5cqw;
+        min-width: 6.2cqw;
         line-height: 1.1;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        padding: 0.35cqw 1.2cqw;
-        color: var(--ink);
-        background: #2f1c23;
-        border: 0.5cqw solid var(--yellow);
-        box-shadow: 0.45cqw 0.45cqw 0 #000;
+        padding: 0.3cqw 1.05cqw;
+        color: #1b110c;
+        background: #f3e4c4;
+        border: 0.4cqw solid #472c1b;
+        border-top: 0.7cqw solid #d98a1b;
+        box-shadow: 0.35cqw 0.35cqw 0 #000;
         cursor: pointer;
         touch-action: manipulation;
       }
       .chip .r {
-        font-size: 2cqw;
+        font-size: 1.88cqw;
         line-height: 1.1;
-        color: var(--ink);
+        color: #1b110c;
         white-space: nowrap;
       }
       .chip .k {
-        font-size: 1.6cqw;
+        font-size: 1.48cqw;
         line-height: 1.1;
-        color: #e6d2bf;
-        margin-top: 0.3cqw;
+        color: #63442e;
+        margin-top: 0.25cqw;
         white-space: nowrap;
+      }
+      .chip.role-noun {
+        border-top-color: #d98a1b;
+      }
+      .chip.role-count {
+        border-top-color: #2b78c5;
+      }
+      .chip.role-glue {
+        border-top-color: #7d4cc4;
+      }
+      .chip.role-polite {
+        border-top-color: #2f8f5b;
+      }
+      .chip.role-slang {
+        border-top-color: #d43d51;
       }
 
       /* Feedback banner */
       #feedback {
-        height: 7.4cqw;
-        min-height: 7.4cqw;
+        height: 6.4cqw;
+        min-height: 6.4cqw;
         display: flex;
         align-items: center;
         justify-content: center;
         text-align: center;
-        font-size: 2.05cqw;
-        line-height: 1.3;
-        padding: 0.45cqw 1.1cqw;
+        font-size: 1.7cqw;
+        line-height: 1.24;
+        padding: 0.35cqw 1cqw;
         overflow: hidden;
-        color: var(--ink);
-        background: #241319;
-        border: 0.45cqw solid #56323a;
+        color: #f6ead4;
+        background: #1a181c;
+        border: 0.4cqw solid #594435;
+      }
+      #feedback.tip {
+        border-color: #4f9fd9;
+        color: #d8efff;
+        background: #15212b;
       }
       #feedback.good {
-        border-color: #8fd14f;
-        color: #c8f594;
+        border-color: #6bc454;
+        color: #d7f7b0;
+        background: #162418;
       }
       #feedback.warn {
         border-color: #ffd257;
-        color: #ffe38a;
+        color: #ffe799;
+        background: #261e12;
       }
       #feedback.bad {
-        border-color: #ff7a6a;
-        color: #ffb0a6;
+        border-color: #e2574e;
+        color: #ffbdb5;
+        background: #291516;
       }
 
-      /* 3x3 Word Tile Tray */
+      /* 3x3 Word Tile Tray — Hanging Wooden Oshinagaki Menu Plaques */
       #tray {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
         grid-template-rows: repeat(3, minmax(0, 1fr));
-        gap: 1.2cqw;
+        gap: 1.15cqw 1.2cqw;
         min-height: 0;
         flex: 1 1 auto;
       }
@@ -240,20 +284,32 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 0.4cqw;
-        padding: 0.6cqw 0.5cqw;
+        gap: 0.32cqw;
+        padding: 1.25cqw 0.45cqw 0.45cqw;
         min-height: 0;
         overflow: hidden;
-        color: var(--ink);
-        background: #281a22;
-        border: 0.6cqw solid #9b8892;
-        box-shadow: 0.55cqw 0.55cqw 0 #000;
+        color: #1b110c;
+        background: #f2e4c6;
+        border: 0.5cqw solid #3b2416;
+        border-top: 1.05cqw solid #9b8892;
+        box-shadow: 0.55cqw 0.6cqw 0 #000b;
         cursor: pointer;
         touch-action: manipulation;
         text-align: center;
       }
+      .tile::before {
+        content: '';
+        position: absolute;
+        top: 0.35cqw;
+        left: 50%;
+        width: 1cqw;
+        height: 1cqw;
+        transform: translateX(-50%);
+        background: #3b2416;
+        border: 0.22cqw solid #d8a556;
+      }
       .tile:disabled {
-        opacity: 0.25;
+        opacity: 0.32;
         cursor: default;
         box-shadow: none;
       }
@@ -263,72 +319,80 @@
         box-shadow: 0.15cqw 0.15cqw 0 #000;
       }
       .tile .rm {
-        font-size: 2.15cqw;
-        line-height: 1.15;
+        font-size: 1.98cqw;
+        line-height: 1.12;
+        color: #1b110c;
         overflow-wrap: anywhere;
       }
       .tile .kn {
-        font-size: 1.9cqw;
-        color: #e6d7c8;
-        line-height: 1.15;
+        font-size: 1.72cqw;
+        color: #5c3c27;
+        line-height: 1.12;
       }
       .tile .gl {
-        font-size: 1.55cqw;
-        color: #c2b6bc;
-        line-height: 1.15;
+        font-size: 1.4cqw;
+        color: #2c4c6e;
+        line-height: 1.12;
         overflow-wrap: anywhere;
+      }
+      .tile .gl.learn {
+        color: #b53226;
       }
       .tile .newdot {
         position: absolute;
-        top: 0.45cqw;
-        right: 0.55cqw;
-        font-size: 1.7cqw;
-        color: var(--yellow);
+        top: 0.42cqw;
+        right: 0.48cqw;
+        font-size: 1.42cqw;
+        line-height: 1;
+        padding: 0.16cqw 0.2cqw;
+        color: #c43228;
+        border: 0.24cqw solid #c43228;
+        background: #fff5e8d8;
       }
       .tile.wobble {
         border-style: dashed;
-        border-color: #ff6961;
-        transform: rotate(-1.6deg);
+        border-color: #c43228;
+        transform: rotate(-2.2deg);
       }
 
-      /* Role colors */
-      .role-noun {
-        background: #362514;
-        border-color: #ffd257;
+      /* Role colors — Hinoki wood plaques with painted header trim */
+      .tile.role-noun {
+        background: #f7ebd0;
+        border-top-color: #d98a1b;
       }
-      .role-count {
-        background: #142638;
-        border-color: #6cc2ff;
+      .tile.role-count {
+        background: #eaf1f6;
+        border-top-color: #2b78c5;
       }
-      .role-glue {
-        background: #281a38;
-        border-color: #c39bff;
+      .tile.role-glue {
+        background: #f2ebf8;
+        border-top-color: #7d4cc4;
       }
-      .role-polite {
-        background: #142f24;
-        border-color: #70e09b;
+      .tile.role-polite {
+        background: #e9f3eb;
+        border-top-color: #2f8f5b;
       }
-      .role-slang {
-        background: #3b1725;
-        border-color: #ff7aa2;
+      .tile.role-slang {
+        background: #f9e8ec;
+        border-top-color: #d43d51;
       }
 
       /* Action buttons */
       #actions {
         display: grid;
         grid-template-columns: 1fr 1.25fr 1.55fr;
-        gap: 1.2cqw;
+        gap: 1.1cqw;
       }
       .act {
         font: inherit;
-        font-size: 2.65cqw;
-        height: 8.8cqw;
-        min-height: 8.8cqw;
-        border: 0.7cqw solid var(--ink);
-        box-shadow: 0.65cqw 0.65cqw 0 #000;
+        font-size: 2.55cqw;
+        height: 8cqw;
+        min-height: 8cqw;
+        border: 0.65cqw solid var(--ink);
+        box-shadow: 0.55cqw 0.55cqw 0 #000;
         cursor: pointer;
         touch-action: manipulation;
-        padding: 0.3em 0.2em;
+        padding: 0.25em 0.2em;
       }
       .act:active:not(:disabled) {
         transform: translate(0.45cqw, 0.45cqw);
@@ -339,28 +403,36 @@
         cursor: default;
       }
       #clear {
-        background: #533139;
-        color: var(--ink);
+        background: #3d2820;
+        color: #f6ead4;
+        border-color: #d9c3a0;
       }
       #swap {
-        background: #59a8ff;
-        color: #120b10;
+        background: #275382;
+        color: #fff6e6;
+        border-color: #a9d0f5;
       }
       #speak {
-        background: var(--yellow);
-        color: #140b0e;
-        font-size: 3.1cqw;
+        background: #d43d32;
+        color: #fff6e6;
+        border-color: #ffd257;
+        font-size: 2.95cqw;
       }
 
-      /* Overlays */
+      /* Overlays — Smoked cedar izakaya signboard panels */
       .overlay {
         position: fixed;
         z-index: 4;
         padding: 3.5cqw;
-        background: #12080cb8;
+        background: #100b09c4;
       }
       .panel {
-        padding: 3cqw 2.6cqw;
+        background: #221611;
+        border: 1.1cqw solid #e8d4ae;
+        box-shadow:
+          inset 0 0 0 0.45cqw #8f3529,
+          1.2cqw 1.2cqw 0 #000;
+        padding: 2.8cqw 2.5cqw;
         font-size: 3.1cqw;
       }
       .panel h1 {
@@ -435,7 +507,7 @@
         font-size: 2.35cqw;
         color: var(--yellow);
         margin: 0 0 0.8cqw;
-        border-bottom: 0.35cqw solid #5c3a42;
+        border-bottom: 0.35cqw solid #5c3c28;
         padding-bottom: 0.4cqw;
       }
       .book-row {
@@ -444,8 +516,8 @@
         gap: 0.35cqw;
         padding: 0.8cqw 1cqw;
         margin-bottom: 0.7cqw;
-        background: #1a0d12;
-        border: 0.35cqw solid #472b33;
+        background: #19100c;
+        border: 0.35cqw solid #5c3c28;
         font-size: 1.95cqw;
         line-height: 1.45;
       }
@@ -483,7 +555,7 @@
         id="game"
         width="640"
         height="960"
-        aria-label="Japanese bar comedy strategy game: build Japanese phrases in word order to make five regional bartenders laugh"
+        aria-label="Japanese bar & izakaya comedy strategy game: build Japanese phrases in word order to make seven regional bartenders and izakaya hosts laugh"
         data-i18n-attr="aria-label"
       ></canvas>
       <div id="hud">
@@ -496,21 +568,20 @@
             aria-label="Pocket Phrasebook"
             data-i18n-attr="aria-label"
           >
-            WORDS 9/36</button
+            WORDS 9/44</button
           ><button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
             SND
           </button>
         </div>
       </div>
 
-      <div id="say" hidden aria-live="polite">
-        <div class="say-head"><span id="say-who"></span><span id="say-stance"></span></div>
-        <div id="say-jp" dir="ltr"></div>
-        <div id="say-romaji" dir="ltr"></div>
-        <div id="say-en"></div>
-      </div>
-
       <div id="board" hidden>
+        <div id="say" hidden aria-live="polite">
+          <div class="say-head"><span id="say-who"></span><span id="say-stance"></span></div>
+          <div id="say-jp" dir="ltr"></div>
+          <div id="say-romaji" dir="ltr"></div>
+          <div id="say-en"></div>
+        </div>
         <div id="hintbar"></div>
         <div id="strip" dir="ltr" aria-live="polite">
           <span class="placeholder" data-i18n>TAP WORDS IN JAPANESE ORDER...</span>
@@ -528,23 +599,23 @@
         <div class="panel">
           <h1>KANPAHA!</h1>
           <p class="pink" data-i18n="pink">
-            Ariel &amp; Arielle. 5 bars. 36 words.<br />Crack every bartender's poker face!
+            Ariel &amp; Arielle. 7 stops. 44 words.<br />Crack every bar &amp; izakaya host's poker
+            face!
           </p>
           <p class="goal" data-i18n="goal">
             <span class="y">GOAL</span> put Japanese words in order<br />and trigger
             <span class="g">BAKUWARAI!</span>
           </p>
           <p class="rules" data-i18n="rules">
-            <span class="y">ORDER IN JAPANESE</span> Noun + Count + Please (<i
-              >biiru hitotsu kudasai</i
-            >).<br /><span class="b">POLITE BREAKS GUARD</span> <span class="g">SLANG</span> lands
-            huge <span class="y">WHIPLASH</span> once Guard is 0.<br /><span class="b"
+            <span class="y">ORDER IN JAPANESE</span> Noun + Count + Please (<i>biiru</i> /
+            <i>yakitori hitotsu kudasai</i>).<br /><span class="b">POLITE BREAKS GUARD</span>
+            <span class="g">SLANG</span> lands <span class="y">WHIPLASH</span> at Guard 0.<br /><span
+              class="b"
               >BUZZ 2-3 = SWEET</span
             >
-            Hit 5 and you wobble—order <span class="b">o-mizu</span> (water)!<br /><span class="y"
-              >HOLD &amp; SWAP</span
-            >
-            Tap words into the strip, then <span class="y">SWAP</span> the rest.
+            Food -1, <span class="b">o-mizu</span> -2; close with
+            <i>okaikei</i>/<i>oyasumi</i>.<br /><span class="y">HOLD &amp; SWAP</span> Tap words
+            into the strip, then <span class="y">SWAP</span> the rest.
           </p>
           <p class="rules keys" data-i18n="keys">KEYS: 1-9, BACKSPACE, C, S, ENTER, P</p>
           <p class="pick" data-i18n>PICK A LEVEL</p>
@@ -552,7 +623,7 @@
             <button class="btn lvl l0" id="start" data-level="0" type="button" data-i18n>
               TOURIST <span>x1</span><small data-i18n>all glosses, gentle</small></button
             ><button class="btn lvl l1" data-level="1" type="button" data-i18n>
-              REGULAR <span>x1.5</span><small data-i18n>earn words, true bar</small></button
+              REGULAR <span>x1.5</span><small data-i18n>first-look glosses</small></button
             ><button class="btn lvl l2" data-level="2" type="button" data-i18n>
               MASTER <span>x2</span><small data-i18n>strict order, no mercy</small>
             </button>
@@ -574,7 +645,7 @@
           <h1 id="between-head">BAKUWARAI!!</h1>
           <p class="pink" id="between-place"></p>
           <div id="between-rows"></div>
-          <button class="btn" id="nextbar" type="button" data-i18n>NEXT BAR</button>
+          <button class="btn" id="nextbar" type="button" data-i18n>NEXT STOP</button>
         </div>
       </div>
 
