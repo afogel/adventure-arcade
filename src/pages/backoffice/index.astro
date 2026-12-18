@@ -1,6 +1,17 @@
 ---
 import Base from '../../layouts/Base.astro';
 import { signOut } from '../../lib/admin';
+import {
+  DEFAULT_FILTER,
+  DEFAULT_SORT,
+  FILTER_TABS,
+  compareGames,
+  groupOf,
+  matchesFilter,
+  viewOf,
+  type GameGroup,
+  type GameView,
+} from '../../lib/backoffice-games';
 import { points, utcLabel } from '../../lib/format';
 import { describe, logFailed, logRefused } from '../../lib/log';
 import { STATUSES, isStatus, listGames, saveGame, type Phase, type Status } from '../../lib/games';
@@ -16,10 +27,17 @@ import { countFreshReplies } from '../../lib/messages';
 import { findGame } from '../../games/registry';
 
 const FLASH = 'backoffice-link-code';
-/** A line about the last action when it didn't do what was asked, shown once at the top. */
+/** A line about the last action, shown once at the top: `ok` for what was done, else why not. */
 const NOTICE = 'backoffice-notice';
 /** A name that hasn't played in this many days since it was saved is fair game for someone else. */
 const UNUSED_DAYS = 7;
+
+const STATUS_LABELS: Record<Status, string> = {
+  hidden: 'Hidden',
+  coming_soon: 'Coming soon',
+  released: 'Released',
+  retired: 'Retired',
+};
 
 // The middleware has already checked the backoffice cookie.
 if (Astro.request.method === 'POST') {
@@ -30,9 +48,10 @@ if (Astro.request.method === 'POST') {
   };
   const game = findGame(text('slug'));
 
-  // After a change to a game, come back to that game rather than the top of a long page.
   let back = '/backoffice';
   const intent = text('intent');
+  let done: string | null = null;
+  let savedSlug: string | undefined;
   /** Why the action did nothing, when it did nothing. */
   let nothing: string | null = null;
   let broke = false;
@@ -47,7 +66,43 @@ if (Astro.request.method === 'POST') {
           let releasedAt = Number.isNaN(when.getTime()) ? null : when.toISOString();
           if (status === 'released') releasedAt ??= new Date().toISOString();
           await saveGame(game.slug, status, releasedAt);
-          back = `/backoffice#game-${game.slug}`;
+          savedSlug = game.slug;
+          const now = new Date().toISOString();
+          if (status === 'released' && (releasedAt === null || releasedAt <= now)) {
+            done = `Released ${game.title}.`;
+          } else if (status === 'coming_soon' || status === 'released') {
+            done =
+              releasedAt === null
+                ? `Put ${game.title} on the shelf (Coming soon).`
+                : `Scheduled ${game.title}.`;
+          } else if (status === 'hidden') {
+            done = `Hid ${game.title}.`;
+          } else {
+            done = `Retired ${game.title}.`;
+          }
+        }
+        break;
+      }
+      case 'mark-soon': {
+        if (game === undefined) nothing = 'No such game.';
+        else {
+          const when = new Date(text('releasedAt'));
+          const releasedAt = Number.isNaN(when.getTime()) ? null : when.toISOString();
+          await saveGame(game.slug, 'coming_soon', releasedAt);
+          savedSlug = game.slug;
+          done =
+            releasedAt === null
+              ? `Put ${game.title} on the shelf (Coming soon).`
+              : `Scheduled ${game.title}.`;
+        }
+        break;
+      }
+      case 'hide-game': {
+        if (game === undefined) nothing = 'No such game.';
+        else {
+          await saveGame(game.slug, 'hidden', null);
+          savedSlug = game.slug;
+          done = `Hid ${game.title}.`;
         }
         break;
       }
@@ -55,7 +110,8 @@ if (Astro.request.method === 'POST') {
         if (game === undefined) nothing = 'No such game.';
         else {
           await saveGame(game.slug, 'released', new Date().toISOString());
-          back = `/backoffice#game-${game.slug}`;
+          savedSlug = game.slug;
+          done = `Released ${game.title}.`;
         }
         break;
       }
@@ -109,15 +165,21 @@ if (Astro.request.method === 'POST') {
     broke = true;
     nothing = `That didn't work: ${describe(error)}`;
   }
-  if (nothing !== null) {
-    if (!broke) logRefused('backoffice', { intent, reason: nothing });
-    Astro.cookies.set(NOTICE, nothing, {
-      path: '/backoffice',
-      httpOnly: true,
-      secure: import.meta.env.PROD,
-      sameSite: 'lax',
-      maxAge: 60,
-    });
+  if (nothing !== null && !broke) {
+    logRefused('backoffice', { intent, reason: nothing });
+  }
+  if (nothing !== null || done !== null) {
+    Astro.cookies.set(
+      NOTICE,
+      JSON.stringify({ ok: nothing === null, text: nothing ?? done ?? '', slug: savedSlug }),
+      {
+        path: '/backoffice',
+        httpOnly: true,
+        secure: import.meta.env.PROD,
+        sameSite: 'lax',
+        maxAge: 60,
+      },
+    );
   }
   return Astro.redirect(back, 303);
 }
@@ -144,44 +206,78 @@ try {
   // No code to show.
 }
 Astro.cookies.delete(FLASH, { path: '/backoffice' });
-const notice = Astro.cookies.get(NOTICE)?.value ?? null;
+
+let notice: { ok: boolean; text: string; slug?: string } | null = null;
+const rawNotice = Astro.cookies.get(NOTICE)?.value;
+if (rawNotice !== undefined) {
+  try {
+    const parsed: unknown = JSON.parse(rawNotice);
+    if (typeof parsed === 'object' && parsed !== null) {
+      const { ok, text, slug } = parsed as Record<string, unknown>;
+      if (typeof ok === 'boolean' && typeof text === 'string' && text !== '') {
+        notice = { ok, text, ...(typeof slug === 'string' ? { slug } : {}) };
+      }
+    }
+  } catch {
+    if (rawNotice !== '') notice = { ok: false, text: rawNotice };
+  }
+}
 Astro.cookies.delete(NOTICE, { path: '/backoffice' });
+
 const unusedCutoff = new Date(Date.now() - UNUSED_DAYS * 86_400_000).toISOString();
 const unused = players.filter((player) => player.plays === 0 && player.createdAt < unusedCutoff);
 
-const STATUS_LABELS: Record<Status, string> = {
-  hidden: 'Hidden',
-  coming_soon: 'Coming soon',
-  released: 'Released',
-  retired: 'Retired',
-};
+const gameRows = games
+  .map((game, index) => {
+    const stat = stats.find((row) => row.gameSlug === game.def.slug);
+    const view: GameView = viewOf(game.status, game.phase);
+    const group: GameGroup = groupOf(game.status, game.phase, game.releasedAt);
+    return {
+      ...game,
+      order: index,
+      view,
+      group,
+      plays: stat?.plays ?? 0,
+      players: stat?.players ?? 0,
+    };
+  })
+  .toSorted((a, b) =>
+    compareGames(
+      {
+        view: a.view,
+        group: a.group,
+        order: a.order,
+        title: a.def.title,
+        stop: a.def.stop,
+        country: a.def.country,
+        plays: a.plays,
+        date: a.releasedAt ?? '',
+      },
+      {
+        view: b.view,
+        group: b.group,
+        order: b.order,
+        title: b.def.title,
+        stop: b.def.stop,
+        country: b.def.country,
+        plays: b.plays,
+        date: b.releasedAt ?? '',
+      },
+      DEFAULT_SORT,
+    ),
+  );
 
-/** Which status tab a game sits under: what visitors see now, like the badge. */
-type View = 'released' | 'coming_soon' | 'hidden' | 'retired';
-function viewOf(status: Status, phase: Phase): View {
-  if (phase === 'live') return 'released';
-  if (phase === 'soon') return 'coming_soon';
-  return status === 'retired' ? 'retired' : 'hidden';
-}
-const TABS: { view: View | 'all'; label: string }[] = [
-  { view: 'all', label: 'All' },
-  { view: 'released', label: 'Released' },
-  { view: 'coming_soon', label: 'Coming soon' },
-  { view: 'hidden', label: 'Hidden' },
-  { view: 'retired', label: 'Retired' },
-];
-const tabs = TABS.map((tab) => ({
+const tabs = FILTER_TABS.map((tab) => ({
   ...tab,
-  count:
-    tab.view === 'all'
-      ? games.length
-      : games.filter((game) => viewOf(game.status, game.phase) === tab.view).length,
+  count: gameRows.filter((game) => matchesFilter(game.view, tab.view)).length,
 }));
+const unreleasedCount = tabs.find((tab) => tab.view === 'unreleased')?.count ?? 0;
+const releasedCount = tabs.find((tab) => tab.view === 'released')?.count ?? 0;
 
 /** The badge: what visitors see right now, which can differ from the stored status. */
 function badge(status: Status, phase: Phase, releasedAt: string | null): string {
   if (phase === 'live') return 'Released';
-  if (phase === 'soon') return releasedAt === null ? 'Coming soon' : 'Coming soon · opens';
+  if (phase === 'soon') return releasedAt === null ? 'Coming soon' : 'Opens';
   return STATUS_LABELS[status];
 }
 ---
@@ -210,12 +306,28 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
 
   <main>
     {notice !== null && (
-      <p class="notice panel" role="alert">
-        ⚠️ {notice}
-      </p>
+      <div
+        class:list={['notice', 'panel', { ok: notice.ok }]}
+        role={notice.ok ? 'status' : 'alert'}
+        data-saved-slug={notice.slug}
+      >
+        <p>
+          {notice.ok ? '✅' : '⚠️'} {notice.text}
+        </p>
+        {notice.slug !== undefined && (
+          <button type="button" class="btn ghost notice-jump" id="notice-jump" hidden>
+            SHOW IT
+          </button>
+        )}
+      </div>
     )}
     <section aria-labelledby="games-title">
-      <h2 id="games-title">GAMES ({games.length})</h2>
+      <div class="section-head">
+        <h2 id="games-title">GAMES ({games.length})</h2>
+        <p class="dim summary-counts">
+          {unreleasedCount} unreleased ・ {releasedCount} released
+        </p>
+      </div>
       <details class="help">
         <summary class="dim">What do the statuses mean?</summary>
         <ul class="dim">
@@ -235,19 +347,26 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
         </ul>
       </details>
 
-      {/* Search, tabs and sorting work in the browser; without the script every game is listed. */}
+      {/* Search, tabs and grouping work in the browser; without the script every game is listed. */}
       <div class="tools" id="tools" role="search" hidden>
         <label class="find">
           <span class="visually-hidden">Find a game</span>
-          <input id="find" type="search" placeholder="Find a game…" autocomplete="off" />
+          <input
+            id="find"
+            type="search"
+            placeholder="Find a game or trip stop…"
+            autocomplete="off"
+          />
         </label>
         <label class="sort">
-          Sort
+          Organise
           <select id="sort">
+            <option value="status">By status</option>
+            <option value="date">Release date</option>
+            <option value="stop">Trip stop</option>
             <option value="newest">Newest added</option>
             <option value="title">A to Z</option>
             <option value="plays">Most played</option>
-            <option value="date">Release date</option>
           </select>
         </label>
         <div class="tabs" role="group" aria-label="Show">
@@ -255,84 +374,147 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
             <button
               type="button"
               data-view={tab.view}
-              aria-pressed={tab.view === 'all' ? 'true' : 'false'}
-              hidden={tab.view !== 'all' && tab.count === 0}
+              aria-pressed={tab.view === DEFAULT_FILTER ? 'true' : 'false'}
+              hidden={tab.view !== DEFAULT_FILTER && tab.view !== 'all' && tab.count === 0}
             >
               {tab.label} <span class="num">{tab.count}</span>
             </button>
           ))}
         </div>
       </div>
-      <p class="empty" id="no-games" role="status" hidden>
-        No games match.
-      </p>
-      <ul class="games">
-        {games.map(({ def, status, releasedAt, phase }, index) => {
-          const stat = stats.find((row) => row.gameSlug === def.slug);
-          return (
-            <li
-              class="panel"
-              id={`game-${def.slug}`}
-              data-view={viewOf(status, phase)}
-              data-order={index}
-              data-title={def.title}
-              data-plays={stat?.plays ?? 0}
-              data-date={releasedAt ?? ''}
-              data-find={[def.title, def.localTitle, def.stop, def.slug].join(' ').toLowerCase()}
-            >
-              <img src={`/covers/${def.slug}.png`} alt="" width="96" height="96" loading="lazy" />
-              <div class="about">
-                <h3>{def.title}</h3>
-                <p>
-                  <span class:list={['phase', phase, status]}>
-                    {badge(status, phase, releasedAt)}
-                  </span>
-                  {releasedAt !== null && phase !== 'hidden' && (
-                    <time datetime={releasedAt}>{utcLabel(releasedAt)}</time>
-                  )}
-                </p>
-                <p class="dim">
-                  {def.flag} {def.stop} ・ {stat?.plays ?? 0} plays ・ {stat?.players ?? 0} players
-                </p>
-              </div>
-              <a class="btn ghost play" href={`/play/${def.slug}`}>
-                {phase === 'live' ? 'PLAY' : 'PREVIEW'}
-              </a>
-              <details class="edit">
-                <summary class="btn">CHANGE STATUS</summary>
-                <form method="post" class="release">
-                  <input type="hidden" name="slug" value={def.slug} />
-                  <input type="hidden" name="releasedAt" value={releasedAt ?? ''} />
-                  <label>
-                    Status
-                    <select name="status">
-                      {STATUSES.map((option) => (
-                        <option value={option} selected={option === status}>
-                          {STATUS_LABELS[option]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Opens / released <span class="dim">(your time)</span>
-                    <input type="datetime-local" data-iso={releasedAt ?? ''} />
-                  </label>
-                  <div class="row">
-                    <button class="btn" name="intent" value="save-game">
-                      SAVE
-                    </button>
-                    {phase !== 'live' && (
-                      <button class="btn ghost" name="intent" value="release-now">
-                        RELEASE NOW
-                      </button>
+
+      <div class="empty-box panel" id="no-games" role="status" hidden>
+        <p class="empty" id="no-games-text">
+          No games match.
+        </p>
+        <button type="button" class="btn ghost" id="no-games-action" hidden />
+      </div>
+
+      <div class="groups" id="game-groups">
+        <ul class="games">
+          {gameRows.map(
+            ({
+              def,
+              status,
+              releasedAt,
+              phase,
+              order,
+              view,
+              group,
+              plays,
+              players: playerCount,
+            }) => (
+              <li
+                class="panel game-card"
+                id={`game-${def.slug}`}
+                data-view={view}
+                data-group={group}
+                data-order={order}
+                data-title={def.title}
+                data-stop={def.stop}
+                data-flag={def.flag}
+                data-country={def.country}
+                data-plays={plays}
+                data-date={releasedAt ?? ''}
+                data-find={[def.title, def.localTitle, def.stop, def.slug].join(' ').toLowerCase()}
+              >
+                <img src={`/covers/${def.slug}.png`} alt="" width="64" height="64" loading="lazy" />
+                <div class="about">
+                  <h3>{def.title}</h3>
+                  <p class="status-line">
+                    <span
+                      class:list={['phase', phase, status, { scheduled: group === 'scheduled' }]}
+                    >
+                      {badge(status, phase, releasedAt)}
+                    </span>
+                    {releasedAt !== null && phase !== 'hidden' && (
+                      <>
+                        <time datetime={releasedAt}>{utcLabel(releasedAt)}</time>
+                        {phase === 'soon' && (
+                          <time class="rel dim" datetime={releasedAt} data-style="ago" />
+                        )}
+                      </>
                     )}
-                  </div>
-                </form>
-              </details>
-            </li>
-          );
-        })}
-      </ul>
+                  </p>
+                  <p class="dim meta">
+                    {def.flag} {def.stop}
+                    {(phase === 'live' || plays > 0) &&
+                      ` ・ ${String(plays)} plays ・ ${String(playerCount)} players`}
+                  </p>
+                </div>
+                <a class="btn ghost play" href={`/play/${def.slug}`}>
+                  {phase === 'live' ? 'PLAY' : 'PREVIEW'}
+                </a>
+                <details class="edit">
+                  <summary class="btn ghost">
+                    {phase === 'live' ? 'CHANGE STATUS' : 'SCHEDULE / STATUS'}
+                  </summary>
+                  <form method="post" class="release">
+                    <input type="hidden" name="slug" value={def.slug} />
+                    <input type="hidden" name="releasedAt" value={releasedAt ?? ''} />
+                    <label>
+                      Status
+                      <select name="status">
+                        {STATUSES.map((option) => (
+                          <option value={option} selected={option === status}>
+                            {STATUS_LABELS[option]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Opens / released <span class="dim">(your time)</span>
+                      <input type="datetime-local" data-iso={releasedAt ?? ''} />
+                    </label>
+                    <div class="presets" hidden>
+                      <span class="dim">Quick date:</span>
+                      <button type="button" class="chip" data-preset-days="1">
+                        Tomorrow 9:00
+                      </button>
+                      <button type="button" class="chip" data-preset-days="3">
+                        +3 days
+                      </button>
+                      <button type="button" class="chip" data-preset-days="7">
+                        +1 week
+                      </button>
+                      <button type="button" class="chip" data-preset-clear>
+                        Clear
+                      </button>
+                    </div>
+                    <div class="row">
+                      <button class="btn" name="intent" value="save-game">
+                        SAVE
+                      </button>
+                      {status === 'hidden' && (
+                        <button class="btn ghost" name="intent" value="mark-soon">
+                          COMING SOON
+                        </button>
+                      )}
+                      {status === 'coming_soon' && (
+                        <button class="btn ghost" name="intent" value="hide-game">
+                          HIDE
+                        </button>
+                      )}
+                      {phase !== 'live' && (
+                        <button class="btn ghost" name="intent" value="release-now">
+                          RELEASE NOW
+                        </button>
+                      )}
+                    </div>
+                  </form>
+                </details>
+              </li>
+            ),
+          )}
+        </ul>
+      </div>
+
+      <ul class="games-pool" id="games-pool" hidden />
+
+      <div class="hidden-hint" id="hidden-hint" hidden>
+        <span class="dim" id="hidden-hint-text" />
+        <button type="button" class="btn ghost" id="hidden-hint-action" />
+      </div>
     </section>
 
     <section aria-labelledby="players-title">
@@ -478,60 +660,268 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
 </Base>
 
 <script>
+  import {
+    DEFAULT_FILTER,
+    DEFAULT_SORT,
+    GROUP_LABELS,
+    compareGames,
+    isFilterTab,
+    isSortMode,
+    matchesFilter,
+    matchesQuery,
+    schedulePreset,
+    shouldShowGroupHeaders,
+    toLocalInputValue,
+    type FilterTab,
+    type GameGroup,
+    type GameView,
+    type SortMode,
+    type SortableGame,
+  } from '../../lib/backoffice-games';
+
+  const VIEW_LABELS: Record<FilterTab, string> = {
+    unreleased: 'Unreleased',
+    coming_soon: 'Coming soon',
+    hidden: 'Hidden',
+    released: 'Released',
+    retired: 'Retired',
+    all: 'All',
+  };
+
   // Release dates are stored in UTC but picked in the organiser's own time zone.
   for (const picker of document.querySelectorAll<HTMLInputElement>('input[data-iso]')) {
-    const hidden = picker.form?.querySelector<HTMLInputElement>('input[name="releasedAt"]');
-    const date = new Date(picker.dataset['iso'] ?? '');
-    if (!Number.isNaN(date.getTime())) {
-      const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-      picker.value = local.toISOString().slice(0, 16);
+    const { form } = picker;
+    const hidden = form?.querySelector<HTMLInputElement>('input[name="releasedAt"]') ?? null;
+    const statusField = form?.querySelector('select[name="status"]');
+    const statusSelect = statusField instanceof HTMLSelectElement ? statusField : null;
+    const presets = form?.querySelector<HTMLElement>('.presets') ?? null;
+    const initial = new Date(picker.dataset['iso'] ?? '');
+    if (!Number.isNaN(initial.getTime())) {
+      picker.value = toLocalInputValue(initial);
     }
-    picker.addEventListener('change', () => {
+
+    const syncDate = (): void => {
       const picked = new Date(picker.value);
-      if (hidden) hidden.value = Number.isNaN(picked.getTime()) ? '' : picked.toISOString();
-    });
+      const valid = picker.value !== '' && !Number.isNaN(picked.getTime());
+      if (hidden !== null) hidden.value = valid ? picked.toISOString() : '';
+      // Picking a future date on a hidden game almost always means scheduling it to open.
+      if (valid && picked.getTime() > Date.now() && statusSelect?.value === 'hidden') {
+        statusSelect.value = 'coming_soon';
+      }
+    };
+    picker.addEventListener('change', syncDate);
+    picker.addEventListener('input', syncDate);
+
+    if (presets !== null) {
+      presets.hidden = false;
+      for (const button of presets.querySelectorAll<HTMLButtonElement>('[data-preset-days]')) {
+        button.addEventListener('click', () => {
+          const days = Number(button.dataset['presetDays']);
+          if (!Number.isFinite(days)) return;
+          const { local, iso } = schedulePreset(new Date(), days);
+          picker.value = local;
+          if (hidden !== null) hidden.value = iso;
+          if (statusSelect?.value === 'hidden') statusSelect.value = 'coming_soon';
+        });
+      }
+      const clearBtn = presets.querySelector<HTMLButtonElement>('[data-preset-clear]');
+      clearBtn?.addEventListener('click', () => {
+        picker.value = '';
+        if (hidden !== null) hidden.value = '';
+      });
+    }
   }
 
-  // Finding a game: search, a tab per status, and a sort. Kept for this visit, so saving a game
-  // (which reloads the page) doesn't throw away what you were looking at.
-  const TOOLS_KEY = 'backoffice.games';
+  // Finding and organising games: unreleased-first by default (hides released games), grouped
+  // by status/schedule or trip stop, and kept across reloads in this tab.
+  const TOOLS_KEY = 'backoffice.games.v2';
   const tools = document.querySelector<HTMLElement>('#tools');
   const findBox = document.querySelector<HTMLInputElement>('#find');
   const sortPick = document.getElementById('sort');
   const sort = sortPick instanceof HTMLSelectElement ? sortPick : null;
-  const list = document.querySelector<HTMLElement>('ul.games');
+  const groupsHost = document.querySelector<HTMLElement>('#game-groups');
+  const pool = document.querySelector<HTMLElement>('#games-pool');
   const noGames = document.querySelector<HTMLElement>('#no-games');
-  const items = [...document.querySelectorAll<HTMLElement>('ul.games > li')];
+  const noGamesText = document.querySelector<HTMLElement>('#no-games-text');
+  const noGamesAction = document.querySelector<HTMLButtonElement>('#no-games-action');
+  const hiddenHint = document.querySelector<HTMLElement>('#hidden-hint');
+  const hiddenHintText = document.querySelector<HTMLElement>('#hidden-hint-text');
+  const hiddenHintAction = document.querySelector<HTMLButtonElement>('#hidden-hint-action');
+  const items = [...document.querySelectorAll<HTMLElement>('#game-groups ul.games > li')];
   const tabs = [...document.querySelectorAll<HTMLButtonElement>('#tools [data-view]')];
-  let view = 'all';
 
-  const SORTS: Record<string, (a: HTMLElement, b: HTMLElement) => number> = {
-    newest: (a, b) => Number(b.dataset['order']) - Number(a.dataset['order']),
-    title: (a, b) => (a.dataset['title'] ?? '').localeCompare(b.dataset['title'] ?? ''),
-    plays: (a, b) => Number(b.dataset['plays']) - Number(a.dataset['plays']),
-    // Soonest / most recent dates first; games with no date at the end.
-    date: (a, b) => (b.dataset['date'] || '0').localeCompare(a.dataset['date'] || '0'),
-  };
+  let view: FilterTab = DEFAULT_FILTER;
+  let emptyActionTarget: FilterTab | null = null;
+  let hintActionTarget: FilterTab | null = null;
+
+  function itemView(item: HTMLElement): GameView {
+    const raw = item.dataset['view'];
+    if (raw === 'released' || raw === 'coming_soon' || raw === 'retired') return raw;
+    return 'hidden';
+  }
+
+  function itemGroup(item: HTMLElement): GameGroup {
+    const raw = item.dataset['group'];
+    if (raw === 'scheduled' || raw === 'coming_soon' || raw === 'released' || raw === 'retired') {
+      return raw;
+    }
+    return 'hidden';
+  }
+
+  function metaOf(item: HTMLElement): SortableGame {
+    return {
+      view: itemView(item),
+      group: itemGroup(item),
+      order: Number(item.dataset['order'] ?? 0),
+      title: item.dataset['title'] ?? '',
+      stop: item.dataset['stop'] ?? '',
+      country: item.dataset['country'] ?? '',
+      plays: Number(item.dataset['plays'] ?? 0),
+      date: item.dataset['date'] ?? '',
+    };
+  }
+
+  const releasedTotal = items.filter((item) => itemView(item) === 'released').length;
 
   function applyTools(): void {
-    if (list === null || findBox === null || sort === null) return;
-    const words = findBox.value.toLowerCase().split(/\s+/).filter(Boolean);
-    let shown = 0;
+    if (groupsHost === null || pool === null || findBox === null || sort === null) return;
+    const mode: SortMode = isSortMode(sort.value) ? sort.value : DEFAULT_SORT;
+    const query = findBox.value.trim();
+
+    const queryMatches: HTMLElement[] = [];
+    const visible: HTMLElement[] = [];
+    const hiddenItems: HTMLElement[] = [];
+
     for (const item of items) {
-      const find = item.dataset['find'] ?? '';
-      item.hidden =
-        !(view === 'all' || item.dataset['view'] === view) ||
-        !words.every((word) => find.includes(word));
-      if (!item.hidden) shown += 1;
+      const matchesText = matchesQuery(item.dataset['find'] ?? '', query);
+      if (matchesText) queryMatches.push(item);
+      if (matchesText && matchesFilter(itemView(item), view)) {
+        item.hidden = false;
+        visible.push(item);
+      } else {
+        item.hidden = true;
+        hiddenItems.push(item);
+      }
     }
-    const order = SORTS[sort.value] ?? SORTS['newest'];
-    if (order !== undefined) for (const item of items.toSorted(order)) list.appendChild(item);
-    if (noGames !== null) noGames.hidden = shown > 0;
+
+    const ordered = visible.toSorted((a, b) => compareGames(metaOf(a), metaOf(b), mode));
+
+    const buckets: { key: string; label: string; group?: GameGroup; items: HTMLElement[] }[] = [];
+    for (const item of ordered) {
+      if (mode === 'status') {
+        const group = itemGroup(item);
+        const last = buckets.at(-1);
+        if (last?.key === group) last.items.push(item);
+        else buckets.push({ key: group, label: GROUP_LABELS[group], group, items: [item] });
+      } else if (mode === 'stop') {
+        const flag = item.dataset['flag'] ?? '';
+        const stop = item.dataset['stop'] ?? '';
+        const key = `${item.dataset['country'] ?? ''}:${stop}`;
+        const label = `${flag} ${stop}`.trim();
+        const last = buckets.at(-1);
+        if (last?.key === key) last.items.push(item);
+        else buckets.push({ key, label, items: [item] });
+      } else {
+        const last = buckets.at(-1);
+        if (last !== undefined) last.items.push(item);
+        else buckets.push({ key: 'flat', label: '', items: [item] });
+      }
+    }
+
+    groupsHost.replaceChildren();
+    const showHeaders = shouldShowGroupHeaders(view, mode, buckets.length);
+    if (showHeaders) {
+      for (const bucket of buckets) {
+        const section = document.createElement('div');
+        section.className = 'group';
+        const heading = document.createElement('p');
+        heading.className = 'group-head';
+        if (bucket.group !== undefined) heading.dataset['group'] = bucket.group;
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = bucket.label;
+        const countSpan = document.createElement('span');
+        countSpan.className = 'num';
+        countSpan.textContent = String(bucket.items.length);
+        heading.appendChild(nameSpan);
+        heading.appendChild(countSpan);
+
+        const ul = document.createElement('ul');
+        ul.className = 'games';
+        for (const item of bucket.items) ul.appendChild(item);
+        section.appendChild(heading);
+        section.appendChild(ul);
+        groupsHost.appendChild(section);
+      }
+    } else if (ordered.length > 0) {
+      const ul = document.createElement('ul');
+      ul.className = 'games';
+      for (const item of ordered) ul.appendChild(item);
+      groupsHost.appendChild(ul);
+    }
+
+    pool.replaceChildren(...hiddenItems);
+
+    const hiddenMatches = queryMatches.length - ordered.length;
+    emptyActionTarget = null;
+    if (noGames !== null && noGamesText !== null && noGamesAction !== null) {
+      if (ordered.length > 0) {
+        noGames.hidden = true;
+      } else {
+        noGames.hidden = false;
+        if (query !== '' && hiddenMatches > 0) {
+          const word = hiddenMatches === 1 ? 'match' : 'matches';
+          noGamesText.textContent = `No games match in ${VIEW_LABELS[view]} — ${String(hiddenMatches)} ${word} in other statuses.`;
+          noGamesAction.textContent = `SHOW ALL (${String(queryMatches.length)})`;
+          noGamesAction.hidden = false;
+          emptyActionTarget = 'all';
+        } else if (query === '' && view === 'unreleased' && releasedTotal > 0) {
+          noGamesText.textContent = 'All games are released.';
+          noGamesAction.textContent = `SHOW RELEASED (${String(releasedTotal)})`;
+          noGamesAction.hidden = false;
+          emptyActionTarget = 'released';
+        } else {
+          noGamesText.textContent = 'No games match.';
+          noGamesAction.hidden = true;
+        }
+      }
+    }
+
+    hintActionTarget = null;
+    if (hiddenHint !== null && hiddenHintText !== null && hiddenHintAction !== null) {
+      if (ordered.length > 0 && query !== '' && hiddenMatches > 0) {
+        const word = hiddenMatches === 1 ? 'match' : 'matches';
+        hiddenHintText.textContent = `${String(hiddenMatches)} more ${word} hidden in other statuses`;
+        hiddenHintAction.textContent = 'SHOW ALL';
+        hiddenHint.hidden = false;
+        hintActionTarget = 'all';
+      } else if (ordered.length > 0 && query === '' && view === 'unreleased' && releasedTotal > 0) {
+        const word = releasedTotal === 1 ? 'game' : 'games';
+        hiddenHintText.textContent = `${String(releasedTotal)} released ${word} hidden`;
+        hiddenHintAction.textContent = 'SHOW RELEASED';
+        hiddenHint.hidden = false;
+        hintActionTarget = 'released';
+      } else {
+        hiddenHint.hidden = true;
+      }
+    }
+
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset['view'] === view));
-    sessionStorage.setItem(
-      TOOLS_KEY,
-      JSON.stringify({ view, sort: sort.value, text: findBox.value }),
-    );
+    sessionStorage.setItem(TOOLS_KEY, JSON.stringify({ view, sort: mode, text: findBox.value }));
+  }
+
+  function revealGame(slug: string, openEditor: boolean): void {
+    const target = document.getElementById(`game-${slug}`);
+    if (target === null) return;
+    if (target.hidden) {
+      const targetView = itemView(target);
+      const matchingTab = tabs.find((tab) => !tab.hidden && tab.dataset['view'] === targetView);
+      view = matchingTab !== undefined ? targetView : 'all';
+      if (findBox !== null) findBox.value = '';
+      applyTools();
+    }
+    target.classList.add('just-saved');
+    if (openEditor) target.querySelector('details')?.setAttribute('open', '');
+    target.scrollIntoView({ block: 'center' });
   }
 
   if (tools !== null && findBox !== null && sort !== null) {
@@ -540,10 +930,13 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
       const saved: unknown = JSON.parse(sessionStorage.getItem(TOOLS_KEY) ?? 'null');
       if (typeof saved === 'object' && saved !== null) {
         const memory = saved as { view?: unknown; sort?: unknown; text?: unknown };
-        if (tabs.some((tab) => !tab.hidden && tab.dataset['view'] === memory.view)) {
-          view = String(memory.view);
+        if (
+          isFilterTab(memory.view) &&
+          tabs.some((tab) => !tab.hidden && tab.dataset['view'] === memory.view)
+        ) {
+          view = memory.view;
         }
-        if (typeof memory.sort === 'string' && memory.sort in SORTS) sort.value = memory.sort;
+        if (isSortMode(memory.sort)) sort.value = memory.sort;
         if (typeof memory.text === 'string') findBox.value = memory.text;
       }
     } catch {
@@ -553,26 +946,52 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
     sort.addEventListener('change', applyTools);
     for (const tab of tabs) {
       tab.addEventListener('click', () => {
-        view = tab.dataset['view'] ?? 'all';
-        applyTools();
+        const next = tab.dataset['view'];
+        if (isFilterTab(next)) {
+          view = next;
+          applyTools();
+        }
       });
     }
+    noGamesAction?.addEventListener('click', () => {
+      if (emptyActionTarget !== null) {
+        view = emptyActionTarget;
+        applyTools();
+      }
+    });
+    hiddenHintAction?.addEventListener('click', () => {
+      if (hintActionTarget !== null) {
+        view = hintActionTarget;
+        applyTools();
+      }
+    });
     applyTools();
   }
 
-  // Back from saving a game: open it and make sure it's on screen, even if a tab or search
-  // would otherwise hide it.
-  const target = location.hash.startsWith('#game-')
-    ? document.getElementById(location.hash.slice(1))
-    : null;
-  if (target !== null) {
-    if (target.hidden) {
-      view = 'all';
-      if (findBox !== null) findBox.value = '';
-      applyTools();
+  // Back from saving a game: if it's still in the current view, scroll to it; if it moved out
+  // (e.g. you just released an unreleased game), keep your filter and offer a jump button.
+  const noticeBanner = document.querySelector<HTMLElement>('.notice[data-saved-slug]');
+  const savedSlug = noticeBanner?.dataset['savedSlug'];
+  if (savedSlug !== undefined && savedSlug !== '') {
+    const savedEl = document.getElementById(`game-${savedSlug}`);
+    if (savedEl !== null) {
+      if (!savedEl.hidden) {
+        savedEl.classList.add('just-saved');
+        savedEl.scrollIntoView({ block: 'center' });
+      } else {
+        const jumpBtn = document.querySelector<HTMLButtonElement>('#notice-jump');
+        if (jumpBtn !== null) {
+          const targetLabel = VIEW_LABELS[itemView(savedEl)].toUpperCase();
+          jumpBtn.textContent = `VIEW IN ${targetLabel}`;
+          jumpBtn.hidden = false;
+          jumpBtn.addEventListener('click', () => {
+            revealGame(savedSlug, false);
+          });
+        }
+      }
     }
-    target.querySelector('details')?.setAttribute('open', '');
-    target.scrollIntoView({ block: 'center' });
+  } else if (location.hash.startsWith('#game-')) {
+    revealGame(location.hash.slice('#game-'.length), true);
   }
 
   for (const form of document.querySelectorAll<HTMLFormElement>('form[data-confirm]')) {
@@ -584,10 +1003,29 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
 
 <style>
   .notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
     margin: 0 0 1rem;
     padding: 0.75rem 1rem;
     border-color: #ff6b6b;
   }
+
+  .notice.ok {
+    border-color: var(--green);
+  }
+
+  .notice p {
+    margin: 0;
+  }
+
+  .notice-jump {
+    font-size: 0.6rem;
+    box-shadow: 3px 3px 0 #000;
+  }
+
   header {
     display: flex;
     flex-wrap: wrap;
@@ -622,6 +1060,24 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
       width: auto;
       margin-right: 0.5rem;
     }
+  }
+
+  .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.4rem 1rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .section-head h2 {
+    margin-bottom: 0;
+  }
+
+  .summary-counts {
+    margin: 0;
+    font-size: 0.95rem;
   }
 
   .tools {
@@ -687,30 +1143,76 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
     margin-bottom: 0.75rem;
   }
 
-  .games {
+  .groups {
+    display: grid;
+    gap: 1.5rem;
+  }
+
+  .groups :global(.group) {
+    display: grid;
+    gap: 0.65rem;
+  }
+
+  .groups :global(.group-head) {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin: 0;
+    padding-bottom: 0.35rem;
+    border-bottom: 2px dashed #ffffff2a;
+    font-family: var(--pixel);
+    font-size: 0.68rem;
+    letter-spacing: 0.04em;
+    color: var(--dim);
+    text-transform: uppercase;
+  }
+
+  .groups :global(.group-head[data-group='scheduled']) {
+    color: var(--yellow);
+  }
+
+  .groups :global(.group-head[data-group='coming_soon']) {
+    color: var(--pink);
+  }
+
+  .groups :global(.group-head[data-group='released']) {
+    color: var(--green);
+  }
+
+  .groups :global(.group-head[data-group='retired']) {
+    color: var(--red);
+  }
+
+  .groups :global(.group-head .num) {
+    color: var(--ink);
+    opacity: 0.8;
+  }
+
+  .groups :global(.games) {
     list-style: none;
     display: grid;
-    gap: 1.25rem;
+    gap: 0.85rem;
     margin: 0;
     padding: 0;
   }
 
-  .games li {
+  .game-card {
     display: grid;
     grid-template-columns: auto 1fr auto;
-    gap: 0.5rem 1rem;
+    gap: 0.45rem 0.9rem;
     align-items: start;
-    padding: 0.8rem;
+    padding: 0.75rem 0.85rem;
     scroll-margin-top: 1rem;
   }
 
-  .games li:target {
+  .game-card:target,
+  .game-card.just-saved {
     border-color: var(--yellow);
   }
 
-  .games img {
-    width: 4rem;
-    height: 4rem;
+  .game-card img {
+    width: 3.75rem;
+    height: 3.75rem;
     object-fit: cover;
     image-rendering: pixelated;
     border: 3px solid #000;
@@ -737,7 +1239,7 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
 
   /* Phones: the play button drops under the title so the name has room. */
   @media (max-width: 30rem) {
-    .games li {
+    .game-card {
       grid-template-columns: auto 1fr;
     }
 
@@ -753,7 +1255,8 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
 
   .edit summary {
     list-style: none;
-    font-size: 0.6rem;
+    font-size: 0.58rem;
+    padding: 0.6em 0.85em;
     box-shadow: 3px 3px 0 #000;
   }
 
@@ -762,27 +1265,42 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
   }
 
   .edit[open] summary {
-    background: var(--panel-2);
-    color: var(--ink);
-    margin-bottom: 1rem;
+    background: var(--yellow);
+    color: #1b1530;
+    margin-bottom: 0.85rem;
   }
 
   h3 {
     font-size: 0.8rem;
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.35rem;
   }
 
   .about p {
-    margin: 0 0 0.3rem;
+    margin: 0 0 0.25rem;
+  }
+
+  .about .meta {
+    margin-bottom: 0;
+    font-size: 0.95rem;
+  }
+
+  .status-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.15rem 0.45rem;
+  }
+
+  .rel:not(:empty)::before {
+    content: '· ';
   }
 
   .phase {
     display: inline-block;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     color: #1b1530;
     background: var(--dim);
     padding: 0 0.5em;
-    margin-right: 0.5em;
   }
 
   .phase.live {
@@ -790,6 +1308,10 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
   }
 
   .phase.soon {
+    background: var(--pink);
+  }
+
+  .phase.soon.scheduled {
     background: var(--yellow);
   }
 
@@ -804,7 +1326,56 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
     gap: 0.75rem;
     align-items: end;
     border-top: 2px dashed #ffffff22;
-    padding-top: 1rem;
+    padding-top: 0.85rem;
+  }
+
+  .presets {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.9rem;
+  }
+
+  .chip {
+    background: var(--panel-2);
+    border: 2px solid var(--ink);
+    padding: 0.2em 0.55em;
+    cursor: pointer;
+    box-shadow: 2px 2px 0 #000;
+  }
+
+  .chip:active {
+    transform: translate(1px, 1px);
+    box-shadow: 1px 1px 0 #000;
+  }
+
+  .empty-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.9rem 1rem;
+  }
+
+  .empty-box .btn,
+  .hidden-hint .btn {
+    font-size: 0.6rem;
+    box-shadow: 3px 3px 0 #000;
+  }
+
+  .hidden-hint {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 1rem;
+    padding: 0.65rem 0.9rem;
+    border: 2px dashed #ffffff33;
+    background: #17103088;
   }
 
   label {
