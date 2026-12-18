@@ -39,6 +39,7 @@ import {
   LEVELS,
   rankFor,
   resolveTurn,
+  showGlossFor,
   swapTray,
   type RunState,
   type Stance,
@@ -172,12 +173,6 @@ function stanceLabel(stance: Stance): string {
   }
 }
 
-function showGlossFor(id: WordId): boolean {
-  if (run.level.showStarterGloss && WORDS[id].starter) return true;
-  if (run.level.showDiscoveredGloss && run.discovered.includes(id)) return true;
-  return false;
-}
-
 function syntaxHintFor(): string {
   const bar = run.bar;
   if (!run.level.showSyntaxHint) {
@@ -202,7 +197,7 @@ function syntaxHintFor(): string {
   }
 }
 
-function setFeedback(text: string, tone: 'neutral' | 'good' | 'warn' | 'bad'): void {
+function setFeedback(text: string, tone: 'neutral' | 'tip' | 'good' | 'warn' | 'bad'): void {
   feedbackEl.textContent = text;
   feedbackEl.className = tone === 'neutral' ? '' : tone;
 }
@@ -316,9 +311,9 @@ function renderTray(): void {
     btn.appendChild(rm);
     btn.appendChild(kn);
 
-    if (showGlossFor(wordId)) {
+    if (showGlossFor(run, wordId)) {
       const gl = document.createElement('span');
-      gl.className = 'gl';
+      gl.className = run.practiced.includes(wordId) ? 'gl' : 'gl learn';
       gl.textContent = t(def.gloss);
       btn.appendChild(gl);
     }
@@ -351,6 +346,10 @@ function pickTrayTile(idx: number): void {
   unlockAudio();
   sfxTap();
   strip.push({ id, trayIndex: idx });
+  if (showGlossFor(run, id)) {
+    const def = WORDS[id];
+    setFeedback(`${def.romaji}: ${t(def.note)}`, 'tip');
+  }
   renderStrip();
   renderTray();
 }

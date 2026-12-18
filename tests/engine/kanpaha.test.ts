@@ -10,6 +10,7 @@ import {
   createRun,
   dealTray,
   resolveTurn,
+  showGlossFor,
   swapTray,
   type BarState,
 } from '../../src/games/kanpaha/rules';
@@ -341,4 +342,40 @@ await test('Hold-swap preserves held strip words and consumes a swap charge', ()
   for (const h of held) {
     assert.equal(run.bar.tray.includes(h), false);
   }
+});
+
+await test('word gloss scaffolding covers new words on Tourist/Regular and fades after practice on Regular', () => {
+  const rng = seeded(1337);
+  const tourist = createRun(0, rng);
+  assert.equal(showGlossFor(tourist, 'omizu'), true);
+  assert.equal(showGlossFor(tourist, 'meccha'), true);
+
+  const regular = createRun(1, seeded(1337));
+  assert.equal(showGlossFor(regular, 'omizu'), true);
+  assert.equal(showGlossFor(regular, 'hitotsu'), true);
+  assert.equal(showGlossFor(regular, 'kudasai'), true);
+  assert.equal(showGlossFor(regular, 'meccha'), true);
+
+  // Invalid phrases do not clear scaffolding for unpracticed words
+  const badOutcome = resolveTurn(regular, ['kudasai', 'omizu'], rng);
+  assert.equal(badOutcome.parsed.valid, false);
+  assert.equal(showGlossFor(regular, 'kudasai'), true);
+  assert.equal(showGlossFor(regular, 'omizu'), true);
+
+  // Valid phrases fade glosses only for the practiced words
+  const goodOutcome = resolveTurn(regular, ['omizu', 'hitotsu', 'kudasai'], rng);
+  assert.equal(goodOutcome.parsed.valid, true);
+  assert.equal(showGlossFor(regular, 'omizu'), false);
+  assert.equal(showGlossFor(regular, 'hitotsu'), false);
+  assert.equal(showGlossFor(regular, 'kudasai'), false);
+  assert.equal(showGlossFor(regular, 'meccha'), true);
+
+  // Tourist keeps glosses even after practicing words
+  resolveTurn(tourist, ['omizu', 'hitotsu', 'kudasai'], rng);
+  assert.equal(showGlossFor(tourist, 'omizu'), true);
+
+  // Master hides all word glosses from the start
+  const master = createRun(2, seeded(1337));
+  assert.equal(showGlossFor(master, 'omizu'), false);
+  assert.equal(showGlossFor(master, 'meccha'), false);
 });

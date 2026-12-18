@@ -5,6 +5,8 @@
 import { parsePhrase, type Intent, type ParseResult } from './grammar';
 import { STARTER_WORDS, WORD_LIST, WORDS, type DrinkArt, type Region, type WordId } from './vocab';
 
+export type GlossMode = 'always' | 'scaffold' | 'none';
+
 export interface LevelSpec {
   id: number;
   n: string;
@@ -12,8 +14,7 @@ export interface LevelSpec {
   turns: number;
   swaps: number;
   goalScale: number;
-  showStarterGloss: boolean;
-  showDiscoveredGloss: boolean;
+  glossMode: GlossMode;
   showSyntaxHint: boolean;
   foreignerPass: boolean;
   strictGrammar: boolean;
@@ -29,8 +30,7 @@ export const LEVELS: readonly [LevelSpec, LevelSpec, LevelSpec] = [
     turns: 6,
     swaps: 3,
     goalScale: 0.85,
-    showStarterGloss: true,
-    showDiscoveredGloss: true,
+    glossMode: 'always',
     showSyntaxHint: true,
     foreignerPass: true,
     strictGrammar: false,
@@ -44,8 +44,7 @@ export const LEVELS: readonly [LevelSpec, LevelSpec, LevelSpec] = [
     turns: 5,
     swaps: 2,
     goalScale: 1.0,
-    showStarterGloss: false,
-    showDiscoveredGloss: false,
+    glossMode: 'scaffold',
     showSyntaxHint: false,
     foreignerPass: false,
     strictGrammar: false,
@@ -59,8 +58,7 @@ export const LEVELS: readonly [LevelSpec, LevelSpec, LevelSpec] = [
     turns: 5,
     swaps: 2,
     goalScale: 1.2,
-    showStarterGloss: false,
-    showDiscoveredGloss: false,
+    glossMode: 'none',
     showSyntaxHint: false,
     foreignerPass: false,
     strictGrammar: true,
@@ -382,8 +380,20 @@ export interface RunState {
   bestStreak: number;
   barsCleared: number;
   discovered: WordId[];
+  practiced: WordId[];
   bar: BarState;
   finished: boolean;
+}
+
+export function showGlossFor(run: Pick<RunState, 'level' | 'practiced'>, id: WordId): boolean {
+  switch (run.level.glossMode) {
+    case 'always':
+      return true;
+    case 'scaffold':
+      return !run.practiced.includes(id);
+    case 'none':
+      return false;
+  }
 }
 
 export interface TurnOutcome {
@@ -663,6 +673,7 @@ export function createRun(levelIndex: number, rng: () => number): RunState {
     bestStreak: 0,
     barsCleared: 0,
     discovered: [...STARTER_WORDS],
+    practiced: [],
     bar: makeBarState(firstSpec, level, buzz, rng),
     finished: false,
   };
@@ -854,6 +865,9 @@ export function resolveTurn(
         run.discovered.push(id);
         newlyDiscovered.push(id);
         scoreGain += 150;
+      }
+      if (!run.practiced.includes(id)) {
+        run.practiced.push(id);
       }
     }
 
