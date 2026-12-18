@@ -14,7 +14,7 @@ import { img, prefersReducedMotion } from '../engine/draw';
 import { worldPoint } from '../engine/input';
 import { startLoop } from '../engine/loop';
 import {
-  BILLIKEN_HIT,
+  type Banner,
   drawScene,
   H,
   type Popup,
@@ -27,6 +27,8 @@ import { CAST_IMG, FOOD_IMG, SIGNS_IMG, STREET_IMG } from './assets';
 import {
   DEAL_IDS,
   DEALS,
+  FEVER_DURATION,
+  FEVER_FULL,
   FOOD_IDS,
   FOODS,
   LEVELS,
@@ -40,6 +42,15 @@ import {
   type FoodId,
   type SignId,
 } from './catalog';
+import {
+  collectionStarted,
+  collectionStats,
+  drawCollectionStrip,
+  recordFoodUnlock,
+  recordRunResult,
+  recordSignUnlock,
+  startCollectionRun,
+} from './collection';
 import { t } from './i18n';
 import {
   adjustPrice,
@@ -50,13 +61,17 @@ import {
   createGame,
   finalScore,
   type GameState,
+  nightGoalProgress,
   rankFor,
   rubBilliken,
   type ScreenPhase,
   signNextCost,
+  sizzleGriddle,
   stepNight,
+  tapStreet,
   triggerCallout,
   triggerDeal,
+  triggerFever,
   type ValueVibe,
 } from './rules';
 import { playGameSfx, sfxTap } from './sfx';
@@ -93,6 +108,7 @@ const tabBtns: Readonly<Record<Tab, HTMLButtonElement>> = {
 };
 
 const titleOverlay = byId('title');
+const collectionLineEl = byId('collection-line');
 const bestValEl = byId('bestval');
 const ledgerOverlay = byId('ledger');
 const ledgerHeadEl = byId('ledger-head');
@@ -105,6 +121,8 @@ const finalEl = byId('final');
 const rankEl = byId('rank');
 const statsEl = byId('stats');
 const modeEl = byId('mode');
+const stripCanvas = canvasById('strip');
+const stripLineEl = byId('strip-line');
 const againBtn = buttonById('again');
 const levelsBtn = buttonById('levels');
 const srLogEl = byId('sr-log');
@@ -127,6 +145,12 @@ let builtTab: Tab | null = null;
 let bestSoFar = BEST_STORE.read();
 let popups: Popup[] = [];
 let sparks: Spark[] = [];
+let banner: Banner | null = null;
+let shake = 0;
+let flash = 0;
+let hitStop = 0;
+let shownCash = game.cash;
+let fireworkClock = 0;
 
 interface CardSlot {
   btn: HTMLButtonElement;
@@ -217,10 +241,25 @@ function drainEvents(): void {
   if (game.events.length === 0) return;
   for (const ev of game.events) {
     if (ev.kind === 'sfx') {
-      playGameSfx(ev.id);
+      playGameSfx(ev.id, ev.combo ?? 1);
     } else if (ev.kind === 'cash') {
       pushPopup(ev.x, ev.y, `+${formatYen(ev.amount)}`, ev.viral ? '#58e3ff' : '#ffd257');
       emitSparks(ev.x, ev.y, ev.viral ? 9 : 4, ev.viral);
+    } else if (ev.kind === 'banner') {
+      const color =
+        ev.tone === 'cyan'
+          ? '#58e3ff'
+          : ev.tone === 'green'
+            ? '#8fd14f'
+            : ev.tone === 'pink'
+              ? '#ff6fae'
+              : '#ffd257';
+      banner = { text: t(ev.key, ev.vars), color, life: 1.05, maxLife: 1.05 };
+      if (!reduceMotion) {
+        shake = Math.max(shake, ev.jolt);
+        if (ev.jolt >= 5) flash = Math.max(flash, 0.24);
+        if (ev.jolt >= 8) hitStop = Math.max(hitStop, 0.065);
+      }
     } else {
       const color =
         ev.tone === 'bad'
@@ -259,10 +298,17 @@ function handleSlotClick(index: number): void {
   let acted = false;
   if (activeTab === 'signs') {
     const id: SignId | undefined = SIGN_IDS[index];
-    if (id !== undefined) acted = buySign(game, id);
+    if (id !== undefined && buySign(game, id)) {
+      acted = true;
+      const lv = game.signs[id];
+      if (lv === 1 || lv === 2) recordSignUnlock(id, lv);
+    }
   } else if (activeTab === 'food') {
     const id: FoodId | undefined = FOOD_IDS[index];
-    if (id !== undefined) acted = buyFood(game, id);
+    if (id !== undefined && buyFood(game, id)) {
+      acted = true;
+      recordFoodUnlock(id);
+    }
   } else if (activeTab === 'deals') {
     if (index < DEAL_IDS.length) {
       const id: DealId | undefined = DEAL_IDS[index];
@@ -580,11 +626,39 @@ function syncPricePane(): void {
   setText(priceDom.synergy, t('SYNERGY: {list}', { list: synText }));
 }
 
+function goalBadgeText(
+  state: GameState,
+  stats: ReturnType<typeof computeShopStats>,
+): { text: string; done: boolean } {
+  const prog = nightGoalProgress(state, stats);
+  if (prog.done) {
+    return { text: t('GOAL +{n}!', { n: formatYen(prog.bonus) }), done: true };
+  }
+  let key = 'SERVE {c}/{n}';
+  if (prog.kind === 'share') key = 'SHARE {c}/{n}%';
+  else if (prog.kind === 'combo') key = 'COMBO {c}/{n}';
+  else if (prog.kind === 'vip') key = 'VIP {c}/{n}';
+  return {
+    text: t(key, { c: Math.min(prog.current, prog.target), n: prog.target }),
+    done: false,
+  };
+}
+
+function syncTitleMeta(): void {
+  setText(bestValEl, bestSoFar.toLocaleString('en-US'));
+  if (collectionStarted()) {
+    collectionLineEl.hidden = false;
+    setText(collectionLineEl, collectionStats().summaryLine);
+  } else {
+    collectionLineEl.hidden = true;
+  }
+}
+
 function syncUi(): void {
   const stats = computeShopStats(game);
 
   setText(nightEl, t('NIGHT {n}/{of}', { n: game.night, of: TOTAL_NIGHTS }));
-  setText(cashEl, formatYen(game.cash));
+  setText(cashEl, formatYen(Math.round(shownCash)));
   const remSec = Math.max(0, Math.ceil(NIGHT_DURATION - game.nightClock));
   setText(clockEl, `${String(remSec)}s`);
 
@@ -615,18 +689,33 @@ function syncUi(): void {
   if (activeTab === 'price') syncPricePane();
   else syncCards();
 
-  // Bottom bar controls
+  // Bottom bar controls: Shout & Matsuri Fever gauge
+  const feverRatio =
+    game.feverTimer > 0 ? game.feverTimer / FEVER_DURATION : game.fever / FEVER_FULL;
+  const feverPct = Math.round(Math.min(100, Math.max(0, feverRatio * 100)));
+  shoutBtn.style.setProperty('--f', `${String(feverPct)}%`);
+
   const shoutReady = game.calloutCooldown <= 0;
-  setClass(shoutBtn, shoutReady ? 'qbtn ready' : 'qbtn');
-  shoutBtn.disabled = !shoutReady;
-  setText(
-    shoutBtn,
-    shoutReady
-      ? t('IRASSHAIMASE!')
-      : game.calloutPulse > 0
-        ? t('SHOUTING!')
-        : `${t('IRASSHAIMASE!')} (${String(Math.ceil(game.calloutCooldown))}s)`,
-  );
+  if (game.feverTimer > 0) {
+    setClass(shoutBtn, 'qbtn fever-live');
+    shoutBtn.disabled = !shoutReady;
+    setText(shoutBtn, t('FEVER! {s}s', { s: Math.ceil(game.feverTimer) }));
+  } else if (game.fever >= FEVER_FULL) {
+    setClass(shoutBtn, 'qbtn fever-ready');
+    shoutBtn.disabled = false;
+    setText(shoutBtn, t('MATSURI FEVER!'));
+  } else {
+    setClass(shoutBtn, shoutReady ? 'qbtn ready' : 'qbtn');
+    shoutBtn.disabled = !shoutReady;
+    setText(
+      shoutBtn,
+      shoutReady
+        ? t('IRASSHAIMASE!')
+        : game.calloutPulse > 0
+          ? t('SHOUTING!')
+          : `${t('IRASSHAIMASE!')} (${String(Math.ceil(game.calloutCooldown))}s)`,
+    );
+  }
   pMinusBtn.disabled = game.priceIndex <= 0;
   pPlusBtn.disabled = game.priceIndex >= PRICE_TIERS.length - 1;
   setText(pPillEl, formatYen(stats.effectivePrice));
@@ -635,6 +724,8 @@ function syncUi(): void {
 function showLedger(): void {
   const ledger = game.lastLedger;
   if (ledger === null) return;
+  shownCash = game.cash;
+  setText(cashEl, formatYen(game.cash));
   consoleEl.hidden = true;
   ledgerOverlay.hidden = false;
 
@@ -646,11 +737,19 @@ function showLedger(): void {
     { label: t('STALL RENT'), value: `-${formatYen(ledger.rent)}`, cls: 'r' },
     { label: t('SIGN POWER'), value: `-${formatYen(ledger.upkeep)}`, cls: 'r' },
     {
+      label: t('GOAL BONUS'),
+      value: ledger.goalMet ? `+${formatYen(ledger.goalBonus)}` : t('MISSED'),
+      cls: ledger.goalMet ? 'g' : 'r',
+    },
+    {
       label: t('NET PROFIT'),
       value: `${ledger.netProfit >= 0 ? '+' : ''}${formatYen(ledger.netProfit)}`,
       cls: `net ${ledger.netProfit >= 0 ? 'g' : 'r'}`,
     },
-    { label: t('STREET SHARE'), value: `${String(ledger.sharePct)}%` },
+    {
+      label: t('STREET SHARE'),
+      value: `${String(ledger.sharePct)}% · x${String(Math.max(1, ledger.maxCombo))}`,
+    },
     { label: t('CASH ON HAND'), value: formatYen(ledger.cashAfter), cls: 'y' },
   ];
 
@@ -680,6 +779,8 @@ function showLedger(): void {
 }
 
 function showOver(): void {
+  shownCash = game.cash;
+  setText(cashEl, formatYen(game.cash));
   consoleEl.hidden = true;
   ledgerOverlay.hidden = true;
   overOverlay.hidden = false;
@@ -690,6 +791,7 @@ function showOver(): void {
     bestSoFar = score;
     BEST_STORE.save(score);
   }
+  recordRunResult(game.bestCombo, won);
   reportScore(score);
   reportPlaying(false);
   reportProgress(game.night, TOTAL_NIGHTS);
@@ -699,27 +801,37 @@ function showOver(): void {
   setText(rankEl, t(rankFor(game)));
   setText(
     statsEl,
-    t('TOTAL PROFIT ¥{p}  SERVED {s}', {
+    t('TOTAL PROFIT ¥{p}  SERVED {s}  COMBO x{c}', {
       p: Math.round(game.totalProfit).toLocaleString('en-US'),
       s: game.totalServed,
+      c: Math.max(1, game.bestCombo),
     }),
   );
   setText(
     modeEl,
     levelLabel({ n: t(game.level.n), m: game.level.m }, Math.round(score / game.level.m)),
   );
+  drawCollectionStrip(stripCanvas, sprites);
+  setText(stripLineEl, collectionStats().summaryLine);
   setText(srLogEl, `${verdictEl.textContent} ${String(score)}`);
 }
 
 function startRun(level: (typeof LEVELS)[number]): void {
   unlockAudio();
+  startCollectionRun();
   const idx = LEVELS.indexOf(level);
   game = createGame(idx >= 0 ? idx : 1, Math.random);
+  shownCash = game.cash;
   activeTab = 'signs';
   builtTab = null;
   lastUiPhase = 'night';
   popups = [];
   sparks = [];
+  banner = null;
+  shake = 0;
+  flash = 0;
+  hitStop = 0;
+  fireworkClock = 0;
   titleOverlay.hidden = true;
   ledgerOverlay.hidden = true;
   overOverlay.hidden = true;
@@ -748,14 +860,11 @@ canvas.addEventListener('click', (e) => {
   unlockAudio();
   if (game.phase !== 'night') return;
   const pt = worldPoint(canvas, e, W, H);
-  const hitBilliken =
-    game.signs.billiken >= 1 &&
-    pt.x >= BILLIKEN_HIT.x &&
-    pt.x <= BILLIKEN_HIT.x + BILLIKEN_HIT.w &&
-    pt.y >= BILLIKEN_HIT.y &&
-    pt.y <= BILLIKEN_HIT.y + BILLIKEN_HIT.h;
-  const acted = hitBilliken ? rubBilliken(game) : triggerCallout(game);
-  if (acted) {
+  const action = tapStreet(game, pt.x, pt.y, Math.random);
+  if (action !== 'none') {
+    if (action === 'hook' || action === 'shoo' || action === 'sizzle') {
+      emitSparks(pt.x, pt.y, action === 'sizzle' ? 4 : 7, action === 'shoo');
+    }
     drainEvents();
     syncUi();
   }
@@ -763,7 +872,11 @@ canvas.addEventListener('click', (e) => {
 
 shoutBtn.addEventListener('click', () => {
   unlockAudio();
-  if (triggerCallout(game)) {
+  const acted =
+    game.fever >= FEVER_FULL && game.feverTimer <= 0
+      ? triggerFever(game, Math.random)
+      : triggerCallout(game);
+  if (acted) {
     drainEvents();
     syncUi();
   }
@@ -791,6 +904,11 @@ nextNightBtn.addEventListener('click', () => {
   lastUiPhase = 'night';
   popups = [];
   sparks = [];
+  banner = null;
+  shake = 0;
+  flash = 0;
+  hitStop = 0;
+  fireworkClock = 0;
   ledgerOverlay.hidden = true;
   consoleEl.hidden = false;
   reportProgress(game.night - 1, TOTAL_NIGHTS);
@@ -811,7 +929,7 @@ levelsBtn.addEventListener('click', () => {
   ledgerOverlay.hidden = true;
   overOverlay.hidden = true;
   titleOverlay.hidden = false;
-  setText(bestValEl, bestSoFar.toLocaleString('en-US'));
+  syncTitleMeta();
   reportPlaying(false);
 });
 
@@ -832,7 +950,17 @@ document.addEventListener('keydown', (e) => {
         syncUi();
       }
     } else if (e.key === ' ') {
-      if (triggerCallout(game)) {
+      e.preventDefault();
+      const acted =
+        game.fever >= FEVER_FULL && game.feverTimer <= 0
+          ? triggerFever(game, Math.random)
+          : triggerCallout(game) || sizzleGriddle(game);
+      if (acted) {
+        drainEvents();
+        syncUi();
+      }
+    } else if (e.key.toLowerCase() === 'f') {
+      if (triggerFever(game, Math.random)) {
         drainEvents();
         syncUi();
       }
@@ -849,15 +977,53 @@ document.addEventListener('keydown', (e) => {
 });
 
 onLevelPick(LEVELS, startRun);
-setText(bestValEl, bestSoFar.toLocaleString('en-US'));
+syncTitleMeta();
 
 function phaseOf(state: GameState): ScreenPhase {
   return state.phase;
 }
 
 function update(dt: number): void {
+  if (shake > 0) shake = Math.max(0, shake - dt * 22);
+  if (flash > 0) flash = Math.max(0, flash - dt * 1.8);
+  if (banner !== null) {
+    banner.life -= dt;
+    if (banner.life <= 0) banner = null;
+  }
+
+  for (const pop of popups) {
+    pop.y += pop.vy * dt;
+    pop.life -= dt;
+  }
+  popups = popups.filter((p) => p.life > 0);
+
+  for (const sp of sparks) {
+    sp.x += sp.vx * dt;
+    sp.y += sp.vy * dt;
+    sp.vy += 40 * dt;
+    sp.life -= dt;
+  }
+  sparks = sparks.filter((s) => s.life > 0);
+
   if (phaseOf(game) === 'night') {
+    const diff = game.cash - shownCash;
+    if (Math.abs(diff) < 1) shownCash = game.cash;
+    else shownCash += diff * Math.min(1, dt * 14);
+
+    if (hitStop > 0) {
+      hitStop = Math.max(0, hitStop - dt);
+      game.animClock += dt;
+      return;
+    }
+
     stepNight(game, dt, Math.random);
+    if (game.feverTimer > 0 && !reduceMotion) {
+      fireworkClock -= dt;
+      if (fireworkClock <= 0) {
+        fireworkClock = 0.42;
+        emitSparks(48 + Math.random() * 224, 24 + Math.random() * 34, 7, true);
+      }
+    }
     drainEvents();
     const after = phaseOf(game);
     if (after === 'ledger' && lastUiPhase === 'night') {
@@ -874,28 +1040,21 @@ function update(dt: number): void {
   } else {
     game.animClock += dt;
   }
-
-  for (const pop of popups) {
-    pop.y += pop.vy * dt;
-    pop.life -= dt;
-  }
-  popups = popups.filter((p) => p.life > 0);
-
-  for (const sp of sparks) {
-    sp.x += sp.vx * dt;
-    sp.y += sp.vy * dt;
-    sp.vy += 40 * dt;
-    sp.life -= dt;
-  }
-  sparks = sparks.filter((s) => s.life > 0);
 }
 
 function draw(): void {
+  const stats = computeShopStats(game);
+  const goal = goalBadgeText(game, stats);
   drawScene(ctx, {
     game,
     sprites,
     popups,
     sparks,
+    banner,
+    shake,
+    flash,
+    goalText: goal.text,
+    goalDone: goal.done,
     reduceMotion,
   });
 }

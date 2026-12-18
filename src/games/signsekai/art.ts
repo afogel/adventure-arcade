@@ -2,7 +2,15 @@
 // rival storefronts, Y-sorted street crowd, active promos, popups & market-share tug-of-war bar.
 
 import { clamp, pixelPainter, textPainter } from '../engine/draw';
-import { DEAL_IDS, FOOD_IDS, FOODS, SIGNS, type FoodId, type SignId } from './catalog';
+import {
+  COMBO_WINDOW,
+  DEAL_IDS,
+  FOOD_IDS,
+  FOODS,
+  SIGNS,
+  type FoodId,
+  type SignId,
+} from './catalog';
 import { t } from './i18n';
 import {
   computeShopStats,
@@ -49,11 +57,23 @@ export interface Spark {
   size: number;
 }
 
+export interface Banner {
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
 export interface VisualState {
   game: GameState;
   sprites?: SignsekaiSprites;
   popups: readonly Popup[];
   sparks: readonly Spark[];
+  banner: Banner | null;
+  shake: number;
+  flash: number;
+  goalText: string;
+  goalDone: boolean;
   reduceMotion: boolean;
 }
 
@@ -170,11 +190,23 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, v: VisualState): void {
     px('#3c3648', 0, 178, W, 38);
   }
 
-  // Subtle animated night shimmer on Tsutenkaku neon & stars
-  const pulse = reduceMotion ? 0 : Math.floor(game.animClock * 4) % 4;
-  const starColors = ['#ffe59e', '#8ce8ff', '#ff92d0', '#ffffff'];
+  const inFever = game.feverTimer > 0;
+  // Subtle animated night shimmer on Tsutenkaku neon & stars (rainbow fest during Matsuri Fever)
+  const pulse = reduceMotion ? 0 : Math.floor(game.animClock * (inFever ? 10 : 4)) % 4;
+  const starColors = inFever
+    ? ['#ff6fae', '#ffd257', '#58e3ff', '#92ec64']
+    : ['#ffe59e', '#8ce8ff', '#ff92d0', '#ffffff'];
   const c0 = starColors[pulse] ?? '#ffe59e';
   const c1 = starColors[(pulse + 2) % 4] ?? '#8ce8ff';
+  if (inFever) {
+    drawSoftGlow(ctx, 160, 28, 42, pulse % 2 === 0 ? '255, 111, 174' : '88, 227, 255', 0.25);
+    const festColors = ['#ffd257', '#ff6fae', '#58e3ff', '#92ec64'];
+    for (let x = 14; x < W - 14; x += 14) {
+      if (x > 132 && x < 188) continue;
+      const idx = (Math.floor(x / 14) + pulse) % festColors.length;
+      px(festColors[idx] ?? '#ffd257', x, 39 + ((x / 14) % 2), 3, 4);
+    }
+  }
   px(c0, 159, 17, 2, 2); // Tsutenkaku pinnacle beacon
   px(c1, 153, 30, 14, 1); // tower gallery neon stripe
   if (!reduceMotion && Math.floor(game.animClock * 2) % 2 === 0) {
@@ -265,11 +297,18 @@ function drawRivalShop(ctx: CanvasRenderingContext2D, v: VisualState, rival: Riv
 
   // Megaphone tout pacing on sidewalk when rival is advertising
   if (rival.toutActive) {
-    const bob = reduceMotion ? 0 : Math.abs(Math.round(Math.sin(game.animClock * 7) * 1.5));
+    const stunned = rival.toutStun > 0;
+    const bob =
+      stunned || reduceMotion ? 0 : Math.abs(Math.round(Math.sin(game.animClock * 7) * 1.5));
+    const wobble = stunned && !reduceMotion ? Math.round(Math.sin(game.animClock * 24) * 1.5) : 0;
     ctx.fillStyle = 'rgba(0,0,0,0.4)';
     ctx.fillRect(Math.round(rival.toutX - 6), 179, 12, 3);
-    drawCastCell(ctx, sprites, 5, rival.toutX, 181 - bob, 26, !isLeft);
-    if (rival.adTimer > 0 && game.dealTimers.counter_ad <= 0) {
+    drawCastCell(ctx, sprites, 5, rival.toutX + wobble, 181 - bob, 26, !isLeft);
+    if (stunned) {
+      const ang = reduceMotion ? 0 : game.animClock * 7;
+      px('#ffd257', rival.toutX + Math.cos(ang) * 7, 151 + Math.sin(ang) * 2, 2, 2);
+      px('#58e3ff', rival.toutX + Math.cos(ang + Math.PI) * 7, 151 - Math.sin(ang) * 2, 2, 2);
+    } else if (rival.adTimer > 0 && game.dealTimers.counter_ad <= 0) {
       const wave = reduceMotion ? 0 : Math.floor(game.animClock * 6) % 2;
       const sx = isLeft ? rival.toutX + 12 : rival.toutX - 15;
       px('#ff5a4f', sx, 162 - wave, 3, 2);
@@ -282,9 +321,14 @@ function drawPlayerStall(ctx: CanvasRenderingContext2D, v: VisualState, stats: S
   const px = pixelPainter(ctx);
   const txt = textPainter(ctx);
   const { game, sprites, reduceMotion } = v;
+  const inFever = game.feverTimer > 0;
 
-  // Hotspot radial aura behind our stall
-  if (game.hotspot >= 55) {
+  // Matsuri Fever pink-gold festival radial aura
+  if (inFever) {
+    drawSoftGlow(ctx, 160, 114, 96, '255, 111, 174', 0.24);
+    drawSoftGlow(ctx, 160, 122, 84, '255, 210, 87', 0.2);
+  } else if (game.hotspot >= 55) {
+    // Hotspot radial aura behind our stall
     const alpha = clamp((game.hotspot - 45) / 140, 0.08, 0.28);
     drawSoftGlow(ctx, 160, 122, 72, '255, 206, 86', alpha);
   }
@@ -295,9 +339,10 @@ function drawPlayerStall(ctx: CanvasRenderingContext2D, v: VisualState, stats: S
   }
 
   // Ariel & Arielle cooking/waving behind the counter window (y=134..161)
-  const bobA = reduceMotion ? 0 : Math.round(Math.sin(game.animClock * 4.5));
-  const bobB = reduceMotion ? 0 : Math.round(Math.cos(game.animClock * 4.2));
-  const cheerLift = game.calloutPulse > 0 && !reduceMotion ? -2 : 0;
+  const speed = inFever ? 8.5 : 4.5;
+  const bobA = reduceMotion ? 0 : Math.round(Math.sin(game.animClock * speed));
+  const bobB = reduceMotion ? 0 : Math.round(Math.cos(game.animClock * (speed - 0.3)));
+  const cheerLift = (game.calloutPulse > 0 || inFever) && !reduceMotion ? -2 : 0;
   drawCastCell(ctx, sprites, 0, 126, 161 + bobA + cheerLift, 26, false);
   drawCastCell(ctx, sprites, 1, 186, 161 + bobB + cheerLift, 26, false);
 
@@ -320,30 +365,41 @@ function drawPlayerStall(ctx: CanvasRenderingContext2D, v: VisualState, stats: S
   }
 
   // Mount every owned 3D sign onto the player stall facade
+  const feverCols = ['#ffd257', '#ff6fae', '#58e3ff', '#92ec64'];
   for (const id of SIGN_ORDER) {
     const lv = game.signs[id];
     if (lv === 0) continue;
     const def = SIGNS[id];
     const anchor = SIGN_ANCHORS[id];
-    if (lv === 2) {
-      // Soft radial neon aura behind upgraded LV2 sign
+    if (lv === 2 || inFever) {
+      // Soft radial neon aura behind upgraded LV2 sign (or all signs in Fever)
       drawSoftGlow(
         ctx,
         anchor.x + anchor.w / 2,
         anchor.y + anchor.h / 2,
         Math.round(Math.max(anchor.w, anchor.h) * 0.65),
-        '255, 220, 102',
-        0.24,
+        inFever ? '255, 130, 190' : '255, 220, 102',
+        inFever ? 0.28 : 0.24,
       );
     }
     drawSignCell(ctx, sprites, def.spriteCol, anchor.x, anchor.y, anchor.w, anchor.h);
-    if (lv === 2) {
-      const tick = reduceMotion ? 0 : Math.floor(game.animClock * 7) % 3;
+    if (lv === 2 || inFever) {
+      const tick = reduceMotion ? 0 : Math.floor(game.animClock * (inFever ? 12 : 7)) % 4;
       for (let i = 0; i < 4; i += 1) {
         const bx = anchor.x + 4 + Math.round(((anchor.w - 10) * i) / 3);
         const lit = (i + tick) % 3 === 0;
-        px(lit ? '#fff6a8' : '#ffb838', bx, anchor.y + 1, 2, 2);
-        px(lit ? '#66f0ff' : '#ff7b3b', bx, anchor.y + anchor.h - 3, 2, 2);
+        const cTop = inFever
+          ? (feverCols[(i + tick) % feverCols.length] ?? '#ffd257')
+          : lit
+            ? '#fff6a8'
+            : '#ffb838';
+        const cBot = inFever
+          ? (feverCols[(i + tick + 2) % feverCols.length] ?? '#58e3ff')
+          : lit
+            ? '#66f0ff'
+            : '#ff7b3b';
+        px(cTop, bx, anchor.y + 1, 2, 2);
+        px(cBot, bx, anchor.y + anchor.h - 3, 2, 2);
       }
     }
   }
@@ -357,7 +413,7 @@ function drawPlayerStall(ctx: CanvasRenderingContext2D, v: VisualState, stats: S
 
   // Active Deals bunting across awning lip
   const activeTimed = DEAL_IDS.filter((d) => d !== 'drink_combo' && game.dealTimers[d] > 0);
-  if (activeTimed.length > 0) {
+  if (activeTimed.length > 0 || inFever) {
     const flagCols = ['#ffd257', '#ff5e4d', '#58e3ff', '#92ec64'];
     for (let x = 98; x < 220; x += 8) {
       const idx = Math.floor(x / 8) % flagCols.length;
@@ -409,6 +465,9 @@ function drawShopper(ctx: CanvasRenderingContext2D, v: VisualState, s: Shopper):
     if (ratio > 0) {
       px(barColor, s.x - 6, s.y - 28, Math.max(1, Math.round(12 * ratio)), 2);
     }
+  } else if (s.hooked && s.stage === 'stroll') {
+    px('#ffd257', s.x - 2, s.y - 29, 4, 3);
+    px('#ff6fae', s.x - 1, s.y - 29, 2, 2);
   } else if (s.kind === 'vip' && s.stage !== 'leave') {
     px('#ffd257', s.x - 2, s.y - 29, 4, 3);
   } else if (s.mood === 'pricey' || s.mood === 'trap') {
@@ -417,6 +476,35 @@ function drawShopper(ctx: CanvasRenderingContext2D, v: VisualState, s: Shopper):
   } else if (s.mood === 'viral') {
     px('#ffd257', s.x - 4, s.y - 29, 8, 6);
     txt('★', s.x, s.y - 28, '#1c1014', 4.5, 'center');
+  }
+}
+
+function drawNightOverlays(ctx: CanvasRenderingContext2D, v: VisualState): void {
+  const px = pixelPainter(ctx);
+  const txt = textPainter(ctx);
+  const { game } = v;
+
+  // Top-left Night Bonus Goal badge (y=23 sits cleanly below HUD bar)
+  if (v.goalText.length > 0) {
+    const gw = 104;
+    px(v.goalDone ? '#8fd14f' : '#7b5e8a', 6, 23, gw, 11);
+    px(v.goalDone ? '#192b18' : '#140b1d', 7, 24, gw - 2, 9);
+    txt(v.goalText, 10, 26, v.goalDone ? '#8fd14f' : '#fff4df', 4.2, 'left');
+  }
+
+  // Top-right Combo Chain badge + timer meter when combo >= 2
+  if (game.combo >= 2) {
+    const cw = 72;
+    const cx = W - cw - 6;
+    const hotColor = game.combo >= 8 ? '#ff6fae' : game.combo >= 5 ? '#58e3ff' : '#ffd257';
+    px(hotColor, cx, 23, cw, 13);
+    px('#140b1d', cx + 1, 24, cw - 2, 11);
+    txt(`x${String(game.combo)} ${t('COMBO')}`, cx + cw / 2, 25, hotColor, 4.5, 'center');
+    const ratio = clamp(game.comboTimer / COMBO_WINDOW, 0, 1);
+    px('#2b1838', cx + 4, 32, cw - 8, 2);
+    if (ratio > 0) {
+      px(hotColor, cx + 4, 32, Math.max(1, Math.round((cw - 8) * ratio)), 2);
+    }
   }
 }
 
@@ -459,6 +547,13 @@ export function drawScene(ctx: CanvasRenderingContext2D, v: VisualState): void {
   const txt = textPainter(ctx);
   const stats = computeShopStats(v.game);
 
+  ctx.save();
+  if (v.shake > 0 && !v.reduceMotion) {
+    const sx = Math.round(Math.sin(v.game.animClock * 97) * v.shake);
+    const sy = Math.round(Math.cos(v.game.animClock * 113) * v.shake * 0.7);
+    ctx.translate(sx, sy);
+  }
+
   drawBackdrop(ctx, v);
   drawRivalShop(ctx, v, v.game.leftRival);
   drawRivalShop(ctx, v, v.game.rightRival);
@@ -480,5 +575,29 @@ export function drawScene(ctx: CanvasRenderingContext2D, v: VisualState): void {
     txt(pop.text, pop.x, pop.y, pop.color, 5.5, 'center');
   }
 
+  if (v.game.phase === 'night') {
+    drawNightOverlays(ctx, v);
+  }
+
+  // Big arcade milestone banner
+  if (v.banner !== null) {
+    const alpha = clamp(v.banner.life / 0.25, 0, 1);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    const bx = W / 2;
+    const by = 96;
+    const bSize = v.banner.text.length > 18 ? 8 : 10;
+    txt(v.banner.text, bx + 1, by + 1, '#09040c', bSize, 'center');
+    txt(v.banner.text, bx - 1, by + 1, '#09040c', bSize, 'center');
+    txt(v.banner.text, bx, by, v.banner.color, bSize, 'center');
+    ctx.restore();
+  }
+
   drawMarketShareBar(ctx, stats);
+  ctx.restore();
+
+  if (v.flash > 0 && !v.reduceMotion) {
+    ctx.fillStyle = `rgba(255, 248, 224, ${clamp(v.flash, 0, 0.35).toFixed(2)})`;
+    ctx.fillRect(0, 0, W, H);
+  }
 }
