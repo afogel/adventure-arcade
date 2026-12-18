@@ -239,25 +239,13 @@ await test('back ways into rings face naturally and visible ring exits walk thro
   assert.ok(Math.abs((passageToEntrance.facing ?? -1) - 0.0771) < 1e-4);
   assert.equal(passageToEntrance.how, undefined);
 
-  const upstairsToBoxstairs = checkWay('upstairs', 'boxstairs');
-  assert.ok(Math.abs((upstairsToBoxstairs.facing ?? -1) - 0.0773) < 1e-4);
-  assert.equal(upstairsToBoxstairs.how, 'step');
-
   const boxdrawersToBoxstairs = checkWay('boxdrawers', 'boxstairs');
   assert.ok(Math.abs((boxdrawersToBoxstairs.facing ?? -1) - 0.088) < 1e-4);
   assert.equal(boxdrawersToBoxstairs.how, 'step');
 
-  const stairsToCabinet = checkWay('stairs', 'cabinet');
-  assert.ok(Math.abs((stairsToCabinet.facing ?? -1) - 0.425) < 1e-4);
-  assert.equal(stairsToCabinet.how, 'step');
-
-  const kitchenviewToCabinet = checkWay('kitchenview', 'cabinet');
-  assert.ok(Math.abs((kitchenviewToCabinet.facing ?? -1) - 0.635) < 1e-4);
-  assert.equal(kitchenviewToCabinet.how, 'step');
-
-  const ladderbToCabinet = checkWay('ladderb', 'cabinet');
-  assert.ok(Math.abs((ladderbToCabinet.facing ?? -1) - 0.425) < 1e-4);
-  assert.equal(ladderbToCabinet.how, 'step');
+  const slantToCabinet = checkWay('slant', 'cabinet');
+  assert.ok(Math.abs((slantToCabinet.facing ?? -1) - 0.25) < 1e-4);
+  assert.equal(slantToCabinet.how, 'step');
 
   assert.equal(checkWay('entrance', 'street').how, undefined);
   assert.equal(checkWay('front', 'entrance').how, 'step');
@@ -312,11 +300,17 @@ await test('newly connected doorways and brazier front height are wired in the w
     ['garden', 'storehouse'],
     ['bkitchen', 'sixmat'],
     ['sixmat', 'bkitchen'],
-    ['cabinet', 'stairs'],
-    ['stairs', 'slant'],
+    ['boxstairs', 'landing'],
+    ['landing', 'boxstairs'],
+    ['courtyard', 'detached'],
+    ['detached', 'courtyard'],
+    ['courtyard', 'steps'],
+    ['steps', 'courtyard'],
+    ['cabinet', 'slant'],
+    ['slant', 'cabinet'],
+    ['alley', 'cabinet'],
     ['eightmat', 'darkpass'],
     ['darkpass', 'eightmat'],
-    ['great', 'shelves'],
     ['bcourt', 'hanging'],
     ['hanging', 'bcourt'],
     ['flowerwin', 'great'],
@@ -414,9 +408,9 @@ await test('ground surfaces, lanterns, crickets, and spatial effects cover newly
   }
 });
 
-await test('tactile details cover every stop across all 62 stops', () => {
-  assert.equal(STOPS.length, 62);
-  assert.equal(WORLD.places.length, 55);
+await test('tactile details cover every stop across all 50 stops', () => {
+  assert.equal(STOPS.length, 50);
+  assert.equal(WORLD.places.length, 43);
   assert.equal(VIEW_ONLY.size, 7);
   assert.equal(STOPS.filter((stop) => stop.ring === true).length, 28);
   for (const stop of STOPS) {
@@ -532,7 +526,7 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
     );
   }
 
-  for (const fromId of ['upstairs', 'upperhall']) {
+  for (const fromId of ['boxstairs', 'upperhall']) {
     const arrived = facingFor(fromId, 'landing');
     assert.ok(
       ringDelta(arrived, 0.1449) <= 0.139 && ringDelta(arrived, 0.3725) <= 0.139,
@@ -548,8 +542,8 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
 
   const bkitchenCabinet = facingFor('bkitchen', 'cabinet');
   assert.ok(
-    ringDelta(bkitchenCabinet, 0.425) <= 0.139,
-    `bkitchen -> cabinet arrives at ${String(bkitchenCabinet)}, keeping box-stairs (0.425) in view`,
+    ringDelta(bkitchenCabinet, 0.082) <= 0.139,
+    `bkitchen -> cabinet arrives at ${String(bkitchenCabinet)}, keeping box-stairs (0.082) in view`,
   );
 
   const slantStop = stopById.get('slant');
@@ -561,15 +555,15 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
   assert.equal(slantLantern.u, 0.594);
   assert.equal(slantLantern.v, 0.374);
 
-  // symmetric doorway back from alley to stairs
+  // symmetric doorway back from alley to cabinet
   const alley = world.def.places.find((one) => one.id === 'alley');
   assert.ok(alley);
   assert.ok(
     alley.hotspots.some((spot) => {
       const first = spot.act[0];
-      return first !== undefined && 'go' in first && first.go === 'stairs';
+      return first !== undefined && 'go' in first && first.go === 'cabinet';
     }),
-    'alley has symmetric doorway back to stairs',
+    'alley has symmetric doorway back to cabinet',
   );
 
   // forward ring entries never drop the visitor staring straight out the reciprocal door
@@ -597,7 +591,8 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
     ['bveranda', 'hanging', 0.14],
     ['alley', 'entry', 0.14],
     ['detached', 'garden', 0.14],
-    ['pine', 'detached', 0.14],
+    ['courtyard', 'detached', 0.14],
+    ['courtyard', 'steps', 0.14],
     ['detached', 'steps', 0.14],
     ['steps', 'detached', 0.14],
     ['bkitchen', 'tea', 0.14],
@@ -930,7 +925,7 @@ await test('compass orientation matches every doorway bearing and pans smoothly 
   assert.ok(Math.abs(angleDiff(facing('brazier', 0.595), Math.PI)) < 1e-3);
   assert.ok(Math.abs(angleDiff(facing('brazier', 0.785), 0)) < 1e-3);
 
-  for (const id of ['street', 'front', 'greatback', 'covered', 'kitchenview', 'stairs', 'alley']) {
+  for (const id of ['street', 'front', 'alley']) {
     const stop = RAW_STOPS.find((one) => one.id === id);
     assert.ok(stop, `missing stop ${id}`);
     const herePlan = planOf(stop.id);
@@ -981,7 +976,6 @@ await test('ringUForHeading round-trips ring headings and cross-room ring transi
     ['bkitchen', 'entry'],
     ['great', 'bveranda'],
     ['great', 'altar'],
-    ['greatback', 'altar'],
     ['bveranda', 'flowerwin'],
     ['great', 'flowerwin'],
     ['hanging', 'flowerwin'],
@@ -1014,22 +1008,7 @@ await test('ringUForHeading round-trips ring headings and cross-room ring transi
   }
 });
 
-await test('natural return navigation wires covered->wellcourt and auto-opens front-doors from brazier', () => {
-  const covered = WORLD.places.find((one) => one.id === 'covered');
-  assert.ok(covered);
-  const coveredBack = covered.hotspots.find(
-    (one) =>
-      one.kind === 'back' &&
-      one.act[0] !== undefined &&
-      'go' in one.act[0] &&
-      one.act[0].go === 'wellcourt',
-  );
-  assert.ok(coveredBack, 'covered must have a direct back hotspot to wellcourt');
-  const firstEffect = coveredBack.act[0];
-  assert.ok(firstEffect && 'go' in firstEffect);
-  assert.equal(firstEffect.how, 'step');
-  assert.ok(Math.abs((firstEffect.facing ?? -1) - 0.8104) < 1e-4);
-
+await test('natural return navigation auto-opens front-doors from brazier', () => {
   const directFront = createWorld(WORLD);
   directFront.restore({ ...directFront.snapshot(), at: 'front' });
   assert.notEqual(directFront.fact('front-doors'), true);
@@ -1116,10 +1095,8 @@ await test('every visible doorway fits default landscape viewports and front<->u
   };
   findRawWay('front', 'upperhall');
   findRawWay('upperhall', 'front');
-  findRawWay('blattice', 'darkpass');
-  assert.ok(findRawWay('eightmat', 'tpassage').u < 0.35);
   assert.ok(Math.abs(findRawWay('sixmat', 'eightmat').u - 0.815) < 1e-4);
-  assert.ok(findRawWay('slant', 'ladderb').v < 0.8);
+  assert.ok(findRawWay('slant', 'cabinet').v < 0.8);
 
   const noop = (): void => {
     /* mock canvas method */
