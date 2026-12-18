@@ -286,6 +286,19 @@ export const GAMES: readonly GameDef[] = [
     maxScore: 200_000,
     landscape: true,
   },
+  {
+    slug: 'signsekai',
+    title: 'Signsekai!',
+    localTitle: 'サインセカイ！',
+    tagline:
+      'Build towering Osaka signs, perfect your street food, and outwit rival stalls on Shinsekai night.',
+    country: 'japan',
+    stop: 'Osaka',
+    flag: '🇯🇵',
+    emoji: '🐙',
+    color: '#ff5e2b',
+    maxScore: 200_000,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {

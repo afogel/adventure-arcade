@@ -1,0 +1,313 @@
+/** Signsekai!'s catalog, signage/food/pricing/rival economy, balance curves, and i18n parity. */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  DEAL_IDS,
+  DEALS,
+  FOOD_IDS,
+  FOODS,
+  LEVELS,
+  NIGHT_DURATION,
+  NIGHT_SCRIPTS,
+  PRICE_TIERS,
+  SIGN_IDS,
+  SIGNS,
+  TOTAL_NIGHTS,
+} from '../../src/games/signsekai/catalog';
+import { DICTS } from '../../src/games/signsekai/i18n';
+import {
+  adjustPrice,
+  advanceNight,
+  buyFood,
+  buySign,
+  computeShopStats,
+  createGame,
+  finalScore,
+  type GameState,
+  rankFor,
+  rubBilliken,
+  signNextCost,
+  stepNight,
+  triggerCallout,
+  triggerDeal,
+} from '../../src/games/signsekai/rules';
+
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function placeholdersOf(text: string): string[] {
+  return [...text.matchAll(/\{[a-z]+\}/gu)].map((m) => m[0]).sort();
+}
+
+function simulateBalanced(levelIndex: number, seed: number): GameState {
+  const rng = seeded(seed);
+  const state = createGame(levelIndex, rng);
+  const dt = 0.1;
+
+  for (let n = 1; n <= TOTAL_NIGHTS; n += 1) {
+    while (state.phase === 'night') {
+      const stats = computeShopStats(state);
+      const reserve = stats.fixedCost + 120;
+
+      // Prioritize early food taste so shoppers pay full price and signs never trigger Tourist Trap
+      if (stats.touristTrapActive || (stats.taste < 3 && state.cash >= 550 + reserve)) {
+        for (const fid of FOOD_IDS) {
+          if (!state.foods[fid] && state.cash - FOODS[fid].cost >= reserve) {
+            buyFood(state, fid);
+            break;
+          }
+        }
+      }
+
+      // Buy & upgrade signs while keeping rent + new sign upkeep reserve
+      if (!computeShopStats(state).touristTrapActive) {
+        for (const sid of SIGN_IDS) {
+          const cost = signNextCost(state, sid);
+          const lv = state.signs[sid];
+          const extraUpkeep =
+            lv === 0 ? SIGNS[sid].upkeepLv1 : SIGNS[sid].upkeepLv2 - SIGNS[sid].upkeepLv1;
+          if (cost !== null && state.cash - cost >= reserve + extraUpkeep) {
+            if (buySign(state, sid)) break;
+          }
+        }
+      }
+
+      // Buy remaining food upgrades & beer combo when comfortably above reserve
+      for (const fid of FOOD_IDS) {
+        if (!state.foods[fid] && state.cash - FOODS[fid].cost >= reserve + 250) {
+          buyFood(state, fid);
+          break;
+        }
+      }
+      if (!state.drinkCombo && state.cash - DEALS.drink_combo.cost >= reserve + 350) {
+        triggerDeal(state, 'drink_combo');
+      }
+
+      // Counter rival attack ads aggressively
+      const underAttack =
+        (state.leftRival.adTimer > 0 || state.rightRival.adTimer > 0) &&
+        state.dealTimers.counter_ad <= 0;
+      if (underAttack && state.cash - DEALS.counter_ad.cost >= reserve) {
+        triggerDeal(state, 'counter_ad');
+      }
+
+      // Run Lucky Raffle when festival/tourists are surging
+      if (
+        state.night >= 4 &&
+        state.dealTimers.lucky_stamp <= 0 &&
+        state.cash - DEALS.lucky_stamp.cost >= reserve + 450
+      ) {
+        triggerDeal(state, 'lucky_stamp');
+      }
+
+      // Adjust price upward when fairValue supports it, or drop if steep
+      const afterBuy = computeShopStats(state);
+      if (afterBuy.valueVibe === 'bargain' && state.priceIndex < PRICE_TIERS.length - 1) {
+        adjustPrice(state, 1);
+      } else if (afterBuy.valueVibe === 'ripoff' && state.priceIndex > 0) {
+        adjustPrice(state, -1);
+      }
+
+      if (state.calloutCooldown <= 0) triggerCallout(state);
+      if (state.signs.billiken >= 1 && state.billikenCooldown <= 0) rubBilliken(state);
+
+      stepNight(state, dt, rng);
+    }
+
+    if (state.phase === 'ledger') {
+      advanceNight(state, rng);
+    } else {
+      break;
+    }
+  }
+  return state;
+}
+
+function simulatePassive(levelIndex: number, seed: number): GameState {
+  const rng = seeded(seed);
+  const state = createGame(levelIndex, rng);
+  const dt = 0.1;
+  for (let n = 1; n <= TOTAL_NIGHTS; n += 1) {
+    while (state.phase === 'night') {
+      stepNight(state, dt, rng);
+    }
+    if (state.phase === 'ledger') {
+      advanceNight(state, rng);
+    } else {
+      break;
+    }
+  }
+  return state;
+}
+
+function simulateSignSpam(levelIndex: number, seed: number): GameState {
+  const rng = seeded(seed);
+  const state = createGame(levelIndex, rng);
+  const dt = 0.1;
+  for (let n = 1; n <= TOTAL_NIGHTS; n += 1) {
+    while (state.phase === 'night') {
+      const stats = computeShopStats(state);
+      const reserve = stats.fixedCost + 120;
+      for (const sid of SIGN_IDS) {
+        const cost = signNextCost(state, sid);
+        if (cost !== null && state.cash - cost >= reserve && buySign(state, sid)) break;
+      }
+      stepNight(state, dt, rng);
+    }
+    if (state.phase === 'ledger') {
+      advanceNight(state, rng);
+    } else {
+      break;
+    }
+  }
+  return state;
+}
+
+await test('catalog tables cover 8 nights, 6 signs, 6 foods, 5 deals, and 3 levels', () => {
+  assert.equal(LEVELS.length, 3);
+  assert.equal(SIGN_IDS.length, 6);
+  assert.equal(FOOD_IDS.length, 6);
+  assert.equal(DEAL_IDS.length, 5);
+  assert.equal(NIGHT_SCRIPTS.length, TOTAL_NIGHTS);
+  for (const id of SIGN_IDS) {
+    const def = SIGNS[id];
+    assert.ok(def.attnLv2 > def.attnLv1);
+    assert.ok(def.upkeepLv2 > def.upkeepLv1);
+  }
+  for (const id of FOOD_IDS) {
+    assert.ok(FOODS[id].cost > 0);
+  }
+  for (const id of DEAL_IDS) {
+    assert.ok(DEALS[id].cost > 0);
+  }
+});
+
+await test('buying and upgrading signs increases attention, upkeep, and unlocks synergies', () => {
+  const state = createGame(1, seeded(11));
+  state.cash = 10_000;
+  assert.equal(buySign(state, 'lanterns'), true);
+  assert.equal(state.signs.lanterns, 1);
+  assert.equal(buySign(state, 'tako_king'), true);
+  const stats = computeShopStats(state);
+  assert.ok(stats.synergies.includes('NEON CORNER'));
+  assert.equal(stats.signAttention, SIGNS.lanterns.attnLv1 + SIGNS.tako_king.attnLv1 + 10);
+  assert.equal(buySign(state, 'lanterns'), true);
+  assert.equal(state.signs.lanterns, 2);
+  // Cannot upgrade past LV2
+  assert.equal(buySign(state, 'lanterns'), false);
+});
+
+await test('sign spam without food triggers Tourist Trap and food upgrades clear it', () => {
+  const state = createGame(1, seeded(22));
+  state.cash = 10_000;
+  assert.equal(computeShopStats(state).touristTrapActive, false);
+  buySign(state, 'octopus');
+  const trapped = computeShopStats(state);
+  assert.equal(trapped.touristTrapActive, true);
+  buyFood(state, 'fresh_tako');
+  const balanced = computeShopStats(state);
+  assert.equal(balanced.touristTrapActive, false);
+  assert.ok(balanced.taste > trapped.taste);
+  assert.ok(balanced.fairValue > trapped.fairValue);
+});
+
+await test('deals activate, drink combo persists, and counter_ad neutralizes rival blitz', () => {
+  const state = createGame(1, seeded(33));
+  state.cash = 5000;
+  state.leftRival.open = true;
+  state.leftRival.adTimer = 5;
+  assert.equal(triggerDeal(state, 'counter_ad'), true);
+  assert.equal(state.leftRival.adTimer, 0);
+  assert.ok(state.dealTimers.counter_ad > 0);
+
+  assert.equal(triggerDeal(state, 'drink_combo'), true);
+  assert.equal(state.drinkCombo, true);
+  assert.equal(triggerDeal(state, 'drink_combo'), false);
+  const stats = computeShopStats(state);
+  assert.equal(stats.plateMargin, stats.effectivePrice + 240 - stats.cogs);
+});
+
+await test('callout and Billiken foot rub respect cooldowns and advanceNight resets timed deals', () => {
+  const state = createGame(1, seeded(44));
+  state.cash = 10_000;
+  assert.equal(rubBilliken(state), false);
+  buySign(state, 'billiken');
+  const cashBefore = state.cash;
+  assert.equal(rubBilliken(state), true);
+  assert.equal(state.cash, cashBefore + 60);
+  assert.equal(rubBilliken(state), false);
+
+  assert.equal(triggerCallout(state), true);
+  assert.equal(triggerCallout(state), false);
+  assert.equal(adjustPrice(state, 1), true);
+  assert.equal(adjustPrice(state, -1), true);
+
+  // Advance through night 1 to ledger, then open night 2
+  const rng = seeded(45);
+  for (let i = 0; i < NIGHT_DURATION * 10 + 5; i += 1) {
+    if (state.phase === 'night') stepNight(state, 0.1, rng);
+  }
+  assert.equal(state.phase, 'ledger');
+  assert.equal(advanceNight(state, rng), true);
+  assert.equal(state.night, 2);
+  assert.equal(state.leftRival.open, true);
+});
+
+await test('balanced strategy outperforms passive and sign-spam runs across all difficulty levels', () => {
+  const balScores: number[] = [];
+  for (const levelIdx of [0, 1, 2]) {
+    const bal = simulateBalanced(levelIdx, 700 + levelIdx);
+    const pas = simulatePassive(levelIdx, 700 + levelIdx);
+    const spam = simulateSignSpam(levelIdx, 700 + levelIdx);
+
+    assert.equal(bal.phase, 'won', `level ${String(levelIdx)} balanced should win`);
+    assert.ok(bal.totalProfit > 0, `level ${String(levelIdx)} balanced profit positive`);
+    const balScore = finalScore(bal);
+    const pasScore = finalScore(pas);
+    const spamScore = finalScore(spam);
+    balScores.push(balScore);
+    assert.ok(balScore > 0 && balScore < 200_000, `score=${String(balScore)}`);
+    assert.ok(
+      pas.phase === 'lost' || pasScore < balScore * 0.35,
+      `level ${String(levelIdx)}: passive (${String(pasScore)}, ${pas.phase}) should lose or <0.35x balanced (${String(balScore)})`,
+    );
+    assert.ok(
+      balScore > spamScore * 1.5,
+      `level ${String(levelIdx)}: balanced (${String(balScore)}) should crush sign-spam (${String(spamScore)})`,
+    );
+    assert.ok(rankFor(bal).length > 0);
+  }
+  assert.ok(
+    (balScores[0] ?? 0) < (balScores[2] ?? 0),
+    `difficulty scaling: lvl0 (${String(balScores[0])}) < lvl2 (${String(balScores[2])})`,
+  );
+});
+
+await test('i18n dictionaries stay aligned with matching non-empty keys and placeholders', () => {
+  const jaKeys = Object.keys(DICTS.ja).sort();
+  const koKeys = Object.keys(DICTS.ko).sort();
+  const heKeys = Object.keys(DICTS.he).sort();
+  assert.deepEqual(koKeys, jaKeys, 'ko keys match ja keys');
+  assert.deepEqual(heKeys, jaKeys, 'he keys match ja keys');
+  for (const key of jaKeys) {
+    const expected = placeholdersOf(key);
+    for (const [lang, dict] of Object.entries(DICTS)) {
+      const val = (dict as Record<string, string>)[key] ?? '';
+      assert.ok(val.trim().length > 0, `${lang} missing translation for "${key}"`);
+      assert.deepEqual(
+        placeholdersOf(val),
+        expected,
+        `${lang} placeholder mismatch for "${key}": "${val}"`,
+      );
+    }
+  }
+});
