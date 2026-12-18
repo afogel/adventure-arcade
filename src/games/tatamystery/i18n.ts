@@ -533,6 +533,16 @@ export const t = gameTranslator({
       '左の木印は窪みに合うが、神棚に納められた対になる片割れがまだ足りない。',
     'The right cedar half fits the recess, but its twin from the lattice house across the alley is still missing.':
       '右の木印は窪みに合うが、路地向かいの格子の家にある対の片割れがまだ見つかっていない。',
+    'The iron-strapped lid creaks upward, revealing a folded merchant ledger tucked inside.':
+      '鉄金具の蓋がきしみながら上へ開き、中に納められた折り畳まれた大福帳が現れた。',
+    'The cedar cupboard glides open on lacquer trays, folded indigo cloth, and a dark tea caddy.':
+      '杉戸棚がすべり開き、漆の盆や藍染めの布、黒い茶筒が並ぶ奥が姿を現した。',
+    'The painted screen slides back to reveal stacked paulownia boxes and rolled calligraphy scrolls.':
+      '絵入りの襖が奥へすべり、積み上げられた桐箱と書画の巻物が並んだ押入れが現れた。',
+    'An iron-bound merchant ledger lies inside the open storehouse chest, its last winter page folded down.':
+      '開いた蔵の長持の中に鉄金具の大福帳が納められ、最後の冬の頁が折られている。',
+    'A quiet hemp robe hanging beside the upper tansu chest.':
+      '二階の箪笥の傍らに、質素な麻の羽織が静かに掛かっている。',
     'A shallow cedar recess awaits the two halves of the family crest.':
       '浅い杉の彫り窪みが、合わさるべきふたつの家印を待っている。',
   },
@@ -1086,6 +1096,16 @@ export const t = gameTranslator({
       '왼쪽 삼나무 반쪽은 홈에 맞지만 가정 신단에 둔 짝이 아직 빠져 있다.',
     'The right cedar half fits the recess, but its twin from the lattice house across the alley is still missing.':
       '오른쪽 삼나무 반쪽은 홈에 맞지만 골목 건너 격자의 집에서 찾을 짝이 아직 빠져 있다.',
+    'The iron-strapped lid creaks upward, revealing a folded merchant ledger tucked inside.':
+      '무쇠 띠가 둘린 뚜껑이 삐걱이며 위로 열리고, 안에 접혀 놓인 상점 장부가 모습을 드러낸다.',
+    'The cedar cupboard glides open on lacquer trays, folded indigo cloth, and a dark tea caddy.':
+      '삼나무 찬장이 미끄러져 열리며 옻칠 쟁반과 접힌 쪽빛 천, 짙은 차통이 드러난다.',
+    'The painted screen slides back to reveal stacked paulownia boxes and rolled calligraphy scrolls.':
+      '산수화가 그려진 미닫이가 뒤로 열리며 차곡차곡 쌓인 오동나무 상자와 두루마리 서화가 나타난다.',
+    'An iron-bound merchant ledger lies inside the open storehouse chest, its last winter page folded down.':
+      '열린 곳간 궤짝 안에 무쇠 장식 상점 장부가 놓여 있고 마지막 겨울 쪽이 접혀 있다.',
+    'A quiet hemp robe hanging beside the upper tansu chest.':
+      '위층 장롱 곁에 소박한 삼베 겉옷이 걸려 있다.',
     'A shallow cedar recess awaits the two halves of the family crest.':
       '얕은 삼나무 홈이 하나로 합쳐질 두 가문 인장 반쪽을 기다리고 있다.',
   },
@@ -1629,6 +1649,16 @@ export const t = gameTranslator({
       'חצי הארז השמאלי מתאים לשקע, אך תאומו ממקדש הבית עדיין חסר.',
     'The right cedar half fits the recess, but its twin from the lattice house across the alley is still missing.':
       'חצי הארז הימני מתאים לשקע, אך תאומו מבית הסבכה שמעבר לסמטה עדיין חסר.',
+    'The iron-strapped lid creaks upward, revealing a folded merchant ledger tucked inside.':
+      'המכסה המחוזק בברזל חורק ונפתח כלפי מעלה, וחושף פנקס סוחרים מקופל המונח בפנים.',
+    'The cedar cupboard glides open on lacquer trays, folded indigo cloth, and a dark tea caddy.':
+      'ארון הארז מחליק ונפתח וחושף מגשי לכה, בדי אינדיגו מקופלים וקופסת תה כהה.',
+    'The painted screen slides back to reveal stacked paulownia boxes and rolled calligraphy scrolls.':
+      'המחיצה המצוירת מחליקה לאחור וחושפת תיבות עץ פאולוניה מוערמות ומגילות קליגרפיה גלולות.',
+    'An iron-bound merchant ledger lies inside the open storehouse chest, its last winter page folded down.':
+      'פנקס סוחרים מחוזק בברזל מונח בתוך תיבת המחסן הפתוחה, ודף החורף האחרון שלו מקופל.',
+    'A quiet hemp robe hanging beside the upper tansu chest.':
+      'גלימת קנבוס שקטה תלויה לצד שידת הטאנסו העליונה.',
     'A shallow cedar recess awaits the two halves of the family crest.':
       'שקע ארז רדוד ממתין לשני חצאיו של סמל המשפחה.',
   },

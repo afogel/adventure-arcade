@@ -394,7 +394,7 @@ export const LANTERNS: Readonly<Record<string, LanternSpec>> = {
   storehouse: { index: 0, u: 0.2663, v: 0.25, reach: 0.035, off: 0.35, lit: 1.75 },
   darkpass: { index: 0, u: 0.696, v: 0.38, reach: 0.035, off: 0.4, lit: 2.1 },
   hanging: { index: 0, u: 0.288, v: 0.3, reach: 0.035, off: 0.35, lit: 1.9 },
-  slant: { index: 0, u: 0.594, v: 0.374, reach: 0.07, off: 0.35, lit: 1.75 },
+  slant: { index: 0, u: 0.297, v: 0.374, reach: 0.035, off: 0.35, lit: 1.75 },
 };
 
 /** Alternate state-specific view stops that share a parent place via `view`. */
@@ -703,9 +703,9 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
     puzzles.push({
       id: 'gate-latch',
       kind: 'use',
-      u: 0.5,
-      v: 0.56,
-      reach: 0.09,
+      u: 0.25,
+      v: 0.54,
+      reach: 0.045,
       label: 'Gate bolt',
       when: '!gate-open',
       needs: 'gate-key',
@@ -1161,16 +1161,16 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
     puzzles.push({
       id: 'storehouse-ledger',
       kind: 'use',
-      u: 0.105,
-      v: 0.69,
-      reach: 0.038,
+      u: 0.101,
+      v: 0.685,
+      reach: 0.028,
       label: 'Merchant ledger',
-      when: '!read-storehouse-ledger',
+      when: { all: ['storehouse-chest', '!read-storehouse-ledger'] },
       act: [
         { set: 'read-storehouse-ledger' },
         { sound: 'cloth' },
         {
-          say: 'An iron-bound merchant ledger rests atop the storehouse chest, its last winter page folded down.',
+          say: 'An iron-bound merchant ledger lies inside the open storehouse chest, its last winter page folded down.',
         },
         {
           note: 'Storehouse ledger (House 1): "Stair box code 4-2-7 (brazier corners, two roofs, seven treads). Across the alley, the household shrine latch answers: one empty peg, three pine birds, one red maple leaf."',
@@ -1848,9 +1848,9 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'gate',
     [
       {
-        u: 0.82,
-        v: 0.72,
-        reach: 0.09,
+        u: 0.41,
+        v: 0.68,
+        reach: 0.04,
         say: 'Moss creeping across the old stone and mortar boundary wall.',
         sound: 'stone',
       },
@@ -1860,9 +1860,9 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'alley',
     [
       {
-        u: 0.82,
+        u: 0.34,
         v: 0.72,
-        reach: 0.09,
+        reach: 0.04,
         say: 'Hooped wooden water barrels tucked along the plaster wall.',
         sound: 'wood',
       },
@@ -1884,11 +1884,18 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'slant',
     [
       {
-        u: 0.4,
+        u: 0.2,
         v: 0.49,
-        reach: 0.08,
+        reach: 0.04,
         say: 'A small lattice window looking down onto the tiles.',
         sound: 'wood',
+      },
+      {
+        u: 0.8,
+        v: 0.48,
+        reach: 0.04,
+        say: 'A quiet hemp robe hanging beside the upper tansu chest.',
+        sound: 'cloth',
       },
     ],
   ],

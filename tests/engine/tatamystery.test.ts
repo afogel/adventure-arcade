@@ -245,7 +245,7 @@ await test('back ways into rings face naturally and visible ring exits walk thro
 
   const slantToCabinet = checkWay('slant', 'cabinet');
   assert.ok(Math.abs((slantToCabinet.facing ?? -1) - 0.25) < 1e-4);
-  assert.equal(slantToCabinet.how, 'step');
+  assert.equal(slantToCabinet.how, undefined);
 
   assert.equal(checkWay('entrance', 'street').how, undefined);
   assert.equal(checkWay('front', 'entrance').how, 'step');
@@ -412,7 +412,7 @@ await test('tactile details cover every stop across all 50 stops', () => {
   assert.equal(STOPS.length, 50);
   assert.equal(WORLD.places.length, 43);
   assert.equal(VIEW_ONLY.size, 7);
-  assert.equal(STOPS.filter((stop) => stop.ring === true).length, 28);
+  assert.equal(STOPS.filter((stop) => stop.ring === true).length, 31);
   for (const stop of STOPS) {
     assert.ok((DETAILS.get(stop.id)?.length ?? 0) > 0, `missing tactile DETAILS for ${stop.id}`);
   }
@@ -552,7 +552,7 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
   assert.ok(slantLamp !== undefined && slantLantern !== undefined);
   assert.equal(slantLamp.u, slantLantern.u);
   assert.equal(slantLamp.v, slantLantern.v);
-  assert.equal(slantLantern.u, 0.594);
+  assert.equal(slantLantern.u, 0.297);
   assert.equal(slantLantern.v, 0.374);
 
   // symmetric doorway back from alley to cabinet
@@ -576,8 +576,13 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
     ['courtyard', 'wellcourt', 0.14],
     ['backroom', 'wellcourt', 0.14],
     ['garden', 'storehouse', 0.14],
+    ['garden', 'gate', 0.14],
+    ['gate', 'garden', 0.14],
     ['boxstairs', 'kitchen', 0.14],
     ['entry', 'bkitchen', 0.14],
+    ['entry', 'alley', 0.14],
+    ['cabinet', 'alley', 0.14],
+    ['alley', 'cabinet', 0.14],
     ['bkitchen', 'sixmat', 0.14],
     ['sixmat', 'bkitchen', 0.14],
     ['hanging', 'bcourt', 0.14],
@@ -692,12 +697,35 @@ await test('Myst puzzle chain gates House 2 behind the stair drawers, cedar box,
     'garden -> storehouse opens once storehouse-unlocked is set',
   );
 
-  // Storehouse chest ledger and loft tea slip become interactive once storehouse is reached
+  // Storehouse chest opens to reveal merchant ledger; eightmat cupboard & great fusuma slide open and shut
   assert.ok(world.restore({ ...world.snapshot(), at: 'storehouse' }));
+  assert.equal(
+    world.hotspots().some((spot) => spot.id === 'storehouse-ledger'),
+    false,
+    'storehouse-ledger stays hidden while chest lid is shut',
+  );
+  world.touch('part-storehouse-chest');
+  assert.equal(world.fact('storehouse-chest'), true);
+  assert.ok(world.hotspots().some((spot) => spot.id === 'storehouse-ledger'));
   const ledgerNotes = world.state.notes.length;
   world.touch('storehouse-ledger');
   assert.equal(world.fact('read-storehouse-ledger'), true);
   assert.equal(world.state.notes.length, ledgerNotes + 1);
+  world.touch('part-storehouse-chest-shut');
+  assert.equal(world.fact('storehouse-chest'), false);
+
+  assert.ok(world.restore({ ...world.snapshot(), at: 'eightmat' }));
+  world.touch('part-eightmat-cupboard');
+  assert.equal(world.fact('eightmat-cupboard'), true);
+  world.touch('part-eightmat-cupboard-shut');
+  assert.equal(world.fact('eightmat-cupboard'), false);
+
+  assert.ok(world.restore({ ...world.snapshot(), at: 'great' }));
+  world.touch('part-great-fusuma');
+  assert.equal(world.fact('great-fusuma'), true);
+  world.touch('part-great-fusuma-shut');
+  assert.equal(world.fact('great-fusuma'), false);
+
   assert.ok(world.restore({ ...world.snapshot(), at: 'loft' }));
   world.touch('loft-tea-slip');
   assert.equal(world.fact('read-loft-tea-note'), true);
@@ -925,7 +953,7 @@ await test('compass orientation matches every doorway bearing and pans smoothly 
   assert.ok(Math.abs(angleDiff(facing('brazier', 0.595), Math.PI)) < 1e-3);
   assert.ok(Math.abs(angleDiff(facing('brazier', 0.785), 0)) < 1e-3);
 
-  for (const id of ['street', 'front', 'alley']) {
+  for (const id of ['street', 'front']) {
     const stop = RAW_STOPS.find((one) => one.id === id);
     assert.ok(stop, `missing stop ${id}`);
     const herePlan = planOf(stop.id);
@@ -947,9 +975,10 @@ await test('compass orientation matches every doorway bearing and pans smoothly 
 await test('ringUForHeading round-trips ring headings and cross-room ring transitions face forward', () => {
   const angleDiff = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Math.cos(a - b));
   assert.equal(ringUForHeading('loft', 0), undefined);
+  assert.equal(ringUForHeading('slant', 0), undefined);
   let anchored = 0;
   for (const stop of RAW_STOPS) {
-    if (!('ring' in stop) || stop.id === 'loft') continue;
+    if (!('ring' in stop) || stop.id === 'loft' || stop.id === 'slant') continue;
     anchored++;
     for (let k = 0; k < 24; k++) {
       const heading = (k / 24) * Math.PI * 2;
@@ -963,7 +992,7 @@ await test('ringUForHeading round-trips ring headings and cross-room ring transi
       );
     }
   }
-  assert.equal(anchored, 27);
+  assert.equal(anchored, 29);
 
   for (const [fromId, toId] of [
     ['boxstairs', 'brazier'],

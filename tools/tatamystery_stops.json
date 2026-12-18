@@ -942,6 +942,23 @@
         }
       ],
       "sheets": ["424.png", ["425.png", 0.16, 1.0]],
+      "parts": [
+        {
+          "id": "storehouse-chest",
+          "sheet": "603.png",
+          "opened_sheets": ["603.png", ["425.png", 0.16, 1.0]],
+          "box": [0.072, 0.585, 0.13, 0.76],
+          "u": 0.101,
+          "v": 0.68,
+          "reach": 0.032,
+          "closeU": 0.101,
+          "closeV": 0.605,
+          "closeReach": 0.024,
+          "sound": "wood",
+          "closeSound": "shut",
+          "says": "The iron-strapped lid creaks upward, revealing a folded merchant ledger tucked inside."
+        }
+      ],
       "ring": true,
       "alive": [
         {
@@ -1073,10 +1090,9 @@
     },
     {
       "id": "gate",
-      "sheet": "289.png",
-      "fov": 62,
-      "near": 1.5,
-      "far": 20,
+      "fov": 360,
+      "near": 2.0,
+      "far": 12,
       "at": [0, 1.5, 0],
       "yaw": 0,
       "ambient": [1, 1, 0.98],
@@ -1084,42 +1100,51 @@
       "ways": [
         {
           "to": "alley",
-          "u": 0.5,
-          "v": 0.47
+          "u": 0.25,
+          "v": 0.5,
+          "facing": 0.25
         },
         {
           "to": "garden",
-          "u": 0.5,
-          "v": 0.94,
-          "back": true
+          "u": 0.75,
+          "v": 0.55,
+          "back": true,
+          "facing": 0.27
         }
       ],
       "finds": [
         {
           "id": "moss",
-          "u": 0.47,
+          "u": 0.25,
           "v": 0.3,
-          "reach": 0.11
+          "reach": 0.035
         }
       ],
+      "sheets": ["599.png", "600.png"],
+      "ring": true,
+      "sun": {
+        "u": 0.74,
+        "v": 0.18,
+        "strength": 0.42
+      },
       "alive": [
         {
           "kind": "sway",
-          "u": 0.2,
-          "v": 0.75,
-          "r": 0.25
+          "u": 0.08,
+          "v": 0.72,
+          "r": 0.06
         },
         {
           "kind": "sway",
-          "u": 0.45,
-          "v": 0.27,
-          "r": 0.15
+          "u": 0.78,
+          "v": 0.26,
+          "r": 0.12
         },
         {
           "kind": "leaves",
-          "u": 0.3,
-          "v": 0.1,
-          "r": 0.5
+          "u": 0.76,
+          "v": 0.2,
+          "r": 0.16
         }
       ]
     },
@@ -1270,59 +1295,67 @@
     },
     {
       "id": "alley",
-      "sheet": "202.png",
-      "fov": 62,
-      "near": 1.5,
-      "far": 25,
+      "fov": 360,
+      "near": 2.0,
+      "far": 12,
       "at": [0, 1.5, 0],
       "yaw": 0,
       "ambient": [1, 1, 0.98],
       "lamps": [],
       "ways": [
         {
+          "to": "cabinet",
+          "u": 0.115,
+          "v": 0.52,
+          "facing": 0.25
+        },
+        {
           "to": "entry",
-          "u": 0.52,
+          "u": 0.29,
           "v": 0.52,
           "facing": 0.25
         },
         {
           "to": "gate",
-          "u": 0.5,
-          "v": 0.94,
-          "back": true
-        },
-        {
-          "to": "cabinet",
-          "u": 0.3,
-          "v": 0.48
+          "u": 0.75,
+          "v": 0.52,
+          "back": true,
+          "facing": 0.75
         }
       ],
       "finds": [
         {
           "id": "ladle",
-          "u": 0.2,
+          "u": 0.095,
           "v": 0.74,
-          "reach": 0.11
+          "reach": 0.035
         }
       ],
+      "sheets": ["601.png", "602.png"],
+      "ring": true,
+      "sun": {
+        "u": 0.28,
+        "v": 0.2,
+        "strength": 0.4
+      },
       "alive": [
         {
           "kind": "sway",
-          "u": 0.9,
-          "v": 0.2,
-          "r": 0.15
+          "u": 0.42,
+          "v": 0.22,
+          "r": 0.08
         },
         {
           "kind": "leaves",
-          "u": 0.5,
-          "v": 0.1,
-          "r": 0.5
+          "u": 0.6,
+          "v": 0.18,
+          "r": 0.14
         },
         {
           "kind": "ripple",
-          "u": 0.2,
-          "v": 0.75,
-          "r": 0.04
+          "u": 0.095,
+          "v": 0.74,
+          "r": 0.025
         }
       ]
     },
@@ -1351,7 +1384,8 @@
           "to": "alley",
           "u": 0.755,
           "v": 0.54,
-          "back": true
+          "back": true,
+          "facing": 0.75
         }
       ],
       "finds": [
@@ -1502,7 +1536,8 @@
         {
           "to": "alley",
           "u": 0.76,
-          "v": 0.58
+          "v": 0.58,
+          "facing": 0.75
         },
         {
           "to": "altar",
@@ -1548,16 +1583,15 @@
     },
     {
       "id": "slant",
-      "sheet": "216.png",
-      "fov": 92,
-      "near": 1.2,
-      "far": 7,
+      "fov": 360,
+      "near": 2.0,
+      "far": 8,
       "at": [0, 1.5, 0],
       "yaw": 0,
       "ambient": [0.84, 0.81, 0.78],
       "lamps": [
         {
-          "u": 0.594,
+          "u": 0.297,
           "v": 0.374,
           "colour": [1, 0.78, 0.46],
           "reach": 4,
@@ -1569,8 +1603,8 @@
       "ways": [
         {
           "to": "cabinet",
-          "u": 0.48,
-          "v": 0.74,
+          "u": 0.24,
+          "v": 0.64,
           "back": true,
           "facing": 0.25
         }
@@ -1578,13 +1612,16 @@
       "finds": [
         {
           "id": "brace",
-          "u": 0.59,
+          "u": 0.295,
           "v": 0.54,
-          "reach": 0.07
+          "reach": 0.035
         }
       ],
+      "alive": [],
+      "sheets": ["216.png", "598.png"],
+      "ring": true,
       "sun": {
-        "u": 0.86,
+        "u": 0.43,
         "v": 0.48,
         "strength": 0.4
       }
@@ -1663,6 +1700,22 @@
         }
       ],
       "sheets": ["444.png", ["445.png", 0.24, 0.85]],
+      "parts": [
+        {
+          "id": "eightmat-cupboard",
+          "sheet": "604.png",
+          "opened_sheets": ["444.png", ["604.png", 0.24, 0.85]],
+          "box": [0.696, 0.422, 0.736, 0.604],
+          "slide": [0.04, 0],
+          "u": 0.716,
+          "v": 0.52,
+          "reach": 0.028,
+          "closeU": 0.752,
+          "closeV": 0.56,
+          "closeReach": 0.026,
+          "says": "The cedar cupboard glides open on lacquer trays, folded indigo cloth, and a dark tea caddy."
+        }
+      ],
       "ring": true,
       "sun": {
         "u": 0.6553,
@@ -1740,6 +1793,22 @@
         }
       ],
       "sheets": ["450.png", ["451.png", 0.25, 1]],
+      "parts": [
+        {
+          "id": "great-fusuma",
+          "sheet": "605.png",
+          "opened_sheets": ["450.png", ["605.png", 0.25, 1]],
+          "box": [0.676, 0.432, 0.708, 0.62],
+          "slide": [0.032, 0],
+          "u": 0.692,
+          "v": 0.525,
+          "reach": 0.028,
+          "closeU": 0.722,
+          "closeV": 0.525,
+          "closeReach": 0.026,
+          "says": "The painted screen slides back to reveal stacked paulownia boxes and rolled calligraphy scrolls."
+        }
+      ],
       "ring": true,
       "sun": {
         "u": 0.52,
