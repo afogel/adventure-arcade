@@ -213,6 +213,9 @@ export function explore(options: ExploreOptions): Explore | null {
     if (here.turns?.left !== undefined) placeIds.add(here.turns.left);
     if (here.turns?.right !== undefined) placeIds.add(here.turns.right);
     const viewIds: string[] = [];
+    if (typeof here.view !== 'string') {
+      for (const entry of here.view) viewIds.push(entry.view);
+    }
     for (const id of placeIds) {
       const target = placeById.get(id);
       if (target) viewIds.push(viewOf(target, world.state));

@@ -24,6 +24,7 @@ import {
   LANTERNS,
   STOPS,
   TOTAL,
+  VIEW_ONLY,
   WORLD,
 } from '../../src/games/tatamystery/world';
 
@@ -35,7 +36,7 @@ await test('the world has nothing wrong with it, and every room has a stop and a
     ),
     [],
   );
-  assert.equal(WORLD.places.length, STOPS.length);
+  assert.equal(WORLD.places.length, STOPS.length - VIEW_ONLY.size);
   for (const place of WORLD.places) assert.notEqual(place.name ?? '', '', `${place.id} has a name`);
 });
 
@@ -56,10 +57,14 @@ await test('there is one small thing for each room, each with something to say',
 /** Walks everywhere the ways and turns lead, solving the lock chain and noticing everything. */
 function wander(world: World): void {
   const over = (): boolean => world.state.ended !== null;
-  for (let pass = 0; pass < 3 && !over(); pass++) {
+  const progress = (): number =>
+    world.state.seen.length +
+    world.state.items.length +
+    (Number(world.fact('found')) || 0) +
+    Object.values(world.state.facts).filter(Boolean).length;
+  for (let pass = 0; pass < 5 && !over(); pass++) {
     const visited = new Set<string>();
-    const progressBefore =
-      world.state.seen.length + world.state.items.length + (Number(world.fact('found')) || 0);
+    const progressBefore = progress();
     const visit = (): void => {
       const here = world.state.at;
       if (visited.has(here) || over()) return;
@@ -91,9 +96,7 @@ function wander(world: World): void {
       }
     };
     visit();
-    const progressAfter =
-      world.state.seen.length + world.state.items.length + (Number(world.fact('found')) || 0);
-    if (progressAfter === progressBefore) break;
+    if (progress() === progressBefore) break;
   }
 }
 
@@ -402,8 +405,10 @@ await test('ground surfaces, lanterns, crickets, and spatial effects cover newly
   }
 });
 
-await test('tactile details cover every stop across all 46 stops', () => {
-  assert.equal(STOPS.length, 46);
+await test('tactile details cover every stop across all 62 stops', () => {
+  assert.equal(STOPS.length, 62);
+  assert.equal(WORLD.places.length, 55);
+  assert.equal(VIEW_ONLY.size, 7);
   assert.equal(STOPS.filter((stop) => stop.ring === true).length, 28);
   for (const stop of STOPS) {
     assert.ok((DETAILS.get(stop.id)?.length ?? 0) > 0, `missing tactile DETAILS for ${stop.id}`);
@@ -631,8 +636,12 @@ await test('Myst puzzle chain gates House 2 behind the stair drawers, cedar box,
   assert.ok(lockedGate.some((event) => event.type === 'sound' && event.name === 'wood'));
   assert.notEqual(world.fact('gate-open'), true);
 
-  // Inspect stair drawers close-up: folded letter, brass key, and cedar incense
+  // Stair drawers start shut (593.png) and crossfade to open (581.png) before yielding key & incense
   assert.ok(world.restore({ ...world.snapshot(), at: 'boxdrawers' }));
+  assert.equal(world.view, 'boxdrawers-shut');
+  world.touch('open-drawers');
+  assert.equal(world.fact('drawers-open'), true);
+  assert.equal(world.view, 'boxdrawers');
   const letterEvents = world.touch('drawer-letter');
   assert.ok(letterEvents.some((event) => event.type === 'noted'));
   assert.equal(world.fact('read-drawer-letter'), true);
@@ -641,6 +650,92 @@ await test('Myst puzzle chain gates House 2 behind the stair drawers, cedar box,
   world.touch('drawer-incense');
   assert.equal(world.fact('took-incense'), true);
   assert.deepEqual(world.state.items, ['gate-key', 'incense']);
+  world.touch('close-drawers');
+  assert.equal(world.view, 'boxdrawers-shut');
+
+  // Kitchen jars grant Gourd Iron Key -> unlock storehouse padlock -> unlock steps & garden -> storehouse
+  assert.ok(world.restore({ ...world.snapshot(), at: 'steps' }));
+  assert.equal(
+    world
+      .hotspots()
+      .some((spot) => spot.act.some((effect) => 'go' in effect && effect.go === 'storehouse')),
+    false,
+    'steps -> storehouse should be gated behind storehouse-unlocked',
+  );
+  assert.ok(world.restore({ ...world.snapshot(), at: 'garden' }));
+  assert.equal(
+    world
+      .hotspots()
+      .some((spot) => spot.act.some((effect) => 'go' in effect && effect.go === 'storehouse')),
+    false,
+    'garden -> storehouse should be gated behind storehouse-unlocked',
+  );
+  assert.ok(world.restore({ ...world.snapshot(), at: 'kitchenjars' }));
+  world.touch('jar-red-cord');
+  assert.ok(world.state.items.includes('storehouse-key'));
+  assert.ok(world.restore({ ...world.snapshot(), at: 'storelock' }));
+  assert.equal(world.view, 'storelock');
+  world.touch('padlock-bar', 'storehouse-key');
+  assert.equal(world.fact('storehouse-unlocked'), true);
+  assert.equal(world.view, 'storelock-open');
+  assert.equal(world.state.items.includes('storehouse-key'), false);
+  assert.ok(world.restore({ ...world.snapshot(), at: 'garden' }));
+  assert.equal(
+    world
+      .hotspots()
+      .some((spot) => spot.act.some((effect) => 'go' in effect && effect.go === 'storehouse')),
+    true,
+    'garden -> storehouse opens once storehouse-unlocked is set',
+  );
+
+  // Household shrine and stone water basin close-up toggles
+  assert.ok(world.restore({ ...world.snapshot(), at: 'kamidana' }));
+  assert.equal(world.view, 'kamidana');
+  world.touch('open-shrine');
+  assert.equal(world.view, 'kamidana-open');
+  world.touch('inspect-shrine-seal');
+  assert.equal(world.fact('seen-shrine-seal'), true);
+  world.touch('close-shrine');
+  assert.equal(world.view, 'kamidana');
+
+  assert.ok(world.restore({ ...world.snapshot(), at: 'waterbasin' }));
+  assert.equal(world.view, 'waterbasin');
+  world.touch('turn-spout');
+  assert.equal(world.view, 'waterbasin-full');
+  world.touch('inspect-maple');
+  assert.equal(world.fact('seen-maple-leaf'), true);
+  world.touch('shut-spout');
+  assert.equal(world.view, 'waterbasin');
+
+  // Stone well close-up toggles cleanly between wellclose and wellclose-drawn without duplicating notes
+  assert.ok(world.restore({ ...world.snapshot(), at: 'wellclose' }));
+  assert.equal(world.view, 'wellclose');
+  const firstWellNotes = world.state.notes.length;
+  world.touch('well-rope');
+  assert.equal(world.fact('pulled-well-rope'), true);
+  assert.equal(world.view, 'wellclose-drawn');
+  assert.equal(world.state.notes.length, firstWellNotes + 1);
+  world.touch('lower-bucket');
+  assert.equal(world.view, 'wellclose');
+  world.touch('well-rope');
+  assert.equal(world.view, 'wellclose-drawn');
+  assert.equal(world.state.notes.length, firstWellNotes + 1);
+
+  // Sunken hearth close-up transitions from stir-hearth -> prepare-tea -> clear-tea
+  assert.ok(world.restore({ ...world.snapshot(), at: 'hearthclose' }));
+  assert.equal(world.view, 'hearthclose');
+  world.touch('stir-hearth');
+  assert.equal(world.fact('stirred-hearth'), true);
+  const preTeaNotes = world.state.notes.length;
+  world.touch('prepare-tea');
+  assert.equal(world.fact('tea-prepared'), true);
+  assert.equal(world.view, 'hearthclose-tea');
+  assert.equal(world.state.notes.length, preTeaNotes + 1);
+  world.touch('clear-tea');
+  assert.equal(world.view, 'hearthclose');
+  world.touch('prepare-tea');
+  assert.equal(world.view, 'hearthclose-tea');
+  assert.equal(world.state.notes.length, preTeaNotes + 1);
 
   // Inspect & unlock the cedar puzzle box in boxstairs for split seal half
   assert.ok(world.restore({ ...world.snapshot(), at: 'boxstairs' }));
@@ -666,15 +761,17 @@ await test('Myst puzzle chain gates House 2 behind the stair drawers, cedar box,
     'gate -> alley opens once gate-latch is unlocked',
   );
 
-  // Light winter cedar incense & complete the split family seal at the House 2 altar
-  assert.ok(world.restore({ ...world.snapshot(), at: 'altar' }));
-  const missingHalf = world.touch('puzzle-seal');
+  // Altar close-up shares state with the altar room and transitions cleanly to altarclose-complete
+  assert.ok(world.restore({ ...world.snapshot(), at: 'altarclose' }));
+  assert.equal(world.view, 'altarclose');
+  const missingHalf = world.touch('altarclose-seal');
   assert.ok(missingHalf.some((event) => event.type === 'sound' && event.name === 'wood'));
   assert.notEqual(world.fact('seal-complete'), true);
-  world.touch('altar-incense', 'incense');
+  world.touch('altarclose-incense', 'incense');
   assert.equal(world.fact('incense-lit'), true);
-  world.touch('puzzle-seal', 'seal-half');
+  world.touch('altarclose-seal', 'seal-half');
   assert.equal(world.fact('seal-complete'), true);
+  assert.equal(world.view, 'altarclose-complete');
   assert.deepEqual(world.state.items, ['family-seal']);
 });
 

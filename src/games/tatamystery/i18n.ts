@@ -361,6 +361,108 @@ export const t = gameTranslator({
     'A narrow service passage along the street wall, shut with paper screens.':
       '表通りの壁に沿った狭い勝手口、障子で閉ざされている。',
     'Glass veranda doors looking out toward the moss garden.': '苔庭を見渡す縁側のガラス戸。',
+    'The storehouse padlock': '蔵の錠前',
+    'The household shrine': '神棚',
+    'The stone water basin': 'つくばいの水鉢',
+    'The wall of tools': '道具壁',
+    'The kitchen shelves': '台所の棚',
+    'The alcove scroll': '床の間の掛け軸',
+    'The stone well': '石井戸',
+    'The sunken hearth': '囲炉裏',
+    'The family altar': '仏壇',
+    'Gourd Iron Key': '瓢箪の鉄鍵',
+    'Pull open': '引き開ける',
+    'Untie cord': '紐をほどく',
+    Padlock: '南京錠',
+    'Open doors': '扉を開ける',
+    'Broken seal': '割れた印章',
+    'Turn water': '水を通す',
+    'Maple leaf': '紅葉の葉',
+    'Empty peg': '空の木釘',
+    'Pine & birds': '松と三羽の鳥',
+    'Draw water': '水を汲む',
+    'Lower bucket': '桶を下ろす',
+    'Stir ash': '灰をならす',
+    'Prepare tea': '茶を点てる',
+    'Tidy tea set': '茶道具を片付ける',
+    'All four stair drawers slide smoothly open on their runners.':
+      '四段の階段引き出しが、敷居の上を滑らかに引き出された。',
+    'A heavy iron key with a gourd-shaped bow lies inside the fourth stoneware jar.':
+      '四つ目の甕の底に、瓢箪型の持ち手がついた重い鉄の鍵が沈んでいた。',
+    'Kitchen shelves (House 1): untied the red cord around the fourth stoneware jar and found a heavy iron key for the storehouse padlock.':
+      '台所の棚（一の家）：四つ目の甕に結ばれた赤い組紐をほどき、蔵の南京錠を開ける重い鉄鍵を見つけた。',
+    'The iron key turns in the gourd keyhole and the heavy bar slides free.':
+      '鉄の鍵が瓢箪型の鍵穴で回り、重い閂がするりと抜けた。',
+    'Storehouse door (House 1): unlocked the gourd-keyhole padlock and drew back the iron bar.':
+      '蔵の扉（一の家）：瓢箪鍵穴の南京錠を外し、鉄の閂を引き抜いた。',
+    'A square iron padlock with a gourd-shaped keyhole bars the black-and-white storehouse door.':
+      '白と黒の蔵戸を、瓢箪型の鍵穴を持つ四角い鉄の南京錠が閉ざしている。',
+    'The tiny cedar doors swing open, revealing half of a broken wooden seal.':
+      '小さな杉の扉が開き、割れ目のある丸い木の印章の片割れが現れた。',
+    'Half of a round carved wooden seal rests inside the household shrine.':
+      '彫りのある丸い木の印章の半分が、神棚の奥に納められている。',
+    'Household shrine (House 2): half of the broken round wooden seal rests behind the tiny cedar doors, matching the split crest in House 1.':
+      '神棚（二の家）：小さな杉扉の奥に、一の家のからくり箱にある片割れと対になる木の家印の半分が納められていた。',
+    'Clear water runs from the bamboo spout, filling the stone basin to the brim.':
+      '竹樋から澄んだ水が流れ落ち、石の水鉢が縁まで満たされた。',
+    'A single red maple leaf drifts quietly across the brimming stone basin.':
+      '縁まで湛えられた水面に、赤いもみじが一枚静かに浮かんでいる。',
+    'Garden water basin (House 2): clear spring water brims beneath the bamboo ladle, carrying one red maple leaf.':
+      '庭のつくばい（二の家）：竹ひしゃくの下で清水が満ち、赤い紅葉の葉が一枚浮かんでいた。',
+    'One wooden peg in the middle of the row stands empty, a pale mark left in the plaster dust.':
+      '横一列の木釘の真ん中だけが空いており、白壁に薄く跡が残っている。',
+    'Entrance tool wall (House 1): every tool hangs on its peg except one bare peg in the middle of the row.':
+      '玄関の道具壁（一の家）：道具はそれぞれの釘に掛かっているが、真ん中の木釘一本だけが空のままだった。',
+    'Three tiny ink birds fly past a twisted pine rooted on a mountain rock.':
+      '岩山に根を張る曲がった松のそばを、三羽の小さな墨絵の鳥が飛び交う。',
+    'Alcove scroll (House 1): three ink birds crossing a twisted pine above the blue-and-white flower vase.':
+      '床の間の掛け軸（一の家）：染付の花瓶の上で、岩松をかすめて三羽の墨絵の鳥が舞っている。',
+    'The wooden pulley creaks as the cedar bucket rises brimming with cold spring water.':
+      '木の滑車が軋み、冷たい清水を縁まで湛えた杉手桶が引き上がった。',
+    'Stone well (House 1): drew up a cedar bucket brimming with cold, clear spring water from the mossy shaft.':
+      '石井戸（一の家）：苔むした井筒の奥から、澄んだ冷水を湛えた杉手桶を引き上げた。',
+    'Iron chopsticks part the pale ash; faint warmth still lingers beneath the black kettle.':
+      '火箸が白い灰をかき分けると、黒い鉄瓶の下にほのかな温もりが残っていた。',
+    'Tea room hearth (House 2): pale ash and charcoal still hold gentle warmth beneath the iron kettle and wooden fish hook.':
+      '茶室の囲炉裏（二の家）：木魚の自在鉤に掛かった鉄瓶の下、白い灰と炭に柔らかな温もりが残っていた。',
+    'You ladle hot water from the iron kettle and whisk a fragrant bowl of green matcha.':
+      '鉄瓶の湯を柄杓で汲み、香り立つ一服の抹茶を静かに点てた。',
+    'Tea room hearth (House 2): whisked a quiet bowl of matcha beside the sunken hearth while dusk settled over the garden.':
+      '茶室の囲炉裏（二の家）：庭に夕闇が降りるなか、囲炉裏の傍らで静かに一服の抹茶を点てた。',
+    'A hammered iron ring pull set into the top cedar drawer.':
+      '一番上の杉引き出しにはめ込まれた、打ち出し鉄の丸鐶。',
+    'The carved iron leaf pull guarding the lower stair drawer.':
+      '下段の階段引き出しを留める、葉を模した鉄の引手金具。',
+    'Thick lime plaster framing the iron-plated door jamb.':
+      '鉄張りの扉枠を厚く塗り込めた白漆喰の土蔵壁。',
+    'Heavy wrought-iron studs across the painted steel door.':
+      '黒漆喰の鉄扉に打ち並べられた重厚な鍛鉄の鋲。',
+    'Fresh green sakaki leaves standing beside the miniature shrine.':
+      '小さな社殿の両脇に供えられた青々とした榊の小枝。',
+    'White porcelain vases flanking the open cedar sanctuary.':
+      '開かれた杉の神殿を左右から挟む白い磁器の榊立て。',
+    'A bamboo ladle resting dry across the rough stone rim.':
+      '荒削りな石鉢の縁に乾いたまま渡された竹の柄杓。',
+    'A carved bamboo ladle bridged over the brimming water basin.':
+      'なみなみと張った清水の水面に渡された竹の柄杓。',
+    'A woven straw rain cape hanging against lime-washed plaster.':
+      '白い土壁にもたれて下がる、藁で編んだ古い蓑。',
+    'Coiled hemp rope looped neatly upon its cedar peg.':
+      '杉の木釘にくるりと束ねて掛けられた麻縄。',
+    'Cool glazed stoneware jars lined cleanly along the cedar shelf.':
+      '杉の造り付け棚に並んだ冷やかな釉薬の甕。',
+    'Cut flowers resting in a blue-and-white vase beneath the scroll.':
+      '掛け軸の下、染付の花入れに挿された一枝の花。',
+    'A hooped cedar bucket waiting beside the square well curb.':
+      '四角い木枠の井桁の傍らに置かれた竹箍の杉手桶。',
+    'Damp hemp rope coiled neatly beside the wooden pulley.':
+      '木の滑車の傍らに、濡れた麻縄がきれいに巻かれている。',
+    'A carved wooden carp sliding smoothly along the kettle hook.':
+      '自在鉤の竿を滑らかに上下する彫り木の魚木。',
+    'Open black lacquer doors inlaid with delicate gold latticework.':
+      '繊細な金格子をはめ込んだ、開かれた黒漆の扉。',
+    'The joined cedar crest rests flush in the lacquer dais beneath warm candle flame.':
+      '合わさった杉の家印が、温かな灯明の下で漆の台座にぴったり納まっている。',
   },
   ko: {
     Letters: '편지',
@@ -739,6 +841,108 @@ export const t = gameTranslator({
       '길가 벽을 따라 난 좁은 통로, 창호지 문으로 닫혀 있다.',
     'Glass veranda doors looking out toward the moss garden.':
       '이끼 정원이 내다보이는 툇마루 유리문.',
+    'The storehouse padlock': '곳간 자물쇠',
+    'The household shrine': '가정 신단',
+    'The stone water basin': '돌 물확',
+    'The wall of tools': '도구 벽',
+    'The kitchen shelves': '부엌 선반',
+    'The alcove scroll': '도코노마 족자',
+    'The stone well': '돌 우물',
+    'The sunken hearth': '바닥 화로',
+    'The family altar': '가문의 불단',
+    'Gourd Iron Key': '호리병 무쇠 열쇠',
+    'Pull open': '당겨 열기',
+    'Untie cord': '끈 풀기',
+    Padlock: '자물쇠',
+    'Open doors': '문 열기',
+    'Broken seal': '부러진 인장',
+    'Turn water': '물 틀기',
+    'Maple leaf': '단풍잎',
+    'Empty peg': '빈 나무 못',
+    'Pine & birds': '소나무와 새 세 마리',
+    'Draw water': '물 긷기',
+    'Lower bucket': '두레박 내리기',
+    'Stir ash': '재 젓기',
+    'Prepare tea': '차 타기',
+    'Tidy tea set': '다기 정리',
+    'All four stair drawers slide smoothly open on their runners.':
+      '네 칸의 계단 서랍이 문틀 위를 매끄럽게 미끄러져 열렸다.',
+    'A heavy iron key with a gourd-shaped bow lies inside the fourth stoneware jar.':
+      '넷째 질그릇 항아리 안에 호리병 모양 고리가 달린 묵직한 무쇠 열쇠가 들어 있다.',
+    'Kitchen shelves (House 1): untied the red cord around the fourth stoneware jar and found a heavy iron key for the storehouse padlock.':
+      '부엌 선반(첫째 집): 넷째 항아리 목을 동여맨 붉은 끈을 풀고 곳간 자물쇠에 맞는 무쇠 열쇠를 찾았다.',
+    'The iron key turns in the gourd keyhole and the heavy bar slides free.':
+      '무쇠 열쇠가 호리병 열쇠 구멍에서 돌아가며 두꺼운 빗장이 스르르 풀렸다.',
+    'Storehouse door (House 1): unlocked the gourd-keyhole padlock and drew back the iron bar.':
+      '곳간 문(첫째 집): 호리병 열쇠 구멍 자물쇠를 풀고 쇠 빗장을 뒤로 밀어 열었다.',
+    'A square iron padlock with a gourd-shaped keyhole bars the black-and-white storehouse door.':
+      '호리병 모양 열쇠 구멍이 난 네모 무쇠 자물쇠가 흑백 회반죽 곳간 문을 잠그고 있다.',
+    'The tiny cedar doors swing open, revealing half of a broken wooden seal.':
+      '작은 삼나무 문짝이 양쪽으로 열리며, 두 조각으로 나뉜 둥근 나무 인장의 반쪽이 드러났다.',
+    'Half of a round carved wooden seal rests inside the household shrine.':
+      '새김이 들어간 둥근 나무 인장의 반쪽이 신단 안에 놓여 있다.',
+    'Household shrine (House 2): half of the broken round wooden seal rests behind the tiny cedar doors, matching the split crest in House 1.':
+      '가정 신단(둘째 집): 작은 삼나무 문 뒤에, 첫째 집 비밀 상자에 든 것과 짝을 이루는 부러진 나무 문장의 반쪽이 모셔져 있다.',
+    'Clear water runs from the bamboo spout, filling the stone basin to the brim.':
+      '대나무 물대롱에서 맑은 물이 흘러내려 돌확 가장자리까지 가득 찼다.',
+    'A single red maple leaf drifts quietly across the brimming stone basin.':
+      '가득 고인 맑은 물 위에 붉은 단풍잎 한 장이 고요히 떠 있다.',
+    'Garden water basin (House 2): clear spring water brims beneath the bamboo ladle, carrying one red maple leaf.':
+      '정원 물확(둘째 집): 대나무 국자 아래로 샘물이 넘실거리고, 붉은 단풍잎 하나가 물 위에 떠 있다.',
+    'One wooden peg in the middle of the row stands empty, a pale mark left in the plaster dust.':
+      '줄지어 박힌 나무 못 가운데 한 자리만 비어 있고, 흙벽 가루 위에 희미한 자국이 남아 있다.',
+    'Entrance tool wall (House 1): every tool hangs on its peg except one bare peg in the middle of the row.':
+      '현관 도구 벽(첫째 집): 연장들이 제각기 나무 못에 걸려 있는데, 한가운데 못 하나만 비어 있다.',
+    'Three tiny ink birds fly past a twisted pine rooted on a mountain rock.':
+      '바위산에 뿌리내린 굽은 소나무 곁으로 작은 먹물 새 세 마리가 날아가고 있다.',
+    'Alcove scroll (House 1): three ink birds crossing a twisted pine above the blue-and-white flower vase.':
+      '도코노마 족자(첫째 집): 청화 꽃병 위쪽, 굽은 소나무를 스쳐 날아가는 세 마리 먹물 새가 그려져 있다.',
+    'The wooden pulley creaks as the cedar bucket rises brimming with cold spring water.':
+      '나무 도르래가 삐걱이며 차가운 샘물이 가득 담긴 삼나무 두레박이 올라왔다.',
+    'Stone well (House 1): drew up a cedar bucket brimming with cold, clear spring water from the mossy shaft.':
+      '돌 우물 (집 1): 이끼 낀 우물 깊은 곳에서 차고 맑은 샘물이 가득한 삼나무 두레박을 길어 올렸다.',
+    'Iron chopsticks part the pale ash; faint warmth still lingers beneath the black kettle.':
+      '쇠 젓가락으로 하얀 재를 가르자 검은 무쇠 주전자 아래에 아직 희미한 온기가 남아 있다.',
+    'Tea room hearth (House 2): pale ash and charcoal still hold gentle warmth beneath the iron kettle and wooden fish hook.':
+      '다실 바닥 화로(둘째 집): 나무 물고기 갈고리에 매단 무쇠 주전자 아래 흰 재와 숯에 잔잔한 온기가 남아 있다.',
+    'You ladle hot water from the iron kettle and whisk a fragrant bowl of green matcha.':
+      '쇠 주전자의 뜨거운 물을 떠서 향긋한 말차 한 그릇을 정성스레 격불했다.',
+    'Tea room hearth (House 2): whisked a quiet bowl of matcha beside the sunken hearth while dusk settled over the garden.':
+      '다실 바닥 화로 (집 2): 정원에 황혼이 내리는 동안 화로 곁에서 고요히 말차 한 그릇을 점다했다.',
+    'A hammered iron ring pull set into the top cedar drawer.':
+      '맨 위 삼나무 서랍에 박힌 두드려 만든 무쇠 고리 손잡이.',
+    'The carved iron leaf pull guarding the lower stair drawer.':
+      '아래층 계단 서랍을 지키는 잎새 모양 무쇠 손잡이.',
+    'Thick lime plaster framing the iron-plated door jamb.':
+      '철판 댄 곳간 문설주를 두텁게 감싼 흰 회반죽 벽.',
+    'Heavy wrought-iron studs across the painted steel door.':
+      '검은 칠을 한 무쇠 문짝에 묵직하게 박힌 단철 대못.',
+    'Fresh green sakaki leaves standing beside the miniature shrine.':
+      '작은 신단 양옆에 꽂힌 싱그러운 초록 사카키 나뭇가지.',
+    'White porcelain vases flanking the open cedar sanctuary.':
+      '열린 삼나무 신단 양옆을 지키는 하얀 자기 꽃병.',
+    'A bamboo ladle resting dry across the rough stone rim.':
+      '거친 돌확 가장자리 위에 물기 없이 걸쳐진 대나무 국자.',
+    'A carved bamboo ladle bridged over the brimming water basin.':
+      '가득 찬 돌확 물길 위에 나란히 놓인 깎은 대나무 국자.',
+    'A woven straw rain cape hanging against lime-washed plaster.':
+      '하얀 회벽에 기대어 걸린 짚으로 엮은 도롱이.',
+    'Coiled hemp rope looped neatly upon its cedar peg.':
+      '삼나무 못에 단정히 사려 걸린 굵은 삼베 밧줄.',
+    'Cool glazed stoneware jars lined cleanly along the cedar shelf.':
+      '삼나무 선반 위에 가지런히 놓인 서늘한 유약 질항아리.',
+    'Cut flowers resting in a blue-and-white vase beneath the scroll.':
+      '족자 아래 청화 백자 꽃병에 꽂혀 있는 꺾은 꽃가지.',
+    'A hooped cedar bucket waiting beside the square well curb.':
+      '네모난 우물 틀 옆에 놓인 대나무 테 삼나무 물통.',
+    'Damp hemp rope coiled neatly beside the wooden pulley.':
+      '나무 도르래 곁에 젖은 삼끈이 가지런히 감겨 있다.',
+    'A carved wooden carp sliding smoothly along the kettle hook.':
+      '주전자 자재갈고리 막대를 따라 오르내리는 나무 잉어 조각.',
+    'Open black lacquer doors inlaid with delicate gold latticework.':
+      '섬세한 금빛 격자가 박힌 열린 흑칠 문.',
+    'The joined cedar crest rests flush in the lacquer dais beneath warm candle flame.':
+      '하나로 맞춰진 삼나무 가문 인장이 따스한 촛불 아래 칠기 단상에 꼭 맞게 놓여 있다.',
   },
   he: {
     Letters: 'מכתבים',
@@ -1108,5 +1312,106 @@ export const t = gameTranslator({
       'מעבר שירות צר לאורך קיר הרחוב, סגור בדלתות נייר.',
     'Glass veranda doors looking out toward the moss garden.':
       'דלתות זכוכית של המרפסת המשקיפות אל גן הטחב.',
+    'The storehouse padlock': 'מנעול המחסן',
+    'The household shrine': 'מקדש הבית',
+    'The stone water basin': 'אגן המים מאבן',
+    'The wall of tools': 'קיר הכלים',
+    'The kitchen shelves': 'מדפי המטבח',
+    'The alcove scroll': 'מגילת הגומחה',
+    'The stone well': 'באר האבן',
+    'The sunken hearth': 'האח השקועה',
+    'The family altar': 'מזבח המשפחה',
+    'Gourd Iron Key': 'מפתח ברזל דלועי',
+    'Pull open': 'משיכה לפתיחה',
+    'Untie cord': 'התרת החוט',
+    Padlock: 'מנעול',
+    'Open doors': 'פתיחת דלתות',
+    'Broken seal': 'חותם שבור',
+    'Turn water': 'פתיחת מים',
+    'Maple leaf': 'עלה אדר',
+    'Empty peg': 'יתד ריקה',
+    'Pine & birds': 'אורן וציפורים',
+    'Draw water': 'שאיבת מים',
+    'Lower bucket': 'הורדת הדלי',
+    'Stir ash': 'בחישת האפר',
+    'Prepare tea': 'הכנת תה',
+    'Tidy tea set': 'סידור כלי התה',
+    'All four stair drawers slide smoothly open on their runners.':
+      'ארבע מגירות המדרגות מחליקות ונפתחות בחלקות על מסילותיהן.',
+    'A heavy iron key with a gourd-shaped bow lies inside the fourth stoneware jar.':
+      'מפתח ברזל כבד בעל ראש בצורת דלעת נח בתוך כד החרס הרביעי.',
+    'Kitchen shelves (House 1): untied the red cord around the fourth stoneware jar and found a heavy iron key for the storehouse padlock.':
+      'מדפי המטבח (בית 1): החוט האדום סביב הכד הרביעי הותר, ונמצא בו מפתח הברזל הכבד של מנעול המחסן.',
+    'The iron key turns in the gourd keyhole and the heavy bar slides free.':
+      'מפתח הברזל מסתובב בחור המנעול הדלועי והבריח הכבד מחליק ומשתחרר.',
+    'Storehouse door (House 1): unlocked the gourd-keyhole padlock and drew back the iron bar.':
+      'דלת המחסן (בית 1): מנעול התלייה בעל חור המפתח הדלועי נפתח ובריח הברזל הוסג לאחור.',
+    'A square iron padlock with a gourd-shaped keyhole bars the black-and-white storehouse door.':
+      'מנעול תלייה מרובע מברזל עם חור מפתח בצורת דלעת נועל את דלת המחסן השחורה־לבנה.',
+    'The tiny cedar doors swing open, revealing half of a broken wooden seal.':
+      'דלתות הארז הזעירות נפתחות לצדדים וחושפות חצי של חותם עץ שבור.',
+    'Half of a round carved wooden seal rests inside the household shrine.':
+      'חציו של חותם עץ עגול ומגולף מונח בתוך מקדש הבית.',
+    'Household shrine (House 2): half of the broken round wooden seal rests behind the tiny cedar doors, matching the split crest in House 1.':
+      'מקדש הבית (בית 2): חצי מחותם העץ העגול השבור מונח מאחורי דלתות הארז הקטנות, ומשלים את הסמל המפוצל מבית 1.',
+    'Clear water runs from the bamboo spout, filling the stone basin to the brim.':
+      'מים צלולים זורמים מפית הבמבוק וממלאים את אגן האבן עד שפתו.',
+    'A single red maple leaf drifts quietly across the brimming stone basin.':
+      'עלה אדר אדום יחיד צף בשקט על פני המים המלאים באגן האבן.',
+    'Garden water basin (House 2): clear spring water brims beneath the bamboo ladle, carrying one red maple leaf.':
+      'אגן המים בגן (בית 2): מי מעיין צלולים ממלאים את האגן מתחת למצקת הבמבוק ונושאים עלה אדר אדום אחד.',
+    'One wooden peg in the middle of the row stands empty, a pale mark left in the plaster dust.':
+      'יתד עץ אחת באמצע השורה ניצבת ריקה, וסימן חיוור נשאר באבק הטיח.',
+    'Entrance tool wall (House 1): every tool hangs on its peg except one bare peg in the middle of the row.':
+      'קיר הכלים במבואה (בית 1): כל כלי תלוי על היתד שלו מלבד יתד חשופה אחת במרכז השורה.',
+    'Three tiny ink birds fly past a twisted pine rooted on a mountain rock.':
+      'שלוש ציפורי דיו זעירות חולפות על פני אורן מפותל השרוע על סלע.',
+    'Alcove scroll (House 1): three ink birds crossing a twisted pine above the blue-and-white flower vase.':
+      'מגילת הגומחה (בית 1): שלוש ציפורי דיו חוצות אורן מפותל מעל אגרטל הפרחים הכחול־לבן.',
+    'The wooden pulley creaks as the cedar bucket rises brimming with cold spring water.':
+      'גלגלת העץ חורקת כשדלי הארז עולה גדוש במי מעיין קרים.',
+    'Stone well (House 1): drew up a cedar bucket brimming with cold, clear spring water from the mossy shaft.':
+      'באר האבן (בית 1): העליתי דלי ארז גדוש במי מעיין צלולים וקרים ממעמקי הבאר.',
+    'Iron chopsticks part the pale ash; faint warmth still lingers beneath the black kettle.':
+      'מקלות הברזל מפלסים את האפר החיוור; חמימות קלושה עדיין נותרת מתחת לקומקום השחור.',
+    'Tea room hearth (House 2): pale ash and charcoal still hold gentle warmth beneath the iron kettle and wooden fish hook.':
+      'אח חדר התה (בית 2): האפר החיוור והגחלים עדיין שומרים על חמימות עדינה מתחת לקומקום הברזל ווו הדג מעץ.',
+    'You ladle hot water from the iron kettle and whisk a fragrant bowl of green matcha.':
+      'אתם יוצקים מים חמים מקומקום הברזל ומקציפים קערת מאצ׳ה ירוקה וריחנית.',
+    'Tea room hearth (House 2): whisked a quiet bowl of matcha beside the sunken hearth while dusk settled over the garden.':
+      'אח חדר התה (בית 2): הקצפתי קערת מאצ׳ה שקטה לצד האח השקועה עם רדת בין הערביים על הגן.',
+    'A hammered iron ring pull set into the top cedar drawer.':
+      'טבעת משיכה מברזל מרוקע הקבועה במגירת הארז העליונה.',
+    'The carved iron leaf pull guarding the lower stair drawer.':
+      'ידית ברזל מגולפת בצורת עלה השומרת על מגירת המדרגות התחתונה.',
+    'Thick lime plaster framing the iron-plated door jamb.':
+      'טיח סיד עבה המסגר את מזוזת הדלת המצופה ברזל.',
+    'Heavy wrought-iron studs across the painted steel door.':
+      'מסמרות ברזל יצוק כבדות לאורך דלת הברזל הצבועה.',
+    'Fresh green sakaki leaves standing beside the miniature shrine.':
+      'עלי סקאקי ירוקים ורעננים הניצבים משני צדי המקדש הזעיר.',
+    'White porcelain vases flanking the open cedar sanctuary.':
+      'אגרטלי חרסינה לבנים המשמשים משמר למשכן הארז הפתוח.',
+    'A bamboo ladle resting dry across the rough stone rim.':
+      'מצקת במבוק יבשה המונחת לרוחב שפת האבן המחוספסת.',
+    'A carved bamboo ladle bridged over the brimming water basin.':
+      'מצקת במבוק מגולפת המגשרת מעל אגן המים המלא.',
+    'A woven straw rain cape hanging against lime-washed plaster.':
+      'שכמיית גשם קלועה מקש התלויה על קיר הטיח המסויד.',
+    'Coiled hemp rope looped neatly upon its cedar peg.': 'חבל המפ כרוך בקפידה על יתד הארז שלו.',
+    'Cool glazed stoneware jars lined cleanly along the cedar shelf.':
+      'כדי חרס מזוגגים וקרירים סדורים בשורה לאורך מדף הארז.',
+    'Cut flowers resting in a blue-and-white vase beneath the scroll.':
+      'פרחים גזומים הנחים באגרטל כחול־לבן מתחת למגילה.',
+    'A hooped cedar bucket waiting beside the square well curb.':
+      'דלי ארז מחושק הממתין לצד מסגרת הבאר המרובעת.',
+    'Damp hemp rope coiled neatly beside the wooden pulley.':
+      'חבל קנבוס לח מגולגל בסדר לצד גלגלת העץ.',
+    'A carved wooden carp sliding smoothly along the kettle hook.':
+      'דג קרפיון מגולף מעץ המחליק בחלקות לאורך וו הקומקום.',
+    'Open black lacquer doors inlaid with delicate gold latticework.':
+      'דלתות לכה שחורה פתוחות המשובצות בסבכת זהב עדינה.',
+    'The joined cedar crest rests flush in the lacquer dais beneath warm candle flame.':
+      'סמל הארז המאוחד נח במדויק בתוך כן הלכה מתחת ללהבת הנרות החמימה.',
   },
 });
