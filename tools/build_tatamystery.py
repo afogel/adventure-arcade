@@ -94,26 +94,11 @@ def post(strip: Image.Image, at: int) -> None:
             strip.putpixel((x, y), POST_WOOD[min(4, band + 1) if grain and 0 < band < 5 else band])
 
 
-def ring_of(names: list, fresh: bool) -> tuple[Image.Image, Image.Image]:
-    """A ring's picture and depth: its halves side by side, the first half's middle straight ahead.
+def _crop_part(image: Image.Image, start: float, end: float) -> Image.Image:
+    return image.crop((round(image.width * start), 0, round(image.width * end), image.height))
 
-    Each half's depth is worked out on its own, so where two halves meet their depths disagree.
-    Near each join both are eased to a middle grey, which leaves no step for the room to tear at.
-    """
-    # a half may be given as [name, from, to] to use only part of its width (0..1): the part of
-    # a second half that draws again what the first half already shows is left out
-    parts = [(n, 0.0, 1.0) if isinstance(n, str) else (n[0], n[1], n[2]) for n in names]
-    halves = [Image.open(SHEETS / name) for name, _, _ in parts]
 
-    def part(image: Image.Image, start: float, end: float) -> Image.Image:
-        return image.crop((round(image.width * start), 0, round(image.width * end), image.height))
-
-    pictures = [
-        part(picture_of(half).convert("RGB"), a, b) for half, (_, a, b) in zip(halves, parts)
-    ]
-    depths = [
-        part(depth_for(name, half, fresh), a, b) for half, (name, a, b) in zip(halves, parts)
-    ]
+def _stitch_pictures(pictures: list[Image.Image]) -> Image.Image:
     wide = sum(p.width for p in pictures)
     strip = Image.new("RGB", (wide, HIGH))
     x = 0
@@ -126,7 +111,36 @@ def ring_of(names: list, fresh: bool) -> tuple[Image.Image, Image.Image]:
     for p in pictures:
         post(strip, x)
         x += p.width
-    picture = strip.quantize(COLOURS, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    return strip.quantize(COLOURS, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+
+
+def stitch_picture(names: list) -> Image.Image:
+    """Stitch panoramic sheets (full or [name, from, to]) into one palette picture without depth."""
+    parts = [(n, 0.0, 1.0) if isinstance(n, str) else (n[0], n[1], n[2]) for n in names]
+    pictures = [
+        _crop_part(picture_of(Image.open(SHEETS / name)).convert("RGB"), a, b)
+        for name, a, b in parts
+    ]
+    return _stitch_pictures(pictures)
+
+
+def ring_of(names: list, fresh: bool) -> tuple[Image.Image, Image.Image]:
+    """A ring's picture and depth: its halves side by side, the first half's middle straight ahead.
+
+    Each half's depth is worked out on its own, so where two halves meet their depths disagree.
+    Near each join both are eased to a middle grey, which leaves no step for the room to tear at.
+    """
+    # a half may be given as [name, from, to] to use only part of its width (0..1): the part of
+    # a second half that draws again what the first half already shows is left out
+    parts = [(n, 0.0, 1.0) if isinstance(n, str) else (n[0], n[1], n[2]) for n in names]
+    halves = [Image.open(SHEETS / name) for name, _, _ in parts]
+    pictures = [
+        _crop_part(picture_of(half).convert("RGB"), a, b) for half, (_, a, b) in zip(halves, parts)
+    ]
+    depths = [
+        _crop_part(depth_for(name, half, fresh), a, b) for half, (name, a, b) in zip(halves, parts)
+    ]
+    picture = _stitch_pictures(pictures)
     deep = Image.new("L", (sum(d.width for d in depths), depths[0].height))
     x = 0
     for d in depths:
@@ -164,8 +178,13 @@ def main() -> None:
         raw_items.append((stop["id"], picture, depth))
         for part in stop.get("parts", []):
             # the same view with this door, drawer or lid open
+            opened_sheets = part.pop("opened_sheets", None)
             if part["sheet"] not in opened_imgs:
-                opened_imgs[part["sheet"]] = picture_of(Image.open(SHEETS / part["sheet"]))
+                opened_imgs[part["sheet"]] = (
+                    stitch_picture(opened_sheets)
+                    if opened_sheets is not None
+                    else picture_of(Image.open(SHEETS / part["sheet"]))
+                )
         listed.append(stop)
         side = picture.convert("RGB").resize((picture.width * 160 // picture.height, 160))
         strip += [side, depth.convert("RGB").resize(side.size)]

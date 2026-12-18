@@ -10,7 +10,7 @@
 // devices.
 import type { Colour, WalkLamp, WalkPart, WalkStop } from '../engine/walk';
 import type { Vec3 } from '../engine/walk-math';
-import type { Hotspot, Place, WorldDef } from '../engine/world';
+import type { Effect, Hotspot, Place, WorldDef } from '../engine/world';
 import { DEPTHS, OPENED, PICTURES, STOPS as ROOMS_DATA } from './assets.js';
 import { doorwayBearing, planOf, ringUForHeading, roomOf } from './plan';
 
@@ -73,13 +73,11 @@ export const ROOMS: Readonly<Record<string, string>> = {
   brazier: 'The brazier room',
   boxstairs: 'The box-stair room',
   boxdrawers: 'The stair drawers',
-  upstairs: 'The foot of the stairs',
   landing: 'The upstairs landing',
   upperhall: 'The upper hall',
   backroom: 'The back room',
   scrollclose: 'The alcove scroll',
   courtyard: 'The courtyard',
-  pine: 'The courtyard pine',
   steps: 'The storehouse steps',
   storelock: 'The storehouse padlock',
   storehouse: 'The storehouse',
@@ -91,24 +89,14 @@ export const ROOMS: Readonly<Record<string, string>> = {
   detached: 'The garden room',
   loft: 'The storehouse loft',
   gate: 'The back gate',
-  covered: 'The covered passage',
   alley: 'The side alley',
   entry: 'The entry court',
   bkitchen: 'The kitchen',
   cabinet: 'The shop room',
-  kitchenview: 'The kitchen from the house',
-  stairs: 'The stair chest',
-  ladderb: 'The loft stairs',
   slant: 'The upstairs room',
   eightmat: 'The eight-mat room',
   kamidana: 'The household shrine',
-  tpassage: 'The room with the alcove',
-  blattice: 'The lattice panel',
-  hooks: 'The corner with the hooks',
   great: 'The great room',
-  greatback: 'The great room, looking back',
-  shelves: 'The staggered shelves',
-  greatalcove: 'The great alcove',
   altar: 'The altar room',
   altarclose: 'The family altar',
   sixmat: 'The six-mat room',
@@ -240,16 +228,7 @@ export const STOPS: readonly WalkStop[] = ROOMS_DATA.map((room) => {
  */
 const DUSK_CRICKETS = new Set(['garden', 'gate', 'alley', 'bveranda', 'hanging', 'bcourt']);
 
-const QUIET_LOFT = new Set([
-  'landing',
-  'upperhall',
-  'upstairs',
-  'loft',
-  'storehouse',
-  'slant',
-  'ladderb',
-  'darkpass',
-]);
+const QUIET_LOFT = new Set(['landing', 'upperhall', 'loft', 'storehouse', 'slant', 'darkpass']);
 
 function airOf(
   roomId: string,
@@ -294,8 +273,13 @@ function airOf(
 type RoomData = (typeof ROOMS_DATA)[number];
 const BY_ID = new Map<string, RoomData>(ROOMS_DATA.map((room) => [room.id, room]));
 
-const turnsOf = (room: RoomData): { left?: string; right?: string } | undefined =>
-  'turns' in room ? room.turns : undefined;
+interface TurnLinks {
+  left?: string;
+  right?: string;
+}
+
+const turnsOf = (room: object): TurnLinks | undefined =>
+  'turns' in room && typeof room.turns === 'object' && room.turns !== null ? room.turns : undefined;
 
 const turnGroup = (id: string): Set<string> => {
   const seen = new Set<string>();
@@ -410,7 +394,7 @@ export const LANTERNS: Readonly<Record<string, LanternSpec>> = {
   storehouse: { index: 0, u: 0.2663, v: 0.25, reach: 0.035, off: 0.35, lit: 1.75 },
   darkpass: { index: 0, u: 0.696, v: 0.38, reach: 0.035, off: 0.4, lit: 2.1 },
   hanging: { index: 0, u: 0.288, v: 0.3, reach: 0.035, off: 0.35, lit: 1.9 },
-  slant: { index: 0, u: 0.594, v: 0.374, reach: 0.07, off: 0.35, lit: 1.75 },
+  slant: { index: 0, u: 0.297, v: 0.374, reach: 0.035, off: 0.35, lit: 1.75 },
 };
 
 /** Alternate state-specific view stops that share a parent place via `view`. */
@@ -438,7 +422,10 @@ const PLACE_VIEWS: Readonly<Record<string, readonly { when?: string; view: strin
 export const PUZZLE_ROOMS: Readonly<Record<string, string>> = {
   boxstairs: 'box-solved',
   steps: 'storehouse-unlocked',
+  storehouse: 'read-storehouse-ledger',
   gate: 'gate-open',
+  eightmat: 'took-shrine-seal',
+  tea: 'tea-prepared',
   altar: 'seal-complete',
 };
 
@@ -716,9 +703,9 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
     puzzles.push({
       id: 'gate-latch',
       kind: 'use',
-      u: 0.5,
-      v: 0.56,
-      reach: 0.09,
+      u: 0.25,
+      v: 0.54,
+      reach: 0.045,
       label: 'Gate bolt',
       when: '!gate-open',
       needs: 'gate-key',
@@ -739,18 +726,12 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
       ],
     });
   } else if (room.id === 'altar') {
-    puzzles.push(
+    const sealJoinEffects: readonly Effect[] = [
       {
-        id: 'puzzle-seal',
-        kind: 'use',
-        u: 0.62,
-        v: 0.64,
-        reach: 0.035,
-        label: 'Seal niche',
-        when: '!seal-complete',
-        needs: 'seal-half',
-        act: [
+        when: { all: [{ has: 'seal-half' }, { has: 'seal-half-right' }, 'incense-lit'] },
+        then: [
           { take: 'seal-half' },
+          { take: 'seal-half-right' },
           { give: 'family-seal' },
           { set: 'seal-complete' },
           { sound: 'chime' },
@@ -761,10 +742,52 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
             note: 'Altar sanctuary (House 2): the two halves of the cedar crest joined into one seal beneath the evening lamp.',
           },
         ],
-        locked: [
+        otherwise: [
           { sound: 'wood' },
-          { say: 'A shallow cedar recess awaits the matching half of the family crest.' },
+          {
+            when: { all: [{ has: 'seal-half' }, { has: 'seal-half-right' }] },
+            then: [
+              {
+                say: 'Both cedar halves wait in your hands, yet the brass burner beside them stands cold. Offer the winter incense first.',
+              },
+            ],
+            otherwise: [
+              {
+                when: { has: 'seal-half' },
+                then: [
+                  {
+                    say: 'The left cedar half fits the recess, but its twin from the household shrine is still missing.',
+                  },
+                ],
+                otherwise: [
+                  {
+                    when: { has: 'seal-half-right' },
+                    then: [
+                      {
+                        say: 'The right cedar half fits the recess, but its twin from the lattice house across the alley is still missing.',
+                      },
+                    ],
+                    otherwise: [
+                      { say: 'A shallow cedar recess awaits the two halves of the family crest.' },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
         ],
+      },
+    ];
+    puzzles.push(
+      {
+        id: 'puzzle-seal',
+        kind: 'use',
+        u: 0.62,
+        v: 0.64,
+        reach: 0.035,
+        label: 'Seal niche',
+        when: '!seal-complete',
+        act: sealJoinEffects,
       },
       {
         id: 'altar-incense',
@@ -843,28 +866,59 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
         u: 0.5,
         v: 0.57,
         reach: 0.1,
-        label: 'Open doors',
-        when: '!shrine-open',
+        label: 'Shrine latch',
+        when: '!shrine-unlocked',
         act: [
-          { set: 'shrine-open' },
-          { sound: 'wood' },
-          { say: 'The tiny cedar doors swing open, revealing half of a broken wooden seal.' },
+          { sound: 'shrinelock' },
+          { say: 'A tiny cedar latch with three carved number wheels guards the shrine doors.' },
         ],
       },
       {
-        id: 'inspect-shrine-seal',
+        id: 'claim-shrine',
+        kind: 'use',
+        u: 0.5,
+        v: 0.57,
+        reach: 0,
+        hidden: true,
+        when: '!shrine-unlocked',
+        act: [
+          { set: 'shrine-unlocked' },
+          { set: 'shrine-open' },
+          { sound: 'unlock' },
+          {
+            say: 'The tiny cedar latch clicks free and the shrine doors swing open, revealing half of a carved wooden seal.',
+          },
+        ],
+      },
+      {
+        id: 'reopen-shrine',
+        kind: 'use',
+        u: 0.5,
+        v: 0.57,
+        reach: 0.1,
+        quiet: true,
+        label: 'Open doors',
+        when: { all: ['shrine-unlocked', '!shrine-open'] },
+        act: [{ set: 'shrine-open' }, { sound: 'wood' }],
+      },
+      {
+        id: 'take-shrine-seal',
         kind: 'use',
         u: 0.505,
         v: 0.58,
         reach: 0.08,
-        label: 'Broken seal',
-        when: { all: ['shrine-open', '!seen-shrine-seal'] },
+        label: 'Take seal half',
+        when: { all: ['shrine-open', '!took-shrine-seal', '!seal-complete'] },
         act: [
+          { set: 'took-shrine-seal' },
           { set: 'seen-shrine-seal' },
+          { give: 'seal-half-right' },
           { sound: 'chime' },
-          { say: 'Half of a round carved wooden seal rests inside the household shrine.' },
           {
-            note: 'Household shrine (House 2): half of the broken round wooden seal rests behind the tiny cedar doors, matching the split crest in House 1.',
+            say: 'You lift the right half of the carved cedar seal from the quiet household shrine.',
+          },
+          {
+            note: 'Household shrine (House 2): retrieved the right half of the split family seal behind the tiny cedar doors.',
           },
         ],
       },
@@ -991,10 +1045,28 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
         ],
       },
       {
+        id: 'scoop-water',
+        kind: 'use',
+        u: 0.72,
+        v: 0.52,
+        reach: 0.08,
+        label: 'Fill flask',
+        when: { all: ['pulled-well-rope', '!took-spring-water', '!tea-prepared'] },
+        act: [
+          { set: 'took-spring-water' },
+          { give: 'spring-water' },
+          { sound: 'water' },
+          { say: 'You fill a small bamboo flask with cold spring water from the brimming bucket.' },
+          {
+            note: 'Stone well (House 1): filled a bamboo flask with clear spring water for the tea room.',
+          },
+        ],
+      },
+      {
         id: 'lower-bucket',
         kind: 'use',
-        u: 0.84,
-        v: 0.56,
+        u: 0.86,
+        v: 0.64,
         reach: 0.09,
         quiet: true,
         label: 'Lower bucket',
@@ -1032,10 +1104,35 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
         label: 'Prepare tea',
         when: { all: ['stirred-hearth', '!tea-prepared'] },
         act: [
+          { sound: 'teaceremony' },
+          { say: 'Warm water simmers in the iron kettle beside the whisk and raku bowl.' },
+        ],
+      },
+      {
+        id: 'claim-tea',
+        kind: 'use',
+        u: 0.5,
+        v: 0.52,
+        reach: 0,
+        hidden: true,
+        when: '!tea-prepared',
+        act: [
           { set: 'tea-prepared' },
           { sound: 'water' },
           {
-            say: 'You ladle hot water from the iron kettle and whisk a fragrant bowl of green matcha.',
+            when: { has: 'spring-water' },
+            then: [
+              { take: 'spring-water' },
+              { set: 'tea-spring-water' },
+              {
+                say: 'You ladle cold spring water from the iron kettle and whisk a luminous bowl of jade matcha.',
+              },
+            ],
+            otherwise: [
+              {
+                say: 'You ladle hot water from the iron kettle and whisk a fragrant bowl of green matcha.',
+              },
+            ],
           },
           {
             when: '!noted-tea-ceremony',
@@ -1060,19 +1157,51 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
         act: [{ set: 'tea-prepared', to: false }, { sound: 'cloth' }],
       },
     );
+  } else if (room.id === 'storehouse') {
+    puzzles.push({
+      id: 'storehouse-ledger',
+      kind: 'use',
+      u: 0.101,
+      v: 0.685,
+      reach: 0.028,
+      label: 'Merchant ledger',
+      when: { all: ['storehouse-chest', '!read-storehouse-ledger'] },
+      act: [
+        { set: 'read-storehouse-ledger' },
+        { sound: 'cloth' },
+        {
+          say: 'An iron-bound merchant ledger lies inside the open storehouse chest, its last winter page folded down.',
+        },
+        {
+          note: 'Storehouse ledger (House 1): "Stair box code 4-2-7 (brazier corners, two roofs, seven treads). Across the alley, the household shrine latch answers: one empty peg, three pine birds, one red maple leaf."',
+        },
+      ],
+    });
+  } else if (room.id === 'loft') {
+    puzzles.push({
+      id: 'loft-tea-slip',
+      kind: 'use',
+      u: 0.68,
+      v: 0.66,
+      reach: 0.038,
+      label: 'Tea slip',
+      when: '!read-loft-tea-note',
+      act: [
+        { set: 'read-loft-tea-note' },
+        { sound: 'cloth' },
+        { say: 'A faded tea-master note tucked beside the cedar loft trunk.' },
+        {
+          note: 'Storehouse loft (House 1): "Draw cold spring water from the stone well, stir the tea-room ash, and whisk a quiet bowl of matcha before lighting the altar."',
+        },
+      ],
+    });
   } else if (room.id === 'altarclose') {
-    puzzles.push(
+    const closeSealEffects: readonly Effect[] = [
       {
-        id: 'altarclose-seal',
-        kind: 'use',
-        u: 0.5,
-        v: 0.72,
-        reach: 0.075,
-        label: 'Seal niche',
-        when: '!seal-complete',
-        needs: 'seal-half',
-        act: [
+        when: { all: [{ has: 'seal-half' }, { has: 'seal-half-right' }, 'incense-lit'] },
+        then: [
           { take: 'seal-half' },
+          { take: 'seal-half-right' },
           { give: 'family-seal' },
           { set: 'seal-complete' },
           { sound: 'chime' },
@@ -1083,10 +1212,52 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
             note: 'Altar sanctuary (House 2): the two halves of the cedar crest joined into one seal beneath the evening lamp.',
           },
         ],
-        locked: [
+        otherwise: [
           { sound: 'wood' },
-          { say: 'A shallow cedar recess awaits the matching half of the family crest.' },
+          {
+            when: { all: [{ has: 'seal-half' }, { has: 'seal-half-right' }] },
+            then: [
+              {
+                say: 'Both cedar halves wait in your hands, yet the brass burner beside them stands cold. Offer the winter incense first.',
+              },
+            ],
+            otherwise: [
+              {
+                when: { has: 'seal-half' },
+                then: [
+                  {
+                    say: 'The left cedar half fits the recess, but its twin from the household shrine is still missing.',
+                  },
+                ],
+                otherwise: [
+                  {
+                    when: { has: 'seal-half-right' },
+                    then: [
+                      {
+                        say: 'The right cedar half fits the recess, but its twin from the lattice house across the alley is still missing.',
+                      },
+                    ],
+                    otherwise: [
+                      { say: 'A shallow cedar recess awaits the two halves of the family crest.' },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
         ],
+      },
+    ];
+    puzzles.push(
+      {
+        id: 'altarclose-seal',
+        kind: 'use',
+        u: 0.5,
+        v: 0.72,
+        reach: 0.075,
+        label: 'Seal niche',
+        when: '!seal-complete',
+        act: closeSealEffects,
       },
       {
         id: 'altarclose-incense',
@@ -1150,6 +1321,7 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
           },
         ];
   const name = ROOMS[room.id];
+  const turns = turnsOf(room);
   return {
     id: room.id,
     ...(name === undefined ? {} : { name }),
@@ -1157,7 +1329,7 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
     // finds first: where one sits on a doorway, the touch notices it before walking through;
     // an open door's way before the door itself, so a touch on the doorway walks through it
     hotspots: [...finds, ...ways, ...opens, ...notes, ...puzzles, ...lanterns],
-    ...('turns' in room ? { turns: room.turns } : {}),
+    ...(turns === undefined ? {} : { turns }),
     ...airOf(room.id, ALIVE.get(room.id) ?? []),
   };
 });
@@ -1444,18 +1616,6 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     ],
   ],
   [
-    'stairs',
-    [
-      {
-        u: 0.45,
-        v: 0.55,
-        reach: 0.09,
-        say: 'Smooth wooden treads rising cleanly toward the loft.',
-        sound: 'wood',
-      },
-    ],
-  ],
-  [
     'eightmat',
     [
       {
@@ -1475,25 +1635,6 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
         v: 0.44,
         reach: 0.04,
         say: 'Staggered cedar shelves set cleanly into the wall.',
-        sound: 'wood',
-      },
-    ],
-  ],
-  [
-    'greatback',
-    [
-      {
-        u: 0.78,
-        v: 0.5,
-        reach: 0.09,
-        say: 'Plain white paper doors closing off the side room.',
-        sound: 'cloth',
-      },
-      {
-        u: 0.22,
-        v: 0.52,
-        reach: 0.08,
-        say: 'Glass veranda doors looking out toward the moss garden.',
         sound: 'wood',
       },
     ],
@@ -1635,18 +1776,6 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     ],
   ],
   [
-    'upstairs',
-    [
-      {
-        u: 0.65,
-        v: 0.65,
-        reach: 0.08,
-        say: 'Polished oak stair treads rising steeply into the rafters.',
-        sound: 'wood',
-      },
-    ],
-  ],
-  [
     'upperhall',
     [
       {
@@ -1662,18 +1791,6 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
         reach: 0.035,
         say: 'Thick diagonal timber braces supporting the steep stairwell.',
         sound: 'wood',
-      },
-    ],
-  ],
-  [
-    'pine',
-    [
-      {
-        u: 0.45,
-        v: 0.88,
-        reach: 0.09,
-        say: 'Damp moss and rounded stepping stones along the narrow garden.',
-        sound: 'stone',
       },
     ],
   ],
@@ -1731,23 +1848,11 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'gate',
     [
       {
-        u: 0.82,
-        v: 0.72,
-        reach: 0.09,
+        u: 0.41,
+        v: 0.68,
+        reach: 0.04,
         say: 'Moss creeping across the old stone and mortar boundary wall.',
         sound: 'stone',
-      },
-    ],
-  ],
-  [
-    'covered',
-    [
-      {
-        u: 0.82,
-        v: 0.22,
-        reach: 0.09,
-        say: 'Exposed timber rafters carrying the long tile eaves.',
-        sound: 'wood',
       },
     ],
   ],
@@ -1755,9 +1860,9 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'alley',
     [
       {
-        u: 0.82,
+        u: 0.34,
         v: 0.72,
-        reach: 0.09,
+        reach: 0.04,
         say: 'Hooped wooden water barrels tucked along the plaster wall.',
         sound: 'wood',
       },
@@ -1776,98 +1881,21 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     ],
   ],
   [
-    'kitchenview',
-    [
-      {
-        u: 0.25,
-        v: 0.74,
-        reach: 0.09,
-        say: 'A lime-plastered cooking stove tucked behind the sliding screen.',
-        sound: 'stone',
-      },
-    ],
-  ],
-  [
-    'ladderb',
-    [
-      {
-        u: 0.3,
-        v: 0.62,
-        reach: 0.09,
-        say: 'Scuffed cedar steps rising steeply into the rafters.',
-        sound: 'wood',
-      },
-    ],
-  ],
-  [
     'slant',
     [
       {
-        u: 0.4,
+        u: 0.2,
         v: 0.49,
-        reach: 0.08,
+        reach: 0.04,
         say: 'A small lattice window looking down onto the tiles.',
         sound: 'wood',
       },
-    ],
-  ],
-  [
-    'tpassage',
-    [
-      {
-        u: 0.7,
-        v: 0.52,
-        reach: 0.08,
-        say: 'Staggered wooden shelves framing the alcove.',
-        sound: 'wood',
-      },
-    ],
-  ],
-  [
-    'blattice',
-    [
-      {
-        u: 0.35,
-        v: 0.52,
-        reach: 0.07,
-        say: 'Painted paper sliding doors dividing the adjacent hall.',
-        sound: 'cloth',
-      },
-    ],
-  ],
-  [
-    'hooks',
-    [
-      {
-        u: 0.65,
-        v: 0.72,
-        reach: 0.09,
-        say: 'Neat green rush mats beneath the quiet wooden wall.',
-        sound: 'cloth',
-      },
-    ],
-  ],
-  [
-    'shelves',
-    [
-      {
-        u: 0.7,
-        v: 0.72,
-        reach: 0.08,
-        say: 'An open ledger left resting beside the lacquered cabinet.',
-        sound: 'cloth',
-      },
-    ],
-  ],
-  [
-    'greatalcove',
-    [
       {
         u: 0.8,
-        v: 0.5,
-        reach: 0.08,
-        say: 'Intricate carved wooden transom above the courtyard shoji.',
-        sound: 'wood',
+        v: 0.48,
+        reach: 0.04,
+        say: 'A quiet hemp robe hanging beside the upper tansu chest.',
+        sound: 'cloth',
       },
     ],
   ],
@@ -2085,7 +2113,9 @@ export const WORLD: WorldDef = {
     'gate-key': 'Brass Gate Key',
     'storehouse-key': 'Gourd Iron Key',
     incense: 'Cedar Incense',
-    'seal-half': 'Split Cedar Seal',
+    'spring-water': 'Spring Water',
+    'seal-half': 'Left Seal Half',
+    'seal-half-right': 'Right Seal Half',
     'family-seal': 'Joined Family Seal',
   },
   facts: { found: 0 },

@@ -127,10 +127,50 @@ const splashes: { u: number; v: number; age: number }[] = [];
 const lampPowers = new Map<string, number>();
 for (const [id, spec] of Object.entries(LANTERNS)) lampPowers.set(id, spec.off);
 const puzzleDigits = [0, 0, 0];
+const shrineDigits = [0, 0, 0];
+let teaStep = 0;
+let teaWhisks = 0;
 
 function renderPuzzleDials(): void {
   for (let i = 0; i < 3; i++) {
     byId(`dial-${String(i)}`).textContent = String(puzzleDigits[i] ?? 0);
+  }
+}
+
+function renderShrineDials(): void {
+  for (let i = 0; i < 3; i++) {
+    byId(`shrine-dial-${String(i)}`).textContent = String(shrineDigits[i] ?? 0);
+  }
+}
+
+function renderTeaCeremony(): void {
+  const hasSpring = world.state.items.includes('spring-water');
+  byId('tea-water-note').textContent = t(
+    hasSpring
+      ? 'Cold spring water from the stone well stands beside the kettle.'
+      : 'Warm water simmers softly in the iron kettle.',
+  );
+  const liquid = byId('tea-liquid');
+  liquid.classList.toggle('water', teaStep === 1);
+  liquid.classList.toggle('matcha', teaStep >= 2);
+  byId('tea-foam').style.opacity =
+    teaStep < 2 ? '0' : String(teaStep === 2 ? teaWhisks * 0.16 : 0.92);
+  byId('tea-steam').classList.toggle('on', teaStep >= 1);
+  byId('tea-whisk-fill').style.width =
+    teaStep < 2 ? '0%' : teaStep >= 3 ? '100%' : `${String((teaWhisks / 5) * 100)}%`;
+  for (let i = 0; i < 4; i++) {
+    const pill = byId(`tea-step-${String(i)}`);
+    pill.classList.toggle('active', teaStep === i);
+    pill.classList.toggle('done', teaStep > i);
+  }
+  const btn = buttonById('tea-act');
+  if (teaStep === 0) btn.textContent = t('LADLE WATER');
+  else if (teaStep === 1) btn.textContent = t('SCOOP MATCHA');
+  else if (teaStep === 2) {
+    btn.textContent =
+      teaWhisks === 0 ? t('WHISK BOWL') : `${t('WHISK BOWL')} (${String(teaWhisks)}/5)`;
+  } else {
+    btn.textContent = t('SERVE MATCHA');
   }
 }
 
@@ -143,7 +183,36 @@ function openPuzzle(): void {
   byId('mapbook').hidden = true;
   byId('letterbook').hidden = true;
   byId('optsbook').hidden = true;
+  byId('shrinelock').hidden = true;
+  byId('teaceremony').hidden = true;
   byId('puzzlebox').hidden = false;
+}
+
+function openShrineLock(): void {
+  if (!game.exploring || world.fact('shrine-unlocked') === true) return;
+  shrineDigits[0] = 0;
+  shrineDigits[1] = 0;
+  shrineDigits[2] = 0;
+  renderShrineDials();
+  byId('mapbook').hidden = true;
+  byId('letterbook').hidden = true;
+  byId('optsbook').hidden = true;
+  byId('puzzlebox').hidden = true;
+  byId('teaceremony').hidden = true;
+  byId('shrinelock').hidden = false;
+}
+
+function openTeaCeremony(): void {
+  if (!game.exploring || world.fact('tea-prepared') === true) return;
+  teaStep = 0;
+  teaWhisks = 0;
+  renderTeaCeremony();
+  byId('mapbook').hidden = true;
+  byId('letterbook').hidden = true;
+  byId('optsbook').hidden = true;
+  byId('puzzlebox').hidden = true;
+  byId('shrinelock').hidden = true;
+  byId('teaceremony').hidden = false;
 }
 
 function stepSound(from: string, to: string, turn: boolean, seconds: number): boolean {
@@ -264,6 +333,15 @@ const game = need(
         detailSound('wood');
         openPuzzle();
       },
+      shrinelock: () => {
+        detailSound('wood');
+        openShrineLock();
+      },
+      teaceremony: () => {
+        haptic(10);
+        beep(440, 0.14, 'sine', 0.035, -30);
+        openTeaCeremony();
+      },
       unlock: () => {
         haptic(18);
         beep(330, 0.08, 'triangle', 0.04, 40);
@@ -293,6 +371,16 @@ const game = need(
       if (events.some((event) => event.type === 'noted')) unreadNotes = true;
       syncSeen();
       showFound();
+      if (
+        events.some(
+          (event) =>
+            event.type === 'fact' && event.name === 'seal-complete' && event.value === true,
+        ) &&
+        world.fact('story-shown') !== true
+      ) {
+        world.set('story-shown', true);
+        storySoon = 2.6;
+      }
       if (events.some((event) => event.type === 'ended')) finishSoon = 2.4;
     },
     onSaveFound: () => {
@@ -309,6 +397,8 @@ const asked = navigator.webdriver ? /at=(\w+)/u.exec(location.hash)?.[1] : undef
 
 /** Seconds until the visit's last panel comes up, once everything is noticed (0 = not yet). */
 let finishSoon = 0;
+/** Seconds until the family-seal finale panel opens (0 = not yet). */
+let storySoon = 0;
 /** Seconds this visit has taken: kept in the world, so a visit carried on keeps its time. */
 let spent = 0;
 
@@ -461,6 +551,8 @@ function openOptions(): void {
   byId('mapbook').hidden = true;
   byId('letterbook').hidden = true;
   byId('puzzlebox').hidden = true;
+  byId('shrinelock').hidden = true;
+  byId('teaceremony').hidden = true;
   byId('optsbook').hidden = false;
 }
 
@@ -485,8 +577,11 @@ function begin(fresh: boolean): void {
   byId('letterbook').hidden = true;
   byId('mapbook').hidden = true;
   byId('puzzlebox').hidden = true;
+  byId('shrinelock').hidden = true;
+  byId('teaceremony').hidden = true;
   byId('optsbook').hidden = true;
   finishSoon = 0;
+  storySoon = 0;
   puffs.length = 0;
   splashes.length = 0;
   if (fresh && asked === undefined) {
@@ -513,19 +608,36 @@ function pause(): void {
   byId('mapbook').hidden = true;
   byId('letterbook').hidden = true;
   byId('puzzlebox').hidden = true;
+  byId('shrinelock').hidden = true;
+  byId('teaceremony').hidden = true;
   byId('optsbook').hidden = true;
   byId('leave').hidden = false;
   showTitle();
   byId('title').hidden = false;
 }
 
-function finish(): void {
-  const score = Math.round(found() * PER_FIND + Math.max(0, QUICK - spent * QUICK_LOSS_PER_SECOND));
+function finish(reason: 'seal' | 'seen' = 'seen'): void {
+  if (reason === 'seen') storySoon = 0;
+  const sealBonus = world.fact('seal-complete') === true ? 500 : 0;
+  const teaBonus = world.fact('tea-prepared') === true ? 150 : 0;
+  const score = Math.round(
+    found() * PER_FIND + sealBonus + teaBonus + Math.max(0, QUICK - spent * QUICK_LOSS_PER_SECOND),
+  );
   if (score > best.read()) best.save(score);
+  byId('done-title').textContent = t(
+    reason === 'seal' ? 'THE FAMILY SEAL RESTORED' : 'EVERY ROOM SEEN',
+  );
+  byId('keep-exploring').hidden = reason !== 'seal';
   byId('epilogue').textContent = t(
-    world.fact('seal-complete') === true
-      ? 'Both roofs of Naramachi stand quiet at dusk. With the family seal joined beside the altar, the winter houses rest warm in memory.'
-      : 'Both merchant houses stand quiet in the falling dusk. Every corner has been noticed, though the cedar seal still waits by the altar.',
+    reason === 'seal'
+      ? world.fact('tea-spring-water') === true
+        ? 'Both cedar halves lock together over glowing embers and winter incense. A bowl of matcha whisked with spring water rests warm in memory across the houses.'
+        : world.fact('tea-prepared') === true
+          ? 'Both cedar halves lock together over winter incense beside a freshly whisked bowl of matcha. Warm lantern light settles peacefully over Naramachi.'
+          : 'Both cedar halves lock together into the family seal beneath the golden shrine. Every quiet lamp in Naramachi answers with a steady ember.'
+      : world.fact('seal-complete') === true
+        ? 'Both roofs of Naramachi stand quiet at dusk. With the family seal joined beside the altar, the winter houses rest warm in memory.'
+        : 'Both merchant houses stand quiet in the falling dusk. Every corner has been noticed, though the cedar seal still waits by the altar.',
   );
   byId('final').textContent = String(score);
   byId('best').textContent = String(best.read());
@@ -591,11 +703,18 @@ function update(dt: number): void {
     spent += dt;
     world.set('spent', Math.round(spent));
   }
+  if (storySoon > 0 && finishSoon === 0) {
+    storySoon -= dt;
+    if (storySoon <= 0) {
+      storySoon = 0;
+      if (byId('done').hidden === true) finish('seal');
+    }
+  }
   if (finishSoon > 0) {
     finishSoon -= dt;
     if (finishSoon <= 0) {
       finishSoon = 0;
-      finish();
+      finish('seen');
     }
   }
 }
@@ -751,6 +870,9 @@ function openMap(): void {
   mapPlan = planOf(world.state.at) ?? discoveredPlans(seen)[0] ?? 'one';
   byId('letterbook').hidden = true;
   byId('optsbook').hidden = true;
+  byId('puzzlebox').hidden = true;
+  byId('shrinelock').hidden = true;
+  byId('teaceremony').hidden = true;
   byId('mapbook').hidden = false;
   renderMap();
 }
@@ -818,6 +940,8 @@ function drawLife(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
     byId('letterbook').hidden === false ||
     byId('mapbook').hidden === false ||
     byId('puzzlebox').hidden === false ||
+    byId('shrinelock').hidden === false ||
+    byId('teaceremony').hidden === false ||
     byId('optsbook').hidden === false ||
     byId('done').hidden === false;
   planBtn.hidden = !game.exploring || modalOpen;
@@ -1017,6 +1141,9 @@ buttonById('resume').addEventListener('click', () => {
 buttonById('again').addEventListener('click', () => {
   begin(true);
 });
+buttonById('keep-exploring').addEventListener('click', () => {
+  byId('done').hidden = true;
+});
 buttonById('leave').addEventListener('click', leaveGame);
 buttonById('pause').addEventListener('click', pause);
 buttonById('letters').addEventListener('click', () => {
@@ -1026,6 +1153,9 @@ buttonById('letters').addEventListener('click', () => {
   showFound();
   byId('optsbook').hidden = true;
   byId('mapbook').hidden = true;
+  byId('puzzlebox').hidden = true;
+  byId('shrinelock').hidden = true;
+  byId('teaceremony').hidden = true;
   byId('letterbook').hidden = false;
 });
 buttonById('opts-btn').addEventListener('click', openOptions);
@@ -1115,7 +1245,9 @@ buttonById('map-go').addEventListener('click', () => {
 buttonById('map-close').addEventListener('click', () => {
   byId('mapbook').hidden = true;
 });
-for (const stepBtn of document.querySelectorAll<HTMLButtonElement>('#puzzlebox .dial-step')) {
+for (const stepBtn of document.querySelectorAll<HTMLButtonElement>(
+  '#puzzlebox .dial-step:not(.shrine-step)',
+)) {
   stepBtn.addEventListener('click', () => {
     const idx = Number(stepBtn.dataset.dial ?? -1);
     const dir = Number(stepBtn.dataset.dir ?? 0);
@@ -1139,7 +1271,77 @@ buttonById('puzzle-try').addEventListener('click', () => {
 buttonById('puzzle-close').addEventListener('click', () => {
   byId('puzzlebox').hidden = true;
 });
-for (const id of ['letterbook', 'mapbook', 'puzzlebox', 'optsbook'] as const) {
+for (const stepBtn of document.querySelectorAll<HTMLButtonElement>('#shrinelock .shrine-step')) {
+  stepBtn.addEventListener('click', () => {
+    const idx = Number(stepBtn.dataset.dial ?? -1);
+    const dir = Number(stepBtn.dataset.dir ?? 0);
+    if (idx < 0 || idx > 2) return;
+    shrineDigits[idx] = ((shrineDigits[idx] ?? 0) + dir + 10) % 10;
+    renderShrineDials();
+    beep(400 + (shrineDigits[idx] ?? 0) * 26, 0.05, 'triangle', 0.03, -15);
+  });
+}
+buttonById('shrine-try').addEventListener('click', () => {
+  if (shrineDigits[0] === 1 && shrineDigits[1] === 3 && shrineDigits[2] === 1) {
+    byId('shrinelock').hidden = true;
+    game.trigger('claim-shrine');
+    syncSeen();
+    showFound();
+  } else {
+    detailSound('wood');
+    game.say('The tiny cedar latch holds fast. Count the signs across both houses again.');
+  }
+});
+buttonById('shrine-close').addEventListener('click', () => {
+  byId('shrinelock').hidden = true;
+});
+buttonById('tea-act').addEventListener('click', () => {
+  if (teaStep === 0) {
+    teaStep = 1;
+    haptic(10);
+    beep(420, 0.09, 'sine', 0.035, 160);
+    beep(580, 0.13, 'sine', 0.025, -130, 0.07);
+    game.say('Clear spring water settles warm into the raku bowl.');
+    renderTeaCeremony();
+  } else if (teaStep === 1) {
+    teaStep = 2;
+    teaWhisks = 0;
+    haptic(10);
+    beep(240, 0.06, 'triangle', 0.035, -35);
+    beep(310, 0.05, 'triangle', 0.025, -45, 0.06);
+    game.say('Two scoops of stone-milled matcha dust the water emerald.');
+    renderTeaCeremony();
+  } else if (teaStep === 2) {
+    teaWhisks += 1;
+    haptic(8);
+    const tones = [392, 440, 523.25, 587.33, 659.25] as const;
+    beep(tones[Math.min(4, teaWhisks - 1)] ?? 659.25, 0.11, 'sine', 0.035, -20);
+    if (teaWhisks >= 5) {
+      teaStep = 3;
+      game.say('Silky jade crema foams across the whisk.');
+    }
+    renderTeaCeremony();
+  } else {
+    byId('teaceremony').hidden = true;
+    haptic(18);
+    beep(392, 0.45, 'sine', 0.04);
+    beep(587.33, 0.65, 'sine', 0.03, 0, 0.1);
+    game.trigger('claim-tea');
+    syncSeen();
+    showFound();
+  }
+});
+buttonById('tea-close').addEventListener('click', () => {
+  byId('teaceremony').hidden = true;
+});
+for (const id of [
+  'letterbook',
+  'mapbook',
+  'puzzlebox',
+  'shrinelock',
+  'teaceremony',
+  'optsbook',
+] as const) {
   const overlay = byId(id);
   overlay.addEventListener('click', (event) => {
     if (event.target === overlay) overlay.hidden = true;
@@ -1151,6 +1353,14 @@ byId('hud').addEventListener('pointerdown', () => {
 addEventListener('keydown', (event) => {
   if (byId('optsbook').hidden === false) {
     if (event.key === 'Escape') byId('optsbook').hidden = true;
+    return;
+  }
+  if (byId('teaceremony').hidden === false) {
+    if (event.key === 'Escape') byId('teaceremony').hidden = true;
+    return;
+  }
+  if (byId('shrinelock').hidden === false) {
+    if (event.key === 'Escape') byId('shrinelock').hidden = true;
     return;
   }
   if (byId('puzzlebox').hidden === false) {
@@ -1167,6 +1377,17 @@ addEventListener('keydown', (event) => {
     if (event.key === 'Escape') byId('letterbook').hidden = true;
     return;
   }
+  if (byId('done').hidden === false) {
+    if (event.key === 'Escape' && byId('keep-exploring').hidden === false) {
+      byId('done').hidden = true;
+      return;
+    }
+    if (event.key === 'Enter' || event.key === ' ') {
+      if (byId('keep-exploring').hidden === false) byId('done').hidden = true;
+      else begin(true);
+    }
+    return;
+  }
   if (game.exploring) {
     if (event.key === 'm' || event.key === 'M') {
       openMap();
@@ -1176,8 +1397,7 @@ addEventListener('keydown', (event) => {
     return;
   }
   if (event.key !== 'Enter' && event.key !== ' ') return;
-  if (byId('done').hidden === false) begin(true);
-  else if (byId('title').hidden === false) begin(!game.canResume);
+  if (byId('title').hidden === false) begin(!game.canResume);
 });
 // put down, or another app in front: the visit waits where it was
 document.addEventListener('visibilitychange', () => {
