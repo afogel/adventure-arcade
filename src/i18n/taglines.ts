@@ -41,6 +41,8 @@ export const TAGLINES: Dicts = {
       'チェックアウトの朝。きれいな服もよごれた服もおみやげも、タクシーが来る前に3段重ねのカバンへ詰めこもう。',
     "Ariel & Arielle bar-hop Japan in broken Japanese. Order drinks, drop local slang, and crack the bartender's poker face.":
       'アリエルとアリエルがかたこと日本語で日本のはしご酒。お酒を頼んで方言スラングを決め、バーテンダーの鉄仮面を笑いで崩そう。',
+    'A misty mountain walk up Mount Hiei. Sweep the clouds aside, linger at the shrines, and let the forest answer.':
+      '霧の比叡山をめぐる散歩。雲をはらい、お堂や石仏に立ち寄れば、森がそっと答えてくれる。',
   },
   ko: {
     'Conveyor-belt sushi. She eats one bite at a time. Choose!':
@@ -81,6 +83,8 @@ export const TAGLINES: Dicts = {
       '체크아웃하는 아침. 깨끗한 옷, 더러운 옷, 기념품까지 택시가 오기 전에 3층짜리 가방에 전부 넣자.',
     "Ariel & Arielle bar-hop Japan in broken Japanese. Order drinks, drop local slang, and crack the bartender's poker face.":
       '아리엘과 아리엘이 서툰 일본어로 떠나는 일본 바 투어. 술을 주문하고 사투리를 뽐내 바텐더의 포커페이스를 무너뜨리자.',
+    'A misty mountain walk up Mount Hiei. Sweep the clouds aside, linger at the shrines, and let the forest answer.':
+      '안개 낀 히에이산을 오르는 산책. 구름을 쓸어 열고 사당에 머물면 숲이 조용히 답해 줍니다.',
   },
   he: {
     'Conveyor-belt sushi. She eats one bite at a time. Choose!':
@@ -121,5 +125,7 @@ export const TAGLINES: Dicts = {
       'בוקר העזיבה. ארזו את הנקי, את המלוכלך ואת כל המזכרות בתיקים של שלוש שכבות לפני שהמונית מגיעה.',
     "Ariel & Arielle bar-hop Japan in broken Japanese. Order drinks, drop local slang, and crack the bartender's poker face.":
       'אריאל ואריאל מדלגים בין ברים ביפן ביפנית שבורה. הזמינו משקאות, שלפו סלנג מקומי ושברו את ארשת הפוקר של הברמן.',
+    'A misty mountain walk up Mount Hiei. Sweep the clouds aside, linger at the shrines, and let the forest answer.':
+      'טיול ערפילי במעלה הר הייאי. פזרו את העננים, התעכבו במקדשים ותנו ליער לענות.',
   },
 };
