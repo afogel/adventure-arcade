@@ -463,6 +463,78 @@ export const t = gameTranslator({
       '繊細な金格子をはめ込んだ、開かれた黒漆の扉。',
     'The joined cedar crest rests flush in the lacquer dais beneath warm candle flame.':
       '合わさった杉の家印が、温かな灯明の下で漆の台座にぴったり納まっている。',
+    'Spring Water': '清水の小瓶',
+    'Left Seal Half': '家印の片割れ（左）',
+    'Right Seal Half': '家印の片割れ（右）',
+    'Merchant ledger': '大福帳',
+    'Tea slip': '茶人の覚書',
+    'Fill flask': '水を汲む',
+    'Shrine latch': '神棚の留め金',
+    'Take seal half': '家印を取る',
+    'HOUSEHOLD SHRINE LATCH': '神棚の留め金',
+    'I. Empty pegs along the entrance tool wall': '一、土間の道具壁で空いている木釘の数',
+    'II. Ink birds crossing the alcove pine': '二、床の間の松を横切る墨鳥の数',
+    'III. Red maple leaves adrift in the brimming garden basin': '三、庭のつくばいに浮かぶ紅葉の数',
+    'OPEN LATCH': '留め金を開ける',
+    'TEA CEREMONY': '茶の湯',
+    '1. Water': '一、湯を汲む',
+    '2. Matcha': '二、抹茶を入れる',
+    '3. Whisk': '三、茶筅で点てる',
+    '4. Serve': '四、一服を供える',
+    'KEEP EXPLORING': '探索を続ける',
+    'Cold spring water from the stone well stands beside the kettle.':
+      '石井戸で汲んだ冷たい清水が鉄瓶のそばに控えている。',
+    'Warm water simmers softly in the iron kettle.': '鉄瓶の中で湯が静かにたぎっている。',
+    'LADLE WATER': '湯を汲む',
+    'SCOOP MATCHA': '抹茶を掬う',
+    'WHISK BOWL': '茶筅を振る',
+    'SERVE MATCHA': '一服を点て終える',
+    'THE FAMILY SEAL RESTORED': '合わさった家印',
+    'Both cedar halves lock together over glowing embers and winter incense. A bowl of matcha whisked with spring water rests warm in memory across the houses.':
+      '炭の余熱と冬香の煙の向こうで、ふたつの杉印がひとつに噛み合った。清水で点てた抹茶の一服が、ふたつの家に穏やかな余韻を残している。',
+    'Both cedar halves lock together over winter incense beside a freshly whisked bowl of matcha. Warm lantern light settles peacefully over Naramachi.':
+      '冬香の煙と点てたての抹茶の傍らで、ふたつの杉印がひとつに結ばれた。柔らかな灯りがならまちの家に静かに満ちていく。',
+    'Both cedar halves lock together into the family seal beneath the golden shrine. Every quiet lamp in Naramachi answers with a steady ember.':
+      '金箔の仏壇の下で、ふたつの杉印がひとつの家印に結ばれた。ならまちの静かな灯籠が、穏やかな光で応えている。',
+    'The tiny cedar latch holds fast. Count the signs across both houses again.':
+      '小さな杉の留め金は動かない。ふたつの家の印をもう一度数え直そう。',
+    'Clear spring water settles warm into the raku bowl.':
+      '澄んだ湯が黒楽茶碗の底へ静かに注がれた。',
+    'Two scoops of stone-milled matcha dust the water emerald.':
+      '石臼挽きの抹茶を二杓、湯面に深い翠を落とす。',
+    'Silky jade crema foams across the whisk.': '細やかな翡翠色の泡が茶筅の先にふわりと立った。',
+    'An iron-bound merchant ledger rests atop the storehouse chest, its last winter page folded down.':
+      '蔵の長持の上に鉄金具の大福帳が置かれ、最後の冬の頁が折られている。',
+    'Storehouse ledger (House 1): "Stair box code 4-2-7 (brazier corners, two roofs, seven treads). Across the alley, the household shrine latch answers: one empty peg, three pine birds, one red maple leaf."':
+      '蔵の大福帳（一の家）：「階段小箱は四・二・七（火鉢の角、ふたつの屋根、七段の踏板）。路地の向こうの神棚は、空の釘ひとつ、松の鳥三羽、もみじ一枚」',
+    'A faded tea-master note tucked beside the cedar loft trunk.':
+      '蔵二階の杉長持の傍らに、色褪せた茶人の覚書が挟まれている。',
+    'Storehouse loft (House 1): "Draw cold spring water from the stone well, stir the tea-room ash, and whisk a quiet bowl of matcha before lighting the altar."':
+      '蔵二階の覚書（一の家）：「石井戸で冷水を汲み、茶室の灰をかき分けて静かに一服を点ててから仏壇の灯を点せ」',
+    'You fill a small bamboo flask with cold spring water from the brimming bucket.':
+      '満ちた手桶から、小さな竹筒へ冷たい清水を汲み分けた。',
+    'Stone well (House 1): filled a bamboo flask with clear spring water for the tea room.':
+      '石井戸（一の家）：茶室のために澄んだ清水を竹筒に汲んだ。',
+    'A tiny cedar latch with three carved number wheels guards the shrine doors.':
+      '三つの数字車がついた小さな杉の留め金が、神棚の扉を留めている。',
+    'The tiny cedar latch clicks free and the shrine doors swing open, revealing half of a carved wooden seal.':
+      '小さな杉の留め金が軽やかに外れ、開いた扉の奥から彫り木の割印が現れた。',
+    'You lift the right half of the carved cedar seal from the quiet household shrine.':
+      '静かな神棚の奥から、彫り木の家印の右片を取り上げた。',
+    'Household shrine (House 2): retrieved the right half of the split family seal behind the tiny cedar doors.':
+      '神棚（二の家）：小さな杉扉の奥に納められていた家印の右半分を手に入れた。',
+    'Warm water simmers in the iron kettle beside the whisk and raku bowl.':
+      '茶筅と黒楽茶碗の傍らで、鉄瓶の湯が静かにたぎっている。',
+    'You ladle cold spring water from the iron kettle and whisk a luminous bowl of jade matcha.':
+      '清水を湛えた鉄瓶から湯を汲み、澄んだ翡翠色の一服を点て上げた。',
+    'Both cedar halves wait in your hands, yet the brass burner beside them stands cold. Offer the winter incense first.':
+      'ふたつの木印は手の中にあるが、真鍮の香炉はまだ冷たい。先に冬の線香を供えよう。',
+    'The left cedar half fits the recess, but its twin from the household shrine is still missing.':
+      '左の木印は窪みに合うが、神棚に納められた対になる片割れがまだ足りない。',
+    'The right cedar half fits the recess, but its twin from the lattice house across the alley is still missing.':
+      '右の木印は窪みに合うが、路地向かいの格子の家にある対の片割れがまだ見つかっていない。',
+    'A shallow cedar recess awaits the two halves of the family crest.':
+      '浅い杉の彫り窪みが、合わさるべきふたつの家印を待っている。',
   },
   ko: {
     Letters: '편지',
@@ -943,6 +1015,79 @@ export const t = gameTranslator({
       '섬세한 금빛 격자가 박힌 열린 흑칠 문.',
     'The joined cedar crest rests flush in the lacquer dais beneath warm candle flame.':
       '하나로 맞춰진 삼나무 가문 인장이 따스한 촛불 아래 칠기 단상에 꼭 맞게 놓여 있다.',
+    'Spring Water': '맑은 샘물 병',
+    'Left Seal Half': '왼쪽 가문 인장 반쪽',
+    'Right Seal Half': '오른쪽 가문 인장 반쪽',
+    'Merchant ledger': '상점 장부',
+    'Tea slip': '다인의 쪽지',
+    'Fill flask': '샘물 담기',
+    'Shrine latch': '신단 자물쇠',
+    'Take seal half': '인장 반쪽 집기',
+    'HOUSEHOLD SHRINE LATCH': '가정 신단 자물쇠',
+    'I. Empty pegs along the entrance tool wall': 'I. 현관 도구 벽에 비어 있는 나무 못 수',
+    'II. Ink birds crossing the alcove pine': 'II. 족자의 소나무 위를 지나는 먹 새 수',
+    'III. Red maple leaves adrift in the brimming garden basin':
+      'III. 가득 찬 정원 돌확 위에 뜬 단풍잎 수',
+    'OPEN LATCH': '걸쇠 열기',
+    'TEA CEREMONY': '다도 의식',
+    '1. Water': '1. 물 붓기',
+    '2. Matcha': '2. 말차 넣기',
+    '3. Whisk': '3. 차선 젓기',
+    '4. Serve': '4. 찻잔 올리기',
+    'KEEP EXPLORING': '계속 둘러보기',
+    'Cold spring water from the stone well stands beside the kettle.':
+      '돌 우물에서 길어 온 차가운 샘물이 쇠 주전자 곁에 놓여 있다.',
+    'Warm water simmers softly in the iron kettle.': '무쇠 주전자 속에서 물이 잔잔히 끓고 있다.',
+    'LADLE WATER': '물 붓기',
+    'SCOOP MATCHA': '말차 넣기',
+    'WHISK BOWL': '차선 젓기',
+    'SERVE MATCHA': '차 한 잔 올리기',
+    'THE FAMILY SEAL RESTORED': '되찾은 가문 인장',
+    'Both cedar halves lock together over glowing embers and winter incense. A bowl of matcha whisked with spring water rests warm in memory across the houses.':
+      '잔잔한 불씨와 겨울 향 연기 너머로 두 삼나무 인장이 하나로 맞물렸다. 샘물로 타 낸 말차 한 사발의 온기가 두 집의 기억에 고요히 스민다.',
+    'Both cedar halves lock together over winter incense beside a freshly whisked bowl of matcha. Warm lantern light settles peacefully over Naramachi.':
+      '겨울 향과 방금 점다한 말차 한 그릇 곁에서 두 삼나무 인장이 하나로 이어졌다. 따스한 등불 빛이 나라마치의 두 집에 평온히 내린다.',
+    'Both cedar halves lock together into the family seal beneath the golden shrine. Every quiet lamp in Naramachi answers with a steady ember.':
+      '금빛 불단 아래 두 삼나무 인장이 하나의 가문 인장으로 맞물렸다. 나라마치의 고요한 등불마다 잔잔한 불빛으로 화답한다.',
+    'The tiny cedar latch holds fast. Count the signs across both houses again.':
+      '작은 삼나무 걸쇠가 풀리지 않는다. 두 집의 표식을 다시 세어 보자.',
+    'Clear spring water settles warm into the raku bowl.':
+      '맑고 따뜻한 물이 라쿠 찻사발 바닥으로 조용히 스민다.',
+    'Two scoops of stone-milled matcha dust the water emerald.':
+      '맷돌로 짠 말차 두 숟갈이 물 위에 비취빛 가루를 흩뿌린다.',
+    'Silky jade crema foams across the whisk.': '대나무 차선 끝을 따라 고운 옥빛 거품이 피어난다.',
+    'An iron-bound merchant ledger rests atop the storehouse chest, its last winter page folded down.':
+      '곳간 상자 위에 무쇠 장식 상점 장부가 놓여 있고 마지막 겨울 쪽이 접혀 있다.',
+    'Storehouse ledger (House 1): "Stair box code 4-2-7 (brazier corners, two roofs, seven treads). Across the alley, the household shrine latch answers: one empty peg, three pine birds, one red maple leaf."':
+      '곳간 장부 (집 1): "계단 상자 번호는 4-2-7(화로 네 모서리, 두 지붕, 일곱 계단). 골목 건너편 신단 걸쇠의 답은 빈 못 하나, 소나무 새 세 마리, 붉은 단풍잎 하나."',
+    'A faded tea-master note tucked beside the cedar loft trunk.':
+      '다락 삼나무 궤짝 곁에 빛바랜 다인의 쪽지가 끼워져 있다.',
+    'Storehouse loft (House 1): "Draw cold spring water from the stone well, stir the tea-room ash, and whisk a quiet bowl of matcha before lighting the altar."':
+      '곳간 다락 쪽지 (집 1): "돌 우물에서 차가운 샘물을 긷고, 다실의 재를 헤쳐 고요히 말차 한 사발을 점다한 뒤 제단을 밝혀라."',
+    'You fill a small bamboo flask with cold spring water from the brimming bucket.':
+      '차고 맑은 샘물이 가득한 두레박에서 작은 대나무 물병을 채웠다.',
+    'Stone well (House 1): filled a bamboo flask with clear spring water for the tea room.':
+      '돌 우물 (집 1): 다실에서 쓸 맑은 샘물을 대나무 병에 채웠다.',
+    'A tiny cedar latch with three carved number wheels guards the shrine doors.':
+      '세 개의 숫자 바퀴가 새겨진 작은 삼나무 걸쇠가 신단 문을 지키고 있다.',
+    'The tiny cedar latch clicks free and the shrine doors swing open, revealing half of a carved wooden seal.':
+      '작은 삼나무 걸쇠가 딸깍 풀리자 신단 문이 양쪽으로 열리며 조각된 나무 인장 반쪽이 드러났다.',
+    'You lift the right half of the carved cedar seal from the quiet household shrine.':
+      '고요한 가정 신단 안에서 조각된 삼나무 인장의 오른쪽 반쪽을 들어 올렸다.',
+    'Household shrine (House 2): retrieved the right half of the split family seal behind the tiny cedar doors.':
+      '가정 신단 (집 2): 작은 삼나무 문 뒤에 놓여 있던 나뉜 가문 인장의 오른쪽 반쪽을 손에 넣었다.',
+    'Warm water simmers in the iron kettle beside the whisk and raku bowl.':
+      '차선과 라쿠 찻사발 곁의 무쇠 주전자에서 따뜻한 물이 조용히 끓고 있다.',
+    'You ladle cold spring water from the iron kettle and whisk a luminous bowl of jade matcha.':
+      '샘물을 담은 무쇠 주전자에서 뜨거운 물을 떠서 영롱한 옥빛 말차 한 사발을 격불했다.',
+    'Both cedar halves wait in your hands, yet the brass burner beside them stands cold. Offer the winter incense first.':
+      '두 삼나무 반쪽이 모두 손에 있지만 곁의 놋쇠 향로가 아직 식어 있다. 먼저 겨울 향을 피워 올리자.',
+    'The left cedar half fits the recess, but its twin from the household shrine is still missing.':
+      '왼쪽 삼나무 반쪽은 홈에 맞지만 가정 신단에 둔 짝이 아직 빠져 있다.',
+    'The right cedar half fits the recess, but its twin from the lattice house across the alley is still missing.':
+      '오른쪽 삼나무 반쪽은 홈에 맞지만 골목 건너 격자의 집에서 찾을 짝이 아직 빠져 있다.',
+    'A shallow cedar recess awaits the two halves of the family crest.':
+      '얕은 삼나무 홈이 하나로 합쳐질 두 가문 인장 반쪽을 기다리고 있다.',
   },
   he: {
     Letters: 'מכתבים',
@@ -1413,5 +1558,78 @@ export const t = gameTranslator({
       'דלתות לכה שחורה פתוחות המשובצות בסבכת זהב עדינה.',
     'The joined cedar crest rests flush in the lacquer dais beneath warm candle flame.':
       'סמל הארז המאוחד נח במדויק בתוך כן הלכה מתחת ללהבת הנרות החמימה.',
+    'Spring Water': 'מי מעיין צלולים',
+    'Left Seal Half': 'חצי החותם השמאלי',
+    'Right Seal Half': 'חצי החותם הימני',
+    'Merchant ledger': 'פנקס הסוחר',
+    'Tea slip': 'פתק של אמן התה',
+    'Fill flask': 'מילוי צפחת',
+    'Shrine latch': 'מנעול המקדש',
+    'Take seal half': 'לקיחת חצי החותם',
+    'HOUSEHOLD SHRINE LATCH': 'מנעול מקדש הבית',
+    'I. Empty pegs along the entrance tool wall': 'I. יתדות ריקות על קיר הכלים במבואה',
+    'II. Ink birds crossing the alcove pine': 'II. ציפורי דיו חולפות מעל אורן הגומחה',
+    'III. Red maple leaves adrift in the brimming garden basin':
+      'III. עלי אדר אדומים הצפים באגן האבן המלא',
+    'OPEN LATCH': 'פתיחת הבריח',
+    'TEA CEREMONY': 'טקס התה',
+    '1. Water': '1. מים',
+    '2. Matcha': '2. מאצ׳ה',
+    '3. Whisk': '3. הקצפה',
+    '4. Serve': '4. הגשה',
+    'KEEP EXPLORING': 'להמשיך לטייל',
+    'Cold spring water from the stone well stands beside the kettle.':
+      'מי מעיין קרים מבאר האבן ממתינים לצד הקומקום.',
+    'Warm water simmers softly in the iron kettle.': 'מים חמים רוחשים ברכות בתוך קומקום הברזל.',
+    'LADLE WATER': 'למזוג מים',
+    'SCOOP MATCHA': 'להוסיף מאצ׳ה',
+    'WHISK BOWL': 'להקציף במברשת',
+    'SERVE MATCHA': 'להגיש את התה',
+    'THE FAMILY SEAL RESTORED': 'חותם המשפחה הושב על כנו',
+    'Both cedar halves lock together over glowing embers and winter incense. A bowl of matcha whisked with spring water rests warm in memory across the houses.':
+      'שני חצאי הארז ננעלים יחד מעל גחלים לוחשות וקטורת חורף. קערת מאצ׳ה שהוקצפה במי מעיין נותרת חמה בזיכרון בין שני הבתים.',
+    'Both cedar halves lock together over winter incense beside a freshly whisked bowl of matcha. Warm lantern light settles peacefully over Naramachi.':
+      'שני חצאי הארז ננעלים יחד מעל קטורת חורף לצד קערת מאצ׳ה טרייה. אור פנסים חמים נח בשלווה על בתי נאראמצ׳י.',
+    'Both cedar halves lock together into the family seal beneath the golden shrine. Every quiet lamp in Naramachi answers with a steady ember.':
+      'שני חצאי הארז משתלבים לחותם המשפחתי מתחת למקדש הזהב. כל מנורה שקטה בנאראמצ׳י נענית בגחלת יציבה.',
+    'The tiny cedar latch holds fast. Count the signs across both houses again.':
+      'מנעול הארז הקטן נותר נעול. מנו שוב את הסימנים בשני הבתים.',
+    'Clear spring water settles warm into the raku bowl.':
+      'מים צלולים וחמים נמזגים בשקט אל תוך קערת הראקו.',
+    'Two scoops of stone-milled matcha dust the water emerald.':
+      'שתי כפיות מאצ׳ה טחונה באבן זורות ירוק אזמרגד על פני המים.',
+    'Silky jade crema foams across the whisk.': 'קצף ירקרק ועדין עולה על פני מברשת הבמבוק.',
+    'An iron-bound merchant ledger rests atop the storehouse chest, its last winter page folded down.':
+      'פנקס סוחרים מחוזק בברזל נח על גבי תיבת המחסן, ודף החורף האחרון שלו מקופל.',
+    'Storehouse ledger (House 1): "Stair box code 4-2-7 (brazier corners, two roofs, seven treads). Across the alley, the household shrine latch answers: one empty peg, three pine birds, one red maple leaf."':
+      'פנקס המחסן (בית 1): "קוד תיבת המדרגות הוא 4-2-7 (פינות המחתה, שני גגות, שבע מדרגות). מעבר לסמטה, מנעול מקדש הבית נפתח לפי: יתד ריקה אחת, שלוש ציפורי אורן, עלה אדר אדום אחד."',
+    'A faded tea-master note tucked beside the cedar loft trunk.':
+      'פתק דהוי של אמן תה תחוב לצד ארגז הארז שבעליית המחסן.',
+    'Storehouse loft (House 1): "Draw cold spring water from the stone well, stir the tea-room ash, and whisk a quiet bowl of matcha before lighting the altar."':
+      'עליית המחסן (בית 1): "שאבו מי מעיין קרים מבאר האבן, בחשו את האפר בחדר התה, והקציפו קערת מאצ׳ה שקטה לפני הדלקת המזבח."',
+    'You fill a small bamboo flask with cold spring water from the brimming bucket.':
+      'אתם ממלאים צפחת במבוק קטנה במי מעיין קרים מתוך הדלי הגדוש.',
+    'Stone well (House 1): filled a bamboo flask with clear spring water for the tea room.':
+      'באר האבן (בית 1): מילאתי צפחת במבוק במי מעיין צלולים עבור חדר התה.',
+    'A tiny cedar latch with three carved number wheels guards the shrine doors.':
+      'בריח ארז זעיר עם שלושה גלגלי מספרים מגולפים שומר על דלתות המקדש.',
+    'The tiny cedar latch clicks free and the shrine doors swing open, revealing half of a carved wooden seal.':
+      'בריח הארז הזעיר נפתח בנקישה, ודלתות המקדש נפתחות וחושפות חצי חותם עץ מגולף.',
+    'You lift the right half of the carved cedar seal from the quiet household shrine.':
+      'אתם מרימים את החצי הימני של חותם הארז המגולף מתוך מקדש הבית השקט.',
+    'Household shrine (House 2): retrieved the right half of the split family seal behind the tiny cedar doors.':
+      'מקדש הבית (בית 2): אספתי את החצי הימני של החותם המשפחתי המפוצל מאחורי דלתות הארז הקטנות.',
+    'Warm water simmers in the iron kettle beside the whisk and raku bowl.':
+      'מים חמים רוחשים בקומקום הברזל לצד מברשת הבמבוק וקערת הראקו.',
+    'You ladle cold spring water from the iron kettle and whisk a luminous bowl of jade matcha.':
+      'אתם יוצקים מים מקומקום הברזל שמולא במי המעיין ומקציפים קערת מאצ׳ה ירוקה וזוהרת.',
+    'Both cedar halves wait in your hands, yet the brass burner beside them stands cold. Offer the winter incense first.':
+      'שני חצאי הארז כבר בידיכם, אך מחתת הפליז שלצדם עודנה קרה. הדליקו תחילה את קטורת החורף.',
+    'The left cedar half fits the recess, but its twin from the household shrine is still missing.':
+      'חצי הארז השמאלי מתאים לשקע, אך תאומו ממקדש הבית עדיין חסר.',
+    'The right cedar half fits the recess, but its twin from the lattice house across the alley is still missing.':
+      'חצי הארז הימני מתאים לשקע, אך תאומו מבית הסבכה שמעבר לסמטה עדיין חסר.',
+    'A shallow cedar recess awaits the two halves of the family crest.':
+      'שקע ארז רדוד ממתין לשני חצאיו של סמל המשפחה.',
   },
 });

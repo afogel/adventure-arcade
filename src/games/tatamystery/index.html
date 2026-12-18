@@ -611,6 +611,146 @@
         font-size: calc(var(--u) * 2.8);
         padding: calc(var(--u) * 1.1) calc(var(--u) * 2.8);
       }
+      #shrinelock .panel,
+      #teaceremony .panel {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: calc(var(--u) * 1.3);
+        width: min(86cqw, 185cqh);
+        max-width: none;
+        max-height: 92cqh;
+        padding: calc(var(--u) * 2.4);
+      }
+      #shrinelock h1,
+      #teaceremony h1 {
+        margin: 0;
+        font-size: calc(var(--u) * 3.6);
+      }
+      .tea-stage {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: calc(var(--u) * 3);
+        width: 100%;
+        flex-wrap: wrap;
+      }
+      .tea-bowl-wrap {
+        position: relative;
+        width: calc(var(--u) * 20);
+        height: calc(var(--u) * 13);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .tea-mat {
+        position: absolute;
+        inset: calc(var(--u) * 1.2) 0 0;
+        background: #2b211a;
+        border: 0.18em solid #f3e9d844;
+        border-radius: 0.5em;
+      }
+      .tea-bowl {
+        position: relative;
+        width: calc(var(--u) * 14);
+        height: calc(var(--u) * 10);
+        border-radius: 50% / 44%;
+        background: radial-gradient(circle at 38% 35%, #3d3835, #181412 72%);
+        border: 0.24em solid #5c5149;
+        overflow: hidden;
+        box-shadow: 0 0.35em 0.9em #0008;
+      }
+      .tea-liquid {
+        position: absolute;
+        inset: 14%;
+        border-radius: 50%;
+        background: #3a4647;
+        opacity: 0;
+        transition:
+          opacity 0.25s ease,
+          background 0.25s ease;
+      }
+      .tea-liquid.water {
+        opacity: 0.85;
+        background: radial-gradient(circle at 42% 40%, #9ac3ca, #4b6e75 76%);
+      }
+      .tea-liquid.matcha {
+        opacity: 0.96;
+        background: radial-gradient(circle at 42% 40%, #689448, #355422 78%);
+      }
+      .tea-foam {
+        position: absolute;
+        inset: 18%;
+        border-radius: 50%;
+        background: radial-gradient(circle at 40% 38%, #cde68d, #80b04e 70%, transparent);
+        opacity: 0;
+        transition: opacity 0.18s ease;
+      }
+      .tea-steam {
+        position: absolute;
+        top: calc(var(--u) * -0.4);
+        left: 50%;
+        width: calc(var(--u) * 5);
+        height: calc(var(--u) * 3.2);
+        transform: translateX(-50%);
+        border-radius: 50%;
+        background: radial-gradient(circle, #fff8ec55, transparent 70%);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.3s ease;
+      }
+      .tea-steam.on {
+        opacity: 1;
+      }
+      .tea-controls {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: calc(var(--u) * 1.1);
+        flex: 1;
+        min-width: calc(var(--u) * 34);
+      }
+      .tea-steps {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: calc(var(--u) * 0.8);
+      }
+      .tea-step-pill {
+        font-size: calc(var(--u) * 2.1);
+        padding: calc(var(--u) * 0.45) calc(var(--u) * 0.9);
+        background: #14100d;
+        border: 0.14em solid #f3e9d833;
+        color: #b7aa94;
+      }
+      .tea-step-pill.active {
+        color: #1a120c;
+        background: var(--yellow);
+        border-color: var(--yellow);
+      }
+      .tea-step-pill.done {
+        color: #cde68d;
+        border-color: #7da65088;
+      }
+      .tea-whisk-track {
+        width: min(100%, calc(var(--u) * 34));
+        height: calc(var(--u) * 1.5);
+        background: #0d0a08;
+        border: 0.14em solid #f3e9d844;
+        padding: 0.1em;
+      }
+      .tea-whisk-fill {
+        width: 0%;
+        height: 100%;
+        background: linear-gradient(90deg, #689448, #b7df72);
+        transition: width 0.15s ease;
+      }
+      .tea-note {
+        margin: 0;
+        font-size: calc(var(--u) * 2.4);
+        color: #e9dcc0;
+        text-align: center;
+      }
     </style>
   </head>
   <body>
@@ -766,6 +906,80 @@
           </div>
         </div>
       </div>
+      <div class="overlay" id="shrinelock" hidden>
+        <div class="panel">
+          <h1 data-i18n>HOUSEHOLD SHRINE LATCH</h1>
+          <ul class="puzzle-clues">
+            <li data-i18n>I. Empty pegs along the entrance tool wall</li>
+            <li data-i18n>II. Ink birds crossing the alcove pine</li>
+            <li data-i18n>III. Red maple leaves adrift in the brimming garden basin</li>
+          </ul>
+          <div class="puzzle-dials">
+            <div class="puzzle-dial">
+              <button class="dial-step shrine-step" data-dial="0" data-dir="1" type="button">
+                +
+              </button>
+              <span class="dial-digit" id="shrine-dial-0">0</span>
+              <button class="dial-step shrine-step" data-dial="0" data-dir="-1" type="button">
+                -
+              </button>
+            </div>
+            <div class="puzzle-dial">
+              <button class="dial-step shrine-step" data-dial="1" data-dir="1" type="button">
+                +
+              </button>
+              <span class="dial-digit" id="shrine-dial-1">0</span>
+              <button class="dial-step shrine-step" data-dial="1" data-dir="-1" type="button">
+                -
+              </button>
+            </div>
+            <div class="puzzle-dial">
+              <button class="dial-step shrine-step" data-dial="2" data-dir="1" type="button">
+                +
+              </button>
+              <span class="dial-digit" id="shrine-dial-2">0</span>
+              <button class="dial-step shrine-step" data-dial="2" data-dir="-1" type="button">
+                -
+              </button>
+            </div>
+          </div>
+          <div class="puzzle-actions">
+            <button class="btn" id="shrine-try" type="button" data-i18n>OPEN LATCH</button>
+            <button class="btn ghost" id="shrine-close" type="button" data-i18n>FOLD AWAY</button>
+          </div>
+        </div>
+      </div>
+      <div class="overlay" id="teaceremony" hidden>
+        <div class="panel">
+          <h1 data-i18n>TEA CEREMONY</h1>
+          <div class="tea-stage">
+            <div class="tea-bowl-wrap">
+              <div class="tea-mat"></div>
+              <div class="tea-bowl">
+                <div class="tea-liquid" id="tea-liquid"></div>
+                <div class="tea-foam" id="tea-foam"></div>
+              </div>
+              <div class="tea-steam" id="tea-steam"></div>
+            </div>
+            <div class="tea-controls">
+              <p class="tea-note" id="tea-water-note"></p>
+              <div class="tea-steps">
+                <span class="tea-step-pill" id="tea-step-0" data-i18n>1. Water</span>
+                <span class="tea-step-pill" id="tea-step-1" data-i18n>2. Matcha</span>
+                <span class="tea-step-pill" id="tea-step-2" data-i18n>3. Whisk</span>
+                <span class="tea-step-pill" id="tea-step-3" data-i18n>4. Serve</span>
+              </div>
+              <div class="tea-whisk-track">
+                <div class="tea-whisk-fill" id="tea-whisk-fill"></div>
+              </div>
+              <div class="puzzle-actions">
+                <button class="btn" id="tea-act" type="button"></button>
+                <button class="btn ghost" id="tea-close" type="button" data-i18n>FOLD AWAY</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
       <div class="overlay" id="optsbook" hidden>
         <div class="panel">
           <h1 data-i18n>OPTIONS</h1>
@@ -793,13 +1007,18 @@
       </div>
       <div class="overlay" id="done" hidden>
         <div class="panel">
-          <h1 data-i18n>EVERY ROOM SEEN</h1>
+          <h1 id="done-title" data-i18n>EVERY ROOM SEEN</h1>
           <p id="epilogue" class="epilogue"></p>
           <p class="dim quiet-score">
             <span data-i18n>Score</span> <span id="final">0</span> · <span data-i18n>BEST</span>
             <span id="best">0</span>
           </p>
-          <button class="btn" id="again" type="button" data-i18n>WALK AGAIN</button>
+          <div class="puzzle-actions">
+            <button class="btn" id="keep-exploring" type="button" hidden data-i18n>
+              KEEP EXPLORING
+            </button>
+            <button class="btn" id="again" type="button" data-i18n>WALK AGAIN</button>
+          </div>
         </div>
       </div>
     </div>

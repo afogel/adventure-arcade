@@ -10,7 +10,7 @@
 // devices.
 import type { Colour, WalkLamp, WalkPart, WalkStop } from '../engine/walk';
 import type { Vec3 } from '../engine/walk-math';
-import type { Hotspot, Place, WorldDef } from '../engine/world';
+import type { Effect, Hotspot, Place, WorldDef } from '../engine/world';
 import { DEPTHS, OPENED, PICTURES, STOPS as ROOMS_DATA } from './assets.js';
 import { doorwayBearing, planOf, ringUForHeading, roomOf } from './plan';
 
@@ -438,7 +438,10 @@ const PLACE_VIEWS: Readonly<Record<string, readonly { when?: string; view: strin
 export const PUZZLE_ROOMS: Readonly<Record<string, string>> = {
   boxstairs: 'box-solved',
   steps: 'storehouse-unlocked',
+  storehouse: 'read-storehouse-ledger',
   gate: 'gate-open',
+  eightmat: 'took-shrine-seal',
+  tea: 'tea-prepared',
   altar: 'seal-complete',
 };
 
@@ -739,18 +742,12 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
       ],
     });
   } else if (room.id === 'altar') {
-    puzzles.push(
+    const sealJoinEffects: readonly Effect[] = [
       {
-        id: 'puzzle-seal',
-        kind: 'use',
-        u: 0.62,
-        v: 0.64,
-        reach: 0.035,
-        label: 'Seal niche',
-        when: '!seal-complete',
-        needs: 'seal-half',
-        act: [
+        when: { all: [{ has: 'seal-half' }, { has: 'seal-half-right' }, 'incense-lit'] },
+        then: [
           { take: 'seal-half' },
+          { take: 'seal-half-right' },
           { give: 'family-seal' },
           { set: 'seal-complete' },
           { sound: 'chime' },
@@ -761,10 +758,52 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
             note: 'Altar sanctuary (House 2): the two halves of the cedar crest joined into one seal beneath the evening lamp.',
           },
         ],
-        locked: [
+        otherwise: [
           { sound: 'wood' },
-          { say: 'A shallow cedar recess awaits the matching half of the family crest.' },
+          {
+            when: { all: [{ has: 'seal-half' }, { has: 'seal-half-right' }] },
+            then: [
+              {
+                say: 'Both cedar halves wait in your hands, yet the brass burner beside them stands cold. Offer the winter incense first.',
+              },
+            ],
+            otherwise: [
+              {
+                when: { has: 'seal-half' },
+                then: [
+                  {
+                    say: 'The left cedar half fits the recess, but its twin from the household shrine is still missing.',
+                  },
+                ],
+                otherwise: [
+                  {
+                    when: { has: 'seal-half-right' },
+                    then: [
+                      {
+                        say: 'The right cedar half fits the recess, but its twin from the lattice house across the alley is still missing.',
+                      },
+                    ],
+                    otherwise: [
+                      { say: 'A shallow cedar recess awaits the two halves of the family crest.' },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
         ],
+      },
+    ];
+    puzzles.push(
+      {
+        id: 'puzzle-seal',
+        kind: 'use',
+        u: 0.62,
+        v: 0.64,
+        reach: 0.035,
+        label: 'Seal niche',
+        when: '!seal-complete',
+        act: sealJoinEffects,
       },
       {
         id: 'altar-incense',
@@ -843,28 +882,59 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
         u: 0.5,
         v: 0.57,
         reach: 0.1,
-        label: 'Open doors',
-        when: '!shrine-open',
+        label: 'Shrine latch',
+        when: '!shrine-unlocked',
         act: [
-          { set: 'shrine-open' },
-          { sound: 'wood' },
-          { say: 'The tiny cedar doors swing open, revealing half of a broken wooden seal.' },
+          { sound: 'shrinelock' },
+          { say: 'A tiny cedar latch with three carved number wheels guards the shrine doors.' },
         ],
       },
       {
-        id: 'inspect-shrine-seal',
+        id: 'claim-shrine',
+        kind: 'use',
+        u: 0.5,
+        v: 0.57,
+        reach: 0,
+        hidden: true,
+        when: '!shrine-unlocked',
+        act: [
+          { set: 'shrine-unlocked' },
+          { set: 'shrine-open' },
+          { sound: 'unlock' },
+          {
+            say: 'The tiny cedar latch clicks free and the shrine doors swing open, revealing half of a carved wooden seal.',
+          },
+        ],
+      },
+      {
+        id: 'reopen-shrine',
+        kind: 'use',
+        u: 0.5,
+        v: 0.57,
+        reach: 0.1,
+        quiet: true,
+        label: 'Open doors',
+        when: { all: ['shrine-unlocked', '!shrine-open'] },
+        act: [{ set: 'shrine-open' }, { sound: 'wood' }],
+      },
+      {
+        id: 'take-shrine-seal',
         kind: 'use',
         u: 0.505,
         v: 0.58,
         reach: 0.08,
-        label: 'Broken seal',
-        when: { all: ['shrine-open', '!seen-shrine-seal'] },
+        label: 'Take seal half',
+        when: { all: ['shrine-open', '!took-shrine-seal', '!seal-complete'] },
         act: [
+          { set: 'took-shrine-seal' },
           { set: 'seen-shrine-seal' },
+          { give: 'seal-half-right' },
           { sound: 'chime' },
-          { say: 'Half of a round carved wooden seal rests inside the household shrine.' },
           {
-            note: 'Household shrine (House 2): half of the broken round wooden seal rests behind the tiny cedar doors, matching the split crest in House 1.',
+            say: 'You lift the right half of the carved cedar seal from the quiet household shrine.',
+          },
+          {
+            note: 'Household shrine (House 2): retrieved the right half of the split family seal behind the tiny cedar doors.',
           },
         ],
       },
@@ -991,10 +1061,28 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
         ],
       },
       {
+        id: 'scoop-water',
+        kind: 'use',
+        u: 0.72,
+        v: 0.52,
+        reach: 0.08,
+        label: 'Fill flask',
+        when: { all: ['pulled-well-rope', '!took-spring-water', '!tea-prepared'] },
+        act: [
+          { set: 'took-spring-water' },
+          { give: 'spring-water' },
+          { sound: 'water' },
+          { say: 'You fill a small bamboo flask with cold spring water from the brimming bucket.' },
+          {
+            note: 'Stone well (House 1): filled a bamboo flask with clear spring water for the tea room.',
+          },
+        ],
+      },
+      {
         id: 'lower-bucket',
         kind: 'use',
-        u: 0.84,
-        v: 0.56,
+        u: 0.86,
+        v: 0.64,
         reach: 0.09,
         quiet: true,
         label: 'Lower bucket',
@@ -1032,10 +1120,35 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
         label: 'Prepare tea',
         when: { all: ['stirred-hearth', '!tea-prepared'] },
         act: [
+          { sound: 'teaceremony' },
+          { say: 'Warm water simmers in the iron kettle beside the whisk and raku bowl.' },
+        ],
+      },
+      {
+        id: 'claim-tea',
+        kind: 'use',
+        u: 0.5,
+        v: 0.52,
+        reach: 0,
+        hidden: true,
+        when: '!tea-prepared',
+        act: [
           { set: 'tea-prepared' },
           { sound: 'water' },
           {
-            say: 'You ladle hot water from the iron kettle and whisk a fragrant bowl of green matcha.',
+            when: { has: 'spring-water' },
+            then: [
+              { take: 'spring-water' },
+              { set: 'tea-spring-water' },
+              {
+                say: 'You ladle cold spring water from the iron kettle and whisk a luminous bowl of jade matcha.',
+              },
+            ],
+            otherwise: [
+              {
+                say: 'You ladle hot water from the iron kettle and whisk a fragrant bowl of green matcha.',
+              },
+            ],
           },
           {
             when: '!noted-tea-ceremony',
@@ -1060,19 +1173,51 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
         act: [{ set: 'tea-prepared', to: false }, { sound: 'cloth' }],
       },
     );
+  } else if (room.id === 'storehouse') {
+    puzzles.push({
+      id: 'storehouse-ledger',
+      kind: 'use',
+      u: 0.105,
+      v: 0.69,
+      reach: 0.038,
+      label: 'Merchant ledger',
+      when: '!read-storehouse-ledger',
+      act: [
+        { set: 'read-storehouse-ledger' },
+        { sound: 'cloth' },
+        {
+          say: 'An iron-bound merchant ledger rests atop the storehouse chest, its last winter page folded down.',
+        },
+        {
+          note: 'Storehouse ledger (House 1): "Stair box code 4-2-7 (brazier corners, two roofs, seven treads). Across the alley, the household shrine latch answers: one empty peg, three pine birds, one red maple leaf."',
+        },
+      ],
+    });
+  } else if (room.id === 'loft') {
+    puzzles.push({
+      id: 'loft-tea-slip',
+      kind: 'use',
+      u: 0.68,
+      v: 0.66,
+      reach: 0.038,
+      label: 'Tea slip',
+      when: '!read-loft-tea-note',
+      act: [
+        { set: 'read-loft-tea-note' },
+        { sound: 'cloth' },
+        { say: 'A faded tea-master note tucked beside the cedar loft trunk.' },
+        {
+          note: 'Storehouse loft (House 1): "Draw cold spring water from the stone well, stir the tea-room ash, and whisk a quiet bowl of matcha before lighting the altar."',
+        },
+      ],
+    });
   } else if (room.id === 'altarclose') {
-    puzzles.push(
+    const closeSealEffects: readonly Effect[] = [
       {
-        id: 'altarclose-seal',
-        kind: 'use',
-        u: 0.5,
-        v: 0.72,
-        reach: 0.075,
-        label: 'Seal niche',
-        when: '!seal-complete',
-        needs: 'seal-half',
-        act: [
+        when: { all: [{ has: 'seal-half' }, { has: 'seal-half-right' }, 'incense-lit'] },
+        then: [
           { take: 'seal-half' },
+          { take: 'seal-half-right' },
           { give: 'family-seal' },
           { set: 'seal-complete' },
           { sound: 'chime' },
@@ -1083,10 +1228,52 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
             note: 'Altar sanctuary (House 2): the two halves of the cedar crest joined into one seal beneath the evening lamp.',
           },
         ],
-        locked: [
+        otherwise: [
           { sound: 'wood' },
-          { say: 'A shallow cedar recess awaits the matching half of the family crest.' },
+          {
+            when: { all: [{ has: 'seal-half' }, { has: 'seal-half-right' }] },
+            then: [
+              {
+                say: 'Both cedar halves wait in your hands, yet the brass burner beside them stands cold. Offer the winter incense first.',
+              },
+            ],
+            otherwise: [
+              {
+                when: { has: 'seal-half' },
+                then: [
+                  {
+                    say: 'The left cedar half fits the recess, but its twin from the household shrine is still missing.',
+                  },
+                ],
+                otherwise: [
+                  {
+                    when: { has: 'seal-half-right' },
+                    then: [
+                      {
+                        say: 'The right cedar half fits the recess, but its twin from the lattice house across the alley is still missing.',
+                      },
+                    ],
+                    otherwise: [
+                      { say: 'A shallow cedar recess awaits the two halves of the family crest.' },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
         ],
+      },
+    ];
+    puzzles.push(
+      {
+        id: 'altarclose-seal',
+        kind: 'use',
+        u: 0.5,
+        v: 0.72,
+        reach: 0.075,
+        label: 'Seal niche',
+        when: '!seal-complete',
+        act: closeSealEffects,
       },
       {
         id: 'altarclose-incense',
@@ -2085,7 +2272,9 @@ export const WORLD: WorldDef = {
     'gate-key': 'Brass Gate Key',
     'storehouse-key': 'Gourd Iron Key',
     incense: 'Cedar Incense',
-    'seal-half': 'Split Cedar Seal',
+    'spring-water': 'Spring Water',
+    'seal-half': 'Left Seal Half',
+    'seal-half-right': 'Right Seal Half',
     'family-seal': 'Joined Family Seal',
   },
   facts: { found: 0 },
