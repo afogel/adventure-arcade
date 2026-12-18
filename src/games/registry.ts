@@ -259,6 +259,19 @@ export const GAMES: readonly GameDef[] = [
     color: '#d8553a',
     maxScore: 100_000,
   },
+  {
+    slug: 'kanpaha',
+    title: 'Kanpaha!',
+    localTitle: 'カンパハ！',
+    tagline:
+      "Ariel & Arielle bar-hop Japan in broken Japanese. Order drinks, drop local slang, and crack the bartender's poker face.",
+    country: 'japan',
+    stop: 'Osaka',
+    flag: '🇯🇵',
+    emoji: '🍺',
+    color: '#2f8f5b',
+    maxScore: 200_000,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {

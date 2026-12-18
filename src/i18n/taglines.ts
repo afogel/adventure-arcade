@@ -39,6 +39,8 @@ export const TAGLINES: Dicts = {
       '奈良トーナメント。鹿と観光客と一本のほうき。勝ちぬいて大仏さまのもとへ。',
     'Checkout morning. Pack the clean, the dirty and every last souvenir into bags three layers deep before the taxi comes.':
       'チェックアウトの朝。きれいな服もよごれた服もおみやげも、タクシーが来る前に3段重ねのカバンへ詰めこもう。',
+    "Ariel & Arielle bar-hop Japan in broken Japanese. Order drinks, drop local slang, and crack the bartender's poker face.":
+      'アリエルとアリエルがかたこと日本語で日本のはしご酒。お酒を頼んで方言スラングを決め、バーテンダーの鉄仮面を笑いで崩そう。',
   },
   ko: {
     'Conveyor-belt sushi. She eats one bite at a time. Choose!':
@@ -77,6 +79,8 @@ export const TAGLINES: Dicts = {
       '나라 토너먼트. 사슴과 관광객과 빗자루 하나. 이겨서 대불 앞으로.',
     'Checkout morning. Pack the clean, the dirty and every last souvenir into bags three layers deep before the taxi comes.':
       '체크아웃하는 아침. 깨끗한 옷, 더러운 옷, 기념품까지 택시가 오기 전에 3층짜리 가방에 전부 넣자.',
+    "Ariel & Arielle bar-hop Japan in broken Japanese. Order drinks, drop local slang, and crack the bartender's poker face.":
+      '아리엘과 아리엘이 서툰 일본어로 떠나는 일본 바 투어. 술을 주문하고 사투리를 뽐내 바텐더의 포커페이스를 무너뜨리자.',
   },
   he: {
     'Conveyor-belt sushi. She eats one bite at a time. Choose!':
@@ -115,5 +119,7 @@ export const TAGLINES: Dicts = {
       'הטורניר של נארה. איילים, תיירים ומטאטא אחד. נצחו עד שתגיעו לבודהה הגדול.',
     'Checkout morning. Pack the clean, the dirty and every last souvenir into bags three layers deep before the taxi comes.':
       'בוקר העזיבה. ארזו את הנקי, את המלוכלך ואת כל המזכרות בתיקים של שלוש שכבות לפני שהמונית מגיעה.',
+    "Ariel & Arielle bar-hop Japan in broken Japanese. Order drinks, drop local slang, and crack the bartender's poker face.":
+      'אריאל ואריאל מדלגים בין ברים ביפן ביפנית שבורה. הזמינו משקאות, שלפו סלנג מקומי ושברו את ארשת הפוקר של הברמן.',
   },
 };
