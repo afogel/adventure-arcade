@@ -71,6 +71,7 @@ const ctx = context2d(canvas);
 ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
 ctx.imageSmoothingEnabled = false;
 
+const stageEl = byId('stage');
 const scoreEl = byId('score');
 const stopEl = byId('stop');
 const bookBtn = buttonById('bookbtn');
@@ -224,8 +225,8 @@ function burstLaughSparks(): void {
     const angle = (Math.PI * 2 * i) / 18 + Math.random() * 0.25;
     const speed = 26 + Math.random() * 44;
     sparks.push({
-      x: 22,
-      y: 52,
+      x: 80,
+      y: 48,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed - 18,
       life: 0.75 + Math.random() * 0.5,
@@ -308,7 +309,7 @@ function renderTray(): void {
     if (!run.discovered.includes(wordId)) {
       const dot = document.createElement('span');
       dot.className = 'newdot';
-      dot.textContent = '★';
+      dot.textContent = '新';
       btn.appendChild(dot);
     }
 
@@ -342,6 +343,7 @@ function renderTray(): void {
 }
 
 function renderBoard(): void {
+  stageEl.dataset.primed = run.bar.setup > 0 && run.bar.guard === 0 ? '1' : '0';
   hintBarEl.textContent = syntaxHintFor();
   renderStrip();
   renderTray();
@@ -470,17 +472,17 @@ function handleSpeak(): void {
             !outcome.parsed.valid
           ? '#ff7a6a'
           : '#8fd14f';
-    addPopup(t(outcome.callout), 82, 58, col);
+    addPopup(t(outcome.callout), 80, 31, col);
   }
   if (outcome.newlyDiscovered.length > 0) {
     const msg =
       outcome.newlyDiscovered.length === 1
         ? t('NEW WORD!')
         : t('+{n} NEW WORDS!', { n: outcome.newlyDiscovered.length });
-    addPopup(msg, 96, 48, '#9fd8ff');
+    addPopup(msg, 120, 38, '#9fd8ff');
   }
   if (run.buzz >= 5 && prevBuzz < 5) {
-    addPopup(t('TOO DRUNK!'), 50, 96, '#ff7a6a');
+    addPopup(t('TOO DRUNK!'), 42, 92, '#ff7a6a');
   }
 
   const tone: 'neutral' | 'good' | 'warn' | 'bad' = !outcome.parsed.valid
