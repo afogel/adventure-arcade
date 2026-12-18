@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Kanpaha!</title>
+    <link rel="stylesheet" href="../engine/font.css" />
+    <link rel="stylesheet" href="../engine/base.css" />
+    <style>
+      /* Kanpaha!: bar-hop Japan in broken Japanese, crack every bartender's poker face. */
+      :root {
+        --bg: #140b0e;
+        --ink: #fff4df;
+        --red: #e24646;
+        --yellow: #ffd257;
+        --panel: #27151b;
+      }
+      #stage {
+        touch-action: manipulation;
+      }
+      #game {
+        background: #1a0f12;
+      }
+      #hud {
+        z-index: 3;
+        padding: 1.6cqw 2.2cqw;
+        font-size: 3.1cqw;
+      }
+      #hud .row {
+        gap: 1.4cqw;
+      }
+      #stop {
+        color: var(--yellow);
+      }
+      #bookbtn {
+        margin-left: auto;
+      }
+      #mute,
+      #bookbtn {
+        pointer-events: auto;
+        font: inherit;
+        font-size: 2.7cqw;
+        color: var(--ink);
+        background: #000b;
+        border: 0.35em solid var(--ink);
+        padding: 0.35em 0.55em;
+        cursor: pointer;
+      }
+      #bookbtn[hidden] {
+        display: none;
+      }
+
+      /* Bartender speech bubble on the upper-right bar wall above Ariel & Arielle */
+      #say {
+        position: absolute;
+        left: 23.5cqw;
+        right: 2.4cqw;
+        top: 8.2cqw;
+        max-height: 25.5cqw;
+        overflow: hidden;
+        z-index: 2;
+        background: #fff6e6;
+        color: #1c1014;
+        border: 0.7cqw solid #1c1014;
+        box-shadow: 0.7cqw 0.7cqw 0 #0008;
+        padding: 1cqw 1.35cqw;
+        font-size: 1.9cqw;
+        line-height: 1.32;
+      }
+      #say[hidden] {
+        display: none;
+      }
+      .say-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1cqw;
+        margin-bottom: 0.45cqw;
+        font-size: 1.7cqw;
+      }
+      #say-who {
+        color: #b5302a;
+      }
+      #say-stance {
+        color: #fff6e6;
+        background: #2b1d28;
+        padding: 0.3cqw 0.7cqw;
+        font-size: 1.55cqw;
+      }
+      #say-jp {
+        font-size: 2.15cqw;
+        color: #1c1014;
+        margin-bottom: 0.25cqw;
+      }
+      #say-romaji {
+        font-size: 1.65cqw;
+        color: #704030;
+        margin-bottom: 0.25cqw;
+      }
+      #say-en {
+        font-size: 1.6cqw;
+        color: #324f70;
+      }
+      #say-en[hidden] {
+        display: none;
+      }
+
+      /* Lower interactive board */
+      #board {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 45.2%;
+        bottom: 1.5cqw;
+        z-index: 2;
+        padding: 0 2.2cqw;
+        display: flex;
+        flex-direction: column;
+        gap: 1.15cqw;
+      }
+      #board[hidden] {
+        display: none;
+      }
+      #hintbar {
+        font-size: 1.85cqw;
+        line-height: 1.3;
+        color: var(--yellow);
+        background: #13090c;
+        border: 0.4cqw solid #5a343b;
+        padding: 0.75cqw 1.1cqw;
+        text-align: center;
+      }
+      #hintbar[hidden] {
+        display: none;
+      }
+
+      /* Japanese Sentence Strip */
+      #strip {
+        min-height: 11.4cqw;
+        background: #12080b;
+        border: 0.65cqw solid var(--ink);
+        box-shadow: 0.6cqw 0.6cqw 0 #000;
+        padding: 0.85cqw 1cqw;
+        display: flex;
+        align-items: center;
+        gap: 0.9cqw;
+        overflow-x: auto;
+      }
+      #strip .placeholder {
+        width: 100%;
+        text-align: center;
+        font-size: 2cqw;
+        color: #a68c8f;
+      }
+      .chip {
+        font: inherit;
+        flex: 0 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 0.8cqw 1.2cqw;
+        color: var(--ink);
+        background: #2f1c23;
+        border: 0.5cqw solid var(--yellow);
+        box-shadow: 0.45cqw 0.45cqw 0 #000;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      .chip .r {
+        font-size: 2cqw;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+      .chip .k {
+        font-size: 1.75cqw;
+        color: #e6d2bf;
+        margin-top: 0.3cqw;
+        white-space: nowrap;
+      }
+
+      /* Feedback banner */
+      #feedback {
+        min-height: 6.4cqw;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        font-size: 2.05cqw;
+        line-height: 1.35;
+        padding: 0.55cqw 1.1cqw;
+        color: var(--ink);
+        background: #241319;
+        border: 0.45cqw solid #56323a;
+      }
+      #feedback.good {
+        border-color: #8fd14f;
+        color: #c8f594;
+      }
+      #feedback.warn {
+        border-color: #ffd257;
+        color: #ffe38a;
+      }
+      #feedback.bad {
+        border-color: #ff7a6a;
+        color: #ffb0a6;
+      }
+
+      /* 3x3 Word Tile Tray */
+      #tray {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-rows: repeat(3, minmax(0, 1fr));
+        gap: 1.2cqw;
+        flex: 1 1 auto;
+      }
+      .tile {
+        font: inherit;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.4cqw;
+        padding: 0.6cqw 0.5cqw;
+        min-height: 10.8cqw;
+        color: var(--ink);
+        background: #281a22;
+        border: 0.6cqw solid #9b8892;
+        box-shadow: 0.55cqw 0.55cqw 0 #000;
+        cursor: pointer;
+        touch-action: manipulation;
+        text-align: center;
+      }
+      .tile:disabled {
+        opacity: 0.25;
+        cursor: default;
+        box-shadow: none;
+      }
+      .tile:active:not(:disabled),
+      .chip:active {
+        transform: translate(0.4cqw, 0.4cqw);
+        box-shadow: 0.15cqw 0.15cqw 0 #000;
+      }
+      .tile .rm {
+        font-size: 2.15cqw;
+        line-height: 1.15;
+        overflow-wrap: anywhere;
+      }
+      .tile .kn {
+        font-size: 1.9cqw;
+        color: #e6d7c8;
+        line-height: 1.15;
+      }
+      .tile .gl {
+        font-size: 1.55cqw;
+        color: #c2b6bc;
+        line-height: 1.15;
+        overflow-wrap: anywhere;
+      }
+      .tile .newdot {
+        position: absolute;
+        top: 0.45cqw;
+        right: 0.55cqw;
+        font-size: 1.7cqw;
+        color: var(--yellow);
+      }
+      .tile.wobble {
+        border-style: dashed;
+        border-color: #ff6961;
+        transform: rotate(-1.6deg);
+      }
+
+      /* Role colors */
+      .role-noun {
+        background: #362514;
+        border-color: #ffd257;
+      }
+      .role-count {
+        background: #142638;
+        border-color: #6cc2ff;
+      }
+      .role-glue {
+        background: #281a38;
+        border-color: #c39bff;
+      }
+      .role-polite {
+        background: #142f24;
+        border-color: #70e09b;
+      }
+      .role-slang {
+        background: #3b1725;
+        border-color: #ff7aa2;
+      }
+
+      /* Action buttons */
+      #actions {
+        display: grid;
+        grid-template-columns: 1fr 1.25fr 1.55fr;
+        gap: 1.2cqw;
+      }
+      .act {
+        font: inherit;
+        font-size: 2.65cqw;
+        min-height: 8.8cqw;
+        border: 0.7cqw solid var(--ink);
+        box-shadow: 0.65cqw 0.65cqw 0 #000;
+        cursor: pointer;
+        touch-action: manipulation;
+        padding: 0.3em 0.2em;
+      }
+      .act:active:not(:disabled) {
+        transform: translate(0.45cqw, 0.45cqw);
+        box-shadow: 0.2cqw 0.2cqw 0 #000;
+      }
+      .act:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      #clear {
+        background: #533139;
+        color: var(--ink);
+      }
+      #swap {
+        background: #59a8ff;
+        color: #120b10;
+      }
+      #speak {
+        background: var(--yellow);
+        color: #140b0e;
+        font-size: 3.1cqw;
+      }
+
+      /* Overlays */
+      .overlay {
+        position: fixed;
+        z-index: 4;
+        padding: 3.5cqw;
+        background: #12080cb8;
+      }
+      .panel {
+        padding: 3cqw 2.6cqw;
+        font-size: 3.1cqw;
+      }
+      .panel h1 {
+        font-size: 6.5cqw;
+      }
+      .panel h2 {
+        font-size: 4.5cqw;
+        color: var(--yellow);
+        margin: 0 0 0.5em;
+      }
+      .panel .pink {
+        color: #ffb7a8;
+        font-size: 2.6cqw;
+      }
+      .panel .goal {
+        font-size: 2.55cqw;
+        line-height: 1.65;
+        border: 0.55cqw dashed var(--yellow);
+        padding: 0.55em 0.4em;
+        margin: 0 0 0.8em;
+      }
+      .panel .rules {
+        font-size: 2.2cqw;
+        line-height: 1.6;
+        text-align: start;
+        margin: 0 0 0.65em;
+      }
+      .panel .rules i {
+        font-style: normal;
+        color: #9fd8ff;
+      }
+      .panel .rules.keys {
+        font-size: 1.95cqw;
+        opacity: 0.78;
+        text-align: center;
+      }
+      .btn {
+        color: #140b0e;
+      }
+      .lvl {
+        font-size: 2.4cqw;
+        line-height: 1.45;
+        padding: 0.8em 0.15em;
+        border-width: 0.7cqw;
+      }
+      .lvl.l2 {
+        background: #ff5a5a;
+      }
+      .lvl small {
+        display: block;
+        font-size: 1.75cqw;
+        margin-top: 0.45em;
+        opacity: 0.88;
+      }
+      .btn.ghost {
+        background: #4e2f37;
+      }
+
+      /* Pocket Phrasebook */
+      #book-list {
+        text-align: start;
+        max-height: 92cqw;
+        overflow: auto;
+        margin: 0 0 1.4cqw;
+        padding-right: 0.6cqw;
+      }
+      .book-sec {
+        margin-bottom: 1.6cqw;
+      }
+      .book-sec h3 {
+        font-size: 2.35cqw;
+        color: var(--yellow);
+        margin: 0 0 0.8cqw;
+        border-bottom: 0.35cqw solid #5c3a42;
+        padding-bottom: 0.4cqw;
+      }
+      .book-row {
+        display: flex;
+        flex-direction: column;
+        gap: 0.35cqw;
+        padding: 0.8cqw 1cqw;
+        margin-bottom: 0.7cqw;
+        background: #1a0d12;
+        border: 0.35cqw solid #472b33;
+        font-size: 1.95cqw;
+        line-height: 1.45;
+      }
+      .book-row.locked {
+        opacity: 0.55;
+      }
+      .book-top {
+        display: flex;
+        justify-content: space-between;
+        gap: 1cqw;
+        color: #fff4df;
+      }
+      .book-note {
+        font-size: 1.65cqw;
+        color: #cbb5b9;
+      }
+      #between-rows {
+        font-size: 2.55cqw;
+        line-height: 1.9;
+        margin: 0.8em 0 1.1em;
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <canvas
+        id="game"
+        width="640"
+        height="960"
+        aria-label="Japanese bar comedy strategy game: build Japanese phrases in word order to make five regional bartenders laugh"
+        data-i18n-attr="aria-label"
+      ></canvas>
+      <div id="hud">
+        <div class="row">
+          <span id="score">000000</span><span id="stop"></span
+          ><button
+            id="bookbtn"
+            type="button"
+            hidden
+            aria-label="Pocket Phrasebook"
+            data-i18n-attr="aria-label"
+          >
+            WORDS 9/36</button
+          ><button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+            SND
+          </button>
+        </div>
+      </div>
+
+      <div id="say" hidden aria-live="polite">
+        <div class="say-head"><span id="say-who"></span><span id="say-stance"></span></div>
+        <div id="say-jp" dir="ltr"></div>
+        <div id="say-romaji" dir="ltr"></div>
+        <div id="say-en"></div>
+      </div>
+
+      <div id="board" hidden>
+        <div id="hintbar"></div>
+        <div id="strip" dir="ltr" aria-live="polite">
+          <span class="placeholder" data-i18n>TAP WORDS IN JAPANESE ORDER...</span>
+        </div>
+        <div id="feedback" aria-live="polite"></div>
+        <div id="tray" dir="ltr"></div>
+        <div id="actions">
+          <button class="act" id="clear" type="button" data-i18n>CLEAR</button>
+          <button class="act" id="swap" type="button">SWAP (3)</button>
+          <button class="act" id="speak" type="button" disabled data-i18n>SPEAK!</button>
+        </div>
+      </div>
+
+      <div class="overlay" id="title">
+        <div class="panel">
+          <h1>KANPAHA!</h1>
+          <p class="pink" data-i18n="pink">
+            Ariel &amp; Arielle. 5 bars. 36 words.<br />Crack every bartender's poker face!
+          </p>
+          <p class="goal" data-i18n="goal">
+            <span class="y">GOAL</span> put Japanese words in order<br />and trigger
+            <span class="g">BAKUWARAI!</span>
+          </p>
+          <p class="rules" data-i18n="rules">
+            <span class="y">ORDER IN JAPANESE</span> Noun + Count + Please (<i
+              >biiru hitotsu kudasai</i
+            >).<br /><span class="b">POLITE BREAKS GUARD</span> <span class="g">SLANG</span> lands
+            huge <span class="y">WHIPLASH</span> once Guard is 0.<br /><span class="b"
+              >BUZZ 2-3 = SWEET</span
+            >
+            Hit 5 and you wobble—order <span class="b">o-mizu</span> (water)!<br /><span class="y"
+              >HOLD &amp; SWAP</span
+            >
+            Tap words into the strip, then <span class="y">SWAP</span> the rest.
+          </p>
+          <p class="rules keys" data-i18n="keys">KEYS: 1-9, BACKSPACE, C, S, ENTER, P</p>
+          <p class="pick" data-i18n>PICK A LEVEL</p>
+          <div class="lvls">
+            <button class="btn lvl l0" id="start" data-level="0" type="button" data-i18n>
+              TOURIST <span>x1</span><small data-i18n>all glosses, gentle</small></button
+            ><button class="btn lvl l1" data-level="1" type="button" data-i18n>
+              REGULAR <span>x1.5</span><small data-i18n>earn words, true bar</small></button
+            ><button class="btn lvl l2" data-level="2" type="button" data-i18n>
+              MASTER <span>x2</span><small data-i18n>strict order, no mercy</small>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="overlay" id="book" hidden>
+        <div class="panel">
+          <h2 data-i18n>POCKET PHRASEBOOK</h2>
+          <p class="dim" id="book-sub"></p>
+          <div id="book-list"></div>
+          <button class="btn" id="bookback" type="button" data-i18n>BACK</button>
+        </div>
+      </div>
+
+      <div class="overlay" id="between" hidden>
+        <div class="panel">
+          <h1 id="between-head">BAKUWARAI!!</h1>
+          <p class="pink" id="between-place"></p>
+          <div id="between-rows"></div>
+          <button class="btn" id="nextbar" type="button" data-i18n>NEXT BAR</button>
+        </div>
+      </div>
+
+      <div class="overlay" id="over" hidden>
+        <div class="panel">
+          <h1 id="verdict" data-i18n>TOUR COMPLETE!</h1>
+          <p data-i18n>
+            SCORE<br /><span class="big" id="final">0</span><br /><span
+              class="pink"
+              id="rank"
+            ></span>
+          </p>
+          <p class="dim" id="stats"></p>
+          <p class="dim" id="mode"></p>
+          <button class="btn" id="again" type="button" data-i18n>AGAIN</button>
+          <button class="btn ghost" id="levels" type="button" data-i18n>LEVELS</button>
+        </div>
+      </div>
+
+      <p class="sr" id="sr-log" aria-live="polite"></p>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

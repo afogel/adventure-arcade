@@ -1,0 +1,882 @@
+// kanpaha: 160x240 scene renderer (4x on 640x960 canvas) — SNES sprites (bar, cast, drinks)
+// with animated atmosphere accents, procedural fallback, and strategic counter HUD meters.
+
+import { clamp, pixelPainter, textPainter } from '../engine/draw';
+import type { BartenderId, BarState, Mood } from './rules';
+import type { DrinkArt } from './vocab';
+
+export const W = 160;
+export const H = 240;
+export const SCALE = 4;
+
+export const FACE_W = 39;
+export const FACE_H = 37;
+export const COUPLE_W = 31;
+export const COUPLE_H = 29;
+export const CUP_SIZE = 14;
+
+export type CoupleMood = 'calm' | 'speak' | 'tipsy' | 'cheer' | 'flustered';
+
+export interface KanpahaSprites {
+  faces: HTMLImageElement;
+  drinks: HTMLImageElement;
+  bars: Readonly<Record<BartenderId, HTMLImageElement>>;
+}
+
+const BARTENDER_ROW: Readonly<Record<BartenderId, number>> = {
+  kenta: 2,
+  reiko: 3,
+  kenjiro: 4,
+  daiki: 5,
+  tetsu: 6,
+};
+
+const MOOD_COL: Readonly<Record<Mood, number>> = {
+  guarded: 0,
+  confused: 1,
+  smirk: 2,
+  laugh: 3,
+  stern: 4,
+};
+
+const COUPLE_COL: Readonly<Record<CoupleMood, number>> = {
+  calm: 0,
+  speak: 1,
+  tipsy: 2,
+  cheer: 3,
+  flustered: 4,
+};
+
+const DRINK_COL: Readonly<Record<DrinkArt, number>> = {
+  biiru: 0,
+  kakuteru: 1,
+  omizu: 2,
+  haibooru: 3,
+  nihonshu: 4,
+  chuuhai: 5,
+};
+
+export interface Popup {
+  text: string;
+  x: number;
+  y: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  color: string;
+}
+
+export interface Spark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  color: string;
+  size: number;
+}
+
+export interface RenderState {
+  bar: BarState;
+  buzz: number;
+  hearts: number;
+  coupleMood: CoupleMood;
+  sprites?: KanpahaSprites;
+  displayLaugh: number;
+  guardFlash: number;
+  shake: number;
+  drinkSlide: number;
+  popups: readonly Popup[];
+  sparks: readonly Spark[];
+}
+
+const PALETTE: Readonly<Record<string, string>> = {
+  '.': '',
+  k: '#160d12', // outline
+  s: '#f6c89f', // light skin
+  t: '#dfa278', // warm skin shade
+  w: '#fff6e8', // crisp white
+  c: '#d9d3c7', // cream/silver
+  g: '#8b95a5', // steel/grey
+  h: '#251a22', // dark hair
+  b: '#5c3828', // chestnut brown
+  m: '#9b9fa8', // silver hair
+  r: '#e24646', // crimson
+  o: '#ff9b42', // warm orange
+  y: '#ffd257', // gold/beer
+  a: '#f5b83d', // amber/whisky
+  e: '#55b868', // emerald/jade
+  u: '#4aa3ff', // sky/ice blue
+  p: '#e85a90', // rose/cocktail
+  v: '#7848b8', // plum/purple
+  n: '#233658', // navy apron/curtain
+  d: '#3e241b', // walnut wood
+};
+
+// 10x12 pixel drink icons
+const DRINK_SPRITES: Readonly<Record<DrinkArt, readonly string[]>> = {
+  biiru: [
+    '..wwwwww..',
+    '.wwwwwwww.',
+    '.wkwwwwkw.',
+    '.kyyyyyykk',
+    '.kyyayyakw',
+    '.kyyyyyykw',
+    '.kyyayyakw',
+    '.kyyyyyykk',
+    '.kyyyyyyk.',
+    '.kyyyyyyk.',
+    '..kkkkkk..',
+    '..........',
+  ],
+  kakuteru: [
+    '......kk..',
+    '.kkkkkrrk.',
+    'kwppppppwk',
+    '.kppppppk.',
+    '..kppppk..',
+    '...kppk...',
+    '....kk....',
+    '....kk....',
+    '....kk....',
+    '..kkkkkk..',
+    '..kwwwwk..',
+    '..........',
+  ],
+  omizu: [
+    '..kkkkkk..',
+    '.kwwwwwwk.',
+    '.kwuwwuwk.',
+    '.kwuuuuwk.',
+    '.kuwwuuuk.',
+    '.kuuuuuuk.',
+    '.kuuwuuuk.',
+    '.kuuuuuuk.',
+    '.kuuuuuuk.',
+    '..kkkkkk..',
+    '..........',
+    '..........',
+  ],
+  haibooru: [
+    '.....kyk..',
+    '..kkkyyyk.',
+    '.kwwwwwkk.',
+    '.kwawaawk.',
+    '.kaaaaawk.',
+    '.kawaawak.',
+    '.kaaaaaak.',
+    '.kaaaaawk.',
+    '.kaaaaaak.',
+    '..kkkkkk..',
+    '..........',
+    '..........',
+  ],
+  nihonshu: [
+    '...kkkk...',
+    '...kwwk...',
+    '....kk....',
+    '..kwwwwk..',
+    '.kwuwwwuk.',
+    '.kwwwwwwk.',
+    '.kwwuuwwk.',
+    '.kwwwwwwk.',
+    '.kkkkkkkk.',
+    '....kk....',
+    '...kwwk...',
+    '...kkkk...',
+  ],
+  chuuhai: [
+    '..kkkkkk..',
+    '.kwwwwwwk.',
+    '.kyeeeeek.',
+    '.kewweewk.',
+    '.keeeeeek.',
+    '.keewweek.',
+    '.keeeeeek.',
+    '.keeeeeek.',
+    '..kkkkkk..',
+    '..........',
+    '..........',
+    '..........',
+  ],
+};
+
+// 16x18 base torso/head templates per bartender (drawn at 2x = 32x36 world px),
+// with mood eyes/mouth overlaid cleanly at sprite coordinates.
+interface BartenderLooks {
+  hair: string;
+  skin: string;
+  shirt: string;
+  apron: string;
+  headband?: string;
+  glasses?: boolean;
+  mustache?: boolean;
+  bowtie?: boolean;
+  bandana?: boolean;
+}
+
+const LOOKS: Readonly<Record<BartenderId, BartenderLooks>> = {
+  kenta: {
+    hair: 'h',
+    skin: 's',
+    shirt: 'w',
+    apron: 'r',
+    headband: 'r',
+  },
+  reiko: {
+    hair: 'h',
+    skin: 's',
+    shirt: 'v',
+    apron: 'k',
+    glasses: true,
+  },
+  kenjiro: {
+    hair: 'm',
+    skin: 't',
+    shirt: 'w',
+    apron: 'k',
+    mustache: true,
+    bowtie: true,
+  },
+  daiki: {
+    hair: 'b',
+    skin: 't',
+    shirt: 'o',
+    apron: 'n',
+    bandana: true,
+  },
+  tetsu: {
+    hair: 'm',
+    skin: 't',
+    shirt: 'c',
+    apron: 'd',
+    mustache: true,
+  },
+};
+
+// 16x18 pixel portrait base where '@' is hair, 'S' skin, 'T' shirt, 'A' apron
+const BARTENDER_BASE: readonly string[] = [
+  '....@@@@@@@@....',
+  '...@@@@@@@@@@...',
+  '..@@@@@@@@@@@@..',
+  '..@@SSSSSSSS@@..',
+  '..@SSSSSSSSSS@..',
+  '..@SSSSSSSSSS@..',
+  '..@SSSSSSSSSS@..',
+  '...SSSSSSSSSS...',
+  '...SSSSSSSSSS...',
+  '....SSSSSSSS....',
+  '.....SSSSSS.....',
+  '..kkTTTTTTTTkk..',
+  '.kTTTTAAAAATTTT.',
+  '.kTTTAAAAAAATTT.',
+  '.kTTTAAAAAAATTT.',
+  '.kTTTAAAAAAATTT.',
+  '.kTTTAAAAAAATTT.',
+  '.kkkkAAAAAAkkkk.',
+];
+
+// 5x5 pixel shield & 5x5 pixel heart
+const SHIELD_ICON: readonly string[] = ['.kkk.', 'klllk', 'klwlk', '.klk.', '..k..'];
+
+const HEART_ICON: readonly string[] = ['.k.k.', 'krkrk', 'krrrk', '.krk.', '..k..'];
+
+export function artProblems(): string[] {
+  const issues: string[] = [];
+  for (const [name, grid] of Object.entries(DRINK_SPRITES)) {
+    const first = grid[0];
+    if (first === undefined) {
+      issues.push(`drink ${name}: empty`);
+      continue;
+    }
+    for (let r = 0; r < grid.length; r++) {
+      const row = grid[r] ?? '';
+      if (row.length !== first.length) {
+        issues.push(
+          `drink ${name} row ${String(r)}: width ${String(row.length)} != ${String(first.length)}`,
+        );
+      }
+      for (const ch of row) {
+        if (!(ch in PALETTE)) issues.push(`drink ${name}: unknown key '${ch}'`);
+      }
+    }
+  }
+  const baseW = BARTENDER_BASE[0]?.length ?? 0;
+  for (let r = 0; r < BARTENDER_BASE.length; r++) {
+    const row = BARTENDER_BASE[r] ?? '';
+    if (row.length !== baseW) issues.push(`bartender row ${String(r)}: jagged width`);
+    for (const ch of row) {
+      if (ch !== '.' && ch !== 'k' && ch !== '@' && ch !== 'S' && ch !== 'T' && ch !== 'A') {
+        issues.push(`bartender: unknown template key '${ch}'`);
+      }
+    }
+  }
+  return issues;
+}
+
+function drawGrid(
+  ctx: CanvasRenderingContext2D,
+  grid: readonly string[],
+  x: number,
+  y: number,
+  scale = 1,
+  overrides?: Readonly<Record<string, string>>,
+): void {
+  for (let r = 0; r < grid.length; r++) {
+    const row = grid[r];
+    if (row === undefined) continue;
+    for (let c = 0; c < row.length; c++) {
+      const key = row[c] ?? '.';
+      if (key === '.') continue;
+      const color = overrides?.[key] ?? PALETTE[key] ?? '';
+      if (color === '') continue;
+      ctx.fillStyle = color;
+      ctx.fillRect(x + c * scale, y + r * scale, scale, scale);
+    }
+  }
+}
+
+function drawBackdrop(ctx: CanvasRenderingContext2D, id: BartenderId, time: number): void {
+  const px = pixelPainter(ctx);
+
+  // Top HUD dark band
+  px('#120a0e', 0, 0, W, 12);
+  px('#2d1b1e', 0, 11, W, 1);
+
+  switch (id) {
+    case 'kenta': {
+      // Osaka warm izakaya wood & red chochin lanterns
+      px('#281414', 0, 12, W, 62);
+      for (let x = 0; x < W; x += 20) px('#1e0e0e', x, 12, 1, 62);
+      // Bottle shelf
+      px('#47261c', 44, 48, 112, 3);
+      for (let i = 0; i < 8; i++) {
+        const bx = 50 + i * 13;
+        const col = i % 3 === 0 ? '#68b86a' : i % 3 === 1 ? '#d98c3a' : '#d24d4d';
+        px(col, bx, 35, 5, 13);
+        px('#fff3dc', bx + 1, 38, 3, 4);
+      }
+      // Swaying red chochin lanterns
+      for (let i = 0; i < 3; i++) {
+        const sway = Math.round(Math.sin(time * 2.1 + i * 1.4));
+        const lx = 22 + i * 52 + sway;
+        px('#160d12', lx + 4, 12, 2, 4);
+        px('#ffd257', lx + 1, 16, 8, 2);
+        px('#e24646', lx, 18, 10, 11);
+        px('#ff7a6a', lx + 2, 20, 6, 7);
+        px('#ffd257', lx + 1, 29, 8, 2);
+      }
+      break;
+    }
+    case 'reiko': {
+      // Tokyo Golden Gai: dark mahogany bottles + frosted window with pink/cyan alley neon
+      px('#1b1321', 0, 12, W, 62);
+      px('#341f2d', 52, 20, 102, 4);
+      px('#341f2d', 52, 46, 102, 4);
+      for (let i = 0; i < 7; i++) {
+        const bx = 56 + i * 14;
+        px(i % 2 === 0 ? '#c47b35' : '#6f428c', bx, 28, 5, 18);
+        px('#ffd257', bx + 1, 33, 3, 5);
+      }
+      // Alley neon window on far left
+      px('#130c18', 4, 15, 22, 22);
+      const pulse = Math.sin(time * 3.2) > 0 ? '#ff5aa8' : '#4ee2ff';
+      px(pulse, 7, 19, 16, 2);
+      px('#4ee2ff', 9, 25, 12, 2);
+      px('#ffd257', 11, 31, 8, 2);
+      break;
+    }
+    case 'kenjiro': {
+      // Kyoto Pontocho: warm cedar slats & backlit paper andon lantern
+      px('#221712', 0, 12, W, 62);
+      for (let x = 4; x < W; x += 6) px('#332219', x, 12, 2, 62);
+      // Warm backlit amber whisky recess
+      px('#3d2515', 56, 20, 96, 36);
+      px('#59371e', 58, 22, 92, 32);
+      for (let i = 0; i < 6; i++) {
+        const bx = 66 + i * 14;
+        px('#d98a2b', bx, 29, 6, 18);
+        px('#ffdf8a', bx + 2, 33, 2, 8);
+      }
+      // Paper andon lantern
+      px('#ffe8b6', 12, 16, 12, 16);
+      px('#ffd257', 14, 18, 8, 12);
+      px('#3e241b', 11, 16, 1, 16);
+      px('#3e241b', 24, 16, 1, 16);
+      break;
+    }
+    case 'daiki': {
+      // Fukuoka Nakasu yatai: deep indigo sky, noren curtains, warm festival bulbs, steam
+      px('#101933', 0, 12, W, 62);
+      // Twinkling river lights in background
+      for (let i = 0; i < 8; i++) {
+        const twinkle = Math.floor(time * 3 + i) % 2 === 0 ? '#ffd257' : '#4aa3ff';
+        px(twinkle, 48 + i * 14, 58 + (i % 2) * 3, 4, 2);
+      }
+      // Navy noren curtains along top
+      for (let i = 0; i < 5; i++) {
+        const sway = Math.round(Math.sin(time * 2.5 + i) * 0.8);
+        const nx = 4 + i * 31 + sway;
+        px('#233658', nx, 12, 28, 18);
+        px('#fff3dc', nx + 10, 17, 8, 7);
+        px('#233658', nx + 12, 19, 4, 3);
+      }
+      // Yatai festival bulbs
+      for (let i = 0; i < 4; i++) {
+        px('#ffd257', 18 + i * 38, 32, 4, 4);
+      }
+      // Gentle rising oden steam
+      const steamY = Math.round((time * 8) % 10);
+      px('#c7d9ff', 140, 56 - steamY, 2, 4);
+      px('#c7d9ff', 145, 52 - steamY, 2, 4);
+      break;
+    }
+    case 'tetsu': {
+      // Sapporo Susukino: dark walnut lodge, snowy window, golden bar spotlight
+      px('#16141d', 0, 12, W, 62);
+      // Frosty paned window on right
+      px('#1d2d4a', 102, 16, 50, 34);
+      px('#4d3222', 100, 14, 54, 2);
+      px('#4d3222', 100, 50, 54, 2);
+      px('#4d3222', 126, 16, 2, 34);
+      px('#4d3222', 102, 32, 50, 2);
+      // Drifting white snow outside window
+      for (let s = 0; s < 10; s++) {
+        const sx = 104 + ((s * 13 + Math.floor(time * 6)) % 46);
+        const sy = 17 + ((s * 9 + Math.floor(time * 10)) % 31);
+        px('#e8f4ff', sx, sy, 2, 2);
+      }
+      // Warm amber bottle shelf
+      px('#3b241a', 46, 46, 48, 3);
+      for (let i = 0; i < 4; i++) {
+        px(i % 2 === 0 ? '#d89a42' : '#4a8f6a', 50 + i * 11, 33, 5, 13);
+      }
+      break;
+    }
+  }
+}
+
+function drawBartender(
+  ctx: CanvasRenderingContext2D,
+  id: BartenderId,
+  mood: Mood,
+  time: number,
+  baseX = 6,
+  baseY = 38,
+): void {
+  const look = LOOKS[id];
+  const px = pixelPainter(ctx);
+  const scale = 2;
+  const bob = mood === 'laugh' ? Math.round(Math.abs(Math.sin(time * 16)) * -2) : 0;
+  const bx = baseX;
+  const by = baseY + bob;
+
+  const overrides: Record<string, string> = {
+    '@': PALETTE[look.hair] ?? '#251a22',
+    S: PALETTE[look.skin] ?? '#f6c89f',
+    T: PALETTE[look.shirt] ?? '#fff6e8',
+    A: PALETTE[look.apron] ?? '#160d12',
+  };
+
+  drawGrid(ctx, BARTENDER_BASE, bx, by, scale, overrides);
+
+  // Accessories
+  if (look.headband !== undefined) {
+    const col = PALETTE[look.headband] ?? '#e24646';
+    px(col, bx + 4, by + 4, 24, 3);
+    px('#fff6e8', bx + 13, by + 4, 6, 3);
+  }
+  if (look.bandana === true) {
+    px('#233658', bx + 4, by, 24, 6);
+    px('#ffd257', bx + 13, by + 2, 6, 2);
+  }
+  if (look.bowtie === true) {
+    px('#e24646', bx + 12, by + 22, 8, 3);
+    px('#ffd257', bx + 15, by + 23, 2, 2);
+  }
+
+  // Eyes (2x2 px each) & Eyebrows
+  const blink = mood === 'guarded' && (time * 1.3) % 4.5 > 4.35;
+  const eyeY = by + 10;
+  const leftEyeX = bx + 9;
+  const rightEyeX = bx + 20;
+
+  if (mood === 'laugh') {
+    // Happy ^ ^ arcs
+    px('#160d12', leftEyeX - 1, eyeY + 1, 2, 2);
+    px('#160d12', leftEyeX + 1, eyeY - 1, 2, 2);
+    px('#160d12', leftEyeX + 3, eyeY + 1, 2, 2);
+    px('#160d12', rightEyeX - 1, eyeY + 1, 2, 2);
+    px('#160d12', rightEyeX + 1, eyeY - 1, 2, 2);
+    px('#160d12', rightEyeX + 3, eyeY + 1, 2, 2);
+    // Laugh tears
+    px('#4aa3ff', leftEyeX - 3, eyeY + 2, 2, 2);
+    px('#4aa3ff', rightEyeX + 4, eyeY + 2, 2, 2);
+  } else if (blink) {
+    px('#160d12', leftEyeX, eyeY + 1, 4, 1);
+    px('#160d12', rightEyeX, eyeY + 1, 4, 1);
+  } else {
+    px('#160d12', leftEyeX, eyeY, 3, 3);
+    px('#160d12', rightEyeX, eyeY, 3, 3);
+    px('#fff6e8', leftEyeX, eyeY, 1, 1);
+    px('#fff6e8', rightEyeX, eyeY, 1, 1);
+  }
+
+  if (look.glasses === true) {
+    px('#e85a90', leftEyeX - 2, eyeY - 1, 7, 1);
+    px('#e85a90', rightEyeX - 2, eyeY - 1, 7, 1);
+    px('#e85a90', leftEyeX + 5, eyeY, 4, 1);
+    px('#e85a90', leftEyeX - 2, eyeY + 4, 7, 1);
+    px('#e85a90', rightEyeX - 2, eyeY + 4, 7, 1);
+  }
+
+  // Eyebrows
+  if (mood === 'stern') {
+    px('#160d12', leftEyeX - 1, eyeY - 3, 4, 2);
+    px('#160d12', rightEyeX, eyeY - 3, 4, 2);
+    px('#4aa3ff', bx + 28, by + 5, 2, 5); // chill mark
+  } else if (mood === 'confused') {
+    px('#160d12', leftEyeX - 1, eyeY - 4, 4, 1);
+    px('#160d12', rightEyeX, eyeY - 2, 4, 1);
+  } else {
+    px('#160d12', leftEyeX - 1, eyeY - 3, 4, 1);
+    px('#160d12', rightEyeX, eyeY - 3, 4, 1);
+  }
+
+  if (look.mustache === true) {
+    px(PALETTE[look.hair] ?? '#9b9fa8', bx + 11, by + 15, 10, 2);
+  }
+
+  // Mouth
+  const mouthY = by + 17;
+  if (mood === 'laugh') {
+    px('#160d12', bx + 11, mouthY - 1, 10, 5);
+    px('#e24646', bx + 13, mouthY + 1, 6, 3);
+    px('#fff6e8', bx + 12, mouthY - 1, 8, 1);
+  } else if (mood === 'smirk') {
+    px('#160d12', bx + 12, mouthY, 7, 2);
+    px('#160d12', bx + 19, mouthY - 1, 2, 2);
+  } else if (mood === 'confused') {
+    px('#160d12', bx + 14, mouthY, 4, 3);
+    px('#e24646', bx + 15, mouthY + 1, 2, 1);
+  } else if (mood === 'stern') {
+    px('#160d12', bx + 12, mouthY + 1, 8, 2);
+  } else {
+    px('#160d12', bx + 13, mouthY, 6, 2);
+  }
+}
+
+function isLoaded(im: HTMLImageElement | undefined): im is HTMLImageElement {
+  return im !== undefined && im.complete && im.naturalWidth > 0;
+}
+
+function drawSnesFace(
+  ctx: CanvasRenderingContext2D,
+  faces: HTMLImageElement,
+  row: number,
+  col: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
+  const scaled = w !== FACE_W || h !== FACE_H;
+  if (scaled) ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(
+    faces,
+    col * FACE_W * SCALE,
+    row * FACE_H * SCALE,
+    FACE_W * SCALE,
+    FACE_H * SCALE,
+    Math.round(x),
+    Math.round(y),
+    w,
+    h,
+  );
+  if (scaled) ctx.imageSmoothingEnabled = false;
+}
+
+function drawBarAtmosphere(ctx: CanvasRenderingContext2D, id: BartenderId, time: number): void {
+  const px = pixelPainter(ctx);
+  switch (id) {
+    case 'kenta': {
+      px('rgba(255, 160, 70, 0.05)', 0, 12, W, 64);
+      if (Math.sin(time * 3) > 0) {
+        px('rgba(255, 224, 130, 0.12)', 38, 22, 6, 12);
+      }
+      break;
+    }
+    case 'reiko': {
+      px('rgba(255, 220, 150, 0.04)', 0, 12, W, 64);
+      break;
+    }
+    case 'kenjiro': {
+      px('rgba(255, 210, 87, 0.06)', 0, 12, W, 64);
+      break;
+    }
+    case 'daiki': {
+      px('rgba(255, 145, 55, 0.06)', 0, 12, W, 64);
+      for (let x = 0; x < W; x += 16) {
+        px('#18243c', x, 12, 15, 4);
+        px('#253659', x + 1, 13, 13, 2);
+      }
+      for (let i = 0; i < 3; i++) {
+        const lift = Math.floor((time * 6 + i * 7) % 14);
+        px('rgba(255, 246, 232, 0.25)', 52 + i * 24 + (lift % 2), 66 - lift, 2, 2);
+      }
+      break;
+    }
+    case 'tetsu': {
+      const glow = 0.04 + 0.02 * Math.sin(time * 5);
+      px(`rgba(255, 175, 90, ${glow.toFixed(3)})`, 0, 12, W, 64);
+      for (let i = 0; i < 6; i++) {
+        const sy = Math.floor((time * 7 + i * 9) % 22);
+        const sx = (10 + i * 26 + Math.round(Math.sin(time * 1.4 + i) * 3) + W) % W;
+        px('rgba(232, 246, 255, 0.55)', sx, 13 + sy, 1, 1);
+      }
+      break;
+    }
+  }
+}
+
+function drawCounterTopAndDrinks(ctx: CanvasRenderingContext2D, state: RenderState): void {
+  const px = pixelPainter(ctx);
+  const { bar, drinkSlide, sprites } = state;
+  const barAsset = sprites?.bars[bar.spec.id];
+  const drinksAsset = sprites?.drinks;
+  const barImg = isLoaded(barAsset) ? barAsset : undefined;
+  const drinksImg = isLoaded(drinksAsset) ? drinksAsset : undefined;
+
+  if (barImg !== undefined) {
+    // Tuck bartender neatly behind the counter rim using each bar's own counter slice
+    ctx.drawImage(barImg, 0, 64 * SCALE, W * SCALE, 10 * SCALE, 0, 76, W, 10);
+  } else {
+    px('#160d12', 0, 73, W, 1);
+    px('#8c5332', 0, 74, W, 9);
+    px('#b87449', 0, 74, W, 2);
+    px('#5a3320', 0, 83, W, 3);
+  }
+
+  // Served drinks resting along the counter between bartender and Ariel & Arielle
+  const visible = bar.drinks.slice(-5);
+  for (let i = 0; i < visible.length; i++) {
+    const item = visible[i];
+    if (item === undefined) continue;
+    const isNewest = i === visible.length - 1 && drinkSlide > 0;
+    const slideOffset = isNewest ? Math.round(drinkSlide * -16) : 0;
+    if (drinksImg !== undefined) {
+      const dx = 37 + i * 13 + slideOffset;
+      const sx = DRINK_COL[item.art] * CUP_SIZE * SCALE;
+      px('rgba(22, 13, 18, 0.45)', dx + 2, 79, 10, 2);
+      ctx.drawImage(
+        drinksImg,
+        sx,
+        0,
+        CUP_SIZE * SCALE,
+        CUP_SIZE * SCALE,
+        dx,
+        66,
+        CUP_SIZE,
+        CUP_SIZE,
+      );
+      if (item.qty >= 2) {
+        ctx.drawImage(
+          drinksImg,
+          sx,
+          0,
+          CUP_SIZE * SCALE,
+          CUP_SIZE * SCALE,
+          dx + 5,
+          67,
+          CUP_SIZE,
+          CUP_SIZE,
+        );
+      }
+    } else {
+      const dx = 48 + i * 21 + slideOffset;
+      px('#f6e7cb', dx, 80, 12, 2);
+      const sprite = DRINK_SPRITES[item.art];
+      drawGrid(ctx, sprite, dx + 1, 69, 1);
+      if (item.qty >= 2) {
+        drawGrid(ctx, sprite, dx + 9, 70, 1);
+      }
+    }
+  }
+}
+
+function drawCouplePortraits(
+  ctx: CanvasRenderingContext2D,
+  state: RenderState,
+  time: number,
+): void {
+  const facesAsset = state.sprites?.faces;
+  if (!isLoaded(facesAsset)) return;
+  const col = COUPLE_COL[state.coupleMood];
+  const arielBob = state.coupleMood === 'cheer' ? (Math.sin(time * 14) > 0 ? -1 : 0) : 0;
+  const arielleBob = state.coupleMood === 'cheer' ? (Math.sin(time * 14 + 1.4) > 0 ? -1 : 0) : 0;
+  drawSnesFace(ctx, facesAsset, 0, col, 104, 57 + arielBob, COUPLE_W, COUPLE_H);
+  drawSnesFace(ctx, facesAsset, 1, col, 129, 57 + arielleBob, COUPLE_W, COUPLE_H);
+}
+
+function drawMeters(ctx: CanvasRenderingContext2D, state: RenderState, time: number): void {
+  const px = pixelPainter(ctx);
+  const txt = textPainter(ctx);
+  const { bar, buzz, hearts, displayLaugh, guardFlash } = state;
+
+  // Dark mahogany counter fascia dashboard (y = 86..108)
+  px('#221315', 0, 86, W, 23);
+  px('#12090c', 0, 86, W, 1);
+  px('#12090c', 0, 107, W, 2);
+
+  // Row 1 (y = 88..96): LAUGH bar, GUARD shields, SETUP star
+  const pct = clamp(displayLaugh / Math.max(1, bar.goal), 0, 1);
+  const barX = 4;
+  const barY = 89;
+  const barW = 86;
+  const barH = 7;
+
+  px('#12090c', barX, barY, barW, barH);
+  px('#321f24', barX + 1, barY + 1, barW - 2, barH - 2);
+  const fillW = Math.round((barW - 2) * pct);
+  if (fillW > 0) {
+    const hot = pct >= 1 || (pct >= 0.8 && Math.sin(time * 8) > 0);
+    px(hot ? '#ffd257' : '#55b868', barX + 1, barY + 1, fillW, barH - 2);
+    px(hot ? '#fff6e8' : '#96e89e', barX + 1, barY + 1, fillW, 1);
+  }
+  const laughText = `${String(Math.round(bar.laugh))}/${String(bar.goal)}`;
+  txt(laughText, barX + 3, barY + 1, '#fff6e8', 5, 'left');
+
+  // Guard shields (0..3)
+  const shieldX = 94;
+  const flash = guardFlash > 0 && Math.floor(guardFlash * 18) % 2 === 0;
+  for (let i = 0; i < bar.spec.startGuard; i++) {
+    const sx = shieldX + i * 7;
+    const active = i < bar.guard;
+    if (active) {
+      drawGrid(ctx, SHIELD_ICON, sx, 90, 1, {
+        l: flash ? '#ffd257' : '#4aa3ff',
+        w: '#d8f0ff',
+      });
+    } else {
+      px('#3a272a', sx + 1, 91, 3, 3);
+    }
+  }
+
+  // Setup badge (WHIPLASH ready!)
+  const setupX = 119;
+  if (bar.setup > 0 && bar.guard === 0) {
+    const pulse = Math.sin(time * 9) > 0 ? '#ffd257' : '#ff9b42';
+    px('#3b2210', setupX, 88, 37, 9);
+    px(pulse, setupX, 88, 37, 1);
+    px(pulse, setupX, 96, 37, 1);
+    txt(bar.setup >= 2 ? 'x2.4!' : 'x2.0!', setupX + 3, 90, '#ffd257', 5, 'left');
+  } else if (bar.setup > 0) {
+    px('#2c1c22', setupX, 88, 37, 9);
+    txt(bar.setup >= 2 ? 'FURI2' : 'FURI1', setupX + 3, 90, '#9fd8ff', 5, 'left');
+  } else {
+    px('#1b1014', setupX, 88, 37, 9);
+    txt('FURI0', setupX + 3, 90, '#6c5a60', 5, 'left');
+  }
+
+  // Row 2 (y = 99..106): BUZZ pips (with 2-3 sweet spot bracket), TURNS left, HEARTS
+  txt('BZ', 4, 100, '#c9a68b', 5, 'left');
+  // Sweet spot bracket under pips 2..3 (indices 1 and 2)
+  px('#55b868', 18 + 1 * 7 - 1, 105, 14, 1);
+  for (let i = 0; i < 5; i++) {
+    const pxX = 18 + i * 7;
+    const filled = i < buzz;
+    const col = !filled
+      ? '#302026'
+      : buzz >= 5
+        ? '#e24646'
+        : i === 1 || i === 2
+          ? '#55b868'
+          : '#ff9b42';
+    px('#12090c', pxX, 99, 5, 6);
+    px(col, pxX + 1, 100, 3, 4);
+  }
+  const buzzTag = buzz >= 5 ? 'DRUNK' : buzz === 2 || buzz === 3 ? 'SWEET' : '';
+  if (buzzTag !== '') {
+    txt(buzzTag, 55, 100, buzz >= 5 ? '#ff7a6a' : '#8fd14f', 5, 'left');
+  }
+
+  // Turns left pips
+  const turnX = 91;
+  txt('T', turnX, 100, '#ffd257', 5, 'left');
+  for (let i = 0; i < 6; i++) {
+    if (i >= bar.turnsLeft) continue;
+    px('#ffd257', turnX + 7 + i * 4, 100, 3, 4);
+  }
+
+  // Hearts (3 lives)
+  for (let i = 0; i < 3; i++) {
+    const hx = 138 + i * 7;
+    if (i < hearts) {
+      drawGrid(ctx, HEART_ICON, hx, 100, 1);
+    } else {
+      px('#3a2428', hx + 1, 101, 3, 3);
+    }
+  }
+}
+
+export function drawScene(ctx: CanvasRenderingContext2D, state: RenderState, time: number): void {
+  const px = pixelPainter(ctx);
+  const txt = textPainter(ctx);
+
+  ctx.save();
+  if (state.shake > 0) {
+    const sx = Math.round(Math.sin(time * 55) * state.shake * 2);
+    const sy = Math.round(Math.cos(time * 48) * state.shake * 1.5);
+    ctx.translate(sx, sy);
+  }
+
+  const barAsset = state.sprites?.bars[state.bar.spec.id];
+  const facesAsset = state.sprites?.faces;
+
+  if (isLoaded(barAsset)) {
+    px('#120a0e', 0, 0, W, 12);
+    px('#2d1b1e', 0, 11, W, 1);
+    ctx.drawImage(barAsset, 0, 12, W, 74);
+    drawBarAtmosphere(ctx, state.bar.spec.id, time);
+  } else {
+    drawBackdrop(ctx, state.bar.spec.id, time);
+  }
+
+  if (isLoaded(facesAsset)) {
+    const laughBob = state.bar.mood === 'laugh' ? (Math.sin(time * 16) > 0 ? -1 : 0) : 0;
+    drawSnesFace(
+      ctx,
+      facesAsset,
+      BARTENDER_ROW[state.bar.spec.id],
+      MOOD_COL[state.bar.mood],
+      0,
+      40 + laughBob,
+      FACE_W,
+      FACE_H,
+    );
+  } else {
+    drawBartender(ctx, state.bar.spec.id, state.bar.mood, time);
+  }
+
+  drawCounterTopAndDrinks(ctx, state);
+  drawCouplePortraits(ctx, state, time);
+  drawMeters(ctx, state, time);
+
+  // Lower wall & floor behind HTML board (y = 109..240)
+  px('#1b1015', 0, 109, W, H - 109);
+  for (let y = 116; y < H; y += 16) {
+    px('#24161c', 0, y, W, 1);
+  }
+
+  // Laugh confetti sparks
+  for (const s of state.sparks) {
+    px(s.color, Math.round(s.x), Math.round(s.y), s.size, s.size);
+  }
+
+  // Floating popups
+  for (const p of state.popups) {
+    txt(p.text, Math.round(p.x), Math.round(p.y), p.color, 5, 'center');
+  }
+
+  ctx.restore();
+}
