@@ -92,6 +92,7 @@
       }
       #say-jp {
         font-size: 2.15cqw;
+        line-height: 1.25;
         color: #1c1014;
         margin-bottom: 0.25cqw;
       }
@@ -125,13 +126,18 @@
         display: none;
       }
       #hintbar {
+        height: 4.3cqw;
+        display: flex;
+        align-items: center;
+        justify-content: center;
         font-size: 1.85cqw;
-        line-height: 1.3;
+        line-height: 1.2;
         color: var(--yellow);
         background: #13090c;
         border: 0.4cqw solid #5a343b;
-        padding: 0.75cqw 1.1cqw;
+        padding: 0 1.1cqw;
         text-align: center;
+        overflow: hidden;
       }
       #hintbar[hidden] {
         display: none;
@@ -139,18 +145,20 @@
 
       /* Japanese Sentence Strip */
       #strip {
+        height: 11.4cqw;
         min-height: 11.4cqw;
         background: #12080b;
         border: 0.65cqw solid var(--ink);
         box-shadow: 0.6cqw 0.6cqw 0 #000;
         padding: 0.85cqw 1cqw;
         display: flex;
-        align-items: center;
+        align-items: stretch;
         gap: 0.9cqw;
         overflow-x: auto;
       }
       #strip .placeholder {
         width: 100%;
+        align-self: center;
         text-align: center;
         font-size: 2cqw;
         color: #a68c8f;
@@ -158,12 +166,14 @@
       .chip {
         font: inherit;
         flex: 0 1 auto;
-        min-width: 0;
+        height: 100%;
+        min-width: 6.5cqw;
+        line-height: 1.1;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        padding: 0.8cqw 1.2cqw;
+        padding: 0.35cqw 1.2cqw;
         color: var(--ink);
         background: #2f1c23;
         border: 0.5cqw solid var(--yellow);
@@ -173,11 +183,13 @@
       }
       .chip .r {
         font-size: 2cqw;
+        line-height: 1.1;
         color: var(--ink);
         white-space: nowrap;
       }
       .chip .k {
-        font-size: 1.75cqw;
+        font-size: 1.6cqw;
+        line-height: 1.1;
         color: #e6d2bf;
         margin-top: 0.3cqw;
         white-space: nowrap;
@@ -185,14 +197,16 @@
 
       /* Feedback banner */
       #feedback {
-        min-height: 6.4cqw;
+        height: 7.4cqw;
+        min-height: 7.4cqw;
         display: flex;
         align-items: center;
         justify-content: center;
         text-align: center;
         font-size: 2.05cqw;
-        line-height: 1.35;
-        padding: 0.55cqw 1.1cqw;
+        line-height: 1.3;
+        padding: 0.45cqw 1.1cqw;
+        overflow: hidden;
         color: var(--ink);
         background: #241319;
         border: 0.45cqw solid #56323a;
@@ -216,6 +230,7 @@
         grid-template-columns: repeat(3, minmax(0, 1fr));
         grid-template-rows: repeat(3, minmax(0, 1fr));
         gap: 1.2cqw;
+        min-height: 0;
         flex: 1 1 auto;
       }
       .tile {
@@ -227,7 +242,8 @@
         justify-content: center;
         gap: 0.4cqw;
         padding: 0.6cqw 0.5cqw;
-        min-height: 10.8cqw;
+        min-height: 0;
+        overflow: hidden;
         color: var(--ink);
         background: #281a22;
         border: 0.6cqw solid #9b8892;
@@ -306,6 +322,7 @@
       .act {
         font: inherit;
         font-size: 2.65cqw;
+        height: 8.8cqw;
         min-height: 8.8cqw;
         border: 0.7cqw solid var(--ink);
         box-shadow: 0.65cqw 0.65cqw 0 #000;
@@ -405,6 +422,7 @@
       /* Pocket Phrasebook */
       #book-list {
         text-align: start;
+        height: 92cqw;
         max-height: 92cqw;
         overflow: auto;
         margin: 0 0 1.4cqw;
