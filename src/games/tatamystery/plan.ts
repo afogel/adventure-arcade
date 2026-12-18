@@ -37,7 +37,7 @@ const ROOMS: Readonly<Record<string, Room>> = {
   garden: { plan: 'one', box: [0, 12, 3.5, 2], ground: 'garden' },
   gate: { plan: 'one', box: [2, 14, 2.5, 0.9], ground: 'earth' },
   landing: { plan: 'one-up', box: [0, 4, 4, 2], ground: 'boards' },
-  upperhall: { plan: 'one-up', box: [0, 2, 4, 2], ground: 'mats' },
+  upperhall: { plan: 'one-up', box: [0, 0, 4, 4], ground: 'mats' },
   loft: { plan: 'one-up', box: [3.5, 11, 2.5, 2], ground: 'boards' },
   // house two, the lively house
   alley: { plan: 'two', box: [0, -1.2, 8, 1.2], ground: 'earth' },
