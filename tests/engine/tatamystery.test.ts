@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { fitRing, fitView, lensOf, ringLens } from '../../src/games/engine/walk-math';
 import { checkWorld, createWorld } from '../../src/games/engine/world';
 import type { World } from '../../src/games/engine/world';
 import {
@@ -11,10 +12,11 @@ import {
   facing,
   groundOf,
   planOf,
+  ringUForHeading,
   roomOf,
 } from '../../src/games/tatamystery/plan';
 import type { PlanShortcutRect } from '../../src/games/tatamystery/plan';
-import { STOPS as RAW_STOPS } from '../../src/games/tatamystery/assets.js';
+import { PICTURES, STOPS as RAW_STOPS } from '../../src/games/tatamystery/assets.js';
 import {
   ALIVE,
   DETAILS,
@@ -141,10 +143,10 @@ await test('the front room doors are shut at first, and can be shut from either 
       .hotspots()
       .filter((one) => one.kind === 'go' || one.kind === 'back')
       .flatMap((one) => one.act.flatMap((effect) => ('go' in effect ? [effect.go] : [])));
-  assert.deepEqual(going(), ['entrance']);
+  assert.deepEqual(going(), ['entrance', 'upperhall']);
   world.touch('part-front-doors');
   assert.equal(world.fact('front-doors'), true);
-  assert.deepEqual(going(), ['brazier', 'entrance']);
+  assert.deepEqual(going(), ['brazier', 'entrance', 'upperhall']);
   for (const shutId of ['part-front-doors-shut', 'part-front-doors-shut-1']) {
     const shut = world.hotspots().find((one) => one.id === shutId);
     assert.ok(shut, `expected ${shutId}`);
@@ -155,12 +157,12 @@ await test('the front room doors are shut at first, and can be shut from either 
   // shut from left open panel, then reopen and shut from right open panel
   world.touch('part-front-doors-shut');
   assert.equal(world.fact('front-doors'), false);
-  assert.deepEqual(going(), ['entrance']);
+  assert.deepEqual(going(), ['entrance', 'upperhall']);
   world.touch('part-front-doors');
   assert.equal(world.fact('front-doors'), true);
   world.touch('part-front-doors-shut-1');
   assert.equal(world.fact('front-doors'), false);
-  assert.deepEqual(going(), ['entrance']);
+  assert.deepEqual(going(), ['entrance', 'upperhall']);
 });
 
 await test('lifting the kettle lid finds the first letter once, and the lid can close again', () => {
@@ -222,7 +224,7 @@ await test('back ways into rings face naturally and visible ring exits walk thro
     }
   }
   const passageToEntrance = checkWay('passage', 'entrance');
-  assert.ok(Math.abs((passageToEntrance.facing ?? -1) - 0.0217) < 1e-4);
+  assert.ok(Math.abs((passageToEntrance.facing ?? -1) - 0.0771) < 1e-4);
   assert.equal(passageToEntrance.how, undefined);
 
   const upstairsToBoxstairs = checkWay('upstairs', 'boxstairs');
@@ -596,6 +598,7 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
     ['flowerwin', 'hanging', 0.14],
     ['hanging', 'flowerwin', 0.14],
     ['front', 'brazier', 0.14],
+    ['front', 'upperhall', 0.14],
     ['passage', 'brazier', 0.14],
   ] as const) {
     const dest = rawById.get(toId);
@@ -811,4 +814,233 @@ await test('compass orientation matches every doorway bearing and pans smoothly 
       );
     }
   }
+});
+
+await test('ringUForHeading round-trips ring headings and cross-room ring transitions face forward', () => {
+  const angleDiff = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  assert.equal(ringUForHeading('loft', 0), undefined);
+  let anchored = 0;
+  for (const stop of RAW_STOPS) {
+    if (!('ring' in stop) || stop.id === 'loft') continue;
+    anchored++;
+    for (let k = 0; k < 24; k++) {
+      const heading = (k / 24) * Math.PI * 2;
+      const u = ringUForHeading(stop.id, heading);
+      assert.ok(u !== undefined, `missing ringUForHeading for ${stop.id}`);
+      const roundTrip = facing(stop.id, u);
+      const err = Math.abs(angleDiff(roundTrip, heading));
+      assert.ok(
+        err < 1e-3,
+        `${stop.id} round-trip heading error ${String((err * 180) / Math.PI)}°`,
+      );
+    }
+  }
+  assert.equal(anchored, 27);
+
+  for (const [fromId, toId] of [
+    ['boxstairs', 'brazier'],
+    ['great', 'eightmat'],
+    ['sixmat', 'eightmat'],
+    ['bveranda', 'great'],
+    ['bcourt', 'sixmat'],
+    ['garden', 'detached'],
+    ['wellcourt', 'kitchen'],
+    ['bkitchen', 'entry'],
+    ['great', 'bveranda'],
+    ['great', 'altar'],
+    ['greatback', 'altar'],
+    ['bveranda', 'flowerwin'],
+    ['great', 'flowerwin'],
+    ['hanging', 'flowerwin'],
+    ['wellcourt', 'backroom'],
+    ['backroom', 'wellcourt'],
+    ['storehouse', 'garden'],
+    ['garden', 'storehouse'],
+    ['bkitchen', 'sixmat'],
+    ['sixmat', 'bkitchen'],
+    ['cabinet', 'eightmat'],
+    ['darkpass', 'eightmat'],
+    ['bveranda', 'hanging'],
+    ['flowerwin', 'hanging'],
+    ['darkpass', 'hanging'],
+  ] as const) {
+    const place = WORLD.places.find((one) => one.id === fromId);
+    assert.ok(place, `missing place ${fromId}`);
+    const way = place.hotspots.find(
+      (one) => one.act[0] !== undefined && 'go' in one.act[0] && one.act[0].go === toId,
+    );
+    assert.ok(way, `missing way ${fromId} -> ${toId}`);
+    const effect = way.act[0];
+    assert.ok(effect && 'go' in effect);
+    const arrU = effect.facing ?? 0.25;
+    const err = Math.abs(angleDiff(facing(toId, arrU), doorwayBearing(fromId, toId)));
+    assert.ok(
+      err <= (25 * Math.PI) / 180,
+      `${fromId} -> ${toId} arrival heading error ${String((err * 180) / Math.PI)}°`,
+    );
+  }
+});
+
+await test('natural return navigation wires covered->wellcourt and auto-opens front-doors from brazier', () => {
+  const covered = WORLD.places.find((one) => one.id === 'covered');
+  assert.ok(covered);
+  const coveredBack = covered.hotspots.find(
+    (one) =>
+      one.kind === 'back' &&
+      one.act[0] !== undefined &&
+      'go' in one.act[0] &&
+      one.act[0].go === 'wellcourt',
+  );
+  assert.ok(coveredBack, 'covered must have a direct back hotspot to wellcourt');
+  const firstEffect = coveredBack.act[0];
+  assert.ok(firstEffect && 'go' in firstEffect);
+  assert.equal(firstEffect.how, 'step');
+  assert.ok(Math.abs((firstEffect.facing ?? -1) - 0.8104) < 1e-4);
+
+  const directFront = createWorld(WORLD);
+  directFront.restore({ ...directFront.snapshot(), at: 'front' });
+  assert.notEqual(directFront.fact('front-doors'), true);
+
+  const world = createWorld(WORLD);
+  assert.ok(world.restore({ ...world.snapshot(), at: 'brazier' }));
+  const brazier = WORLD.places.find((one) => one.id === 'brazier');
+  assert.ok(brazier);
+  const toFront = brazier.hotspots.find(
+    (one) => one.act[0] !== undefined && 'go' in one.act[0] && one.act[0].go === 'front',
+  );
+  assert.ok(toFront);
+  world.touch(toFront.id);
+  assert.equal(world.state.at, 'front');
+  assert.equal(world.fact('front-doors'), true);
+  assert.ok(
+    world
+      .hotspots()
+      .some((one) => one.act[0] !== undefined && 'go' in one.act[0] && one.act[0].go === 'brazier'),
+    'front -> brazier must remain open immediately after entering from brazier',
+  );
+});
+
+await test('every visible doorway fits default landscape viewports and front<->upperhall stairs align across world and plan', () => {
+  const pictures: Readonly<Record<string, string>> = PICTURES;
+  const webpSize = (dataUri: string): readonly [number, number] => {
+    const base64 = dataUri.split(',')[1];
+    assert.ok(base64 !== undefined && base64.length > 0, 'missing WebP base64 payload');
+    const buf = Buffer.from(base64, 'base64');
+    const tag = buf.toString('ascii', 12, 16);
+    if (tag === 'VP8L') {
+      const bits = buf.readUInt32LE(21);
+      return [(bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1];
+    }
+    if (tag === 'VP8X') {
+      return [buf.readUIntLE(24, 3) + 1, buf.readUIntLE(27, 3) + 1];
+    }
+    return [buf.readUInt16LE(26) & 0x3fff, buf.readUInt16LE(28) & 0x3fff];
+  };
+
+  for (const stop of RAW_STOPS) {
+    const uri = pictures[stop.id];
+    assert.ok(uri !== undefined, `missing picture for ${stop.id}`);
+    const [w, h] = webpSize(uri);
+    const isRing = 'ring' in stop;
+    for (const way of stop.ways) {
+      const isFloorBack = 'back' in way && !isRing && way.v >= 0.85;
+      if (isFloorBack) continue;
+      for (const aspect of [2.16, 2.8] as const) {
+        if (isRing) {
+          const lens = ringLens(w, h);
+          const fit = fitRing(lens, aspect);
+          const halfV = (fit.tanV / lens) * 0.5;
+          assert.ok(
+            way.v >= 0.5 - halfV && way.v <= 0.5 + halfV,
+            `${stop.id} -> ${way.to} v=${String(way.v)} clipped at ${String(aspect)}:1 [${String(0.5 - halfV)}, ${String(0.5 + halfV)}]`,
+          );
+        } else {
+          const lens = lensOf(stop.fov, w, h);
+          const fit = fitView(lens, aspect);
+          const halfU = (fit.tanH / lens[0]) * 0.5;
+          const halfV = (fit.tanV / lens[1]) * 0.5;
+          assert.ok(
+            way.u >= 0.5 - halfU && way.u <= 0.5 + halfU,
+            `${stop.id} -> ${way.to} u=${String(way.u)} clipped at ${String(aspect)}:1`,
+          );
+          assert.ok(
+            way.v >= 0.5 - halfV && way.v <= 0.5 + halfV,
+            `${stop.id} -> ${way.to} v=${String(way.v)} clipped at ${String(aspect)}:1 [${String(0.5 - halfV)}, ${String(0.5 + halfV)}]`,
+          );
+        }
+      }
+    }
+  }
+
+  assert.equal(canWalkDirectly('front', 'upperhall'), true);
+  assert.equal(canWalkDirectly('upperhall', 'front'), true);
+  const findRawWay = (fromId: string, toId: string): { u: number; v: number } => {
+    const stop = RAW_STOPS.find((one) => one.id === fromId);
+    assert.ok(stop, `missing raw stop ${fromId}`);
+    const way = stop.ways.find((one) => one.to === toId);
+    assert.ok(way, `missing raw way ${fromId} -> ${toId}`);
+    return way;
+  };
+  findRawWay('front', 'upperhall');
+  findRawWay('upperhall', 'front');
+  findRawWay('blattice', 'darkpass');
+  assert.ok(findRawWay('eightmat', 'tpassage').u < 0.35);
+  assert.ok(Math.abs(findRawWay('sixmat', 'eightmat').u - 0.815) < 1e-4);
+  assert.ok(findRawWay('slant', 'ladderb').v < 0.8);
+
+  const noop = (): void => {
+    /* mock canvas method */
+  };
+  const ctx = new Proxy(
+    {
+      measureText: (text: string) => ({ width: text.length * 7 }),
+      font: '10px monospace',
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      globalAlpha: 1,
+      textAlign: 'left',
+      textBaseline: 'top',
+    },
+    {
+      get(target, prop) {
+        if (prop in target) return target[prop as keyof typeof target];
+        return noop;
+      },
+      set(target, prop, value: unknown) {
+        (target as Record<string | symbol, unknown>)[prop] = value;
+        return true;
+      },
+    },
+  ) as unknown as CanvasRenderingContext2D;
+
+  const seen = new Set(['front', 'upperhall']);
+  let oneShortcuts: readonly PlanShortcutRect[] = [];
+  drawPlan(ctx, [10, 10, 520, 210], 'front', 0, seen, {
+    plan: 'one',
+    detailed: true,
+    onShortcuts: (list) => {
+      oneShortcuts = list;
+    },
+  });
+  assert.ok(
+    oneShortcuts.some(
+      (one) => one.kind === 'stair' && one.roomId === 'front' && one.targetPlan === 'one-up',
+    ),
+    'expected stair shortcut on front from one -> one-up',
+  );
+  let upShortcuts: readonly PlanShortcutRect[] = [];
+  drawPlan(ctx, [10, 10, 520, 210], 'upperhall', 0, seen, {
+    plan: 'one-up',
+    detailed: true,
+    onShortcuts: (list) => {
+      upShortcuts = list;
+    },
+  });
+  assert.ok(
+    upShortcuts.some(
+      (one) => one.kind === 'stair' && one.roomId === 'upperhall' && one.targetPlan === 'one',
+    ),
+    'expected stair shortcut on upperhall from one-up -> one',
+  );
 });

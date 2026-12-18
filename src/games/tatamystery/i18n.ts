@@ -352,6 +352,15 @@ export const t = gameTranslator({
     ON: '入',
     OFF: '切',
     Reset: '戻す',
+    'A latched wooden lattice door looking out toward the earth-floor passage.':
+      '土間の方へ続く、掛け金のかかった木格子の戸。',
+    'A quiet upstairs hall ending at built-in cedar wall cupboards.':
+      '作り付けの杉の戸棚で突き当たる静かな二階の廊下。',
+    'A rough storage ladder lashed up into the dark rafters.':
+      '暗い梁へ縛り付けられた粗い物置のはしご。',
+    'A narrow service passage along the street wall, shut with paper screens.':
+      '表通りの壁に沿った狭い勝手口、障子で閉ざされている。',
+    'Glass veranda doors looking out toward the moss garden.': '苔庭を見渡す縁側のガラス戸。',
   },
   ko: {
     Letters: '편지',
@@ -720,6 +729,16 @@ export const t = gameTranslator({
     ON: '켜짐',
     OFF: '꺼짐',
     Reset: '되돌리기',
+    'A latched wooden lattice door looking out toward the earth-floor passage.':
+      '흙바닥 복도 쪽으로 난 걸쇠가 채워진 나무 격자문.',
+    'A quiet upstairs hall ending at built-in cedar wall cupboards.':
+      '붙박이 삼나무 벽장으로 막힌 조용한 이층 복도.',
+    'A rough storage ladder lashed up into the dark rafters.':
+      '어두운 서까래 쪽으로 묶어 둔 거친 창고 사다리.',
+    'A narrow service passage along the street wall, shut with paper screens.':
+      '길가 벽을 따라 난 좁은 통로, 창호지 문으로 닫혀 있다.',
+    'Glass veranda doors looking out toward the moss garden.':
+      '이끼 정원이 내다보이는 툇마루 유리문.',
   },
   he: {
     Letters: 'מכתבים',
@@ -1079,5 +1098,15 @@ export const t = gameTranslator({
     ON: 'פעיל',
     OFF: 'כבוי',
     Reset: 'איפוס',
+    'A latched wooden lattice door looking out toward the earth-floor passage.':
+      'דלת סורגי עץ נעולה בבריח הפונה אל מסדרון האדמה.',
+    'A quiet upstairs hall ending at built-in cedar wall cupboards.':
+      'מסדרון קומה שנייה שקט המגיע אל ארונות קיר מעץ ארז.',
+    'A rough storage ladder lashed up into the dark rafters.':
+      'סולם אחסון גס הקשור מעלה אל הקורות האפלות.',
+    'A narrow service passage along the street wall, shut with paper screens.':
+      'מעבר שירות צר לאורך קיר הרחוב, סגור בדלתות נייר.',
+    'Glass veranda doors looking out toward the moss garden.':
+      'דלתות זכוכית של המרפסת המשקיפות אל גן הטחב.',
   },
 });

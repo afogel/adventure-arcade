@@ -37,7 +37,7 @@ const ROOMS: Readonly<Record<string, Room>> = {
   garden: { plan: 'one', box: [0, 12, 3.5, 2], ground: 'garden' },
   gate: { plan: 'one', box: [2, 14, 2.5, 0.9], ground: 'earth' },
   landing: { plan: 'one-up', box: [0, 4, 4, 2], ground: 'boards' },
-  upperhall: { plan: 'one-up', box: [0, 2, 4, 2], ground: 'mats' },
+  upperhall: { plan: 'one-up', box: [0, 0, 4, 4], ground: 'mats' },
   loft: { plan: 'one-up', box: [3.5, 11, 2.5, 2], ground: 'boards' },
   // house two, the lively house
   alley: { plan: 'two', box: [0, -1.2, 8, 1.2], ground: 'earth' },
@@ -374,6 +374,29 @@ function ringFacing(stopId: string, u: number): number | undefined {
   const t = spanU > 1e-6 ? du / spanU : 0;
   const spanA = modTau(next.angle - curr.angle);
   return modTau(curr.angle + t * spanA);
+}
+
+/** Ring position (u in [0, 1)) whose compass heading matches `heading` on the plan. */
+export function ringUForHeading(stopId: string, heading: number): number | undefined {
+  const anchors = RING_ANCHORS.get(stopId);
+  if (!anchors || anchors.length === 0) return undefined;
+  const target = modTau(heading);
+  const first = anchors[0];
+  if (!first) return undefined;
+  if (anchors.length === 1) return mod1(first.u + modTau(target - first.angle) / TAU);
+  for (let i = 0; i < anchors.length; i++) {
+    const curr = anchors[i];
+    const next = anchors[(i + 1) % anchors.length];
+    if (!curr || !next) continue;
+    const spanA = modTau(next.angle - curr.angle);
+    const da = modTau(target - curr.angle);
+    if (da <= spanA + 1e-6) {
+      const spanU = mod1(next.u - curr.u);
+      const t = spanA > 1e-6 ? Math.min(1, da / spanA) : 0;
+      return mod1(curr.u + t * spanU);
+    }
+  }
+  return first.u;
 }
 
 /**

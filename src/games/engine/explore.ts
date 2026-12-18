@@ -427,6 +427,22 @@ export function explore(options: ExploreOptions): Explore | null {
 
   const shapeNow = (): number => shapes.get(walk.here) ?? 1.33;
 
+  const isFloorBack = (hotspot: Hotspot): boolean =>
+    hotspot.kind === 'back' && (!rounds.has(walk.here) || hotspot.v >= 0.85);
+
+  const floorBackPos = (hotspot: Hotspot): { x: number; y: number; pinned: boolean } | null => {
+    const raw = walk.onScreen(hotspot.u, hotspot.v);
+    if (raw?.seen === true && raw.y <= 0.88) {
+      return { x: raw.x, y: raw.y, pinned: false };
+    }
+    if (rounds.has(walk.here)) return null;
+    return {
+      x: Math.max(0.24, Math.min(0.76, raw ? raw.x : hotspot.u)),
+      y: 0.945,
+      pinned: true,
+    };
+  };
+
   /** The hotspot under a place on the screen (0..1 across and down), if there is one. */
   const hotspotAt = (x: number, y: number): Hotspot | null => {
     const at = walk.inPicture(x, y);
@@ -436,14 +452,25 @@ export function explore(options: ExploreOptions): Explore | null {
     const here = world.hotspots();
     const isWay = (one: Hotspot): boolean => one.kind === 'go' || one.kind === 'back';
     const things = here.filter((one) => !isWay(one) && one.reach !== 0);
-    const ways = here.filter(isWay).map((one) => ({ reach: 0.13, ...one }));
+    const ways = here
+      .filter((one) => isWay(one) && (!isFloorBack(one) || floorBackPos(one)?.pinned !== true))
+      .map((one) => ({ reach: 0.13, ...one }));
     // a ring joins up with itself: a spot by one end is also just past the other
     const across = rounds.has(walk.here) ? [at.u, at.u - 1, at.u + 1] : [at.u];
-    for (const spots of [things, ways]) {
-      for (const u of across) {
-        const spot = spotAt(spots, u, at.v, shapeNow());
-        if (spot) return spot;
+    for (const u of across) {
+      const thing = spotAt(things, u, at.v, shapeNow());
+      if (thing) return thing;
+    }
+    for (const one of here) {
+      if (one.hidden === true || !isFloorBack(one)) continue;
+      const pos = floorBackPos(one);
+      if (pos?.pinned === true && Math.abs(x - pos.x) <= 0.12 && Math.abs(y - pos.y) <= 0.085) {
+        return one;
       }
+    }
+    for (const u of across) {
+      const way = spotAt(ways, u, at.v, shapeNow());
+      if (way) return way;
     }
     return null;
   };
@@ -722,106 +749,128 @@ export function explore(options: ExploreOptions): Explore | null {
       const lit =
         (hints === 'never' ? 0 : hints === 'always' ? 1 : Math.min(1, hinting / 1.2)) * settled;
       const breath = reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 2.2);
-      const ways: { hotspot: Hotspot; x: number; y: number; nx: number; ny: number }[] = [];
+      const ways: {
+        hotspot: Hotspot;
+        x: number;
+        y: number;
+        nx: number;
+        ny: number;
+        floorBack?: boolean;
+      }[] = [];
       const uses: { hotspot: Hotspot; x: number; y: number; text: string }[] = [];
       for (const hotspot of world.hotspots()) {
         const picked = hotspot.id === chosen;
         if (hotspot.hidden === true && !picked) continue;
         const show = (picked ? settled : lit) * clear;
         if (show <= 0.01) continue;
-        const at = walk.onScreen(hotspot.u, hotspot.v);
-        if (at?.seen !== true) continue;
-        const x = at.x * wide;
-        const y = at.y * high;
-        if (hotspot.kind === 'back') {
-          ways.push({ hotspot, x, y, nx: at.x, ny: at.y });
-          // the way back: a small mark pointing down, out of the picture
-          const arm = unit * 2.2;
-          marks.strokeStyle = `rgba(255,240,205,${String((0.4 + breath * 0.2) * show)})`;
-          marks.lineWidth = unit * 0.5;
+        let x: number;
+        let y: number;
+        if (isFloorBack(hotspot)) {
+          const pos = floorBackPos(hotspot);
+          if (!pos) continue;
+          const hot = picked || hotspot.id === hovered;
+          x = pos.x * wide;
+          y = pos.y * high + (hot ? 0 : breath * unit * 0.6);
+          ways.push({ hotspot, x, y, nx: pos.x, ny: pos.y, floorBack: true });
+          const arm = unit * 2.4;
+          const glow = marks.createRadialGradient(x, y, 0, x, y, arm * 2.1);
+          glow.addColorStop(0, `rgba(255,236,190,${String((hot ? 0.45 : 0.28) * show)})`);
+          glow.addColorStop(1, 'rgba(255,214,150,0)');
+          marks.fillStyle = glow;
+          marks.beginPath();
+          marks.arc(x, y, arm * 2.1, 0, Math.PI * 2);
+          marks.fill();
+          marks.strokeStyle = `rgba(255,240,205,${String((hot ? 0.95 : 0.55 + breath * 0.28) * show)})`;
+          marks.lineWidth = unit * (hot ? 0.65 : 0.52);
           marks.beginPath();
           marks.moveTo(x - arm, y - arm * 0.5);
           marks.lineTo(x, y + arm * 0.5);
           marks.lineTo(x + arm, y - arm * 0.5);
           marks.stroke();
-        } else if (hotspot.kind === 'go') {
-          ways.push({ hotspot, x, y, nx: at.x, ny: at.y });
-          const size = unit * (3.2 + breath * 0.8);
-          const glow = marks.createRadialGradient(x, y, 0, x, y, size * 2.4);
-          glow.addColorStop(0, `rgba(255,236,190,${String(0.5 * show)})`);
-          glow.addColorStop(0.35, `rgba(255,214,150,${String(0.2 * show)})`);
-          glow.addColorStop(1, 'rgba(255,214,150,0)');
-          marks.fillStyle = glow;
-          marks.beginPath();
-          marks.arc(x, y, size * 2.4, 0, Math.PI * 2);
-          marks.fill();
-          marks.strokeStyle = `rgba(255,240,205,${String((0.55 + breath * 0.3) * show)})`;
-          marks.lineWidth = unit * 0.45;
-          marks.beginPath();
-          marks.arc(x, y, size, 0, Math.PI * 2);
-          marks.stroke();
-        } else if (hotspot.kind === 'use') {
-          if (hotspot.label !== undefined) {
-            uses.push({ hotspot, x, y, text: hotspot.label });
-          }
-          const active = picked || hotspot.id === hovered;
-          const soft = hotspot.quiet === true && !active;
-          if (soft) {
-            // already open: a softer hollow warm-amber diamond that invites shutting on hover
-            const size = unit * (1.85 + breath * 0.35);
-            const glow = marks.createRadialGradient(x, y, 0, x, y, size * 1.9);
-            glow.addColorStop(0, `rgba(255,208,110,${String(0.22 * show)})`);
-            glow.addColorStop(1, 'rgba(242,168,72,0)');
+        } else {
+          const at = walk.onScreen(hotspot.u, hotspot.v);
+          if (at?.seen !== true) continue;
+          x = at.x * wide;
+          y = at.y * high;
+          if (hotspot.kind === 'go' || hotspot.kind === 'back') {
+            ways.push({ hotspot, x, y, nx: at.x, ny: at.y });
+            const size = unit * (3.2 + breath * 0.8);
+            const glow = marks.createRadialGradient(x, y, 0, x, y, size * 2.4);
+            glow.addColorStop(0, `rgba(255,236,190,${String(0.5 * show)})`);
+            glow.addColorStop(0.35, `rgba(255,214,150,${String(0.2 * show)})`);
+            glow.addColorStop(1, 'rgba(255,214,150,0)');
             marks.fillStyle = glow;
             marks.beginPath();
-            marks.arc(x, y, size * 1.9, 0, Math.PI * 2);
+            marks.arc(x, y, size * 2.4, 0, Math.PI * 2);
             marks.fill();
-            marks.strokeStyle = `rgba(255,220,138,${String((0.48 + breath * 0.16) * show)})`;
-            marks.lineWidth = unit * 0.4;
-            marks.beginPath();
-            marks.moveTo(x, y - size);
-            marks.lineTo(x + size, y);
-            marks.lineTo(x, y + size);
-            marks.lineTo(x - size, y);
-            marks.closePath();
-            marks.stroke();
-          } else {
-            // something you can slide, lift, or open: a warm amber diamond
-            const keen = held !== null || active ? 1.25 : 1;
-            const size = unit * (2.5 + breath * 0.6) * keen;
-            const glow = marks.createRadialGradient(x, y, 0, x, y, size * 2.2);
-            glow.addColorStop(0, `rgba(255,208,110,${String(0.45 * show)})`);
-            glow.addColorStop(0.45, `rgba(242,168,72,${String(0.18 * show)})`);
-            glow.addColorStop(1, 'rgba(242,168,72,0)');
-            marks.fillStyle = glow;
-            marks.beginPath();
-            marks.arc(x, y, size * 2.2, 0, Math.PI * 2);
-            marks.fill();
-            marks.strokeStyle = `rgba(255,220,138,${String((0.68 + breath * 0.25) * show)})`;
+            marks.strokeStyle = `rgba(255,240,205,${String((0.55 + breath * 0.3) * show)})`;
             marks.lineWidth = unit * 0.45;
             marks.beginPath();
-            marks.moveTo(x, y - size);
-            marks.lineTo(x + size, y);
-            marks.lineTo(x, y + size);
-            marks.lineTo(x - size, y);
-            marks.closePath();
+            marks.arc(x, y, size, 0, Math.PI * 2);
             marks.stroke();
-            marks.fillStyle = `rgba(255,244,205,${String(0.85 * show)})`;
+          } else if (hotspot.kind === 'use') {
+            if (hotspot.label !== undefined) {
+              uses.push({ hotspot, x, y, text: hotspot.label });
+            }
+            const active = picked || hotspot.id === hovered;
+            const soft = hotspot.quiet === true && !active;
+            if (soft) {
+              // already open: a softer hollow warm-amber diamond that invites shutting on hover
+              const size = unit * (1.85 + breath * 0.35);
+              const glow = marks.createRadialGradient(x, y, 0, x, y, size * 1.9);
+              glow.addColorStop(0, `rgba(255,208,110,${String(0.22 * show)})`);
+              glow.addColorStop(1, 'rgba(242,168,72,0)');
+              marks.fillStyle = glow;
+              marks.beginPath();
+              marks.arc(x, y, size * 1.9, 0, Math.PI * 2);
+              marks.fill();
+              marks.strokeStyle = `rgba(255,220,138,${String((0.48 + breath * 0.16) * show)})`;
+              marks.lineWidth = unit * 0.4;
+              marks.beginPath();
+              marks.moveTo(x, y - size);
+              marks.lineTo(x + size, y);
+              marks.lineTo(x, y + size);
+              marks.lineTo(x - size, y);
+              marks.closePath();
+              marks.stroke();
+            } else {
+              // something you can slide, lift, or open: a warm amber diamond
+              const keen = held !== null || active ? 1.25 : 1;
+              const size = unit * (2.5 + breath * 0.6) * keen;
+              const glow = marks.createRadialGradient(x, y, 0, x, y, size * 2.2);
+              glow.addColorStop(0, `rgba(255,208,110,${String(0.45 * show)})`);
+              glow.addColorStop(0.45, `rgba(242,168,72,${String(0.18 * show)})`);
+              glow.addColorStop(1, 'rgba(242,168,72,0)');
+              marks.fillStyle = glow;
+              marks.beginPath();
+              marks.arc(x, y, size * 2.2, 0, Math.PI * 2);
+              marks.fill();
+              marks.strokeStyle = `rgba(255,220,138,${String((0.68 + breath * 0.25) * show)})`;
+              marks.lineWidth = unit * 0.45;
+              marks.beginPath();
+              marks.moveTo(x, y - size);
+              marks.lineTo(x + size, y);
+              marks.lineTo(x, y + size);
+              marks.lineTo(x - size, y);
+              marks.closePath();
+              marks.stroke();
+              marks.fillStyle = `rgba(255,244,205,${String(0.85 * show)})`;
+              marks.beginPath();
+              marks.arc(x, y, unit * 0.65, 0, Math.PI * 2);
+              marks.fill();
+            }
+          } else {
+            // something to look at or take: a glint
+            const arm = unit * (1.6 + breath * 1.2);
+            marks.strokeStyle = `rgba(255,255,240,${String(0.75 * show)})`;
+            marks.lineWidth = unit * 0.35;
             marks.beginPath();
-            marks.arc(x, y, unit * 0.65, 0, Math.PI * 2);
-            marks.fill();
+            marks.moveTo(x - arm, y);
+            marks.lineTo(x + arm, y);
+            marks.moveTo(x, y - arm);
+            marks.lineTo(x, y + arm);
+            marks.stroke();
           }
-        } else {
-          // something to look at or take: a glint
-          const arm = unit * (1.6 + breath * 1.2);
-          marks.strokeStyle = `rgba(255,255,240,${String(0.75 * show)})`;
-          marks.lineWidth = unit * 0.35;
-          marks.beginPath();
-          marks.moveTo(x - arm, y);
-          marks.lineTo(x + arm, y);
-          marks.moveTo(x, y - arm);
-          marks.lineTo(x, y + arm);
-          marks.stroke();
         }
         if (picked) {
           marks.strokeStyle = `rgba(255,255,255,${String(0.9 * clear)})`;
@@ -840,6 +889,7 @@ export function explore(options: ExploreOptions): Explore | null {
       if (!focusedWay && !focusedUse && lit > 0.01) {
         let bestDist = 0.22;
         for (const way of ways) {
+          if (way.floorBack === true) continue;
           const dist = Math.hypot(way.nx - 0.5, (way.ny - 0.5) * 0.55);
           if (dist <= bestDist) {
             bestDist = dist;
@@ -852,10 +902,22 @@ export function explore(options: ExploreOptions): Explore | null {
             const dest = targetName(focusedWay.hotspot);
             return dest === undefined
               ? null
-              : { hotspot: focusedWay.hotspot, x: focusedWay.x, y: focusedWay.y, text: dest };
+              : {
+                  hotspot: focusedWay.hotspot,
+                  x: focusedWay.x,
+                  y: focusedWay.y,
+                  text: dest,
+                  beside: focusedWay.floorBack === true,
+                };
           })()
         : focusedUse
-          ? { hotspot: focusedUse.hotspot, x: focusedUse.x, y: focusedUse.y, text: focusedUse.text }
+          ? {
+              hotspot: focusedUse.hotspot,
+              x: focusedUse.x,
+              y: focusedUse.y,
+              text: focusedUse.text,
+              beside: false,
+            }
           : null;
       if (pill) {
         const text = t(pill.text);
@@ -865,9 +927,15 @@ export function explore(options: ExploreOptions): Explore | null {
         const padX = unit * 2.1;
         const pillW = marks.measureText(text).width + padX * 2;
         const pillH = unit * 5.2;
-        const lx = Math.max(unit * 2 + pillW / 2, Math.min(wide - unit * 2 - pillW / 2, pill.x));
         const above = pill.y + unit * 6.2 + pillH > high - unit * 10;
-        const ly = above ? Math.max(unit * 2, pill.y - unit * 4.5 - pillH) : pill.y + unit * 6.2;
+        const lx = pill.beside
+          ? Math.min(wide - unit * 2 - pillW / 2, pill.x + unit * 4.2 + pillW / 2)
+          : Math.max(unit * 2 + pillW / 2, Math.min(wide - unit * 2 - pillW / 2, pill.x));
+        const ly = pill.beside
+          ? Math.min(high - unit * 1.6 - pillH, Math.max(unit * 2, pill.y - pillH / 2))
+          : above
+            ? Math.max(unit * 2, pill.y - unit * 4.5 - pillH)
+            : pill.y + unit * 6.2;
         const alpha =
           (pill.hotspot.id === chosen || pill.hotspot.id === hovered ? settled : lit) * clear;
         marks.globalAlpha = Math.min(1, alpha);

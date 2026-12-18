@@ -12,7 +12,7 @@ import type { Colour, WalkLamp, WalkPart, WalkStop } from '../engine/walk';
 import type { Vec3 } from '../engine/walk-math';
 import type { Hotspot, Place, WorldDef } from '../engine/world';
 import { DEPTHS, OPENED, PICTURES, STOPS as ROOMS_DATA } from './assets.js';
-import { planOf, roomOf } from './plan';
+import { doorwayBearing, planOf, ringUForHeading, roomOf } from './plan';
 
 /** Something in a picture that moves a little: leaves in the air, steam, a leaf coming down. */
 export interface Alive {
@@ -313,6 +313,11 @@ const backFacing = (fromId: string, toId: string): number | undefined => {
     return entry?.u;
   }
   const recip = dest.ways.find((way) => way.to === fromId);
+  if (planOf(fromId) === planOf(toId)) {
+    const ideal = ringUForHeading(toId, doorwayBearing(fromId, toId));
+    const ringDelta = (a: number, b: number): number => Math.abs(((a - b + 1.5) % 1) - 0.5);
+    if (ideal !== undefined && (!recip || ringDelta(ideal, recip.u) >= 0.14)) return ideal;
+  }
   return recip ? (recip.u + 0.5) % 1 : undefined;
 };
 
@@ -434,6 +439,7 @@ const places: Place[] = ROOMS_DATA.map((room) => {
           ...(useStep ? { how: 'step' as const } : {}),
           ...(facing === undefined ? {} : { facing }),
         },
+        ...(room.id === 'brazier' && way.to === 'front' ? [{ set: 'front-doors' }] : []),
       ],
     };
   });
@@ -881,6 +887,13 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
         say: 'Shallow wooden shelves built right into the wall.',
         sound: 'wood',
       },
+      {
+        u: 0.62,
+        v: 0.54,
+        reach: 0.04,
+        say: 'A latched wooden lattice door looking out toward the earth-floor passage.',
+        sound: 'wood',
+      },
     ],
   ],
   [
@@ -924,6 +937,13 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
         v: 0.68,
         reach: 0.04,
         say: 'Smooth cedar rails worn dark by many hands.',
+        sound: 'wood',
+      },
+      {
+        u: 0.85,
+        v: 0.55,
+        reach: 0.045,
+        say: 'A quiet upstairs hall ending at built-in cedar wall cupboards.',
         sound: 'wood',
       },
     ],
@@ -975,6 +995,13 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
         reach: 0.04,
         say: 'Heavy white plaster doors built to keep out fire.',
         sound: 'stone',
+      },
+      {
+        u: 0.81,
+        v: 0.46,
+        reach: 0.04,
+        say: 'A rough storage ladder lashed up into the dark rafters.',
+        sound: 'wood',
       },
     ],
   ],
@@ -1084,6 +1111,13 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
         say: 'Plain white paper doors closing off the side room.',
         sound: 'cloth',
       },
+      {
+        u: 0.22,
+        v: 0.52,
+        reach: 0.08,
+        say: 'Glass veranda doors looking out toward the moss garden.',
+        sound: 'wood',
+      },
     ],
   ],
   [
@@ -1094,6 +1128,13 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
         v: 0.52,
         reach: 0.04,
         say: 'Misty ink mountains painted across the paper screens.',
+        sound: 'cloth',
+      },
+      {
+        u: 0.86,
+        v: 0.56,
+        reach: 0.04,
+        say: 'A narrow service passage along the street wall, shut with paper screens.',
         sound: 'cloth',
       },
     ],
@@ -1408,9 +1449,9 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'blattice',
     [
       {
-        u: 0.2,
+        u: 0.35,
         v: 0.52,
-        reach: 0.09,
+        reach: 0.07,
         say: 'Painted paper sliding doors dividing the adjacent hall.',
         sound: 'cloth',
       },
