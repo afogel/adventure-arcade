@@ -16,7 +16,7 @@ import {
   roomOf,
 } from '../../src/games/tatamystery/plan';
 import type { PlanShortcutRect } from '../../src/games/tatamystery/plan';
-import { PICTURES, STOPS as RAW_STOPS } from '../../src/games/tatamystery/assets.js';
+import { OPENED, PICTURES, STOPS as RAW_STOPS } from '../../src/games/tatamystery/assets.js';
 import {
   ALIVE,
   DETAILS,
@@ -1268,4 +1268,77 @@ await test('new alcove and chest close-ups connect sequentially, open/close clea
     world.touch(back.id);
     assert.equal(world.state.at, parentId);
   }
+});
+
+await test('picked-up items and lit incense wire passive WalkParts without spawning Open/Close hotspots', () => {
+  const opened = OPENED as Readonly<Record<string, string>>;
+  const expectPassive = (stopId: string, placeId: string, factIds: readonly string[]): void => {
+    const stop = STOPS.find((one) => one.id === stopId);
+    assert.ok(stop, `missing stop ${stopId}`);
+    const partIds = new Set((stop.parts ?? []).map((part) => part.id));
+    for (const factId of factIds) {
+      assert.ok(partIds.has(factId), `expected passive part ${factId} on ${stopId}`);
+    }
+    const rawStop = RAW_STOPS.find((one) => one.id === stopId);
+    assert.ok(rawStop && 'parts' in rawStop, `missing raw parts on ${stopId}`);
+    for (const part of rawStop.parts as readonly {
+      id: string;
+      sheet: string;
+      passive?: boolean;
+    }[]) {
+      if (factIds.includes(part.id)) {
+        assert.equal(part.passive, true, `${stopId}.${part.id} should be passive`);
+        assert.ok(opened[part.sheet] !== undefined, `missing OPENED image ${part.sheet}`);
+      }
+    }
+    const place = WORLD.places.find((one) => one.id === placeId);
+    assert.ok(place, `missing place ${placeId}`);
+    for (const factId of factIds) {
+      assert.equal(
+        place.hotspots.some((h) => h.id === `part-${factId}` || h.id.startsWith(`part-${factId}-`)),
+        false,
+        `passive part ${factId} should not spawn Open/Close hotspot on ${placeId}`,
+      );
+    }
+  };
+
+  expectPassive('boxdrawers', 'boxdrawers', ['took-drawer-key', 'took-incense']);
+  expectPassive('kamidana-open', 'kamidana', ['took-shrine-seal']);
+  expectPassive('kitchenjars', 'kitchenjars', ['took-storehouse-key']);
+  expectPassive('altarclose', 'altarclose', ['incense-lit']);
+});
+
+await test('expanded LANTERNS and DETAILS cover 14 lamps and 165+ non-overlapping tactile objects', () => {
+  assert.equal(Object.keys(LANTERNS).length, 14);
+  for (const [stopId, spec] of Object.entries(LANTERNS)) {
+    const stop = STOPS.find((one) => one.id === stopId);
+    assert.ok(stop, `missing lantern stop ${stopId}`);
+    assert.ok(
+      stop.lamps?.[spec.index] !== undefined,
+      `missing lamp[${String(spec.index)}] on ${stopId}`,
+    );
+  }
+
+  const validSounds = new Set(['wood', 'stone', 'cloth', 'metal', 'ceramic', 'water']);
+  let count = 0;
+  for (const [stopId, details] of DETAILS) {
+    const stop = STOPS.find((one) => one.id === stopId);
+    assert.ok(stop, `unknown DETAILS stop ${stopId}`);
+    const seenCoords = new Set<string>();
+    for (const detail of details) {
+      count++;
+      assert.ok(validSounds.has(detail.sound), `invalid sound ${detail.sound} on ${stopId}`);
+      const key = `${detail.u.toFixed(4)},${detail.v.toFixed(4)}`;
+      assert.equal(seenCoords.has(key), false, `duplicate detail coordinate ${key} on ${stopId}`);
+      seenCoords.add(key);
+      for (const sway of stop.sways ?? []) {
+        assert.ok(
+          Math.hypot(detail.u - sway.u, detail.v - sway.v) >= 0.015,
+          `detail (${key}) on ${stopId} collides with sway`,
+        );
+      }
+    }
+  }
+  assert.ok(count >= 165, `expected at least 165 DETAILS entries, got ${String(count)}`);
+  assert.equal(TOTAL, 64);
 });
