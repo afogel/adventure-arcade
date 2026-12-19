@@ -280,7 +280,7 @@ const game = need(
     t,
     // the ways on are always lit: the houses are a walk, not a maze
     hints: 'always',
-    walk: { detail: 576, smooth: true },
+    walk: { detail: 1080, smooth: true },
     layers: {
       wind: 'wind',
       leaves: 'leaves',
@@ -363,7 +363,7 @@ const game = need(
     },
     frame: () => {
       const dusk = currentDusk();
-      return { dusk, bloom: 0.7 + dusk * 0.25, dust: 0.5 };
+      return { dusk, bloom: 0.55 + dusk * 0.25, dust: 0.5 };
     },
     onMarks: drawLife,
     onTouch: handleRoomTouch,

@@ -308,12 +308,73 @@ export function ringSpot(d: Vec3, lens: number): { u: number; v: number } {
   return { u: u - Math.floor(u), v: (1 - d[1] / along / lens) / 2 };
 }
 
+/** Stereographic Panini parameter for 360-degree rings (0 = rectilinear, 1 = conformal stereographic). */
+export const RING_PANINI = 1;
+
+/** Fraction of a 360-degree ring's circumference spanned horizontally across a view of `tanH`. */
+export function ringSpan(tanH: number, panini = RING_PANINI): number {
+  if (panini <= 0) return Math.atan(tanH) / Math.PI;
+  const k = tanH / (1 + panini);
+  const disc = Math.max(0, 1 + k * k * (1 - panini * panini));
+  const cosT = (-k * k * panini + Math.sqrt(disc)) / (1 + k * k);
+  const sinT = k * (panini + cosT);
+  return Math.atan2(sinT, cosT) / Math.PI;
+}
+
+/** Projects a view-space point to NDC (-1..1, +y up), with optional Panini compression and vertical lens shift. */
+export function projectView(
+  seen: Vec3,
+  tanH: number,
+  tanV: number,
+  near: number,
+  far: number,
+  panini = 0,
+  ndcShift = 0,
+): { x: number; y: number; inFront: boolean } {
+  const [sx, sy, sz] = seen;
+  const w = panini > 0 ? (panini * Math.hypot(sx, sz) - sz) / (1 + panini) : -sz;
+  const zClip = ((far + near) * sz + 2 * far * near) / (near - far);
+  if (w <= 1e-6) return { x: 0, y: 0, inFront: false };
+  return {
+    x: sx / tanH / w,
+    y: sy / tanV / w - ndcShift,
+    inFront: zClip >= -w,
+  };
+}
+
+/** Returns a view-space ray direction for screen coordinates (x, y) in 0..1 (+y down). */
+export function unprojectView(
+  x: number,
+  y: number,
+  tanH: number,
+  tanV: number,
+  panini = 0,
+  ndcShift = 0,
+): Vec3 {
+  const xp = (x * 2 - 1) * tanH;
+  const yp = (1 - y * 2 + ndcShift) * tanV;
+  if (panini <= 0) return [xp, yp, -1];
+  const k = xp / (1 + panini);
+  const disc = Math.max(0, 1 + k * k * (1 - panini * panini));
+  const cosT = (-k * k * panini + Math.sqrt(disc)) / (1 + k * k);
+  const sinT = k * (panini + cosT);
+  const w = (panini + cosT) / (1 + panini);
+  return [sinT, yp * w, -cosT];
+}
+
 /** The view of a ring: as tall as the ring allows, never wider than `widest` across. */
-export function fitRing(lens: number, aspect: number, widest = radians(100)): Fit {
+export function fitRing(
+  lens: number,
+  aspect: number,
+  widest = radians(120),
+  panini = RING_PANINI,
+): Fit {
   const half = Math.atan(lens);
   let tanV = Math.tan(Math.max(half - radians(5), half * 0.5));
   let tanH = tanV * aspect;
-  const most = Math.tan(widest / 2);
+  const halfW = widest / 2;
+  const most =
+    panini > 0 ? ((panini + 1) * Math.sin(halfW)) / (panini + Math.cos(halfW)) : Math.tan(halfW);
   if (tanH > most) {
     tanH = most;
     tanV = tanH / aspect;

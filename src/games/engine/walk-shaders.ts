@@ -28,6 +28,7 @@ uniform mat4 toView;
 uniform mat4 toScreen;
 uniform vec4 lens;
 uniform float ring;
+uniform vec2 panini;
 out vec2 uv;
 out vec3 world;
 out float away;
@@ -48,7 +49,13 @@ void main() {
   uv = corner;
   world = point.xyz;
   away = -seen.z;
-  gl_Position = toScreen * seen;
+  vec4 clip = toScreen * seen;
+  if (panini.x > 0.0) {
+    float r = length(seen.xz);
+    clip.w = (panini.x * r - seen.z) / (1.0 + panini.x);
+    clip.y -= panini.y * clip.w;
+  }
+  gl_Position = clip;
 }`;
 
 export const ROOM_FRAGMENT = `${HEAD}
@@ -85,14 +92,19 @@ vec3 placeOf(vec2 p) {
 }
 
 void main() {
-  // leaves and flowers shift by a pixel or so, each part in its own time
+  // leaves and flowers rustle subtly in a breath of air without warping nearby wood
   vec2 drift = vec2(0.0);
+  float texAspect = ring > 0.5 ? (3.14159265 / max(lens.y, 0.001)) : (lens.x / max(lens.y, 0.001));
   for (int i = 0; i < ${String(MAX_SWAYS)}; i++) {
-    float near = 1.0 - smoothstep(0.35, 1.0, distance(uv, sway[i].xy) / max(sway[i].z, 0.001));
-    float beat = time * 1.3 + float(i) * 1.7;
+    if (sway[i].z <= 0.0 || sway[i].w <= 0.0) continue;
+    vec2 delta = uv - sway[i].xy;
+    if (ring > 0.5) delta.x = fract(delta.x + 0.5) - 0.5;
+    float d = length(vec2(delta.x, delta.y / texAspect));
+    float near = 1.0 - smoothstep(0.25, 1.0, d / sway[i].z);
+    float beat = time * 1.15 + float(i) * 1.7;
     drift += near * sway[i].w * vec2(
-      sin(beat + uv.y * 17.0) * 0.004 + sin(beat * 2.1 + uv.x * 23.0) * 0.002,
-      sin(beat * 0.8 + uv.x * 13.0) * 0.0015);
+      (sin(beat + uv.y * 22.0) * 0.0014 + sin(beat * 1.9 + uv.x * 36.0) * 0.0007) / texAspect,
+      sin(beat * 0.8 + uv.x * 20.0) * 0.0006);
   }
   vec3 paint = texture(picture, uv + drift).rgb;
   paint *= paint;
@@ -212,9 +224,9 @@ void main() {
   // the picture keeps its pixels; the air over it is smooth, at the screen's own sharpness
   vec2 sampleUv = smoothScene > 0.5 ? uv : (floor(uv * grid) + 0.5) / grid;
   vec3 lit = lightOf(sampleUv, 0.0);
-  vec3 soft = lightOf(uv, 2.5);
-  vec3 wide = lightOf(uv, 4.5);
-  vec3 halo = max(soft - 0.3, 0.0) * 0.8 + max(wide - 0.16, 0.0) * 0.9;
+  vec3 soft = lightOf(uv, 2.0);
+  vec3 wide = lightOf(uv, 3.8);
+  vec3 halo = max(soft - 0.58, 0.0) * 0.45 + max(wide - 0.42, 0.0) * 0.35;
 
   // light from a window or a lamp reaches out through the air towards the eye
   vec3 rays = vec3(0.0);
@@ -223,11 +235,11 @@ void main() {
     vec2 p = uv + hop * hash(gl_FragCoord.xy);
     float weight = 1.0;
     for (int i = 0; i < 16; i++) {
-      rays += max(lightOf(p, 3.0) - 0.4, 0.0) * weight;
+      rays += max(lightOf(p, 2.6) - 0.55, 0.0) * weight;
       p += hop;
       weight *= 0.9;
     }
-    rays *= sun.z * 0.22;
+    rays *= sun.z * 0.16;
   }
 
   vec2 air = vec2(uv.x * shape, uv.y);

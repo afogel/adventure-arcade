@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  RING_PANINI,
   distanceOf,
   ease,
   fitRing,
@@ -13,11 +14,13 @@ import {
   pointOf,
   poseBetween,
   poseMatrix,
+  projectView,
   projection,
   radians,
   ringAngle,
   ringLens,
   ringPoint,
+  ringSpan,
   ringSpot,
   safeBackup,
   samePose,
@@ -26,6 +29,7 @@ import {
   transform,
   turnBetween,
   turnSwing,
+  unprojectView,
   viewMatrix,
   zoomFit,
 } from '../../src/games/engine/walk-math';
@@ -270,4 +274,44 @@ await test('zoomFit narrows FOV while preserving aspect and clamping within sour
   assert.equal(zoomedRing.yawRange, Math.PI);
   assert.ok(zoomedRing.pitchRange > baseRing.pitchRange);
   assert.ok(Math.atan(zoomedRing.tanV) + zoomedRing.pitchRange <= Math.atan(ring[1]) + 1e-9);
+});
+
+await test('stereographic Panini keeps verticals plumb under vertical panning and round-trips screen rays', () => {
+  const lens = ringLens(2048, 576);
+  const fit = fitRing(lens, 1.8);
+  near(ringSpan(fit.tanH, RING_PANINI), 120 / 360);
+  // Any vertical line (constant u, varying v) keeps identical screen x across ndcShift values
+  for (const u of [0.12, 0.25, 0.38]) {
+    const xs = [-0.25, 0, 0.25].flatMap((ndcShift) =>
+      [0.15, 0.5, 0.85].map((v) => {
+        const p = ringPoint(u, v, 3.5, lens);
+        const proj = projectView(p, fit.tanH, fit.tanV, 0.1, 80, RING_PANINI, ndcShift);
+        assert.ok(proj.inFront);
+        return proj.x;
+      }),
+    );
+    for (const x of xs) near(x, xs[0] ?? 0, 1e-6);
+  }
+  // Round-trip screen coordinates (x, y) -> unprojectView -> projectView across vertical lens shifts
+  for (const ndcShift of [-0.3, 0, 0.3]) {
+    for (const [sx, sy] of [
+      [0.1, 0.2],
+      [0.5, 0.5],
+      [0.9, 0.8],
+    ] as const) {
+      const ray = unprojectView(sx, sy, fit.tanH, fit.tanV, RING_PANINI, ndcShift);
+      const back = projectView(
+        [ray[0] * 4, ray[1] * 4, ray[2] * 4],
+        fit.tanH,
+        fit.tanV,
+        0.1,
+        80,
+        RING_PANINI,
+        ndcShift,
+      );
+      assert.ok(back.inFront);
+      near(back.x * 0.5 + 0.5, sx, 1e-5);
+      near(0.5 - back.y * 0.5, sy, 1e-5);
+    }
+  }
 });

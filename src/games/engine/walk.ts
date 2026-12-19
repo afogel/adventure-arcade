@@ -20,6 +20,7 @@
 import { clamp, img, lerp } from './draw';
 import type { Point } from './input';
 import {
+  RING_PANINI,
   direction,
   distanceOf,
   ease,
@@ -27,15 +28,16 @@ import {
   fitView,
   flatWindow,
   lensOf,
-  multiply,
   pointOf,
   poseBetween,
   poseMatrix,
+  projectView,
   projection,
   radians,
   ringAngle,
   ringLens,
   ringPoint,
+  ringSpan,
   ringSpot,
   safeBackup,
   samePose,
@@ -43,6 +45,7 @@ import {
   transform,
   turnBetween,
   turnSwing,
+  unprojectView,
   viewMatrix,
   zoomFit,
 } from './walk-math';
@@ -763,7 +766,7 @@ function flatView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOption
     const { lookX, lookY } = lookFor(loaded);
     if (loaded.stop.ring !== true) return flatWindow(loaded.lens, fit, lookX, lookY);
     // a ring with no GPU: a window that slides round the strip, and wraps at its ends
-    const w = Math.atan(fit.tanH) / Math.PI;
+    const w = ringSpan(fit.tanH, RING_PANINI);
     const h = Math.min(1, fit.tanV / loaded.lens[1]);
     const middle = 0.25 + walker.spinOf(loaded) / (Math.PI * 2);
     const u = middle - w / 2;
@@ -1112,11 +1115,16 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
   const haze = options.haze ?? DEFAULT_HAZE;
   const detail = options.detail ?? 240;
   const still = options.still === true;
+  const aniso = g.getExtension('EXT_texture_filter_anisotropic');
+  const rawMax: unknown = aniso ? g.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1;
+  const maxAniso = typeof rawMax === 'number' && Number.isFinite(rawMax) ? Math.min(8, rawMax) : 1;
   let clock = 0;
   const pending: Loaded[] = [];
 
   /** The camera just now: where it is, its lens, and how far the view may turn. */
-  const camera = (of?: Loaded): { pose: Pose; fit: Fit; screen: Mat4; view: Mat4 } => {
+  const camera = (
+    of?: Loaded,
+  ): { pose: Pose; fit: Fit; screen: Mat4; view: Mat4; panini: number; ndcShift: number } => {
     const aspect = canvas.width / Math.max(1, canvas.height);
     const { from, to } = walker;
     const spot = walker.toward;
@@ -1271,12 +1279,17 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
     // looking round also leans the head a little, and nobody stands perfectly still:
     // both move the eye, which is what makes near things slide over far ones
     const sway = still ? 0 : 1;
+    const isRing = shown.stop.ring === true;
+    const panini = isRing ? RING_PANINI : 0;
+    const ndcShift = isRing
+      ? (lookY * Math.max(0, shown.lens[1] - fit.tanV) * 0.9) / Math.max(1e-4, fit.tanV)
+      : 0;
     const lean = lookX * 0.07 + Math.sin(clock * 0.47) * 0.012 * sway;
     const rise = lookY * 0.03 + Math.sin(clock * 0.31 + 1) * 0.008 * sway;
     const turned: Pose = {
       at: pose.at,
-      yaw: pose.yaw - (shown.stop.ring === true ? spin : lookX * fit.yawRange),
-      pitch: pose.pitch + lookY * fit.pitchRange,
+      yaw: pose.yaw - (isRing ? spin : lookX * fit.yawRange),
+      pitch: isRing ? pose.pitch : pose.pitch + lookY * fit.pitchRange,
     };
     const side = direction(poseMatrix(turned), [1, 0, 0]);
     const eye: Pose = {
@@ -1288,14 +1301,25 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
       fit,
       screen: projection(fit.tanH, fit.tanV, 0.1, 80),
       view: viewMatrix(eye),
+      panini,
+      ndcShift,
     };
   };
 
   /** Where a spot of a stop's picture is in the view just now, as the blend pass counts it. */
   const spotOnScreen = (loaded: Loaded, spot: { u: number; v: number }): [number, number] => {
     const cam = camera(loaded);
-    const at = transform(multiply(cam.screen, cam.view), worldOf(loaded, spot.u, spot.v));
-    if (at.w <= 0) return [0.5, 0.5];
+    const seen = transform(cam.view, worldOf(loaded, spot.u, spot.v));
+    const at = projectView(
+      [seen.x, seen.y, seen.z],
+      cam.fit.tanH,
+      cam.fit.tanV,
+      0.1,
+      80,
+      cam.panini,
+      cam.ndcShift,
+    );
+    if (!at.inFront) return [0.5, 0.5];
     return [clamp(at.x * 0.5 + 0.5, 0, 1), clamp(at.y * 0.5 + 0.5, 0, 1)];
   };
 
@@ -1330,6 +1354,9 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
       const magFilter = mipmap || smooth ? g.LINEAR : g.NEAREST;
       g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, minFilter);
       g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, magFilter);
+      if (mipmap && aniso && maxAniso > 1) {
+        g.texParameterf(g.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, maxAniso);
+      }
       // a ring joins up with itself across its ends
       const round = loaded.stop.ring === true ? g.REPEAT : g.CLAMP_TO_EDGE;
       g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, round);
@@ -1409,7 +1436,7 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
     r: Rig,
     target: Target,
     loaded: Loaded,
-    cam: { screen: Mat4; view: Mat4 },
+    cam: { screen: Mat4; view: Mat4; panini: number; ndcShift: number },
     light: { at: Float32Array; glow: Float32Array; ambient: Colour },
   ): void => {
     g.bindFramebuffer(g.FRAMEBUFFER, target.frame);
@@ -1431,6 +1458,7 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
     g.uniformMatrix4fv(r.room.at('toScreen'), false, cam.screen);
     g.uniform4f(r.room.at('lens'), lens[0], lens[1], 1 / stop.near, 1 / stop.far);
     g.uniform1f(r.room.at('ring'), stop.ring === true ? 1 : 0);
+    g.uniform2f(r.room.at('panini'), cam.panini, cam.ndcShift);
     g.uniform2f(r.room.at('step'), 1.5 / loaded.depthWide, 1.5 / loaded.depthHigh);
     g.uniform3f(r.room.at('ambient'), ...light.ambient);
     g.uniform4fv(r.room.at('lampAt[0]'), light.at);
@@ -1438,7 +1466,7 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
     g.uniform4f(r.room.at('haze'), haze[0], haze[1], haze[2], 0.035);
     const sway = new Float32Array(MAX_SWAYS * 4);
     for (const [index, patch] of (stop.sways ?? []).slice(0, MAX_SWAYS).entries()) {
-      const much = still ? 0 : 1 + 5 * Math.abs(walker.stirred(loaded, 'leaves', index));
+      const much = still ? 0 : 1 + 2.2 * Math.abs(walker.stirred(loaded, 'leaves', index));
       sway.set([patch.u, patch.v, patch.r, much], index * 4);
     }
     g.uniform4fv(r.room.at('sway[0]'), sway);
@@ -1457,8 +1485,17 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
     const sun = loaded.stop.sun;
     if (!sun) return [0.5, 0.5, 0];
     const cam = camera(loaded);
-    const at = transform(multiply(cam.screen, cam.view), worldOf(loaded, sun.u, sun.v));
-    if (at.w <= 0) return [0.5, 0.5, 0];
+    const seen = transform(cam.view, worldOf(loaded, sun.u, sun.v));
+    const at = projectView(
+      [seen.x, seen.y, seen.z],
+      cam.fit.tanH,
+      cam.fit.tanV,
+      0.1,
+      80,
+      cam.panini,
+      cam.ndcShift,
+    );
+    if (!at.inFront) return [0.5, 0.5, 0];
     // mid-step one stop's window hands over to the next's
     const share = to && !walker.fade ? Math.abs(e * 2 - 1) : 1;
     return [at.x * 0.5 + 0.5, at.y * 0.5 + 0.5, (sun.strength ?? 1) * share];
@@ -1588,20 +1625,26 @@ function gpuView(canvas: HTMLCanvasElement, walker: Walker, options: WalkOptions
     onScreen: (u, v) => {
       const loaded = walker.showing;
       const cam = camera(loaded);
-      const at = transform(multiply(cam.screen, cam.view), worldOf(loaded, u, v));
+      const seen = transform(cam.view, worldOf(loaded, u, v));
+      const at = projectView(
+        [seen.x, seen.y, seen.z],
+        cam.fit.tanH,
+        cam.fit.tanV,
+        0.1,
+        80,
+        cam.panini,
+        cam.ndcShift,
+      );
       const x = at.x * 0.5 + 0.5;
       const y = 0.5 - at.y * 0.5;
-      return { x, y, seen: at.w > 0 && x >= 0 && x <= 1 && y >= 0 && y <= 1 };
+      return { x, y, seen: at.inFront && x >= 0 && x <= 1 && y >= 0 && y <= 1 };
     },
     inPicture: (x, y) => {
       const loaded = walker.showing;
       const cam = camera(loaded);
       // the way the eye looks through that place on the screen, as the stop's own camera sees it
-      const out = direction(poseMatrix(cam.pose), [
-        (x * 2 - 1) * cam.fit.tanH,
-        (1 - y * 2) * cam.fit.tanV,
-        -1,
-      ]);
+      const ray = unprojectView(x, y, cam.fit.tanH, cam.fit.tanV, cam.panini, cam.ndcShift);
+      const out = direction(poseMatrix(cam.pose), ray);
       const [dx, dy, dz] = direction(viewMatrix(loaded.pose), out);
       if (loaded.stop.ring === true) return ringSpot([dx, dy, dz], loaded.lens[1]);
       if (dz >= 0) return null;
