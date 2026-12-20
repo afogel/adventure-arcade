@@ -7,7 +7,7 @@ import { BOATS_IMG, COUPLE_IMG, ICONS_IMG, STRAIT_IMG } from './assets.js';
 import { t } from './i18n';
 import type { CrossingDef } from './puzzles';
 import type { Boat, Dir, PreviewPoint, SwitchColor, Tile, Trait } from './rules';
-import { COLS, ROWS, boatHasTrait, tileAt } from './rules';
+import { COLS, ROWS, SCORE_PHOTO, boatHasTrait, dirDelta, tileAt } from './rules';
 
 export const WORLD_W = 320;
 export const WORLD_H = 480;
@@ -206,7 +206,7 @@ export function describeTile(tile: Tile): string {
         ? t('CORAL EDDY: holds 1 boat. Ring bell or bump!')
         : t('AMBER EDDY: holds 1 boat. Ring bell or bump!');
     case 'photo':
-      return t('PHOTO BUOY: bonus +{n} snapshot!', { n: 250 });
+      return t('PHOTO BUOY: bonus +{n} snapshot!', { n: SCORE_PHOTO });
   }
 }
 
@@ -374,6 +374,7 @@ function drawBoatSprite(
 
 function drawTile(
   ctx: CanvasRenderingContext2D,
+  grid: readonly (readonly Tile[])[],
   tile: Tile,
   col: number,
   row: number,
@@ -526,7 +527,26 @@ function drawTile(
       ctx.fillStyle = tile.held ? 'rgba(255, 255, 255, 0.16)' : 'rgba(8, 28, 48, 0.6)';
       ctx.fill();
       if (tile.held) {
-        drawBoatSprite(ctx, tile.held.boat, cx, cy, 24, tile.held.enterDir, 0, true);
+        const exitDir = tile.held.enterDir;
+        drawBoatSprite(ctx, tile.held.boat, cx, cy, 24, exitDir, 0, true);
+        const { dc, dr } = dirDelta(exitDir);
+        const nextCol = col + dc;
+        const nextRow = row + dr;
+        const nextTile = tileAt(grid, nextCol, nextRow);
+        const outDanger = nextCol < 0 || nextCol >= COLS || nextRow >= ROWS;
+        const isDanger = outDanger || nextTile?.kind === 'whirlpool';
+        const arrowColor = isDanger ? '#ff5f52' : '#8fd14f';
+        const arrowAlpha = isDanger ? 0.78 + 0.22 * Math.sin(time * 8) : 0.95;
+        drawChevron(
+          ctx,
+          cx + dc * 16,
+          cy + dr * 15,
+          exitDir,
+          5.5,
+          arrowColor,
+          '#110a0a',
+          arrowAlpha,
+        );
       } else {
         ctx.fillStyle = c.ring;
         ctx.beginPath();
@@ -671,6 +691,7 @@ export function renderFrame(ctx: CanvasRenderingContext2D, state: RenderState): 
         state.inspected !== null && state.inspected.col === c && state.inspected.row === r;
       drawTile(
         ctx,
+        state.grid,
         tile,
         c,
         r,

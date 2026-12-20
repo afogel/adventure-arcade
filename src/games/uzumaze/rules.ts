@@ -112,7 +112,7 @@ export const SCORE_SAFE_BOAT = 400;
 export const SCORE_VIP_BONUS = 200;
 export const SCORE_STREAK_STEP = 100;
 export const SCORE_STREAK_CAP = 400;
-export const SCORE_PHOTO = 250;
+export const SCORE_PHOTO = 500;
 export const SCORE_PERFECT = 1000;
 export const SCORE_UNUSED_SHIFT = 300;
 export const SCORE_SPEED_MAX = 500;
@@ -214,17 +214,383 @@ export function applyTideShift(grid: Tile[][]): number {
   return flipped;
 }
 
+/** Counts how many Flip-Flop current tiles exist on the grid. */
+export function countFlipTiles(grid: readonly (readonly Tile[])[]): number {
+  let count = 0;
+  for (const row of grid) {
+    for (const tile of row) {
+      if (tile.kind === 'flip') count += 1;
+    }
+  }
+  return count;
+}
+
 /** Minimum boats saved required to pass a crossing. */
 export function passThreshold(totalBoats: number): number {
   return Math.ceil(totalBoats * 0.6);
 }
 
-interface PendingRun {
+export interface PendingRun {
   readonly boat: Boat;
   readonly startCol: number;
   readonly startRow: number;
   readonly startDir: Dir;
   readonly fromAnchor: boolean;
+}
+
+export interface CellResolution {
+  readonly col: number;
+  readonly row: number;
+  readonly dir: Dir;
+  readonly outDir: Dir;
+  readonly events: readonly StepEvent[];
+  readonly switchColor?: SwitchColor;
+  readonly freedBoatId?: number;
+  readonly freedRuns: readonly PendingRun[];
+  readonly terminal?: VoyageOutcome;
+  readonly photosSnapped: number;
+  readonly flippedCount: number;
+  readonly bellsRung: number;
+  readonly bumps: number;
+}
+
+/** Resolves a boat entering `(col, row)` heading `dir`, mutating `grid` in place. */
+export function resolveCell(
+  grid: Tile[][],
+  boat: Boat,
+  col: number,
+  row: number,
+  dir: Dir,
+): CellResolution {
+  const tile = tileAt(grid, col, row);
+  if (!tile) {
+    return {
+      col,
+      row,
+      dir,
+      outDir: dir,
+      events: [],
+      freedRuns: [],
+      terminal: 'out',
+      photosSnapped: 0,
+      flippedCount: 0,
+      bellsRung: 0,
+      bumps: 0,
+    };
+  }
+
+  const events: StepEvent[] = [];
+  const freedRuns: PendingRun[] = [];
+  let switchColor: SwitchColor | undefined;
+  let freedBoatId: number | undefined;
+  let outDir = dir;
+  let terminal: VoyageOutcome | undefined;
+  let photosSnapped = 0;
+  let flippedCount = 0;
+  let bellsRung = 0;
+  let bumps = 0;
+
+  switch (tile.kind) {
+    case 'water':
+      break;
+    case 'whirlpool':
+      terminal = 'whirlpool';
+      break;
+    case 'arrow':
+      if (tile.dir !== dir) events.push('turn');
+      outDir = tile.dir;
+      break;
+    case 'flip': {
+      if (tile.dir !== dir) events.push('turn');
+      outDir = tile.dir;
+      const prev = tile.dir;
+      tile.dir = tile.alt;
+      tile.alt = prev;
+      events.push('flip');
+      flippedCount = 1;
+      break;
+    }
+    case 'trait':
+      if (boatHasTrait(boat, tile.trait)) {
+        if (tile.dir !== dir) events.push('turn');
+        events.push('traitMatch');
+        outDir = tile.dir;
+      }
+      break;
+    case 'switch': {
+      events.push('bell');
+      switchColor = tile.color;
+      bellsRung = 1;
+      for (let rr = 0; rr < grid.length; rr += 1) {
+        const gRow = grid[rr];
+        if (!gRow) continue;
+        for (let cc = 0; cc < gRow.length; cc += 1) {
+          const target = gRow[cc];
+          if (!target) continue;
+          if (target.kind === 'colorArrow' && target.color === tile.color) {
+            const prev = target.dir;
+            target.dir = target.alt;
+            target.alt = prev;
+          } else if (
+            target.kind === 'anchor' &&
+            target.color === tile.color &&
+            target.held !== null
+          ) {
+            const freed = target.held;
+            target.held = null;
+            freedBoatId = freed.boat.id;
+            freedRuns.push({
+              boat: freed.boat,
+              startCol: cc,
+              startRow: rr,
+              startDir: freed.enterDir,
+              fromAnchor: true,
+            });
+          }
+        }
+      }
+      break;
+    }
+    case 'colorArrow':
+      if (tile.dir !== dir) events.push('turn');
+      outDir = tile.dir;
+      break;
+    case 'anchor': {
+      if (tile.held === null) {
+        tile.held = { boat, enterDir: dir };
+        events.push('anchorHold');
+        terminal = 'parked';
+      } else {
+        const bumped = tile.held;
+        tile.held = { boat, enterDir: dir };
+        events.push('bumpPush');
+        freedBoatId = bumped.boat.id;
+        bumps = 1;
+        freedRuns.push({
+          boat: bumped.boat,
+          startCol: col,
+          startRow: row,
+          startDir: dir,
+          fromAnchor: true,
+        });
+        terminal = 'parked';
+      }
+      break;
+    }
+    case 'photo':
+      if (!tile.snapped) {
+        tile.snapped = true;
+        photosSnapped = 1;
+        events.push('photo');
+      }
+      break;
+  }
+
+  return {
+    col,
+    row,
+    dir,
+    outDir,
+    events,
+    ...(switchColor !== undefined ? { switchColor } : {}),
+    ...(freedBoatId !== undefined ? { freedBoatId } : {}),
+    freedRuns,
+    ...(terminal !== undefined ? { terminal } : {}),
+    photosSnapped,
+    flippedCount,
+    bellsRung,
+    bumps,
+  };
+}
+
+export interface LiveVoyageState {
+  readonly boat: Boat;
+  readonly fromAnchor: boolean;
+  prevCol: number;
+  prevRow: number;
+  col: number;
+  row: number;
+  dir: Dir;
+  stepCount: number;
+  phase: 'travel' | 'sink' | 'parked' | 'exit';
+  terminalOutcome?: VoyageOutcome;
+  exitCol: number;
+  exitRow: number;
+}
+
+export interface LiveLaunch {
+  readonly grid: Tile[][];
+  readonly pending: PendingRun[];
+  voyagesStarted: number;
+  current: LiveVoyageState | null;
+  readonly savedBoats: Boat[];
+  readonly lostBoats: Boat[];
+  photosSnapped: number;
+  flippedCount: number;
+  bellsRung: number;
+  bumps: number;
+}
+
+function startPendingRun(live: LiveLaunch, run: PendingRun): LiveVoyageState {
+  live.voyagesStarted += 1;
+  if (live.voyagesStarted > MAX_VOYAGES) {
+    return {
+      boat: run.boat,
+      fromAnchor: run.fromAnchor,
+      prevCol: run.startCol,
+      prevRow: run.startRow,
+      col: run.startCol,
+      row: run.startRow,
+      dir: run.startDir,
+      stepCount: 0,
+      phase: 'exit',
+      terminalOutcome: 'loop',
+      exitCol: run.startCol,
+      exitRow: run.startRow,
+    };
+  }
+  const { dc, dr } = dirDelta(run.startDir);
+  const col = run.fromAnchor ? run.startCol + dc : run.startCol;
+  const row = run.fromAnchor ? run.startRow + dr : run.startRow;
+  const prevCol = run.fromAnchor ? run.startCol : run.startCol;
+  const prevRow = run.fromAnchor ? run.startRow : run.startRow + 1;
+  if (row < 0) {
+    return {
+      boat: run.boat,
+      fromAnchor: run.fromAnchor,
+      prevCol,
+      prevRow,
+      col,
+      row,
+      dir: run.startDir,
+      stepCount: 0,
+      phase: 'exit',
+      terminalOutcome: 'safe',
+      exitCol: col,
+      exitRow: row,
+    };
+  }
+  if (col < 0 || col >= COLS || row >= ROWS) {
+    return {
+      boat: run.boat,
+      fromAnchor: run.fromAnchor,
+      prevCol,
+      prevRow,
+      col,
+      row,
+      dir: run.startDir,
+      stepCount: 0,
+      phase: 'exit',
+      terminalOutcome: 'out',
+      exitCol: col,
+      exitRow: row,
+    };
+  }
+  return {
+    boat: run.boat,
+    fromAnchor: run.fromAnchor,
+    prevCol,
+    prevRow,
+    col,
+    row,
+    dir: run.startDir,
+    stepCount: 0,
+    phase: 'travel',
+    exitCol: col,
+    exitRow: row,
+  };
+}
+
+/** Creates a live step-by-step launch bound to `grid` so mid-voyage Tide Shifts take immediate effect. */
+export function createLiveLaunch(grid: Tile[][], boat: Boat, gateCol: number): LiveLaunch {
+  const live: LiveLaunch = {
+    grid,
+    pending: [],
+    voyagesStarted: 0,
+    current: null,
+    savedBoats: [],
+    lostBoats: [],
+    photosSnapped: 0,
+    flippedCount: 0,
+    bellsRung: 0,
+    bumps: 0,
+  };
+  live.current = startPendingRun(live, {
+    boat,
+    startCol: gateCol,
+    startRow: ROWS - 1,
+    startDir: 'N',
+    fromAnchor: false,
+  });
+  return live;
+}
+
+/** Resolves arrival at the current travel cell and advances to the next cell or terminal phase. */
+export function stepLiveArrival(live: LiveLaunch): CellResolution | null {
+  const cur = live.current;
+  if (cur?.phase !== 'travel') return null;
+
+  const res = resolveCell(live.grid, cur.boat, cur.col, cur.row, cur.dir);
+  live.photosSnapped += res.photosSnapped;
+  live.flippedCount += res.flippedCount;
+  live.bellsRung += res.bellsRung;
+  live.bumps += res.bumps;
+  for (const freed of res.freedRuns) live.pending.push(freed);
+
+  if (res.terminal !== undefined) {
+    cur.terminalOutcome = res.terminal;
+    cur.exitCol = cur.col;
+    cur.exitRow = cur.row;
+    cur.phase =
+      res.terminal === 'whirlpool' ? 'sink' : res.terminal === 'parked' ? 'parked' : 'exit';
+    return res;
+  }
+
+  cur.prevCol = cur.col;
+  cur.prevRow = cur.row;
+  cur.dir = res.outDir;
+  const { dc, dr } = dirDelta(cur.dir);
+  cur.col += dc;
+  cur.row += dr;
+  cur.stepCount += 1;
+
+  if (cur.row < 0) {
+    cur.terminalOutcome = 'safe';
+    cur.exitCol = cur.col;
+    cur.exitRow = cur.row;
+    cur.phase = 'exit';
+  } else if (cur.col < 0 || cur.col >= COLS || cur.row >= ROWS) {
+    cur.terminalOutcome = 'out';
+    cur.exitCol = cur.col;
+    cur.exitRow = cur.row;
+    cur.phase = 'exit';
+  } else if (cur.stepCount >= MAX_STEPS) {
+    cur.terminalOutcome = 'loop';
+    cur.exitCol = cur.col;
+    cur.exitRow = cur.row;
+    cur.phase = 'exit';
+  }
+  return res;
+}
+
+/** Finalizes the active voyage outcome and promotes the next queued anchor/bump run if any. */
+export function finishLiveVoyage(live: LiveLaunch): {
+  readonly boat: Boat;
+  readonly outcome: VoyageOutcome;
+  readonly exitCol: number;
+  readonly exitRow: number;
+} | null {
+  const cur = live.current;
+  if (!cur) return null;
+  const outcome = cur.terminalOutcome ?? 'loop';
+  if (outcome === 'safe') live.savedBoats.push(cur.boat);
+  else if (outcome === 'whirlpool' || outcome === 'out' || outcome === 'loop') {
+    live.lostBoats.push(cur.boat);
+  }
+  const done = { boat: cur.boat, outcome, exitCol: cur.exitCol, exitRow: cur.exitRow };
+  const next = live.pending.shift();
+  live.current = next ? startPendingRun(live, next) : null;
+  return done;
 }
 
 /**
@@ -306,138 +672,31 @@ export function simulateLaunch(
         break;
       }
 
-      const tile = tileAt(grid, col, row);
-      if (!tile) {
-        outcome = 'out';
+      const res = resolveCell(grid, run.boat, col, row, dir);
+      photosSnapped += res.photosSnapped;
+      flippedCount += res.flippedCount;
+      bellsRung += res.bellsRung;
+      bumps += res.bumps;
+      for (const freed of res.freedRuns) queue.push(freed);
+
+      steps.push({
+        col: res.col,
+        row: res.row,
+        dir: res.dir,
+        outDir: res.outDir,
+        events: res.events,
+        ...(res.switchColor !== undefined ? { switchColor: res.switchColor } : {}),
+        ...(res.freedBoatId !== undefined ? { freedBoatId: res.freedBoatId } : {}),
+      });
+
+      if (res.terminal !== undefined) {
+        outcome = res.terminal;
         exitCol = col;
         exitRow = row;
         break;
       }
 
-      const events: StepEvent[] = [];
-      let switchColor: SwitchColor | undefined;
-      let freedBoatId: number | undefined;
-      const enterDir = dir;
-      let outDir = dir;
-
-      switch (tile.kind) {
-        case 'water':
-          break;
-        case 'whirlpool':
-          steps.push({ col, row, dir: enterDir, outDir: enterDir, events });
-          outcome = 'whirlpool';
-          exitCol = col;
-          exitRow = row;
-          break;
-        case 'arrow':
-          if (tile.dir !== dir) events.push('turn');
-          outDir = tile.dir;
-          break;
-        case 'flip': {
-          if (tile.dir !== dir) events.push('turn');
-          outDir = tile.dir;
-          const prev = tile.dir;
-          tile.dir = tile.alt;
-          tile.alt = prev;
-          events.push('flip');
-          flippedCount += 1;
-          break;
-        }
-        case 'trait':
-          if (boatHasTrait(run.boat, tile.trait)) {
-            if (tile.dir !== dir) events.push('turn');
-            events.push('traitMatch');
-            outDir = tile.dir;
-          }
-          break;
-        case 'switch': {
-          events.push('bell');
-          switchColor = tile.color;
-          bellsRung += 1;
-          for (let rr = 0; rr < grid.length; rr += 1) {
-            const gRow = grid[rr];
-            if (!gRow) continue;
-            for (let cc = 0; cc < gRow.length; cc += 1) {
-              const target = gRow[cc];
-              if (!target) continue;
-              if (target.kind === 'colorArrow' && target.color === tile.color) {
-                const prev = target.dir;
-                target.dir = target.alt;
-                target.alt = prev;
-              } else if (
-                target.kind === 'anchor' &&
-                target.color === tile.color &&
-                target.held !== null
-              ) {
-                const freed = target.held;
-                target.held = null;
-                freedBoatId = freed.boat.id;
-                queue.push({
-                  boat: freed.boat,
-                  startCol: cc,
-                  startRow: rr,
-                  startDir: freed.enterDir,
-                  fromAnchor: true,
-                });
-              }
-            }
-          }
-          break;
-        }
-        case 'colorArrow':
-          if (tile.dir !== dir) events.push('turn');
-          outDir = tile.dir;
-          break;
-        case 'anchor': {
-          if (tile.held === null) {
-            tile.held = { boat: run.boat, enterDir };
-            events.push('anchorHold');
-            steps.push({ col, row, dir: enterDir, outDir: enterDir, events });
-            outcome = 'parked';
-            exitCol = col;
-            exitRow = row;
-          } else {
-            const bumped = tile.held;
-            tile.held = { boat: run.boat, enterDir };
-            events.push('bumpPush');
-            freedBoatId = bumped.boat.id;
-            bumps += 1;
-            queue.push({
-              boat: bumped.boat,
-              startCol: col,
-              startRow: row,
-              startDir: enterDir,
-              fromAnchor: true,
-            });
-            steps.push({ col, row, dir: enterDir, outDir: enterDir, events, freedBoatId });
-            outcome = 'parked';
-            exitCol = col;
-            exitRow = row;
-          }
-          break;
-        }
-        case 'photo':
-          if (!tile.snapped) {
-            tile.snapped = true;
-            photosSnapped += 1;
-            events.push('photo');
-          }
-          break;
-      }
-
-      if (outcome !== 'loop') break;
-
-      const step: VoyageStep = {
-        col,
-        row,
-        dir: enterDir,
-        outDir,
-        events,
-        ...(switchColor !== undefined ? { switchColor } : {}),
-        ...(freedBoatId !== undefined ? { freedBoatId } : {}),
-      };
-      steps.push(step);
-      dir = outDir;
+      dir = res.outDir;
       const { dc, dr } = dirDelta(dir);
       col += dc;
       row += dr;
@@ -486,6 +745,83 @@ export function simulateLaunch(
     flippedCount,
     bellsRung,
     bumps,
+  };
+}
+
+/**
+ * Pure simulation of a launch with one `applyTideShift` triggered after `shiftAfterSteps`
+ * arrivals of the primary boat (`0` = pre-launch shift, `>= 1` = live mid-voyage shift).
+ */
+export function simulateLaunchWithMidShift(
+  sourceGrid: readonly (readonly Tile[])[],
+  boat: Boat,
+  gateCol: number,
+  shiftAfterSteps: number,
+): LaunchResult {
+  const grid = cloneGrid(sourceGrid);
+  if (shiftAfterSteps === 0) applyTideShift(grid);
+  const live = createLiveLaunch(grid, boat, gateCol);
+  const voyages: VoyageTrace[] = [];
+  let primaryArrivals = 0;
+  let shifted = shiftAfterSteps === 0;
+  let isPrimary = true;
+
+  while (live.current !== null) {
+    const startCol = live.current.col;
+    const startRow = live.current.row;
+    const startDir = live.current.dir;
+    const fromAnchor = live.current.fromAnchor;
+    const vBoat = live.current.boat;
+    const steps: VoyageStep[] = [];
+
+    while (live.current.phase === 'travel') {
+      const res = stepLiveArrival(live);
+      if (!res) break;
+      steps.push({
+        col: res.col,
+        row: res.row,
+        dir: res.dir,
+        outDir: res.outDir,
+        events: res.events,
+        ...(res.switchColor !== undefined ? { switchColor: res.switchColor } : {}),
+        ...(res.freedBoatId !== undefined ? { freedBoatId: res.freedBoatId } : {}),
+      });
+      if (isPrimary) {
+        primaryArrivals += 1;
+        if (!shifted && primaryArrivals === shiftAfterSteps) {
+          applyTideShift(live.grid);
+          shifted = true;
+        }
+      }
+    }
+
+    const done = finishLiveVoyage(live);
+    isPrimary = false;
+    if (!done) break;
+    voyages.push({
+      boat: vBoat,
+      startCol,
+      startRow,
+      startDir,
+      fromAnchor,
+      steps,
+      outcome: done.outcome,
+      exitCol: done.exitCol,
+      exitRow: done.exitRow,
+    });
+  }
+
+  return {
+    nextGrid: live.grid,
+    voyages,
+    savedBoats: live.savedBoats,
+    lostBoats: live.lostBoats,
+    saved: live.savedBoats.length,
+    lost: live.lostBoats.length,
+    photosSnapped: live.photosSnapped,
+    flippedCount: live.flippedCount,
+    bellsRung: live.bellsRung,
+    bumps: live.bumps,
   };
 }
 
