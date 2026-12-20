@@ -1,23 +1,24 @@
-"""Rebuild Geonbaha!'s SNES images from the art sheets and embed them in the game.
+"""Rebuild Seoulingo!'s SNES images from the art sheets and embed them in the game.
 
-    python3 tools/build_geonbaha.py
+    python3 tools/build_seoulingo.py
 
 Sources:
 - 704-kanpaha-cast-v2.jpg: Ariel (col 0) and Arielle (col 1) reused for consistent likeness.
-- 910-geonbaha-hosts-a.jpg: Minho (col 0), Imo Sunja (col 1), Master Jiwon (col 2),
+- 921-seoulingo-molly-teb.jpg: Molly (col 0) and TEB (col 1), 5 expressions each.
+- 910-seoulingo-hosts-a.jpg: Minho (col 0), Imo Sunja (col 1), Master Jiwon (col 2),
   Hyung Dongwoo (col 3), 5 expressions each.
-- 911-geonbaha-hosts-b.jpg: Sajangnim Bong (col 0), Ajumma Okhee (col 1), Director Yuna (col 2),
+- 911-seoulingo-hosts-b.jpg: Sajangnim Bong (col 0), Ajumma Okhee (col 1), Director Yuna (col 2),
   5 expressions each.
-  Merged into a 780x1332 atlas of 156x148 cells (9 rows x 5 expression columns).
-- 912-geonbaha-drinks.jpg: 6 drinks (maekju, soju, mul, makgeolli, somaek, sikhye).
-- 913-geonbaha-foods.jpg: 4 anju foods (mandu, nogari, pajeon, chimaek).
+  Merged into a 780x1628 atlas of 156x148 cells (11 rows x 5 expression columns).
+- 912-seoulingo-drinks.jpg: 6 drinks (maekju, soju, mul, makgeolli, somaek, sikhye).
+- 913-seoulingo-foods.jpg: 4 anju foods (mandu, nogari, pajeon, chimaek).
   Merged into a 560x56 atlas of 56x56 cells, bottom-aligned.
-- 914..920-geonbaha-bar-*.jpg: 7 Seoul venue interiors cropped to 640x296 JPEG so their
+- 914..920-seoulingo-bar-*.jpg: 7 Seoul venue interiors cropped to 640x296 JPEG so their
   counter tops align along rows 256..296.
-- 921-geonbaha-cover.jpg: square cover resized to 320x320 PNG.
+- 922-seoulingo-cover.jpg: square cover resized to 320x320 PNG.
 
-Writes previews to art/preview/, cover to public/covers/geonbaha.png, and embedded data URIs
-to src/games/geonbaha/assets.js.
+Writes previews to art/preview/, cover to public/covers/seoulingo.png, and embedded data URIs
+to src/games/seoulingo/assets.js.
 """
 from pathlib import Path
 
@@ -28,12 +29,13 @@ from sprites import cutout, data_uri, despeckled, sheet_backdrop, write_assets
 
 ROOT = Path(__file__).resolve().parent.parent
 SHEETS = ROOT / "art/sheets"
-ASSETS = ROOT / "src/games/geonbaha/assets.js"
+ASSETS = ROOT / "src/games/seoulingo/assets.js"
 PREVIEW = ROOT / "art/preview"
-COVER = ROOT / "public/covers/geonbaha.png"
+COVER = ROOT / "public/covers/seoulingo.png"
 
 FACE_W, FACE_H = 156, 148
 BOX704_W, BOX704_H = 374, 355
+BOX921_W, BOX921_H = 264, 251
 BOX910_W, BOX910_H = 196, 174
 BOX911_W, BOX911_H = 192, 177
 CUP = 56
@@ -131,20 +133,29 @@ def faces() -> Image.Image:
     assert len(c704) >= 4 and len(r704) >= 5, f"unexpected 704 grid {len(c704)}x{len(r704)}"
     b704 = sheet_backdrop(s704)
 
-    s910 = load("910-geonbaha-hosts-a.jpg")
+    s921 = load("921-seoulingo-molly-teb.jpg")
+    c921, r921 = layout(s921, min_span=25, max_gap=20)
+    assert len(c921) >= 2 and len(r921) >= 5, f"unexpected 921 grid {len(c921)}x{len(r921)}"
+    b921 = sheet_backdrop(s921)
+
+    s910 = load("910-seoulingo-hosts-a.jpg")
     c910, r910 = layout(s910)
     assert len(c910) >= 4 and len(r910) >= 5, f"unexpected 910 grid {len(c910)}x{len(r910)}"
     b910 = sheet_backdrop(s910)
 
-    s911 = load("911-geonbaha-hosts-b.jpg")
+    s911 = load("911-seoulingo-hosts-b.jpg")
     c911, r911 = layout(s911, min_span=25, max_gap=20)
     assert len(c911) >= 3 and len(r911) >= 5, f"unexpected 911 grid {len(c911)}x{len(r911)}"
     b911 = sheet_backdrop(s911)
 
-    # Row order matches art.ts: ariel, arielle, minho, sunja, jiwon, dongwoo, bong, okhee, yuna
+    # Row order matches art.ts:
+    # 0 ariel, 1 arielle, 2 molly, 3 teb,
+    # 4 minho, 5 sunja, 6 jiwon, 7 dongwoo, 8 bong, 9 okhee, 10 yuna
     sources = [
         (s704, c704, r704, b704, 0, BOX704_W, BOX704_H, 18, 4),  # ariel
         (s704, c704, r704, b704, 1, BOX704_W, BOX704_H, 18, 4),  # arielle
+        (s921, c921, r921, b921, 0, BOX921_W, BOX921_H, 10, 0),  # molly (preserve white tee)
+        (s921, c921, r921, b921, 1, BOX921_W, BOX921_H, 10, 0),  # teb (preserve glasses & cap)
         (s910, c910, r910, b910, 0, BOX910_W, BOX910_H, 10, 0),  # minho (preserve white shirt)
         (s910, c910, r910, b910, 1, BOX910_W, BOX910_H, 12, 0),  # sunja
         (s910, c910, r910, b910, 2, BOX910_W, BOX910_H, 10, 0),  # jiwon (preserve white shirt)
@@ -197,8 +208,8 @@ def cut_row_items(
 
 
 def drinks() -> Image.Image:
-    drink_cells = cut_row_items("912-geonbaha-drinks.jpg", 6, DRINK_BOX, 10, 10)
-    food_cells = cut_row_items("913-geonbaha-foods.jpg", 4, FOOD_BOX, 16, 10)
+    drink_cells = cut_row_items("912-seoulingo-drinks.jpg", 6, DRINK_BOX, 10, 10)
+    food_cells = cut_row_items("913-seoulingo-foods.jpg", 4, FOOD_BOX, 16, 10)
     all_cells = drink_cells + food_cells
     atlas = Image.new("RGBA", (CUP * len(all_cells), CUP))
     for idx, cell in enumerate(all_cells):
@@ -215,25 +226,25 @@ def main() -> None:
     face_atlas = faces()
     drink_atlas = drinks()
 
-    bar_gangnam = crop_bar("914-geonbaha-bar-gangnam.jpg", (0, 20, 1344, 642))
-    bar_ikseon = crop_bar("915-geonbaha-bar-ikseon.jpg", (0, 58, 1344, 680))
-    bar_seochon = crop_bar("916-geonbaha-bar-seochon.jpg", (0, 20, 1344, 642))
-    bar_hongdae = crop_bar("917-geonbaha-bar-hongdae.jpg", (0, 58, 1344, 680))
-    bar_euljiro = crop_bar("918-geonbaha-bar-euljiro.jpg", (0, 58, 1344, 680))
-    bar_jjimjilbang = crop_bar("919-geonbaha-bar-jjimjilbang.jpg", (0, 58, 1344, 680))
-    bar_seongsu = crop_bar("920-geonbaha-bar-seongsu.jpg", (0, 20, 1344, 642))
+    bar_gangnam = crop_bar("914-seoulingo-bar-gangnam.jpg", (0, 20, 1344, 642))
+    bar_ikseon = crop_bar("915-seoulingo-bar-ikseon.jpg", (0, 58, 1344, 680))
+    bar_seochon = crop_bar("916-seoulingo-bar-seochon.jpg", (0, 20, 1344, 642))
+    bar_hongdae = crop_bar("917-seoulingo-bar-hongdae.jpg", (0, 58, 1344, 680))
+    bar_euljiro = crop_bar("918-seoulingo-bar-euljiro.jpg", (0, 58, 1344, 680))
+    bar_jjimjilbang = crop_bar("919-seoulingo-bar-jjimjilbang.jpg", (0, 58, 1344, 680))
+    bar_seongsu = crop_bar("920-seoulingo-bar-seongsu.jpg", (0, 20, 1344, 642))
 
-    face_atlas.save(PREVIEW / "geonbaha-faces.png")
-    drink_atlas.save(PREVIEW / "geonbaha-drinks.png")
-    bar_gangnam.save(PREVIEW / "geonbaha-bar-gangnam.png")
-    bar_ikseon.save(PREVIEW / "geonbaha-bar-ikseon.png")
-    bar_seochon.save(PREVIEW / "geonbaha-bar-seochon.png")
-    bar_hongdae.save(PREVIEW / "geonbaha-bar-hongdae.png")
-    bar_euljiro.save(PREVIEW / "geonbaha-bar-euljiro.png")
-    bar_jjimjilbang.save(PREVIEW / "geonbaha-bar-jjimjilbang.png")
-    bar_seongsu.save(PREVIEW / "geonbaha-bar-seongsu.png")
+    face_atlas.save(PREVIEW / "seoulingo-faces.png")
+    drink_atlas.save(PREVIEW / "seoulingo-drinks.png")
+    bar_gangnam.save(PREVIEW / "seoulingo-bar-gangnam.png")
+    bar_ikseon.save(PREVIEW / "seoulingo-bar-ikseon.png")
+    bar_seochon.save(PREVIEW / "seoulingo-bar-seochon.png")
+    bar_hongdae.save(PREVIEW / "seoulingo-bar-hongdae.png")
+    bar_euljiro.save(PREVIEW / "seoulingo-bar-euljiro.png")
+    bar_jjimjilbang.save(PREVIEW / "seoulingo-bar-jjimjilbang.png")
+    bar_seongsu.save(PREVIEW / "seoulingo-bar-seongsu.png")
 
-    cover = load("921-geonbaha-cover.jpg").resize((320, 320), Image.Resampling.LANCZOS)
+    cover = load("922-seoulingo-cover.jpg").resize((320, 320), Image.Resampling.LANCZOS)
     cover.save(COVER, optimize=True)
 
     ASSETS.parent.mkdir(parents=True, exist_ok=True)
@@ -250,7 +261,7 @@ def main() -> None:
             "BAR_JJIMJILBANG_IMG": data_uri(bar_jjimjilbang, "JPEG", 80),
             "BAR_SEONGSU_IMG": data_uri(bar_seongsu, "JPEG", 80),
         },
-        "tools/build_geonbaha.py",
+        "tools/build_seoulingo.py",
     )
     print(f"wrote {ASSETS.relative_to(ROOT)} ({size // 1024} KB)")
 

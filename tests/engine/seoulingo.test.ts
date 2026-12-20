@@ -1,9 +1,9 @@
-/** Geonbaha!'s art, 47-word Hangul/Batchim vocab, SOV grammar, ZPD fading, self-repair, and 21-beat solvability. */
+/** Seoulingo!'s art, 47-word Hangul/Batchim vocab, SOV grammar, ZPD fading, live radar, Metro route picking, and 21-beat solvability. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { artProblems } from '../../src/games/geonbaha/art';
-import { parsePhrase } from '../../src/games/geonbaha/grammar';
+import { artProblems } from '../../src/games/seoulingo/art';
+import { parsePhrase } from '../../src/games/seoulingo/grammar';
 import {
   advanceBar,
   createRun,
@@ -13,17 +13,20 @@ import {
   masteredCount,
   peekWord,
   rankFor,
+  remainingStopIndices,
   resolveTurn,
+  selectNextStop,
+  shouldShowLiveRadar,
   shouldShowSlots,
   tileScaffold,
-} from '../../src/games/geonbaha/rules';
+} from '../../src/games/seoulingo/rules';
 import {
   decodeWord,
   STARTER_WORDS,
   WORD_LIST,
   WORDS,
   type WordId,
-} from '../../src/games/geonbaha/vocab';
+} from '../../src/games/seoulingo/vocab';
 
 await test('pixel art grids have valid widths and palette keys', () => {
   assert.deepEqual(artProblems(), []);
@@ -289,4 +292,90 @@ await test('full 7-stop walkthrough clears every stop and awards Nunchi/Hangul r
   assert.ok(run.nunchiHits >= 12, `nunchi hits ${String(run.nunchiHits)}`);
   const rank = rankFor(run.barsCleared, masteredCount(run), run.discovered.length);
   assert.ok(rank === 'SEOUL HANGUL MASTER' || rank === 'NUNCHI PRO', `got rank ${rank}`);
+});
+
+await test('non-linear Seoul Metro route picking clears all 7 stops in custom order', () => {
+  const run = createRun(0); // GUIDED
+  const customOrder = [0, 4, 2, 5, 1, 3, 6];
+  const solutionsByStop: Readonly<Record<number, readonly (readonly WordId[])[]>> = {
+    0: [
+      ['maekju', 'reul', 'juseyo'],
+      ['mul', 'eul', 'juseyo'],
+      ['neomu', 'daebak'],
+    ],
+    1: [
+      ['makgeolli', 'hago', 'pajeon', 'juseyo'],
+      ['mandu', 'reul', 'dul', 'juseyo'],
+      ['jal_meogeosseoyo', 'gamsahamnida'],
+    ],
+    2: [
+      ['chucheon', 'eul', 'butakhaeyo'],
+      ['soju', 'reul', 'du_jan', 'butakhaeyo'],
+      ['soju', 'ga', 'masisseoyo'],
+    ],
+    3: [
+      ['maekju', 'du_jan', 'geonbae'],
+      ['heol', 'wanjeon', 'jjang'],
+      ['chimaek', 'eul', 'juseyo'],
+    ],
+    4: [
+      ['somaek', 'hago', 'nogari', 'juseyo'],
+      ['geonbae', 'jjan'],
+      ['gyesan', 'eolmayeyo'],
+    ],
+    5: [
+      ['sikhye', 'reul', 'juseyo'],
+      ['mandu', 'reul', 'hana', 'juseyo'],
+      ['jal_meogeosseoyo', 'annyeonghi'],
+    ],
+    6: [
+      ['soju', 'reul', 'du_jan', 'butakhaeyo'],
+      ['chimaek', 'i_subj', 'michin', 'jjonmat'],
+      ['gyesan', 'eul', 'butakhaeyo'],
+    ],
+  };
+
+  for (let i = 0; i < customOrder.length; i++) {
+    const stopIdx = customOrder[i];
+    assert.ok(stopIdx !== undefined);
+    assert.equal(run.barIndex, stopIdx);
+    const lines = solutionsByStop[stopIdx];
+    assert.ok(lines !== undefined);
+    let cleared = false;
+    for (const line of lines) {
+      const out = resolveTurn(run, line);
+      if (out.barCleared) {
+        cleared = true;
+        break;
+      }
+    }
+    assert.equal(cleared, true, `expected stop ${String(stopIdx)} cleared`);
+    assert.ok(run.clearedStops.includes(stopIdx));
+    const nextIdx = customOrder[i + 1];
+    if (nextIdx !== undefined) {
+      assert.equal(selectNextStop(run, nextIdx), true);
+    }
+  }
+
+  assert.equal(remainingStopIndices(run).length, 0);
+  assert.equal(run.clearedStops.length, 7);
+  assert.equal(run.finished, true);
+});
+
+await test('shouldShowLiveRadar fades across ZPD difficulty levels and visited stops', () => {
+  const guided = createRun(0);
+  assert.equal(shouldShowLiveRadar(guided), true);
+  assert.equal(selectNextStop(guided, 4), true);
+  assert.equal(selectNextStop(guided, 5), true);
+  assert.equal(shouldShowLiveRadar(guided), true);
+
+  const traveler = createRun(1);
+  assert.equal(shouldShowLiveRadar(traveler), true); // stop 1
+  assert.equal(selectNextStop(traveler, 2), true);
+  assert.equal(shouldShowLiveRadar(traveler), true); // stop 2
+  assert.equal(selectNextStop(traveler, 3), true);
+  assert.equal(shouldShowLiveRadar(traveler), false); // stop 3+ fades!
+
+  const fluent = createRun(2);
+  assert.equal(shouldShowLiveRadar(fluent), false);
 });

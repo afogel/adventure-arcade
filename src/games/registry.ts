@@ -32,7 +32,10 @@ export interface GameDef {
 }
 
 /** Old slugs of renamed games, and where they live now: old links are sent on (see play/[slug]). */
-export const RENAMED: Partial<Record<string, string>> = { hakonundrum: 'seatkansen' };
+export const RENAMED: Partial<Record<string, string>> = {
+  hakonundrum: 'seatkansen',
+  geonbaha: 'seoulingo',
+};
 
 export const GAMES: readonly GameDef[] = [
   {
@@ -300,15 +303,15 @@ export const GAMES: readonly GameDef[] = [
     maxScore: 200_000,
   },
   {
-    slug: 'geonbaha',
-    title: 'Geonbaha!',
-    localTitle: '건바하!',
+    slug: 'seoulingo',
+    title: 'Seoulingo!',
+    localTitle: '서울링고!',
     tagline:
-      '21 Seoul crew missions with Ariel, Arielle, Molly & TEB. Master Hangul decoding, Batchim particles, and Nunchi tone from Cheongdam to Seongsu.',
+      'Pick your Seoul Metro route with Ariel, Arielle, Molly & TEB across 21 crew missions. Master Hangul decoding, Batchim particles, live grammar radar, and Nunchi tone.',
     country: 'korea',
     stop: 'Seoul',
     flag: '🇰🇷',
-    emoji: '🍻',
+    emoji: '🚇',
     color: '#2563c9',
     maxScore: 200_000,
   },

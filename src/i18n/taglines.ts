@@ -45,8 +45,8 @@ export const TAGLINES: Dicts = {
       '霧の比叡山をめぐる散歩。雲をはらい、お堂や石仏に立ち寄れば、森がそっと答えてくれる。',
     'Build towering Osaka signs, perfect your street food, and outwit rival stalls on Shinsekai night.':
       '巨大立体看板と絶品屋台グルメで、大阪・新世界のライバル店に競り勝とう。',
-    '21 Seoul crew missions with Ariel, Arielle, Molly & TEB. Master Hangul decoding, Batchim particles, and Nunchi tone from Cheongdam to Seongsu.':
-      'アリエル＆アリエル、モリー＆TEBとソウルの21ミッションに挑戦。ハングル解読・パッチム助詞・ヌンチ口調を清潭から聖水まで実践マスター！',
+    'Pick your Seoul Metro route with Ariel, Arielle, Molly & TEB across 21 crew missions. Master Hangul decoding, Batchim particles, live grammar radar, and Nunchi tone.':
+      'アリエル＆アリエル、モリー＆TEBとソウル地下鉄ルートを自由に選んで21ミッション！ハングル解読・パッチム・リアルタイム文法レーダー・ヌンチを習得しよう。',
     'Guide bubble boats through the swirling Naruto whirlpools under the Onaruto Bridge on Awaji Island.':
       '淡路島・大鳴門橋の下、うずまく鳴門の渦潮をバブル観光船でくぐりぬけよう。',
   },
@@ -93,8 +93,8 @@ export const TAGLINES: Dicts = {
       '안개 낀 히에이산을 오르는 산책. 구름을 쓸어 열고 사당에 머물면 숲이 조용히 답해 줍니다.',
     'Build towering Osaka signs, perfect your street food, and outwit rival stalls on Shinsekai night.':
       '거대한 오사카 간판과 환상적인 길거리 음식으로 신세카이의 밤 경쟁 가게들을 제치자.',
-    '21 Seoul crew missions with Ariel, Arielle, Molly & TEB. Master Hangul decoding, Batchim particles, and Nunchi tone from Cheongdam to Seongsu.':
-      '아리엘 & 아리엘, 몰리 & TEB와 함께하는 서울 21개 미션! 청담부터 성수까지 한글 해독, 받침 조사, 눈치 말투를 자연스럽게 마스터하자.',
+    'Pick your Seoul Metro route with Ariel, Arielle, Molly & TEB across 21 crew missions. Master Hangul decoding, Batchim particles, live grammar radar, and Nunchi tone.':
+      '아리엘, 아리엘, 몰리 & TEB와 서울 지하철 노선을 직접 골라 21개 미션에 도전! 한글 해독, 받침 조사, 실시간 문법 레이더, 눈치 말투를 마스터하자.',
     'Guide bubble boats through the swirling Naruto whirlpools under the Onaruto Bridge on Awaji Island.':
       '아와지섬 오나루토 대교 아래, 소용돌이치는 나루토 해협을 버블 유람선으로 헤쳐 나가자.',
   },
@@ -141,8 +141,8 @@ export const TAGLINES: Dicts = {
       'טיול ערפילי במעלה הר הייאי. פזרו את העננים, התעכבו במקדשים ותנו ליער לענות.',
     'Build towering Osaka signs, perfect your street food, and outwit rival stalls on Shinsekai night.':
       'הקימו שלטי ענק באוסקה, שדרגו את אוכל הרחוב, וגברו על דוכני היריבים בלילה של שינסקאי.',
-    '21 Seoul crew missions with Ariel, Arielle, Molly & TEB. Master Hangul decoding, Batchim particles, and Nunchi tone from Cheongdam to Seongsu.':
-      '21 משימות בסיאול עם אריאל, אריאל, מולי ו-TEB. שלטו בפיענוח הנגול, באצ׳ים וטון נונצ׳י מצ׳ונגדאם ועד סאונגסו.',
+    'Pick your Seoul Metro route with Ariel, Arielle, Molly & TEB across 21 crew missions. Master Hangul decoding, Batchim particles, live grammar radar, and Nunchi tone.':
+      'בחרו את מסלול המטרו שלכם בסיאול עם אריאל, אריאל, מולי ו-TEB ב-21 משימות. שלטו בפיענוח הנגול, באצ׳ים, מכ״ם דקדוק חי ונונצ׳י.',
     'Guide bubble boats through the swirling Naruto whirlpools under the Onaruto Bridge on Awaji Island.':
       "נווטו סירות בועה בין מערבולות נארוטו מתחת לגשר אונארוטו באי אוואג'י.",
   },

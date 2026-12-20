@@ -1,4 +1,4 @@
-// geonbaha: 46 curated Korean bar, pojangmacha, jazz club & jjimjilbang words with authentic
+// seoulingo: 47 curated Korean bar, pojangmacha, jazz club & jjimjilbang words with authentic
 // Batchim (받침) particle flags, Sejong Jamo syllable breakdowns, speech-level tags, and
 // itinerary unlock stops. Kept free of DOM / i18n imports so tests run directly in Node.
 

@@ -1,6 +1,7 @@
-// geonbaha: Jim Gee / ZPD Seoul Korean language-learning adventure entry point.
-// Structured 3x4 Clause Bank, ZPD clause slots, Batchim harmony, Nunchi register,
-// per-word Hangul fading (0->1->2->3 ★), single-shot Sejong Jamo Decoder, and self-repair.
+// seoulingo: Jim Gee / ZPD Seoul Korean language-learning adventure entry point.
+// Structured 3x4 Clause Bank, ZPD clause slots, Batchim harmony, Nunchi register, live grammar
+// radar, per-word Hangul fading (0->1->2->3 ★), Sejong Jamo Decoder, self-repair, and non-linear
+// Seoul Metro itinerary route picking.
 
 import {
   bestScore,
@@ -18,9 +19,9 @@ import {
   artProblems,
   type CoupleMood,
   drawScene,
-  type GeonbahaSprites,
   type Popup,
   SCALE,
+  type SeoulingoSprites,
   type Spark,
 } from './art';
 import {
@@ -34,10 +35,9 @@ import {
   DRINKS_IMG,
   FACES_IMG,
 } from './assets';
-import { MAX_PHRASE } from './grammar';
+import { MAX_PHRASE, parsePhrase } from './grammar';
 import { t } from './i18n';
 import {
-  advanceBar,
   createRun,
   currentBeat,
   HOSTS,
@@ -46,10 +46,13 @@ import {
   type Nunchi,
   peekWord,
   rankFor,
+  recommendedNextStop,
   resolveTurn,
+  type RunState,
+  selectNextStop,
+  shouldShowLiveRadar,
   shouldShowSlots,
   tileScaffold,
-  type RunState,
 } from './rules';
 import {
   sfxBarClear,
@@ -68,7 +71,7 @@ import {
 import { WORD_LIST, WORDS, type WordId } from './vocab';
 
 const MAX_SCORE = 200_000;
-const BEST_STORE = bestScore('geonbaha.best');
+const BEST_STORE = bestScore('seoulingo.best');
 
 const canvas = canvasById('game');
 const ctx = context2d(canvas);
@@ -81,6 +84,7 @@ const stopEl = byId('stop');
 const bookBtn = buttonById('bookbtn');
 const sayEl = byId('say');
 const sayWhoEl = byId('say-who');
+const radarEl = byId('radar');
 const sayNunchiEl = byId('say-nunchi');
 const sayKoEl = byId('say-ko');
 const sayRomanEl = byId('say-roman');
@@ -102,6 +106,8 @@ const betweenOverlay = byId('between');
 const betweenHeadEl = byId('between-head');
 const betweenPlaceEl = byId('between-place');
 const betweenRowsEl = byId('between-rows');
+const routeLabelEl = byId('route-label');
+const routeGridEl = byId('route-grid');
 const nextBarBtn = buttonById('nextbar');
 const overOverlay = byId('over');
 const verdictEl = byId('verdict');
@@ -115,7 +121,7 @@ const srLogEl = byId('sr-log');
 
 const reduceMotion = prefersReducedMotion();
 muteButton(buttonById('mute'));
-const sprites: GeonbahaSprites = {
+const sprites: SeoulingoSprites = {
   faces: img(FACES_IMG),
   drinks: img(DRINKS_IMG),
   bars: {
@@ -131,7 +137,7 @@ const sprites: GeonbahaSprites = {
 
 const problems = artProblems();
 if (problems.length > 0) {
-  throw new Error(`geonbaha art error: ${problems.join(', ')}`);
+  throw new Error(`seoulingo art error: ${problems.join(', ')}`);
 }
 
 interface PlacedTile {
@@ -199,7 +205,7 @@ function burstSparks(): void {
 function renderHud(): void {
   scoreEl.textContent = String(run.score).padStart(6, '0');
   stopEl.textContent = t('STOP {n}/{of}', {
-    n: run.barIndex + 1,
+    n: run.visitedStops.length,
     of: HOSTS.length,
   });
   bookBtn.textContent = t('★ {n}/{of}', {
@@ -208,16 +214,87 @@ function renderHud(): void {
   });
 }
 
+function appendHighlightedKorean(
+  target: HTMLElement,
+  text: string,
+  keywords: readonly string[],
+): void {
+  target.replaceChildren();
+  const unique = [...new Set(keywords.filter((k) => k.length >= 2))].sort(
+    (a, b) => b.length - a.length,
+  );
+  if (unique.length === 0) {
+    target.textContent = text;
+    return;
+  }
+  let pos = 0;
+  while (pos < text.length) {
+    let bestIdx = -1;
+    let bestKw = '';
+    for (const kw of unique) {
+      const idx = text.indexOf(kw, pos);
+      if (
+        idx !== -1 &&
+        (bestIdx === -1 || idx < bestIdx || (idx === bestIdx && kw.length > bestKw.length))
+      ) {
+        bestIdx = idx;
+        bestKw = kw;
+      }
+    }
+    if (bestIdx === -1) {
+      target.appendChild(document.createTextNode(text.slice(pos)));
+      break;
+    }
+    if (bestIdx > pos) {
+      target.appendChild(document.createTextNode(text.slice(pos, bestIdx)));
+    }
+    const span = document.createElement('span');
+    span.className = 'kw';
+    span.textContent = bestKw;
+    target.appendChild(span);
+    pos = bestIdx + bestKw.length;
+  }
+}
+
+function renderRadar(): void {
+  if (!shouldShowLiveRadar(run) || strip.length === 0) {
+    radarEl.hidden = true;
+    radarEl.textContent = '';
+    radarEl.removeAttribute('data-tone');
+    return;
+  }
+  const parsed = parsePhrase(strip.map((p) => p.id));
+  radarEl.hidden = false;
+  if (parsed.isBatchimSlip) {
+    radarEl.textContent = t('받침 !');
+    radarEl.dataset.tone = 'warn';
+  } else if (parsed.isOrderFlip) {
+    radarEl.textContent = t('ORDER !');
+    radarEl.dataset.tone = 'warn';
+  } else if (parsed.batchimState === 'matched') {
+    radarEl.textContent = t('받침 ✓');
+    radarEl.dataset.tone = 'good';
+  } else if (parsed.valid) {
+    radarEl.textContent = parsed.speechLevel.toUpperCase();
+    radarEl.dataset.tone = 'good';
+  } else {
+    radarEl.textContent = '…';
+    radarEl.removeAttribute('data-tone');
+  }
+}
+
 function renderSpeech(): void {
   const bar = run.bar;
   const beat = currentBeat(bar);
-  sayWhoEl.textContent = `${t(bar.spec.city)} · ${t(bar.spec.name)} (${String(bar.beatIndex + 1)}/3)`;
+  sayWhoEl.textContent = `${bar.spec.metroLine.code} · ${t(bar.spec.city)} · ${t(bar.spec.name)} (${String(bar.beatIndex + 1)}/3)`;
   sayNunchiEl.textContent = nunchiBadgeText(beat.nunchi);
   sayNunchiEl.dataset.nunchi = beat.nunchi;
-  sayKoEl.textContent = beat.hostPrompt.ko;
+  const trayHangul = bar.tray.map((id) => WORDS[id].hangul.replace(/!/gu, ''));
+  appendHighlightedKorean(sayKoEl, beat.hostPrompt.ko, trayHangul);
   sayRomanEl.textContent = beat.hostPrompt.roman;
   sayRomanEl.hidden = run.level.hideEnAfterFirst && bar.beatIndex > 0;
   sayMissionEl.textContent = `${beat.crew.emoji} ${t(beat.crew.who)}: ${t(beat.crew.wish)}`;
+  renderRadar();
 }
 
 function renderStrip(): void {
@@ -267,6 +344,7 @@ function renderStrip(): void {
     });
   }
   speakBtn.disabled = strip.length === 0;
+  renderRadar();
 }
 
 function renderBank(): void {
@@ -281,6 +359,7 @@ function renderBank(): void {
     btn.type = 'button';
     btn.className = `tile role-${def.role}`;
     if (sc.bigHangul) btn.classList.add('big-ko');
+    if (def.hangul.length >= 5) btn.classList.add('long-ko');
     btn.disabled = !decodeArmed && (usedIndices.has(idx) || strip.length >= MAX_PHRASE);
 
     // Subtle Batchim cue on GUIDED level only (fades away on TRAVELER/FLUENT)
@@ -461,7 +540,7 @@ function handleSpeak(): void {
   renderHud();
 
   if (outcome.barCleared) {
-    reportProgress(run.barIndex + 1, HOSTS.length);
+    reportProgress(run.clearedStops.length, HOSTS.length);
   }
 
   if (outcome.runOver) {
@@ -482,9 +561,9 @@ function showBetween(cleared: boolean, clearBonus: number): void {
   if (cleared) sfxBarClear();
   else sfxGameOver();
   const bar = run.bar;
-  betweenHeadEl.textContent = cleared ? t('DAEBAK!!') : t('STOP MISSED!');
+  betweenHeadEl.textContent = cleared ? t('STAMPED!') : t('STOP MISSED!');
   betweenHeadEl.style.color = cleared ? 'var(--yellow)' : '#ff7a6a';
-  betweenPlaceEl.textContent = `${t(bar.spec.city)} · ${t(bar.spec.barName)} (${t(bar.spec.name)})`;
+  betweenPlaceEl.textContent = `${bar.spec.metroLine.code} · ${t(bar.spec.city)} · ${t(bar.spec.barName)} (${t(bar.spec.name)})`;
   const lines = [
     t('JEONG {jeong}/{goal}', { jeong: Math.round(bar.jeong), goal: bar.goal }),
     t('HANGUL MASTERED {n}/{of}', { n: masteredCount(run), of: WORD_LIST.length }),
@@ -495,16 +574,74 @@ function showBetween(cleared: boolean, clearBonus: number): void {
     lines.push(t('STREAK x{n}', { n: run.streak }));
   }
   betweenRowsEl.innerHTML = lines.map((l) => `<div>${l}</div>`).join('');
+
+  const rec = recommendedNextStop(run);
+  routeGridEl.replaceChildren();
+  routeLabelEl.hidden = rec === null;
+  HOSTS.forEach((host, idx) => {
+    const isCleared = run.clearedStops.includes(idx);
+    const isMissed = run.missedStops.includes(idx);
+    const isVisited = run.visitedStops.includes(idx);
+    const isRec = idx === rec;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'stop-card';
+    if (isCleared) btn.classList.add('cleared');
+    else if (isMissed) btn.classList.add('missed');
+    else if (isVisited) btn.classList.add('current');
+    else if (isRec) btn.classList.add('rec');
+    btn.disabled = isVisited;
+
+    const left = document.createElement('span');
+    left.className = 'stop-left';
+    const dot = document.createElement('span');
+    dot.className = 'stop-dot';
+    dot.style.background = host.metroLine.color;
+    dot.textContent = host.metroLine.code;
+    const name = document.createElement('span');
+    name.className = 'stop-name';
+    name.textContent = t(host.city);
+    left.appendChild(dot);
+    left.appendChild(name);
+
+    const tag = document.createElement('span');
+    tag.className = 'stop-tag';
+    tag.textContent = isCleared
+      ? '✓'
+      : isMissed
+        ? '✗'
+        : isRec
+          ? `→ ${host.metroLine.tag}`
+          : host.metroLine.tag;
+
+    btn.appendChild(left);
+    btn.appendChild(tag);
+    if (!isVisited) {
+      btn.addEventListener('click', () => {
+        continueNextBar(idx);
+      });
+    }
+    routeGridEl.appendChild(btn);
+  });
+
+  if (rec !== null) {
+    const nextHost = HOSTS[rec];
+    nextBarBtn.textContent =
+      nextHost !== undefined ? t('NEXT: {city}', { city: t(nextHost.city) }) : t('NEXT STOP');
+  } else {
+    nextBarBtn.textContent = t('FINISH TOUR');
+  }
+
   betweenOverlay.hidden = false;
   renderHud();
 }
 
-function continueNextBar(): void {
+function continueNextBar(stopIndex?: number): void {
   if (phase !== 'between') return;
   unlockAudio();
   sfxTap();
   betweenOverlay.hidden = true;
-  const moved = advanceBar(run);
+  const moved = selectNextStop(run, stopIndex);
   if (!moved) {
     finishRun();
     return;
@@ -665,7 +802,9 @@ bookBtn.addEventListener('click', () => {
 bookBackBtn.addEventListener('click', () => {
   toggleBook(false);
 });
-nextBarBtn.addEventListener('click', continueNextBar);
+nextBarBtn.addEventListener('click', () => {
+  continueNextBar();
+});
 
 againBtn.addEventListener('click', () => {
   startRun(levelIndex);
