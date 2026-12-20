@@ -599,13 +599,16 @@
         color: #ff9fbf;
       }
 
-      /* Nightly P&L Ledger */
+      /* Nightly P&L Ledger & Story Dilemmas */
+      #ledger .panel {
+        padding: 2.4cqw 2.4cqw;
+      }
       #ledger-rows {
         list-style: none;
-        margin: 0.7em 0 0.85em;
+        margin: 0.55em 0 0.7em;
         padding: 0;
-        font-size: 2.3cqw;
-        line-height: 1.68;
+        font-size: 2.15cqw;
+        line-height: 1.56;
       }
       #ledger-rows li {
         display: flex;
@@ -616,18 +619,88 @@
       #ledger-rows li.net {
         border-top: 0.45cqw solid var(--ink);
         border-bottom: none;
-        margin-top: 0.35em;
-        padding-top: 0.28em;
-        font-size: 2.65cqw;
+        margin-top: 0.3em;
+        padding-top: 0.24em;
+        font-size: 2.45cqw;
       }
-      #scout {
-        font-size: 2.05cqw;
-        line-height: 1.5;
+      #story-card {
+        display: flex;
+        gap: 2cqw;
+        align-items: center;
         background: #170d20;
         border: 0.45cqw solid #6b4e7d;
-        padding: 1cqw;
-        margin: 0 0 1em;
+        padding: 1.2cqw;
+        margin: 0 0 0.8em;
+        text-align: left;
+      }
+      #story-portrait {
+        width: 9.2cqw;
+        height: 9.2cqw;
+        flex-shrink: 0;
+        background-color: #100818;
+        background-repeat: no-repeat;
+        border: 0.4cqw solid var(--yellow);
+        image-rendering: pixelated;
+      }
+      .story-body {
+        min-width: 0;
+        flex: 1;
+      }
+      #story-speaker {
+        font-size: 1.9cqw;
+        color: var(--yellow);
+        margin-bottom: 0.3em;
+      }
+      #story-text {
+        font-size: 1.85cqw;
+        line-height: 1.45;
+        color: #fff4df;
+      }
+      #choices {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1.8cqw;
+      }
+      #choices[hidden] {
+        display: none;
+      }
+      .btn.choice {
+        min-width: 0;
+        padding: 0.65em 0.45em;
+        color: #1c1014;
+        white-space: normal;
+        text-align: center;
+      }
+      .btn.choice .d-title {
+        display: block;
+        font-size: 2.25cqw;
+        color: #1c1014;
+        line-height: 1.25;
+      }
+      .btn.choice .d-fx {
+        display: block;
+        font-size: 1.5cqw;
+        color: #241620;
+        margin-top: 0.45em;
+        line-height: 1.32;
+        white-space: normal;
+      }
+      .btn.choice.tone-gold {
+        background: #ffd257;
+      }
+      .btn.choice.tone-cyan {
+        background: #58e3ff;
+      }
+      .btn.choice.tone-pink {
+        background: #ff7ab5;
+      }
+      .btn.choice.tone-green {
+        background: #8fd14f;
+      }
+      #epilogue {
         color: var(--cyan);
+        font-size: 1.95cqw;
+        margin: 0 0 0.45em;
       }
 
       .sr {
@@ -736,7 +809,21 @@
         <div class="panel">
           <h1 id="ledger-head">NIGHT 1 SETTLED</h1>
           <ul id="ledger-rows"></ul>
-          <div id="scout"></div>
+          <div id="story-card">
+            <div id="story-portrait" aria-hidden="true"></div>
+            <div class="story-body">
+              <div id="story-speaker"></div>
+              <div id="story-text"></div>
+            </div>
+          </div>
+          <div id="choices" hidden>
+            <button class="btn choice" id="choice-a" type="button">
+              <span class="d-title"></span><small class="d-fx"></small>
+            </button>
+            <button class="btn choice" id="choice-b" type="button">
+              <span class="d-title"></span><small class="d-fx"></small>
+            </button>
+          </div>
           <button class="btn" id="nextnight" type="button">OPEN NIGHT 2</button>
         </div>
       </div>
@@ -752,6 +839,7 @@
           </p>
           <p class="dim" id="stats"></p>
           <p class="dim" id="mode"></p>
+          <p class="dim" id="epilogue"></p>
           <canvas
             id="strip"
             width="384"

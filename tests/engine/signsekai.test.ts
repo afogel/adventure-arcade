@@ -26,6 +26,7 @@ import {
   createGame,
   finalScore,
   type GameState,
+  hasChoice,
   nightGoalProgress,
   rankFor,
   rubBilliken,
@@ -37,6 +38,7 @@ import {
   triggerDeal,
   triggerFever,
 } from '../../src/games/signsekai/rules';
+import { epilogueFor, twistForNight } from '../../src/games/signsekai/story';
 
 function seeded(seed: number): () => number {
   let a = seed >>> 0;
@@ -480,6 +482,168 @@ await test('balanced strategy outperforms passive and sign-spam runs across all 
     (balScores[0] ?? 0) < (balScores[2] ?? 0),
     `difficulty scaling: lvl0 (${String(balScores[0])}) < lvl2 (${String(balScores[2])})`,
   );
+});
+
+function finishNight(state: GameState, rng: () => number): void {
+  while (state.phase === 'night') stepNight(state, 0.1, rng);
+}
+
+await test('mid-night twists trigger at 9.5s and branching dilemmas reshape Nights 3-8', () => {
+  const rng = seeded(808);
+  const state = createGame(1, rng);
+  state.cash = 20_000;
+  buyFood(state, 'fresh_tako');
+  buyFood(state, 'kushikatsu');
+
+  // Night 1: tour_bus twist spawns crowd at 9.5s
+  for (let i = 0; i < 100 && !state.twistTriggered; i += 1) {
+    stepNight(state, 0.1, rng);
+  }
+  assert.equal(state.activeTwist, 'tour_bus');
+  assert.ok(state.events.some((e) => e.kind === 'sfx' && e.id === 'twist'));
+  finishNight(state, rng);
+  assert.equal(state.phase, 'ledger');
+
+  // Night 2: downpour twist boosts tip multiplier
+  assert.equal(advanceNight(state, rng), true);
+  assert.equal(state.night, 2);
+  for (let i = 0; i < 100 && !state.twistTriggered; i += 1) {
+    stepNight(state, 0.1, rng);
+  }
+  assert.equal(state.activeTwist, 'downpour');
+  finishNight(state, rng);
+
+  // Dilemma #1: bribe_kenji -> kenji_flips on N3 & Daruma rage on N4
+  assert.equal(advanceNight(state, rng, 'bribe_kenji'), true);
+  assert.equal(hasChoice(state, 'bribe_kenji'), true);
+  assert.equal(twistForNight(3, state.storyChoices), 'kenji_flips');
+  for (let i = 0; i < 100 && !state.twistTriggered; i += 1) {
+    stepNight(state, 0.1, rng);
+  }
+  assert.equal(state.activeTwist, 'kenji_flips');
+  assert.equal(state.leftRival.toutStun, 5.5);
+  finishNight(state, rng);
+
+  // Night 4: secret_critic twist & Daruma rage; serve VIP for +¥600 CRITIC AWARD
+  assert.equal(advanceNight(state, rng), true);
+  assert.equal(state.leftRival.adCooldown, 3.5);
+  for (let i = 0; i < 100 && !state.twistTriggered; i += 1) {
+    stepNight(state, 0.1, rng);
+  }
+  assert.equal(state.activeTwist, 'secret_critic');
+  assert.equal(state.criticPending, true);
+  state.shoppers = [
+    {
+      id: 999,
+      kind: 'vip',
+      x: 155,
+      y: 185,
+      vx: 45,
+      dir: 1,
+      targetX: 155,
+      targetSide: 'player',
+      stage: 'queue',
+      mood: 'neutral',
+      waitTimer: 0,
+      maxWait: 10,
+      eatTimer: 0,
+      walkPhase: 0,
+      hooked: true,
+    },
+  ];
+  state.serveClock = 10;
+  stepNight(state, 0.1, rng);
+  assert.equal(state.criticPending, false);
+  assert.ok(state.events.some((e) => e.kind === 'banner' && e.key === 'CRITIC AWARD! +¥600'));
+  finishNight(state, rng);
+
+  // Dilemma #2: showa_deal -> +¥900 now, showa_backstab on N5, counter_ad exposes her (+¥700)
+  const preDealCash = state.cash;
+  assert.equal(advanceNight(state, rng, 'showa_deal'), true);
+  assert.equal(state.cash, preDealCash + 900);
+  for (let i = 0; i < 100 && !state.twistTriggered; i += 1) {
+    stepNight(state, 0.1, rng);
+  }
+  assert.equal(state.activeTwist, 'showa_backstab');
+  assert.equal(state.backstabActive, true);
+  const preExposeCash = state.cash;
+  assert.equal(triggerDeal(state, 'counter_ad'), true);
+  assert.equal(state.backstabActive, false);
+  assert.equal(state.cash, preExposeCash - DEALS.counter_ad.cost + 700);
+  assert.ok(state.events.some((e) => e.kind === 'banner' && e.key === 'SHOWA EXPOSED! +¥700'));
+  finishNight(state, rng);
+
+  // Night 6: neon_overdrive
+  assert.equal(advanceNight(state, rng), true);
+  for (let i = 0; i < 100 && !state.twistTriggered; i += 1) {
+    stepNight(state, 0.1, rng);
+  }
+  assert.equal(state.activeTwist, 'neon_overdrive');
+  finishNight(state, rng);
+
+  // Dilemma #3: daruma_pact -> darumaAllied on N7 & daruma_ally twist
+  assert.equal(advanceNight(state, rng, 'daruma_pact'), true);
+  assert.equal(state.darumaAllied, true);
+  assert.equal(state.leftRival.toutActive, false);
+  for (let i = 0; i < 100 && !state.twistTriggered; i += 1) {
+    stepNight(state, 0.1, rng);
+  }
+  assert.equal(state.activeTwist, 'daruma_ally');
+  finishNight(state, rng);
+
+  // Night 8: live_tv finale twist
+  assert.equal(advanceNight(state, rng), true);
+  assert.equal(state.darumaAllied, false);
+  for (let i = 0; i < 100 && !state.twistTriggered; i += 1) {
+    stepNight(state, 0.1, rng);
+  }
+  assert.equal(state.activeTwist, 'live_tv');
+
+  // Epilogue variants match branching paths
+  assert.equal(
+    epilogueFor(['bribe_kenji', 'showa_deal'], true),
+    'EPILOGUE: DOTONBORI HUSTLERS—OUTSCHEMED SHOWA!',
+  );
+  assert.equal(
+    epilogueFor(['warn_daruma', 'stay_indie', 'solo_king'], true),
+    'EPILOGUE: LONE DRAGONS—OUT-SHOUTED BOTH RIVALS!',
+  );
+  assert.equal(
+    epilogueFor(['warn_daruma', 'stay_indie', 'daruma_pact'], true),
+    'EPILOGUE: SHINSEKAI FOLK HEROES & DARUMA ALLIES!',
+  );
+  assert.equal(epilogueFor(['showa_deal'], false), 'EPILOGUE: SHOWA BOUGHT YOUR LEASE—REMATCH?');
+});
+
+await test('alternate dilemma path triggers blackout, locals_rally, and cartel_blitz bonus', () => {
+  const rng = seeded(909);
+  const state = createGame(1, rng);
+  state.cash = 25_000;
+  buyFood(state, 'fresh_tako');
+  buyFood(state, 'kushikatsu');
+  state.night = 2;
+  state.phase = 'ledger';
+  assert.equal(advanceNight(state, rng, 'warn_daruma'), true);
+  for (let i = 0; i < 100 && !state.twistTriggered; i += 1) stepNight(state, 0.1, rng);
+  assert.equal(state.activeTwist, 'blackout');
+
+  state.night = 4;
+  state.phase = 'ledger';
+  assert.equal(advanceNight(state, rng, 'stay_indie'), true);
+  for (let i = 0; i < 100 && !state.twistTriggered; i += 1) stepNight(state, 0.1, rng);
+  assert.equal(state.activeTwist, 'locals_rally');
+
+  state.night = 6;
+  state.phase = 'ledger';
+  assert.equal(advanceNight(state, rng, 'solo_king'), true);
+  assert.equal(state.darumaAllied, false);
+  for (let i = 0; i < 100 && !state.twistTriggered; i += 1) stepNight(state, 0.1, rng);
+  assert.equal(state.activeTwist, 'cartel_blitz');
+  assert.equal(state.cartelActive, true);
+  const before = state.cash;
+  assert.equal(triggerDeal(state, 'counter_ad'), true);
+  assert.equal(state.cartelActive, false);
+  assert.equal(state.cash, before - DEALS.counter_ad.cost + 900);
 });
 
 await test('i18n dictionaries stay aligned with matching non-empty keys and placeholders', () => {

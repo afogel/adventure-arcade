@@ -29,6 +29,7 @@ import {
   type NightGoalKind,
   type SignId,
 } from './catalog';
+import { ledgerBeatAfter, TWISTS, twistForNight, type StoryChoiceId, type TwistId } from './story';
 
 export type ScreenPhase = 'title' | 'night' | 'ledger' | 'won' | 'lost';
 export type ShopperKind = 'tourist' | 'local' | 'vip';
@@ -72,7 +73,9 @@ export type SfxId =
   | 'shoo'
   | 'sizzle'
   | 'goal'
-  | 'combo_drop';
+  | 'combo_drop'
+  | 'twist'
+  | 'choice';
 
 export interface Shopper {
   id: number;
@@ -187,6 +190,14 @@ export interface GameState {
   nightGoalDone: boolean;
   nightGoalBonus: number;
   nightGoalsCleared: number;
+  storyChoices: StoryChoiceId[];
+  activeTwist: TwistId | null;
+  twistTriggered: boolean;
+  twistTimer: number;
+  criticPending: boolean;
+  backstabActive: boolean;
+  cartelActive: boolean;
+  darumaAllied: boolean;
   leftRival: RivalState;
   rightRival: RivalState;
   shoppers: Shopper[];
@@ -202,19 +213,36 @@ export interface GameState {
   events: GameEvent[];
 }
 
-function makeRivalsForNight(night: number): { left: RivalState; right: RivalState } {
+export function hasChoice(state: GameState, id: StoryChoiceId): boolean {
+  return state.storyChoices.includes(id);
+}
+
+function makeRivalsForNight(
+  night: number,
+  choices: readonly StoryChoiceId[] = [],
+): { left: RivalState; right: RivalState } {
   const sc = nightScript(night);
+  const darumaRage = night === 4 && choices.includes('bribe_kenji');
+  const darumaPact = night === 7 && choices.includes('daruma_pact');
   return {
     left: {
       side: 'left',
       nameKey: 'DARUMA KATSU',
       open: sc.leftOpen,
       signLevel: sc.leftLevel,
-      basePull: sc.leftBasePull,
+      basePull: darumaPact
+        ? Math.round(sc.leftBasePull * 0.55)
+        : sc.leftBasePull + (darumaRage ? 10 : 0),
       adTimer: 0,
-      adCooldown: sc.leftAdInterval > 0 ? Math.min(5.5, sc.leftAdInterval * 0.55) : 0,
+      adCooldown: darumaPact
+        ? 0
+        : darumaRage
+          ? 3.5
+          : sc.leftAdInterval > 0
+            ? Math.min(5.5, sc.leftAdInterval * 0.55)
+            : 0,
       adStrength: 28,
-      toutActive: sc.leftAdInterval > 0,
+      toutActive: darumaPact ? false : sc.leftAdInterval > 0,
       toutX: 74,
       toutStun: 0,
     },
@@ -223,10 +251,10 @@ function makeRivalsForNight(night: number): { left: RivalState; right: RivalStat
       nameKey: 'SHOWA YAKINIKU',
       open: sc.rightOpen,
       signLevel: sc.rightLevel,
-      basePull: sc.rightBasePull,
+      basePull: sc.rightBasePull + (darumaPact ? 12 : 0),
       adTimer: 0,
       adCooldown: sc.rightAdInterval > 0 ? Math.min(6.5, sc.rightAdInterval * 0.6) : 0,
-      adStrength: 30,
+      adStrength: darumaPact ? 38 : 30,
       toutActive: sc.rightAdInterval > 0,
       toutX: 246,
       toutStun: 0,
@@ -292,6 +320,14 @@ export function createGame(levelIndex: number, rng: () => number): GameState {
     nightGoalDone: false,
     nightGoalBonus: 0,
     nightGoalsCleared: 0,
+    storyChoices: [],
+    activeTwist: null,
+    twistTriggered: false,
+    twistTimer: 0,
+    criticPending: false,
+    backstabActive: false,
+    cartelActive: false,
+    darumaAllied: false,
     leftRival: rivals.left,
     rightRival: rivals.right,
     shoppers: [],
@@ -376,16 +412,22 @@ function checkNightGoal(state: GameState, stats: ShopStats): void {
 
 export function computeRivalPull(rival: RivalState, state: GameState, resist: number): number {
   if (!rival.open) return 0;
+  if (rival.side === 'left' && state.darumaAllied) {
+    return rival.basePull * state.level.rivalScale * 0.55;
+  }
   const counterSuppress = state.dealTimers.counter_ad > 0 ? 0.55 : 1;
   const stunSuppress = rival.toutStun > 0 ? 0.75 : 1;
   const feverSuppress = state.feverTimer > 0 ? 0.45 : 1;
+  const blackoutSuppress =
+    rival.side === 'left' && state.activeTwist === 'blackout' && state.twistTimer > 0 ? 0.45 : 1;
   const adAdd =
     rival.adTimer > 0 && state.dealTimers.counter_ad <= 0 ? rival.adStrength * (1 - resist) : 0;
   return (
     (rival.basePull * state.level.rivalScale + adAdd) *
     counterSuppress *
     stunSuppress *
-    feverSuppress
+    feverSuppress *
+    blackoutSuppress
   );
 }
 
@@ -445,12 +487,48 @@ export function computeShopStats(state: GameState): ShopStats {
     synergies.push('OSAKA SOUL');
   }
 
+  const twistOn = state.twistTimer > 0 && state.activeTwist !== null;
+  if (state.darumaAllied) {
+    speedMult *= 1.15;
+  }
+  if (twistOn && state.activeTwist === 'neon_overdrive') {
+    speedMult *= 1.25;
+  }
   const inFever = state.feverTimer > 0;
   if (inFever) {
     speedMult *= 1.4;
   }
 
-  const tipMultiplier = (1 + hypeBonus + (osakaSoul ? 0.1 : 0)) * (inFever ? 1.5 : 1);
+  let twistTipMult = 1;
+  let twistPull = 0;
+  let walkWeight = WALK_BY_WEIGHT;
+  if (twistOn) {
+    if (state.activeTwist === 'blackout') {
+      twistPull += 25;
+    } else if (state.activeTwist === 'neon_overdrive') {
+      twistPull += 35;
+    } else if (state.activeTwist === 'downpour') {
+      twistTipMult *= 1.35;
+      walkWeight += 18;
+    } else if (state.activeTwist === 'locals_rally') {
+      twistTipMult *= 1.3;
+      localBonus += 0.35;
+    } else if (state.activeTwist === 'live_tv') {
+      twistTipMult *= 1.25;
+    }
+  }
+  if (state.night === 5 && hasChoice(state, 'stay_indie')) {
+    localBonus += 0.2;
+  }
+  if ((state.night === 7 || state.night === 8) && hasChoice(state, 'solo_king')) {
+    twistTipMult *= 1.2;
+  }
+  if (state.backstabActive && state.rightRival.adTimer > 0 && state.dealTimers.counter_ad <= 0) {
+    twistTipMult *= 0.85;
+  }
+
+  const tipMultiplier =
+    (1 + hypeBonus + (osakaSoul ? 0.1 : 0)) * (inFever ? 1.5 : 1) * twistTipMult;
   const expectedTaste = Math.min(5, 1 + Math.floor(signAttention / 56));
   const touristTrapActive =
     signAttention >= 50 && taste < expectedTaste && !state.foods.master_sauce;
@@ -465,11 +543,18 @@ export function computeShopStats(state: GameState): ShopStats {
   const feverPull = inFever ? 75 : 0;
 
   const playerPull =
-    BASE_STALL_ATTN + signAttention + hotspotPull + dealPull + viralPull + calloutPull + feverPull;
+    BASE_STALL_ATTN +
+    signAttention +
+    hotspotPull +
+    dealPull +
+    viralPull +
+    calloutPull +
+    feverPull +
+    twistPull;
   const leftPull = computeRivalPull(state.leftRival, state, adResist);
   const rightPull = computeRivalPull(state.rightRival, state, adResist);
 
-  const denom = playerPull + leftPull + rightPull + WALK_BY_WEIGHT;
+  const denom = playerPull + leftPull + rightPull + walkWeight;
   const sharePct = denom > 0 ? Math.round((playerPull / denom) * 100) : 0;
 
   const tierPrice = PRICE_TIERS[state.priceIndex] ?? PRICE_TIERS[DEFAULT_PRICE_INDEX];
@@ -502,7 +587,7 @@ export function computeShopStats(state: GameState): ShopStats {
     playerPull,
     leftPull,
     rightPull,
-    walkWeight: WALK_BY_WEIGHT,
+    walkWeight,
     sharePct,
     rent,
     fixedCost: rent + signUpkeep,
@@ -616,6 +701,7 @@ export function triggerDeal(state: GameState, id: DealId): boolean {
     if (crushed) {
       state.events.push({ kind: 'banner', key: 'COUNTER BLITZ!', tone: 'cyan', jolt: 6 });
       addFever(state, 6);
+      resolveDisruptionBonus(state, true);
     } else {
       addFever(state, 3);
     }
@@ -704,6 +790,7 @@ export function triggerFever(state: GameState, rng: () => number): boolean {
   }
   state.leftRival.adTimer = 0;
   state.rightRival.adTimer = 0;
+  resolveDisruptionBonus(state, true);
   if (state.leftRival.toutActive)
     state.leftRival.toutStun = Math.max(state.leftRival.toutStun, 3.0);
   if (state.rightRival.toutActive) {
@@ -771,6 +858,9 @@ export function tapStreet(
       state.ticker = { key: 'SHOOED RIVAL TOUT! +¥80' };
       state.events.push({ kind: 'sfx', id: 'shoo' });
       state.events.push({ kind: 'popup', x: rival.toutX, y: 150, key: 'SHOO! +¥80', tone: 'gold' });
+      if (rival.side === 'right') {
+        resolveDisruptionBonus(state, false);
+      }
       if (wasAd) {
         state.events.push({ kind: 'banner', key: 'OUT-SHOUTED!', tone: 'gold', jolt: 4 });
       }
@@ -940,6 +1030,194 @@ function comboBannerFor(combo: number): { key: string; jolt: number } | null {
   return null;
 }
 
+function resolveDisruptionBonus(state: GameState, includeCartel: boolean): void {
+  if (state.backstabActive) {
+    state.backstabActive = false;
+    state.cash += 700;
+    state.nightRevenue += 700;
+    state.hotspot = Math.min(100, state.hotspot + 8);
+    state.peakHotspot = Math.max(state.peakHotspot, state.hotspot);
+    addFever(state, 12);
+    state.events.push({ kind: 'cash', x: 246, y: 146, amount: 700, viral: true });
+    state.events.push({ kind: 'banner', key: 'SHOWA EXPOSED! +¥700', tone: 'cyan', jolt: 6 });
+  }
+  if (includeCartel && state.cartelActive) {
+    state.cartelActive = false;
+    state.cash += 900;
+    state.nightRevenue += 900;
+    state.hotspot = Math.min(100, state.hotspot + 10);
+    state.peakHotspot = Math.max(state.peakHotspot, state.hotspot);
+    addFever(state, 15);
+    state.events.push({ kind: 'cash', x: 160, y: 132, amount: 900, viral: true });
+    state.events.push({ kind: 'banner', key: 'CARTEL CRUSHED! +¥900', tone: 'gold', jolt: 7 });
+  }
+}
+
+function triggerNightTwist(state: GameState, stats: ShopStats, rng: () => number): void {
+  state.twistTriggered = true;
+  const id = twistForNight(state.night, state.storyChoices);
+  state.activeTwist = id;
+  state.twistTimer = 11;
+  const def = TWISTS[id];
+  state.ticker = { key: def.ticker };
+  state.events.push({ kind: 'sfx', id: 'twist' });
+  state.events.push({ kind: 'banner', key: def.banner, tone: def.tone, jolt: def.jolt });
+
+  switch (id) {
+    case 'tour_bus': {
+      const spawns: readonly { kind: ShopperKind; x: number }[] = [
+        { kind: 'tourist', x: 16 },
+        { kind: 'tourist', x: 44 },
+        { kind: 'tourist', x: 296 },
+        { kind: 'vip', x: 270 },
+      ];
+      for (const spec of spawns) {
+        if (state.shoppers.length < 28) {
+          pushShopper(state, stats, rng, {
+            initX: spec.x,
+            forcedKind: spec.kind,
+            forcePlayer: false,
+          });
+        }
+      }
+      break;
+    }
+    case 'downpour': {
+      for (const initX of [24, 294]) {
+        if (state.shoppers.length < 28) {
+          pushShopper(state, stats, rng, { initX, forcedKind: 'tourist', forcePlayer: false });
+        }
+      }
+      break;
+    }
+    case 'kenji_flips': {
+      state.leftRival.toutStun = 5.5;
+      state.leftRival.adTimer = 0;
+      let flipped = 0;
+      for (const s of state.shoppers) {
+        if (flipped >= 3) break;
+        if (s.stage === 'stroll' && (s.targetSide === 'left' || s.targetSide === 'pass')) {
+          s.targetSide = 'player';
+          s.targetX = 128 + ((s.id * 17) % 64);
+          s.hooked = true;
+          flipped += 1;
+        }
+      }
+      for (const initX of [52, 82]) {
+        if (state.shoppers.length < 28) {
+          pushShopper(state, stats, rng, {
+            initX,
+            forcedKind: 'tourist',
+            forcePlayer: true,
+            hooked: true,
+          });
+        }
+      }
+      addFever(state, 12);
+      break;
+    }
+    case 'blackout': {
+      state.leftRival.adTimer = 0;
+      addFever(state, 15);
+      break;
+    }
+    case 'secret_critic': {
+      state.criticPending = true;
+      if (state.shoppers.length < 28) {
+        pushShopper(state, stats, rng, {
+          initX: 28,
+          forcedKind: 'vip',
+          forcePlayer: true,
+          hooked: true,
+        });
+      }
+      break;
+    }
+    case 'showa_backstab': {
+      state.backstabActive = true;
+      state.rightRival.adTimer = 6.5;
+      state.rightRival.toutStun = 0;
+      break;
+    }
+    case 'locals_rally': {
+      const spawns: readonly { kind: ShopperKind; x: number }[] = [
+        { kind: 'local', x: 22 },
+        { kind: 'local', x: 64 },
+        { kind: 'local', x: 288 },
+        { kind: 'vip', x: 256 },
+      ];
+      for (const spec of spawns) {
+        if (state.shoppers.length < 28) {
+          pushShopper(state, stats, rng, {
+            initX: spec.x,
+            forcedKind: spec.kind,
+            forcePlayer: true,
+            hooked: true,
+          });
+        }
+      }
+      addFever(state, 15);
+      break;
+    }
+    case 'neon_overdrive': {
+      if (state.leftRival.open) {
+        state.leftRival.toutStun = Math.max(state.leftRival.toutStun, 3.5);
+      }
+      if (state.rightRival.open) {
+        state.rightRival.toutStun = Math.max(state.rightRival.toutStun, 3.5);
+      }
+      addFever(state, 14);
+      break;
+    }
+    case 'daruma_ally': {
+      state.rightRival.toutStun = 4.0;
+      const spawns: readonly { kind: ShopperKind; x: number }[] = [
+        { kind: 'tourist', x: 52 },
+        { kind: 'tourist', x: 66 },
+        { kind: 'vip', x: 78 },
+      ];
+      for (const spec of spawns) {
+        if (state.shoppers.length < 28) {
+          pushShopper(state, stats, rng, {
+            initX: spec.x,
+            forcedKind: spec.kind,
+            forcePlayer: true,
+            hooked: true,
+          });
+        }
+      }
+      addFever(state, 16);
+      break;
+    }
+    case 'cartel_blitz': {
+      state.cartelActive = true;
+      state.leftRival.adTimer = 5.5;
+      state.rightRival.adTimer = 5.5;
+      break;
+    }
+    case 'live_tv': {
+      const spawns: readonly { kind: ShopperKind; x: number }[] = [
+        { kind: 'vip', x: 26 },
+        { kind: 'vip', x: 294 },
+        { kind: 'tourist', x: 60 },
+        { kind: 'tourist', x: 260 },
+      ];
+      for (const spec of spawns) {
+        if (state.shoppers.length < 28) {
+          pushShopper(state, stats, rng, {
+            initX: spec.x,
+            forcedKind: spec.kind,
+            forcePlayer: true,
+            hooked: true,
+          });
+        }
+      }
+      addFever(state, 15);
+      break;
+    }
+  }
+}
+
 function serveCustomer(
   state: GameState,
   shopper: Shopper,
@@ -962,6 +1240,11 @@ function serveCustomer(
     shopper.eatTimer = 0.85;
     shopper.mood = 'trap';
     state.hotspot = Math.max(0, state.hotspot - 8);
+    if (state.criticPending && shopper.kind === 'vip') {
+      state.criticPending = false;
+      state.hotspot = Math.max(0, state.hotspot - 6);
+      state.events.push({ kind: 'banner', key: '1-STAR REVIEW!', tone: 'pink', jolt: 5 });
+    }
     state.ticker = { key: 'TOURIST TRAP! UPGRADE FOOD QUALITY!' };
     state.events.push({ kind: 'sfx', id: 'trap' });
     state.events.push({ kind: 'popup', x: shopper.x, y: 158, key: 'TRAP!', tone: 'bad' });
@@ -1002,6 +1285,9 @@ function serveCustomer(
   state.peakHotspot = Math.max(state.peakHotspot, state.hotspot);
 
   addFever(state, (shopper.kind === 'vip' ? 6 : 2) + Math.min(2, Math.floor(state.combo / 4)));
+  if (state.activeTwist === 'live_tv' && state.twistTimer > 0) {
+    addFever(state, 2);
+  }
 
   const milestone = comboBannerFor(state.combo);
   if (milestone !== null) {
@@ -1022,7 +1308,17 @@ function serveCustomer(
     state.events.push({ kind: 'sfx', id: 'viral', combo: state.combo });
     state.events.push({ kind: 'cash', x: shopper.x, y: 154, amount: plateRev, viral: true });
     state.events.push({ kind: 'popup', x: shopper.x, y: 144, key: 'VIRAL!', tone: 'gold' });
-    state.events.push({ kind: 'banner', key: 'VIP VIRAL RUSH!', tone: 'cyan', jolt: 5 });
+    if (state.criticPending) {
+      state.criticPending = false;
+      state.cash += 600;
+      state.nightRevenue += 600;
+      state.hotspot = Math.min(100, state.hotspot + 10);
+      state.peakHotspot = Math.max(state.peakHotspot, state.hotspot);
+      state.events.push({ kind: 'cash', x: shopper.x, y: 136, amount: 600, viral: true });
+      state.events.push({ kind: 'banner', key: 'CRITIC AWARD! +¥600', tone: 'gold', jolt: 6 });
+    } else {
+      state.events.push({ kind: 'banner', key: 'VIP VIRAL RUSH!', tone: 'cyan', jolt: 5 });
+    }
   } else {
     shopper.mood = 'happy';
     state.events.push({ kind: 'sfx', id: 'cash', combo: state.combo });
@@ -1116,6 +1412,7 @@ export function stepNight(state: GameState, dt: number, rng: () => number): void
   if (state.viralTimer > 0) state.viralTimer = Math.max(0, state.viralTimer - dt);
   if (state.feverTimer > 0) state.feverTimer = Math.max(0, state.feverTimer - dt);
   if (state.sizzleCooldown > 0) state.sizzleCooldown = Math.max(0, state.sizzleCooldown - dt);
+  if (state.twistTimer > 0) state.twistTimer = Math.max(0, state.twistTimer - dt);
 
   if (state.combo > 0) {
     state.comboTimer -= dt;
@@ -1132,18 +1429,25 @@ export function stepNight(state: GameState, dt: number, rng: () => number): void
   }
 
   const sc = nightScript(state.night);
-  stepRival(state.leftRival, sc.leftAdInterval, state, dt);
-  stepRival(state.rightRival, sc.rightAdInterval, state, dt);
+  const leftAdInterval = state.darumaAllied ? 0 : sc.leftAdInterval;
+  const rightAdInterval = state.night === 7 && state.darumaAllied ? 6.0 : sc.rightAdInterval;
+  stepRival(state.leftRival, leftAdInterval, state, dt);
+  stepRival(state.rightRival, rightAdInterval, state, dt);
 
   const stats = computeShopStats(state);
+  if (!state.twistTriggered && state.nightClock >= 9.5) {
+    triggerNightTwist(state, stats, rng);
+  }
   state.shareSamplesSum += stats.sharePct;
   state.shareSamplesCount += 1;
   checkNightGoal(state, stats);
 
-  // Spawn pedestrians steadily based on night pace + hotspot buzz + lucky raffle + Matsuri Fever
+  // Spawn pedestrians steadily based on night pace + hotspot buzz + lucky raffle + Matsuri Fever + tour bus
+  const tourBusMult = state.activeTwist === 'tour_bus' && state.twistTimer > 0 ? 1.3 : 1;
   const spawnMult =
     (1 + (state.hotspot >= 60 ? 0.16 : 0) + (state.dealTimers.lucky_stamp > 0 ? 0.25 : 0)) *
-    (state.feverTimer > 0 ? 1.55 : 1);
+    (state.feverTimer > 0 ? 1.55 : 1) *
+    tourBusMult;
   state.spawnAccum += dt * sc.spawnRate * spawnMult;
   while (state.spawnAccum >= 1) {
     state.spawnAccum -= 1;
@@ -1247,9 +1551,51 @@ export function stepNight(state: GameState, dt: number, rng: () => number): void
   }
 }
 
-export function advanceNight(state: GameState, rng: () => number): boolean {
+export function advanceNight(
+  state: GameState,
+  rng: () => number,
+  choiceId?: StoryChoiceId,
+): boolean {
   if (state.phase !== 'ledger') return false;
   if (state.night >= TOTAL_NIGHTS) return false;
+
+  const beat = ledgerBeatAfter(state.night, state.storyChoices);
+  if (beat.dilemma !== undefined) {
+    const picked: StoryChoiceId =
+      choiceId === beat.dilemma.a.id || choiceId === beat.dilemma.b.id
+        ? choiceId
+        : beat.dilemma.defaultId;
+    if (!state.storyChoices.includes(picked)) {
+      state.storyChoices.push(picked);
+    }
+    state.events.push({ kind: 'sfx', id: 'choice' });
+    switch (picked) {
+      case 'bribe_kenji':
+        addFever(state, 12);
+        break;
+      case 'warn_daruma':
+        state.hotspot = Math.min(100, state.hotspot + 10);
+        state.peakHotspot = Math.max(state.peakHotspot, state.hotspot);
+        break;
+      case 'showa_deal':
+        state.cash += 900;
+        addFever(state, 15);
+        break;
+      case 'stay_indie':
+        state.hotspot = Math.min(100, state.hotspot + 10);
+        state.peakHotspot = Math.max(state.peakHotspot, state.hotspot);
+        break;
+      case 'daruma_pact':
+        addFever(state, 10);
+        break;
+      case 'solo_king':
+        state.hotspot = Math.min(100, state.hotspot + 12);
+        state.peakHotspot = Math.max(state.peakHotspot, state.hotspot);
+        addFever(state, 30);
+        break;
+    }
+  }
+
   state.night += 1;
   state.nightClock = 0;
   state.nightServed = 0;
@@ -1259,6 +1605,13 @@ export function advanceNight(state: GameState, rng: () => number): boolean {
   state.nightBestCombo = 0;
   state.nightGoalDone = false;
   state.nightGoalBonus = 0;
+  state.activeTwist = null;
+  state.twistTriggered = false;
+  state.twistTimer = 0;
+  state.criticPending = false;
+  state.backstabActive = false;
+  state.cartelActive = false;
+  state.darumaAllied = state.night === 7 && hasChoice(state, 'daruma_pact');
   state.combo = 0;
   state.comboTimer = 0;
   state.feverTimer = 0;
@@ -1277,7 +1630,7 @@ export function advanceNight(state: GameState, rng: () => number): boolean {
     lucky_stamp: 0,
     counter_ad: 0,
   };
-  const rivals = makeRivalsForNight(state.night);
+  const rivals = makeRivalsForNight(state.night, state.storyChoices);
   state.leftRival = rivals.left;
   state.rightRival = rivals.right;
   state.shoppers = [];
