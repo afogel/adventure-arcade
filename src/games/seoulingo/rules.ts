@@ -1,7 +1,7 @@
-// geonbaha: Jim Gee / ZPD Korean language-learning adventure across 7 Seoul itinerary stops
-// (21 handcrafted crew missions). Replaces deckbuilder randomness with structured 3x4 clause banks,
-// Batchim (받침) particle harmony, Nunchi (눈치) register matching, per-word Hangul scaffolding
-// fade (0->1->2->3 ★), zero-penalty Sejong decoding, and ZPD self-repair.
+// seoulingo: Jim Gee / ZPD Korean language-learning adventure across 7 Seoul itinerary stops
+// (21 handcrafted crew missions). Structured 3x4 clause banks, Batchim (받침) particle harmony,
+// Nunchi (눈치) register matching, per-word Hangul scaffolding fade (0->1->2->3 ★), zero-penalty
+// Sejong decoding, ZPD self-repair, live grammar radar, and non-linear Seoul Metro route picking.
 // Kept free of DOM / i18n imports so tests run directly in Node.
 
 import { parsePhrase, type ParseResult } from './grammar';
@@ -118,6 +118,12 @@ export interface BeatSpec {
   bank: ClauseBank;
 }
 
+export interface MetroLine {
+  code: string;
+  color: string;
+  tag: string;
+}
+
 export interface HostSpec {
   id: HostId;
   name: string;
@@ -126,6 +132,8 @@ export interface HostSpec {
   zone: Zone;
   venue: VenueKind;
   baseGoal: number;
+  metroLine: MetroLine;
+  spotlight: CrewWho;
   lessonTitle: string;
   lessonTip: string;
   beats: readonly [BeatSpec, BeatSpec, BeatSpec];
@@ -140,6 +148,8 @@ export const HOSTS: readonly HostSpec[] = [
     zone: 'gangnam',
     venue: 'bar',
     baseGoal: 90,
+    metroLine: { code: 'SB', color: '#f5a200', tag: 'SOV' },
+    spotlight: 'TEB',
     lessonTitle: 'SOV ORDER & WATER',
     lessonTip: 'Korean puts the verb LAST: [item] + [주세요]. Use 한글 to inspect any syllable!',
     beats: [
@@ -153,7 +163,7 @@ export const HOSTS: readonly HostSpec[] = [
         crew: {
           who: 'TEB',
           emoji: '👑',
-          wish: 'Order beer or soju politely!',
+          wish: 'Passport Princess me up! Order beer or soju politely.',
         },
         nunchi: 'polite',
         goal: { kind: 'order', targetItems: ['maekju', 'soju'] },
@@ -216,6 +226,8 @@ export const HOSTS: readonly HostSpec[] = [
     zone: 'jongno',
     venue: 'pocha',
     baseGoal: 105,
+    metroLine: { code: 'L3', color: '#ef7c1c', tag: '하고' },
+    spotlight: 'MOLLY',
     lessonTitle: 'COUNTERS & 하고 PAIRING',
     lessonTip:
       'Join drink 하고 food in one order! Say 둘 for two plates and 잘 먹었어요 when leaving.',
@@ -293,6 +305,8 @@ export const HOSTS: readonly HostSpec[] = [
     zone: 'seochon',
     venue: 'bar',
     baseGoal: 120,
+    metroLine: { code: 'L3', color: '#ef7c1c', tag: '받침' },
+    spotlight: 'ARIELLE',
     lessonTitle: 'BATCHIM (받침) & FORMAL',
     lessonTip: 'Consonant end (받침) takes 을/은/이! Vowel end takes 를/는/가! Stay FORMAL here.',
     beats: [
@@ -374,6 +388,8 @@ export const HOSTS: readonly HostSpec[] = [
     zone: 'hongdae',
     venue: 'bar',
     baseGoal: 120,
+    metroLine: { code: 'L2', color: '#3cb44a', tag: 'VIBE' },
+    spotlight: 'TEB',
     lessonTitle: 'TOAST, VIBE & ENCORE',
     lessonTip:
       'Switch Nunchi cleanly! Cheers with 건배!, hype the upright bass, then order 하나 더!',
@@ -451,6 +467,8 @@ export const HOSTS: readonly HostSpec[] = [
     zone: 'euljiro',
     venue: 'pocha',
     baseGoal: 110,
+    metroLine: { code: 'L2', color: '#3cb44a', tag: 'POCHA' },
+    spotlight: 'CREW',
     lessonTitle: 'HIPJIRO POCHA & NYE',
     lessonTip: 'Pair 소맥 + 노가리 with 하고, ask playfully for 서비스, and ring in 새해 복!!',
     beats: [
@@ -527,6 +545,8 @@ export const HOSTS: readonly HostSpec[] = [
     zone: 'jjimjilbang',
     venue: 'pocha',
     baseGoal: 120,
+    metroLine: { code: 'L3', color: '#ef7c1c', tag: 'SPA' },
+    spotlight: 'MOLLY',
     lessonTitle: 'SAUNA HYDRATION & JEONG',
     lessonTip:
       'Match 받침 carefully: 식혜 를 (vowel) vs 물 을 (consonant). Close with 안녕히 계세요!',
@@ -541,7 +561,7 @@ export const HOSTS: readonly HostSpec[] = [
         crew: {
           who: 'MOLLY',
           emoji: '🧖‍♀️',
-          wish: 'Order 식혜 를 or 물 을 politely (watch 받침)!',
+          wish: 'Scrub off the top layer of skin! Order 식혜 를 or 물 을.',
         },
         nunchi: 'polite',
         goal: { kind: 'hydrate', targetItems: ['sikhye', 'mul'], preferParticle: true },
@@ -604,6 +624,8 @@ export const HOSTS: readonly HostSpec[] = [
     zone: 'seongsu',
     venue: 'bar',
     baseGoal: 135,
+    metroLine: { code: 'L2', color: '#3cb44a', tag: 'FINAL' },
+    spotlight: 'ARIELLE',
     lessonTitle: 'FINAL NUNCHI SYNTHESIS',
     lessonTip: 'Switch from FORMAL → VIBE → FORMAL smoothly using pure Hangul and Batchim harmony!',
     beats: [
@@ -708,6 +730,9 @@ export interface BarState {
 export interface RunState {
   level: LevelSpec;
   barIndex: number;
+  visitedStops: number[];
+  clearedStops: number[];
+  missedStops: number[];
   score: number;
   hearts: number;
   streak: number;
@@ -757,8 +782,27 @@ export function currentBeat(bar: BarState): BeatSpec {
   return bar.spec.beats[bar.beatIndex] ?? bar.spec.beats[0];
 }
 
+export function remainingStopIndices(run: Pick<RunState, 'visitedStops'>): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < HOSTS.length; i++) {
+    if (!run.visitedStops.includes(i)) out.push(i);
+  }
+  return out;
+}
+
+export function recommendedNextStop(run: Pick<RunState, 'visitedStops'>): number | null {
+  const rem = remainingStopIndices(run);
+  return rem[0] ?? null;
+}
+
 export function shouldShowSlots(run: RunState): boolean {
-  return run.level.showSlots && run.barIndex < run.level.slotsStopCap;
+  return run.level.showSlots && run.visitedStops.length - 1 < run.level.slotsStopCap;
+}
+
+export function shouldShowLiveRadar(run: RunState): boolean {
+  if (run.level.id === 0) return true;
+  if (run.level.id === 1 && run.visitedStops.length <= 2) return true;
+  return false;
 }
 
 export function masteredCount(run: Pick<RunState, 'mastery'>): number {
@@ -815,6 +859,9 @@ export function createRun(levelIndex: number): RunState {
   return {
     level,
     barIndex: 0,
+    visitedStops: [0],
+    clearedStops: [],
+    missedStops: [],
     score: 0,
     hearts: START_HEARTS,
     streak: 0,
@@ -1080,14 +1127,17 @@ export function resolveTurn(run: RunState, stripTiles: readonly WordId[]): TurnO
   let clearBonus = 0;
   let runOver = false;
 
+  const isFinalStop = remainingStopIndices(run).length === 0;
+
   if (barCleared && (finishedAllBeats || bar.turnsLeft <= 0 || bar.jeong >= bar.goal)) {
     bar.mood = 'laugh';
     run.barsCleared += 1;
+    if (!run.clearedStops.includes(run.barIndex)) run.clearedStops.push(run.barIndex);
     run.streak += 1;
     if (run.streak > run.bestStreak) run.bestStreak = run.streak;
     clearBonus = 500 + bar.turnsLeft * 200 + run.streak * 150;
     run.score = clamp(run.score + clearBonus, 0, MAX_SCORE);
-    if (run.barIndex === HOSTS.length - 1) {
+    if (isFinalStop) {
       const heartBonus = run.hearts * 250;
       clearBonus += heartBonus;
       run.score = clamp(run.score + heartBonus, 0, MAX_SCORE);
@@ -1096,9 +1146,10 @@ export function resolveTurn(run: RunState, stripTiles: readonly WordId[]): TurnO
     }
   } else if (barFailed) {
     bar.mood = 'stern';
+    if (!run.missedStops.includes(run.barIndex)) run.missedStops.push(run.barIndex);
     run.streak = 0;
     run.hearts = Math.max(0, run.hearts - 1);
-    if (run.hearts <= 0 || run.barIndex === HOSTS.length - 1) {
+    if (run.hearts <= 0 || isFinalStop) {
       run.finished = true;
       runOver = true;
     }
@@ -1128,19 +1179,34 @@ export function resolveTurn(run: RunState, stripTiles: readonly WordId[]): TurnO
   };
 }
 
-export function advanceBar(run: RunState): boolean {
-  if (run.finished || run.barIndex >= HOSTS.length - 1) {
+export function selectNextStop(run: RunState, stopIndex?: number): boolean {
+  if (run.finished) return false;
+  const target = stopIndex ?? recommendedNextStop(run);
+  if (target === null || target < 0 || target >= HOSTS.length) {
     run.finished = true;
     return false;
   }
-  run.barIndex += 1;
-  const nextSpec = HOSTS[run.barIndex];
+  if (run.visitedStops.includes(target)) {
+    const fallback = recommendedNextStop(run);
+    if (fallback === null) {
+      run.finished = true;
+      return false;
+    }
+    return selectNextStop(run, fallback);
+  }
+  const nextSpec = HOSTS[target];
   if (nextSpec === undefined) {
     run.finished = true;
     return false;
   }
+  run.barIndex = target;
+  run.visitedStops.push(target);
   run.bar = makeBarState(nextSpec, run.level);
   return true;
+}
+
+export function advanceBar(run: RunState): boolean {
+  return selectNextStop(run);
 }
 
 export function rankFor(barsCleared: number, mastered: number, discovered: number): string {

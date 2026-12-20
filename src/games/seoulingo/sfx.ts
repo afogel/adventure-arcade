@@ -1,4 +1,4 @@
-// geonbaha: chiptune Seoul bar-comedy sound effects built on engine/audio.ts.
+// seoulingo: chiptune Seoul adventure sound effects built on engine/audio.ts.
 
 import { beep } from '../engine/audio';
 

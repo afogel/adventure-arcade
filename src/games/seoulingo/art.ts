@@ -1,9 +1,9 @@
-// geonbaha: 160x240 scene renderer (4x on 640x960 canvas) — SNES sprites (Seoul venues, cast,
-// Korean drinks & anju) with animated neighborhood atmosphere, procedural fallback, and compact
-// counter HUD meters.
+// seoulingo: 160x240 scene renderer (4x on 640x960 canvas) — SNES sprites (Seoul venues, 4-friend
+// crew Ariel/Arielle/Molly/TEB, 7 hosts, Korean drinks & anju) with Metro line badges, animated
+// atmosphere, procedural fallback, and compact counter HUD meters.
 
 import { clamp, pixelPainter, textPainter } from '../engine/draw';
-import type { BarState, HostId, Mood } from './rules';
+import type { BarState, CrewWho, HostId, Mood } from './rules';
 import type { ItemArt } from './vocab';
 
 export const W = 160;
@@ -12,26 +12,33 @@ export const SCALE = 4;
 
 export const FACE_W = 39;
 export const FACE_H = 37;
-export const COUPLE_W = 31;
-export const COUPLE_H = 29;
+export const CREW_W = 27;
+export const CREW_H = 26;
 export const CUP_SIZE = 14;
 
 export type CoupleMood = 'calm' | 'speak' | 'tipsy' | 'cheer' | 'flustered';
 
-export interface GeonbahaSprites {
+export interface SeoulingoSprites {
   faces: HTMLImageElement;
   drinks: HTMLImageElement;
   bars: Readonly<Record<HostId, HTMLImageElement>>;
 }
 
+const CREW_LAYOUT: readonly { who: Exclude<CrewWho, 'CREW'>; row: number; x: number }[] = [
+  { who: 'ARIEL', row: 0, x: 0 },
+  { who: 'ARIELLE', row: 1, x: 23 },
+  { who: 'MOLLY', row: 2, x: 110 },
+  { who: 'TEB', row: 3, x: 133 },
+];
+
 const HOST_ROW: Readonly<Record<HostId, number>> = {
-  minho: 2,
-  sunja: 3,
-  jiwon: 4,
-  dongwoo: 5,
-  bong: 6,
-  okhee: 7,
-  yuna: 8,
+  minho: 4,
+  sunja: 5,
+  jiwon: 6,
+  dongwoo: 7,
+  bong: 8,
+  okhee: 9,
+  yuna: 10,
 };
 
 const MOOD_COL: Readonly<Record<Mood, number>> = {
@@ -100,7 +107,7 @@ export interface RenderState {
   mastered: number;
   hearts: number;
   coupleMood: CoupleMood;
-  sprites?: GeonbahaSprites;
+  sprites?: SeoulingoSprites;
   displayJeong: number;
   nunchiFlash: number;
   shake: number;
@@ -545,18 +552,41 @@ function drawCounterTopAndDrinks(ctx: CanvasRenderingContext2D, state: RenderSta
   }
 }
 
-function drawCouplePortraits(
-  ctx: CanvasRenderingContext2D,
-  state: RenderState,
-  time: number,
-): void {
+function drawCrewPortraits(ctx: CanvasRenderingContext2D, state: RenderState, time: number): void {
   const facesAsset = state.sprites?.faces;
   if (!isLoaded(facesAsset)) return;
-  const col = COUPLE_COL[state.coupleMood];
-  const arielBob = state.coupleMood === 'cheer' ? (Math.sin(time * 14) > 0 ? -1 : 0) : 0;
-  const arielleBob = state.coupleMood === 'cheer' ? (Math.sin(time * 14 + 1.4) > 0 ? -1 : 0) : 0;
-  drawSnesFace(ctx, facesAsset, 0, col, 1, 53 + arielBob, COUPLE_W, COUPLE_H);
-  drawSnesFace(ctx, facesAsset, 1, col, 128, 53 + arielleBob, COUPLE_W, COUPLE_H);
+  const px = pixelPainter(ctx);
+  const beat = state.bar.spec.beats[state.bar.beatIndex] ?? state.bar.spec.beats[0];
+  const baseCol = COUPLE_COL[state.coupleMood];
+
+  for (let i = 0; i < CREW_LAYOUT.length; i++) {
+    const member = CREW_LAYOUT[i];
+    if (member === undefined) continue;
+    const isSpot = beat.crew.who === member.who;
+    const col = isSpot && state.coupleMood === 'calm' ? COUPLE_COL.speak : baseCol;
+    const bob =
+      state.coupleMood === 'cheer'
+        ? Math.sin(time * 14 + i * 1.1) > 0
+          ? -2
+          : 0
+        : isSpot
+          ? Math.sin(time * 5.2) > 0
+            ? -1
+            : 0
+          : 0;
+    const lift = isSpot ? -3 : 0;
+    const drawY = 56 + lift + bob;
+    drawSnesFace(ctx, facesAsset, member.row, col, member.x, drawY, CREW_W, CREW_H);
+
+    // Subtle golden pixel caret above the spotlighted crew member
+    if (isSpot) {
+      const cx = member.x + Math.floor(CREW_W / 2);
+      const cy = drawY - 3;
+      px('#160d12', cx - 2, cy - 1, 5, 2);
+      px('#ffd257', cx - 1, cy - 1, 3, 1);
+      px('#ffd257', cx, cy, 1, 1);
+    }
+  }
 }
 
 function drawMeters(ctx: CanvasRenderingContext2D, state: RenderState, time: number): void {
@@ -660,12 +690,15 @@ export function drawScene(ctx: CanvasRenderingContext2D, state: RenderState, tim
   }
   drawEaves(ctx, state.bar.spec.id);
 
-  // Compact Crew Wish Tag tucked under the eaves above the host's head
+  // Compact Seoul Metro line badge + Crew Wish tag tucked under the eaves above the host
   const beat = state.bar.spec.beats[state.bar.beatIndex] ?? state.bar.spec.beats[0];
-  px('rgba(12, 16, 27, 0.78)', 58, 19, 44, 8);
-  px('#4b6ba8', 58, 19, 44, 1);
-  px('#4b6ba8', 58, 26, 44, 1);
-  txt(beat.crew.who, 80, 20, '#ffd257', 5, 'center');
+  const line = state.bar.spec.metroLine;
+  px('rgba(12, 16, 27, 0.84)', 50, 19, 60, 8);
+  px(line.color, 50, 19, 14, 8);
+  txt(line.code, 57, 20, '#0b0e17', 5, 'center');
+  px('#4b6ba8', 64, 19, 46, 1);
+  px('#4b6ba8', 64, 26, 46, 1);
+  txt(beat.crew.who, 87, 20, '#ffd257', 5, 'center');
 
   if (isLoaded(facesAsset)) {
     const laughBob = state.bar.mood === 'laugh' ? (Math.sin(time * 16) > 0 ? -1 : 0) : 0;
@@ -684,7 +717,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, state: RenderState, tim
   }
 
   drawCounterTopAndDrinks(ctx, state);
-  drawCouplePortraits(ctx, state, time);
+  drawCrewPortraits(ctx, state, time);
   drawMeters(ctx, state, time);
 
   // Midnight indigo tiled/slatted Seoul menu wall behind lower HTML board (y = 100..240)

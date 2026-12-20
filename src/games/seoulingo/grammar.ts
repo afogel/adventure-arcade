@@ -1,4 +1,4 @@
-// geonbaha: pure Korean SOV word-order parser with live Batchim (받침) particle harmony,
+// seoulingo: pure Korean SOV word-order parser with live Batchim (받침) particle harmony,
 // speech-level classification (formal / polite / vibe), and ZPD self-repair diagnostics.
 // Kept free of DOM / i18n imports so tests run directly in Node.
 

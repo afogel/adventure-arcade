@@ -6,11 +6,11 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
     />
-    <title>Geonbaha!</title>
+    <title>Seoulingo!</title>
     <link rel="stylesheet" href="../engine/font.css" />
     <link rel="stylesheet" href="../engine/base.css" />
     <style>
-      /* Geonbaha!: Seoul Nunchi & Hangul ZPD adventure across 7 itinerary stops. */
+      /* Seoulingo!: Seoul Metro Nunchi & Hangul ZPD adventure across 7 itinerary stops. */
       :root {
         --bg: #0b0e18;
         --ink: #fff6e6;
@@ -91,12 +91,43 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
-        gap: 1cqw;
+        gap: 0.8cqw;
         margin-bottom: 0.28cqw;
         font-size: 1.52cqw;
       }
+      .say-badges {
+        display: flex;
+        align-items: center;
+        gap: 0.55cqw;
+        flex-shrink: 0;
+      }
       #say-who {
         color: #ffd257;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
+      }
+      #radar {
+        color: #dff0ff;
+        background: #10243d;
+        border: 0.25cqw solid #54a8ff;
+        padding: 0.18cqw 0.5cqw;
+        font-size: 1.24cqw;
+        white-space: nowrap;
+      }
+      #radar[hidden] {
+        display: none;
+      }
+      #radar[data-tone='good'] {
+        background: #14261a;
+        border-color: #6bc454;
+        color: #d7f7b0;
+      }
+      #radar[data-tone='warn'] {
+        background: #2b2210;
+        border-color: #ffd257;
+        color: #ffe799;
       }
       #say-nunchi {
         color: #fff8eb;
@@ -104,6 +135,7 @@
         border: 0.25cqw solid #55b868;
         padding: 0.18cqw 0.55cqw;
         font-size: 1.32cqw;
+        white-space: nowrap;
       }
       #say-nunchi[data-nunchi='formal'] {
         background: #362a10;
@@ -123,6 +155,12 @@
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+      #say-ko .kw {
+        color: #ffd257;
+        text-decoration: underline;
+        text-decoration-color: #ffd25788;
+        text-underline-offset: 0.14em;
       }
       #say-roman {
         font-size: 1.4cqw;
@@ -556,9 +594,97 @@
         color: #b5c3de;
       }
       #between-rows {
-        font-size: 2.4cqw;
-        line-height: 1.85;
-        margin: 0.7em 0 1em;
+        font-size: 2.1cqw;
+        line-height: 1.55;
+        margin: 0.4em 0 0.65em;
+      }
+      #route-label {
+        font-size: 1.85cqw;
+        color: #9fd8ff;
+        margin: 0.35em 0 0.45em;
+      }
+      #route-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.85cqw;
+        margin: 0 0 1.25cqw;
+        text-align: start;
+      }
+      .stop-card {
+        font: inherit;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6cqw;
+        padding: 0.72cqw 0.9cqw;
+        background: #0d1220;
+        color: #fff6e6;
+        border: 0.38cqw solid #3a4f78;
+        box-shadow: 0.25cqw 0.25cqw 0 #000;
+        font-size: 1.62cqw;
+        line-height: 1.22;
+        cursor: pointer;
+        text-align: start;
+        overflow: hidden;
+      }
+      .stop-card.rec {
+        border-color: #ffd257;
+        background: #1b2236;
+      }
+      .stop-card.cleared {
+        border-color: #55b868;
+        background: #12241a;
+        opacity: 0.85;
+        cursor: default;
+        box-shadow: none;
+      }
+      .stop-card.missed {
+        border-color: #d9534f;
+        background: #241418;
+        opacity: 0.78;
+        cursor: default;
+        box-shadow: none;
+      }
+      .stop-card.current {
+        border-color: #4aa3ff;
+        background: #132238;
+        opacity: 0.9;
+        cursor: default;
+        box-shadow: none;
+      }
+      .stop-left {
+        display: flex;
+        align-items: center;
+        gap: 0.55cqw;
+        min-width: 0;
+      }
+      .stop-dot {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 3.4cqw;
+        padding: 0.16cqw 0.3cqw;
+        font-size: 1.22cqw;
+        color: #0b0e17;
+        font-weight: 700;
+        flex-shrink: 0;
+      }
+      .stop-name {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .stop-tag {
+        font-size: 1.25cqw;
+        color: #ffd257;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .stop-card.cleared .stop-tag {
+        color: #8fd14f;
+      }
+      .stop-card.missed .stop-tag {
+        color: #ff7a6a;
       }
       .sr {
         position: absolute;
@@ -576,7 +702,7 @@
         id="game"
         width="640"
         height="960"
-        aria-label="Korean Seoul itinerary language-learning adventure: complete 21 crew missions using SOV word order, Batchim harmony, Nunchi register, and Hangul decoding"
+        aria-label="Seoulingo! Seoul itinerary Korean language-learning adventure: complete 21 crew missions using SOV word order, Batchim harmony, Nunchi register, live grammar radar, and Hangul decoding"
         data-i18n-attr="aria-label"
       ></canvas>
       <div id="hud">
@@ -598,7 +724,12 @@
 
       <div id="board" hidden>
         <div id="say" hidden aria-live="polite">
-          <div class="say-head"><span id="say-who"></span><span id="say-nunchi"></span></div>
+          <div class="say-head">
+            <span id="say-who"></span>
+            <span class="say-badges"
+              ><span id="radar" hidden></span><span id="say-nunchi"></span
+            ></span>
+          </div>
           <div id="say-ko" dir="ltr"></div>
           <div id="say-roman" dir="ltr"></div>
           <div id="say-mission"></div>
@@ -619,27 +750,31 @@
 
       <div class="overlay" id="title">
         <div class="panel">
-          <h1>GEONBAHA!</h1>
+          <h1>SEOULINGO!</h1>
           <p class="pink" data-i18n="pink">
-            Ariel &amp; Arielle + Molly &amp; TEB. 7 Seoul stops. 21 missions.<br />Master Hangul,
-            Batchim &amp; Nunchi from Gangnam to Seongsu!
+            Ariel, Arielle, Molly &amp; TEB. 7 Seoul Metro stops. 21 missions.<br />Pick your own
+            route and master Hangul, Batchim &amp; Nunchi!
           </p>
           <p class="goal" data-i18n="goal">
             <span class="y">LEARN BY PLAYING</span> Complete crew missions in real Korean<br />as
             romanization <span class="g">fades into pure 한글</span>!
           </p>
           <p class="rules" data-i18n="rules">
-            <span class="y">READ NUNCHI</span> Match each stop’s tone (<i>FORMAL</i> /
-            <i>POLITE</i> / <i>VIBE</i>).<br /><span class="b">BATCHIM 받침</span> Consonant end →
-            <i>을/은/이</i>, vowel end → <i>를/는/가</i>.<br /><span class="g">한글 DECODE</span>
-            Inspect any tile’s syllables free — no penalty!<br /><span class="y">SELF-REPAIR</span>
-            Slips give a targeted hint so you fix it yourself.
+            <span class="y">LIVE RADAR</span> Highlights Batchim &amp; word order as you build.<br /><span
+              class="b"
+              >BATCHIM 받침</span
+            >
+            Consonant end → <i>을/은/이</i>, vowel end → <i>를/는/가</i>.<br /><span class="g"
+              >한글 DECODE</span
+            >
+            Inspect any tile’s syllables free — no penalty!<br /><span class="y">METRO MAP</span>
+            Stamp each neighborhood &amp; choose your next Seoul stop.
           </p>
           <p class="rules keys" data-i18n="keys">KEYS: 1-9/0/-/=, BACKSPACE, C, D, ENTER, P</p>
           <p class="pick" data-i18n>PICK A LEVEL</p>
           <div class="lvls">
             <button class="btn lvl l0" id="start" data-level="0" type="button" data-i18n>
-              GUIDED <span>x1</span><small data-i18n>slots &amp; repairs</small></button
+              GUIDED <span>x1</span><small data-i18n>radar &amp; repairs</small></button
             ><button class="btn lvl l1" data-level="1" type="button" data-i18n>
               TRAVELER <span>x1.5</span><small data-i18n>fading Hangul</small></button
             ><button class="btn lvl l2" data-level="2" type="button" data-i18n>
@@ -664,9 +799,11 @@
 
       <div class="overlay" id="between" hidden>
         <div class="panel">
-          <h1 id="between-head">DAEBAK!!</h1>
+          <h1 id="between-head">STAMPED!</h1>
           <p class="pink" id="between-place"></p>
           <div id="between-rows"></div>
+          <p id="route-label" data-i18n>PICK YOUR NEXT SEOUL STOP</p>
+          <div id="route-grid"></div>
           <button class="btn" id="nextbar" type="button" data-i18n>NEXT STOP</button>
         </div>
       </div>
