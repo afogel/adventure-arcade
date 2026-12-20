@@ -17,6 +17,9 @@
         --red: #d93b3b;
         --yellow: #ffd257;
         --panel: #141a2b;
+        --ui-font:
+          'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', -apple-system, BlinkMacSystemFont,
+          'Segoe UI', system-ui, sans-serif;
       }
       #stage {
         touch-action: manipulation;
@@ -27,7 +30,7 @@
       #hud {
         z-index: 3;
         padding: 1.4cqw 2cqw;
-        font-size: 3cqw;
+        font-size: 3.3cqw;
       }
       #hud .row {
         gap: 1.4cqw;
@@ -42,7 +45,7 @@
       #bookbtn {
         pointer-events: auto;
         font: inherit;
-        font-size: 2.5cqw;
+        font-size: 2.8cqw;
         color: var(--ink);
         background: #0c1222cc;
         border: 0.3cqw solid #d9e4ff;
@@ -59,12 +62,12 @@
         left: 0;
         right: 0;
         top: 62.5cqw;
-        bottom: 1.4cqw;
+        bottom: 1.2cqw;
         z-index: 2;
-        padding: 0 1.9cqw;
+        padding: 0 1.6cqw;
         display: flex;
         flex-direction: column;
-        gap: 0.85cqw;
+        gap: 0.7cqw;
       }
       #board[hidden] {
         display: none;
@@ -72,17 +75,19 @@
 
       /* Host speech + Crew mission banner */
       #say {
-        height: 13.6cqw;
-        min-height: 13.6cqw;
+        height: 17.5cqw;
+        min-height: 17.5cqw;
         overflow: hidden;
         background: #141d30;
         color: #f7efe0;
         border: 0.45cqw solid #4d6ca3;
         border-left: 1.1cqw solid #ffd257;
         box-shadow: 0.45cqw 0.45cqw 0 #0009;
-        padding: 0.7cqw 1.2cqw;
-        font-size: 1.85cqw;
-        line-height: 1.25;
+        padding: 0.75cqw 1.3cqw;
+        font-family: var(--ui-font);
+        font-weight: 700;
+        font-size: 2.65cqw;
+        line-height: 1.2;
       }
       #say[hidden] {
         display: none;
@@ -92,8 +97,10 @@
         justify-content: space-between;
         align-items: center;
         gap: 0.8cqw;
-        margin-bottom: 0.28cqw;
-        font-size: 1.52cqw;
+        margin-bottom: 0.2cqw;
+        font-family: var(--ui-font);
+        font-weight: 800;
+        font-size: 2.45cqw;
       }
       .say-badges {
         display: flex;
@@ -112,8 +119,8 @@
         color: #dff0ff;
         background: #10243d;
         border: 0.25cqw solid #54a8ff;
-        padding: 0.18cqw 0.5cqw;
-        font-size: 1.24cqw;
+        padding: 0.14cqw 0.55cqw;
+        font-size: 2.25cqw;
         white-space: nowrap;
       }
       #radar[hidden] {
@@ -133,8 +140,8 @@
         color: #fff8eb;
         background: #132a1d;
         border: 0.25cqw solid #55b868;
-        padding: 0.18cqw 0.55cqw;
-        font-size: 1.32cqw;
+        padding: 0.14cqw 0.55cqw;
+        font-size: 2.25cqw;
         white-space: nowrap;
       }
       #say-nunchi[data-nunchi='formal'] {
@@ -148,10 +155,12 @@
         color: #ff99a4;
       }
       #say-ko {
-        font-size: 1.92cqw;
-        line-height: 1.22;
+        font-family: var(--ui-font);
+        font-weight: 800;
+        font-size: 3.45cqw;
+        line-height: 1.18;
         color: #fff8eb;
-        margin-bottom: 0.18cqw;
+        margin-bottom: 0.14cqw;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -163,10 +172,12 @@
         text-underline-offset: 0.14em;
       }
       #say-roman {
-        font-size: 1.4cqw;
-        line-height: 1.2;
+        font-family: var(--ui-font);
+        font-weight: 700;
+        font-size: 2.55cqw;
+        line-height: 1.16;
         color: #c9bfa0;
-        margin-bottom: 0.2cqw;
+        margin-bottom: 0.14cqw;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -175,8 +186,10 @@
         display: none;
       }
       #say-mission {
-        font-size: 1.48cqw;
-        line-height: 1.22;
+        font-family: var(--ui-font);
+        font-weight: 800;
+        font-size: 2.4cqw;
+        line-height: 1.18;
         color: #9ecae8;
         white-space: nowrap;
         overflow: hidden;
@@ -185,17 +198,17 @@
 
       /* Korean Clause Strip with ZPD slot placeholders */
       #strip {
-        height: 9.2cqw;
-        min-height: 9.2cqw;
+        height: 10.6cqw;
+        min-height: 10.6cqw;
         background: #0d121f;
         border: 0.5cqw solid #2563c9;
         box-shadow:
           inset 0 0 0 0.28cqw #17284a,
           0.45cqw 0.45cqw 0 #000;
-        padding: 0.7cqw 0.8cqw;
+        padding: 0.6cqw 0.75cqw;
         display: flex;
         align-items: stretch;
-        gap: 0.7cqw;
+        gap: 0.65cqw;
         overflow-x: auto;
       }
       #stage[data-repair='1'] #strip {
@@ -212,8 +225,10 @@
         justify-content: center;
         border: 0.3cqw dashed #4b6ba8;
         background: #141c2e;
-        color: #7c92bd;
-        font-size: 1.42cqw;
+        color: #8ea6d1;
+        font-family: var(--ui-font);
+        font-weight: 800;
+        font-size: 2.45cqw;
         padding: 0.2cqw 0.4cqw;
         white-space: nowrap;
         overflow: hidden;
@@ -223,20 +238,23 @@
         width: 100%;
         align-self: center;
         text-align: center;
-        font-size: 1.72cqw;
+        font-family: var(--ui-font);
+        font-weight: 800;
+        font-size: 2.85cqw;
         color: #8ea0c4;
       }
       .chip {
-        font: inherit;
+        font-family: var(--ui-font);
+        font-weight: 800;
         flex: 0 1 auto;
         height: 100%;
-        min-width: 5.8cqw;
-        line-height: 1.1;
+        min-width: 7cqw;
+        line-height: 1.08;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        padding: 0.28cqw 0.95cqw;
+        padding: 0.22cqw 1.05cqw;
         color: #161b29;
         background: #f6ecd8;
         border: 0.38cqw solid #2d3854;
@@ -246,16 +264,16 @@
         touch-action: manipulation;
       }
       .chip .k {
-        font-size: 1.85cqw;
-        line-height: 1.1;
+        font-size: 3.45cqw;
+        line-height: 1.08;
         color: #161b29;
         white-space: nowrap;
       }
       .chip .r {
-        font-size: 1.32cqw;
-        line-height: 1.1;
+        font-size: 2.35cqw;
+        line-height: 1.08;
         color: #465475;
-        margin-top: 0.2cqw;
+        margin-top: 0.14cqw;
         white-space: nowrap;
       }
       .chip.role-noun {
@@ -276,15 +294,17 @@
 
       /* Feedback + Sejong Jamo Decoder bar */
       #feedback {
-        height: 7.4cqw;
-        min-height: 7.4cqw;
+        height: 8.6cqw;
+        min-height: 8.6cqw;
         display: flex;
         align-items: center;
         justify-content: center;
         text-align: center;
-        font-size: 1.56cqw;
-        line-height: 1.28;
-        padding: 0.35cqw 0.9cqw;
+        font-family: var(--ui-font);
+        font-weight: 700;
+        font-size: 2.7cqw;
+        line-height: 1.24;
+        padding: 0.35cqw 1cqw;
         overflow: hidden;
         color: #f6ead4;
         background: #141a2b;
@@ -316,25 +336,26 @@
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         grid-template-rows: repeat(3, minmax(0, 1fr));
-        gap: 0.9cqw;
+        gap: 0.75cqw;
         min-height: 0;
         flex: 1 1 auto;
       }
       .tile {
-        font: inherit;
+        font-family: var(--ui-font);
+        font-weight: 800;
         position: relative;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 0.25cqw;
-        padding: 0.95cqw 0.35cqw 0.35cqw;
+        gap: 0.12cqw;
+        padding: 0.55cqw 0.3cqw 0.25cqw;
         min-height: 0;
         overflow: hidden;
         color: #161b29;
         background: #f6ecd8;
         border: 0.45cqw solid #25304a;
-        border-top: 0.95cqw solid #6d7ea3;
+        border-top: 0.9cqw solid #6d7ea3;
         box-shadow: 0.45cqw 0.5cqw 0 #000b;
         cursor: pointer;
         touch-action: manipulation;
@@ -357,41 +378,56 @@
         box-shadow: 0.15cqw 0.15cqw 0 #000;
       }
       .tile .kn {
-        font-size: 1.95cqw;
+        font-size: 3.4cqw;
         color: #161b29;
-        line-height: 1.12;
+        line-height: 1.08;
+        white-space: nowrap;
       }
       .tile.big-ko .kn {
-        font-size: 2.35cqw;
+        font-size: 4.1cqw;
+      }
+      .tile.long-ko .kn {
+        font-size: 2.9cqw;
+      }
+      .tile.big-ko.long-ko .kn {
+        font-size: 3.35cqw;
       }
       .tile .rm {
-        font-size: 1.42cqw;
-        line-height: 1.1;
+        font-size: 2.45cqw;
+        font-weight: 700;
+        line-height: 1.08;
         color: #3e4d70;
-        overflow-wrap: anywhere;
+        white-space: nowrap;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .tile .gl {
-        font-size: 1.24cqw;
+        font-size: 2.2cqw;
+        font-weight: 700;
         color: #255599;
-        line-height: 1.1;
-        overflow-wrap: anywhere;
+        line-height: 1.08;
+        white-space: nowrap;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .tile .stars {
         position: absolute;
-        top: 0.22cqw;
-        right: 0.32cqw;
-        font-size: 1.12cqw;
+        top: 0.14cqw;
+        right: 0.28cqw;
+        font-size: 2.05cqw;
         line-height: 1;
         color: #d98a1b;
         letter-spacing: -0.1em;
       }
       .tile .batchim-dot {
         position: absolute;
-        top: 0.26cqw;
-        left: 0.32cqw;
-        font-size: 1.05cqw;
+        top: 0.16cqw;
+        left: 0.26cqw;
+        font-size: 1.9cqw;
         line-height: 1;
-        padding: 0.1cqw 0.22cqw;
+        padding: 0.08cqw 0.24cqw;
         background: #161b29d0;
         color: #ffd257;
       }
@@ -425,11 +461,11 @@
       #actions {
         display: grid;
         grid-template-columns: 1fr 1.35fr 1.5fr;
-        gap: 1cqw;
+        gap: 0.9cqw;
       }
       .act {
         font: inherit;
-        font-size: 2.35cqw;
+        font-size: 2.6cqw;
         height: 7.8cqw;
         min-height: 7.8cqw;
         border: 0.6cqw solid var(--ink);
@@ -437,6 +473,7 @@
         cursor: pointer;
         touch-action: manipulation;
         padding: 0.2em 0.18em;
+        white-space: nowrap;
       }
       .act:active:not(:disabled) {
         transform: translate(0.4cqw, 0.4cqw);
@@ -452,6 +489,9 @@
         border-color: #9cb0d9;
       }
       #decode {
+        font-family: var(--ui-font);
+        font-weight: 800;
+        font-size: 3.1cqw;
         background: #1b4f8c;
         color: #fff6e6;
         border-color: #9fd8ff;
@@ -465,14 +505,14 @@
         background: #d93b3b;
         color: #fff6e6;
         border-color: #ffd257;
-        font-size: 2.8cqw;
+        font-size: 3.05cqw;
       }
 
       /* Overlays */
       .overlay {
         position: fixed;
         z-index: 4;
-        padding: 3.2cqw;
+        padding: 3cqw;
         background: #0a0d17cc;
       }
       .panel {
@@ -481,50 +521,57 @@
         box-shadow:
           inset 0 0 0 0.42cqw #2563c9,
           1.1cqw 1.1cqw 0 #000;
-        padding: 2.5cqw 2.2cqw;
-        font-size: 2.9cqw;
+        padding: 2.4cqw 2.2cqw;
+        font-size: 3cqw;
       }
       .panel h1 {
-        font-size: 6.2cqw;
+        font-size: 6.4cqw;
       }
       .panel h2 {
-        font-size: 4.1cqw;
+        font-size: 4.4cqw;
         color: var(--yellow);
         margin: 0 0 0.45em;
       }
       .panel .pink {
         color: #ffb7a8;
-        font-size: 2.35cqw;
+        font-family: var(--ui-font);
+        font-weight: 700;
+        font-size: 3.15cqw;
+        line-height: 1.38;
       }
       .panel .goal {
-        font-size: 2.35cqw;
-        line-height: 1.6;
+        font-family: var(--ui-font);
+        font-weight: 700;
+        font-size: 3.05cqw;
+        line-height: 1.38;
         border: 0.5cqw dashed var(--yellow);
-        padding: 0.5em 0.35em;
-        margin: 0 0 0.7em;
+        padding: 0.45em 0.45em;
+        margin: 0 0 0.55em;
       }
       .panel .rules {
-        font-size: 2.02cqw;
-        line-height: 1.56;
+        font-family: var(--ui-font);
+        font-weight: 700;
+        font-size: 2.8cqw;
+        line-height: 1.42;
         text-align: start;
-        margin: 0 0 0.6em;
+        margin: 0 0 0.55em;
       }
       .panel .rules i {
         font-style: normal;
         color: #9fd8ff;
       }
       .panel .rules.keys {
-        font-size: 1.75cqw;
-        opacity: 0.78;
+        font-size: 2.25cqw;
+        opacity: 0.82;
         text-align: center;
       }
       .btn {
         color: #101421;
       }
       .lvl {
-        font-size: 2.25cqw;
-        line-height: 1.42;
-        padding: 0.78em 0.14em;
+        font-size: 2.55cqw;
+        line-height: 1.38;
+        padding: 0.72em 0.14em;
         border-width: 0.65cqw;
       }
       .lvl.l2 {
@@ -532,19 +579,31 @@
       }
       .lvl small {
         display: block;
-        font-size: 1.6cqw;
-        margin-top: 0.4em;
-        opacity: 0.88;
+        font-family: var(--ui-font);
+        font-weight: 700;
+        font-size: 2.35cqw;
+        margin-top: 0.28em;
+        opacity: 0.92;
       }
       .btn.ghost {
         background: #334066;
+      }
+      #book-sub,
+      #stats,
+      #mode {
+        font-family: var(--ui-font);
+        font-weight: 700;
+        font-size: 2.75cqw;
+        line-height: 1.38;
       }
 
       /* Pocket Phrasebook & Sejong Mini-Guide */
       #book-guide {
         text-align: start;
-        font-size: 1.68cqw;
-        line-height: 1.45;
+        font-family: var(--ui-font);
+        font-weight: 700;
+        font-size: 2.6cqw;
+        line-height: 1.35;
         background: #10243d;
         border: 0.35cqw solid #54a8ff;
         padding: 0.9cqw 1.1cqw;
@@ -563,7 +622,9 @@
         margin-bottom: 1.4cqw;
       }
       .book-sec h3 {
-        font-size: 2.2cqw;
+        font-family: var(--ui-font);
+        font-weight: 800;
+        font-size: 3.05cqw;
         color: var(--yellow);
         margin: 0 0 0.7cqw;
         border-bottom: 0.35cqw solid #3a4f78;
@@ -577,8 +638,10 @@
         margin-bottom: 0.65cqw;
         background: #0e1320;
         border: 0.35cqw solid #3a4f78;
-        font-size: 1.8cqw;
-        line-height: 1.4;
+        font-family: var(--ui-font);
+        font-weight: 700;
+        font-size: 2.85cqw;
+        line-height: 1.32;
       }
       .book-row.locked {
         opacity: 0.55;
@@ -590,16 +653,20 @@
         color: #fff4df;
       }
       .book-note {
-        font-size: 1.52cqw;
+        font-size: 2.45cqw;
         color: #b5c3de;
       }
       #between-rows {
-        font-size: 2.1cqw;
-        line-height: 1.55;
-        margin: 0.4em 0 0.65em;
+        font-family: var(--ui-font);
+        font-weight: 700;
+        font-size: 2.85cqw;
+        line-height: 1.38;
+        margin: 0.3em 0 0.55em;
       }
       #route-label {
-        font-size: 1.85cqw;
+        font-family: var(--ui-font);
+        font-weight: 800;
+        font-size: 2.65cqw;
         color: #9fd8ff;
         margin: 0.35em 0 0.45em;
       }
@@ -611,17 +678,18 @@
         text-align: start;
       }
       .stop-card {
-        font: inherit;
+        font-family: var(--ui-font);
+        font-weight: 800;
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 0.6cqw;
-        padding: 0.72cqw 0.9cqw;
+        padding: 0.7cqw 0.85cqw;
         background: #0d1220;
         color: #fff6e6;
         border: 0.38cqw solid #3a4f78;
         box-shadow: 0.25cqw 0.25cqw 0 #000;
-        font-size: 1.62cqw;
+        font-size: 2.6cqw;
         line-height: 1.22;
         cursor: pointer;
         text-align: start;
@@ -662,11 +730,11 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        min-width: 3.4cqw;
+        min-width: 3.8cqw;
         padding: 0.16cqw 0.3cqw;
-        font-size: 1.22cqw;
+        font-size: 2.05cqw;
         color: #0b0e17;
-        font-weight: 700;
+        font-weight: 800;
         flex-shrink: 0;
       }
       .stop-name {
@@ -675,7 +743,7 @@
         text-overflow: ellipsis;
       }
       .stop-tag {
-        font-size: 1.25cqw;
+        font-size: 2.15cqw;
         color: #ffd257;
         white-space: nowrap;
         flex-shrink: 0;
@@ -685,6 +753,11 @@
       }
       .stop-card.missed .stop-tag {
         color: #ff7a6a;
+      }
+      #nextbar {
+        font-size: 3.4cqw;
+        padding: 0.65em 1.1em;
+        white-space: nowrap;
       }
       .sr {
         position: absolute;

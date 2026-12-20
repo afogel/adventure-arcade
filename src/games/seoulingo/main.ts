@@ -359,6 +359,7 @@ function renderBank(): void {
     btn.type = 'button';
     btn.className = `tile role-${def.role}`;
     if (sc.bigHangul) btn.classList.add('big-ko');
+    if (def.hangul.length >= 5) btn.classList.add('long-ko');
     btn.disabled = !decodeArmed && (usedIndices.has(idx) || strip.length >= MAX_PHRASE);
 
     // Subtle Batchim cue on GUIDED level only (fades away on TRAVELER/FLUENT)
