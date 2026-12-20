@@ -47,6 +47,8 @@ export const TAGLINES: Dicts = {
       '巨大立体看板と絶品屋台グルメで、大阪・新世界のライバル店に競り勝とう。',
     'Pick your Seoul Metro route with Ariel, Arielle, Molly & TEB across 21 crew missions. Master Hangul decoding, Batchim particles, live grammar radar, and Nunchi tone.':
       'アリエル＆アリエル、モリー＆TEBとソウル地下鉄ルートを自由に選んで21ミッション！ハングル解読・パッチム・リアルタイム文法レーダー・ヌンチを習得しよう。',
+    'Guide bubble boats through the swirling Naruto whirlpools under the Onaruto Bridge on Awaji Island.':
+      '淡路島・大鳴門橋の下、うずまく鳴門の渦潮をバブル観光船でくぐりぬけよう。',
   },
   ko: {
     'Conveyor-belt sushi. She eats one bite at a time. Choose!':
@@ -93,6 +95,8 @@ export const TAGLINES: Dicts = {
       '거대한 오사카 간판과 환상적인 길거리 음식으로 신세카이의 밤 경쟁 가게들을 제치자.',
     'Pick your Seoul Metro route with Ariel, Arielle, Molly & TEB across 21 crew missions. Master Hangul decoding, Batchim particles, live grammar radar, and Nunchi tone.':
       '아리엘, 아리엘, 몰리 & TEB와 서울 지하철 노선을 직접 골라 21개 미션에 도전! 한글 해독, 받침 조사, 실시간 문법 레이더, 눈치 말투를 마스터하자.',
+    'Guide bubble boats through the swirling Naruto whirlpools under the Onaruto Bridge on Awaji Island.':
+      '아와지섬 오나루토 대교 아래, 소용돌이치는 나루토 해협을 버블 유람선으로 헤쳐 나가자.',
   },
   he: {
     'Conveyor-belt sushi. She eats one bite at a time. Choose!':
@@ -139,5 +143,7 @@ export const TAGLINES: Dicts = {
       'הקימו שלטי ענק באוסקה, שדרגו את אוכל הרחוב, וגברו על דוכני היריבים בלילה של שינסקאי.',
     'Pick your Seoul Metro route with Ariel, Arielle, Molly & TEB across 21 crew missions. Master Hangul decoding, Batchim particles, live grammar radar, and Nunchi tone.':
       'בחרו את מסלול המטרו שלכם בסיאול עם אריאל, אריאל, מולי ו-TEB ב-21 משימות. שלטו בפיענוח הנגול, באצ׳ים, מכ״ם דקדוק חי ונונצ׳י.',
+    'Guide bubble boats through the swirling Naruto whirlpools under the Onaruto Bridge on Awaji Island.':
+      "נווטו סירות בועה בין מערבולות נארוטו מתחת לגשר אונארוטו באי אוואג'י.",
   },
 };

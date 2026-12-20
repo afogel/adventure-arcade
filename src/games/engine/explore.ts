@@ -75,6 +75,8 @@ export interface ExploreOptions {
   onMarks?: (marks: CanvasRenderingContext2D, frame: MarksFrame) => void;
   /** Called on a tap in the picture that did not hit a hotspot, lamp, or sway. Return true if handled. */
   onTouch?: (at: { u: number; v: number }) => boolean;
+  /** Returns true when a picture spot responds to a touch (changes the mouse pointer). */
+  canTouch?: (at: { u: number; v: number }) => boolean;
   /** Plays when stepping or turning to another place; return true to replace default step sound. */
   onStep?: (info: { from: string; to: string; turn: boolean; seconds: number }) => boolean;
   /** Called with everything that happens, after the engine has shown it. */
@@ -565,7 +567,12 @@ export function explore(options: ExploreOptions): Explore | null {
                 ? 1
                 : null
             : null;
-        canvas.style.cursor = hovered !== null || hoveredTurn !== null ? 'pointer' : 'grab';
+        const picAt = under === null && hoveredTurn === null ? walk.inPicture(at.x, at.y) : null;
+        const touchable =
+          under !== null ||
+          hoveredTurn !== null ||
+          (picAt !== null && options.canTouch?.(picAt) === true);
+        canvas.style.cursor = touchable ? 'pointer' : 'grab';
       } else {
         hovered = null;
         hoveredTurn = null;

@@ -32,7 +32,10 @@ export interface GameDef {
 }
 
 /** Old slugs of renamed games, and where they live now: old links are sent on (see play/[slug]). */
-export const RENAMED: Partial<Record<string, string>> = { hakonundrum: 'seatkansen' };
+export const RENAMED: Partial<Record<string, string>> = {
+  hakonundrum: 'seatkansen',
+  geonbaha: 'seoulingo',
+};
 
 export const GAMES: readonly GameDef[] = [
   {
@@ -310,6 +313,19 @@ export const GAMES: readonly GameDef[] = [
     flag: '🇰🇷',
     emoji: '🚇',
     color: '#2563c9',
+    maxScore: 200_000,
+  },
+  {
+    slug: 'uzumaze',
+    title: 'Uzumaze!',
+    localTitle: 'ウズメイズ！',
+    tagline:
+      'Guide bubble boats through the swirling Naruto whirlpools under the Onaruto Bridge on Awaji Island.',
+    country: 'japan',
+    stop: 'Awaji Island',
+    flag: '🇯🇵',
+    emoji: '🌀',
+    color: '#1d78b5',
     maxScore: 200_000,
   },
 ];

@@ -6,6 +6,7 @@ import { iconProblems } from '../../src/games/kabanzai/art';
 import {
   KINDS,
   POINTS,
+  compressBag,
   everyWayUp,
   extent,
   fillOf,
@@ -13,8 +14,14 @@ import {
   judge,
   landing,
   load,
+  nearFullCells,
   packOnce,
+  praiseFor,
   settled,
+  starThresholds,
+  starsFor,
+  streakBonus,
+  suggestMove,
   tallyOf,
   tipped,
   turned,
@@ -191,4 +198,94 @@ await test('every load fits its bags with nothing smelly and nothing cracked', (
 await test('every thing has a picture', () => {
   assert.deepEqual(iconProblems(KINDS), []);
   assert.equal(new Set(KINDS.map((one) => one.id)).size, KINDS.length);
+});
+
+await test('wrapped fragile items do not crack and count as padded', () => {
+  const cups: Packed = { ...put('cups', 0, 0, 0), wrapped: true };
+  const verdict = judge(BOX, [cups, put('kitkat', 0, 0, 1)]);
+  assert.deepEqual(verdict.cracked, [false, false]);
+  assert.deepEqual(verdict.padded, [true, false]);
+});
+
+await test('sealed dirty items do not make clean clothes smelly', () => {
+  const dirty: Packed = { ...put('dsock', 2, 0, 0), sealed: true };
+  const verdict = judge(BOX, [put('socks', 0, 0, 0), dirty]);
+  assert.deepEqual(verdict.smelly, [false, false]);
+});
+
+await test('compressBag removes lowest soft layer and cascades items down without overlap', () => {
+  const res = compressBag(BOX, [
+    put('socks', 0, 0, 0),
+    put('dsock', 2, 0, 0),
+    put('kitkat', 0, 0, 1),
+    put('gacha', 2, 0, 1),
+  ]);
+  assert.equal(res.removed.length, 2);
+  assert.equal(res.kept.length, 2);
+  assert.equal(res.moved.length, 2);
+  assert.ok(res.kept.every((item) => item.z === 0));
+  assert.ok(res.moved.every((m) => m.fromZ === 1 && m.toZ === 0));
+  // Verify no overlap after settling
+  const fill = fillOf(BOX, res.kept);
+  const occupied = [...fill.who].filter((who) => who >= 0).length;
+  const expected = res.kept.reduce((sum, item) => sum + item.cells.length, 0);
+  assert.equal(occupied, expected);
+  // Compressing a bag with no soft items is a no-op
+  const noop = compressBag(BOX, [put('kitkat', 0, 0, 0)]);
+  assert.equal(noop.removed.length, 0);
+  assert.equal(noop.kept.length, 1);
+  assert.equal(noop.moved.length, 0);
+});
+
+await test('nearFullCells reports only layers with 1 or 2 gaps', () => {
+  // BOX has 3x2 = 6 cells per layer
+  const oneGap = [put('jeans', 0, 0, 0), put('socks', 0, 1, 0)];
+  assert.deepEqual(nearFullCells(BOX, oneGap), [[2, 1, 0]]);
+  const twoGaps = [put('jeans', 0, 0, 0), put('dsock', 0, 1, 0)];
+  assert.equal(nearFullCells(BOX, twoGaps).length, 2);
+  const threeGaps = [put('jeans', 0, 0, 0)];
+  assert.deepEqual(nearFullCells(BOX, threeGaps), []);
+  const full = [put('jeans', 0, 0, 0), put('jeans', 0, 1, 0)];
+  assert.deepEqual(nearFullCells(BOX, full), []);
+});
+
+await test('suggestMove prefers completing a layer and flags needsReshape when required', () => {
+  const bags = [{ size: BOX, packed: [put('jeans', 0, 0, 0), put('gacha', 2, 1, 0)] }];
+  const socks = kind('socks');
+  const direct = suggestMove(bags, socks, socks.cells);
+  assert.ok(direct);
+  assert.equal(direct.needsReshape, false);
+  assert.equal(direct.x, 0);
+  assert.equal(direct.y, 1);
+  assert.equal(direct.z, 0);
+
+  // Standing sake (1x1x3) cannot fit in a height-1 bag without tipping (needsReshape = true)
+  const lowBag = [{ size: { w: 3, d: 1, h: 1 }, packed: [] }];
+  const sake = kind('sake');
+  const tippedHint = suggestMove(lowBag, sake, sake.cells);
+  assert.ok(tippedHint);
+  assert.equal(tippedHint.needsReshape, true);
+  assert.equal(extent(tippedHint.cells)[2], 1);
+});
+
+await test('starThresholds, starsFor, streakBonus, and praiseFor scale cleanly', () => {
+  const thresholds = starThresholds([kind('jeans'), kind('socks'), kind('kitkat')]);
+  assert.ok(thresholds[0] < thresholds[1] && thresholds[1] < thresholds[2]);
+  assert.equal(starsFor(0, thresholds), 0);
+  assert.equal(starsFor(thresholds[0], thresholds), 1);
+  assert.equal(starsFor(thresholds[1], thresholds), 2);
+  assert.equal(starsFor(thresholds[2], thresholds), 3);
+
+  assert.equal(streakBonus(1, false), 0);
+  assert.equal(streakBonus(2, false), 15);
+  assert.equal(streakBonus(2, true), 30);
+  assert.equal(streakBonus(20, false), 120);
+  assert.equal(streakBonus(20, true), 240);
+
+  assert.equal(praiseFor(1, 0, false), null);
+  assert.equal(praiseFor(3, 0, false)?.text, 'NEAT!');
+  assert.equal(praiseFor(5, 0, false)?.text, 'SNUG!');
+  assert.equal(praiseFor(7, 0, false)?.text, 'SUPERB!');
+  assert.equal(praiseFor(9, 0, false)?.text, 'DIVINE!');
+  assert.equal(praiseFor(1, 2, false)?.text, 'KABANZAI!');
 });
