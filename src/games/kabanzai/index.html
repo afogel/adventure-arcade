@@ -31,11 +31,116 @@
       #clock.late {
         color: #ff7a6a;
       }
+      #layers {
+        position: absolute;
+        top: 8.6%;
+        right: 2cqw;
+        z-index: 2;
+        display: flex;
+        gap: 0.9cqw;
+      }
+      #layers[hidden] {
+        display: none;
+      }
+      #layers .lyr {
+        font: inherit;
+        font-size: 2.3cqw;
+        line-height: 1;
+        padding: 0.35em 0.55em;
+        border: 0.5cqw solid var(--ink);
+        background: #231a33d9;
+        color: var(--ink);
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      #layers .lyr[hidden] {
+        display: none;
+      }
+      #layers .lyr.on {
+        background: var(--yellow);
+        color: #1d1208;
+      }
+      @keyframes pulse-gold {
+        0%,
+        100% {
+          outline-color: #ffd257;
+          box-shadow:
+            0.6cqw 0.6cqw 0 #000,
+            0 0 0 0.4cqw #ffd25780;
+        }
+        50% {
+          outline-color: #fff3dc;
+          box-shadow:
+            0.6cqw 0.6cqw 0 #000,
+            0 0 0 1cqw #ffd257cc;
+        }
+      }
+      #boosts {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 14.5cqw;
+        display: flex;
+        gap: 1.6cqw;
+        justify-content: center;
+        padding: 0 2cqw;
+      }
+      #boosts[hidden] {
+        display: none;
+      }
+      #boosts .bst {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 1cqw;
+        font: inherit;
+        font-size: 2.5cqw;
+        line-height: 1;
+        color: #1d1208;
+        background: #6ce0d8;
+        border: 0.6cqw solid var(--ink);
+        box-shadow: 0.6cqw 0.6cqw 0 #000;
+        padding: 0.25em 0;
+        min-height: 8cqw;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      #boosts #squish {
+        background: #6ce0d8;
+      }
+      #boosts #wrap {
+        background: #ff9ad8;
+      }
+      #boosts #pouch {
+        background: #8af0b0;
+      }
+      #boosts .bst em {
+        font-style: normal;
+        font-size: 2.1cqw;
+        background: #1d1208;
+        color: #fff3dc;
+        padding: 0.2em 0.45em;
+        min-width: 1.4em;
+        text-align: center;
+      }
+      #boosts .bst.off {
+        opacity: 0.42;
+      }
+      #boosts .bst.glow {
+        outline: 0.7cqw solid var(--yellow);
+        animation: pulse-gold 0.9s infinite;
+      }
+      #boosts .bst:active {
+        transform: translate(0.4cqw, 0.4cqw);
+        box-shadow: 0.2cqw 0.2cqw 0 #000;
+      }
       #pad {
         position: absolute;
         left: 0;
         right: 0;
-        bottom: 2cqw;
+        bottom: 1.5cqw;
         display: flex;
         gap: 1.6cqw;
         justify-content: center;
@@ -54,8 +159,8 @@
         background: var(--yellow);
         border: 0.8cqw solid var(--ink);
         box-shadow: 0.8cqw 0.8cqw 0 #000;
-        padding: 0.4em 0;
-        min-height: 13cqw;
+        padding: 0.35em 0;
+        min-height: 11cqw;
         cursor: pointer;
         touch-action: manipulation;
       }
@@ -76,12 +181,29 @@
       #pad #zip.armed {
         background: #ff7a6a;
       }
+      #pad .act.glow {
+        outline: 0.7cqw solid var(--yellow);
+        animation: pulse-gold 0.9s infinite;
+      }
       #pad .act.off {
         opacity: 0.45;
       }
       #pad .act:active {
         transform: translate(0.5cqw, 0.5cqw);
         box-shadow: 0.3cqw 0.3cqw 0 #000;
+      }
+      #tallystars {
+        font-size: 7.5cqw;
+        line-height: 1;
+        letter-spacing: 0.16em;
+        margin: 0 0 0.4em;
+        color: var(--yellow);
+        text-shadow: 0.5cqw 0.5cqw 0 #000;
+      }
+      #overstars {
+        font-size: 3.1cqw;
+        margin: 0.2em 0 0.6em;
+        color: var(--yellow);
       }
       .overlay {
         position: fixed; /* the whole screen, not just the 2:3 stage, so the panels fit on a phone */
@@ -168,6 +290,23 @@
           </button>
         </div>
       </div>
+      <div id="layers" hidden>
+        <button class="lyr on" data-layer="all" type="button" data-i18n>ALL</button>
+        <button class="lyr" data-layer="0" type="button" data-i18n>L1</button>
+        <button class="lyr" data-layer="1" type="button" data-i18n>L2</button>
+        <button class="lyr" data-layer="2" type="button" data-i18n>L3</button>
+      </div>
+      <div id="boosts" hidden>
+        <button class="bst" id="squish" type="button">
+          <span data-i18n>SQUISH</span><em id="squish-n">1</em>
+        </button>
+        <button class="bst" id="wrap" type="button">
+          <span data-i18n>WRAP</span><em id="wrap-n">1</em>
+        </button>
+        <button class="bst" id="pouch" type="button">
+          <span data-i18n>POUCH</span><em id="pouch-n">1</em>
+        </button>
+      </div>
       <div id="pad" hidden>
         <button class="act" id="turn" type="button" data-i18n>TURN</button>
         <button class="act" id="tip" type="button" data-i18n>TIP</button>
@@ -197,7 +336,7 @@
             <span class="y">LATER</span> puts a thing back in the pile.
             <span class="y">ZIP</span> when done.
           </p>
-          <p class="rules keys" data-i18n="keys">KEYS: ARROWS, R, T, SPACE, L, U, Z</p>
+          <p class="rules keys" data-i18n="keys">KEYS: ARROWS, R, T, SPACE, 1-3, Q/W/E, L, U, Z</p>
           <p class="pick" data-i18n>PICK A LEVEL</p>
           <div class="lvls">
             <button class="btn lvl l0" id="start" data-level="0" type="button" data-i18n>
@@ -213,6 +352,7 @@
       <div class="overlay" id="tally" hidden>
         <div class="panel">
           <h1 id="tallyhead">ZIPPED!</h1>
+          <p id="tallystars"></p>
           <div id="tallyrows"></div>
           <p><span class="big" id="tallytotal">0</span></p>
           <button class="btn" id="next" type="button">NEXT STOP</button>
@@ -227,6 +367,7 @@
               id="rank"
             ></span>
           </p>
+          <p id="overstars"></p>
           <p class="dim" id="stats"></p>
           <p class="dim" id="mode"></p>
           <button class="btn" id="again" type="button" data-i18n>AGAIN</button>
