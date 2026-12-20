@@ -74,6 +74,7 @@ export interface VisualState {
   flash: number;
   goalText: string;
   goalDone: boolean;
+  twistText: string;
   reduceMotion: boolean;
 }
 
@@ -255,8 +256,19 @@ function drawRivalShop(ctx: CanvasRenderingContext2D, v: VisualState, rival: Riv
   }
 
   // Soft interior doorway light + lintel accent for open rival
-  drawSoftGlow(ctx, bayX + bayW / 2, 150, 28, isLeft ? '255, 168, 72' : '72, 210, 255', 0.22);
-  px(isLeft ? '#ffb65c' : '#58e3ff', bayX + 10, 127, bayW - 20, 1);
+  const allied = isLeft && game.darumaAllied;
+  const blackout = isLeft && game.activeTwist === 'blackout' && game.twistTimer > 0;
+  if (!blackout) {
+    drawSoftGlow(
+      ctx,
+      bayX + bayW / 2,
+      150,
+      28,
+      allied ? '143, 209, 79' : isLeft ? '255, 168, 72' : '72, 210, 255',
+      0.22,
+    );
+    px(allied ? '#8fd14f' : isLeft ? '#ffb65c' : '#58e3ff', bayX + 10, 127, bayW - 20, 1);
+  }
 
   // Rival 3D Sign (Daruma col 6, Showa col 7), scaled by signLevel
   const col = isLeft ? 6 : 7;
@@ -264,12 +276,28 @@ function drawRivalShop(ctx: CanvasRenderingContext2D, v: VisualState, rival: Riv
   const centerX = isLeft ? 48 : 274;
   const signX = Math.round(centerX - size / 2);
   const signY = Math.round(132 - size);
-  drawSignCell(ctx, sprites, col, signX, signY, size, size);
+  if (blackout) {
+    ctx.save();
+    ctx.globalAlpha = 0.35;
+    drawSignCell(ctx, sprites, col, signX, signY, size, size);
+    ctx.restore();
+    px('#140b12', centerX - 18, Math.max(4, signY - 12), 36, 10);
+    px('#ffd257', centerX - 17, Math.max(5, signY - 11), 34, 8);
+    txt(t('OUT!'), centerX, Math.max(6, signY - 9), '#1c1014', 4.5, 'center');
+  } else {
+    drawSignCell(ctx, sprites, col, signX, signY, size, size);
+  }
+
+  if (allied) {
+    px('#142312', centerX - 18, Math.max(4, signY - 12), 36, 10);
+    px('#8fd14f', centerX - 17, Math.max(5, signY - 11), 34, 8);
+    txt(t('ALLY'), centerX, Math.max(6, signY - 9), '#142312', 4.5, 'center');
+  }
 
   // Upgraded rival marquee border dots for Level 2/3
-  if (rival.signLevel >= 2) {
+  if (rival.signLevel >= 2 && !blackout) {
     const chase = reduceMotion ? 0 : Math.floor(game.animClock * 6) % 2;
-    const dotCol = isLeft ? '#ff5b42' : '#4ce5ff';
+    const dotCol = allied ? '#8fd14f' : isLeft ? '#ff5b42' : '#4ce5ff';
     const insetY = isLeft ? 5 : 3;
     for (let i = 0; i < 6; i += 1) {
       const lit = (i + chase) % 2 === 0;
@@ -492,6 +520,19 @@ function drawNightOverlays(ctx: CanvasRenderingContext2D, v: VisualState): void 
     txt(v.goalText, 10, 26, v.goalDone ? '#8fd14f' : '#fff4df', 4.2, 'left');
   }
 
+  // Active mid-night plot twist badge directly under Goal badge (left of Tsutenkaku Tower)
+  if (v.twistText.length > 0) {
+    const tw = 104;
+    const isDanger =
+      game.activeTwist === 'showa_backstab' ||
+      game.activeTwist === 'cartel_blitz' ||
+      game.activeTwist === 'secret_critic';
+    const borderCol = isDanger ? '#ff6fae' : '#58e3ff';
+    px(borderCol, 6, 36, tw, 10);
+    px('#180c24', 7, 37, tw - 2, 8);
+    txt(v.twistText, 10, 39, borderCol, 4.0, 'left');
+  }
+
   // Top-right Combo Chain badge + timer meter when combo >= 2
   if (game.combo >= 2) {
     const cw = 72;
@@ -542,6 +583,50 @@ function drawMarketShareBar(ctx: CanvasRenderingContext2D, stats: ShopStats): vo
   txt(`${t('SHARE %')} ${String(stats.sharePct)}%`, W / 2, barY + 1, '#fff8e8', 5, 'center');
 }
 
+function drawTwistAtmosphere(ctx: CanvasRenderingContext2D, v: VisualState): void {
+  const { game, reduceMotion } = v;
+  if (game.twistTimer <= 0 || game.activeTwist === null) return;
+  const px = pixelPainter(ctx);
+  const tClock = reduceMotion ? 0 : game.animClock;
+
+  if (game.activeTwist === 'downpour') {
+    ctx.fillStyle = 'rgba(20, 42, 82, 0.18)';
+    ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 22; i += 1) {
+      const rx = ((i * 53 + tClock * 42) % (W + 40)) - 20;
+      const ry = ((i * 37 + tClock * 150) % 210) - 6;
+      px('#76c4ff88', rx, ry, 1, 5);
+      px('#9fe0ff88', rx - 1, ry + 5, 1, 4);
+    }
+  } else if (game.activeTwist === 'neon_overdrive') {
+    drawSoftGlow(ctx, 160, 118, 98, '88, 227, 255', 0.16);
+    for (let i = 0; i < 8; i += 1) {
+      const sx = ((i * 71 + tClock * 130) % (W + 32)) - 16;
+      const sy = 44 + ((i * 19) % 130);
+      px(i % 2 === 0 ? '#58e3ff88' : '#ffd25788', sx, sy, 10, 1);
+    }
+  } else if (game.activeTwist === 'live_tv') {
+    const swayA = Math.sin(tClock * 1.9) * 58;
+    const swayB = Math.cos(tClock * 1.6) * 58;
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 238, 168, 0.12)';
+    ctx.beginPath();
+    ctx.moveTo(160, 26);
+    ctx.lineTo(130 + swayA, 206);
+    ctx.lineTo(174 + swayA, 206);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(130, 228, 255, 0.11)';
+    ctx.beginPath();
+    ctx.moveTo(160, 26);
+    ctx.lineTo(146 + swayB, 206);
+    ctx.lineTo(190 + swayB, 206);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 export function drawScene(ctx: CanvasRenderingContext2D, v: VisualState): void {
   const px = pixelPainter(ctx);
   const txt = textPainter(ctx);
@@ -557,7 +642,12 @@ export function drawScene(ctx: CanvasRenderingContext2D, v: VisualState): void {
   drawBackdrop(ctx, v);
   drawRivalShop(ctx, v, v.game.leftRival);
   drawRivalShop(ctx, v, v.game.rightRival);
+  if (v.game.activeTwist === 'blackout' && v.game.twistTimer > 0) {
+    ctx.fillStyle = 'rgba(8, 6, 22, 0.42)';
+    ctx.fillRect(0, 0, W, H);
+  }
   drawPlayerStall(ctx, v, stats);
+  drawTwistAtmosphere(ctx, v);
 
   // Y-sorted walking & queuing shoppers
   const sorted = [...v.game.shoppers].sort((a, b) => a.y - b.y);

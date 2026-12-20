@@ -198,12 +198,9 @@ python3 tools/build_yoshis_cafe.py   # sheets 140-147: faces (5 moods each), cup
 python3 tools/build_narumble.py       # sheets 603-609: the seven people of Narumble! (vendor, runner, child, backpacker, Svetlana and Boris, mascot, monk), 24 frames each; sheets 620-629: the ten places
 python3 tools/build_kirieizan.py      # sheets 800-810: seven misty Mount Hiei scenes, Ariel & Arielle hikers, wild deer & props, cover, keepsake
 python3 tools/build_signsekai.py      # sheets 710-713: Shinsekai night street, 8 iconic 3D signs & rival facades, cast & food icons, square cover
-python3 tools/build_geonbaha.py       # sheets 900-911 (plus Ariel & Arielle from 704): 7 Seoul hosts, 10 drinks & anju, 7 Seoul venue interiors, square cover
+python3 tools/build_kabanzai.py       # sheets 900-903: ryokan room, 20 packable clothes & souvenirs, cover
+python3 tools/build_geonbaha.py       # sheets 910-921 (plus Ariel & Arielle from 704): 7 Seoul hosts, 10 drinks & anju, 7 Seoul venue interiors, square cover
 ```
-
-Kabanzai! has no sheets: its bags and everything packed into them are drawn in code
-(`src/games/kabanzai/art.ts`), and `node tools/build-kabanzai-cover.mjs` draws its cover with the
-same code.
 
 Hikarikyu's backgrounds, big eggs, glass eggs, trees, flowers and story pictures come from the
 sheets; the net, pond, wind pillars, rain and haze are still drawn in code.

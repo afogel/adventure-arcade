@@ -122,6 +122,18 @@ export function sfxGameOver(): void {
   beep(247, 0.22, 'triangle', 0.07, 0, 0.24);
 }
 
+export function sfxTwist(): void {
+  const notes = [330, 392, 587, 880];
+  notes.forEach((f, idx) => {
+    beep(f, 0.065, idx === 3 ? 'square' : 'sawtooth', 0.06, idx === 3 ? 60 : 0, idx * 0.055);
+  });
+}
+
+export function sfxChoice(): void {
+  beep(523, 0.055, 'triangle', 0.07);
+  beep(784, 0.095, 'square', 0.065, 0, 0.055);
+}
+
 export function playGameSfx(id: SfxId, combo = 1): void {
   switch (id) {
     case 'cash':
@@ -174,6 +186,12 @@ export function playGameSfx(id: SfxId, combo = 1): void {
       break;
     case 'combo_drop':
       sfxComboDrop();
+      break;
+    case 'twist':
+      sfxTwist();
+      break;
+    case 'choice':
+      sfxChoice();
       break;
     case 'night_clear':
       sfxNightClear();
