@@ -49,6 +49,8 @@ export const TAGLINES: Dicts = {
       'アリエル＆アリエル、モリー＆TEBとソウルの21ミッションに挑戦。ハングル解読・パッチム助詞・ヌンチ口調を清潭から聖水まで実践マスター！',
     'Guide bubble boats through the swirling Naruto whirlpools under the Onaruto Bridge on Awaji Island.':
       '淡路島・大鳴門橋の下、うずまく鳴門の渦潮をバブル観光船でくぐりぬけよう。',
+    'Match Awa indigo shibori patterns at Bando Shoten in Tokushima using film tubes, ribbon, rubber band, and string.':
+      '徳島の坂東商店で、フィルム筒・リボン・輪ゴム・たこ糸を使って阿波藍のしぼり模様を再現しよう。',
   },
   ko: {
     'Conveyor-belt sushi. She eats one bite at a time. Choose!':
@@ -97,6 +99,8 @@ export const TAGLINES: Dicts = {
       '아리엘 & 아리엘, 몰리 & TEB와 함께하는 서울 21개 미션! 청담부터 성수까지 한글 해독, 받침 조사, 눈치 말투를 자연스럽게 마스터하자.',
     'Guide bubble boats through the swirling Naruto whirlpools under the Onaruto Bridge on Awaji Island.':
       '아와지섬 오나루토 대교 아래, 소용돌이치는 나루토 해협을 버블 유람선으로 헤쳐 나가자.',
+    'Match Awa indigo shibori patterns at Bando Shoten in Tokushima using film tubes, ribbon, rubber band, and string.':
+      '도쿠시마 반도 쇼텐에서 필름통·리본·고무줄·무명실로 아와 쪽염 시보리 무늬를 완성하자.',
   },
   he: {
     'Conveyor-belt sushi. She eats one bite at a time. Choose!':
@@ -145,5 +149,7 @@ export const TAGLINES: Dicts = {
       '21 משימות בסיאול עם אריאל, אריאל, מולי ו-TEB. שלטו בפיענוח הנגול, באצ׳ים וטון נונצ׳י מצ׳ונגדאם ועד סאונגסו.',
     'Guide bubble boats through the swirling Naruto whirlpools under the Onaruto Bridge on Awaji Island.':
       "נווטו סירות בועה בין מערבולות נארוטו מתחת לגשר אונארוטו באי אוואג'י.",
+    'Match Awa indigo shibori patterns at Bando Shoten in Tokushima using film tubes, ribbon, rubber band, and string.':
+      'התאימו דוגמאות אינדיגו שיבורי בבנדו שוטן בטוקושימה בעזרת מיכלי פילם, סרט, גומייה וחוט.',
   },
 };
