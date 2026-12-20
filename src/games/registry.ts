@@ -299,6 +299,19 @@ export const GAMES: readonly GameDef[] = [
     color: '#ff5e2b',
     maxScore: 200_000,
   },
+  {
+    slug: 'uzumaze',
+    title: 'Uzumaze!',
+    localTitle: 'ウズメイズ！',
+    tagline:
+      'Guide bubble boats through the swirling Naruto whirlpools under the Onaruto Bridge on Awaji Island.',
+    country: 'japan',
+    stop: 'Awaji Island',
+    flag: '🇯🇵',
+    emoji: '🌀',
+    color: '#1d78b5',
+    maxScore: 200_000,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {
