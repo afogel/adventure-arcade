@@ -930,7 +930,7 @@ export function explore(options: ExploreOptions): Explore | null {
         const padX = unit * 2.1;
         const pillW = marks.measureText(text).width + padX * 2;
         const pillH = unit * 5.2;
-        const above = pill.y + unit * 6.2 + pillH > high - unit * 10;
+        const above = pill.y + unit * 6.2 + pillH > high - unit * 20;
         const lx = pill.beside
           ? Math.min(wide - unit * 2 - pillW / 2, pill.x + unit * 4.2 + pillW / 2)
           : Math.max(unit * 2 + pillW / 2, Math.min(wide - unit * 2 - pillW / 2, pill.x));
@@ -942,12 +942,12 @@ export function explore(options: ExploreOptions): Explore | null {
         const alpha =
           (pill.hotspot.id === chosen || pill.hotspot.id === hovered ? settled : lit) * clear;
         marks.globalAlpha = Math.min(1, alpha);
-        marks.fillStyle = 'rgba(14,10,8,0.8)';
-        marks.strokeStyle = 'rgba(243,231,207,0.45)';
+        marks.fillStyle = 'rgba(14,10,8,0.9)';
+        marks.strokeStyle = 'rgba(243,231,207,0.58)';
         marks.lineWidth = Math.max(1, unit * 0.25);
         marks.fillRect(lx - pillW / 2, ly, pillW, pillH);
         marks.strokeRect(lx - pillW / 2, ly, pillW, pillH);
-        marks.fillStyle = '#f3e7cf';
+        marks.fillStyle = '#faf2e3';
         marks.textAlign = 'center';
         marks.textBaseline = 'middle';
         marks.fillText(text, lx, ly + pillH / 2);
@@ -986,12 +986,12 @@ export function explore(options: ExploreOptions): Explore | null {
                 : Math.min(wide - unit * 2 - pillW / 2, wide - unit * 8 - pillW / 2);
             const ly = high / 2 - pillH / 2;
             marks.globalAlpha = Math.min(1, settled * clear);
-            marks.fillStyle = 'rgba(14,10,8,0.8)';
-            marks.strokeStyle = 'rgba(243,231,207,0.45)';
+            marks.fillStyle = 'rgba(14,10,8,0.9)';
+            marks.strokeStyle = 'rgba(243,231,207,0.58)';
             marks.lineWidth = Math.max(1, unit * 0.25);
             marks.fillRect(lx - pillW / 2, ly, pillW, pillH);
             marks.strokeRect(lx - pillW / 2, ly, pillW, pillH);
-            marks.fillStyle = '#f3e7cf';
+            marks.fillStyle = '#faf2e3';
             marks.textAlign = 'center';
             marks.textBaseline = 'middle';
             marks.fillText(text, lx, ly + pillH / 2);

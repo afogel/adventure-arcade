@@ -545,6 +545,82 @@ export const t = gameTranslator({
       '二階の箪笥の傍らに、質素な麻の羽織が静かに掛かっている。',
     'A shallow cedar recess awaits the two halves of the family crest.':
       '浅い杉の彫り窪みが、合わさるべきふたつの家印を待っている。',
+    'The black lacquer doors swing open onto a gilded niche and a folded ivory slip.':
+      '黒漆の扉が開くと、金箔の厨子と折りたたまれた象牙の紙片が現れる。',
+    'Gilded alcove (House 1): a tiny ivory slip rests beneath the golden figurine — "Keep the lamp lit beside the quiet window when evening settles over Naramachi."':
+      '金箔の仏間（一軒目）：金の像の下に小さな象牙の紙片がある――「ならまちに夕暮れが降りたら、静かな窓辺の灯りをともしておけ。」',
+    'The cedar drawer glides open on folded indigo cloth, a boxwood comb, and a receipt slip.':
+      '杉の引き出しが滑らかに開き、畳んだ藍布と柘植の櫛、受取書が現れる。',
+    'Brazier room chest (House 1): a merchant receipt tucked over indigo kimono cloth lists dyed silk bolts sent across the alley.':
+      '火鉢の間の箪笥（一軒目）：藍の着物地の上に挟まれた商人の受取書には、路地の向こうへ送られた染め絹の反物が記されている。',
+    'The slatted door slides back, showing vermilion lacquer bowls, sake flasks, and a tea caddy.':
+      '格子戸を引くと、朱漆の椀、酒徳利、茶筒が並んでいる。',
+    'Kitchen tansu (House 2): stacked festival bowls and two white sake flasks sit ready behind the slatted cupboard door.':
+      '台所の水屋箪笥（二軒目）：格子の戸棚の奥に、重ねたハレの椀と二本の白い徳利が控えている。',
+    'The heavy lid lifts on bolts of indigo and gold silk, an abacus, and a folded festival lantern.':
+      '重い蓋を持ち上げると、藍と金襴の反物、そろばん、畳んだ祭り提灯が収まっている。',
+    'Storehouse loft trunk (House 1): festival lanterns, silk bolts, and an old wooden abacus lie preserved out of the winter damp.':
+      '蔵の二階の長持（一軒目）：祭り提灯、絹の反物、古い木のそろばんが冬の湿気を避けてしまわれている。',
+    'The gilded alcove': '金箔の仏間',
+    'The iron-bound chest': '金具付きの箪笥',
+    'The kitchen tansu': '台所の水屋箪笥',
+    'The storehouse trunk': '蔵の長持',
+    'Woven straw rain capes and round baskets hanging by the side entry.':
+      '脇の土間口に、編んだ蓑と丸い籠が掛かっている。',
+    'A narrow landscape scroll hung above the shallow tokonoma ledge.':
+      '浅い床の間の段の上に、細い山水画の掛け軸が掛かっている。',
+    'Rolled rush mats and woven baskets stacked neatly in the storage alcove.':
+      '物置の床脇に、巻いた茣蓙と編んだ籠がきれいに積まれている。',
+    'Massive darkened cedar rafters spanning overhead above the kitchen.':
+      '台所の上に、燻された太い杉の梁が渡されている。',
+    'The narrow veranda ends quietly at the west garden wall.':
+      '細い縁側が、西の庭塀の前で静かに途切れている。',
+    'White winter chrysanthemums arranged in a cobalt-blue porcelain vase.':
+      '藍色の磁器の花瓶に、白い寒菊が生けられている。',
+    'A low red-lacquer offering table bearing a plain white ceramic saucer.':
+      '低い朱漆の供物台に、無地の白い小皿がひとつ載っている。',
+    'A slender bronze candlestick holding a tall unlit white wax taper.':
+      '細い青銅の燭台に、火の灯っていない長い白蝋燭が立っている。',
+    'Carved wooden ancestral tablets brushed with faint gilded characters.':
+      '彫り上げられた木の位牌に、薄れた金字の銘が残っている。',
+    'A curved flower-shaped window opening onto green garden leaves and tiles.':
+      '花頭窓の曲線が、庭の緑の葉と瓦屋根を切り取っている。',
+    'Warm mottled squares of aged gold leaf glowing softly in dusk light.':
+      '古びた金箔のまだらな四角が、夕暮れの光にやわらかく沈んで光る。',
+    'Twin small cedar drawers clasped tightly beneath iron corner straps.':
+      '鉄の角金具の下に、二つの小さな杉の引き出しがぴったり収まっている。',
+    'The broad lower drawer smells faintly of dry camphor and aged cedar.':
+      '広い下段の引き出しから、乾いた樟脳と古い杉の香りがほのかに漂う。',
+    'A gnarled natural-bark alcove pillar anchoring the tokonoma wall.':
+      '節くれ立った皮付きの床柱が、床の間の壁をしっかりと支えている。',
+    'The edge of a misty ink-wash mountain scroll in the alcove.':
+      '床の間に掛かる、霞んだ水墨の山水の軸先が見えている。',
+    'A recessed iron finger pull set into the crisp white sliding screen.':
+      'くっきりとした白い襖に、彫り込みの鉄の引き手がはめ込まれている。',
+    'Dark vertically slatted cedar doors guarding the kitchen dishes.':
+      '暗い縦格子の杉戸が、台所の器を守っている。',
+    'Rows of thick cedar drawers braced with hammered black iron plates.':
+      '打ち出しの黒鉄金具で固めた、厚い杉の引き出しが並んでいる。',
+    'Curved iron bail pulls darkened by years of kitchen hearth smoke.':
+      '長年の竈の煙に燻された、曲がった鉄の引き手が並んでいる。',
+    'A cool brown-glazed pickle crock resting on the packed earth floor.':
+      '固めた土間の上に、冷たく茶釉のかかった漬物壺が置かれている。',
+    'A forged iron pot hook dangling silently from the kitchen beam.':
+      '鍛鉄の自在鉤が、台所の梁から静かに垂れ下がっている。',
+    'Aged warm lime plaster framed squarely between darkened posts.':
+      '黒ずんだ柱の間に、温かみを帯びた古い漆喰壁が四角く収まっている。',
+    'A heavy forged iron carrying handle bolted to the side plank.':
+      '側板に打ち付けられた、重い鍛鉄の持ち手金具。',
+    'A stout hammered iron lock plate worn smooth around the keyhole.':
+      '鍵穴の周りが擦れて滑らかになった、頑丈な打ち鉄の錠前金具。',
+    'Smaller cedar storage boxes stacked dry along the loft wall.':
+      '二階の壁際に、乾いた小さな杉の収納箱が積み上げられている。',
+    'Warm diagonal sunlight streaming downward from the roof skylight.':
+      '屋根の天窓から、温かな斜めの陽射しが差し込んでいる。',
+    'A twine-bound straw bale tucked quietly beside the wooden crates.':
+      '木箱の脇に、麻紐で縛った藁の束がひっそりと置かれている。',
+    'Broad sunlit loft planks scarred softly by dragged merchant trunks.':
+      '引きずられた長持の跡をやわらかく残す、陽の当たる広い二階の板床。',
   },
   ko: {
     Letters: '편지',
@@ -1108,6 +1184,82 @@ export const t = gameTranslator({
       '위층 장롱 곁에 소박한 삼베 겉옷이 걸려 있다.',
     'A shallow cedar recess awaits the two halves of the family crest.':
       '얕은 삼나무 홈이 하나로 합쳐질 두 가문 인장 반쪽을 기다리고 있다.',
+    'The black lacquer doors swing open onto a gilded niche and a folded ivory slip.':
+      '검은 옻칠 문이 열리자 금박 감실과 접힌 상아 쪽지가 모습을 드러낸다.',
+    'Gilded alcove (House 1): a tiny ivory slip rests beneath the golden figurine — "Keep the lamp lit beside the quiet window when evening settles over Naramachi."':
+      '금박 감실(첫째 집): 금빛 불상 아래 작은 상아 쪽지가 놓여 있다 — "나라마치에 저녁이 내리면 조용한 창가의 등불을 켜 두어라."',
+    'The cedar drawer glides open on folded indigo cloth, a boxwood comb, and a receipt slip.':
+      '삼나무 서랍이 부드럽게 열리며 개어 둔 쪽빛 천, 회양목 빗, 영수증 한 장이 나타난다.',
+    'Brazier room chest (House 1): a merchant receipt tucked over indigo kimono cloth lists dyed silk bolts sent across the alley.':
+      '화로방 궤짝(첫째 집): 쪽빛 기모노 천 위에 꽂힌 상인의 영수증에는 골목 건너로 보낸 염색 비단 필들이 적혀 있다.',
+    'The slatted door slides back, showing vermilion lacquer bowls, sake flasks, and a tea caddy.':
+      '살창문이 옆으로 열리며 주홍 옻칠 그릇, 술병 두 개, 찻통이 보인다.',
+    'Kitchen tansu (House 2): stacked festival bowls and two white sake flasks sit ready behind the slatted cupboard door.':
+      '부엌 찬장(둘째 집): 살창문 뒤에는 포개어 둔 잔칫그릇과 흰 술병 두 개가 가지런히 준비되어 있다.',
+    'The heavy lid lifts on bolts of indigo and gold silk, an abacus, and a folded festival lantern.':
+      '무거운 뚜껑을 열자 쪽빛과 금박 비단 필, 주판, 접힌 축제 등이 들어 있다.',
+    'Storehouse loft trunk (House 1): festival lanterns, silk bolts, and an old wooden abacus lie preserved out of the winter damp.':
+      '곳간 다락 궤짝(첫째 집): 축제 등, 비단 필, 낡은 나무 주판이 겨울 습기를 피해 보관되어 있다.',
+    'The gilded alcove': '금박 감실',
+    'The iron-bound chest': '쇠장식 궤짝',
+    'The kitchen tansu': '부엌 찬장',
+    'The storehouse trunk': '곳간 궤짝',
+    'Woven straw rain capes and round baskets hanging by the side entry.':
+      '옆 출입구 곁에 짚 도롱이와 둥근 바구니들이 걸려 있다.',
+    'A narrow landscape scroll hung above the shallow tokonoma ledge.':
+      '얕은 도코노마 턱 위에 좁은 산수화 족자가 걸려 있다.',
+    'Rolled rush mats and woven baskets stacked neatly in the storage alcove.':
+      '수납 공간에 돌돌 만 돗자리와 엮은 바구니들이 단정히 쌓여 있다.',
+    'Massive darkened cedar rafters spanning overhead above the kitchen.':
+      '부엌 천장 위로 검게 그을린 굵은 삼나무 서까래가 가로지른다.',
+    'The narrow veranda ends quietly at the west garden wall.':
+      '좁은 툇마루가 서쪽 정원 담 앞에서 조용히 끝난다.',
+    'White winter chrysanthemums arranged in a cobalt-blue porcelain vase.':
+      '코발트빛 청화백자 화병에 흰 겨울 국화가 꽂혀 있다.',
+    'A low red-lacquer offering table bearing a plain white ceramic saucer.':
+      '낮은 주홍 옻칠 제사상에 무늬 없는 흰 사기 접시가 놓여 있다.',
+    'A slender bronze candlestick holding a tall unlit white wax taper.':
+      '가느다란 청동 촛대에 불이 꺼진 긴 흰 양초가 꽂혀 있다.',
+    'Carved wooden ancestral tablets brushed with faint gilded characters.':
+      '깎아 만든 나무 위패에 흐릿한 금빛 글자가 새겨져 있다.',
+    'A curved flower-shaped window opening onto green garden leaves and tiles.':
+      '꽃 모양으로 굽은 창 너머로 정원의 푸른 잎과 기와지붕이 보인다.',
+    'Warm mottled squares of aged gold leaf glowing softly in dusk light.':
+      '오래된 금박의 얼룩진 사각 무늬가 땅거미 빛에 부드럽게 번진다.',
+    'Twin small cedar drawers clasped tightly beneath iron corner straps.':
+      '쇠 모서리 띠 아래 작은 삼나무 서랍 두 개가 꼭 닫혀 있다.',
+    'The broad lower drawer smells faintly of dry camphor and aged cedar.':
+      '넓은 아래 서랍에서는 마른 장뇌와 오래된 삼나무 향이 은은히 난다.',
+    'A gnarled natural-bark alcove pillar anchoring the tokonoma wall.':
+      '옹이진 자연목 기둥이 도코노마 벽을 단단히 받치고 있다.',
+    'The edge of a misty ink-wash mountain scroll in the alcove.':
+      '도코노마에 걸린 안개 낀 수묵 산수화 족자의 가장자리가 보인다.',
+    'A recessed iron finger pull set into the crisp white sliding screen.':
+      '깔끔한 흰 미닫이문에 오목한 쇠 손잡이가 박혀 있다.',
+    'Dark vertically slatted cedar doors guarding the kitchen dishes.':
+      '짙은 세로 살의 삼나무 문이 부엌 그릇들을 감추고 있다.',
+    'Rows of thick cedar drawers braced with hammered black iron plates.':
+      '두드려 만든 검은 철판으로 보강한 두꺼운 삼나무 서랍들이 줄지어 있다.',
+    'Curved iron bail pulls darkened by years of kitchen hearth smoke.':
+      '오랜 부뚜막 연기에 검게 그을린 굽은 쇠 손잡이들이 달려 있다.',
+    'A cool brown-glazed pickle crock resting on the packed earth floor.':
+      '다져진 흙바닥 위에 서늘한 갈색 유약의 장독이 놓여 있다.',
+    'A forged iron pot hook dangling silently from the kitchen beam.':
+      '단조 철로 만든 솥고리가 부엌 들보에서 조용히 늘어져 있다.',
+    'Aged warm lime plaster framed squarely between darkened posts.':
+      '짙어진 기둥들 사이에 오래되고 따뜻한 석회벽이 네모나게 자리한다.',
+    'A heavy forged iron carrying handle bolted to the side plank.':
+      '옆판에 단단히 박힌 묵직한 단조 철 손잡이.',
+    'A stout hammered iron lock plate worn smooth around the keyhole.':
+      '열쇠 구멍 주변이 닳아 매끄러워진 두꺼운 쇠 자물쇠판.',
+    'Smaller cedar storage boxes stacked dry along the loft wall.':
+      '다락 벽을 따라 마른 작은 삼나무 보관 상자들이 쌓여 있다.',
+    'Warm diagonal sunlight streaming downward from the roof skylight.':
+      '지붕 천창에서 따뜻한 햇살이 비스듬히 쏟아져 내린다.',
+    'A twine-bound straw bale tucked quietly beside the wooden crates.':
+      '나무 상자 곁에 노끈으로 묶은 짚단이 조용히 놓여 있다.',
+    'Broad sunlit loft planks scarred softly by dragged merchant trunks.':
+      '상인의 궤짝을 끌었던 자국이 은은히 남은 햇빛 드는 넓은 다락 마룻바닥.',
   },
   he: {
     Letters: 'מכתבים',
@@ -1661,5 +1813,81 @@ export const t = gameTranslator({
       'גלימת קנבוס שקטה תלויה לצד שידת הטאנסו העליונה.',
     'A shallow cedar recess awaits the two halves of the family crest.':
       'שקע ארז רדוד ממתין לשני חצאיו של סמל המשפחה.',
+    'The black lacquer doors swing open onto a gilded niche and a folded ivory slip.':
+      'דלתות הלכה השחורות נפתחות אל גומחה מוזהבת ופתק שנהב מקופל.',
+    'Gilded alcove (House 1): a tiny ivory slip rests beneath the golden figurine — "Keep the lamp lit beside the quiet window when evening settles over Naramachi."':
+      'הגומחה המוזהבת (בית 1): פתק שנהב זעיר נח מתחת לצלמית הזהב — "השאירו את המנורה דולקת ליד החלון השקט כשהערב יורד על נארמאצ׳י."',
+    'The cedar drawer glides open on folded indigo cloth, a boxwood comb, and a receipt slip.':
+      'מגירת הארז מחליקה ונפתחת אל בד אינדיגו מקופל, מסרק עץ אשכרוע ופתק קבלה.',
+    'Brazier room chest (House 1): a merchant receipt tucked over indigo kimono cloth lists dyed silk bolts sent across the alley.':
+      'ארגז חדר המחתה (בית 1): קבלת סוחר המונחת על בד קימונו כחול מפרטת גלילי משי צבוע שנשלחו אל עבר הסמטה.',
+    'The slatted door slides back, showing vermilion lacquer bowls, sake flasks, and a tea caddy.':
+      'דלת השלבים מחליקה הצדה וחושפת קערות לכה שני, בקבוקי סאקה וקופסת תה.',
+    'Kitchen tansu (House 2): stacked festival bowls and two white sake flasks sit ready behind the slatted cupboard door.':
+      'ארון המטבח (בית 2): קערות חג מוערמות ושני בקבוקי סאקה לבנים מחכים מאחורי דלת השלבים.',
+    'The heavy lid lifts on bolts of indigo and gold silk, an abacus, and a folded festival lantern.':
+      'המכסה הכבד מתרומם וחושף גלילי משי אינדיגו וזהב, חשבונייה ופנס חג מקופל.',
+    'Storehouse loft trunk (House 1): festival lanterns, silk bolts, and an old wooden abacus lie preserved out of the winter damp.':
+      'ארגז עליית המחסן (בית 1): פנסי חג, גלילי משי וחשבוניית עץ ישנה נשמרים הרחק מלחות החורף.',
+    'The gilded alcove': 'הגומחה המוזהבת',
+    'The iron-bound chest': 'הארגז מחוזק הברזל',
+    'The kitchen tansu': 'ארון המטבח',
+    'The storehouse trunk': 'ארגז עליית המחסן',
+    'Woven straw rain capes and round baskets hanging by the side entry.':
+      'שכמיות גשם מקש קלוע וסלים עגולים תלויים ליד הכניסה הצדדית.',
+    'A narrow landscape scroll hung above the shallow tokonoma ledge.':
+      'מגילת נוף צרה תלויה מעל מדרגת הטוקונומה הרדודה.',
+    'Rolled rush mats and woven baskets stacked neatly in the storage alcove.':
+      'מחצלות גומא מגולגלות וסלים קלועים ערוכים בסדר בגומחת האחסון.',
+    'Massive darkened cedar rafters spanning overhead above the kitchen.':
+      'קורות ארז עבות וכהות נמתחות מעל תקרת המטבח.',
+    'The narrow veranda ends quietly at the west garden wall.':
+      'המרפסת הצרה מסתיימת בשקט מול חומת הגן המערבית.',
+    'White winter chrysanthemums arranged in a cobalt-blue porcelain vase.':
+      'חרציות חורף לבנות סדורות באגרטל חרסינה כחול.',
+    'A low red-lacquer offering table bearing a plain white ceramic saucer.':
+      'שולחן מנחה נמוך מלכה אדומה ועליו צלוחית חרס לבנה וחלקה.',
+    'A slender bronze candlestick holding a tall unlit white wax taper.':
+      'פמוט ארד דק המחזיק נר שעווה לבן וארוך שטרם הודלק.',
+    'Carved wooden ancestral tablets brushed with faint gilded characters.':
+      'לוחות זיכרון מגולפים מעץ ומעוטרים בסימנים מוזהבים דהויים.',
+    'A curved flower-shaped window opening onto green garden leaves and tiles.':
+      'חלון קשתי בצורת פרח נפתח אל עלים ירוקים ורעפי הגן.',
+    'Warm mottled squares of aged gold leaf glowing softly in dusk light.':
+      'ריבועי עלי זהב מיושנים ומנומרים זוהרים ברכות באור הדמדומים.',
+    'Twin small cedar drawers clasped tightly beneath iron corner straps.':
+      'שתי מגירות ארז קטנות סגורות היטב מתחת לרצועות הפינה מברזל.',
+    'The broad lower drawer smells faintly of dry camphor and aged cedar.':
+      'המגירה התחתונה הרחבה נודפת ריח קלוש של קמפור יבש וארז ישן.',
+    'A gnarled natural-bark alcove pillar anchoring the tokonoma wall.':
+      'עמוד עץ מסוקס בקליפה טבעית מעגן את קיר הטוקונומה.',
+    'The edge of a misty ink-wash mountain scroll in the alcove.':
+      'קצה מגילת הרים בדיו ערפילית מציץ מן הגומחה.',
+    'A recessed iron finger pull set into the crisp white sliding screen.':
+      'ידית ברזל שקועה קבועה במסך ההזזה הלבן והחד.',
+    'Dark vertically slatted cedar doors guarding the kitchen dishes.':
+      'דלתות ארז כהות בעלות שלבים אנכיים שומרות על כלי המטבח.',
+    'Rows of thick cedar drawers braced with hammered black iron plates.':
+      'שורות של מגירות ארז עבות מחוזקות בלוחות ברזל שחור מרוקע.',
+    'Curved iron bail pulls darkened by years of kitchen hearth smoke.':
+      'ידיות ברזל מעוקלות שהשחירו משנים של עשן הכירה במטבח.',
+    'A cool brown-glazed pickle crock resting on the packed earth floor.':
+      'כד חמוצים קריר בזיגוג חום נח על רצפת העפר הדחוסה.',
+    'A forged iron pot hook dangling silently from the kitchen beam.':
+      'וו סיר מברזל מחושל תלוי בדממה מקורת המטבח.',
+    'Aged warm lime plaster framed squarely between darkened posts.':
+      'טיח סיד ישן וחמים ממוסגר בריבוע בין עמודים כהים.',
+    'A heavy forged iron carrying handle bolted to the side plank.':
+      'ידית נשיאה כבדה מברזל מחושל מוברגת אל לוח הצד.',
+    'A stout hammered iron lock plate worn smooth around the keyhole.':
+      'לוחית מנעול עבה מברזל מרוקע שהוחלקה סביב חור המנעול.',
+    'Smaller cedar storage boxes stacked dry along the loft wall.':
+      'קופסאות אחסון קטנות מארז ערומות ביובש לאורך קיר העלייה.',
+    'Warm diagonal sunlight streaming downward from the roof skylight.':
+      'אור שמש אלכסוני וחמים זורם מטה מצוהר הגג.',
+    'A twine-bound straw bale tucked quietly beside the wooden crates.':
+      'חבילת קש קשורה בחוט מונחת בשקט לצד ארגזי העץ.',
+    'Broad sunlit loft planks scarred softly by dragged merchant trunks.':
+      'קרשי עלייה רחבים ושטופי שמש מצולקים ברכות מגרירת ארגזי סוחרים.',
   },
 });

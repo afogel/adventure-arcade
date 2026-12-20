@@ -76,6 +76,10 @@ const SAME: Readonly<Record<string, string>> = {
   'hearthclose-tea': 'tea',
   altarclose: 'altar',
   'altarclose-complete': 'altar',
+  brazieralcove: 'brazier',
+  brazierchest: 'brazier',
+  bkitchentansu: 'bkitchen',
+  lofttrunk: 'loft',
 };
 
 const COLOURS: Readonly<Record<Ground, string>> = {

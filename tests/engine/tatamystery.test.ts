@@ -409,8 +409,8 @@ await test('ground surfaces, lanterns, crickets, and spatial effects cover newly
 });
 
 await test('tactile details cover every stop across all 50 stops', () => {
-  assert.equal(STOPS.length, 50);
-  assert.equal(WORLD.places.length, 43);
+  assert.equal(STOPS.length, 54);
+  assert.equal(WORLD.places.length, 47);
   assert.equal(VIEW_ONLY.size, 7);
   assert.equal(STOPS.filter((stop) => stop.ring === true).length, 31);
   for (const stop of STOPS) {
@@ -1219,5 +1219,53 @@ await test('wellcourt compass headings space exits evenly with zero doorways vis
       rate <= 1.4,
       `wellcourt interval ${a.to}->${b.to} compass distortion rate ${String(rate)} > 1.4`,
     );
+  }
+});
+
+await test('new alcove and chest close-ups connect sequentially, open/close cleanly, and record one journal note each', () => {
+  const cases = [
+    ['brazier', 'brazieralcove', 'alcove-shrine'],
+    ['brazier', 'brazierchest', 'brazier-chest-drawer'],
+    ['bkitchen', 'bkitchentansu', 'bkitchen-tansu-door'],
+    ['loft', 'lofttrunk', 'loft-trunk-lid'],
+  ] as const;
+
+  for (const [parentId, closeId, factId] of cases) {
+    assert.equal(roomOf(closeId), parentId, `${closeId} maps to ${parentId}`);
+    assert.equal(canWalkDirectly(parentId, closeId), true);
+    assert.ok((DETAILS.get(closeId)?.length ?? 0) >= 5, `${closeId} should have >= 5 DETAILS`);
+
+    const world = createWorld(WORLD);
+    assert.ok(world.restore({ ...world.snapshot(), at: parentId }));
+    const enter = world
+      .hotspots()
+      .find((h) => h.act.some((effect) => 'go' in effect && effect.go === closeId));
+    assert.ok(enter, `missing way ${parentId} -> ${closeId}`);
+    world.touch(enter.id);
+    assert.equal(world.state.at, closeId);
+
+    const beforeNotes = world.state.notes.length;
+    const openEvents = world.touch(`part-${factId}`);
+    assert.equal(world.fact(factId), true);
+    assert.ok(
+      openEvents.some((e) => e.type === 'noted'),
+      `${closeId} writes journal note`,
+    );
+    assert.equal(world.state.notes.length, beforeNotes + 1);
+
+    const shut = world.hotspots().find((h) => h.id.startsWith(`part-${factId}-shut`));
+    assert.ok(shut, `expected close hotspot on ${closeId}`);
+    world.touch(shut.id);
+    assert.equal(world.fact(factId), false);
+
+    world.touch(`part-${factId}`);
+    assert.equal(world.state.notes.length, beforeNotes + 1, 'note written only once');
+
+    const back = world
+      .hotspots()
+      .find((h) => h.kind === 'back' && h.act.some((e) => 'go' in e && e.go === parentId));
+    assert.ok(back, `missing back way ${closeId} -> ${parentId}`);
+    world.touch(back.id);
+    assert.equal(world.state.at, parentId);
   }
 });

@@ -287,6 +287,16 @@
           "u": 0.595,
           "v": 0.58,
           "back": true
+        },
+        {
+          "to": "brazieralcove",
+          "u": 0.14,
+          "v": 0.56
+        },
+        {
+          "to": "brazierchest",
+          "u": 0.72,
+          "v": 0.65
         }
       ],
       "finds": [
@@ -977,6 +987,11 @@
           "v": 0.71,
           "back": true,
           "facing": 0.7283
+        },
+        {
+          "to": "lofttrunk",
+          "u": 0.68,
+          "v": 0.66
         }
       ],
       "finds": [
@@ -1417,6 +1432,11 @@
           "u": 0.9457,
           "v": 0.56,
           "facing": 0.1864
+        },
+        {
+          "to": "bkitchentansu",
+          "u": 0.165,
+          "v": 0.6
         }
       ],
       "finds": [
@@ -2731,6 +2751,163 @@
           "u": 0.5,
           "v": 0.48,
           "r": 0.04
+        }
+      ]
+    },
+    {
+      "id": "brazieralcove",
+      "sheet": "617.png",
+      "fov": 62,
+      "near": 0.8,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.85, 0.82, 0.79],
+      "lamps": [
+        {
+          "u": 0.422,
+          "v": 0.23,
+          "colour": [1, 0.82, 0.54],
+          "reach": 3.5,
+          "power": 0.45,
+          "flicker": 0.25,
+          "lift": 0.3
+        }
+      ],
+      "ways": [
+        {
+          "to": "brazier",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": [],
+      "parts": [
+        {
+          "id": "alcove-shrine",
+          "sheet": "618.png",
+          "box": [0.252, 0.495, 0.422, 0.72],
+          "u": 0.335,
+          "v": 0.6,
+          "reach": 0.06,
+          "closeU": 0.335,
+          "closeV": 0.6,
+          "closeReach": 0.06,
+          "sound": "wood",
+          "says": "The black lacquer doors swing open onto a gilded niche and a folded ivory slip.",
+          "note": "Gilded alcove (House 1): a tiny ivory slip rests beneath the golden figurine \u2014 \"Keep the lamp lit beside the quiet window when evening settles over Naramachi.\""
+        }
+      ]
+    },
+    {
+      "id": "brazierchest",
+      "sheet": "619.png",
+      "fov": 62,
+      "near": 0.8,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.85, 0.82, 0.79],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "brazier",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": [],
+      "parts": [
+        {
+          "id": "brazier-chest-drawer",
+          "sheet": "620.png",
+          "box": [0.215, 0.43, 0.785, 0.835],
+          "u": 0.5,
+          "v": 0.54,
+          "reach": 0.11,
+          "closeU": 0.5,
+          "closeV": 0.54,
+          "closeReach": 0.1,
+          "sound": "slide",
+          "closeSound": "shut",
+          "says": "The cedar drawer glides open on folded indigo cloth, a boxwood comb, and a receipt slip.",
+          "note": "Brazier room chest (House 1): a merchant receipt tucked over indigo kimono cloth lists dyed silk bolts sent across the alley."
+        }
+      ]
+    },
+    {
+      "id": "bkitchentansu",
+      "sheet": "621.png",
+      "fov": 62,
+      "near": 0.8,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.85, 0.82, 0.79],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "bkitchen",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": [],
+      "parts": [
+        {
+          "id": "bkitchen-tansu-door",
+          "sheet": "622.png",
+          "box": [0.225, 0.175, 0.505, 0.505],
+          "u": 0.365,
+          "v": 0.34,
+          "reach": 0.09,
+          "closeU": 0.635,
+          "closeV": 0.34,
+          "closeReach": 0.08,
+          "sound": "slide",
+          "closeSound": "shut",
+          "says": "The slatted door slides back, showing vermilion lacquer bowls, sake flasks, and a tea caddy.",
+          "note": "Kitchen tansu (House 2): stacked festival bowls and two white sake flasks sit ready behind the slatted cupboard door."
+        }
+      ]
+    },
+    {
+      "id": "lofttrunk",
+      "sheet": "623.png",
+      "fov": 62,
+      "near": 0.8,
+      "far": 4,
+      "at": [0, 1.5, 0],
+      "yaw": 0,
+      "ambient": [0.85, 0.82, 0.79],
+      "lamps": [],
+      "ways": [
+        {
+          "to": "loft",
+          "u": 0.5,
+          "v": 0.94,
+          "back": true
+        }
+      ],
+      "finds": [],
+      "parts": [
+        {
+          "id": "loft-trunk-lid",
+          "sheet": "624.png",
+          "box": [0.185, 0.008, 0.765, 0.59],
+          "u": 0.48,
+          "v": 0.42,
+          "reach": 0.11,
+          "closeU": 0.48,
+          "closeV": 0.24,
+          "closeReach": 0.1,
+          "sound": "wood",
+          "closeSound": "shut",
+          "says": "The heavy lid lifts on bolts of indigo and gold silk, an abacus, and a folded festival lantern.",
+          "note": "Storehouse loft trunk (House 1): festival lanterns, silk bolts, and an old wooden abacus lie preserved out of the winter damp."
         }
       ]
     }

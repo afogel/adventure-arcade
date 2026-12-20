@@ -70,17 +70,22 @@
         z-index: 2;
       }
       #hud .room-name {
-        color: var(--ink);
-        opacity: 0.72;
+        color: #faf2e3;
+        opacity: 0.94;
+        background: rgba(14, 10, 8, 0.72);
+        border: 1px solid rgba(243, 231, 207, 0.28);
+        border-radius: calc(var(--u) * 0.6);
+        padding: calc(var(--u) * 0.7) calc(var(--u) * 1.8);
         font-family: 'DotGothic16', 'Press Start 2P', monospace;
         font-size: calc(var(--u) * 2.8);
-        text-shadow:
-          0 0 0.5em #000,
-          0.1em 0.1em 0 #000;
+        text-shadow: 0 1px 2px #000;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
         max-width: 58cqw;
+      }
+      #hud .room-name:empty {
+        display: none;
       }
       /* the count and the buttons go when nothing has been touched for a while */
       #hud {
@@ -272,20 +277,32 @@
       /* what the house tells you: the room you have come into, the thing you have found */
       #say {
         position: absolute;
-        inset: auto 6cqw max(calc(var(--u) * 9), calc(var(--safe-b) + var(--u) * 4)) 6cqw;
+        left: 50%;
+        right: auto;
+        top: auto;
+        bottom: max(calc(var(--u) * 10), calc(var(--safe-b) + var(--u) * 6));
+        transform: translateX(-50%);
+        width: fit-content;
+        max-width: min(56cqw, calc(100cqw - max(var(--u) * 54, var(--safe-l) * 2)));
         margin: 0;
+        padding: calc(var(--u) * 1.4) calc(var(--u) * 2.8);
         text-align: center;
         font-family: 'DotGothic16', 'Press Start 2P', monospace;
-        font-size: calc(var(--u) * 4.2);
-        line-height: 1.5;
-        color: var(--ink);
-        text-shadow:
-          0 0 0.6em #000,
-          0.1em 0.1em 0 #000;
+        font-size: calc(var(--u) * 3.3);
+        line-height: 1.45;
+        color: #faf2e3;
+        background: rgba(14, 10, 8, 0.86);
+        border: 1px solid rgba(243, 231, 207, 0.38);
+        border-radius: calc(var(--u) * 0.8);
+        box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+        text-shadow: 0 1px 2px #000;
         pointer-events: none;
         opacity: 0;
         transition: opacity 0.6s ease-out;
         z-index: 2;
+      }
+      #say:empty {
+        display: none;
       }
       #say.on {
         opacity: 1;
