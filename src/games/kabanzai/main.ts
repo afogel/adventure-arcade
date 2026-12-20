@@ -14,8 +14,8 @@ import type { Point } from '../engine/input';
 import { startLoop } from '../engine/loop';
 import { reportProgress, reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import type { Level as ArcadeLevel } from '../engine/arcade';
-import { CELL, LIFT, drawPile, drawShell } from './art';
-import type { KabanzaiSprites, Mark, Shown } from './art';
+import { CELL, LIFT, SHIFT_X, cellTop, drawElevation, drawPile, drawShell } from './art';
+import type { DrawPileOptions, KabanzaiSprites, Mark, Shown } from './art';
 import { ITEMS_IMG, ROOM_IMG } from './assets';
 import { LANG } from '../engine/i18n';
 import { t as tr } from './i18n';
@@ -99,10 +99,12 @@ const STAGES: readonly Stage[] = [
 
 // the screen, in world pixels
 const BAGS_BOTTOM = 134,
-  BAG_GAP = 12,
+  BAG_GAP = 18,
   TRAY_TOP = 154,
-  HAND_X = 50,
-  HAND_Y = 189,
+  HAND_X = 34,
+  HAND_Y = 188,
+  ELEV_X = 77,
+  ELEV_Y = 190,
   /** How far above a finger the thing it is carrying is aimed, so the finger doesn't hide it. */
   FINGER = 16;
 const INTRO_TIME = 5,
@@ -149,6 +151,7 @@ ctx.scale(SCALE, SCALE);
 ctx.imageSmoothingEnabled = false;
 const scoreEl = byId('score'),
   clockEl = byId('clock'),
+  layersEl = byId('layers'),
   pad = byId('pad'),
   titleOverlay = byId('title'),
   tallyOverlay = byId('tally'),
@@ -156,6 +159,7 @@ const scoreEl = byId('score'),
   zipButton = buttonById('zip'),
   undoButton = buttonById('undo'),
   laterButton = buttonById('later');
+const layerButtons = [...layersEl.querySelectorAll<HTMLButtonElement>('.lyr')];
 const reduceMotion = prefersReducedMotion();
 const bestStore = bestScore('kabanzai.best');
 const sprites: KabanzaiSprites = { room: img(ROOM_IMG), items: img(ITEMS_IMG) };
@@ -172,6 +176,8 @@ let queue: Item[] = [];
 /** The bag each thing went into, in the order they were packed, for UNDO. */
 let history: number[] = [];
 let hover: Hover | null = null;
+/** Active layer slice view (0..h-1), or null to show all layers. */
+let viewLayer: number | null = null;
 /** A finger or the mouse button down on the canvas: where, where it began, and how far it went. */
 let drag: { at: Point; from: Point; touch: boolean } | null = null;
 let secondsLeft = 0;
@@ -188,6 +194,35 @@ let hint = '';
 let hintTime = 0;
 // the whole run, for the last screen
 let run = { things: 0, packed: 0, left: 0, cracked: 0, smelly: 0, spotless: 0 };
+
+function maxBagHeight(): number {
+  let max = 2;
+  for (const bag of bags) max = Math.max(max, bag.spec.size.h);
+  return max;
+}
+
+function updateLayersUi(): void {
+  const show = phase === 'intro' || phase === 'play';
+  layersEl.hidden = !show;
+  const maxH = maxBagHeight();
+  for (const btn of layerButtons) {
+    const raw = btn.dataset['layer'];
+    if (raw === 'all') {
+      btn.classList.toggle('on', viewLayer === null);
+    } else {
+      const idx = Number(raw);
+      btn.hidden = idx >= maxH;
+      btn.classList.toggle('on', viewLayer === idx);
+    }
+  }
+}
+
+function setViewLayer(next: number | null): void {
+  const maxH = maxBagHeight();
+  const clamped = next !== null && next >= 0 && next < maxH ? next : null;
+  viewLayer = clamped;
+  updateLayersUi();
+}
 
 function setPhase(next: Phase): void {
   phase = next;
@@ -225,8 +260,11 @@ function startStage(): void {
   const stage = STAGES[stageIndex] ?? STAGES[0];
   if (stage === undefined) return;
   const sizes = stage.bags.map((spec) => spec.size);
-  const width = stage.bags.reduce((sum, spec) => sum + spec.size.w * CELL, 0);
-  let left = Math.round((W - width - BAG_GAP * (stage.bags.length - 1)) / 2);
+  const totalFloor =
+    stage.bags.reduce((sum, spec) => sum + spec.size.w * CELL, 0) +
+    BAG_GAP * (stage.bags.length - 1);
+  const maxShiftX = Math.max(...stage.bags.map((spec) => spec.size.h * SHIFT_X));
+  let left = Math.round((W - totalFloor + maxShiftX) / 2);
   bags = stage.bags.map((spec) => {
     const bag: Bag = {
       spec,
@@ -254,6 +292,7 @@ function startStage(): void {
   queue = things.map((kind) => ({ kind, cells: [...kind.cells] }));
   history = [];
   hover = null;
+  viewLayer = null;
   drag = null;
   popups = [];
   zipArmed = 0;
@@ -266,6 +305,7 @@ function startStage(): void {
   pad.hidden = false;
   tallyOverlay.hidden = true;
   setPhase('intro');
+  updateLayersUi();
   sfx.arrive();
   updateHud();
 }
@@ -273,6 +313,7 @@ function startStage(): void {
 function beginPacking(): void {
   if (phase !== 'intro') return;
   setPhase('play');
+  updateLayersUi();
   sfx.go();
 }
 
@@ -287,6 +328,7 @@ function finishStage(): void {
     secondsLeft,
   );
   setPhase('zip');
+  updateLayersUi();
   sfx.zip();
   updateHud();
 }
@@ -338,6 +380,7 @@ function showTally(): void {
   pad.hidden = true;
   tallyOverlay.hidden = false;
   setPhase('tally');
+  updateLayersUi();
   sfx.tally(tally.spotless);
   updateHud();
 }
@@ -378,6 +421,7 @@ function endGame(): void {
   pad.hidden = true;
   overOverlay.hidden = false;
   setPhase('over');
+  updateLayersUi();
   sfx.over(run.left <= 5);
   reportScore(final);
   updateHud();
@@ -425,6 +469,10 @@ interface Preview {
   z: number | null;
   /** What it would spoil, in words, or '' for nothing. */
   warning: string;
+  /** Existing packed items that would be cracked/smelled/padded by this drop. */
+  highlights: Map<number, string>;
+  completesLayer: boolean;
+  tooTall: boolean;
 }
 
 function stowedAt(item: Item, x: number, y: number, z: number): Stowed {
@@ -443,15 +491,48 @@ const countOf = (flags: readonly boolean[]): number => flags.filter(Boolean).len
 function previewAt(spot: Hover): Preview {
   const bag = bags[spot.bag];
   const item = queue[0];
-  if (bag === undefined || item === undefined) return { z: null, warning: '' };
+  const highlights = new Map<number, string>();
+  if (bag === undefined || item === undefined)
+    return { z: null, warning: '', highlights, completesLayer: false, tooTall: false };
   const z = landing(fillOf(bag.spec.size, bag.packed), item.cells, spot.x, spot.y);
-  if (z === null) return { z, warning: tr('NO ROOM THERE') };
+  if (z === null) {
+    const tooTall = extent(item.cells)[2] > bag.spec.size.h;
+    return {
+      z,
+      warning: tooTall ? tr('OVER LID! TIP IT') : tr('NO ROOM THERE'),
+      highlights,
+      completesLayer: false,
+      tooTall,
+    };
+  }
   const after = judge(bag.spec.size, [...bag.packed, stowedAt(item, spot.x, spot.y, z)]);
+  for (let i = 0; i < bag.packed.length; i++) {
+    if (after.cracked[i] === true && bag.verdict.cracked[i] !== true) highlights.set(i, '#ff4a4a');
+    else if (after.smelly[i] === true && bag.verdict.smelly[i] !== true)
+      highlights.set(i, '#8fe34a');
+    else if (after.padded[i] === true && bag.verdict.padded[i] !== true)
+      highlights.set(i, '#7be3ff');
+  }
+  const completesLayer = after.layers > bag.verdict.layers;
   if (countOf(after.cracked) > countOf(bag.verdict.cracked))
-    return { z, warning: tr('THAT WOULD CRACK SOMETHING!') };
+    return {
+      z,
+      warning: tr('THAT WOULD CRACK SOMETHING!'),
+      highlights,
+      completesLayer,
+      tooTall: false,
+    };
   if (countOf(after.smelly) > countOf(bag.verdict.smelly))
-    return { z, warning: tr('PEE-YEW! CLEAN WOULD TOUCH DIRTY') };
-  return { z, warning: '' };
+    return {
+      z,
+      warning: tr('PEE-YEW! CLEAN WOULD TOUCH DIRTY'),
+      highlights,
+      completesLayer,
+      tooTall: false,
+    };
+  if (completesLayer)
+    return { z, warning: tr('FULL LAYER!'), highlights, completesLayer, tooTall: false };
+  return { z, warning: '', highlights, completesLayer, tooTall: false };
 }
 
 function drop(): void {
@@ -571,20 +652,27 @@ function aim(point: Point, touch: boolean): Hover | null {
   const x = point.x,
     y = point.y - (touch ? FINGER : 0);
   const [w, d] = extent(item.cells);
+  const zRef = viewLayer ?? 0;
   for (let index = 0; index < bags.length; index++) {
     const bag = bags[index];
     if (bag === undefined) continue;
     const { size } = bag.spec;
     const inside =
-      x >= bag.left - 8 &&
+      x >= bag.left - size.h * SHIFT_X - 8 &&
       x <= bag.left + size.w * CELL + 8 &&
       y >= bag.top - size.h * LIFT - 10 &&
       y <= bag.top + size.d * CELL + 8;
     if (!inside) continue;
     return {
       bag: index,
-      x: Math.max(0, Math.min(size.w - w, Math.round((x - bag.left) / CELL - w / 2))),
-      y: Math.max(0, Math.min(size.d - d, Math.round((y + LIFT - bag.top) / CELL - d / 2))),
+      x: Math.max(
+        0,
+        Math.min(size.w - w, Math.round((x + (zRef + 1) * SHIFT_X - bag.left) / CELL - w / 2)),
+      ),
+      y: Math.max(
+        0,
+        Math.min(size.d - d, Math.round((y + (zRef + 1) * LIFT - bag.top) / CELL - d / 2)),
+      ),
     };
   }
   return null;
@@ -764,19 +852,99 @@ function markOf(verdict: Verdict, index: number): Mark {
   return 'none';
 }
 
-/** The outline of where the thing in hand would land, and the thing itself, see-through. */
+/**
+ * Landing footprint on the resting surface, vertical drop guide rails, translucent 3D ghost at
+ * landing height, pulsing outline, and a compact layer badge.
+ */
 function drawGhost(bag: Bag, item: Item, spot: Hover, preview: Preview): void {
-  const z = preview.z ?? bag.spec.size.h;
-  const tone = preview.z === null ? '#ff5a4a' : preview.warning === '' ? '#8fe36a' : '#ffb347';
+  const { size } = bag.spec;
+  const z = preview.z ?? size.h;
+  const badWarning = preview.warning !== '' && !preview.completesLayer;
+  const tone =
+    preview.z === null
+      ? '#ff5a4a'
+      : badWarning
+        ? '#ffb347'
+        : preview.completesLayer
+          ? '#ffd257'
+          : '#8fe36a';
   const ghost: Shown = {
     kind: item.kind,
     cells: item.cells.map(([cx, cy, cz]): Cell => [spot.x + cx, spot.y + cy, z + cz]),
   };
-  ctx.globalAlpha = preview.z === null ? 0.45 : 0.8;
-  drawPile(ctx, [ghost], bag.left, bag.top, 0, sprites);
+
+  // Resting surface height for each unique (cx, cy) column of the piece.
+  const fill = fillOf(size, bag.packed);
+  const footprint = new Map<string, { x: number; y: number; surfZ: number; minGhostZ: number }>();
+  for (const [cx, cy, cz] of ghost.cells) {
+    const key = `${String(cx)},${String(cy)}`;
+    const existing = footprint.get(key);
+    if (existing !== undefined) {
+      existing.minGhostZ = Math.min(existing.minGhostZ, cz);
+      continue;
+    }
+    let surfZ = 0;
+    for (let sz = size.h - 1; sz >= 0; sz--) {
+      if (fill.who[cx + cy * size.w + sz * size.w * size.d] !== -1) {
+        surfZ = sz + 1;
+        break;
+      }
+    }
+    footprint.set(key, { x: cx, y: cy, surfZ, minGhostZ: cz });
+  }
+
+  // Draw landing footprint tiles on the resting surface.
+  for (const { x, y, surfZ } of footprint.values()) {
+    const fx = bag.left + x * CELL - surfZ * SHIFT_X;
+    const fy = bag.top + y * CELL - surfZ * LIFT;
+    ctx.globalAlpha = 0.28;
+    ctx.fillStyle = tone;
+    ctx.fillRect(fx + 1, fy + 1, CELL - 2, CELL - 2);
+    ctx.globalAlpha = 0.9;
+    ctx.fillRect(fx, fy, 3, 1);
+    ctx.fillRect(fx, fy, 1, 3);
+    ctx.fillRect(fx + CELL - 3, fy, 3, 1);
+    ctx.fillRect(fx + CELL - 1, fy, 1, 3);
+    ctx.fillRect(fx, fy + CELL - 1, 3, 1);
+    ctx.fillRect(fx, fy + CELL - 3, 1, 3);
+    ctx.fillRect(fx + CELL - 3, fy + CELL - 1, 3, 1);
+    ctx.fillRect(fx + CELL - 1, fy + CELL - 3, 1, 3);
+  }
+
+  // Subtle vertical drop guide rails connecting footprint corners up to the ghost piece.
+  ctx.globalAlpha = 0.55;
+  ctx.strokeStyle = tone;
+  ctx.lineWidth = 0.75;
+  ctx.save();
+  ctx.setLineDash([1.5, 1.5]);
+  for (const { x, y, surfZ, minGhostZ } of footprint.values()) {
+    if (minGhostZ <= surfZ) continue;
+    const fx = bag.left + x * CELL - surfZ * SHIFT_X;
+    const fy = bag.top + y * CELL - surfZ * LIFT;
+    const gx = bag.left + x * CELL - minGhostZ * SHIFT_X;
+    const gy = bag.top + y * CELL - minGhostZ * LIFT;
+    for (const [ox, oy] of [
+      [1, CELL - 1],
+      [CELL - 1, CELL - 1],
+    ] as const) {
+      ctx.beginPath();
+      ctx.moveTo(fx + ox, fy + oy);
+      ctx.lineTo(gx + ox, gy + oy);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  // Translucent 3D ghost piece at landing height.
+  ctx.globalAlpha = preview.z === null ? 0.45 : 0.78;
+  drawPile(ctx, [ghost], bag.left, bag.top, 0, { sprites });
+
+  // Pulsing outline round the top of each column.
   ctx.globalAlpha = reduceMotion ? 1 : 0.65 + 0.35 * Math.sin(clock * 9);
-  // round the top of each column of it
   const tops = new Map<string, number>();
+  let minTopX = Infinity;
+  let maxTopX = -Infinity;
+  let minTopY = Infinity;
   for (const [cx, cy, cz] of ghost.cells) {
     const key = `${String(cx)},${String(cy)}`;
     tops.set(key, Math.max(tops.get(key) ?? -1, cz));
@@ -784,8 +952,10 @@ function drawGhost(bag: Bag, item: Item, spot: Hover, preview: Preview): void {
   ctx.fillStyle = tone;
   for (const [cx, cy] of ghost.cells) {
     const height = tops.get(`${String(cx)},${String(cy)}`) ?? 0;
-    const sx = bag.left + cx * CELL,
-      sy = bag.top + cy * CELL - (height + 1) * LIFT;
+    const [sx, sy] = cellTop(bag.left, bag.top, cx, cy, height);
+    minTopX = Math.min(minTopX, sx);
+    maxTopX = Math.max(maxTopX, sx + CELL);
+    minTopY = Math.min(minTopY, sy);
     const flush = (x: number, y: number): boolean =>
       tops.get(`${String(x)},${String(y)}`) === height;
     if (!flush(cx - 1, cy)) ctx.fillRect(sx - 1, sy - 1, 2, CELL + 2);
@@ -794,51 +964,115 @@ function drawGhost(bag: Bag, item: Item, spot: Hover, preview: Preview): void {
     if (!flush(cx, cy + 1)) ctx.fillRect(sx - 1, sy + CELL - 1, CELL + 2, 2);
   }
   ctx.globalAlpha = 1;
+
+  // Compact landing layer badge (e.g. L1, L2, L1->L3, or OVER!).
+  const [, , h] = extent(item.cells);
+  const badge =
+    preview.z === null
+      ? tr('OVER!')
+      : h > 1
+        ? `L${String(z + 1)}→L${String(z + h)}`
+        : `L${String(z + 1)}`;
+  ctx.font = `${String(LANG !== 'en' ? 5 : 4)}px ${FONT}`;
+  const bw = Math.min(64, Math.ceil(ctx.measureText(badge).width) + 4);
+  const bx = clamp(Math.round((minTopX + maxTopX - bw) / 2), 2, W - bw - 2);
+  const by = Math.max(20, Math.round(minTopY - 9));
+  box('rgba(23,16,34,0.88)', bx, by, bw, 7);
+  write(badge, bx + bw / 2, by + 1.5, tone, 4, 'center', bw - 2);
 }
 
 function drawBag(bag: Bag, index: number): void {
   const { size } = bag.spec;
-  const w = size.w * CELL,
-    d = size.d * CELL,
-    rise = size.h * LIFT;
-  drawShell(ctx, bag.spec.look, size, bag.left, bag.top);
+  const w = size.w * CELL;
+  const d = size.d * CELL;
+  const riseX = size.h * SHIFT_X;
+  const riseY = size.h * LIFT;
+  const fill = fillOf(size, bag.packed);
+  const fullLayers: boolean[] = [];
+  for (let z = 0; z < size.h; z++) {
+    let full = true;
+    for (let i = 0; i < size.w * size.d; i++) {
+      if ((fill.who[i + z * size.w * size.d] ?? -1) < 0) full = false;
+    }
+    fullLayers.push(full);
+  }
+
+  drawShell(ctx, bag.spec.look, size, bag.left, bag.top, fullLayers, viewLayer);
   const shown = bag.packed.map((thing, at): Shown => ({
     kind: thing.kind,
     cells: thing.where,
     mark: markOf(bag.verdict, at),
   }));
-  drawPile(ctx, shown, bag.left, bag.top, reduceMotion ? 0 : clock, sprites);
   const item = queue[0];
-  if (phase === 'play' && hover !== null && hover.bag === index && item !== undefined)
-    drawGhost(bag, item, hover, previewAt(hover));
+  const preview =
+    phase === 'play' && hover !== null && hover.bag === index && item !== undefined
+      ? previewAt(hover)
+      : null;
+  const pileOpts: DrawPileOptions = {
+    sprites,
+    bagHeight: size.h,
+    slice: viewLayer,
+    ...(preview !== null ? { highlights: preview.highlights } : {}),
+  };
+  drawPile(ctx, shown, bag.left, bag.top, reduceMotion ? 0 : clock, pileOpts);
+
+  // Highlight open empty cells on the active slice layer with crisp corner brackets.
+  if (viewLayer !== null && viewLayer < size.h) {
+    ctx.fillStyle = 'rgba(255,210,87,0.72)';
+    for (let y = 0; y < size.d; y++) {
+      for (let x = 0; x < size.w; x++) {
+        if (fill.who[x + y * size.w + viewLayer * size.w * size.d] !== -1) continue;
+        const [ox, oy] = cellTop(bag.left, bag.top, x, y, viewLayer);
+        ctx.fillRect(ox + 1, oy + 1, 2, 1);
+        ctx.fillRect(ox + 1, oy + 1, 1, 2);
+        ctx.fillRect(ox + CELL - 3, oy + 1, 2, 1);
+        ctx.fillRect(ox + CELL - 2, oy + 1, 1, 2);
+        ctx.fillRect(ox + 1, oy + CELL - 2, 2, 1);
+        ctx.fillRect(ox + 1, oy + CELL - 3, 1, 2);
+        ctx.fillRect(ox + CELL - 3, oy + CELL - 2, 2, 1);
+        ctx.fillRect(ox + CELL - 2, oy + CELL - 3, 1, 2);
+      }
+    }
+  }
+
+  if (
+    phase === 'play' &&
+    hover !== null &&
+    hover.bag === index &&
+    item !== undefined &&
+    preview !== null
+  )
+    drawGhost(bag, item, hover, preview);
   if (bag.flash > 0 && (reduceMotion || Math.floor(bag.flash * 12) % 2 === 0)) {
     ctx.strokeStyle = '#fff3a0';
     ctx.lineWidth = 2;
-    ctx.strokeRect(bag.left - 1, bag.top - rise - 1, w + 2, d + rise + 2);
+    ctx.strokeRect(bag.left - riseX - 1, bag.top - riseY - 1, w + riseX + 2, d + riseY + 2);
   }
   if (phase === 'zip' || phase === 'tally' || phase === 'over') {
-    // the lid comes across, its zip leading
+    // The lid sweeps across the 3D top rim, its zip leading.
     const shut = phase === 'zip' ? clamp(phaseTime / (ZIP_TIME - 0.3), 0, 1) : 1;
-    const lid = Math.round((w + 8) * shut);
+    const lid = Math.round((w + riseX + 8) * shut);
     const shell = bag.spec.look === 'case' ? '#37a39d' : '#e8674a';
-    box(shell, bag.left - 4, bag.top - rise - 4, lid, d + rise + 8);
-    box('#00000030', bag.left - 4, bag.top + d - 4, lid, 8);
+    const lx = bag.left - riseX - 4;
+    const ly = bag.top - riseY - 4;
+    const lh = d + riseY + 8;
+    box(shell, lx, ly, lid, lh);
+    box('#00000030', lx, bag.top + d - 4, lid, 8);
     if (lid > 6) {
-      box('#ffd257', bag.left - 4 + lid - 2, bag.top - rise - 4, 2, d + rise + 8);
-      for (let y = bag.top - rise - 3; y < bag.top + d + 4; y += 3)
-        box('#1d1208', bag.left - 4 + lid - 2, y, 2, 1);
+      box('#ffd257', lx + lid - 2, ly, 2, lh);
+      for (let y = ly + 1; y < ly + lh; y += 3) box('#1d1208', lx + lid - 2, y, 2, 1);
     }
   }
   let room = 0;
   for (const thing of bag.packed) room += thing.cells.length;
   write(
     `${bag.spec.name} ${String(room)}/${String(size.w * size.d * size.h)}`,
-    bag.left + w / 2,
+    bag.left + w / 2 - Math.round(riseX / 4),
     BAGS_BOTTOM + 9,
     '#fff3dc',
     4,
     'center',
-    w + 16,
+    w + 18,
   );
 }
 
@@ -848,7 +1082,7 @@ function drawLoose(item: Item, x: number, y: number, scale: number): void {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
-  drawPile(ctx, [item], (-w * CELL) / 2, (-d * CELL + h * LIFT) / 2, 0, sprites);
+  drawPile(ctx, [item], (-w * CELL + h * SHIFT_X) / 2, (-d * CELL + h * LIFT) / 2, 0, { sprites });
   ctx.restore();
 }
 
@@ -856,7 +1090,8 @@ function drawLoose(item: Item, x: number, y: number, scale: number): void {
 function scaleToFit(item: Item, fitW: number, fitH: number): number {
   const [w, d, h] = extent(item.cells);
   for (const scale of [1, 0.75, 0.5])
-    if (w * CELL * scale <= fitW && (d * CELL + h * LIFT) * scale <= fitH) return scale;
+    if ((w * CELL + h * SHIFT_X) * scale <= fitW && (d * CELL + h * LIFT) * scale <= fitH)
+      return scale;
   return 0.5;
 }
 
@@ -871,14 +1106,23 @@ function drawTray(): void {
   const item = queue[0];
   if (item === undefined) return;
   const [tag, tagColor] = tagOf(item.kind);
-  write(tr(item.kind.name), HAND_X, TRAY_TOP + 4, '#fff3dc', 5, 'center', 94);
-  write(tag, HAND_X, TRAY_TOP + 12, tagColor, 4, 'center', 94);
+  const [iw, id, ih] = extent(item.cells);
+  const maxH = maxBagHeight();
+  const dimColor = ih > maxH ? '#ff7a6a' : ih > 1 ? '#ffd257' : '#d6d0e0';
+  write(tr(item.kind.name), 48, TRAY_TOP + 4, '#fff3dc', 5, 'center', 94);
+  write(tag, 31, TRAY_TOP + 12, tagColor, 4, 'center', 54);
+  write(`${String(iw)}×${String(id)}×${String(ih)}`, 77, TRAY_TOP + 12, dimColor, 4, 'center', 40);
   const carried = phase === 'play' && drag !== null && hover === null;
   if (!carried) {
     ctx.globalAlpha = phase === 'play' && hover !== null ? 0.35 : 1;
-    drawLoose(item, HAND_X, HAND_Y, scaleToFit(item, 62, 34));
+    drawLoose(item, HAND_X - 3, HAND_Y, scaleToFit(item, 52, 30));
     ctx.globalAlpha = 1;
   }
+  // Mini front elevation cross-section showing how tall the piece is vs the bag ceiling.
+  write(tr('FRONT'), ELEV_X, 173, '#9fd8ff', 4, 'center', 34);
+  drawElevation(ctx, item.kind, item.cells, maxH, ELEV_X, ELEV_Y, clock, reduceMotion);
+  // Subtle divider separating current piece inspector from NEXT queue.
+  box('#392c54', 100, TRAY_TOP + 4, 1, 48);
   // what comes after it
   write(tr('NEXT'), 130, TRAY_TOP + 4, '#9fd8ff', 4, 'center', 50);
   const second = queue[1],
@@ -952,13 +1196,20 @@ function draw(): void {
   if (phase === 'play' || phase === 'intro') drawTray();
   if (phase === 'intro') drawIntro();
   if (phase === 'play') {
-    // one line under the bags: what dropping here would spoil, or else the last thing said
+    // one line under the bags: what dropping here would spoil (or complete), or else the last thing said
     const preview = hover === null ? null : previewAt(hover);
     const warning = preview?.warning ?? '';
     const words = warning !== '' ? warning : hintTime > 0 ? hint : '';
     if (words !== '') {
       box('#231a33', 0, TRAY_TOP - 7, W, 7);
-      const color = warning === '' ? '#fff3dc' : preview?.z === null ? '#ff7a6a' : '#ffb347';
+      const color =
+        warning === ''
+          ? '#fff3dc'
+          : preview?.z === null
+            ? '#ff7a6a'
+            : preview?.completesLayer === true
+              ? '#ffd257'
+              : '#ffb347';
       write(words, W / 2, TRAY_TOP - 5, color, 4);
     }
   }
@@ -981,11 +1232,19 @@ byId('levels').addEventListener('click', () => {
   score = 0;
   stageWorth = 0;
   bags = [];
+  viewLayer = null;
   overOverlay.hidden = true;
   pad.hidden = true;
   titleOverlay.hidden = false;
+  updateLayersUi();
   updateHud();
 });
+for (const btn of layerButtons) {
+  btn.addEventListener('click', () => {
+    const raw = btn.dataset['layer'];
+    setViewLayer(raw === 'all' ? null : Number(raw));
+  });
+}
 byId('again').addEventListener('click', startGame);
 byId('next').addEventListener('click', afterTally);
 buttonById('turn').addEventListener('click', () => {
@@ -1017,6 +1276,10 @@ window.addEventListener('keydown', (event) => {
     else if (key === 'ArrowDown') nudge(0, 1);
     else if (key === 'r') reshape(turned);
     else if (key === 't') reshape(tipped);
+    else if (key === '1' || key === '2' || key === '3') {
+      const idx = Number(key) - 1;
+      setViewLayer(viewLayer === idx ? null : idx);
+    } else if (key === '0' || key === 'v') setViewLayer(null);
     else if (key === 'l') later();
     else if (key === 'u' || key === 'Backspace') undo();
     else if (key === 'z') zip();
