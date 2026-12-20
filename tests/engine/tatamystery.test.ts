@@ -248,7 +248,7 @@ await test('back ways into rings face naturally and visible ring exits walk thro
   assert.equal(slantToCabinet.how, undefined);
 
   assert.equal(checkWay('entrance', 'street').how, undefined);
-  assert.equal(checkWay('front', 'entrance').how, 'step');
+  assert.equal(checkWay('front', 'entrance').how, undefined);
 });
 
 await test('every stop sits on a floor plan and turning stays on the same floor', () => {
@@ -412,7 +412,7 @@ await test('tactile details cover every stop across all 50 stops', () => {
   assert.equal(STOPS.length, 54);
   assert.equal(WORLD.places.length, 47);
   assert.equal(VIEW_ONLY.size, 7);
-  assert.equal(STOPS.filter((stop) => stop.ring === true).length, 31);
+  assert.equal(STOPS.filter((stop) => stop.ring === true).length, 32);
   for (const stop of STOPS) {
     assert.ok((DETAILS.get(stop.id)?.length ?? 0) > 0, `missing tactile DETAILS for ${stop.id}`);
   }
@@ -526,7 +526,7 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
     );
   }
 
-  for (const fromId of ['boxstairs', 'upperhall']) {
+  for (const fromId of ['boxstairs']) {
     const arrived = facingFor(fromId, 'landing');
     assert.ok(
       ringDelta(arrived, 0.1) <= 0.139 && ringDelta(arrived, 0.257) <= 0.139,
@@ -542,8 +542,8 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
 
   const bkitchenCabinet = facingFor('bkitchen', 'cabinet');
   assert.ok(
-    ringDelta(bkitchenCabinet, 0.082) <= 0.139,
-    `bkitchen -> cabinet arrives at ${String(bkitchenCabinet)}, keeping box-stairs (0.082) in view`,
+    ringDelta(bkitchenCabinet, 0.912) <= 0.02,
+    `bkitchen -> cabinet arrives at ${String(bkitchenCabinet)}, facing WSW (0.912) into the shop room`,
   );
 
   const slantStop = stopById.get('slant');
@@ -614,6 +614,11 @@ await test('stair room arrivals keep stairs in view and ring entries never stare
     ['front', 'brazier', 0.14],
     ['front', 'upperhall', 0.14],
     ['passage', 'brazier', 0.14],
+    ['brazier', 'front', 0.14],
+    ['entrance', 'front', 0.14],
+    ['upperhall', 'landing', 0.14],
+    ['steps', 'courtyard', 0.14],
+    ['bkitchen', 'cabinet', 0.14],
   ] as const) {
     const dest = rawById.get(toId);
     const destStop = stopById.get(toId);
@@ -953,7 +958,7 @@ await test('compass orientation matches every doorway bearing and pans smoothly 
   assert.ok(Math.abs(angleDiff(facing('brazier', 0.595), Math.PI)) < 1e-3);
   assert.ok(Math.abs(angleDiff(facing('brazier', 0.785), 0)) < 1e-3);
 
-  for (const id of ['street', 'front']) {
+  for (const id of ['street']) {
     const stop = RAW_STOPS.find((one) => one.id === id);
     assert.ok(stop, `missing stop ${id}`);
     const herePlan = planOf(stop.id);
@@ -992,10 +997,17 @@ await test('ringUForHeading round-trips ring headings and cross-room ring transi
       );
     }
   }
-  assert.equal(anchored, 29);
+  assert.equal(anchored, 30);
 
   for (const [fromId, toId] of [
     ['boxstairs', 'brazier'],
+    ['brazier', 'front'],
+    ['front', 'brazier'],
+    ['entrance', 'front'],
+    ['front', 'entrance'],
+    ['upperhall', 'landing'],
+    ['steps', 'courtyard'],
+    ['bkitchen', 'cabinet'],
     ['great', 'eightmat'],
     ['sixmat', 'eightmat'],
     ['bveranda', 'great'],
