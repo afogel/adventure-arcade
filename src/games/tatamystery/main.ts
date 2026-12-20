@@ -124,6 +124,8 @@ const DUSK_OUTDOOR = new Set([
 
 const puffs: { u: number; v: number; age: number }[] = [];
 const splashes: { u: number; v: number; age: number }[] = [];
+const inspectRings: { u: number; v: number; age: number }[] = [];
+let tapCycle = 0;
 const lampPowers = new Map<string, number>();
 for (const [id, spec] of Object.entries(LANTERNS)) lampPowers.set(id, spec.off);
 const puzzleDigits = [0, 0, 0];
@@ -244,16 +246,23 @@ function stepSound(from: string, to: string, turn: boolean, seconds: number): bo
 }
 
 function detailSound(kind: Detail['sound']): void {
+  const shift = 1 + ((tapCycle++ % 5) - 2) * 0.02;
   if (kind === 'wood') {
-    beep(170, 0.06, 'triangle', 0.04, -30);
-    beep(240, 0.04, 'triangle', 0.025, -40, 0.04);
+    beep(170 * shift, 0.06, 'triangle', 0.04, -30);
+    beep(240 * shift, 0.04, 'triangle', 0.025, -40, 0.04);
   } else if (kind === 'stone') {
-    beep(420, 0.05, 'sine', 0.035, -80);
+    beep(420 * shift, 0.05, 'sine', 0.035, -80);
   } else if (kind === 'metal') {
-    beep(880, 0.35, 'sine', 0.035, -15);
-    beep(1320, 0.25, 'sine', 0.02, -20, 0.03);
+    beep(880 * shift, 0.35, 'sine', 0.035, -15);
+    beep(1320 * shift, 0.25, 'sine', 0.02, -20, 0.03);
+  } else if (kind === 'ceramic') {
+    beep(1120 * shift, 0.14, 'sine', 0.032, -45);
+    beep(1680 * shift, 0.09, 'sine', 0.018, -60, 0.025);
+  } else if (kind === 'water') {
+    beep(640 * shift, 0.09, 'sine', 0.03, 180);
+    beep(880 * shift, 0.12, 'sine', 0.022, -160, 0.055);
   } else {
-    beep(310, 0.06, 'triangle', 0.02, -60);
+    beep(310 * shift, 0.06, 'triangle', 0.02, -60);
   }
 }
 
@@ -367,6 +376,7 @@ const game = need(
     },
     onMarks: drawLife,
     onTouch: handleRoomTouch,
+    canTouch: canTouchRoom,
     onStep: ({ from, to, turn, seconds }) => stepSound(from, to, turn, seconds),
     onEvents: (events) => {
       if (events.some((event) => event.type === 'noted')) unreadNotes = true;
@@ -405,19 +415,56 @@ let spent = 0;
 
 const found = (): number => Number(world.fact('found')) || 0;
 
+function roomDist(ring: boolean, at: { u: number; v: number }, u: number, v: number): number {
+  const wrapped = ring ? at.u - Math.floor(at.u) : at.u;
+  const da = Math.abs(u - wrapped);
+  const du = ring ? Math.min(da, 1 - da) : da;
+  return Math.hypot(du, (v - at.v) / (ring ? 2.8 : 1.77));
+}
+
+function canTouchRoom(at: { u: number; v: number }): boolean {
+  const stop = STOPS.find((one) => one.id === walk.here);
+  const ring = stop?.ring === true;
+  for (const find of FINDS.get(walk.here) ?? []) {
+    if (world.fact(`found-${find.id}`) !== true) continue;
+    if (roomDist(ring, at, find.u, find.v) <= (ring ? 0.04 : 0.09)) return true;
+  }
+  for (const one of ALIVE.get(walk.here) ?? []) {
+    if (
+      (one.kind === 'steam' || one.kind === 'ripple') &&
+      roomDist(ring, at, one.u, one.v) <= Math.max(0.05, one.r)
+    ) {
+      return true;
+    }
+  }
+  const wrapped = ring ? at.u - Math.floor(at.u) : at.u;
+  const walkAway = (u: number, v: number): number => {
+    const da = Math.abs(u - wrapped);
+    const du = ring ? Math.min(da, 1 - da) * 2.5 : da;
+    return Math.hypot(du, v - at.v);
+  };
+  if ((stop?.lamps ?? []).some((lamp) => walkAway(lamp.u, lamp.v) < 0.09)) return true;
+  if ((stop?.sways ?? []).some((sway) => walkAway(sway.u, sway.v) < sway.r)) return true;
+  const details = DETAILS.get(walk.here);
+  if (details !== undefined) {
+    for (const detail of details) {
+      if (detail.when !== undefined && !world.holds(detail.when)) continue;
+      if (roomDist(ring, at, detail.u, detail.v) <= detail.reach) return true;
+    }
+  }
+  return false;
+}
+
 function handleRoomTouch(at: { u: number; v: number }): boolean {
   const stop = STOPS.find((one) => one.id === walk.here);
   const ring = stop?.ring === true;
-  const wrapped = ring ? at.u - Math.floor(at.u) : at.u;
-  const dist = (u: number, v: number): number => {
-    const da = Math.abs(u - wrapped);
-    const du = ring ? Math.min(da, 1 - da) : da;
-    return Math.hypot(du, (v - at.v) / (ring ? 2.8 : 1.77));
-  };
+  const dist = (u: number, v: number): number => roomDist(ring, at, u, v);
 
   for (const find of FINDS.get(walk.here) ?? []) {
     if (world.fact(`found-${find.id}`) !== true) continue;
     if (dist(find.u, find.v) <= (ring ? 0.04 : 0.09)) {
+      inspectRings.push({ u: at.u, v: at.v, age: 0 });
+      haptic(6);
       beep(660, 0.25, 'sine', 0.03);
       game.say(NOTICED[find.id] ?? '');
       return true;
@@ -425,13 +472,17 @@ function handleRoomTouch(at: { u: number; v: number }): boolean {
   }
   for (const one of ALIVE.get(walk.here) ?? []) {
     if (one.kind === 'steam' && dist(one.u, one.v) <= Math.max(0.05, one.r)) {
+      inspectRings.push({ u: at.u, v: at.v, age: 0 });
       puffs.push({ u: one.u, v: one.v, age: 0 });
+      haptic(6);
       beep(220, 0.35, 'triangle', 0.025, -40);
       game.say('Warm steam rises into the cool air.');
       return true;
     }
     if (one.kind === 'ripple' && dist(one.u, one.v) <= Math.max(0.05, one.r)) {
+      inspectRings.push({ u: at.u, v: at.v, age: 0 });
       splashes.push({ u: one.u, v: one.v, age: 0 });
+      haptic(6);
       beep(780, 0.2, 'sine', 0.035, -180);
       beep(920, 0.25, 'sine', 0.02, -120, 0.07);
       game.say('Cold water trembles in the stone.');
@@ -441,7 +492,10 @@ function handleRoomTouch(at: { u: number; v: number }): boolean {
   const details = DETAILS.get(walk.here);
   if (details !== undefined) {
     for (const detail of details) {
+      if (detail.when !== undefined && !world.holds(detail.when)) continue;
       if (dist(detail.u, detail.v) <= detail.reach) {
+        inspectRings.push({ u: at.u, v: at.v, age: 0 });
+        haptic(6);
         detailSound(detail.sound);
         game.say(detail.say);
         return true;
@@ -585,6 +639,7 @@ function begin(fresh: boolean): void {
   storySoon = 0;
   puffs.length = 0;
   splashes.length = 0;
+  inspectRings.length = 0;
   if (fresh && asked === undefined) {
     seen.clear();
     try {
@@ -700,6 +755,8 @@ function update(dt: number): void {
   while (puffs[0] && puffs[0].age > 1.4) puffs.shift();
   for (const splash of splashes) splash.age += dt;
   while (splashes[0] && splashes[0].age > 1.0) splashes.shift();
+  for (const ring of inspectRings) ring.age += dt;
+  while (inspectRings[0] && inspectRings[0].age > 0.55) inspectRings.shift();
   if (game.exploring) {
     spent += dt;
     world.set('spent', Math.round(spent));
@@ -1017,8 +1074,16 @@ function drawLife(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
       marks.fill();
     }
   }
-  if (walk.here === 'altar' && world.fact('incense-lit') === true) {
-    const at = walk.onScreen(0.351, 0.575);
+  const smokeAt =
+    world.fact('incense-lit') === true
+      ? walk.here === 'altar'
+        ? { u: 0.351, v: 0.575 }
+        : walk.here === 'altarclose' || walk.here === 'altarclose-complete'
+          ? { u: 0.5, v: 0.56 }
+          : null
+      : null;
+  if (smokeAt !== null) {
+    const at = walk.onScreen(smokeAt.u, smokeAt.v);
     if (at?.seen === true) {
       for (let wisp = 0; wisp < 5; wisp++) {
         const k = (clock * 0.18 + wisp / 5) % 1;
@@ -1124,6 +1189,17 @@ function drawLife(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
       0,
       Math.PI * 2,
     );
+    marks.stroke();
+  }
+  for (const ring of inspectRings) {
+    const at = walk.onScreen(ring.u, ring.v);
+    if (at?.seen !== true) continue;
+    const k = ring.age / 0.55;
+    const radius = unit * (1.2 + k * 4.8);
+    marks.strokeStyle = `rgba(255,222,148,${String(0.75 * (1 - k) * clear)})`;
+    marks.lineWidth = unit * (0.45 * (1 - k * 0.5));
+    marks.beginPath();
+    marks.arc(at.x * wide, at.y * high, radius, 0, Math.PI * 2);
     marks.stroke();
   }
 }
