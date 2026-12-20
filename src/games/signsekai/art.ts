@@ -399,35 +399,46 @@ function drawPlayerStall(ctx: CanvasRenderingContext2D, v: VisualState, stats: S
     if (lv === 0) continue;
     const def = SIGNS[id];
     const anchor = SIGN_ANCHORS[id];
-    if (lv === 2 || inFever) {
-      // Soft radial neon aura behind upgraded LV2 sign (or all signs in Fever)
+    if (lv >= 2 || inFever) {
+      // Soft radial neon aura behind upgraded LV2/LV3 Master sign (or all signs in Fever)
       drawSoftGlow(
         ctx,
         anchor.x + anchor.w / 2,
         anchor.y + anchor.h / 2,
-        Math.round(Math.max(anchor.w, anchor.h) * 0.65),
-        inFever ? '255, 130, 190' : '255, 220, 102',
-        inFever ? 0.28 : 0.24,
+        Math.round(Math.max(anchor.w, anchor.h) * (lv === 3 ? 0.78 : 0.65)),
+        inFever ? '255, 130, 190' : lv === 3 ? '88, 227, 255' : '255, 220, 102',
+        inFever ? 0.28 : lv === 3 ? 0.3 : 0.24,
       );
     }
     drawSignCell(ctx, sprites, def.spriteCol, anchor.x, anchor.y, anchor.w, anchor.h);
-    if (lv === 2 || inFever) {
-      const tick = reduceMotion ? 0 : Math.floor(game.animClock * (inFever ? 12 : 7)) % 4;
+    if (lv >= 2 || inFever) {
+      const tick = reduceMotion
+        ? 0
+        : Math.floor(game.animClock * (inFever || lv === 3 ? 12 : 7)) % 4;
       for (let i = 0; i < 4; i += 1) {
         const bx = anchor.x + 4 + Math.round(((anchor.w - 10) * i) / 3);
         const lit = (i + tick) % 3 === 0;
-        const cTop = inFever
-          ? (feverCols[(i + tick) % feverCols.length] ?? '#ffd257')
-          : lit
-            ? '#fff6a8'
-            : '#ffb838';
-        const cBot = inFever
-          ? (feverCols[(i + tick + 2) % feverCols.length] ?? '#58e3ff')
-          : lit
-            ? '#66f0ff'
-            : '#ff7b3b';
+        const cTop =
+          inFever || lv === 3
+            ? (feverCols[(i + tick) % feverCols.length] ?? '#ffd257')
+            : lit
+              ? '#fff6a8'
+              : '#ffb838';
+        const cBot =
+          inFever || lv === 3
+            ? (feverCols[(i + tick + 2) % feverCols.length] ?? '#58e3ff')
+            : lit
+              ? '#66f0ff'
+              : '#ff7b3b';
         px(cTop, bx, anchor.y + 1, 2, 2);
         px(cBot, bx, anchor.y + anchor.h - 3, 2, 2);
+      }
+      if (lv === 3) {
+        const spCol = feverCols[tick] ?? '#58e3ff';
+        px(spCol, anchor.x + 1, anchor.y + Math.round(anchor.h / 2) - 1, 2, 2);
+        px(spCol, anchor.x + anchor.w - 3, anchor.y + Math.round(anchor.h / 2) - 1, 2, 2);
+        px('#fff8d6', anchor.x + anchor.w - 4, anchor.y - 1, 3, 1);
+        px('#fff8d6', anchor.x + anchor.w - 3, anchor.y - 2, 1, 3);
       }
     }
   }

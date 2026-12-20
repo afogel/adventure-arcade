@@ -36,6 +36,7 @@ import {
   PRICE_TIERS,
   SIGN_IDS,
   SIGNS,
+  stampCostFor,
   TOTAL_NIGHTS,
   type DealId,
   type FoodId,
@@ -52,19 +53,24 @@ import {
 } from './collection';
 import { t } from './i18n';
 import {
+  activePromoOf,
   adjustPrice,
   advanceNight,
   buyFood,
   buySign,
   computeShopStats,
   createGame,
+  dealNextCost,
+  drinkComboUnlockState,
   finalScore,
+  foodUnlockState,
   type GameState,
   nightGoalProgress,
   rankFor,
   rubBilliken,
   type ScreenPhase,
   signNextCost,
+  signUnlockState,
   sizzleGriddle,
   stepNight,
   tapStreet,
@@ -106,6 +112,7 @@ const tabBtns: Readonly<Record<Tab, HTMLButtonElement>> = {
   deals: buttonById('tab-deals'),
   price: buttonById('tab-price'),
 };
+const stampBtn = buttonById('stamp-btn');
 
 const titleOverlay = byId('title');
 const collectionLineEl = byId('collection-line');
@@ -146,6 +153,7 @@ const sprites: SignsekaiSprites = {
 let game: GameState = createGame(1, Math.random);
 game.phase = 'title';
 let activeTab: Tab = 'signs';
+let stampPayMode = false;
 let lastUiPhase: ScreenPhase = 'title';
 let builtTab: Tab | null = null;
 let bestSoFar = BEST_STORE.read();
@@ -301,30 +309,32 @@ function setSpriteIcon(el: HTMLElement, kind: 'sign' | 'food' | 'cast', col: num
 function handleSlotClick(index: number): void {
   unlockAudio();
   if (game.phase !== 'night') return;
+  const mode = stampPayMode ? 'stamps' : 'auto';
   let acted = false;
   if (activeTab === 'signs') {
     const id: SignId | undefined = SIGN_IDS[index];
-    if (id !== undefined && buySign(game, id)) {
+    if (id !== undefined && buySign(game, id, mode)) {
       acted = true;
       const lv = game.signs[id];
-      if (lv === 1 || lv === 2) recordSignUnlock(id, lv);
+      if (lv === 1 || lv === 2 || lv === 3) recordSignUnlock(id, lv);
     }
   } else if (activeTab === 'food') {
     const id: FoodId | undefined = FOOD_IDS[index];
-    if (id !== undefined && buyFood(game, id)) {
+    if (id !== undefined && buyFood(game, id, mode)) {
       acted = true;
       recordFoodUnlock(id);
     }
   } else if (activeTab === 'deals') {
     if (index < DEAL_IDS.length) {
       const id: DealId | undefined = DEAL_IDS[index];
-      if (id !== undefined) acted = triggerDeal(game, id);
+      if (id !== undefined) acted = triggerDeal(game, id, mode);
     } else if (game.signs.billiken >= 1) {
       acted = rubBilliken(game);
     } else {
       acted = triggerCallout(game);
     }
   }
+  if (game.stamps <= 0) stampPayMode = false;
   if (acted) {
     drainEvents();
     syncUi();
@@ -481,25 +491,44 @@ function syncCards(): void {
       const def = SIGNS[id];
       const lv = game.signs[id];
       const nextCost = signNextCost(game, id);
-      const canBuy = nextCost !== null && game.cash >= nextCost;
+      const unlock = signUnlockState(game, id);
 
       setText(slot.title, t(def.short));
-      setText(slot.lv, lv === 0 ? '--' : t('LV.{lv}', { lv }));
       setSpriteIcon(slot.ico, 'sign', def.spriteCol);
-      const nextAttn = lv === 0 ? def.attnLv1 : def.attnLv2;
-      const nextUpkeep = lv === 0 ? def.upkeepLv1 : def.upkeepLv2;
+      const nextAttn = lv === 0 ? def.attnLv1 : lv === 1 ? def.attnLv2 : def.attnLv3;
+      const nextUpkeep = lv === 0 ? def.upkeepLv1 : lv === 1 ? def.upkeepLv2 : def.upkeepLv3;
       setText(slot.fx, t('ATTN +{n}', { n: nextAttn }));
-      setText(slot.sub, lv === 2 ? t(def.tag) : t('UPKEEP -¥{n}/N', { n: nextUpkeep }));
+      setText(slot.sub, lv === 3 ? t(def.tag) : t('UPKEEP -¥{n}/N', { n: nextUpkeep }));
+
       if (nextCost === null) {
+        setText(slot.lv, t('LV.{lv}', { lv: 3 }));
         setText(slot.cost, t('MAXED'));
-        setText(slot.act, t('LV.{lv}', { lv: 2 }));
-        setClass(slot.btn, 'card owned');
+        setText(slot.act, t('MASTER'));
+        setClass(slot.btn, 'card master');
+        slot.btn.disabled = true;
+      } else if (!unlock.unlocked) {
+        setText(slot.lv, t('LOCK'));
+        setText(slot.cost, t(unlock.reqKey));
+        setText(slot.act, '');
+        setClass(slot.btn, 'card locked');
         slot.btn.disabled = true;
       } else {
-        setText(slot.cost, formatYen(nextCost));
-        setText(slot.act, lv === 0 ? t('BUY') : t('UPGRADE'));
-        setClass(slot.btn, canBuy ? 'card afford' : 'card');
-        slot.btn.disabled = !canBuy;
+        const sCost = stampCostFor(nextCost);
+        const canCash = game.cash >= nextCost;
+        const canStamp = game.stamps >= sCost;
+        const showStamp = stampPayMode || (!canCash && canStamp);
+        setText(slot.lv, lv === 0 ? '--' : t('LV.{lv}', { lv }));
+        if (showStamp) {
+          setText(slot.cost, `★${String(sCost)}`);
+          setText(slot.act, t('CLAIM'));
+          setClass(slot.btn, canStamp ? 'card stamp-afford' : 'card');
+          slot.btn.disabled = !canStamp;
+        } else {
+          setText(slot.cost, formatYen(nextCost));
+          setText(slot.act, lv === 0 ? t('BUY') : lv === 2 ? t('MASTER') : t('UPGRADE'));
+          setClass(slot.btn, canCash ? 'card afford' : 'card');
+          slot.btn.disabled = !canCash;
+        }
       }
     }
     return;
@@ -512,29 +541,48 @@ function syncCards(): void {
       if (id === undefined || slot === undefined) continue;
       const def = FOODS[id];
       const owned = game.foods[id];
-      const canBuy = !owned && game.cash >= def.cost;
+      const unlock = foodUnlockState(game, id);
 
       setText(slot.title, t(def.short));
-      setText(slot.lv, owned ? '★' : '--');
       setSpriteIcon(slot.ico, 'food', def.spriteCol);
       setText(slot.fx, t(def.tag));
       setText(slot.sub, `+${formatYen(def.cogs)} ${t('FOOD COST')}`);
       if (owned) {
+        setText(slot.lv, '★');
         setText(slot.cost, t('OWNED'));
         setText(slot.act, '✓');
         setClass(slot.btn, 'card owned');
         slot.btn.disabled = true;
+      } else if (!unlock.unlocked) {
+        setText(slot.lv, t('LOCK'));
+        setText(slot.cost, t(unlock.reqKey));
+        setText(slot.act, '');
+        setClass(slot.btn, 'card locked');
+        slot.btn.disabled = true;
       } else {
-        setText(slot.cost, formatYen(def.cost));
-        setText(slot.act, t('BUY'));
-        setClass(slot.btn, canBuy ? 'card afford' : 'card');
-        slot.btn.disabled = !canBuy;
+        const sCost = stampCostFor(def.cost);
+        const canCash = game.cash >= def.cost;
+        const canStamp = game.stamps >= sCost;
+        const showStamp = stampPayMode || (!canCash && canStamp);
+        setText(slot.lv, '--');
+        if (showStamp) {
+          setText(slot.cost, `★${String(sCost)}`);
+          setText(slot.act, t('CLAIM'));
+          setClass(slot.btn, canStamp ? 'card stamp-afford' : 'card');
+          slot.btn.disabled = !canStamp;
+        } else {
+          setText(slot.cost, formatYen(def.cost));
+          setText(slot.act, t('BUY'));
+          setClass(slot.btn, canCash ? 'card afford' : 'card');
+          slot.btn.disabled = !canCash;
+        }
       }
     }
     return;
   }
 
   if (activeTab === 'deals') {
+    const activePromo = activePromoOf(game);
     for (let i = 0; i < DEAL_IDS.length; i += 1) {
       const id = DEAL_IDS[i];
       const slot = cardSlots[i];
@@ -550,31 +598,78 @@ function syncCards(): void {
       setText(slot.sub, def.permanent ? t('PERMANENT') : `${String(def.duration)}s`);
 
       if (id === 'drink_combo') {
-        const canBuy = !game.drinkCombo && game.cash >= def.cost;
-        setText(slot.lv, game.drinkCombo ? '★' : '--');
+        const unlock = drinkComboUnlockState(game);
         if (game.drinkCombo) {
+          setText(slot.lv, '★');
           setText(slot.cost, t('OWNED'));
           setText(slot.act, '✓');
           setClass(slot.btn, 'card owned');
           slot.btn.disabled = true;
+        } else if (!unlock.unlocked) {
+          setText(slot.lv, t('LOCK'));
+          setText(slot.cost, t(unlock.reqKey));
+          setText(slot.act, '');
+          setClass(slot.btn, 'card locked');
+          slot.btn.disabled = true;
         } else {
-          setText(slot.cost, formatYen(def.cost));
-          setText(slot.act, t('BUY'));
-          setClass(slot.btn, canBuy ? 'card afford' : 'card');
-          slot.btn.disabled = !canBuy;
+          const sCost = stampCostFor(def.cost);
+          const canCash = game.cash >= def.cost;
+          const canStamp = game.stamps >= sCost;
+          const showStamp = stampPayMode || (!canCash && canStamp);
+          setText(slot.lv, '--');
+          if (showStamp) {
+            setText(slot.cost, `★${String(sCost)}`);
+            setText(slot.act, t('CLAIM'));
+            setClass(slot.btn, canStamp ? 'card stamp-afford' : 'card');
+            slot.btn.disabled = !canStamp;
+          } else {
+            setText(slot.cost, formatYen(def.cost));
+            setText(slot.act, t('BUY'));
+            setClass(slot.btn, canCash ? 'card afford' : 'card');
+            slot.btn.disabled = !canCash;
+          }
         }
-      } else {
-        const rem = game.dealTimers[id];
-        const canBuy = rem <= 0 && game.cash >= def.cost;
+      } else if (id === 'counter_ad') {
+        const rem = game.dealTimers.counter_ad;
         if (rem > 0) {
           setText(slot.lv, `${String(Math.ceil(rem))}s`);
           setText(slot.cost, t('ACTIVE {s}s', { s: Math.ceil(rem) }));
           setText(slot.act, '★');
           setClass(slot.btn, 'card active-deal');
           slot.btn.disabled = true;
+        } else if (game.counterCooldown > 0) {
+          setText(slot.lv, `${String(Math.ceil(game.counterCooldown))}s`);
+          setText(slot.cost, formatYen(def.cost));
+          setText(slot.act, '...');
+          setClass(slot.btn, 'card');
+          slot.btn.disabled = true;
         } else {
+          const canBuy = game.cash >= def.cost;
           setText(slot.lv, '--');
           setText(slot.cost, formatYen(def.cost));
+          setText(slot.act, t('ACTIVATE'));
+          setClass(slot.btn, canBuy ? 'card afford' : 'card');
+          slot.btn.disabled = !canBuy;
+        }
+      } else {
+        const rem = game.dealTimers[id];
+        const cost = dealNextCost(game, id);
+        if (rem > 0) {
+          setText(slot.lv, `${String(Math.ceil(rem))}s`);
+          setText(slot.cost, t('ACTIVE {s}s', { s: Math.ceil(rem) }));
+          setText(slot.act, '★');
+          setClass(slot.btn, 'card active-deal');
+          slot.btn.disabled = true;
+        } else if (activePromo !== null) {
+          setText(slot.lv, '--');
+          setText(slot.cost, formatYen(cost));
+          setText(slot.act, t('1 PROMO MAX'));
+          setClass(slot.btn, 'card locked');
+          slot.btn.disabled = true;
+        } else {
+          const canBuy = game.cash >= cost;
+          setText(slot.lv, '--');
+          setText(slot.cost, formatYen(cost));
           setText(slot.act, t('ACTIVATE'));
           setClass(slot.btn, canBuy ? 'card afford' : 'card');
           slot.btn.disabled = !canBuy;
@@ -690,6 +785,10 @@ function syncUi(): void {
       (tabKey === 'food' && stats.touristTrapActive) || (tabKey === 'deals' && hasRivalAd);
     setClass(btn, `tab${isAct ? ' active' : ''}${alert ? ' alert' : ''}`);
   }
+  if (game.stamps <= 0) stampPayMode = false;
+  setClass(stampBtn, `tab stamp-btn${stampPayMode ? ' on' : game.stamps > 0 ? ' has' : ''}`);
+  stampBtn.setAttribute('aria-pressed', String(stampPayMode));
+  setText(stampBtn, stampPayMode ? `★${String(game.stamps)}!` : `★${String(game.stamps)}`);
 
   ensureTabDom();
   if (activeTab === 'price') syncPricePane();
@@ -846,6 +945,7 @@ function startRun(level: (typeof LEVELS)[number]): void {
   game = createGame(idx >= 0 ? idx : 1, Math.random);
   shownCash = game.cash;
   activeTab = 'signs';
+  stampPayMode = false;
   builtTab = null;
   lastUiPhase = 'night';
   popups = [];
@@ -878,6 +978,14 @@ for (const tabKey of ['signs', 'food', 'deals', 'price'] as const) {
     switchTab(tabKey);
   });
 }
+
+stampBtn.addEventListener('click', () => {
+  unlockAudio();
+  if (game.phase !== 'night' || game.stamps <= 0) return;
+  sfxTap();
+  stampPayMode = !stampPayMode;
+  syncUi();
+});
 
 canvas.addEventListener('click', (e) => {
   unlockAudio();
@@ -999,6 +1107,12 @@ document.addEventListener('keydown', (e) => {
     } else if (e.key.toLowerCase() === 'f') {
       if (triggerFever(game, Math.random)) {
         drainEvents();
+        syncUi();
+      }
+    } else if (e.key.toLowerCase() === 's') {
+      if (game.stamps > 0) {
+        sfxTap();
+        stampPayMode = !stampPayMode;
         syncUi();
       }
     } else {

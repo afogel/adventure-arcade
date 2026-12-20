@@ -8,6 +8,7 @@ import {
   BASE_STALL_ATTN,
   BASE_TASTE,
   COMBO_WINDOW,
+  COUNTER_AD_COOLDOWN,
   DEAL_IDS,
   DEALS,
   DEFAULT_PRICE_INDEX,
@@ -19,14 +20,17 @@ import {
   NIGHT_DURATION,
   nightScript,
   PRICE_TIERS,
+  PROMO_DEAL_IDS,
   SIGN_IDS,
   SIGNS,
+  stampCostFor,
   TOTAL_NIGHTS,
   WALK_BY_WEIGHT,
   type DealId,
   type FoodId,
   type GameLevel,
   type NightGoalKind,
+  type PromoDealId,
   type SignId,
 } from './catalog';
 import { ledgerBeatAfter, TWISTS, twistForNight, type StoryChoiceId, type TwistId } from './story';
@@ -154,6 +158,13 @@ export interface ShopStats {
 }
 
 export type TimedDealId = Exclude<DealId, 'drink_combo'>;
+export type SignLevel = 0 | 1 | 2 | 3;
+export type PayMode = 'cash' | 'stamps' | 'auto';
+
+export interface UnlockStatus {
+  unlocked: boolean;
+  reqKey: string;
+}
 
 export interface GameState {
   levelIndex: number;
@@ -165,10 +176,15 @@ export interface GameState {
   cash: number;
   totalProfit: number;
   totalServed: number;
+  totalVipsServed: number;
+  stamps: number;
+  comboStampNight: number;
+  dealUsesNight: number;
+  counterCooldown: number;
   hotspot: number;
   peakHotspot: number;
   priceIndex: number;
-  signs: Record<SignId, 0 | 1 | 2>;
+  signs: Record<SignId, SignLevel>;
   foods: Record<FoodId, boolean>;
   drinkCombo: boolean;
   dealTimers: Record<TimedDealId, number>;
@@ -276,6 +292,11 @@ export function createGame(levelIndex: number, rng: () => number): GameState {
     cash: level.startCash,
     totalProfit: 0,
     totalServed: 0,
+    totalVipsServed: 0,
+    stamps: 0,
+    comboStampNight: 0,
+    dealUsesNight: 0,
+    counterCooldown: 0,
     hotspot: 22,
     peakHotspot: 22,
     priceIndex: DEFAULT_PRICE_INDEX,
@@ -357,6 +378,11 @@ function addFever(state: GameState, amount: number): void {
   }
 }
 
+function addStamp(state: GameState, x: number, y: number): void {
+  state.stamps += 1;
+  state.events.push({ kind: 'popup', x, y, key: 'STAMP +1!', tone: 'gold' });
+}
+
 export function nightGoalProgress(
   state: GameState,
   stats: ShopStats,
@@ -398,6 +424,7 @@ function checkNightGoal(state: GameState, stats: ShopStats): void {
   state.hotspot = Math.min(100, state.hotspot + 8);
   state.peakHotspot = Math.max(state.peakHotspot, state.hotspot);
   addFever(state, 10);
+  addStamp(state, 160, 108);
   state.ticker = { key: 'NIGHT GOAL CLEAR! +¥{n}', vars: { n: prog.bonus } };
   state.events.push({ kind: 'sfx', id: 'goal' });
   state.events.push({ kind: 'cash', x: 160, y: 124, amount: prog.bonus, viral: true });
@@ -462,14 +489,14 @@ export function computeShopStats(state: GameState): ShopStats {
     const lv = state.signs[id];
     if (lv === 0) continue;
     const def = SIGNS[id];
-    signAttention += lv === 1 ? def.attnLv1 : def.attnLv2;
-    signUpkeep += lv === 1 ? def.upkeepLv1 : def.upkeepLv2;
-    const lvScale = lv === 2 ? 1.35 : 1;
+    signAttention += lv === 3 ? def.attnLv3 : lv === 2 ? def.attnLv2 : def.attnLv1;
+    signUpkeep += lv === 3 ? def.upkeepLv3 : lv === 2 ? def.upkeepLv2 : def.upkeepLv1;
+    const lvScale = lv === 3 ? 1.65 : lv === 2 ? 1.35 : 1;
     touristBonus += def.touristBonus * lvScale;
     localBonus += def.localBonus * lvScale;
-    hypeBonus += def.hypeBonus * (lv === 2 ? 1.4 : 1);
+    hypeBonus += def.hypeBonus * (lv === 3 ? 1.75 : lv === 2 ? 1.4 : 1);
     if (def.adResist > 0) {
-      adResist = Math.max(adResist, lv === 2 ? 0.55 : def.adResist);
+      adResist = Math.max(adResist, lv === 3 ? 0.65 : lv === 2 ? 0.55 : def.adResist);
     }
   }
 
@@ -527,6 +554,27 @@ export function computeShopStats(state: GameState): ShopStats {
     twistTipMult *= 0.85;
   }
 
+  const tierPrice = PRICE_TIERS[state.priceIndex] ?? PRICE_TIERS[DEFAULT_PRICE_INDEX];
+  const effectivePrice =
+    state.dealTimers.happy_hour > 0 ? Math.max(250, Math.round(tierPrice * 0.7)) : tierPrice;
+  const plateMargin = effectivePrice + (state.drinkCombo ? 240 : 0) - cogs;
+  const fairValue = 540 + (taste - 1) * 175 + valueBonusSum * 0.35 + (state.hotspot >= 60 ? 80 : 0);
+
+  const ratio = effectivePrice / fairValue;
+  const baseRipoff = tierPrice / fairValue > 1.42 && taste < 4;
+  const valueVibe: ValueVibe =
+    baseRipoff && ratio > 1.2
+      ? 'ripoff'
+      : ratio <= 0.85
+        ? 'bargain'
+        : ratio <= 1.16
+          ? 'fair'
+          : ratio <= 1.38
+            ? 'steep'
+            : 'ripoff';
+
+  const promoDamp = valueVibe === 'ripoff' ? 0.45 : valueVibe === 'steep' ? 0.78 : 1;
+
   const tipMultiplier =
     (1 + hypeBonus + (osakaSoul ? 0.1 : 0)) * (inFever ? 1.5 : 1) * twistTipMult;
   const expectedTaste = Math.min(5, 1 + Math.floor(signAttention / 56));
@@ -534,9 +582,11 @@ export function computeShopStats(state: GameState): ShopStats {
     signAttention >= 50 && taste < expectedTaste && !state.foods.master_sauce;
 
   const dealPull =
-    (state.dealTimers.samples > 0 ? 30 + taste * 8 : 0) +
-    (state.dealTimers.happy_hour > 0 ? 25 : 0) +
-    (state.dealTimers.counter_ad > 0 ? 42 : 0);
+    Math.round(
+      ((state.dealTimers.samples > 0 ? 30 + taste * 8 : 0) +
+        (state.dealTimers.happy_hour > 0 ? 22 : 0)) *
+        promoDamp,
+    ) + (state.dealTimers.counter_ad > 0 ? 42 : 0);
   const viralPull = state.viralTimer > 0 ? (state.foods.master_sauce ? 68 : 40) : 0;
   const calloutPull = state.calloutPulse > 0 ? 26 : 0;
   const hotspotPull = Math.round(state.hotspot * 0.65);
@@ -556,15 +606,6 @@ export function computeShopStats(state: GameState): ShopStats {
 
   const denom = playerPull + leftPull + rightPull + walkWeight;
   const sharePct = denom > 0 ? Math.round((playerPull / denom) * 100) : 0;
-
-  const tierPrice = PRICE_TIERS[state.priceIndex] ?? PRICE_TIERS[DEFAULT_PRICE_INDEX];
-  const effectivePrice = Math.max(250, tierPrice - (state.dealTimers.happy_hour > 0 ? 200 : 0));
-  const plateMargin = effectivePrice + (state.drinkCombo ? 240 : 0) - cogs;
-  const fairValue = 540 + (taste - 1) * 175 + valueBonusSum * 0.35 + (state.hotspot >= 60 ? 80 : 0);
-
-  const ratio = effectivePrice / fairValue;
-  const valueVibe: ValueVibe =
-    ratio <= 0.85 ? 'bargain' : ratio <= 1.16 ? 'fair' : ratio <= 1.38 ? 'steep' : 'ripoff';
 
   const rent = state.level.baseRent + (state.night - 1) * state.level.rentStep;
 
@@ -603,22 +644,168 @@ export function signNextCost(state: GameState, id: SignId): number | null {
   const def = SIGNS[id];
   if (lv === 0) return def.cost;
   if (lv === 1) return def.upgradeCost;
+  if (lv === 2) return def.masterCost;
   return null;
 }
 
-export function buySign(state: GameState, id: SignId): boolean {
+function ownedTasteOf(state: GameState): number {
+  let taste = BASE_TASTE;
+  for (const id of FOOD_IDS) {
+    if (state.foods[id]) taste += FOODS[id].taste;
+  }
+  return taste;
+}
+
+export function signUnlockState(state: GameState, id: SignId): UnlockStatus {
+  const lv = state.signs[id];
+  const taste = ownedTasteOf(state);
+  if (lv === 0) {
+    switch (id) {
+      case 'lanterns':
+        return { unlocked: true, reqKey: '' };
+      case 'tako_king':
+        return {
+          unlocked: state.signs.lanterns >= 1 || taste >= 2,
+          reqKey: 'REQ: LANTERNS OR 2★',
+        };
+      case 'kanji_board':
+        return { unlocked: state.peakHotspot >= 45, reqKey: 'REQ: HYPE 45' };
+      case 'billiken':
+        return { unlocked: state.bestCombo >= 5, reqKey: 'REQ: x5 COMBO' };
+      case 'octopus':
+        return {
+          unlocked: taste >= 4 && (state.signs.tako_king >= 2 || state.signs.kanji_board >= 2),
+          reqKey: 'REQ: 4★ & LV2 SIGN',
+        };
+      case 'nebuta':
+        return {
+          unlocked: state.night >= 5 && state.signs.octopus >= 1 && state.peakHotspot >= 75,
+          reqKey: 'REQ: N5, OCTO, H75',
+        };
+    }
+  }
+  if (lv === 1) {
+    return { unlocked: true, reqKey: '' };
+  }
+  if (lv === 2) {
+    switch (id) {
+      case 'lanterns':
+        return { unlocked: state.totalServed >= 15, reqKey: 'REQ: 15 SERVED' };
+      case 'tako_king':
+        return { unlocked: state.bestCombo >= 6, reqKey: 'REQ: x6 COMBO' };
+      case 'kanji_board':
+        return { unlocked: state.nightGoalsCleared >= 2, reqKey: 'REQ: 2 GOALS' };
+      case 'billiken':
+        return { unlocked: state.feverCount >= 2, reqKey: 'REQ: 2 FEVERS' };
+      case 'octopus':
+        return { unlocked: state.totalVipsServed >= 3, reqKey: 'REQ: 3 VIPS' };
+      case 'nebuta':
+        return {
+          unlocked: state.night >= 7 && state.nightGoalsCleared >= 4,
+          reqKey: 'REQ: N7 & 4 GOALS',
+        };
+    }
+  }
+  return { unlocked: true, reqKey: '' };
+}
+
+export function foodUnlockState(state: GameState, id: FoodId): UnlockStatus {
+  switch (id) {
+    case 'fresh_tako':
+      return { unlocked: true, reqKey: '' };
+    case 'kushikatsu':
+      return {
+        unlocked: state.foods.fresh_tako || state.totalServed >= 10,
+        reqKey: 'REQ: FRESH TAKO',
+      };
+    case 'griddle_pro':
+      return {
+        unlocked: state.bestCombo >= 4 || state.totalServed >= 15,
+        reqKey: 'REQ: x4 COMBO',
+      };
+    case 'okonomiyaki':
+      return {
+        unlocked: state.foods.kushikatsu && state.peakHotspot >= 50,
+        reqKey: 'REQ: KATSU & HYPE 50',
+      };
+    case 'flame_wings':
+      return {
+        unlocked: state.foods.okonomiyaki && state.totalVipsServed >= 1,
+        reqKey: 'REQ: OKONOMI & 1 VIP',
+      };
+    case 'master_sauce':
+      return {
+        unlocked:
+          state.foods.flame_wings && (state.nightGoalsCleared >= 3 || state.bestCombo >= 10),
+        reqKey: 'REQ: YAKITORI & 3 GOALS',
+      };
+  }
+}
+
+export function drinkComboUnlockState(state: GameState): UnlockStatus {
+  return {
+    unlocked: state.foods.fresh_tako || state.totalServed >= 6,
+    reqKey: 'REQ: FRESH TAKO',
+  };
+}
+
+export function activePromoOf(state: GameState): PromoDealId | null {
+  for (const id of PROMO_DEAL_IDS) {
+    if (state.dealTimers[id] > 0) return id;
+  }
+  return null;
+}
+
+export function dealNextCost(state: GameState, id: DealId): number {
+  if (id === 'drink_combo' || id === 'counter_ad') {
+    return DEALS[id].cost;
+  }
+  return Math.round(DEALS[id].cost * (1 + state.dealUsesNight * 0.35));
+}
+
+function consumeUpgradePayment(
+  state: GameState,
+  cashCost: number,
+  payMode: PayMode,
+): 'cash' | 'stamps' | null {
+  const sCost = stampCostFor(cashCost);
+  if (payMode === 'stamps') {
+    if (state.stamps < sCost) return null;
+    state.stamps -= sCost;
+    return 'stamps';
+  }
+  if (payMode === 'cash') {
+    if (state.cash < cashCost) return null;
+    state.cash -= cashCost;
+    return 'cash';
+  }
+  if (state.cash >= cashCost) {
+    state.cash -= cashCost;
+    return 'cash';
+  }
+  if (state.stamps >= sCost) {
+    state.stamps -= sCost;
+    return 'stamps';
+  }
+  return null;
+}
+
+export function buySign(state: GameState, id: SignId, payMode: PayMode = 'cash'): boolean {
   if (state.phase !== 'night') return false;
+  if (!signUnlockState(state, id).unlocked) return false;
   const lv = state.signs[id];
   const cost = signNextCost(state, id);
-  if (cost === null || state.cash < cost) return false;
-  state.cash -= cost;
-  const nextLv = lv === 0 ? 1 : 2;
+  if (cost === null) return false;
+  if (consumeUpgradePayment(state, cost, payMode) === null) return false;
+
+  const nextLv: SignLevel = lv === 0 ? 1 : lv === 1 ? 2 : 3;
   state.signs[id] = nextLv;
-  state.hotspot = Math.min(100, state.hotspot + (nextLv === 1 ? 4 : 6));
+  state.hotspot = Math.min(100, state.hotspot + (nextLv === 3 ? 8 : nextLv === 2 ? 6 : 4));
   state.peakHotspot = Math.max(state.peakHotspot, state.hotspot);
   const def = SIGNS[id];
   state.ticker = {
-    key: nextLv === 1 ? 'BOUGHT {name}!' : 'UPGRADED {name} TO LV2!',
+    key:
+      nextLv === 3 ? 'MASTER {name}!' : nextLv === 2 ? 'UPGRADED {name} TO LV2!' : 'BOUGHT {name}!',
     vars: { name: def.short },
   };
   state.events.push({ kind: 'sfx', id: 'upgrade' });
@@ -626,10 +813,18 @@ export function buySign(state: GameState, id: SignId): boolean {
     kind: 'popup',
     x: 160,
     y: 108,
-    key: nextLv === 1 ? def.short : `${def.short} LV2`,
+    key: nextLv === 1 ? def.short : `${def.short} LV${String(nextLv)}`,
     tone: 'gold',
   });
-  if (nextLv === 2 || id === 'octopus' || id === 'nebuta' || id === 'billiken') {
+  if (nextLv === 3) {
+    state.events.push({
+      kind: 'banner',
+      key: 'MASTER {name}!',
+      vars: { name: def.short },
+      tone: 'cyan',
+      jolt: 7,
+    });
+  } else if (nextLv === 2 || id === 'octopus' || id === 'nebuta' || id === 'billiken') {
     state.events.push({
       kind: 'banner',
       key: nextLv === 2 ? 'UPGRADED {name} TO LV2!' : 'BOUGHT {name}!',
@@ -638,15 +833,15 @@ export function buySign(state: GameState, id: SignId): boolean {
       jolt: nextLv === 2 || id === 'nebuta' ? 5 : 3,
     });
   }
-  addFever(state, nextLv === 2 ? 6 : 4);
+  addFever(state, nextLv === 3 ? 10 : nextLv === 2 ? 6 : 4);
   return true;
 }
 
-export function buyFood(state: GameState, id: FoodId): boolean {
+export function buyFood(state: GameState, id: FoodId, payMode: PayMode = 'cash'): boolean {
   if (state.phase !== 'night' || state.foods[id]) return false;
+  if (!foodUnlockState(state, id).unlocked) return false;
   const def = FOODS[id];
-  if (state.cash < def.cost) return false;
-  state.cash -= def.cost;
+  if (consumeUpgradePayment(state, def.cost, payMode) === null) return false;
   state.foods[id] = true;
   state.hotspot = Math.min(100, state.hotspot + 5);
   state.peakHotspot = Math.max(state.peakHotspot, state.hotspot);
@@ -666,12 +861,12 @@ export function buyFood(state: GameState, id: FoodId): boolean {
   return true;
 }
 
-export function triggerDeal(state: GameState, id: DealId): boolean {
+export function triggerDeal(state: GameState, id: DealId, payMode: PayMode = 'cash'): boolean {
   if (state.phase !== 'night') return false;
   const def = DEALS[id];
   if (id === 'drink_combo') {
-    if (state.drinkCombo || state.cash < def.cost) return false;
-    state.cash -= def.cost;
+    if (state.drinkCombo || !drinkComboUnlockState(state).unlocked) return false;
+    if (consumeUpgradePayment(state, def.cost, payMode) === null) return false;
     state.drinkCombo = true;
     state.hotspot = Math.min(100, state.hotspot + 4);
     state.peakHotspot = Math.max(state.peakHotspot, state.hotspot);
@@ -683,11 +878,13 @@ export function triggerDeal(state: GameState, id: DealId): boolean {
   }
 
   const timedId: TimedDealId = id;
-  if (state.dealTimers[timedId] > 0 || state.cash < def.cost) return false;
-  state.cash -= def.cost;
-  state.dealTimers[timedId] = def.duration;
-
   if (timedId === 'counter_ad') {
+    if (state.dealTimers.counter_ad > 0 || state.counterCooldown > 0 || state.cash < def.cost) {
+      return false;
+    }
+    state.cash -= def.cost;
+    state.dealTimers.counter_ad = def.duration;
+    state.counterCooldown = def.duration + COUNTER_AD_COOLDOWN;
     const crushed = state.leftRival.adTimer > 0 || state.rightRival.adTimer > 0;
     state.leftRival.adTimer = 0;
     state.rightRival.adTimer = 0;
@@ -708,6 +905,13 @@ export function triggerDeal(state: GameState, id: DealId): boolean {
     return true;
   }
 
+  // Only one timed promo deal may run at once, and repeating promos incurs nightly fatigue cost
+  if (activePromoOf(state) !== null) return false;
+  const cost = dealNextCost(state, timedId);
+  if (state.cash < cost) return false;
+  state.cash -= cost;
+  state.dealUsesNight += 1;
+  state.dealTimers[timedId] = def.duration;
   state.ticker = { key: 'ACTIVATED {name}!', vars: { name: def.short } };
   state.events.push({ kind: 'sfx', id: 'deal' });
   state.events.push({ kind: 'popup', x: 160, y: 118, key: def.short, tone: 'gold' });
@@ -923,8 +1127,8 @@ function chooseTarget(
   }
   // Value nudge on attraction
   if (stats.valueVibe === 'bargain') playerWeight *= 1.18;
-  else if (stats.valueVibe === 'steep') playerWeight *= 0.85;
-  else if (stats.valueVibe === 'ripoff') playerWeight *= 0.6;
+  else if (stats.valueVibe === 'steep') playerWeight *= 0.78;
+  else if (stats.valueVibe === 'ripoff') playerWeight *= 0.35;
 
   const leftWeight = stats.leftPull;
   const rightWeight = stats.rightPull;
@@ -1038,6 +1242,7 @@ function resolveDisruptionBonus(state: GameState, includeCartel: boolean): void 
     state.hotspot = Math.min(100, state.hotspot + 8);
     state.peakHotspot = Math.max(state.peakHotspot, state.hotspot);
     addFever(state, 12);
+    addStamp(state, 246, 128);
     state.events.push({ kind: 'cash', x: 246, y: 146, amount: 700, viral: true });
     state.events.push({ kind: 'banner', key: 'SHOWA EXPOSED! +¥700', tone: 'cyan', jolt: 6 });
   }
@@ -1048,6 +1253,7 @@ function resolveDisruptionBonus(state: GameState, includeCartel: boolean): void 
     state.hotspot = Math.min(100, state.hotspot + 10);
     state.peakHotspot = Math.max(state.peakHotspot, state.hotspot);
     addFever(state, 15);
+    addStamp(state, 160, 114);
     state.events.push({ kind: 'cash', x: 160, y: 132, amount: 900, viral: true });
     state.events.push({ kind: 'banner', key: 'CARTEL CRUSHED! +¥900', tone: 'gold', jolt: 7 });
   }
@@ -1256,12 +1462,18 @@ function serveCustomer(
   state.bestCombo = Math.max(state.bestCombo, state.combo);
   state.nightBestCombo = Math.max(state.nightBestCombo, state.combo);
 
-  const comboTipMult = 1 + Math.min(1.0, (state.combo - 1) * 0.1);
+  const comboTipMult = 1 + Math.min(0.65, (state.combo - 1) * 0.08);
   const comboSpend = state.drinkCombo ? 240 : 0;
+  const raffleTip =
+    state.dealTimers.lucky_stamp > 0
+      ? Math.round(
+          (state.signs.billiken >= 1 ? 120 : 80) * (stats.valueVibe === 'ripoff' ? 0.4 : 1),
+        )
+      : 0;
   const baseTip =
-    Math.round((state.hotspot / 100) * 90) +
-    (shopper.kind === 'vip' ? 160 : shopper.kind === 'tourist' ? 45 : 20) +
-    (state.dealTimers.lucky_stamp > 0 ? (state.signs.billiken >= 1 ? 180 : 120) : 0);
+    Math.round((state.hotspot / 100) * 65) +
+    (shopper.kind === 'vip' ? 140 : shopper.kind === 'tourist' ? 40 : 18) +
+    raffleTip;
   const tips = Math.round(baseTip * stats.tipMultiplier * comboTipMult);
 
   const plateRev = stats.effectivePrice + comboSpend + tips;
@@ -1272,6 +1484,11 @@ function serveCustomer(
   state.nightCogs += stats.cogs;
   if (shopper.kind === 'vip') {
     state.nightVipServed += 1;
+    state.totalVipsServed += 1;
+  }
+  if (state.combo >= 10 && state.comboStampNight < state.night) {
+    state.comboStampNight = state.night;
+    addStamp(state, shopper.x, 128);
   }
 
   shopper.stage = 'eating';
@@ -1314,6 +1531,7 @@ function serveCustomer(
       state.nightRevenue += 600;
       state.hotspot = Math.min(100, state.hotspot + 10);
       state.peakHotspot = Math.max(state.peakHotspot, state.hotspot);
+      addStamp(state, shopper.x, 120);
       state.events.push({ kind: 'cash', x: shopper.x, y: 136, amount: 600, viral: true });
       state.events.push({ kind: 'banner', key: 'CRITIC AWARD! +¥600', tone: 'gold', jolt: 6 });
     } else {
@@ -1412,6 +1630,7 @@ export function stepNight(state: GameState, dt: number, rng: () => number): void
   if (state.viralTimer > 0) state.viralTimer = Math.max(0, state.viralTimer - dt);
   if (state.feverTimer > 0) state.feverTimer = Math.max(0, state.feverTimer - dt);
   if (state.sizzleCooldown > 0) state.sizzleCooldown = Math.max(0, state.sizzleCooldown - dt);
+  if (state.counterCooldown > 0) state.counterCooldown = Math.max(0, state.counterCooldown - dt);
   if (state.twistTimer > 0) state.twistTimer = Math.max(0, state.twistTimer - dt);
 
   if (state.combo > 0) {
@@ -1474,12 +1693,12 @@ export function stepNight(state: GameState, dt: number, rng: () => number): void
           s.x = s.targetX;
           if (s.targetSide === 'player') {
             const maxWilling = maxWillingFor(s.kind, stats, state);
-            if (stats.effectivePrice > maxWilling * (0.94 + rng() * 0.16)) {
+            if (stats.effectivePrice > maxWilling * (0.92 + rng() * 0.1)) {
               // Balk at steep/ripoff pricing
               s.stage = 'leave';
               s.mood = 'pricey';
               s.dir = rng() < 0.5 ? -1 : 1;
-              state.hotspot = Math.max(0, state.hotspot - 2);
+              state.hotspot = Math.max(0, state.hotspot - (stats.valueVibe === 'ripoff' ? 4 : 2));
               dropCombo(state);
               state.events.push({
                 kind: 'popup',
@@ -1616,6 +1835,8 @@ export function advanceNight(
   state.comboTimer = 0;
   state.feverTimer = 0;
   state.sizzleCooldown = 0;
+  state.dealUsesNight = 0;
+  state.counterCooldown = 0;
   state.shareSamplesSum = 0;
   state.shareSamplesCount = 0;
   state.serveClock = 0;
