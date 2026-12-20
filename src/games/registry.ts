@@ -300,6 +300,19 @@ export const GAMES: readonly GameDef[] = [
     maxScore: 200_000,
   },
   {
+    slug: 'geonbaha',
+    title: 'Geonbaha!',
+    localTitle: '건바하!',
+    tagline:
+      '21 Seoul crew missions with Ariel, Arielle, Molly & TEB. Master Hangul decoding, Batchim particles, and Nunchi tone from Cheongdam to Seongsu.',
+    country: 'korea',
+    stop: 'Seoul',
+    flag: '🇰🇷',
+    emoji: '🍻',
+    color: '#2563c9',
+    maxScore: 200_000,
+  },
+  {
     slug: 'uzumaze',
     title: 'Uzumaze!',
     localTitle: 'ウズメイズ！',
