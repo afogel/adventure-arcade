@@ -198,6 +198,7 @@ python3 tools/build_yoshis_cafe.py   # sheets 140-147: faces (5 moods each), cup
 python3 tools/build_narumble.py       # sheets 603-609: the seven people of Narumble! (vendor, runner, child, backpacker, Svetlana and Boris, mascot, monk), 24 frames each; sheets 620-629: the ten places
 python3 tools/build_kirieizan.py      # sheets 800-810: seven misty Mount Hiei scenes, Ariel & Arielle hikers, wild deer & props, cover, keepsake
 python3 tools/build_signsekai.py      # sheets 710-713: Shinsekai night street, 8 iconic 3D signs & rival facades, cast & food icons, square cover
+python3 tools/build_geonbaha.py       # sheets 900-911 (plus Ariel & Arielle from 704): 7 Seoul hosts, 10 drinks & anju, 7 Seoul venue interiors, square cover
 ```
 
 Kabanzai! has no sheets: its bags and everything packed into them are drawn in code
