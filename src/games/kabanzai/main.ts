@@ -7,7 +7,7 @@
 // touch what are in rules.ts and the pictures in art.ts. This file runs top to bottom as:
 // config, state, stages, packing, input, per-frame update, drawing, menus, sounds.
 import { beep, unlockAudio, muteButton } from '../engine/audio';
-import { clamp, prefersReducedMotion } from '../engine/draw';
+import { clamp, img, prefersReducedMotion } from '../engine/draw';
 import { buttonById, byId, canvasById, context2d } from '../engine/dom';
 import { worldPoint } from '../engine/input';
 import type { Point } from '../engine/input';
@@ -15,7 +15,8 @@ import { startLoop } from '../engine/loop';
 import { reportProgress, reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import type { Level as ArcadeLevel } from '../engine/arcade';
 import { CELL, LIFT, drawPile, drawShell } from './art';
-import type { Mark, Shown } from './art';
+import type { KabanzaiSprites, Mark, Shown } from './art';
+import { ITEMS_IMG, ROOM_IMG } from './assets';
 import { LANG } from '../engine/i18n';
 import { t as tr } from './i18n';
 import {
@@ -157,6 +158,7 @@ const scoreEl = byId('score'),
   laterButton = buttonById('later');
 const reduceMotion = prefersReducedMotion();
 const bestStore = bestScore('kabanzai.best');
+const sprites: KabanzaiSprites = { room: img(ROOM_IMG), items: img(ITEMS_IMG) };
 
 /* ---------- state ---------- */
 
@@ -734,18 +736,23 @@ function box(color: string, x: number, y: number, w: number, h: number): void {
 
 /** The ryokan room: a paper screen along the back, tatami on the floor, the pile's corner below. */
 function drawRoom(): void {
-  box('#e9dcc0', 0, 0, W, 26);
-  for (let x = 0; x < W; x += 20) box('#6b4a2c', x + 9, 0, 1, 24);
-  box('#6b4a2c', 0, 11, W, 1);
-  box('#4a3220', 0, 24, W, 2);
-  box('#b7b07a', 0, 26, W, TRAY_TOP - 26);
-  // tatami mats, two to a row, staggered
-  for (let row = 0; row * 32 + 26 < TRAY_TOP; row++) {
-    const y = 26 + row * 32;
-    box('#7e7a4c', 0, y, W, 1);
-    for (let x = row % 2 === 0 ? 0 : -40; x < W; x += 80) box('#7e7a4c', x, y, 1, 32);
-    for (let line = 4; line < 32; line += 4) box('#aaa36f', 0, y + line, W, 1);
+  if (sprites.room.complete && sprites.room.naturalWidth > 0) {
+    ctx.drawImage(sprites.room, 0, 0, W, TRAY_TOP);
+  } else {
+    box('#e9dcc0', 0, 0, W, 26);
+    for (let x = 0; x < W; x += 20) box('#6b4a2c', x + 9, 0, 1, 24);
+    box('#6b4a2c', 0, 11, W, 1);
+    box('#4a3220', 0, 24, W, 2);
+    box('#b7b07a', 0, 26, W, TRAY_TOP - 26);
+    // tatami mats, two to a row, staggered
+    for (let row = 0; row * 32 + 26 < TRAY_TOP; row++) {
+      const y = 26 + row * 32;
+      box('#7e7a4c', 0, y, W, 1);
+      for (let x = row % 2 === 0 ? 0 : -40; x < W; x += 80) box('#7e7a4c', x, y, 1, 32);
+      for (let line = 4; line < 32; line += 4) box('#aaa36f', 0, y + line, W, 1);
+    }
   }
+  box('#1d1208', 0, TRAY_TOP - 1, W, 1);
   box('#231a33', 0, TRAY_TOP, W, H - TRAY_TOP);
   box('#ffd257', 0, TRAY_TOP, W, 1);
 }
@@ -766,7 +773,7 @@ function drawGhost(bag: Bag, item: Item, spot: Hover, preview: Preview): void {
     cells: item.cells.map(([cx, cy, cz]): Cell => [spot.x + cx, spot.y + cy, z + cz]),
   };
   ctx.globalAlpha = preview.z === null ? 0.45 : 0.8;
-  drawPile(ctx, [ghost], bag.left, bag.top);
+  drawPile(ctx, [ghost], bag.left, bag.top, 0, sprites);
   ctx.globalAlpha = reduceMotion ? 1 : 0.65 + 0.35 * Math.sin(clock * 9);
   // round the top of each column of it
   const tops = new Map<string, number>();
@@ -800,7 +807,7 @@ function drawBag(bag: Bag, index: number): void {
     cells: thing.where,
     mark: markOf(bag.verdict, at),
   }));
-  drawPile(ctx, shown, bag.left, bag.top, reduceMotion ? 0 : clock);
+  drawPile(ctx, shown, bag.left, bag.top, reduceMotion ? 0 : clock, sprites);
   const item = queue[0];
   if (phase === 'play' && hover !== null && hover.bag === index && item !== undefined)
     drawGhost(bag, item, hover, previewAt(hover));
@@ -841,7 +848,7 @@ function drawLoose(item: Item, x: number, y: number, scale: number): void {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
-  drawPile(ctx, [item], (-w * CELL) / 2, (-d * CELL + h * LIFT) / 2);
+  drawPile(ctx, [item], (-w * CELL) / 2, (-d * CELL + h * LIFT) / 2, 0, sprites);
   ctx.restore();
 }
 
@@ -934,15 +941,13 @@ function draw(): void {
   drawRoom();
   if (phase === 'title') return;
   const stage = STAGES[stageIndex];
-  if (stage !== undefined)
-    write(
-      `${String(stageIndex + 1)}/${String(STAGES.length)} ${stage.place}`,
-      3,
-      19,
-      '#4a3220',
-      4,
-      'left',
-    );
+  if (stage !== undefined) {
+    const label = `${String(stageIndex + 1)}/${String(STAGES.length)} ${stage.place}`;
+    ctx.font = `${String(LANG !== 'en' ? 5 : 4)}px ${FONT}`;
+    const labelW = Math.min(W - 8, Math.ceil(ctx.measureText(label).width));
+    box('rgba(29,18,8,0.72)', 2, 17, labelW + 4, 8);
+    write(label, 4, 19, '#fff3dc', 4, 'left', W - 8);
+  }
   bags.forEach(drawBag);
   if (phase === 'play' || phase === 'intro') drawTray();
   if (phase === 'intro') drawIntro();

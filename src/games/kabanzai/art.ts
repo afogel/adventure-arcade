@@ -7,6 +7,15 @@ import type { BagSize, Cell, Kind } from './rules';
 export const CELL = 14;
 export const LIFT = 4;
 
+/** Sprite atlas geometry (built by tools/build_kabanzai.py). */
+export const ICON_CELL = 48;
+export const ICON_COLS = 10;
+
+export interface KabanzaiSprites {
+  room: HTMLImageElement;
+  items: HTMLImageElement;
+}
+
 const INK: Record<string, string> = {
   k: '#1d1208',
   w: '#ffffff',
@@ -64,6 +73,8 @@ const TOWEL = [
 const WORN = { w: 'm', b: 't' };
 
 interface Look {
+  /** Tile index in the 10x2 sprite atlas (matching tools/build_kabanzai.py ITEM_IDS). */
+  index: number;
   /** The colour of its top. */
   top: string;
   icon: readonly string[];
@@ -72,9 +83,10 @@ interface Look {
 }
 
 const LOOKS: Record<string, Look> = {
-  socks: { top: '#dbe9ff', icon: SOCK },
-  tee: { top: '#cfe6ff', icon: TEE },
+  socks: { index: 0, top: '#dbe9ff', icon: SOCK },
+  tee: { index: 1, top: '#cfe6ff', icon: TEE },
   jeans: {
+    index: 2,
     top: '#7d9ee0',
     icon: [
       '.kkkkkkkk.',
@@ -90,6 +102,7 @@ const LOOKS: Record<string, Look> = {
     ],
   },
   yukata: {
+    index: 3,
     top: '#9fb4f0',
     icon: [
       'kkkkkkkkkk',
@@ -105,6 +118,7 @@ const LOOKS: Record<string, Look> = {
     ],
   },
   heattech: {
+    index: 4,
     top: '#e6e6f2',
     icon: [
       '.kkkkkkkk.',
@@ -119,8 +133,9 @@ const LOOKS: Record<string, Look> = {
       '..........',
     ],
   },
-  dsock: { top: '#8f8c4e', icon: SOCK, swap: WORN },
+  dsock: { index: 5, top: '#8f8c4e', icon: SOCK, swap: WORN },
   dundies: {
+    index: 6,
     top: '#99915a',
     icon: [
       '..........',
@@ -135,9 +150,10 @@ const LOOKS: Record<string, Look> = {
       '..........',
     ],
   },
-  dtee: { top: '#868a4c', icon: TEE, swap: WORN },
-  dtowel: { top: '#a39a66', icon: TOWEL, swap: { w: 'c', b: 't', s: 'g' } },
+  dtee: { index: 7, top: '#868a4c', icon: TEE, swap: WORN },
+  dtowel: { index: 8, top: '#a39a66', icon: TOWEL, swap: { w: 'c', b: 't', s: 'g' } },
   dhoodie: {
+    index: 9,
     top: '#7d8248',
     icon: [
       '...kkkk...',
@@ -153,6 +169,7 @@ const LOOKS: Record<string, Look> = {
     ],
   },
   gacha: {
+    index: 10,
     top: '#d9c2ff',
     icon: [
       '...kkkk...',
@@ -168,6 +185,7 @@ const LOOKS: Record<string, Look> = {
     ],
   },
   kitkat: {
+    index: 11,
     top: '#ffcf6a',
     icon: [
       '..........',
@@ -183,6 +201,7 @@ const LOOKS: Record<string, Look> = {
     ],
   },
   neko: {
+    index: 12,
     top: '#ffb0a0',
     icon: [
       '.k.....k..',
@@ -198,6 +217,7 @@ const LOOKS: Record<string, Look> = {
     ],
   },
   cups: {
+    index: 13,
     top: '#ffa9c8',
     icon: [
       '..........',
@@ -213,6 +233,7 @@ const LOOKS: Record<string, Look> = {
     ],
   },
   sake: {
+    index: 14,
     top: '#ffc0d8',
     icon: [
       '....kk....',
@@ -228,6 +249,7 @@ const LOOKS: Record<string, Look> = {
     ],
   },
   tower: {
+    index: 15,
     top: '#ffd9a0',
     icon: [
       '....kk....',
@@ -243,6 +265,7 @@ const LOOKS: Record<string, Look> = {
     ],
   },
   umbrella: {
+    index: 16,
     top: '#ffe08a',
     icon: [
       '....kk....',
@@ -258,6 +281,7 @@ const LOOKS: Record<string, Look> = {
     ],
   },
   bowl: {
+    index: 17,
     top: '#ff9f8f',
     icon: [
       '..kkkkkk..',
@@ -273,6 +297,7 @@ const LOOKS: Record<string, Look> = {
     ],
   },
   daruma: {
+    index: 18,
     top: '#ffb35a',
     icon: [
       '..kkkkkk..',
@@ -288,6 +313,7 @@ const LOOKS: Record<string, Look> = {
     ],
   },
   torii: {
+    index: 19,
     top: '#ffc48a',
     icon: [
       'kkkkkkkkkk',
@@ -303,7 +329,7 @@ const LOOKS: Record<string, Look> = {
     ],
   },
 };
-const PLAIN: Look = { top: '#cccccc', icon: [] };
+const PLAIN: Look = { index: -1, top: '#cccccc', icon: [] };
 
 /** `#rrggbb` made darker (factor below 1) or lighter (above 1). */
 function shade(hex: string, factor: number): string {
@@ -333,16 +359,34 @@ function drawIcon(
   kind: Kind,
   x: number,
   y: number,
-  size: number,
+  drawSize: number,
+  sprites?: KabanzaiSprites,
 ): void {
   const look = LOOKS[kind.id] ?? PLAIN;
+  if (sprites?.items.complete === true && sprites.items.naturalWidth > 0 && look.index >= 0) {
+    const col = look.index % ICON_COLS;
+    const row = Math.floor(look.index / ICON_COLS);
+    ctx.drawImage(
+      sprites.items,
+      col * ICON_CELL,
+      row * ICON_CELL,
+      ICON_CELL,
+      ICON_CELL,
+      x,
+      y,
+      drawSize,
+      drawSize,
+    );
+    return;
+  }
+  const px = drawSize / 10;
   look.icon.forEach((row, j) => {
     for (let i = 0; i < row.length; i++) {
       const letter = row.charAt(i);
       const ink = INK[look.swap?.[letter] ?? letter];
       if (ink === undefined) continue;
       ctx.fillStyle = ink;
-      ctx.fillRect(x + i * size, y + j * size, size, size);
+      ctx.fillRect(x + i * px, y + j * px, px, px);
     }
   });
 }
@@ -435,6 +479,7 @@ export function drawPile(
   left: number,
   top: number,
   time = 0,
+  sprites?: KabanzaiSprites,
 ): void {
   const owner = new Map<number, number>();
   const cells: { x: number; y: number; z: number; who: number }[] = [];
@@ -471,6 +516,10 @@ export function drawPile(
       ctx.fillStyle = `rgba(255,255,255,${String(0.12 * z)})`;
       ctx.fillRect(sx, sy, CELL, CELL);
     }
+    // subtle 1px top-left inner bevel highlight on exposed top edges
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    if (!same(x, y - 1, z, who)) ctx.fillRect(sx + 1, sy + 1, CELL - 2, 1);
+    if (!same(x - 1, y, z, who)) ctx.fillRect(sx + 1, sy + 1, 1, CELL - 2);
     ctx.fillStyle = paint.edge;
     if (!same(x - 1, y, z, who)) ctx.fillRect(sx, sy, 1, CELL);
     if (!same(x + 1, y, z, who)) ctx.fillRect(sx + CELL - 1, sy, 1, CELL);
@@ -501,8 +550,8 @@ export function drawPile(
     if (!under.every(([dx, dy]) => open(spot.x + dx, spot.y + dy, z))) continue;
     const ix = left + spot.x * CELL;
     const iy = top + spot.y * CELL - (z + 1) * LIFT;
-    if (spot.big) drawIcon(ctx, thing.kind, ix + 4, iy + 4, 2);
-    else drawIcon(ctx, thing.kind, ix + 2, iy + 2, 1);
+    if (spot.big) drawIcon(ctx, thing.kind, ix + 2, iy + 2, 24, sprites);
+    else drawIcon(ctx, thing.kind, ix + 1, iy + 1, 12, sprites);
     if (thing.mark !== undefined && thing.mark !== 'none')
       drawMark(ctx, thing.mark, left + x * CELL, sy, time);
   }
@@ -532,44 +581,108 @@ export function drawShell(
     x1 = left + w + 4,
     y1 = top + d + 4;
   const shell = look === 'case' ? '#2f8f8a' : '#d8553a',
-    trim = look === 'case' ? '#1f6662' : '#9c3a26';
-  // its shadow on the mat
-  box('#00000033', x0 + 2, y1, x1 - x0, 3);
+    trim = look === 'case' ? '#1f6662' : '#9c3a26',
+    light = look === 'case' ? '#58bbb4' : '#f28268';
+  // drop shadow on the tatami mat
+  box('#00000028', x0 + 2, y1 + 1, x1 - x0 + 1, 4);
+  box('#00000038', x0 + 1, y1, x1 - x0, 2);
   if (look === 'case') {
-    // the pull handle and the wheels
+    // telescopic brushed-metal pull handle with dark grip
     box('#1d1208', left + w / 2 - 11, y0 - 6, 22, 7);
-    box('#b9b9c6', left + w / 2 - 9, y0 - 4, 18, 5);
+    box('#9397a8', left + w / 2 - 9, y0 - 4, 18, 5);
+    box('#dcdce8', left + w / 2 - 9, y0 - 4, 18, 1);
+    box('#464a58', left + w / 2 - 6, y0 - 2, 12, 2);
+    // twin caster wheels with subtle metallic rim highlight
     box('#1d1208', x0 + 5, y1, 7, 3);
+    box('#5e606e', x0 + 6, y1 + 1, 5, 1);
     box('#1d1208', x1 - 12, y1, 7, 3);
+    box('#5e606e', x1 - 11, y1 + 1, 5, 1);
   } else {
-    // the grab loop and the shoulder straps
+    // woven grab loop and padded shoulder straps
     box('#1d1208', left + w / 2 - 6, y0 - 5, 12, 6);
     box(trim, left + w / 2 - 4, y0 - 3, 8, 4);
+    box(light, left + w / 2 - 4, y0 - 3, 8, 1);
     box('#1d1208', x0 - 3, y0 + 10, 4, y1 - y0 - 20);
     box(trim, x0 - 2, y0 + 11, 2, y1 - y0 - 22);
+    box(light, x0 - 2, y0 + 11, 1, y1 - y0 - 24);
     box('#1d1208', x1 - 1, y0 + 10, 4, y1 - y0 - 20);
     box(trim, x1, y0 + 11, 2, y1 - y0 - 22);
+    box(light, x1, y0 + 11, 1, y1 - y0 - 24);
   }
+  // outer ink border & main body
   box('#1d1208', x0 - 1, y0 - 1, x1 - x0 + 2, y1 - y0 + 2);
   box(shell, x0, y0, x1 - x0, y1 - y0);
+  // top bevel highlight and lower shadow rim
+  box(light, x0, y0, x1 - x0, 1);
+  box(light, x0, y0, 1, y1 - y0 - 2);
   box(trim, x0, y1 - 2, x1 - x0, 2);
+  if (look === 'case') {
+    // molded hardshell ribs along sides & beveled corner guards
+    for (let ry = y0 + 8; ry < y1 - 6; ry += 12) {
+      box(trim, x0, ry, 2, 1);
+      box(trim, x1 - 2, ry, 2, 1);
+    }
+    for (const [cx, cy] of [
+      [x0, y0],
+      [x1 - 4, y0],
+      [x0, y1 - 4],
+      [x1 - 4, y1 - 4],
+    ] as const) {
+      box('#164d4a', cx, cy, 4, 4);
+      box('#7cd2cc', cx + 1, cy + 1, 1, 1);
+    }
+  } else {
+    // stitched canvas dashes along backpack rim
+    for (let sx = x0 + 4; sx < x1 - 3; sx += 5) {
+      box('#ffd9b5', sx, y0 + 1, 2, 1);
+      box('#ffd9b5', sx, y1 - 3, 2, 1);
+    }
+  }
+  // brass zipper track framing the opening
+  box('#1d1208', left - 1, top - rise - 1, w + 2, d + rise + 2);
+  for (let zx = left; zx < left + w; zx += 3) {
+    box('#d6ae4b', zx, top - rise - 1, 1, 1);
+    box('#d6ae4b', zx, top + d, 1, 1);
+  }
+  for (let zy = top - rise; zy < top + d; zy += 3) {
+    box('#d6ae4b', left - 1, zy, 1, 1);
+    box('#d6ae4b', left + w, zy, 1, 1);
+  }
   // the far wall, with a line for each layer, and the floor in cells
   box('#f3ead6', left, top - rise, w, rise);
   for (let layer = 1; layer < size.h; layer++) box('#d6c8a8', left, top - layer * LIFT, w, 1);
   box('#d9cdb0', left, top, w, d);
-  for (let x = 1; x < size.w; x++) box('#c8ba98', left + x * CELL, top, 1, d);
-  for (let y = 1; y < size.d; y++) box('#c8ba98', left, top + y * CELL, w, 1);
-  box('#00000022', left, top, w, 2);
+  // subtle stitched woven fabric dots across the interior floor
+  for (let y = 0; y < size.d; y++) {
+    for (let x = 0; x < size.w; x++) {
+      const fx = left + x * CELL;
+      const fy = top + y * CELL;
+      box('#cfc1a1', fx + 3, fy + 3, 1, 1);
+      box('#cfc1a1', fx + CELL - 4, fy + CELL - 4, 1, 1);
+    }
+  }
+  for (let x = 1; x < size.w; x++) box('#c4b490', left + x * CELL, top, 1, d);
+  for (let y = 1; y < size.d; y++) box('#c4b490', left, top + y * CELL, w, 1);
+  box('#00000024', left, top, w, 2);
+  box('#00000012', left, top, 1, d);
 }
 
-/** Every thing's picture must be ten rows of ten letters, in inks there are. */
+/** Every thing's picture must be ten rows of ten letters, in inks there are, with a unique atlas index. */
 export function iconProblems(kinds: readonly Kind[]): string[] {
   const problems: string[] = [];
+  const seen = new Set<number>();
   for (const kind of kinds) {
     const look = LOOKS[kind.id];
     if (look === undefined) {
       problems.push(`${kind.id}: no look`);
       continue;
+    }
+    if (!Number.isInteger(look.index) || look.index < 0 || look.index >= kinds.length) {
+      problems.push(`${kind.id}: invalid index ${String(look.index)}`);
+    } else if (seen.has(look.index)) {
+      problems.push(`${kind.id}: duplicate index ${String(look.index)}`);
+    } else {
+      seen.add(look.index);
     }
     if (look.icon.length !== 10) problems.push(`${kind.id}: ${String(look.icon.length)} rows`);
     look.icon.forEach((row, j) => {
