@@ -396,7 +396,7 @@ export interface LanternSpec {
 }
 
 export const LANTERNS: Readonly<Record<string, LanternSpec>> = {
-  front: { index: 0, u: 0.5, v: 0.25, reach: 0.08, off: 0.45, lit: 1.85 },
+  front: { index: 0, u: 0.25, v: 0.255, reach: 0.035, off: 0.45, lit: 1.85 },
   brazier: { index: 1, u: 0.255, v: 0.41, reach: 0.035, off: 0.35, lit: 1.75 },
   boxstairs: { index: 1, u: 0.3039, v: 0.28, reach: 0.035, off: 0.35, lit: 1.75 },
   upperhall: { index: 0, u: 0.213, v: 0.17, reach: 0.04, off: 0.42, lit: 1.85 },
@@ -1404,16 +1404,16 @@ export const DETAILS: ReadonlyMap<string, readonly Detail[]> = new Map([
     'front',
     [
       {
-        u: 0.2,
-        v: 0.45,
-        reach: 0.09,
+        u: 0.75,
+        v: 0.48,
+        reach: 0.05,
         say: 'Fine vertical latticework filtering the street light.',
         sound: 'wood',
       },
       {
-        u: 0.81,
-        v: 0.52,
-        reach: 0.09,
+        u: 0.415,
+        v: 0.42,
+        reach: 0.035,
         say: 'Steep wooden stairs tucked behind the front room.',
         sound: 'wood',
       },
