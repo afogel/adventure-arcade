@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  COUNTER_AD_COOLDOWN,
   DEAL_IDS,
   DEALS,
   FEVER_FULL,
@@ -18,19 +19,24 @@ import {
 } from '../../src/games/signsekai/catalog';
 import { DICTS } from '../../src/games/signsekai/i18n';
 import {
+  activePromoOf,
   adjustPrice,
   advanceNight,
   buyFood,
   buySign,
   computeShopStats,
   createGame,
+  dealNextCost,
+  drinkComboUnlockState,
   finalScore,
+  foodUnlockState,
   type GameState,
   hasChoice,
   nightGoalProgress,
   rankFor,
   rubBilliken,
   signNextCost,
+  signUnlockState,
   sizzleGriddle,
   stepNight,
   tapStreet,
@@ -69,8 +75,7 @@ function simulateBalanced(levelIndex: number, seed: number): GameState {
       if (stats.touristTrapActive || (stats.taste < 3 && state.cash >= 550 + reserve)) {
         for (const fid of FOOD_IDS) {
           if (!state.foods[fid] && state.cash - FOODS[fid].cost >= reserve) {
-            buyFood(state, fid);
-            break;
+            if (buyFood(state, fid, 'auto')) break;
           }
         }
       }
@@ -81,9 +86,17 @@ function simulateBalanced(levelIndex: number, seed: number): GameState {
           const cost = signNextCost(state, sid);
           const lv = state.signs[sid];
           const extraUpkeep =
-            lv === 0 ? SIGNS[sid].upkeepLv1 : SIGNS[sid].upkeepLv2 - SIGNS[sid].upkeepLv1;
-          if (cost !== null && state.cash - cost >= reserve + extraUpkeep) {
-            if (buySign(state, sid)) break;
+            lv === 0
+              ? SIGNS[sid].upkeepLv1
+              : lv === 1
+                ? SIGNS[sid].upkeepLv2 - SIGNS[sid].upkeepLv1
+                : SIGNS[sid].upkeepLv3 - SIGNS[sid].upkeepLv2;
+          if (cost !== null && (state.stamps > 0 || state.cash - cost >= reserve + extraUpkeep)) {
+            if (
+              buySign(state, sid, state.cash - cost >= reserve + extraUpkeep ? 'cash' : 'stamps')
+            ) {
+              break;
+            }
           }
         }
       }
@@ -91,12 +104,11 @@ function simulateBalanced(levelIndex: number, seed: number): GameState {
       // Buy remaining food upgrades & beer combo when comfortably above reserve
       for (const fid of FOOD_IDS) {
         if (!state.foods[fid] && state.cash - FOODS[fid].cost >= reserve + 250) {
-          buyFood(state, fid);
-          break;
+          if (buyFood(state, fid, 'auto')) break;
         }
       }
       if (!state.drinkCombo && state.cash - DEALS.drink_combo.cost >= reserve + 350) {
-        triggerDeal(state, 'drink_combo');
+        triggerDeal(state, 'drink_combo', 'auto');
       }
 
       // Counter rival attack ads aggressively
@@ -107,11 +119,11 @@ function simulateBalanced(levelIndex: number, seed: number): GameState {
         triggerDeal(state, 'counter_ad');
       }
 
-      // Run Lucky Raffle when festival/tourists are surging
+      // Run Lucky Raffle when festival/tourists are surging and no other timed promo is active
       if (
         state.night >= 4 &&
-        state.dealTimers.lucky_stamp <= 0 &&
-        state.cash - DEALS.lucky_stamp.cost >= reserve + 450
+        activePromoOf(state) === null &&
+        state.cash - dealNextCost(state, 'lucky_stamp') >= reserve + 450
       ) {
         triggerDeal(state, 'lucky_stamp');
       }
@@ -181,6 +193,54 @@ function simulateSignSpam(levelIndex: number, seed: number): GameState {
   return state;
 }
 
+function simulateMaxPriceDealSpam(
+  levelIndex: number,
+  seed: number,
+): { state: GameState; allMaxedByN4: boolean } {
+  const rng = seeded(seed);
+  const state = createGame(levelIndex, rng);
+  const dt = 0.1;
+  let allMaxedByN4 = false;
+  for (let n = 1; n <= TOTAL_NIGHTS; n += 1) {
+    if (n >= 2) {
+      while (adjustPrice(state, 1)) {
+        // Bump straight to maximum price tier from Night 2 onward
+      }
+    }
+    while (state.phase === 'night') {
+      // Spam all deals whenever possible
+      triggerDeal(state, 'drink_combo', 'auto');
+      triggerDeal(state, 'samples');
+      triggerDeal(state, 'happy_hour');
+      triggerDeal(state, 'lucky_stamp');
+      triggerDeal(state, 'counter_ad');
+      // Buy any affordable food or sign
+      for (const fid of FOOD_IDS) {
+        if (!state.foods[fid]) buyFood(state, fid, 'auto');
+      }
+      for (const sid of SIGN_IDS) {
+        buySign(state, sid, 'auto');
+      }
+      if (state.fever >= FEVER_FULL) triggerFever(state, rng);
+      if (state.calloutCooldown <= 0) triggerCallout(state);
+      if (state.signs.billiken >= 1 && state.billikenCooldown <= 0) rubBilliken(state);
+      sizzleGriddle(state);
+      stepNight(state, dt, rng);
+    }
+    if (n === 4) {
+      const allSignsLv2 = SIGN_IDS.every((id) => state.signs[id] >= 2);
+      const allFoods = FOOD_IDS.every((id) => state.foods[id]);
+      allMaxedByN4 = allSignsLv2 && allFoods;
+    }
+    if (state.phase === 'ledger') {
+      advanceNight(state, rng);
+    } else {
+      break;
+    }
+  }
+  return { state, allMaxedByN4 };
+}
+
 await test('catalog tables cover 8 nights, 6 signs, 6 foods, 5 deals, and 3 levels', () => {
   assert.equal(LEVELS.length, 3);
   assert.equal(SIGN_IDS.length, 6);
@@ -190,7 +250,10 @@ await test('catalog tables cover 8 nights, 6 signs, 6 foods, 5 deals, and 3 leve
   for (const id of SIGN_IDS) {
     const def = SIGNS[id];
     assert.ok(def.attnLv2 > def.attnLv1);
+    assert.ok(def.attnLv3 > def.attnLv2);
     assert.ok(def.upkeepLv2 > def.upkeepLv1);
+    assert.ok(def.upkeepLv3 > def.upkeepLv2);
+    assert.ok(def.masterCost > def.upgradeCost);
   }
   for (const id of FOOD_IDS) {
     assert.ok(FOODS[id].cost > 0);
@@ -211,7 +274,12 @@ await test('buying and upgrading signs increases attention, upkeep, and unlocks 
   assert.equal(stats.signAttention, SIGNS.lanterns.attnLv1 + SIGNS.tako_king.attnLv1 + 10);
   assert.equal(buySign(state, 'lanterns'), true);
   assert.equal(state.signs.lanterns, 2);
-  // Cannot upgrade past LV2
+  // Lv3 Master requires 15 served
+  assert.equal(buySign(state, 'lanterns'), false);
+  state.totalServed = 15;
+  assert.equal(buySign(state, 'lanterns'), true);
+  assert.equal(state.signs.lanterns, 3);
+  // Cannot upgrade past LV3 Master
   assert.equal(buySign(state, 'lanterns'), false);
 });
 
@@ -219,7 +287,10 @@ await test('sign spam without food triggers Tourist Trap and food upgrades clear
   const state = createGame(1, seeded(22));
   state.cash = 10_000;
   assert.equal(computeShopStats(state).touristTrapActive, false);
-  buySign(state, 'octopus');
+  buySign(state, 'lanterns');
+  buySign(state, 'lanterns');
+  buySign(state, 'tako_king');
+  buySign(state, 'tako_king');
   const trapped = computeShopStats(state);
   assert.equal(trapped.touristTrapActive, true);
   buyFood(state, 'fresh_tako');
@@ -238,6 +309,7 @@ await test('deals activate, drink combo persists, and counter_ad neutralizes riv
   assert.equal(state.leftRival.adTimer, 0);
   assert.ok(state.dealTimers.counter_ad > 0);
 
+  buyFood(state, 'fresh_tako');
   assert.equal(triggerDeal(state, 'drink_combo'), true);
   assert.equal(state.drinkCombo, true);
   assert.equal(triggerDeal(state, 'drink_combo'), false);
@@ -248,6 +320,7 @@ await test('deals activate, drink combo persists, and counter_ad neutralizes riv
 await test('callout and Billiken foot rub respect cooldowns and advanceNight resets timed deals', () => {
   const state = createGame(1, seeded(44));
   state.cash = 10_000;
+  state.bestCombo = 5;
   assert.equal(rubBilliken(state), false);
   buySign(state, 'billiken');
   const cashBefore = state.cash;
@@ -275,6 +348,7 @@ await test('combos scale tips, emit milestone banners, and reset on tourist trap
   const rng = seeded(101);
   const state = createGame(1, rng);
   state.cash = 10_000;
+  state.bestCombo = 4;
   buyFood(state, 'fresh_tako');
   buyFood(state, 'griddle_pro');
   state.shoppers = [];
@@ -302,7 +376,7 @@ await test('combos scale tips, emit milestone banners, and reset on tourist trap
     stepNight(state, 0.1, rng);
   }
   assert.equal(state.combo, 3);
-  assert.equal(state.bestCombo, 3);
+  assert.equal(state.bestCombo, 4);
   assert.ok(
     state.events.some((ev) => ev.kind === 'banner' && ev.key === 'SIZZLING! x{n}'),
     'should emit SIZZLING! x{n} banner at combo 3',
@@ -324,6 +398,7 @@ await test('tapStreet handles Billiken rub, tout shoo, shopper steal, griddle si
   const rng = seeded(202);
   const state = createGame(1, rng);
   state.cash = 10_000;
+  state.bestCombo = 5;
   buySign(state, 'billiken');
   state.leftRival.open = true;
   state.leftRival.toutActive = true;
@@ -396,6 +471,7 @@ await test('triggerFever launches Matsuri Fever, persists gauge across nights, a
   const rng = seeded(303);
   const state = createGame(1, rng);
   state.cash = 10_000;
+  state.bestCombo = 4;
   buyFood(state, 'fresh_tako');
   buyFood(state, 'griddle_pro');
 
@@ -644,6 +720,231 @@ await test('alternate dilemma path triggers blackout, locals_rally, and cartel_b
   assert.equal(triggerDeal(state, 'counter_ad'), true);
   assert.equal(state.cartelActive, false);
   assert.equal(state.cash, before - DEALS.counter_ad.cost + 900);
+});
+
+await test('unlock tree gates upgrades by milestones and Lv3 Master signs boost attention', () => {
+  const state = createGame(1, seeded(1201));
+  state.cash = 100_000;
+
+  // Locked initially on Night 1
+  assert.equal(signUnlockState(state, 'lanterns').unlocked, true);
+  assert.equal(signUnlockState(state, 'tako_king').unlocked, false);
+  assert.equal(signUnlockState(state, 'kanji_board').unlocked, false);
+  assert.equal(signUnlockState(state, 'billiken').unlocked, false);
+  assert.equal(signUnlockState(state, 'octopus').unlocked, false);
+  assert.equal(signUnlockState(state, 'nebuta').unlocked, false);
+  assert.equal(buySign(state, 'tako_king'), false);
+  assert.equal(buySign(state, 'nebuta'), false);
+
+  assert.equal(foodUnlockState(state, 'fresh_tako').unlocked, true);
+  assert.equal(foodUnlockState(state, 'kushikatsu').unlocked, false);
+  assert.equal(foodUnlockState(state, 'griddle_pro').unlocked, false);
+  assert.equal(foodUnlockState(state, 'okonomiyaki').unlocked, false);
+  assert.equal(foodUnlockState(state, 'flame_wings').unlocked, false);
+  assert.equal(foodUnlockState(state, 'master_sauce').unlocked, false);
+  assert.equal(buyFood(state, 'kushikatsu'), false);
+  assert.equal(drinkComboUnlockState(state).unlocked, false);
+  assert.equal(triggerDeal(state, 'drink_combo'), false);
+
+  // Unlock food chain step by step
+  assert.equal(buyFood(state, 'fresh_tako'), true);
+  assert.equal(drinkComboUnlockState(state).unlocked, true);
+  assert.equal(foodUnlockState(state, 'kushikatsu').unlocked, true);
+  assert.equal(signUnlockState(state, 'tako_king').unlocked, true);
+  assert.equal(buyFood(state, 'kushikatsu'), true);
+  state.bestCombo = 4;
+  assert.equal(buyFood(state, 'griddle_pro'), true);
+  state.peakHotspot = 50;
+  assert.equal(buyFood(state, 'okonomiyaki'), true);
+  state.totalVipsServed = 1;
+  assert.equal(buyFood(state, 'flame_wings'), true);
+  state.nightGoalsCleared = 3;
+  assert.equal(buyFood(state, 'master_sauce'), true);
+
+  // Unlock sign chain + Lv3 Master tiers
+  assert.equal(buySign(state, 'lanterns'), true);
+  assert.equal(buySign(state, 'tako_king'), true);
+  assert.equal(buySign(state, 'tako_king'), true); // Lv2
+  assert.equal(signUnlockState(state, 'octopus').unlocked, true);
+  assert.equal(buySign(state, 'octopus'), true);
+  state.night = 5;
+  state.peakHotspot = 75;
+  assert.equal(signUnlockState(state, 'nebuta').unlocked, true);
+  assert.equal(buySign(state, 'nebuta'), true);
+
+  state.bestCombo = 6;
+  const attnBefore = computeShopStats(state).signAttention;
+  assert.equal(buySign(state, 'tako_king'), true); // Lv3 Master
+  assert.equal(state.signs.tako_king, 3);
+  assert.equal(
+    computeShopStats(state).signAttention,
+    attnBefore + (SIGNS.tako_king.attnLv3 - SIGNS.tako_king.attnLv2),
+  );
+  assert.equal(buySign(state, 'tako_king'), false);
+  assert.ok(
+    state.events.some((ev) => ev.kind === 'banner' && ev.key === 'MASTER {name}!'),
+    'should emit MASTER banner on Lv3 upgrade',
+  );
+});
+
+await test('Osaka Stamps are earned from milestones and claim upgrades for zero cash', () => {
+  const rng = seeded(1202);
+  const state = createGame(1, rng);
+  state.cash = 0;
+
+  // 1) Night goal clear awards +1 stamp
+  state.nightServed = 6;
+  stepNight(state, 0.1, rng);
+  assert.equal(state.nightGoalDone, true);
+  assert.equal(state.stamps, 1);
+
+  // 2) x10 combo awards +1 stamp once per night
+  state.combo = 9;
+  state.comboTimer = 5;
+  state.serveClock = 10;
+  state.shoppers = [
+    {
+      id: 1,
+      kind: 'tourist',
+      x: 155,
+      y: 185,
+      vx: 40,
+      dir: 1,
+      targetX: 155,
+      targetSide: 'player',
+      stage: 'queue',
+      mood: 'neutral',
+      waitTimer: 0,
+      maxWait: 10,
+      eatTimer: 0,
+      walkPhase: 0,
+      hooked: true,
+    },
+  ];
+  stepNight(state, 0.1, rng);
+  assert.equal(state.stamps, 2);
+  // Second serve at x10+ same night does not grant another combo stamp
+  state.serveClock = 10;
+  state.shoppers = [
+    {
+      id: 2,
+      kind: 'tourist',
+      x: 155,
+      y: 185,
+      vx: 40,
+      dir: 1,
+      targetX: 155,
+      targetSide: 'player',
+      stage: 'queue',
+      mood: 'neutral',
+      waitTimer: 0,
+      maxWait: 10,
+      eatTimer: 0,
+      walkPhase: 0,
+      hooked: true,
+    },
+  ];
+  stepNight(state, 0.1, rng);
+  assert.equal(state.stamps, 2);
+
+  // 3) Critic award grants +1 stamp
+  state.criticPending = true;
+  state.serveClock = 10;
+  state.shoppers = [
+    {
+      id: 3,
+      kind: 'vip',
+      x: 155,
+      y: 185,
+      vx: 40,
+      dir: 1,
+      targetX: 155,
+      targetSide: 'player',
+      stage: 'queue',
+      mood: 'neutral',
+      waitTimer: 0,
+      maxWait: 10,
+      eatTimer: 0,
+      walkPhase: 0,
+      hooked: true,
+    },
+  ];
+  stepNight(state, 0.1, rng);
+  assert.equal(state.stamps, 3);
+
+  // 4) Showa Exposed + Cartel Crushed via counter_ad grant +2 stamps
+  state.cash = DEALS.counter_ad.cost;
+  state.rightRival.open = true;
+  state.rightRival.adTimer = 5;
+  state.backstabActive = true;
+  state.cartelActive = true;
+  assert.equal(triggerDeal(state, 'counter_ad'), true);
+  assert.equal(state.stamps, 5);
+
+  // Claim sign, food, and drink_combo for ¥0 cash using 'stamps' payMode
+  state.cash = 0;
+  assert.equal(buySign(state, 'lanterns', 'stamps'), true);
+  assert.equal(state.cash, 0);
+  assert.equal(state.signs.lanterns, 1);
+  assert.equal(state.stamps, 4);
+
+  assert.equal(buyFood(state, 'fresh_tako', 'stamps'), true);
+  assert.equal(state.cash, 0);
+  assert.equal(state.foods.fresh_tako, true);
+  assert.equal(state.stamps, 3);
+
+  assert.equal(triggerDeal(state, 'drink_combo', 'stamps'), true);
+  assert.equal(state.cash, 0);
+  assert.equal(state.drinkCombo, true);
+  assert.equal(state.stamps, 2);
+});
+
+await test('anti-cheese enforces 1 active promo, fatigue cost, counter cooldown, and beats max-price deal spam', () => {
+  const rng = seeded(1203);
+  const state = createGame(1, rng);
+  state.cash = 20_000;
+
+  // 1) Only one timed promo at a time
+  const baseSamples = dealNextCost(state, 'samples');
+  assert.equal(triggerDeal(state, 'samples'), true);
+  assert.equal(activePromoOf(state), 'samples');
+  assert.equal(triggerDeal(state, 'happy_hour'), false);
+  assert.equal(triggerDeal(state, 'lucky_stamp'), false);
+
+  // 2) Fatigue cost increases +35% per repeat in the same night
+  assert.equal(dealNextCost(state, 'samples'), Math.round(baseSamples * 1.35));
+
+  // 3) counter_ad respects duration + COUNTER_AD_COOLDOWN
+  assert.equal(triggerDeal(state, 'counter_ad'), true);
+  assert.equal(state.counterCooldown, DEALS.counter_ad.duration + COUNTER_AD_COOLDOWN);
+  state.dealTimers.counter_ad = 0;
+  assert.equal(triggerDeal(state, 'counter_ad'), false);
+  state.counterCooldown = 0;
+  assert.equal(triggerDeal(state, 'counter_ad'), true);
+
+  // 4) advanceNight resets deal fatigue and counter cooldown
+  finishNight(state, rng);
+  assert.equal(advanceNight(state, rng), true);
+  assert.equal(state.dealUsesNight, 0);
+  assert.equal(state.counterCooldown, 0);
+  assert.equal(dealNextCost(state, 'samples'), baseSamples);
+
+  // 5) Max-price + deal-spam cheese cannot max out by Night 4 and loses substantially to balanced
+  for (const levelIdx of [0, 1, 2]) {
+    const bal = simulateBalanced(levelIdx, 700 + levelIdx);
+    const cheese = simulateMaxPriceDealSpam(levelIdx, 700 + levelIdx);
+    assert.equal(
+      cheese.allMaxedByN4,
+      false,
+      `level ${String(levelIdx)}: max-price deal spam must not max out by Night 4`,
+    );
+    const balScore = finalScore(bal);
+    const cheeseScore = finalScore(cheese.state);
+    assert.ok(
+      cheese.state.phase === 'lost' || balScore > cheeseScore * 1.25,
+      `level ${String(levelIdx)}: balanced (${String(balScore)}) should substantially beat max-price cheese (${String(cheeseScore)}, ${cheese.state.phase})`,
+    );
+  }
 });
 
 await test('i18n dictionaries stay aligned with matching non-empty keys and placeholders', () => {

@@ -8,7 +8,7 @@ const SIGN_CELL = 128;
 const FOOD_CELL = 48;
 
 interface StripData {
-  signs: Record<SignId, 0 | 1 | 2>;
+  signs: Record<SignId, 0 | 1 | 2 | 3>;
   foods: Record<FoodId, boolean>;
   bestCombo: number;
   runsWon: number;
@@ -49,7 +49,7 @@ function readData(): StripData {
     const sMap = rawSigns as Record<string, unknown>;
     for (const id of SIGN_IDS) {
       const val = sMap[id];
-      if (val === 1 || val === 2) base.signs[id] = val;
+      if (val === 1 || val === 2 || val === 3) base.signs[id] = val;
     }
   }
   const rawFoods = obj['foods'];
@@ -81,7 +81,7 @@ export function startCollectionRun(): void {
   newThisRun.clear();
 }
 
-export function recordSignUnlock(id: SignId, lv: 1 | 2): void {
+export function recordSignUnlock(id: SignId, lv: 1 | 2 | 3): void {
   if (lv <= data.signs[id]) return;
   data.signs[id] = lv;
   newThisRun.add(`sign:${id}`);
@@ -192,7 +192,12 @@ export function drawCollectionStrip(
         24,
         24,
       );
-      if (lv === 2) {
+      if (lv === 3) {
+        g.fillStyle = '#58e3ff';
+        g.fillRect(x + 21, 5, 6, 4);
+        g.fillStyle = '#ffd257';
+        g.fillRect(x + 22, 6, 4, 2);
+      } else if (lv === 2) {
         g.fillStyle = '#ffd257';
         g.fillRect(x + 23, 5, 4, 4);
       }

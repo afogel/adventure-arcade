@@ -72,10 +72,13 @@ export interface SignDef {
   tag: string;
   cost: number;
   upgradeCost: number;
+  masterCost: number;
   attnLv1: number;
   attnLv2: number;
+  attnLv3: number;
   upkeepLv1: number;
   upkeepLv2: number;
+  upkeepLv3: number;
   touristBonus: number;
   localBonus: number;
   hypeBonus: number;
@@ -92,11 +95,14 @@ export const SIGNS: Readonly<Record<SignId, SignDef>> = {
     short: 'LANTERNS',
     tag: 'Warm curb glow',
     cost: 600,
-    upgradeCost: 800,
+    upgradeCost: 950,
+    masterCost: 2400,
     attnLv1: 18,
     attnLv2: 28,
+    attnLv3: 42,
     upkeepLv1: 60,
     upkeepLv2: 110,
+    upkeepLv3: 170,
     touristBonus: 0.12,
     localBonus: 0.1,
     hypeBonus: 0,
@@ -108,12 +114,15 @@ export const SIGNS: Readonly<Record<SignId, SignDef>> = {
     name: 'TAKO KING CROWN',
     short: 'TAKO KING',
     tag: 'Glowing neon sign',
-    cost: 1400,
-    upgradeCost: 1800,
+    cost: 1500,
+    upgradeCost: 2200,
+    masterCost: 4200,
     attnLv1: 30,
     attnLv2: 46,
+    attnLv3: 68,
     upkeepLv1: 140,
     upkeepLv2: 240,
+    upkeepLv3: 360,
     touristBonus: 0.22,
     localBonus: 0.08,
     hypeBonus: 0,
@@ -125,12 +134,15 @@ export const SIGNS: Readonly<Record<SignId, SignDef>> = {
     name: 'KANJI BILLBOARD',
     short: 'BILLBOARD',
     tag: 'Draws Osaka locals',
-    cost: 2600,
-    upgradeCost: 2800,
+    cost: 2800,
+    upgradeCost: 3600,
+    masterCost: 5800,
     attnLv1: 38,
     attnLv2: 58,
+    attnLv3: 84,
     upkeepLv1: 220,
     upkeepLv2: 360,
+    upkeepLv3: 520,
     touristBonus: 0.12,
     localBonus: 0.35,
     hypeBonus: 0,
@@ -142,12 +154,15 @@ export const SIGNS: Readonly<Record<SignId, SignDef>> = {
     name: 'GOLDEN BILLIKEN',
     short: 'BILLIKEN',
     tag: '+35% tips & foot rub',
-    cost: 3400,
-    upgradeCost: 3200,
+    cost: 3800,
+    upgradeCost: 4600,
+    masterCost: 7200,
     attnLv1: 28,
     attnLv2: 44,
+    attnLv3: 64,
     upkeepLv1: 150,
     upkeepLv2: 260,
+    upkeepLv3: 390,
     touristBonus: 0.2,
     localBonus: 0.15,
     hypeBonus: 0.35,
@@ -159,12 +174,15 @@ export const SIGNS: Readonly<Record<SignId, SignDef>> = {
     name: 'GIANT 3D OCTOPUS',
     short: '3D OCTOPUS',
     tag: 'Huge tourist magnet',
-    cost: 5200,
-    upgradeCost: 4800,
+    cost: 6500,
+    upgradeCost: 8500,
+    masterCost: 12500,
     attnLv1: 62,
     attnLv2: 95,
+    attnLv3: 135,
     upkeepLv1: 420,
     upkeepLv2: 680,
+    upkeepLv3: 980,
     touristBonus: 0.45,
     localBonus: 0.12,
     hypeBonus: 0.1,
@@ -176,12 +194,15 @@ export const SIGNS: Readonly<Record<SignId, SignDef>> = {
     name: 'NEBUTA FLOAT SIGN',
     short: 'NEBUTA',
     tag: '40% ad shield + icon',
-    cost: 8800,
-    upgradeCost: 8000,
+    cost: 11000,
+    upgradeCost: 14000,
+    masterCost: 20000,
     attnLv1: 105,
     attnLv2: 160,
+    attnLv3: 225,
     upkeepLv1: 750,
     upkeepLv2: 1200,
+    upkeepLv3: 1650,
     touristBonus: 0.55,
     localBonus: 0.35,
     hypeBonus: 0.2,
@@ -239,7 +260,7 @@ export const FOODS: Readonly<Record<FoodId, FoodDef>> = {
     name: 'CRISPY KUSHIKATSU',
     short: 'KUSHIKATSU',
     tag: 'Taste +1★, Value +¥140',
-    cost: 1300,
+    cost: 1400,
     taste: 1,
     cogs: 55,
     valueBonus: 140,
@@ -254,7 +275,7 @@ export const FOODS: Readonly<Record<FoodId, FoodDef>> = {
     name: 'TURBO GRIDDLE',
     short: 'GRIDDLE',
     tag: 'Serve 45% faster, +3 cap',
-    cost: 2100,
+    cost: 2400,
     taste: 0,
     cogs: 10,
     valueBonus: 0,
@@ -269,7 +290,7 @@ export const FOODS: Readonly<Record<FoodId, FoodDef>> = {
     name: 'SIZZLING OKONOMI',
     short: 'OKONOMIYAKI',
     tag: 'Taste +1★, Local pull',
-    cost: 3600,
+    cost: 4200,
     taste: 1,
     cogs: 70,
     valueBonus: 170,
@@ -284,7 +305,7 @@ export const FOODS: Readonly<Record<FoodId, FoodDef>> = {
     name: 'FLAME YAKITORI',
     short: 'YAKITORI',
     tag: 'Taste +1★, VIP magnet',
-    cost: 5200,
+    cost: 6400,
     taste: 1,
     cogs: 80,
     valueBonus: 180,
@@ -299,7 +320,7 @@ export const FOODS: Readonly<Record<FoodId, FoodDef>> = {
     name: 'SECRET GOLD SAUCE',
     short: 'GOLD SAUCE',
     tag: 'No trap & 2x VIP rush',
-    cost: 7200,
+    cost: 9800,
     taste: 1,
     cogs: 35,
     valueBonus: 220,
@@ -318,6 +339,16 @@ export const DEAL_IDS = [
   'lucky_stamp',
   'counter_ad',
 ] as const;
+
+export const PROMO_DEAL_IDS = ['samples', 'happy_hour', 'lucky_stamp'] as const;
+export type PromoDealId = (typeof PROMO_DEAL_IDS)[number];
+export const COUNTER_AD_COOLDOWN = 6;
+
+export function stampCostFor(cashCost: number): number {
+  if (cashCost <= 2500) return 1;
+  if (cashCost <= 7500) return 2;
+  return 3;
+}
 
 export type DealId = (typeof DEAL_IDS)[number];
 
@@ -343,9 +374,9 @@ export const DEALS: Readonly<Record<DealId, DealDef>> = {
   },
   happy_hour: {
     id: 'happy_hour',
-    name: 'HAPPY HOUR -¥200',
+    name: 'HAPPY HOUR -30%',
     short: 'HAPPY HOUR',
-    tag: 'Slash price & boost hype',
+    tag: '30% off & hype boost',
     cost: 280,
     duration: 12,
     permanent: false,

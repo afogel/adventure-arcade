@@ -146,7 +146,7 @@
         height: 7.4cqw;
         min-height: 7.4cqw;
         display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: 1fr 1fr 1fr 1fr 0.85fr;
         gap: 1cqw;
         overflow: hidden;
       }
@@ -154,14 +154,14 @@
         font: inherit;
         height: 100%;
         min-width: 0;
-        font-size: 2.25cqw;
+        font-size: 2.05cqw;
         line-height: 1.1;
         color: #d8c7e4;
         background: #23152d;
         border: 0.5cqw solid #7b5e8a;
         box-shadow: 0.4cqw 0.4cqw 0 #000;
         cursor: pointer;
-        padding: 0 0.4cqw;
+        padding: 0 0.3cqw;
         overflow: hidden;
         white-space: nowrap;
       }
@@ -176,6 +176,20 @@
       }
       .tab.active.alert {
         color: #1c1014;
+      }
+      .tab.stamp-btn {
+        color: #9c86ad;
+        border-color: #6b527e;
+        font-size: 1.95cqw;
+      }
+      .tab.stamp-btn.has {
+        color: var(--yellow);
+        border-color: var(--yellow);
+      }
+      .tab.stamp-btn.on {
+        color: #1c1014;
+        background: linear-gradient(90deg, #ff7ab5, #ffd257);
+        border-color: var(--ink);
       }
 
       #pane {
@@ -216,9 +230,32 @@
         border-color: var(--yellow);
         background: #2e1d3b;
       }
+      .card.stamp-afford {
+        border-color: #ff7ab5;
+        background: #311834;
+      }
+      .card.stamp-afford .c-cost {
+        color: #ff9fd0;
+      }
+      .card.locked {
+        border-color: #4f3d61;
+        background: #1a1024;
+        opacity: 0.76;
+      }
+      .card.locked .c-title {
+        color: #a792ba;
+      }
+      .card.locked .c-cost {
+        color: #ff9a6a;
+        font-size: 1.38cqw;
+      }
       .card.owned {
         border-color: var(--green);
         background: #1b2a22;
+      }
+      .card.master {
+        border-color: var(--cyan);
+        background: #162a35;
       }
       .card.active-deal {
         border-color: var(--cyan);
@@ -228,7 +265,11 @@
         opacity: 0.56;
         cursor: default;
       }
+      .card.locked:disabled {
+        opacity: 0.78;
+      }
       .card.owned:disabled,
+      .card.master:disabled,
       .card.active-deal:disabled {
         opacity: 0.92;
       }
@@ -759,6 +800,9 @@
           <button class="tab" id="tab-food" data-tab="food" type="button" data-i18n>FOOD</button>
           <button class="tab" id="tab-deals" data-tab="deals" type="button" data-i18n>DEALS</button>
           <button class="tab" id="tab-price" data-tab="price" type="button" data-i18n>PRICE</button>
+          <button class="tab stamp-btn" id="stamp-btn" type="button" aria-pressed="false">
+            ★0
+          </button>
         </div>
 
         <div id="pane"></div>
@@ -788,7 +832,7 @@
             match taste to signs to charge <span class="y">MATSURI FEVER!</span>
           </p>
           <p class="rules keys" data-i18n="keys">
-            KEYS: 1-4 TABS, Q-Y BUY, -/+, SPACE SHOUT/SIZZLE, F FEVER, ENTER NEXT
+            KEYS: 1-4 TABS, Q-Y BUY, S STAMPS, -/+, SPACE SHOUT/SIZZLE, F FEVER
           </p>
           <p class="pick" data-i18n>PICK A LEVEL</p>
           <div class="lvls">
