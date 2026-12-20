@@ -33,7 +33,6 @@ import {
   FOODS,
   LEVELS,
   NIGHT_DURATION,
-  nightScript,
   PRICE_TIERS,
   SIGN_IDS,
   SIGNS,
@@ -75,6 +74,7 @@ import {
   type ValueVibe,
 } from './rules';
 import { playGameSfx, sfxTap } from './sfx';
+import { epilogueFor, ledgerBeatAfter, SPEAKERS, TWISTS, type StoryChoiceId } from './story';
 
 type Tab = 'signs' | 'food' | 'deals' | 'price';
 
@@ -113,7 +113,12 @@ const bestValEl = byId('bestval');
 const ledgerOverlay = byId('ledger');
 const ledgerHeadEl = byId('ledger-head');
 const ledgerRowsEl = byId('ledger-rows');
-const scoutEl = byId('scout');
+const storyPortraitEl = byId('story-portrait');
+const storySpeakerEl = byId('story-speaker');
+const storyTextEl = byId('story-text');
+const choicesEl = byId('choices');
+const choiceABtn = buttonById('choice-a');
+const choiceBBtn = buttonById('choice-b');
 const nextNightBtn = buttonById('nextnight');
 const overOverlay = byId('over');
 const verdictEl = byId('verdict');
@@ -121,6 +126,7 @@ const finalEl = byId('final');
 const rankEl = byId('rank');
 const statsEl = byId('stats');
 const modeEl = byId('mode');
+const epilogueEl = byId('epilogue');
 const stripCanvas = canvasById('strip');
 const stripLineEl = byId('strip-line');
 const againBtn = buttonById('again');
@@ -765,16 +771,32 @@ function showLedger(): void {
     ledgerRowsEl.appendChild(li);
   }
 
-  const next = nightScript(game.night + 1);
-  let scoutText = t('NEXT: {title} — {hint}', {
-    title: t(next.title),
-    hint: t(next.hint),
-  });
-  if (next.leftAdInterval > 0) {
-    scoutText += ` · ${t('WATCH: {name} AD BLITZ', { name: t('DARUMA KATSU') })}`;
+  const beat = ledgerBeatAfter(game.night, game.storyChoices);
+  const sp = SPEAKERS[beat.speaker];
+  setSpriteIcon(storyPortraitEl, sp.sheet === 'signs' ? 'sign' : 'cast', sp.col);
+  storyPortraitEl.style.borderColor = sp.accent;
+  storySpeakerEl.style.color = sp.accent;
+  setText(storySpeakerEl, t(sp.name));
+  setText(storyTextEl, t(beat.line));
+
+  if (beat.dilemma !== undefined) {
+    const { a, b } = beat.dilemma;
+    const fillChoice = (btn: HTMLButtonElement, opt: typeof a): void => {
+      setClass(btn, `btn choice tone-${opt.tone}`);
+      const titleSpan = btn.querySelector('.d-title');
+      const fxSpan = btn.querySelector('.d-fx');
+      if (titleSpan instanceof HTMLElement) setText(titleSpan, t(opt.label));
+      if (fxSpan instanceof HTMLElement) setText(fxSpan, t(opt.effect));
+    };
+    fillChoice(choiceABtn, a);
+    fillChoice(choiceBBtn, b);
+    choicesEl.hidden = false;
+    nextNightBtn.hidden = true;
+  } else {
+    choicesEl.hidden = true;
+    nextNightBtn.hidden = false;
+    setText(nextNightBtn, t('OPEN NIGHT {n}', { n: game.night + 1 }));
   }
-  setText(scoutEl, scoutText);
-  setText(nextNightBtn, t('OPEN NIGHT {n}', { n: game.night + 1 }));
   setText(srLogEl, `${ledgerHeadEl.textContent} ${formatYen(ledger.netProfit)}`);
 }
 
@@ -811,6 +833,7 @@ function showOver(): void {
     modeEl,
     levelLabel({ n: t(game.level.n), m: game.level.m }, Math.round(score / game.level.m)),
   );
+  setText(epilogueEl, t(epilogueFor(game.storyChoices, won)));
   drawCollectionStrip(stripCanvas, sprites);
   setText(stripLineEl, collectionStats().summaryLine);
   setText(srLogEl, `${verdictEl.textContent} ${String(score)}`);
@@ -898,9 +921,9 @@ pPlusBtn.addEventListener('click', () => {
   }
 });
 
-nextNightBtn.addEventListener('click', () => {
+function openNextNight(choiceId?: StoryChoiceId): void {
   unlockAudio();
-  if (!advanceNight(game, Math.random)) return;
+  if (!advanceNight(game, Math.random, choiceId)) return;
   lastUiPhase = 'night';
   popups = [];
   sparks = [];
@@ -914,6 +937,20 @@ nextNightBtn.addEventListener('click', () => {
   reportProgress(game.night - 1, TOTAL_NIGHTS);
   drainEvents();
   syncUi();
+}
+
+nextNightBtn.addEventListener('click', () => {
+  openNextNight();
+});
+
+choiceABtn.addEventListener('click', () => {
+  const beat = ledgerBeatAfter(game.night, game.storyChoices);
+  openNextNight(beat.dilemma?.a.id);
+});
+
+choiceBBtn.addEventListener('click', () => {
+  const beat = ledgerBeatAfter(game.night, game.storyChoices);
+  openNextNight(beat.dilemma?.b.id);
 });
 
 againBtn.addEventListener('click', () => {
@@ -971,8 +1008,16 @@ document.addEventListener('keydown', (e) => {
         handleSlotClick(idx);
       }
     }
-  } else if (e.key === 'Enter' && game.phase === 'ledger') {
-    nextNightBtn.click();
+  } else if (game.phase === 'ledger') {
+    const beat = ledgerBeatAfter(game.night, game.storyChoices);
+    if (beat.dilemma !== undefined) {
+      const k = e.key.toLowerCase();
+      if (k === 'a' || k === '1') openNextNight(beat.dilemma.a.id);
+      else if (k === 'b' || k === '2') openNextNight(beat.dilemma.b.id);
+      else if (e.key === 'Enter') openNextNight(beat.dilemma.defaultId);
+    } else if (e.key === 'Enter') {
+      openNextNight();
+    }
   }
 });
 
@@ -1045,6 +1090,8 @@ function update(dt: number): void {
 function draw(): void {
   const stats = computeShopStats(game);
   const goal = goalBadgeText(game, stats);
+  const twistText =
+    game.activeTwist !== null && game.twistTimer > 0 ? t(TWISTS[game.activeTwist].pill) : '';
   drawScene(ctx, {
     game,
     sprites,
@@ -1055,6 +1102,7 @@ function draw(): void {
     flash,
     goalText: goal.text,
     goalDone: goal.done,
+    twistText,
     reduceMotion,
   });
 }
