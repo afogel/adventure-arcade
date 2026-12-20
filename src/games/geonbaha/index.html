@@ -1,0 +1,694 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Geonbaha!</title>
+    <link rel="stylesheet" href="../engine/font.css" />
+    <link rel="stylesheet" href="../engine/base.css" />
+    <style>
+      /* Geonbaha!: Seoul Nunchi & Hangul ZPD adventure across 7 itinerary stops. */
+      :root {
+        --bg: #0b0e18;
+        --ink: #fff6e6;
+        --red: #d93b3b;
+        --yellow: #ffd257;
+        --panel: #141a2b;
+      }
+      #stage {
+        touch-action: manipulation;
+      }
+      #game {
+        background: #0e1320;
+      }
+      #hud {
+        z-index: 3;
+        padding: 1.4cqw 2cqw;
+        font-size: 3cqw;
+      }
+      #hud .row {
+        gap: 1.4cqw;
+      }
+      #stop {
+        color: var(--yellow);
+      }
+      #bookbtn {
+        margin-left: auto;
+      }
+      #mute,
+      #bookbtn {
+        pointer-events: auto;
+        font: inherit;
+        font-size: 2.5cqw;
+        color: var(--ink);
+        background: #0c1222cc;
+        border: 0.3cqw solid #d9e4ff;
+        padding: 0.32em 0.52em;
+        cursor: pointer;
+      }
+      #bookbtn[hidden] {
+        display: none;
+      }
+
+      /* Lower Seoul Clause Studio below the counter & indigo Nunchi fascia */
+      #board {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 62.5cqw;
+        bottom: 1.4cqw;
+        z-index: 2;
+        padding: 0 1.9cqw;
+        display: flex;
+        flex-direction: column;
+        gap: 0.85cqw;
+      }
+      #board[hidden] {
+        display: none;
+      }
+
+      /* Host speech + Crew mission banner */
+      #say {
+        height: 13.6cqw;
+        min-height: 13.6cqw;
+        overflow: hidden;
+        background: #141d30;
+        color: #f7efe0;
+        border: 0.45cqw solid #4d6ca3;
+        border-left: 1.1cqw solid #ffd257;
+        box-shadow: 0.45cqw 0.45cqw 0 #0009;
+        padding: 0.7cqw 1.2cqw;
+        font-size: 1.85cqw;
+        line-height: 1.25;
+      }
+      #say[hidden] {
+        display: none;
+      }
+      .say-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1cqw;
+        margin-bottom: 0.28cqw;
+        font-size: 1.52cqw;
+      }
+      #say-who {
+        color: #ffd257;
+      }
+      #say-nunchi {
+        color: #fff8eb;
+        background: #132a1d;
+        border: 0.25cqw solid #55b868;
+        padding: 0.18cqw 0.55cqw;
+        font-size: 1.32cqw;
+      }
+      #say-nunchi[data-nunchi='formal'] {
+        background: #362a10;
+        border-color: #ffd257;
+        color: #ffd257;
+      }
+      #say-nunchi[data-nunchi='vibe'] {
+        background: #361622;
+        border-color: #ff6b7a;
+        color: #ff99a4;
+      }
+      #say-ko {
+        font-size: 1.92cqw;
+        line-height: 1.22;
+        color: #fff8eb;
+        margin-bottom: 0.18cqw;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #say-roman {
+        font-size: 1.4cqw;
+        line-height: 1.2;
+        color: #c9bfa0;
+        margin-bottom: 0.2cqw;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #say-roman[hidden] {
+        display: none;
+      }
+      #say-mission {
+        font-size: 1.48cqw;
+        line-height: 1.22;
+        color: #9ecae8;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* Korean Clause Strip with ZPD slot placeholders */
+      #strip {
+        height: 9.2cqw;
+        min-height: 9.2cqw;
+        background: #0d121f;
+        border: 0.5cqw solid #2563c9;
+        box-shadow:
+          inset 0 0 0 0.28cqw #17284a,
+          0.45cqw 0.45cqw 0 #000;
+        padding: 0.7cqw 0.8cqw;
+        display: flex;
+        align-items: stretch;
+        gap: 0.7cqw;
+        overflow-x: auto;
+      }
+      #stage[data-repair='1'] #strip {
+        border-color: #ffd257;
+        box-shadow:
+          inset 0 0 0 0.28cqw #8a5614,
+          0 0 1.2cqw #ffd25780,
+          0.45cqw 0.45cqw 0 #000;
+      }
+      .slot {
+        flex: 1 1 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 0.3cqw dashed #4b6ba8;
+        background: #141c2e;
+        color: #7c92bd;
+        font-size: 1.42cqw;
+        padding: 0.2cqw 0.4cqw;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #strip .placeholder {
+        width: 100%;
+        align-self: center;
+        text-align: center;
+        font-size: 1.72cqw;
+        color: #8ea0c4;
+      }
+      .chip {
+        font: inherit;
+        flex: 0 1 auto;
+        height: 100%;
+        min-width: 5.8cqw;
+        line-height: 1.1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 0.28cqw 0.95cqw;
+        color: #161b29;
+        background: #f6ecd8;
+        border: 0.38cqw solid #2d3854;
+        border-top: 0.65cqw solid #d98a1b;
+        box-shadow: 0.3cqw 0.3cqw 0 #000;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      .chip .k {
+        font-size: 1.85cqw;
+        line-height: 1.1;
+        color: #161b29;
+        white-space: nowrap;
+      }
+      .chip .r {
+        font-size: 1.32cqw;
+        line-height: 1.1;
+        color: #465475;
+        margin-top: 0.2cqw;
+        white-space: nowrap;
+      }
+      .chip.role-noun {
+        border-top-color: #d98a1b;
+      }
+      .chip.role-count {
+        border-top-color: #2563c9;
+      }
+      .chip.role-glue {
+        border-top-color: #7d4cc4;
+      }
+      .chip.role-polite {
+        border-top-color: #2f8f5b;
+      }
+      .chip.role-slang {
+        border-top-color: #d93b3b;
+      }
+
+      /* Feedback + Sejong Jamo Decoder bar */
+      #feedback {
+        height: 7.4cqw;
+        min-height: 7.4cqw;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        font-size: 1.56cqw;
+        line-height: 1.28;
+        padding: 0.35cqw 0.9cqw;
+        overflow: hidden;
+        color: #f6ead4;
+        background: #141a2b;
+        border: 0.4cqw solid #3e4e73;
+      }
+      #feedback.decode {
+        border-color: #54a8ff;
+        color: #dff0ff;
+        background: #10243d;
+      }
+      #feedback.good {
+        border-color: #6bc454;
+        color: #d7f7b0;
+        background: #14261a;
+      }
+      #feedback.warn {
+        border-color: #ffd257;
+        color: #ffe799;
+        background: #262012;
+      }
+      #feedback.bad {
+        border-color: #e2574e;
+        color: #ffbdb5;
+        background: #2a161a;
+      }
+
+      /* Structured 3x4 Korean Clause Bank (Items / Grammar+Batchim / Endings+Vibe) */
+      #bank {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-rows: repeat(3, minmax(0, 1fr));
+        gap: 0.9cqw;
+        min-height: 0;
+        flex: 1 1 auto;
+      }
+      .tile {
+        font: inherit;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.25cqw;
+        padding: 0.95cqw 0.35cqw 0.35cqw;
+        min-height: 0;
+        overflow: hidden;
+        color: #161b29;
+        background: #f6ecd8;
+        border: 0.45cqw solid #25304a;
+        border-top: 0.95cqw solid #6d7ea3;
+        box-shadow: 0.45cqw 0.5cqw 0 #000b;
+        cursor: pointer;
+        touch-action: manipulation;
+        text-align: center;
+      }
+      #stage[data-decode='1'] .tile:not(:disabled) {
+        border-color: #54a8ff;
+        box-shadow:
+          0 0 1cqw #54a8ff80,
+          0.4cqw 0.45cqw 0 #000b;
+      }
+      .tile:disabled {
+        opacity: 0.32;
+        cursor: default;
+        box-shadow: none;
+      }
+      .tile:active:not(:disabled),
+      .chip:active {
+        transform: translate(0.35cqw, 0.35cqw);
+        box-shadow: 0.15cqw 0.15cqw 0 #000;
+      }
+      .tile .kn {
+        font-size: 1.95cqw;
+        color: #161b29;
+        line-height: 1.12;
+      }
+      .tile.big-ko .kn {
+        font-size: 2.35cqw;
+      }
+      .tile .rm {
+        font-size: 1.42cqw;
+        line-height: 1.1;
+        color: #3e4d70;
+        overflow-wrap: anywhere;
+      }
+      .tile .gl {
+        font-size: 1.24cqw;
+        color: #255599;
+        line-height: 1.1;
+        overflow-wrap: anywhere;
+      }
+      .tile .stars {
+        position: absolute;
+        top: 0.22cqw;
+        right: 0.32cqw;
+        font-size: 1.12cqw;
+        line-height: 1;
+        color: #d98a1b;
+        letter-spacing: -0.1em;
+      }
+      .tile .batchim-dot {
+        position: absolute;
+        top: 0.26cqw;
+        left: 0.32cqw;
+        font-size: 1.05cqw;
+        line-height: 1;
+        padding: 0.1cqw 0.22cqw;
+        background: #161b29d0;
+        color: #ffd257;
+      }
+      .tile .batchim-dot.vowel {
+        color: #9fd8ff;
+      }
+
+      /* Role colors by row */
+      .tile.role-noun {
+        background: #f9efd8;
+        border-top-color: #d98a1b;
+      }
+      .tile.role-count {
+        background: #e8effa;
+        border-top-color: #2563c9;
+      }
+      .tile.role-glue {
+        background: #f0e8fa;
+        border-top-color: #7d4cc4;
+      }
+      .tile.role-polite {
+        background: #e6f3eb;
+        border-top-color: #2f8f5b;
+      }
+      .tile.role-slang {
+        background: #fae8ec;
+        border-top-color: #d93b3b;
+      }
+
+      /* Action buttons */
+      #actions {
+        display: grid;
+        grid-template-columns: 1fr 1.35fr 1.5fr;
+        gap: 1cqw;
+      }
+      .act {
+        font: inherit;
+        font-size: 2.35cqw;
+        height: 7.8cqw;
+        min-height: 7.8cqw;
+        border: 0.6cqw solid var(--ink);
+        box-shadow: 0.5cqw 0.5cqw 0 #000;
+        cursor: pointer;
+        touch-action: manipulation;
+        padding: 0.2em 0.18em;
+      }
+      .act:active:not(:disabled) {
+        transform: translate(0.4cqw, 0.4cqw);
+        box-shadow: 0.2cqw 0.2cqw 0 #000;
+      }
+      .act:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      #clear {
+        background: #232c45;
+        color: #f6ead4;
+        border-color: #9cb0d9;
+      }
+      #decode {
+        background: #1b4f8c;
+        color: #fff6e6;
+        border-color: #9fd8ff;
+      }
+      #decode[aria-pressed='true'] {
+        background: #ffd257;
+        color: #101421;
+        border-color: #fff6e6;
+      }
+      #speak {
+        background: #d93b3b;
+        color: #fff6e6;
+        border-color: #ffd257;
+        font-size: 2.8cqw;
+      }
+
+      /* Overlays */
+      .overlay {
+        position: fixed;
+        z-index: 4;
+        padding: 3.2cqw;
+        background: #0a0d17cc;
+      }
+      .panel {
+        background: #141a2b;
+        border: 1.05cqw solid #e8d4ae;
+        box-shadow:
+          inset 0 0 0 0.42cqw #2563c9,
+          1.1cqw 1.1cqw 0 #000;
+        padding: 2.5cqw 2.2cqw;
+        font-size: 2.9cqw;
+      }
+      .panel h1 {
+        font-size: 6.2cqw;
+      }
+      .panel h2 {
+        font-size: 4.1cqw;
+        color: var(--yellow);
+        margin: 0 0 0.45em;
+      }
+      .panel .pink {
+        color: #ffb7a8;
+        font-size: 2.35cqw;
+      }
+      .panel .goal {
+        font-size: 2.35cqw;
+        line-height: 1.6;
+        border: 0.5cqw dashed var(--yellow);
+        padding: 0.5em 0.35em;
+        margin: 0 0 0.7em;
+      }
+      .panel .rules {
+        font-size: 2.02cqw;
+        line-height: 1.56;
+        text-align: start;
+        margin: 0 0 0.6em;
+      }
+      .panel .rules i {
+        font-style: normal;
+        color: #9fd8ff;
+      }
+      .panel .rules.keys {
+        font-size: 1.75cqw;
+        opacity: 0.78;
+        text-align: center;
+      }
+      .btn {
+        color: #101421;
+      }
+      .lvl {
+        font-size: 2.25cqw;
+        line-height: 1.42;
+        padding: 0.78em 0.14em;
+        border-width: 0.65cqw;
+      }
+      .lvl.l2 {
+        background: #ff5a5a;
+      }
+      .lvl small {
+        display: block;
+        font-size: 1.6cqw;
+        margin-top: 0.4em;
+        opacity: 0.88;
+      }
+      .btn.ghost {
+        background: #334066;
+      }
+
+      /* Pocket Phrasebook & Sejong Mini-Guide */
+      #book-guide {
+        text-align: start;
+        font-size: 1.68cqw;
+        line-height: 1.45;
+        background: #10243d;
+        border: 0.35cqw solid #54a8ff;
+        padding: 0.9cqw 1.1cqw;
+        margin: 0 0 1.2cqw;
+        color: #dff0ff;
+      }
+      #book-list {
+        text-align: start;
+        height: 82cqw;
+        max-height: 82cqw;
+        overflow: auto;
+        margin: 0 0 1.2cqw;
+        padding-right: 0.6cqw;
+      }
+      .book-sec {
+        margin-bottom: 1.4cqw;
+      }
+      .book-sec h3 {
+        font-size: 2.2cqw;
+        color: var(--yellow);
+        margin: 0 0 0.7cqw;
+        border-bottom: 0.35cqw solid #3a4f78;
+        padding-bottom: 0.35cqw;
+      }
+      .book-row {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3cqw;
+        padding: 0.7cqw 0.9cqw;
+        margin-bottom: 0.65cqw;
+        background: #0e1320;
+        border: 0.35cqw solid #3a4f78;
+        font-size: 1.8cqw;
+        line-height: 1.4;
+      }
+      .book-row.locked {
+        opacity: 0.55;
+      }
+      .book-top {
+        display: flex;
+        justify-content: space-between;
+        gap: 1cqw;
+        color: #fff4df;
+      }
+      .book-note {
+        font-size: 1.52cqw;
+        color: #b5c3de;
+      }
+      #between-rows {
+        font-size: 2.4cqw;
+        line-height: 1.85;
+        margin: 0.7em 0 1em;
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <canvas
+        id="game"
+        width="640"
+        height="960"
+        aria-label="Korean Seoul itinerary language-learning adventure: complete 21 crew missions using SOV word order, Batchim harmony, Nunchi register, and Hangul decoding"
+        data-i18n-attr="aria-label"
+      ></canvas>
+      <div id="hud">
+        <div class="row">
+          <span id="score">000000</span><span id="stop"></span
+          ><button
+            id="bookbtn"
+            type="button"
+            hidden
+            aria-label="Pocket Phrasebook"
+            data-i18n-attr="aria-label"
+          >
+            ★ 0/47</button
+          ><button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+            SND
+          </button>
+        </div>
+      </div>
+
+      <div id="board" hidden>
+        <div id="say" hidden aria-live="polite">
+          <div class="say-head"><span id="say-who"></span><span id="say-nunchi"></span></div>
+          <div id="say-ko" dir="ltr"></div>
+          <div id="say-roman" dir="ltr"></div>
+          <div id="say-mission"></div>
+        </div>
+        <div id="strip" dir="ltr" aria-live="polite">
+          <span class="placeholder" data-i18n>TAP TILES IN KOREAN ORDER...</span>
+        </div>
+        <div id="feedback" aria-live="polite"></div>
+        <div id="bank" dir="ltr"></div>
+        <div id="actions">
+          <button class="act" id="clear" type="button" data-i18n>CLEAR</button>
+          <button class="act" id="decode" type="button" aria-pressed="false" data-i18n>
+            한글 DECODE
+          </button>
+          <button class="act" id="speak" type="button" disabled data-i18n>SPEAK!</button>
+        </div>
+      </div>
+
+      <div class="overlay" id="title">
+        <div class="panel">
+          <h1>GEONBAHA!</h1>
+          <p class="pink" data-i18n="pink">
+            Ariel &amp; Arielle + Molly &amp; TEB. 7 Seoul stops. 21 missions.<br />Master Hangul,
+            Batchim &amp; Nunchi from Gangnam to Seongsu!
+          </p>
+          <p class="goal" data-i18n="goal">
+            <span class="y">LEARN BY PLAYING</span> Complete crew missions in real Korean<br />as
+            romanization <span class="g">fades into pure 한글</span>!
+          </p>
+          <p class="rules" data-i18n="rules">
+            <span class="y">READ NUNCHI</span> Match each stop’s tone (<i>FORMAL</i> /
+            <i>POLITE</i> / <i>VIBE</i>).<br /><span class="b">BATCHIM 받침</span> Consonant end →
+            <i>을/은/이</i>, vowel end → <i>를/는/가</i>.<br /><span class="g">한글 DECODE</span>
+            Inspect any tile’s syllables free — no penalty!<br /><span class="y">SELF-REPAIR</span>
+            Slips give a targeted hint so you fix it yourself.
+          </p>
+          <p class="rules keys" data-i18n="keys">KEYS: 1-9/0/-/=, BACKSPACE, C, D, ENTER, P</p>
+          <p class="pick" data-i18n>PICK A LEVEL</p>
+          <div class="lvls">
+            <button class="btn lvl l0" id="start" data-level="0" type="button" data-i18n>
+              GUIDED <span>x1</span><small data-i18n>slots &amp; repairs</small></button
+            ><button class="btn lvl l1" data-level="1" type="button" data-i18n>
+              TRAVELER <span>x1.5</span><small data-i18n>fading Hangul</small></button
+            ><button class="btn lvl l2" data-level="2" type="button" data-i18n>
+              FLUENT <span>x2</span><small data-i18n>strict Nunchi</small>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="overlay" id="book" hidden>
+        <div class="panel">
+          <h2 data-i18n>SEJONG PHRASEBOOK</h2>
+          <p class="dim" id="book-sub"></p>
+          <div id="book-guide" data-i18n="guide">
+            <b>BATCHIM RULE (받침):</b> Bottom consonant → <b>을 / 은 / 이</b> (물, 파전, 치맥,
+            추천, 계산). Vowel end → <b>를 / 는 / 가</b> (맥주, 소주, 만두, 식혜, 노가리).
+          </div>
+          <div id="book-list"></div>
+          <button class="btn" id="bookback" type="button" data-i18n>BACK</button>
+        </div>
+      </div>
+
+      <div class="overlay" id="between" hidden>
+        <div class="panel">
+          <h1 id="between-head">DAEBAK!!</h1>
+          <p class="pink" id="between-place"></p>
+          <div id="between-rows"></div>
+          <button class="btn" id="nextbar" type="button" data-i18n>NEXT STOP</button>
+        </div>
+      </div>
+
+      <div class="overlay" id="over" hidden>
+        <div class="panel">
+          <h1 id="verdict" data-i18n>SEOUL TOUR COMPLETE!</h1>
+          <p data-i18n>
+            SCORE<br /><span class="big" id="final">0</span><br /><span
+              class="pink"
+              id="rank"
+            ></span>
+          </p>
+          <p class="dim" id="stats"></p>
+          <p class="dim" id="mode"></p>
+          <button class="btn" id="again" type="button" data-i18n>AGAIN</button>
+          <button class="btn ghost" id="levels" type="button" data-i18n>LEVELS</button>
+        </div>
+      </div>
+
+      <p class="sr" id="sr-log" aria-live="polite"></p>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
