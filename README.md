@@ -200,6 +200,7 @@ python3 tools/build_kirieizan.py      # sheets 800-810: seven misty Mount Hiei s
 python3 tools/build_signsekai.py      # sheets 710-713: Shinsekai night street, 8 iconic 3D signs & rival facades, cast & food icons, square cover
 python3 tools/build_kabanzai.py       # sheets 900-903: ryokan room, 20 packable clothes & souvenirs, cover
 python3 tools/build_geonbaha.py       # sheets 910-921 (plus Ariel & Arielle from 704): 7 Seoul hosts, 10 drinks & anju, 7 Seoul venue interiors, square cover
+python3 tools/build_uzumaze.py        # sheets 910-913: Naruto Strait, boats & icons, couple portraits, cover
 ```
 
 Hikarikyu's backgrounds, big eggs, glass eggs, trees, flowers and story pictures come from the

@@ -47,6 +47,8 @@ export const TAGLINES: Dicts = {
       '巨大立体看板と絶品屋台グルメで、大阪・新世界のライバル店に競り勝とう。',
     '21 Seoul crew missions with Ariel, Arielle, Molly & TEB. Master Hangul decoding, Batchim particles, and Nunchi tone from Cheongdam to Seongsu.':
       'アリエル＆アリエル、モリー＆TEBとソウルの21ミッションに挑戦。ハングル解読・パッチム助詞・ヌンチ口調を清潭から聖水まで実践マスター！',
+    'Guide bubble boats through the swirling Naruto whirlpools under the Onaruto Bridge on Awaji Island.':
+      '淡路島・大鳴門橋の下、うずまく鳴門の渦潮をバブル観光船でくぐりぬけよう。',
   },
   ko: {
     'Conveyor-belt sushi. She eats one bite at a time. Choose!':
@@ -93,6 +95,8 @@ export const TAGLINES: Dicts = {
       '거대한 오사카 간판과 환상적인 길거리 음식으로 신세카이의 밤 경쟁 가게들을 제치자.',
     '21 Seoul crew missions with Ariel, Arielle, Molly & TEB. Master Hangul decoding, Batchim particles, and Nunchi tone from Cheongdam to Seongsu.':
       '아리엘 & 아리엘, 몰리 & TEB와 함께하는 서울 21개 미션! 청담부터 성수까지 한글 해독, 받침 조사, 눈치 말투를 자연스럽게 마스터하자.',
+    'Guide bubble boats through the swirling Naruto whirlpools under the Onaruto Bridge on Awaji Island.':
+      '아와지섬 오나루토 대교 아래, 소용돌이치는 나루토 해협을 버블 유람선으로 헤쳐 나가자.',
   },
   he: {
     'Conveyor-belt sushi. She eats one bite at a time. Choose!':
@@ -139,5 +143,7 @@ export const TAGLINES: Dicts = {
       'הקימו שלטי ענק באוסקה, שדרגו את אוכל הרחוב, וגברו על דוכני היריבים בלילה של שינסקאי.',
     '21 Seoul crew missions with Ariel, Arielle, Molly & TEB. Master Hangul decoding, Batchim particles, and Nunchi tone from Cheongdam to Seongsu.':
       '21 משימות בסיאול עם אריאל, אריאל, מולי ו-TEB. שלטו בפיענוח הנגול, באצ׳ים וטון נונצ׳י מצ׳ונגדאם ועד סאונגסו.',
+    'Guide bubble boats through the swirling Naruto whirlpools under the Onaruto Bridge on Awaji Island.':
+      "נווטו סירות בועה בין מערבולות נארוטו מתחת לגשר אונארוטו באי אוואג'י.",
   },
 };
