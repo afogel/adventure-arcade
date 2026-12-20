@@ -6,32 +6,58 @@
 // lands on whatever is under it, and can be turned and tipped over first. The rules of what may
 // touch what are in rules.ts and the pictures in art.ts. This file runs top to bottom as:
 // config, state, stages, packing, input, per-frame update, drawing, menus, sounds.
-import { beep, unlockAudio, muteButton } from '../engine/audio';
+import { unlockAudio, muteButton } from '../engine/audio';
 import { clamp, img, prefersReducedMotion } from '../engine/draw';
 import { buttonById, byId, canvasById, context2d } from '../engine/dom';
 import { worldPoint } from '../engine/input';
 import type { Point } from '../engine/input';
 import { startLoop } from '../engine/loop';
-import { reportProgress, reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
+import {
+  reportProgress,
+  reportScore,
+  bestScore,
+  onLevelPick,
+  levelLabel,
+  stored,
+} from '../engine/arcade';
 import type { Level as ArcadeLevel } from '../engine/arcade';
-import { CELL, LIFT, SHIFT_X, cellTop, drawElevation, drawPile, drawShell } from './art';
+import { CELL, LIFT, SHIFT_X, cellTop, drawElevation, drawPile, drawShell, drawStar } from './art';
 import type { DrawPileOptions, KabanzaiSprites, Mark, Shown } from './art';
 import { ITEMS_IMG, ROOM_IMG } from './assets';
 import { LANG } from '../engine/i18n';
 import { t as tr } from './i18n';
+import { sfx } from './sfx';
 import {
+  BOOSTER_POINTS,
   POINTS,
+  compressBag,
   extent,
   fillOf,
   fitsSomewhere,
   judge,
   landing,
   load,
+  nearFullCells,
+  praiseFor,
+  starThresholds,
+  starsFor,
+  streakBonus,
+  suggestMove,
   tallyOf,
   tipped,
   turned,
 } from './rules';
-import type { BagSize, Cell, Kind, Packed, Tally, Verdict } from './rules';
+import type {
+  BagSize,
+  BoosterId,
+  Cell,
+  Kind,
+  Packed,
+  StarThresholds,
+  Suggestion,
+  Tally,
+  Verdict,
+} from './rules';
 
 /* ---------- config ---------- */
 
@@ -98,17 +124,22 @@ const STAGES: readonly Stage[] = [
 ];
 
 // the screen, in world pixels
-const BAGS_BOTTOM = 134,
+const BAGS_BOTTOM = 127,
   BAG_GAP = 18,
-  TRAY_TOP = 154,
+  TRAY_TOP = 148,
   HAND_X = 34,
-  HAND_Y = 188,
+  HAND_Y = 181,
   ELEV_X = 77,
-  ELEV_Y = 190,
+  ELEV_Y = 183,
   /** How far above a finger the thing it is carrying is aimed, so the finger doesn't hide it. */
   FINGER = 16;
 const INTRO_TIME = 5,
-  ZIP_TIME = 1.1;
+  ZIP_TIME = 1.1,
+  FEVER_SECONDS = 8,
+  FEVER_GOAL = 5,
+  IDLE_HINT_DELAY = 4.5,
+  CASCADE_BONUS = 150,
+  MAX_BOOST = 3;
 
 type Phase = 'title' | 'intro' | 'play' | 'zip' | 'tally' | 'over';
 
@@ -142,6 +173,26 @@ interface Popup {
   color: string;
   life: number;
 }
+interface Spark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  size: number;
+}
+interface Banner {
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+interface DropAnim {
+  offset: number;
+  vel: number;
+}
 
 /* ---------- the page ---------- */
 
@@ -152,16 +203,26 @@ ctx.imageSmoothingEnabled = false;
 const scoreEl = byId('score'),
   clockEl = byId('clock'),
   layersEl = byId('layers'),
+  boostsEl = byId('boosts'),
   pad = byId('pad'),
   titleOverlay = byId('title'),
   tallyOverlay = byId('tally'),
   overOverlay = byId('over'),
+  turnButton = buttonById('turn'),
+  tipButton = buttonById('tip'),
   zipButton = buttonById('zip'),
   undoButton = buttonById('undo'),
-  laterButton = buttonById('later');
+  laterButton = buttonById('later'),
+  squishButton = buttonById('squish'),
+  wrapButton = buttonById('wrap'),
+  pouchButton = buttonById('pouch'),
+  squishCountEl = byId('squish-n'),
+  wrapCountEl = byId('wrap-n'),
+  pouchCountEl = byId('pouch-n');
 const layerButtons = [...layersEl.querySelectorAll<HTMLButtonElement>('.lyr')];
 const reduceMotion = prefersReducedMotion();
 const bestStore = bestScore('kabanzai.best');
+const starStore = stored('kabanzai.stars');
 const sprites: KabanzaiSprites = { room: img(ROOM_IMG), items: img(ITEMS_IMG) };
 
 /* ---------- state ---------- */
@@ -183,8 +244,25 @@ let drag: { at: Point; from: Point; touch: boolean } | null = null;
 let secondsLeft = 0;
 let score = 0;
 let stageWorth = 0;
+let stageBonus = 0;
+let stageVacuumed = 0;
 let bestSoFar = bestStore.read();
+let bestStars = readBestStars();
+let streak = 0;
+let bestStreak = 0;
+let feverTime = 0;
+let feverCharge = 0;
+let thresholds: StarThresholds = [200, 400, 800];
+let starsEarned: 0 | 1 | 2 | 3 = 0;
+let runStars = 0;
+let boosts: Record<BoosterId, number> = { squish: 1, wrap: 1, pouch: 1 };
 let popups: Popup[] = [];
+let sparks: Spark[] = [];
+let banner: Banner | null = null;
+let shake = 0;
+let anims = new WeakMap<Stowed, DropAnim>();
+let idleTime = 0;
+let idleHint: Suggestion | null = null;
 /** True when the thing in hand has nowhere to go, any way up. */
 let stuck = false;
 /** Seconds left in which a second press of ZIP leaves things behind. */
@@ -194,6 +272,11 @@ let hint = '';
 let hintTime = 0;
 // the whole run, for the last screen
 let run = { things: 0, packed: 0, left: 0, cracked: 0, smelly: 0, spotless: 0 };
+
+function readBestStars(): number {
+  const raw = starStore.read();
+  return typeof raw === 'number' && Number.isFinite(raw) ? raw : 0;
+}
 
 function maxBagHeight(): number {
   let max = 2;
@@ -249,6 +332,9 @@ function startGame(): void {
   unlockAudio();
   score = 0;
   stageIndex = 0;
+  runStars = 0;
+  bestStreak = 0;
+  boosts = { squish: 1, wrap: 1, pouch: 1 };
   run = { things: 0, packed: 0, left: 0, cracked: 0, smelly: 0, spotless: 0 };
   titleOverlay.hidden = true;
   overOverlay.hidden = true;
@@ -289,19 +375,39 @@ function startStage(): void {
       }
     }
   } else things = shuffled(things);
+  thresholds = starThresholds(things);
+  starsEarned = 0;
   queue = things.map((kind) => ({ kind, cells: [...kind.cells] }));
   history = [];
   hover = null;
   viewLayer = null;
   drag = null;
   popups = [];
+  sparks = [];
+  banner = null;
+  shake = 0;
+  anims = new WeakMap<Stowed, DropAnim>();
+  streak = 0;
+  feverTime = 0;
+  feverCharge = 0;
+  idleTime = 0;
+  idleHint = null;
   zipArmed = 0;
   stageWorth = 0;
+  stageBonus = 0;
+  stageVacuumed = 0;
+  boosts = {
+    squish: Math.min(MAX_BOOST, Math.max(1, boosts.squish)),
+    wrap: Math.min(MAX_BOOST, Math.max(1, boosts.wrap)),
+    pouch: Math.min(MAX_BOOST, Math.max(1, boosts.pouch)),
+  };
   lastTally = null;
   secondsLeft = Math.max(45, Math.ceil((queue.length * level.perThing) / 5) * 5);
   run.things += queue.length;
   hintTime = 0;
   checkStuck();
+  updateBoostsUi();
+  boostsEl.hidden = false;
   pad.hidden = false;
   tallyOverlay.hidden = true;
   setPhase('intro');
@@ -312,16 +418,107 @@ function startStage(): void {
 
 function beginPacking(): void {
   if (phase !== 'intro') return;
+  idleTime = 0;
+  idleHint = null;
   setPhase('play');
   updateLayersUi();
+  updateBoostsUi();
   sfx.go();
+}
+
+function burst(x: number, y: number, color: string, count = 12, speed = 36): void {
+  if (reduceMotion) return;
+  for (let i = 0; i < count; i++) {
+    const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+    const spd = speed * (0.45 + Math.random() * 0.7);
+    const maxLife = 0.38 + Math.random() * 0.28;
+    sparks.push({
+      x,
+      y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd - 14,
+      color,
+      life: maxLife,
+      maxLife,
+      size: Math.random() > 0.4 ? 2 : 1,
+    });
+  }
+}
+
+function showBanner(text: string, color: string, duration = 1.25): void {
+  banner = { text, color, life: duration, maxLife: duration };
+}
+
+function triggerShake(amount = 2): void {
+  if (!reduceMotion) shake = Math.max(shake, amount);
+}
+
+function markActive(): void {
+  idleTime = 0;
+  if (idleHint !== null) {
+    idleHint = null;
+    updateBoostsUi();
+  }
+}
+
+function awardBooster(bag: Bag): void {
+  const order: readonly BoosterId[] = ['squish', 'wrap', 'pouch'];
+  let pick: BoosterId | null = null;
+  let lowest = MAX_BOOST;
+  for (const id of order) {
+    if (boosts[id] < lowest) {
+      lowest = boosts[id];
+      pick = id;
+    }
+  }
+  if (pick === null) return;
+  boosts[pick] += 1;
+  pop(tr('+1 BOOST!'), bag, bag.spec.size.w / 2, 0.5, '#ffd257');
+  updateBoostsUi();
+}
+
+function starMarkerX(targetScore: number): number {
+  const barX = 4;
+  const barW = W - 8;
+  const pct = thresholds[2] > 0 ? clamp(targetScore / thresholds[2], 0, 1) : 1;
+  return barX + pct * barW;
+}
+
+function checkStars(liveScore: number): void {
+  const next = starsFor(liveScore, thresholds);
+  if (next !== 0 && next > starsEarned) {
+    for (let s = starsEarned + 1; s <= next; s++) {
+      const idx = (s - 1) as 0 | 1 | 2;
+      const sx = starMarkerX(thresholds[idx]);
+      burst(sx, TRAY_TOP + 3.5, '#ffd257', 12, 42);
+    }
+    starsEarned = next;
+    sfx.star(next);
+    triggerShake(1.6);
+  }
 }
 
 function finishStage(): void {
   if (phase !== 'play') return;
   hover = null;
   drag = null;
+  idleHint = null;
   zipArmed = 0;
+  if (queue.length === 0) {
+    const unused = boosts.squish + boosts.wrap + boosts.pouch;
+    if (unused > 0) {
+      stageBonus += unused * BOOSTER_POINTS.unused;
+    }
+    showBanner(tr('KABANZAI CRUSH!'), '#ffd257', 1.5);
+    for (const bag of bags) {
+      const cx = bag.left + (bag.spec.size.w * CELL) / 2;
+      const cy = bag.top + (bag.spec.size.d * CELL) / 2;
+      burst(cx, cy, '#ffd257', 16, 48);
+      burst(cx - 10, cy - 8, '#ff9ab0', 10, 38);
+      burst(cx + 10, cy - 6, '#6ce0d8', 10, 38);
+    }
+    sfx.crush();
+  }
   lastTally = tallyOf(
     bags.map((bag) => ({ size: bag.spec.size, packed: bag.packed })),
     queue.length,
@@ -329,6 +526,7 @@ function finishStage(): void {
   );
   setPhase('zip');
   updateLayersUi();
+  boostsEl.hidden = true;
   sfx.zip();
   updateHud();
 }
@@ -336,18 +534,25 @@ function finishStage(): void {
 function showTally(): void {
   const tally = lastTally;
   if (tally === null) return;
-  score += tally.total;
+  const comboExtra = stageBonus + stageVacuumed;
+  const stageTotal = tally.total + comboExtra;
+  score += stageTotal;
   stageWorth = 0;
+  const stageStars = starsFor(stageTotal, thresholds);
+  starsEarned = stageStars;
+  runStars += stageStars;
   run.packed += tally.packed;
   run.left += tally.left;
   run.cracked += tally.cracked;
   run.smelly += tally.smelly;
   if (tally.spotless) run.spotless += 1;
   reportProgress(stageIndex + 1, STAGES.length);
+  byId('tallystars').textContent = '★'.repeat(stageStars) + '☆'.repeat(3 - stageStars);
   const rows: [string, number][] = [
     [tr('PACKED x{n}', { n: tally.packed }), tally.cells * POINTS.cell],
     [tr('FULL LAYERS x{n}', { n: tally.layers }), tally.layers * POINTS.layer],
     [tr('PADDED x{n}', { n: tally.padded }), tally.padded * POINTS.padded],
+    [tr('COMBO & BOOSTS'), comboExtra],
     [tr('CRACKED x{n}', { n: tally.cracked }), tally.cracked * POINTS.cracked],
     [tr('SMELLY x{n}', { n: tally.smelly }), tally.smelly * POINTS.smelly],
     [tr('LEFT BEHIND x{n}', { n: tally.left }), tally.left * POINTS.left],
@@ -375,8 +580,9 @@ function showTally(): void {
     : tally.everything
       ? tr('ZIPPED!')
       : tr('CHECKOUT!');
-  byId('tallytotal').textContent = String(tally.total);
+  byId('tallytotal').textContent = String(stageTotal);
   byId('next').textContent = last ? tr('TO THE AIRPORT') : tr('NEXT STOP');
+  boostsEl.hidden = true;
   pad.hidden = true;
   tallyOverlay.hidden = false;
   setPhase('tally');
@@ -410,14 +616,23 @@ function endGame(): void {
     bestSoFar = final;
     bestStore.save(bestSoFar);
   }
+  if (runStars > bestStars) {
+    bestStars = runStars;
+    starStore.save(bestStars);
+  }
   byId('verdict').textContent = fresh ? tr('NEW BEST!') : tr('WHEELS UP!');
   byId('final').textContent = String(final);
   byId('rank').textContent = rank;
+  byId('overstars').textContent = tr('STARS {n}/{of}', {
+    n: runStars,
+    of: STAGES.length * 3,
+  });
   byId('stats').innerHTML = tr(
     'PACKED {packed}/{things} &middot; CRACKED {cracked} &middot; SMELLY {smelly} &middot; BEST {best}',
     { ...run, best: bestSoFar },
   );
   byId('mode').textContent = levelLabel(level, score);
+  boostsEl.hidden = true;
   pad.hidden = true;
   overOverlay.hidden = false;
   setPhase('over');
@@ -444,6 +659,39 @@ function pop(text: string, bag: Bag, x: number, y: number, color: string): void 
   });
 }
 
+function hasVulnerableFragile(): boolean {
+  return bags.some((bag) =>
+    bag.packed.some(
+      (thing, idx) =>
+        thing.kind.fragile &&
+        thing.wrapped !== true &&
+        (bag.verdict.cracked[idx] === true || bag.verdict.padded[idx] !== true),
+    ),
+  );
+}
+
+function hasSmellyClothes(): boolean {
+  return bags.some((bag) => bag.verdict.smelly.some(Boolean));
+}
+
+function updateBoostsUi(): void {
+  squishCountEl.textContent = String(boosts.squish);
+  wrapCountEl.textContent = String(boosts.wrap);
+  pouchCountEl.textContent = String(boosts.pouch);
+  squishButton.classList.toggle('off', boosts.squish <= 0);
+  wrapButton.classList.toggle('off', boosts.wrap <= 0);
+  pouchButton.classList.toggle('off', boosts.pouch <= 0);
+  squishButton.classList.toggle('glow', phase === 'play' && stuck && boosts.squish > 0);
+  wrapButton.classList.toggle(
+    'glow',
+    phase === 'play' && boosts.wrap > 0 && hasVulnerableFragile(),
+  );
+  pouchButton.classList.toggle('glow', phase === 'play' && boosts.pouch > 0 && hasSmellyClothes());
+  const reshapeGlow = phase === 'play' && idleHint?.needsReshape === true;
+  turnButton.classList.toggle('glow', reshapeGlow);
+  tipButton.classList.toggle('glow', reshapeGlow);
+}
+
 function checkStuck(): void {
   const item = queue[0];
   stuck =
@@ -452,15 +700,18 @@ function checkStuck(): void {
   zipButton.classList.toggle('hot', stuck || queue.length === 0);
   undoButton.classList.toggle('off', history.length === 0);
   laterButton.classList.toggle('off', queue.length < 2);
+  updateBoostsUi();
 }
 
 function liveWorth(): void {
-  stageWorth = tallyOf(
+  const base = tallyOf(
     bags.map((bag) => ({ size: bag.spec.size, packed: bag.packed })),
     0,
     0,
     false,
   ).total;
+  stageWorth = base + stageBonus + stageVacuumed;
+  if (phase === 'play') checkStars(stageWorth);
   updateHud();
 }
 
@@ -537,6 +788,7 @@ function previewAt(spot: Hover): Preview {
 
 function drop(): void {
   if (phase !== 'play' || hover === null) return;
+  markActive();
   const bag = bags[hover.bag];
   const item = queue[0];
   if (bag === undefined || item === undefined) return;
@@ -547,42 +799,213 @@ function drop(): void {
     return;
   }
   const before = bag.verdict;
-  bag.packed.push(stowedAt(item, hover.x, hover.y, z));
+  const stowed = stowedAt(item, hover.x, hover.y, z);
+  anims.set(stowed, { offset: Math.max(0.8, bag.spec.size.h - z + 0.6), vel: 0 });
+  bag.packed.push(stowed);
   bag.verdict = judge(bag.spec.size, bag.packed);
   history.push(hover.bag);
   queue.shift();
   const [w] = extent(item.cells);
   const px = hover.x + w / 2,
     py = hover.y;
+  const [sparkX, sparkY] = cellTop(bag.left, bag.top, px - 0.5, py, z);
   const more = (now: readonly boolean[], then: readonly boolean[]): number =>
     countOf(now) - countOf(then);
+  const crackedMore = more(bag.verdict.cracked, before.cracked) > 0;
+  const smellyMore = more(bag.verdict.smelly, before.smelly) > 0;
+  const paddedMore = more(bag.verdict.padded, before.padded) > 0;
+  const fullLayer = bag.verdict.layers > before.layers;
+  const inFever = feverTime > 0;
   let sound: 'put' | 'bad' | 'good' = 'put';
-  if (more(bag.verdict.cracked, before.cracked) > 0) {
+  if (crackedMore) {
     pop(tr('CRACK!'), bag, px, py, '#ff7a6a');
+    burst(sparkX + CELL / 2, sparkY + CELL / 2, '#ff7a6a', 10, 32);
+    triggerShake(2.2);
     sound = 'bad';
   }
-  if (more(bag.verdict.smelly, before.smelly) > 0) {
+  if (smellyMore) {
     pop(tr('PEE-YEW!'), bag, px, py, '#a8e06a');
+    burst(sparkX + CELL / 2, sparkY + CELL / 2, '#8fe34a', 10, 26);
+    triggerShake(1.6);
     sound = 'bad';
   }
-  if (sound !== 'bad' && more(bag.verdict.padded, before.padded) > 0) {
-    pop(tr('PADDED +{n}', { n: POINTS.padded }), bag, px, py, '#9fd8ff');
-    sound = 'good';
-  }
-  if (bag.verdict.layers > before.layers) {
-    pop(tr('FULL LAYER +{n}', { n: POINTS.layer }), bag, bag.spec.size.w / 2, 0, '#ffd257');
-    bag.flash = 0.7;
-    sound = 'good';
+  if (sound === 'bad') {
+    streak = 0;
+    feverCharge = 0;
+  } else {
+    streak += 1;
+    bestStreak = Math.max(bestStreak, streak);
+    const sb = streakBonus(streak, inFever);
+    if (sb > 0) stageBonus += sb;
+    if (paddedMore) {
+      const pAmt = POINTS.padded;
+      pop(tr('PADDED +{n}', { n: pAmt }), bag, px, py, '#9fd8ff');
+      burst(sparkX + CELL / 2, sparkY + CELL / 2, '#9fd8ff', 10, 34);
+      sound = 'good';
+    }
+    if (fullLayer) {
+      pop(tr('FULL LAYER +{n}', { n: POINTS.layer }), bag, bag.spec.size.w / 2, 0, '#ffd257');
+      burst(bag.left + (bag.spec.size.w * CELL) / 2, bag.top + 8, '#ffd257', 16, 44);
+      bag.flash = 0.7;
+      triggerShake(2.0);
+      sound = 'good';
+      awardBooster(bag);
+    } else if (streak === 5) {
+      awardBooster(bag);
+    }
+    const praise = praiseFor(streak, 1, fullLayer);
+    if (praise !== null) {
+      showBanner(tr(praise.text), praise.color, fullLayer ? 1.35 : 1.0);
+    }
+    if (fullLayer || (!inFever && (feverCharge += 1) >= FEVER_GOAL)) {
+      feverCharge = 0;
+      if (!inFever) {
+        feverTime = FEVER_SECONDS;
+        showBanner(tr('FEVER x2!'), '#ffd257', 1.3);
+        sfx.fever();
+        triggerShake(2);
+      } else {
+        feverTime = Math.min(FEVER_SECONDS + 2, feverTime + 2.5);
+      }
+    }
   }
   if (sound === 'bad') sfx.bad();
-  else if (sound === 'good') sfx.good();
-  else sfx.put();
+  else if (sound === 'good') sfx.good(streak, feverTime > 0);
+  else sfx.put(streak, feverTime > 0);
   if (drag !== null || hover.bag >= bags.length) hover = null;
   else refit();
   checkStuck();
   liveWorth();
   if (queue.length === 0) finishStage();
   else if (stuck) say(tr("WON'T FIT ANYWHERE. LATER, UNDO OR ZIP!"), 4);
+}
+
+function useSquish(): void {
+  if (phase !== 'play' || boosts.squish <= 0) return;
+  markActive();
+  const bagIndex =
+    hover !== null && bags[hover.bag] !== undefined
+      ? hover.bag
+      : bags.findIndex((bag) => compressBag(bag.spec.size, bag.packed).removed.length > 0);
+  const bag = bagIndex >= 0 ? bags[bagIndex] : undefined;
+  if (bag === undefined) {
+    sfx.no();
+    say(tr('NOTHING TO SQUISH'));
+    return;
+  }
+  const result = compressBag(bag.spec.size, bag.packed);
+  if (result.removed.length === 0) {
+    sfx.no();
+    say(tr('NOTHING TO SQUISH'));
+    return;
+  }
+  boosts.squish -= 1;
+  const before = bag.verdict;
+  const movedFrom = new Map<Packed, number>();
+  for (const m of result.moved) movedFrom.set(m.item, m.fromZ - m.toZ);
+  bag.packed = result.kept.map((item): Stowed => {
+    const stowed: Stowed = {
+      ...item,
+      where: item.cells.map(([cx, cy, cz]): Cell => [item.x + cx, item.y + cy, item.z + cz]),
+    };
+    const dropDist = movedFrom.get(item);
+    if (dropDist !== undefined && dropDist > 0) {
+      anims.set(stowed, { offset: dropDist, vel: 0 });
+    }
+    return stowed;
+  });
+  bag.verdict = judge(bag.spec.size, bag.packed);
+  history = [];
+  const removedCells = result.removed.reduce((sum, item) => sum + item.cells.length, 0);
+  const mult = feverTime > 0 ? 2 : 1;
+  const pts = BOOSTER_POINTS.squish * mult;
+  stageVacuumed += removedCells * POINTS.cell;
+  stageBonus += pts;
+  const cx = bag.left + (bag.spec.size.w * CELL) / 2;
+  const cy = bag.top + (bag.spec.size.d * CELL) / 2;
+  burst(cx, cy, '#6ce0d8', 18, 44);
+  pop(tr('VACUUM +{n}', { n: pts }), bag, bag.spec.size.w / 2, 1, '#6ce0d8');
+  triggerShake(2.2);
+  sfx.squish();
+  const cascadeLayer = bag.verdict.layers > before.layers;
+  const cascadePad = countOf(bag.verdict.padded) > countOf(before.padded);
+  if (cascadeLayer || cascadePad) {
+    const cPts = CASCADE_BONUS * mult;
+    stageBonus += cPts;
+    bag.flash = 0.7;
+    showBanner(tr('CASCADE x{n}!', { n: 2 }), '#ffd257', 1.35);
+    sfx.cascade(2);
+  }
+  checkStuck();
+  liveWorth();
+}
+
+function useWrap(): void {
+  if (phase !== 'play' || boosts.wrap <= 0) return;
+  markActive();
+  let wrappedCount = 0;
+  for (const bag of bags) {
+    let changed = false;
+    for (const thing of bag.packed) {
+      if (thing.kind.fragile && thing.wrapped !== true) {
+        thing.wrapped = true;
+        wrappedCount += 1;
+        changed = true;
+        const [sx, sy] = cellTop(bag.left, bag.top, thing.x, thing.y, thing.z);
+        burst(sx + CELL / 2, sy + CELL / 2, '#ff9ad8', 10, 30);
+      }
+    }
+    if (changed) bag.verdict = judge(bag.spec.size, bag.packed);
+  }
+  if (wrappedCount === 0) {
+    sfx.no();
+    say(tr('NO FRAGILE TO WRAP'));
+    return;
+  }
+  boosts.wrap -= 1;
+  const pts = BOOSTER_POINTS.wrap * (feverTime > 0 ? 2 : 1);
+  stageBonus += pts;
+  const targetBag = bags[0];
+  if (targetBag !== undefined) {
+    pop(tr('WRAPPED +{n}', { n: pts }), targetBag, targetBag.spec.size.w / 2, 1, '#ff9ad8');
+  }
+  sfx.wrap();
+  updateBoostsUi();
+  liveWorth();
+}
+
+function usePouch(): void {
+  if (phase !== 'play' || boosts.pouch <= 0) return;
+  markActive();
+  let sealedCount = 0;
+  for (const bag of bags) {
+    let changed = false;
+    for (const thing of bag.packed) {
+      if (thing.kind.wash === 'dirty' && thing.sealed !== true) {
+        thing.sealed = true;
+        sealedCount += 1;
+        changed = true;
+        const [sx, sy] = cellTop(bag.left, bag.top, thing.x, thing.y, thing.z);
+        burst(sx + CELL / 2, sy + CELL / 2, '#7ef2d4', 10, 30);
+      }
+    }
+    if (changed) bag.verdict = judge(bag.spec.size, bag.packed);
+  }
+  if (sealedCount === 0) {
+    sfx.no();
+    say(tr('NO DIRTY TO SEAL'));
+    return;
+  }
+  boosts.pouch -= 1;
+  const pts = BOOSTER_POINTS.pouch * (feverTime > 0 ? 2 : 1);
+  stageBonus += pts;
+  const targetBag = bags[0];
+  if (targetBag !== undefined) {
+    pop(tr('SEALED +{n}', { n: pts }), targetBag, targetBag.spec.size.w / 2, 1, '#7ef2d4');
+  }
+  sfx.pouch();
+  updateBoostsUi();
+  liveWorth();
 }
 
 /** Keeps the hovering thing inside its bag after it has changed shape. */
@@ -602,6 +1025,7 @@ function refit(): void {
 function reshape(change: (cells: readonly Cell[]) => Cell[]): void {
   const item = queue[0];
   if (phase !== 'play' || item === undefined) return;
+  markActive();
   item.cells = change(item.cells);
   if (drag !== null) hover = aim(drag.at, drag.touch);
   else refit();
@@ -611,6 +1035,7 @@ function reshape(change: (cells: readonly Cell[]) => Cell[]): void {
 function later(): void {
   const item = queue[0];
   if (phase !== 'play' || item === undefined || queue.length < 2) return;
+  markActive();
   queue.shift();
   queue.push(item);
   refit();
@@ -620,11 +1045,14 @@ function later(): void {
 
 function undo(): void {
   if (phase !== 'play') return;
+  markActive();
   const index = history.pop();
   const bag = index === undefined ? undefined : bags[index];
   const thing = bag?.packed.pop();
   if (bag === undefined || thing === undefined) return;
   bag.verdict = judge(bag.spec.size, bag.packed);
+  streak = 0;
+  feverCharge = 0;
   queue.unshift({ kind: thing.kind, cells: [...thing.cells] });
   refit();
   checkStuck();
@@ -634,6 +1062,7 @@ function undo(): void {
 
 function zip(): void {
   if (phase !== 'play') return;
+  markActive();
   if (queue.length > 0 && zipArmed <= 0) {
     zipArmed = 2.5;
     say(tr('LEAVE {n} BEHIND? PRESS ZIP AGAIN', { n: queue.length }), 2.5);
@@ -687,6 +1116,7 @@ canvas.addEventListener('pointerdown', (event) => {
     return;
   }
   if (phase !== 'play') return;
+  markActive();
   try {
     canvas.setPointerCapture(event.pointerId);
   } catch {
@@ -701,9 +1131,14 @@ canvas.addEventListener('pointermove', (event) => {
   if (phase !== 'play') return;
   const at = pointOf(event);
   if (drag !== null) {
+    markActive();
     drag.at = at;
     hover = aim(at, drag.touch);
-  } else if (event.pointerType === 'mouse') hover = aim(at, false);
+  } else if (event.pointerType === 'mouse') {
+    const nextHover = aim(at, false);
+    if (nextHover !== null) markActive();
+    hover = nextHover;
+  }
 });
 function release(event: PointerEvent, cancelled: boolean): void {
   const held = drag;
@@ -727,6 +1162,7 @@ canvas.addEventListener('pointercancel', (event) => {
 function nudge(dx: number, dy: number): void {
   const item = queue[0];
   if (phase !== 'play' || item === undefined) return;
+  markActive();
   if (hover === null) hover = { bag: 0, x: 0, y: 0 };
   else {
     hover.x += dx;
@@ -764,7 +1200,36 @@ function update(dt: number): void {
   clock += dt;
   phaseTime += dt;
   hintTime = Math.max(0, hintTime - dt);
-  for (const bag of bags) bag.flash = Math.max(0, bag.flash - dt);
+  feverTime = Math.max(0, feverTime - dt);
+  shake = Math.max(0, shake - dt * 10);
+  for (const bag of bags) {
+    bag.flash = Math.max(0, bag.flash - dt);
+    for (const thing of bag.packed) {
+      const anim = anims.get(thing);
+      if (anim === undefined) continue;
+      if (reduceMotion) {
+        anims.delete(thing);
+        continue;
+      }
+      anim.vel -= anim.offset * 120 * dt;
+      anim.vel *= Math.pow(0.015, dt);
+      anim.offset += anim.vel * dt;
+      if (Math.abs(anim.offset) < 0.02 && Math.abs(anim.vel) < 0.1) {
+        anims.delete(thing);
+      }
+    }
+  }
+  for (const spark of sparks) {
+    spark.life -= dt;
+    spark.x += spark.vx * dt;
+    spark.y += spark.vy * dt;
+    spark.vy += 90 * dt;
+  }
+  sparks = sparks.filter((spark) => spark.life > 0);
+  if (banner !== null) {
+    banner.life -= dt;
+    if (banner.life <= 0) banner = null;
+  }
   for (const popup of popups) {
     popup.life -= dt;
     popup.y -= dt * 9;
@@ -783,6 +1248,18 @@ function update(dt: number): void {
     if (zipArmed > 0) {
       zipArmed = Math.max(0, zipArmed - dt);
       if (zipArmed === 0) updateHud();
+    }
+    if (hover === null && drag === null) {
+      idleTime += dt;
+      const item = queue[0];
+      if (idleTime >= IDLE_HINT_DELAY && idleHint === null && item !== undefined) {
+        idleHint = suggestMove(
+          bags.map((bag) => ({ size: bag.spec.size, packed: bag.packed })),
+          item.kind,
+          item.cells,
+        );
+        updateBoostsUi();
+      }
     }
     if (secondsLeft <= 0) {
       say(tr('THE TAXI IS HERE!'), 3);
@@ -843,6 +1320,41 @@ function drawRoom(): void {
   box('#1d1208', 0, TRAY_TOP - 1, W, 1);
   box('#231a33', 0, TRAY_TOP, W, H - TRAY_TOP);
   box('#ffd257', 0, TRAY_TOP, W, 1);
+}
+
+/** Full-width 3-Star Progress + Fever gauge across the top rim of the tray (y = TRAY_TOP..TRAY_TOP+7). */
+function drawStarBar(): void {
+  const barX = 4;
+  const barY = TRAY_TOP + 2;
+  const barW = W - 8;
+  const barH = 4;
+  const inFever = feverTime > 0;
+  const fillPct = thresholds[2] > 0 ? clamp(stageWorth / thresholds[2], 0, 1) : 0;
+  const filledW = Math.round(barW * fillPct);
+
+  box('#120b1c', barX - 1, barY - 1, barW + 2, barH + 2);
+  box('#392c54', barX, barY, barW, barH);
+  if (filledW > 0) {
+    box(
+      inFever ? (Math.floor(clock * 12) % 2 === 0 ? '#ffd257' : '#ff9ad8') : '#ffd257',
+      barX,
+      barY,
+      filledW,
+      barH,
+    );
+    box('#fff9d6', barX, barY, filledW, 1);
+  }
+  if (inFever) {
+    const feverPct = clamp(feverTime / FEVER_SECONDS, 0, 1);
+    box('#6ce0d8', barX, barY + barH - 1, Math.round(barW * feverPct), 1);
+  }
+  const starY = barY + barH / 2;
+  const goals: readonly [number, number, number] = thresholds;
+  goals.forEach((goal, i) => {
+    const sx = i === 2 ? barX + barW - 2 : starMarkerX(goal);
+    const earned = starsEarned > i;
+    drawStar(ctx, sx, starY, 3.6, earned, earned);
+  });
 }
 
 function markOf(verdict: Verdict, index: number): Mark {
@@ -998,11 +1510,17 @@ function drawBag(bag: Bag, index: number): void {
   }
 
   drawShell(ctx, bag.spec.look, size, bag.left, bag.top, fullLayers, viewLayer);
-  const shown = bag.packed.map((thing, at): Shown => ({
-    kind: thing.kind,
-    cells: thing.where,
-    mark: markOf(bag.verdict, at),
-  }));
+  const shown = bag.packed.map((thing, at): Shown => {
+    const anim = anims.get(thing);
+    return {
+      kind: thing.kind,
+      cells: thing.where,
+      mark: markOf(bag.verdict, at),
+      ...(thing.wrapped === true ? { wrapped: true } : {}),
+      ...(thing.sealed === true ? { sealed: true } : {}),
+      ...(anim !== undefined ? { zOffset: anim.offset } : {}),
+    };
+  });
   const item = queue[0];
   const preview =
     phase === 'play' && hover !== null && hover.bag === index && item !== undefined
@@ -1035,6 +1553,46 @@ function drawBag(bag: Bag, index: number): void {
     }
   }
 
+  // Gentle pulsing golden shimmer on layers with only 1-2 empty cells remaining.
+  if (phase === 'play') {
+    const holes = nearFullCells(size, bag.packed);
+    if (holes.length > 0) {
+      const pulse = reduceMotion ? 0.55 : 0.3 + 0.45 * (0.5 + 0.5 * Math.sin(clock * 6));
+      for (const [hx, hy, hz] of holes) {
+        if (viewLayer !== null && hz !== viewLayer) continue;
+        const [ox, oy] = cellTop(bag.left, bag.top, hx, hy, hz);
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = '#ffd257';
+        ctx.fillRect(ox + 1, oy + 1, CELL - 2, CELL - 2);
+        ctx.strokeStyle = '#fff9d6';
+        ctx.lineWidth = 0.75;
+        ctx.strokeRect(ox + 1, oy + 1, CELL - 2, CELL - 2);
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+
+  // Idle move hint shimmer when the player pauses for 4.5s.
+  if (phase === 'play' && hover === null && idleHint !== null && idleHint.bag === index) {
+    const pulse = reduceMotion ? 0.8 : 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(clock * 8));
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = idleHint.needsReshape ? '#ff9ad8' : '#6ce0d8';
+    for (const [cx, cy, cz] of idleHint.cells) {
+      const [ox, oy] = cellTop(
+        bag.left,
+        bag.top,
+        idleHint.x + cx,
+        idleHint.y + cy,
+        idleHint.z + cz,
+      );
+      ctx.fillRect(ox + 1, oy + 1, CELL - 2, CELL - 2);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(ox + 0.5, oy + 0.5, CELL - 1, CELL - 1);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   if (
     phase === 'play' &&
     hover !== null &&
@@ -1065,15 +1623,12 @@ function drawBag(bag: Bag, index: number): void {
   }
   let room = 0;
   for (const thing of bag.packed) room += thing.cells.length;
-  write(
-    `${bag.spec.name} ${String(room)}/${String(size.w * size.d * size.h)}`,
-    bag.left + w / 2 - Math.round(riseX / 4),
-    BAGS_BOTTOM + 9,
-    '#fff3dc',
-    4,
-    'center',
-    w + 18,
-  );
+  const bagLabel = `${bag.spec.name} ${String(room)}/${String(size.w * size.d * size.h)}`;
+  const bagLabelX = bag.left + w / 2 - Math.round(riseX / 4);
+  ctx.font = `${String(LANG !== 'en' ? 5 : 4)}px ${FONT}`;
+  const bagLabelW = Math.min(w + 20, Math.ceil(ctx.measureText(bagLabel).width) + 4);
+  box('rgba(29,18,8,0.72)', Math.round(bagLabelX - bagLabelW / 2), BAGS_BOTTOM + 7, bagLabelW, 6);
+  write(bagLabel, bagLabelX, BAGS_BOTTOM + 8, '#fff3dc', 4, 'center', w + 18);
 }
 
 /** One thing on its own, its middle at (x, y), drawn at `scale`. */
@@ -1109,27 +1664,27 @@ function drawTray(): void {
   const [iw, id, ih] = extent(item.cells);
   const maxH = maxBagHeight();
   const dimColor = ih > maxH ? '#ff7a6a' : ih > 1 ? '#ffd257' : '#d6d0e0';
-  write(tr(item.kind.name), 48, TRAY_TOP + 4, '#fff3dc', 5, 'center', 94);
-  write(tag, 31, TRAY_TOP + 12, tagColor, 4, 'center', 54);
-  write(`${String(iw)}×${String(id)}×${String(ih)}`, 77, TRAY_TOP + 12, dimColor, 4, 'center', 40);
+  write(tr(item.kind.name), 48, TRAY_TOP + 9, '#fff3dc', 5, 'center', 94);
+  write(tag, 31, TRAY_TOP + 16, tagColor, 4, 'center', 54);
+  write(`${String(iw)}×${String(id)}×${String(ih)}`, 77, TRAY_TOP + 16, dimColor, 4, 'center', 40);
   const carried = phase === 'play' && drag !== null && hover === null;
   if (!carried) {
     ctx.globalAlpha = phase === 'play' && hover !== null ? 0.35 : 1;
-    drawLoose(item, HAND_X - 3, HAND_Y, scaleToFit(item, 52, 30));
+    drawLoose(item, HAND_X - 3, HAND_Y, scaleToFit(item, 52, 26));
     ctx.globalAlpha = 1;
   }
   // Mini front elevation cross-section showing how tall the piece is vs the bag ceiling.
-  write(tr('FRONT'), ELEV_X, 173, '#9fd8ff', 4, 'center', 34);
+  write(tr('FRONT'), ELEV_X, 170, '#9fd8ff', 4, 'center', 34);
   drawElevation(ctx, item.kind, item.cells, maxH, ELEV_X, ELEV_Y, clock, reduceMotion);
   // Subtle divider separating current piece inspector from NEXT queue.
-  box('#392c54', 100, TRAY_TOP + 4, 1, 48);
+  box('#392c54', 100, TRAY_TOP + 9, 1, 39);
   // what comes after it
-  write(tr('NEXT'), 130, TRAY_TOP + 4, '#9fd8ff', 4, 'center', 50);
+  write(tr('NEXT'), 130, TRAY_TOP + 9, '#9fd8ff', 4, 'center', 50);
   const second = queue[1],
     third = queue[2];
-  if (second !== undefined) drawLoose(second, 116, TRAY_TOP + 27, 0.5);
-  if (third !== undefined) drawLoose(third, 144, TRAY_TOP + 27, 0.5);
-  write(tr('{n} TO GO', { n: queue.length }), 130, TRAY_TOP + 46, '#fff3dc', 4, 'center', 54);
+  if (second !== undefined) drawLoose(second, 116, TRAY_TOP + 29, 0.5);
+  if (third !== undefined) drawLoose(third, 144, TRAY_TOP + 29, 0.5);
+  write(tr('{n} TO GO', { n: queue.length }), 130, TRAY_TOP + 42, '#fff3dc', 4, 'center', 54);
   if (carried && drag !== null)
     drawLoose(item, drag.at.x, drag.at.y - (drag.touch ? FINGER : 0), 1);
 }
@@ -1182,8 +1737,17 @@ function drawIntro(): void {
 }
 
 function draw(): void {
+  ctx.save();
+  if (shake > 0 && !reduceMotion) {
+    const sx = (Math.random() - 0.5) * shake * 1.6;
+    const sy = (Math.random() - 0.5) * shake * 1.6;
+    ctx.translate(sx, sy);
+  }
   drawRoom();
-  if (phase === 'title') return;
+  if (phase === 'title') {
+    ctx.restore();
+    return;
+  }
   const stage = STAGES[stageIndex];
   if (stage !== undefined) {
     const label = `${String(stageIndex + 1)}/${String(STAGES.length)} ${stage.place}`;
@@ -1191,8 +1755,24 @@ function draw(): void {
     const labelW = Math.min(W - 8, Math.ceil(ctx.measureText(label).width));
     box('rgba(29,18,8,0.72)', 2, 17, labelW + 4, 8);
     write(label, 4, 19, '#fff3dc', 4, 'left', W - 8);
+    // Live Streak / Fever pill beside the stage badge.
+    const pillX = labelW + 8;
+    if (feverTime > 0 && pillX < 92) {
+      const ft = tr('FEVER x2!');
+      ctx.font = `${String(LANG !== 'en' ? 5 : 4)}px ${FONT}`;
+      const fw = Math.min(W - pillX - 2, Math.ceil(ctx.measureText(ft).width) + 4);
+      box(Math.floor(clock * 10) % 2 === 0 ? '#ffd257' : '#ff9ad8', pillX, 17, fw, 8);
+      write(ft, pillX + 2, 19, '#1d1208', 4, 'left', fw - 2);
+    } else if (streak >= 2 && pillX < 98) {
+      const st = `x${String(streak)}`;
+      ctx.font = `${String(LANG !== 'en' ? 5 : 4)}px ${FONT}`;
+      const sw = Math.ceil(ctx.measureText(st).width) + 4;
+      box('rgba(43,32,64,0.9)', pillX, 17, sw, 8);
+      write(st, pillX + 2, 19, streak >= 5 ? '#ffd257' : '#9fd8ff', 4, 'left', sw);
+    }
   }
   bags.forEach(drawBag);
+  if (phase === 'play' || phase === 'intro' || phase === 'zip') drawStarBar();
   if (phase === 'play' || phase === 'intro') drawTray();
   if (phase === 'intro') drawIntro();
   if (phase === 'play') {
@@ -1213,12 +1793,29 @@ function draw(): void {
       write(words, W / 2, TRAY_TOP - 5, color, 4);
     }
   }
-  if (phase === 'zip') write(tr('ZIIIP!'), W / 2, TRAY_TOP + 20, '#ffd257', 10);
+  if (phase === 'zip') write(tr('ZIIIP!'), W / 2, TRAY_TOP + 22, '#ffd257', 10);
+  for (const spark of sparks) {
+    ctx.globalAlpha = clamp(spark.life / spark.maxLife, 0, 1);
+    ctx.fillStyle = spark.color;
+    ctx.fillRect(spark.x, spark.y, spark.size, spark.size);
+  }
+  ctx.globalAlpha = 1;
+  if (banner !== null && phase !== 'intro') {
+    const tNorm = clamp(banner.life / banner.maxLife, 0, 1);
+    ctx.globalAlpha = tNorm > 0.2 ? 1 : tNorm / 0.2;
+    const by = 31 - (1 - tNorm) * 4;
+    ctx.font = `9px ${FONT}`;
+    const bw = Math.min(W - 8, Math.ceil(ctx.measureText(banner.text).width) + 10);
+    box('rgba(23,16,34,0.9)', Math.round((W - bw) / 2), by - 2, bw, 13);
+    write(banner.text, W / 2, by + 1, banner.color, 8, 'center', W - 14);
+    ctx.globalAlpha = 1;
+  }
   for (const popup of popups) {
     ctx.globalAlpha = clamp(popup.life * 2, 0, 1);
     write(popup.text, popup.x, popup.y, popup.color, 5, 'center', 120);
     ctx.globalAlpha = 1;
   }
+  ctx.restore();
 }
 
 /* ---------- menus and keys ---------- */
@@ -1231,9 +1828,13 @@ byId('levels').addEventListener('click', () => {
   setPhase('title');
   score = 0;
   stageWorth = 0;
+  stageBonus = 0;
+  stageVacuumed = 0;
   bags = [];
   viewLayer = null;
+  idleHint = null;
   overOverlay.hidden = true;
+  boostsEl.hidden = true;
   pad.hidden = true;
   titleOverlay.hidden = false;
   updateLayersUi();
@@ -1247,15 +1848,18 @@ for (const btn of layerButtons) {
 }
 byId('again').addEventListener('click', startGame);
 byId('next').addEventListener('click', afterTally);
-buttonById('turn').addEventListener('click', () => {
+turnButton.addEventListener('click', () => {
   reshape(turned);
 });
-buttonById('tip').addEventListener('click', () => {
+tipButton.addEventListener('click', () => {
   reshape(tipped);
 });
 laterButton.addEventListener('click', later);
 undoButton.addEventListener('click', undo);
 zipButton.addEventListener('click', zip);
+squishButton.addEventListener('click', useSquish);
+wrapButton.addEventListener('click', useWrap);
+pouchButton.addEventListener('click', usePouch);
 const toggleMute = muteButton(byId('mute'));
 
 window.addEventListener('keydown', (event) => {
@@ -1276,6 +1880,9 @@ window.addEventListener('keydown', (event) => {
     else if (key === 'ArrowDown') nudge(0, 1);
     else if (key === 'r') reshape(turned);
     else if (key === 't') reshape(tipped);
+    else if (key === 'q') useSquish();
+    else if (key === 'w') useWrap();
+    else if (key === 'e') usePouch();
     else if (key === '1' || key === '2' || key === '3') {
       const idx = Number(key) - 1;
       setViewLayer(viewLayer === idx ? null : idx);
@@ -1290,60 +1897,6 @@ window.addEventListener('keydown', (event) => {
   } else return;
   if (press || key.startsWith('Arrow')) event.preventDefault();
 });
-
-/* ---------- sound effects ---------- */
-
-const sfx = {
-  arrive(): void {
-    beep(784, 0.12, 'sine', 0.05);
-    beep(1047, 0.2, 'sine', 0.05, 0, 0.13);
-  },
-  go(): void {
-    beep(523, 0.06, 'square', 0.04);
-    beep(784, 0.1, 'square', 0.04, 0, 0.07);
-  },
-  put(): void {
-    beep(220, 0.07, 'triangle', 0.07, -90);
-  },
-  good(): void {
-    beep(220, 0.05, 'triangle', 0.06, -90);
-    [784, 988, 1319].forEach((f, i) => {
-      beep(f, 0.08, 'triangle', 0.05, 0, 0.05 + i * 0.06);
-    });
-  },
-  bad(): void {
-    beep(160, 0.2, 'sawtooth', 0.05, -60);
-    beep(120, 0.2, 'sawtooth', 0.04, -40, 0.1);
-  },
-  no(): void {
-    beep(140, 0.12, 'square', 0.04, -20);
-  },
-  turn(): void {
-    beep(660, 0.04, 'triangle', 0.04, 160);
-  },
-  later(): void {
-    beep(500, 0.05, 'triangle', 0.035, -180);
-  },
-  tick(): void {
-    beep(1175, 0.03, 'square', 0.03);
-  },
-  zip(): void {
-    beep(200, 0.7, 'sawtooth', 0.04, 900);
-    beep(1319, 0.1, 'square', 0.04, 0, 0.75);
-  },
-  tally(perfect: boolean): void {
-    const notes = perfect ? [523, 659, 784, 1047, 1319] : [523, 659, 784];
-    notes.forEach((f, i) => {
-      beep(f, 0.12, 'square', 0.045, 0, i * 0.09);
-    });
-  },
-  over(good: boolean): void {
-    const notes = good ? [523, 659, 784, 1047, 784, 1047, 1319] : [784, 659, 587, 440, 392];
-    notes.forEach((f, i) => {
-      beep(f, 0.18, 'triangle', 0.06, 0, i * 0.12);
-    });
-  },
-};
 
 /* ---------- start ---------- */
 

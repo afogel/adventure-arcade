@@ -462,6 +462,12 @@ export interface Shown {
   kind: Kind;
   cells: readonly Cell[];
   mark?: Mark;
+  /** Bubble-wrapped fragile item sheen. */
+  wrapped?: boolean;
+  /** Airtight zip-pouch sealed dirty clothing border. */
+  sealed?: boolean;
+  /** Vertical drop/cascade animation offset in layers (positive floats above). */
+  zOffset?: number;
 }
 
 const keyOf = (x: number, y: number, z: number): number => x + 16 * y + 256 * z + 4096;
@@ -576,7 +582,8 @@ export function drawPile(
     const spot = spots[who];
     if (thing === undefined || spot === undefined) continue;
     const paint = paintOf(thing.kind);
-    const [sx, sy] = cellTop(left, top, x, y, z);
+    const zDraw = z + (thing.zOffset ?? 0);
+    const [sx, sy] = cellTop(left, top, x, y, zDraw);
     const bx = sx + SHIFT_X;
     const by = sy + LIFT;
 
@@ -693,6 +700,40 @@ export function drawPile(
         ctx.fillRect(sx + cx, sy + cy, 1, 1);
     }
 
+    // Shimmering sky-blue/white bubble-wrap overlay on protected fragile items.
+    if (thing.wrapped === true && open(x, y, z)) {
+      const shimmer = Math.sin(time * 5 + x + y) > 0;
+      ctx.fillStyle = shimmer ? 'rgba(255,255,255,0.38)' : 'rgba(180,235,255,0.24)';
+      ctx.fillRect(sx + 1, sy + 1, CELL - 2, CELL - 2);
+      ctx.fillStyle = shimmer ? '#ffffff' : '#bfefff';
+      for (const [bxDot, byDot] of [
+        [2, 2],
+        [CELL - 4, 2],
+        [2, CELL - 4],
+        [CELL - 4, CELL - 4],
+      ] as const) {
+        ctx.fillRect(sx + bxDot, sy + byDot, 2, 2);
+      }
+      ctx.strokeStyle = '#ff9ad8';
+      ctx.lineWidth = 0.75;
+      ctx.strokeRect(sx + 0.5, sy + 0.5, CELL - 1, CELL - 1);
+    }
+
+    // Crisp mint-cyan airtight zip-seal line along top edge of sealed dirty clothes.
+    if (thing.sealed === true && open(x, y, z)) {
+      ctx.fillStyle = 'rgba(126,242,212,0.18)';
+      ctx.fillRect(sx + 1, sy + 1, CELL - 2, CELL - 2);
+      ctx.fillStyle = '#7ef2d4';
+      ctx.fillRect(sx + 1, sy + 1, CELL - 2, 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(sx + 2, sy + 1, 2, 1);
+      ctx.fillRect(sx + CELL - 4, sy + 1, 2, 1);
+      ctx.fillStyle = '#7ef2d4';
+      if (!same(x - 1, y, z, who)) ctx.fillRect(sx + 1, sy + 1, 1, CELL - 2);
+      if (!same(x + 1, y, z, who)) ctx.fillRect(sx + CELL - 2, sy + 1, 1, CELL - 2);
+      if (!same(x, y + 1, z, who)) ctx.fillRect(sx + 1, sy + CELL - 2, CELL - 2, 1);
+    }
+
     // Neighbor impact highlight during hover preview (crack red, smell green, pad cyan).
     const glow = highlights?.get(who);
     if (glow !== undefined && open(x, y, z)) {
@@ -715,7 +756,7 @@ export function drawPile(
           ]
         : [[0, 0]];
       if (under.every(([dx, dy]) => open(spot.x + dx, spot.y + dy, z))) {
-        const [ix, iy] = cellTop(left, top, spot.x, spot.y, z);
+        const [ix, iy] = cellTop(left, top, spot.x, spot.y, zDraw);
         if (spot.big) drawIcon(ctx, thing.kind, ix + 1, iy + 1, 24, sprites);
         else drawIcon(ctx, thing.kind, ix + 0.5, iy + 0.5, 12, sprites);
         if (thing.mark !== undefined && thing.mark !== 'none')
@@ -999,6 +1040,53 @@ export function drawElevation(
   ctx.setLineDash([2, 1.5]);
   strokeLine(ctx, '#ffd257', x0 - 2, topY, x0 + frameW + 2, topY, 1);
   ctx.restore();
+}
+
+/** Crisp 5-point star centered at (cx, cy) with outer radius r for the 3-Star Progress Bar. */
+export function drawStar(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  filled: boolean,
+  glow = false,
+): void {
+  const inner = r * 0.46;
+  const trace = (scale: number): void => {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+      const rad = (i % 2 === 0 ? r : inner) * scale;
+      const px = cx + Math.cos(ang) * rad;
+      const py = cy + Math.sin(ang) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  };
+  if (glow && filled) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,210,87,0.38)';
+    trace(1.45);
+    ctx.fill();
+    ctx.restore();
+  }
+  trace(1);
+  if (filled) {
+    ctx.fillStyle = '#ffd257';
+    ctx.fill();
+    ctx.strokeStyle = '#6b4108';
+    ctx.lineWidth = 0.7;
+    ctx.stroke();
+    ctx.fillStyle = '#fff9d6';
+    ctx.fillRect(cx - 0.6, cy - r * 0.45, 1.2, 1.2);
+  } else {
+    ctx.fillStyle = '#231a33';
+    ctx.fill();
+    ctx.strokeStyle = '#6e608a';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+  }
 }
 
 /** Every thing's picture must be ten rows of ten letters, in inks there are, with a unique atlas index. */

@@ -315,13 +315,17 @@ export interface BagSize {
   h: number;
 }
 
-/** Something packed: what, which way up, and the cell its corner is at. */
+/** Something packed: what, which way up, the cell its corner is at, and optional booster protection. */
 export interface Packed {
   kind: Kind;
   cells: readonly Cell[];
   x: number;
   y: number;
   z: number;
+  /** Protected by Bubble Wrap: cannot crack under hard items and counts as padded. */
+  wrapped?: boolean;
+  /** Sealed in an Airtight Pouch: dirty clothes cannot make clean clothes smelly. */
+  sealed?: boolean;
 }
 
 /**
@@ -409,12 +413,13 @@ export function judge(size: BagSize, packed: readonly Packed[]): Verdict {
         const other = at(fill, thing.x + cx + dx, thing.y + cy + dy, thing.z + cz + dz);
         const beside = other >= 0 && other !== index ? packed[other] : undefined;
         if (beside === undefined) continue;
-        if (thing.kind.wash === 'clean' && beside.kind.wash === 'dirty') smelly[index] = true;
+        if (thing.kind.wash === 'clean' && beside.kind.wash === 'dirty' && beside.sealed !== true)
+          smelly[index] = true;
         if (isSoft(beside.kind)) soft = true;
-        else if (thing.kind.fragile && dz === 1) cracked[index] = true;
+        else if (thing.kind.fragile && dz === 1 && thing.wrapped !== true) cracked[index] = true;
       }
     }
-    padded[index] = thing.kind.fragile && soft;
+    padded[index] = thing.kind.fragile && (soft || thing.wrapped === true);
   });
   cracked.forEach((broke, index) => {
     if (broke) padded[index] = false;
@@ -625,4 +630,208 @@ export function load(
     if (made.cells > best.cells) best = made;
   }
   return best.things;
+}
+
+/* ---------- Candy Crush-style boosters, stars, streaks & hints ---------- */
+
+export type BoosterId = 'squish' | 'wrap' | 'pouch';
+
+export const BOOSTER_POINTS = {
+  squish: 120,
+  wrap: 80,
+  pouch: 100,
+  unused: 50,
+} as const;
+
+export type StarThresholds = readonly [number, number, number];
+
+export function starThresholds(things: readonly Kind[]): StarThresholds {
+  const cells = things.reduce((sum, kind) => sum + kind.cells.length, 0);
+  const base = cells * POINTS.cell;
+  const s1 = Math.max(100, Math.round((base * 0.72) / 10) * 10);
+  const s2 = Math.max(s1 + 100, Math.round((base + POINTS.everything) / 10) * 10);
+  const s3 = Math.max(
+    s2 + 200,
+    Math.round((base + POINTS.everything + POINTS.spotless + POINTS.layer) / 10) * 10,
+  );
+  return [s1, s2, s3];
+}
+
+export function starsFor(score: number, thresholds: StarThresholds): 0 | 1 | 2 | 3 {
+  if (score >= thresholds[2]) return 3;
+  if (score >= thresholds[1]) return 2;
+  if (score >= thresholds[0]) return 1;
+  return 0;
+}
+
+export function streakBonus(streak: number, fever: boolean): number {
+  if (streak < 2) return 0;
+  return Math.min(120, (streak - 1) * 15) * (fever ? 2 : 1);
+}
+
+export interface Praise {
+  text: string;
+  color: string;
+}
+
+export function praiseFor(streak: number, cascade: number, fullLayer: boolean): Praise | null {
+  if (cascade >= 2) return { text: 'KABANZAI!', color: '#ffd257' };
+  if (streak >= 9) return { text: 'DIVINE!', color: '#ff9ab0' };
+  if (streak >= 7 || (fullLayer && streak >= 4)) return { text: 'SUPERB!', color: '#ffd257' };
+  if (streak >= 5 || fullLayer) return { text: 'SNUG!', color: '#8fe36a' };
+  if (streak === 3) return { text: 'NEAT!', color: '#9fd8ff' };
+  return null;
+}
+
+export interface CascadeMove {
+  item: Packed;
+  fromZ: number;
+  toZ: number;
+}
+
+export interface CompressResult {
+  removed: Packed[];
+  kept: Packed[];
+  moved: CascadeMove[];
+}
+
+/**
+ * Vacuum-compresses the lowest soft clothing layer (falling back to the lowest soft items if none
+ * sit flat on one layer), then re-settles every remaining item downward by gravity.
+ */
+export function compressBag(size: BagSize, packed: readonly Packed[]): CompressResult {
+  let targetZ = -1;
+  for (let z = 0; z < size.h; z++) {
+    const flatSoft = packed.some(
+      (thing) => isSoft(thing.kind) && thing.cells.every(([, , cz]) => thing.z + cz === z),
+    );
+    if (flatSoft) {
+      targetZ = z;
+      break;
+    }
+  }
+  const removedSet = new Set<number>();
+  if (targetZ >= 0) {
+    packed.forEach((thing, idx) => {
+      if (isSoft(thing.kind) && thing.cells.every(([, , cz]) => thing.z + cz === targetZ)) {
+        removedSet.add(idx);
+      }
+    });
+  } else {
+    let minSoftZ = Infinity;
+    for (const thing of packed) {
+      if (isSoft(thing.kind)) minSoftZ = Math.min(minSoftZ, thing.z);
+    }
+    if (Number.isFinite(minSoftZ)) {
+      packed.forEach((thing, idx) => {
+        if (isSoft(thing.kind) && thing.z === minSoftZ) removedSet.add(idx);
+      });
+    }
+  }
+  if (removedSet.size === 0) {
+    return { removed: [], kept: [...packed], moved: [] };
+  }
+
+  const removed: Packed[] = [];
+  const remaining: Packed[] = [];
+  packed.forEach((thing, idx) => {
+    if (removedSet.has(idx)) removed.push(thing);
+    else remaining.push(thing);
+  });
+
+  // Sort ascending by z so lower items always settle before items stacked above them.
+  remaining.sort((a, b) => a.z - b.z);
+  const kept: Packed[] = [];
+  const moved: CascadeMove[] = [];
+  for (const thing of remaining) {
+    const fill = fillOf(size, kept);
+    const landed = landing(fill, thing.cells, thing.x, thing.y);
+    const toZ = landed ?? thing.z;
+    const settledThing: Packed = { ...thing, z: toZ };
+    kept.push(settledThing);
+    if (toZ < thing.z) {
+      moved.push({ item: settledThing, fromZ: thing.z, toZ });
+    }
+  }
+  return { removed, kept, moved };
+}
+
+/** Empty cells on any layer that has only 1 or 2 gaps remaining. */
+export function nearFullCells(size: BagSize, packed: readonly Packed[]): Cell[] {
+  const fill = fillOf(size, packed);
+  const out: Cell[] = [];
+  for (let z = 0; z < size.h; z++) {
+    const holes: Cell[] = [];
+    for (let y = 0; y < size.d; y++) {
+      for (let x = 0; x < size.w; x++) {
+        if (at(fill, x, y, z) < 0) holes.push([x, y, z]);
+      }
+    }
+    if (holes.length === 1 || holes.length === 2) {
+      out.push(...holes);
+    }
+  }
+  return out;
+}
+
+export interface Suggestion {
+  bag: number;
+  x: number;
+  y: number;
+  z: number;
+  cells: Cell[];
+  needsReshape: boolean;
+}
+
+/**
+ * Picks a smart harmless move for the idle shimmer: prefers completing a full layer, padding a
+ * fragile item, sitting low, and avoiding gaps underneath. Tries the current orientation first.
+ */
+export function suggestMove(
+  bags: readonly { size: BagSize; packed: readonly Packed[] }[],
+  kind: Kind,
+  currentCells: readonly Cell[],
+): Suggestion | null {
+  const evaluate = (
+    orientations: readonly (readonly Cell[])[],
+    needsReshape: boolean,
+  ): Suggestion | null => {
+    let best: Suggestion | null = null;
+    let bestCost = Infinity;
+    bags.forEach((bag, bagIndex) => {
+      const fill = fillOf(bag.size, bag.packed);
+      const before = judge(bag.size, bag.packed);
+      const beforePadded = before.padded.filter(Boolean).length;
+      for (const way of orientations) {
+        for (let y = 0; y < bag.size.d; y++) {
+          for (let x = 0; x < bag.size.w; x++) {
+            const z = landing(fill, way, x, y);
+            if (z === null) continue;
+            const candidate: Packed = { kind, cells: way, x, y, z };
+            if (!harmless(fill, bag.packed, candidate)) continue;
+            const after = judge(bag.size, [...bag.packed, candidate]);
+            const completesLayer = after.layers > before.layers;
+            const addsPad = after.padded.filter(Boolean).length > beforePadded;
+            const cost =
+              (completesLayer ? -1000 : 0) +
+              (addsPad ? -150 : 0) +
+              z * 10 +
+              gapsUnder(fill, candidate) * 25 +
+              extent(way)[2] * 2;
+            if (cost < bestCost) {
+              bestCost = cost;
+              best = { bag: bagIndex, x, y, z, cells: [...way], needsReshape };
+            }
+          }
+        }
+      }
+    });
+    return best;
+  };
+
+  const direct = evaluate([currentCells], false);
+  if (direct !== null) return direct;
+  const curKey = shapeKey(settled(currentCells));
+  const others = everyWayUp(currentCells).filter((way) => shapeKey(way) !== curKey);
+  return evaluate(others, true);
 }
