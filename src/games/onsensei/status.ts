@@ -11,8 +11,11 @@ import {
   CYCLE_STEPS,
   SCALDING,
   PRUNY_AT,
+  BUCKET,
+  EGG_SPOT,
+  MILK_CRATE,
 } from './data';
-import type { PlaceId, MassagePanel, CycleStep } from './data';
+import type { PlaceId, MassagePanel, CycleStep, Point } from './data';
 import { reduceMotion } from './page';
 import { game } from './state';
 import type { Walk, Attendant, Tray } from './state';
@@ -256,38 +259,293 @@ export function dwelling(): boolean {
 }
 // A real danger outranks the step tag over his head.
 export function tagYieldsTo(): boolean {
-  return game.heat > SCALDING || game.heat < FREEZING || game.prune >= PRUNY_AT || crowded();
+  return game.heat > SCALDING || game.heat < FREEZING || crowded();
 }
 
-/** Single unambiguous focal cue for the panel's directive pill. */
-export interface Directive {
-  text: string;
+export type ActionKind =
+  | 'towel'
+  | 'shoo'
+  | 'rinse'
+  | 'sake'
+  | 'egg'
+  | 'cool'
+  | 'warm'
+  | 'dry'
+  | 'milk'
+  | 'ice'
+  | 'wait-blocked'
+  | 'step-go'
+  | 'step-stay'
+  | 'walking';
+
+export interface NextAction {
+  kind: ActionKind;
+  banner: string;
+  buttonSub: string | null;
+  button: PlaceId | null;
+  target: Point | null;
   colour: string;
+  progress?: number;
+  urgent?: boolean;
 }
-export function directive(): Directive {
-  if (game.state !== 'play') return { text: '', colour: '#fff6e6' };
-  if (towelCue() && game.heat > SCALDING - 6) {
+
+function placeAnchor(placeId: PlaceId): Point {
+  if (placeId === 'deck') return [PLACES.deck.x, PLACES.deck.y - 10];
+  return [PLACES[placeId].waterX, PLACES[placeId].waterY];
+}
+
+function placeBlocked(placeId: PlaceId): boolean {
+  return placeId !== 'deck' && (busy(placeId) || monkeyIn(placeId));
+}
+
+function placeColour(placeId: PlaceId): string {
+  if (placeId === 'hot') return '#ff8a3a';
+  if (placeId === 'warm') return '#ffd84a';
+  if (placeId === 'cold') return '#5aa8ff';
+  return '#8fd14f';
+}
+
+/** Single priority brain driving the Action Strip, scene spotlight, and bottom panel buttons. */
+export function nextAction(): NextAction {
+  if (game.state !== 'play') {
     return {
-      text: game.bather === 'her' ? t('TAP HER: TOWEL') : t('TAP HIM: TOWEL'),
+      kind: 'step-stay',
+      banner: '',
+      buttonSub: null,
+      button: null,
+      target: null,
+      colour: '#fff6e6',
+    };
+  }
+  const pos = himPosition();
+  const step = cycleStepAt(game.cycleStep);
+
+  // 2. Towel rescue (urgent)
+  if (towelCue() && game.heat > game.bandHi + 4) {
+    return {
+      kind: 'towel',
+      banner: t('TOO HOT! TAP TOWEL'),
+      buttonSub: null,
+      button: null,
+      target: [pos.x, pos.y - (pos.onFoot ? 14 : 8)],
+      colour: '#bfe8ff',
+      urgent: true,
+    };
+  }
+
+  // 3. Too hot, no towel (urgent)
+  const headingCool =
+    game.spot === 'cold' ||
+    game.spot === 'deck' ||
+    game.walk?.destination === 'cold' ||
+    game.walk?.destination === 'deck';
+  if (
+    game.heat > SCALDING - 4 &&
+    game.towelTime <= 0 &&
+    !headingCool &&
+    (game.spot !== 'warm' || game.heat > SCALDING)
+  ) {
+    const dest: PlaceId = !placeBlocked('cold') ? 'cold' : !placeBlocked('warm') ? 'warm' : 'deck';
+    return {
+      kind: 'cool',
+      banner: t('COOL OFF -> {place}', { place: PLACES[dest].name }),
+      buttonSub: t('COOL!'),
+      button: dest,
+      target: placeAnchor(dest),
+      colour: '#5aa8ff',
+      urgent: true,
+    };
+  }
+
+  // 4. Freezing (urgent)
+  const headingWarm =
+    game.spot === 'hot' ||
+    game.spot === 'warm' ||
+    game.walk?.destination === 'hot' ||
+    game.walk?.destination === 'warm';
+  if (game.heat < FREEZING + 4 && !glow() && game.towelTime <= 0 && !headingWarm) {
+    const dest: PlaceId =
+      game.cycleStep === 0 && !placeBlocked('hot') ? 'hot' : !placeBlocked('warm') ? 'warm' : 'hot';
+    return {
+      kind: 'warm',
+      banner: t('WARM UP -> {place}', { place: PLACES[dest].name }),
+      buttonSub: t('WARM!'),
+      button: dest,
+      target: placeAnchor(dest),
+      colour: '#ff8a3a',
+      urgent: true,
+    };
+  }
+
+  // 5. Pruny (urgent)
+  if (game.prune >= PRUNY_AT - 5 && game.spot !== 'deck' && game.walk?.destination !== 'deck') {
+    return {
+      kind: 'dry',
+      banner: t('PRUNY! GO DECK'),
+      buttonSub: t('DRY!'),
+      button: 'deck',
+      target: placeAnchor('deck'),
+      colour: '#e0a0ff',
+      urgent: true,
+    };
+  }
+
+  // 6. Bandit Monkey (urgent)
+  if (shooable() && game.monkey) {
+    return {
+      kind: 'shoo',
+      banner: game.monkey.holdingTowel ? t('TAP MONKEY! TOWEL') : t('TAP MONKEY!'),
+      buttonSub: null,
+      button: null,
+      target: [game.monkey.x, game.monkey.y - 8],
+      colour: '#ff7a8a',
+      urgent: true,
+    };
+  }
+
+  // 7. Attendant watching & unrinsed (urgent)
+  if (
+    watchingAttendant() &&
+    !game.rinsed &&
+    !game.rinseQueued &&
+    game.rinseTime <= 0 &&
+    (!dwelling() || game.spot === 'deck') &&
+    step.place !== 'deck'
+  ) {
+    return {
+      kind: 'rinse',
+      banner: t('RINSE! TAP BUCKET'),
+      buttonSub: null,
+      button: null,
+      target: [BUCKET[0], BUCKET[1] - 5],
+      colour: '#7fc8ff',
+      urgent: true,
+    };
+  }
+
+  // 8. Floating Sake Tray
+  if (game.tray && !game.tray.taken && !game.tray.lost) {
+    return {
+      kind: 'sake',
+      banner: t('TAP SAKE TRAY!'),
+      buttonSub: null,
+      button: null,
+      target: [game.tray.x, game.tray.y - 4],
+      colour: '#ffd84a',
+    };
+  }
+
+  // 9. Golden Egg READY (urgent)
+  if (game.egg?.state === 'ready') {
+    return {
+      kind: 'egg',
+      banner: t('TAP GOLDEN EGG!'),
+      buttonSub: null,
+      button: null,
+      target: [EGG_SPOT[0], EGG_SPOT[1] - 6],
+      colour: '#ffd84a',
+      urgent: true,
+    };
+  }
+
+  // 10. Cold Milk when helpful
+  if (game.milk && !game.milkQueued && (game.zen < 65 || game.prune >= 45)) {
+    return {
+      kind: 'milk',
+      banner: t('TAP COLD MILK!'),
+      buttonSub: null,
+      button: null,
+      target: [MILK_CRATE[0], MILK_CRATE[1] - 7],
+      colour: '#fff6e6',
+    };
+  }
+
+  // 11. Icy Path (when not currently dwelling)
+  if (game.iceAlpha > 0.5 && !dwelling()) {
+    return {
+      kind: 'ice',
+      banner: t('TAP ICE TO MELT!'),
+      buttonSub: null,
+      button: null,
+      target: [WAYPOINT[0], WAYPOINT[1]],
       colour: '#bfe8ff',
     };
   }
-  if (shooable()) {
-    return { text: t('TAP MONKEY!'), colour: '#ff9ab8' };
+
+  // 12. Walking
+  if (game.walk !== null) {
+    const progress = Math.min(1, game.walk.segment / Math.max(1, game.walk.path.length - 1));
+    return {
+      kind: 'walking',
+      banner: t('GOING TO {place}...', { place: PLACES[game.walk.destination].name }),
+      buttonSub: t('GO...'),
+      button: game.walk.destination,
+      target: null,
+      colour: placeColour(game.walk.destination),
+      progress,
+    };
   }
-  if (watchingAttendant() && !game.rinsed) {
-    return { text: t('TAP BUCKET!'), colour: '#7fc8ff' };
+
+  // 13. Dwelling on current step
+  if (dwelling()) {
+    const secs = Math.max(1, Math.ceil(step.need - game.cycleTime));
+    const progress = Math.min(1, game.cycleTime / step.need);
+    const banner =
+      game.cycleStep === 0
+        ? t('STAY IN HOT ({s}s)', { s: secs })
+        : game.cycleStep === 1
+          ? t('STAY IN COLD ({s}s)', { s: secs })
+          : t('REST ON DECK ({s}s)', { s: secs });
+    return {
+      kind: 'step-stay',
+      banner,
+      buttonSub: `${String(secs)}s`,
+      button: step.place,
+      target: null,
+      colour: step.colour,
+      progress,
+    };
   }
-  if (game.egg?.state === 'ready') {
-    return { text: t('TAP EGG!'), colour: '#ffd84a' };
+
+  // 14. Next step pool blocked by Bus Tour
+  if (step.place !== 'deck' && busy(step.place)) {
+    const waitAt: PlaceId = !placeBlocked('warm') ? 'warm' : 'deck';
+    if (game.spot === waitAt) {
+      return {
+        kind: 'wait-blocked',
+        banner: t('{pool} FULL - WAIT', { pool: PLACES[step.place].name }),
+        buttonSub: null,
+        button: null,
+        target: null,
+        colour: '#ffd84a',
+      };
+    }
+    return {
+      kind: 'wait-blocked',
+      banner: t('{pool} FULL -> {wait}', {
+        pool: PLACES[step.place].name,
+        wait: PLACES[waitAt].name,
+      }),
+      buttonSub: t('WAIT'),
+      button: waitAt,
+      target: placeAnchor(waitAt),
+      colour: '#ffd84a',
+    };
   }
-  const step = cycleStepAt(game.cycleStep);
-  if (!game.walk && game.spot === step.place) {
-    if (game.cycleStep === 0) return { text: t('SOAK HOT...'), colour: '#ff8a3a' };
-    if (game.cycleStep === 1) return { text: t('COOL DOWN...'), colour: '#5aa8ff' };
-    return { text: t('RELAX...'), colour: '#8fd14f' };
-  }
-  if (game.cycleStep === 0) return { text: t('1. TAP HOT'), colour: '#ff8a3a' };
-  if (game.cycleStep === 1) return { text: t('2. TAP COLD'), colour: '#5aa8ff' };
-  return { text: t('3. TAP DECK'), colour: '#8fd14f' };
+
+  // 15. Go to next Totonou step
+  const banner =
+    game.cycleStep === 0
+      ? t('1/3: TAP HOT!')
+      : game.cycleStep === 1
+        ? t('2/3: TAP COLD!')
+        : t('3/3: TAP DECK!');
+  return {
+    kind: 'step-go',
+    banner,
+    buttonSub: t('TAP!'),
+    button: step.place,
+    target: placeAnchor(step.place),
+    colour: step.colour,
+  };
 }

@@ -11,6 +11,7 @@ import {
   EVENT_NAME,
   SCENE_HEIGHT,
   MAX_MULTIPLIER,
+  ACTION_STRIP,
 } from './data';
 import {
   loaded,
@@ -52,7 +53,9 @@ import {
   hint,
   dwelling,
   withPartner,
+  nextAction,
 } from './status';
+import type { NextAction } from './status';
 import { rimGlow, drawScene, drawNoren, drawSteam, drawWeather } from './scene';
 import { SPRITES } from './sprites';
 import {
@@ -378,12 +381,13 @@ function drawStepTag(): void {
     : step.tag[1];
   const tail = !(here && step.place === 'deck'); // on the deck it sits at his feet, clear of the towels and the points
   if (here && tagYieldsTo()) return;
-  const width = step.label.length * 4 + 5;
+  const label = here
+    ? `${step.label} ${String(Math.max(1, Math.ceil(step.need - game.cycleTime)))}s`
+    : step.label;
+  const width = label.length * 4 + 5;
   const x = clamp(Math.round(anchorX - width / 2), 1, WORLD_WIDTH - width - 1);
   const y = anchorY - 9 - bob;
   const tailX = clamp(here ? PLACES[step.place].x : anchorX, x + 3, x + width - 3);
-  if (game.cycleStep === 0 && !here && !reduceMotion && Math.floor(game.now * 1.25) % 3 === 2)
-    return; // the very first step only nudges now and then
   const shut = !here && step.place !== 'deck' && (busy(step.place) || monkeyIn(step.place));
   const tagColour = shut ? '#7a7096' : step.colour; // greyed while a bus tour or the monkey has that pool
   px('#1a1020', x - 1, y - 1, width + 2, 9);
@@ -399,7 +403,7 @@ function drawStepTag(): void {
   const filledWidth = Math.round(width * (here ? filledShare : 1));
   if (filledWidth < width) {
     ctx.fillStyle = '#fff6e6';
-    ctx.fillText(step.label, x + 3, y + 1.5);
+    ctx.fillText(label, x + 3, y + 1.5);
   }
   if (filledWidth > 0) {
     ctx.save();
@@ -407,9 +411,103 @@ function drawStepTag(): void {
     ctx.rect(x, y, filledWidth, 7);
     ctx.clip();
     ctx.fillStyle = '#1a1020';
-    ctx.fillText(step.label, x + 3, y + 1.5);
+    ctx.fillText(label, x + 3, y + 1.5);
     ctx.restore();
   }
+}
+
+// Pulsing target ring, marching guide dots, and bouncing arrow on the single active target.
+function drawActionSpotlight(action: NextAction, himX: number, himY: number): void {
+  if (game.state !== 'play' || action.target === null || action.kind === 'towel') return;
+  const [targetX, targetY] = action.target;
+  const breath = reduceMotion ? 0 : Math.sin(game.now * (action.urgent === true ? 8 : 5));
+  const rx = 11.5 + breath * 2.5;
+  const ry = 6.5 + breath * 1.5;
+
+  // Marching guide dots from the bather toward destination pool/deck
+  const showDots =
+    (action.kind === 'step-go' ||
+      action.kind === 'cool' ||
+      action.kind === 'warm' ||
+      action.kind === 'dry') &&
+    (game.totonouCount === 0 || Boolean(action.urgent) || game.offStepTime > 1.5);
+  if (showDots) {
+    const startX = himX;
+    const startY = himY - 8;
+    const dx = targetX - startX;
+    const dy = targetY - startY;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 18) {
+      const count = Math.min(8, Math.max(3, Math.floor(dist / 12)));
+      const phase = reduceMotion ? 0.5 : (game.now * 1.4) % 1;
+      for (let i = 0; i < count; i++) {
+        const frac = ((i + phase) / count) * 0.85 + 0.08;
+        const dotX = Math.round(startX + dx * frac);
+        const dotY = Math.round(startY + dy * frac);
+        px('#1a1020', dotX - 1, dotY - 1, 3, 3);
+        px(action.colour, dotX, dotY, 1.5, 1.5);
+      }
+    }
+  }
+
+  // Concentric pulsing ring on target
+  ctx.save();
+  ctx.globalAlpha = action.urgent === true ? 0.95 : 0.85;
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#1a1020';
+  ctx.beginPath();
+  ctx.ellipse(targetX, targetY, rx, ry, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = action.colour;
+  ctx.beginPath();
+  ctx.ellipse(targetX, targetY, rx, ry, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Bouncing arrow directly above target (aligned above step.tag on step-go to avoid overlap)
+  const step = stepNow();
+  if (action.kind === 'step-go' && step) {
+    arrow(step.tag[0], step.tag[1] - 11, action.colour);
+  } else {
+    arrow(targetX, targetY - 12, action.colour);
+  }
+}
+
+// Prominent tappable banner across the bottom of the scene showing the single next action.
+function drawActionStrip(action: NextAction): void {
+  if (game.state !== 'play' || game.banner || action.banner === '') return;
+  const { x, y, width, height } = ACTION_STRIP;
+  const blink = Boolean(action.urgent) && !reduceMotion && Math.floor(game.now * 6) % 2 === 1;
+  const borderColour = blink ? '#fff6e6' : action.colour;
+
+  // Outer shadow border and dark panel backdrop
+  px('#0d0a1a', x - 1, y - 1, width + 2, height + 2);
+  px('rgba(17,12,36,0.92)', x, y, width, height);
+
+  // Translucent progress fill for walking / dwelling states
+  if (action.progress !== undefined) {
+    const fillW = Math.round((width - 2) * clamp(action.progress, 0, 1));
+    if (fillW > 0) {
+      ctx.globalAlpha = 0.32;
+      px(action.colour, x + 1, y + 1, fillW, height - 2);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // Crisp 1px border in action colour + left accent bar
+  px(borderColour, x, y, width, 1);
+  px(borderColour, x, y + height - 1, width, 1);
+  px(borderColour, x, y, 1, height);
+  px(borderColour, x + width - 1, y, 1, height);
+  px(action.colour, x + 1, y + 1, 3, height - 2);
+
+  // Left marker icon: ! urgent, ✓ stay/dwelling, > tappable
+  const marker = action.urgent === true ? '!' : action.kind === 'step-stay' ? '✓' : '>';
+  txt(marker, x + 8, y + 4.5, action.colour, 5, 'center');
+
+  // Centered high-contrast 5px action text
+  txt(action.banner, Math.round(WORLD_WIDTH / 2) + 3, y + 4.5, '#fff6e6', 5, 'center');
 }
 // A thermometer at x (its top at `top`) would not cover a bus tour guest or the monkey.
 function thermoClear(x: number, top: number): boolean {
@@ -696,11 +794,8 @@ export function draw(): void {
   drawBodyEffects();
   drawVignette();
   drawStepTag();
-  // Unmistakable guiding arrow on Lantern 1 or when off-step for >3.5s
-  const step = stepNow();
-  if (step && !dwelling() && (game.totonouCount === 0 || game.offStepTime > 3.5)) {
-    arrow(step.tag[0], step.tag[1] - 11, step.colour);
-  }
+  const action = nextAction();
+  drawActionSpotlight(action, himX, himY);
   drawThermo();
   drawGoal();
   drawForecast();
@@ -717,19 +812,12 @@ export function draw(): void {
       6,
       'center',
     );
-  if (
-    game.state === 'play' &&
-    game.tapHintTime > 0 &&
-    !game.walk &&
-    game.spot === 'warm' &&
-    game.playTime < 5
-  )
-    txt(t('TAP A POOL'), 80, 150, '#fff6e6', 6, 'center');
   for (const popup of game.popups) {
     ctx.globalAlpha = Math.min(1, (popup.life / popup.maxLife) * 2.5);
     txt(popup.text, popup.x, popup.y, popup.colour, popup.size, 'center');
   }
   ctx.globalAlpha = 1;
+  drawActionStrip(action);
   if (game.banner) drawBanner(game.banner);
   ctx.restore();
   drawPanel();

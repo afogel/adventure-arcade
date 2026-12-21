@@ -28,7 +28,7 @@ import {
 } from './page';
 import { game } from './state';
 import type { Guest, Tray, Monkey, Attendant, Capybara } from './state';
-import { hint } from './status';
+import { hint, nextAction } from './status';
 import { SPRITES } from './sprites';
 import { ripple, drawSprite, shadow, smallFont, fillEllipse } from './paint';
 
@@ -240,6 +240,7 @@ export function arrow(x: number, y: number, colour: string): void {
 // The twists' in-scene cues: speech bubbles, arrows at targets, TAP prompts, milk/egg timers.
 export function drawTwistMarks(): void {
   if (game.state !== 'play') return;
+  const activeKind = nextAction().kind;
   const blink = reduceMotion || Math.floor(game.now * 3) % 2 === 1;
   if (game.attendant && game.attendant.mode !== 'out') {
     if (game.attendant.madTime > 0)
@@ -255,7 +256,8 @@ export function drawTwistMarks(): void {
         game.rinsed ? '#2f7a3a' : '#3a4ea8',
         drawPail,
       );
-    if (!game.rinsed && blink) arrow(BUCKET[0], BUCKET[1] - 12, '#7fc8ff');
+    if (!game.rinsed && blink && activeKind !== 'rinse')
+      arrow(BUCKET[0], BUCKET[1] - 12, '#7fc8ff');
   }
   if (game.monkey?.mode === 'go') {
     const [targetX, targetY] =
@@ -297,7 +299,7 @@ export function drawTwistMarks(): void {
       px('#ffffff', MILK_CRATE[0] + 2, MILK_CRATE[1] - 14, 3, 1);
     }
   }
-  if (game.egg?.state === 'ready' && blink) {
+  if (game.egg?.state === 'ready' && blink && activeKind !== 'egg') {
     arrow(EGG_SPOT[0], EGG_SPOT[1] - 14, '#ffd84a');
   } else if (game.egg?.state === 'idle' && blink && !game.seenTips.has('eggDone')) {
     txt(t('EGG'), EGG_SPOT[0], EGG_SPOT[1] - 16, '#ffd84a', 4, 'center');

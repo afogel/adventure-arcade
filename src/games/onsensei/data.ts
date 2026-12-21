@@ -265,3 +265,6 @@ export const MASSAGE_PANELS: readonly MassagePanel[] = [
   { shot: 'card', seconds: 3.2, caption: t('BACK TO THE ONSEN!') },
 ];
 export const MASSAGE_SKIP = { x: 121, y: 228, width: 36, height: 10 };
+
+// Prominent tappable banner across the lower edge of the scene showing the single next action.
+export const ACTION_STRIP = { x: 6, y: 156, width: 148, height: 14 } as const;
