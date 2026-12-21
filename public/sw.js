@@ -108,6 +108,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (url.searchParams.has('preview')) return;
   if (isPage(url)) {
     event.respondWith(networkFirst(request));
   } else if (url.pathname.startsWith('/_astro/')) {

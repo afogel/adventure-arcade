@@ -22,11 +22,25 @@ import {
   mergePlayers,
   removeUnusedPlayers,
 } from '../../lib/players';
+import {
+  DEFAULT_PREVIEW_TTL,
+  LABEL_MAX,
+  PREVIEW_TTLS,
+  PREVIEW_TTL_LABELS,
+  cleanPreviewLabel,
+  createPreviewLink,
+  isPreviewTtl,
+  listPreviewLinks,
+  previewUrl,
+  revokePreviewLink,
+  type PreviewLink,
+} from '../../lib/preview-links';
 import { deleteScore, gameStats, recentScores } from '../../lib/scores';
 import { countFreshReplies } from '../../lib/messages';
 import { findGame } from '../../games/registry';
 
 const FLASH = 'backoffice-link-code';
+const PREVIEW_LINK_FLASH = 'backoffice-preview-link';
 /** A line about the last action, shown once at the top: `ok` for what was done, else why not. */
 const NOTICE = 'backoffice-notice';
 /** A name that hasn't played in this many days since it was saved is fair game for someone else. */
@@ -115,6 +129,45 @@ if (Astro.request.method === 'POST') {
         }
         break;
       }
+      case 'create-preview-link': {
+        const label = cleanPreviewLabel(text('label'));
+        const rawTtl = text('ttl');
+        const ttl = isPreviewTtl(rawTtl) ? rawTtl : DEFAULT_PREVIEW_TTL;
+        if (game === undefined) nothing = 'No such game.';
+        else if (label === null) nothing = `Keep the note under ${String(LABEL_MAX)} characters.`;
+        else {
+          const created = await createPreviewLink(game.slug, label, ttl);
+          const url = previewUrl(Astro.url.origin, game.slug, created.token);
+          Astro.cookies.set(
+            PREVIEW_LINK_FLASH,
+            JSON.stringify({
+              slug: game.slug,
+              url,
+              label: created.label,
+              expiresAt: created.expiresAt,
+            }),
+            {
+              path: '/backoffice',
+              httpOnly: true,
+              secure: import.meta.env.PROD,
+              sameSite: 'lax',
+              maxAge: 60,
+            },
+          );
+          savedSlug = game.slug;
+          done = `Created a test link for ${game.title}.`;
+        }
+        break;
+      }
+      case 'revoke-preview-link': {
+        if (!(await revokePreviewLink(text('id')))) {
+          nothing = 'That test link was already gone.';
+        } else {
+          savedSlug = game?.slug;
+          done = game === undefined ? 'Revoked test link.' : `Revoked test link for ${game.title}.`;
+        }
+        break;
+      }
       case 'delete-score': {
         const id = Number(text('id'));
         if (!Number.isSafeInteger(id) || !(await deleteScore(id))) {
@@ -184,13 +237,21 @@ if (Astro.request.method === 'POST') {
   return Astro.redirect(back, 303);
 }
 
-const [games, stats, players, scores, freshReplies] = await Promise.all([
+const [games, stats, players, scores, freshReplies, previewLinks] = await Promise.all([
   listGames(),
   gameStats(),
   listPlayers(),
   recentScores(),
   countFreshReplies(),
+  listPreviewLinks(),
 ]);
+
+const previewLinksByGame = new Map<string, PreviewLink[]>();
+for (const link of previewLinks) {
+  const bucket = previewLinksByGame.get(link.gameSlug) ?? [];
+  bucket.push(link);
+  previewLinksByGame.set(link.gameSlug, bucket);
+}
 
 /** A link code made a moment ago, shown once next to its player. */
 let linkCode: { id: string; code: string } | null = null;
@@ -206,6 +267,31 @@ try {
   // No code to show.
 }
 Astro.cookies.delete(FLASH, { path: '/backoffice' });
+
+/** A test link made a moment ago, shown once next to its game. */
+let freshPreviewLink: {
+  slug: string;
+  url: string;
+  label: string;
+  expiresAt: string | null;
+} | null = null;
+try {
+  const flash: unknown = JSON.parse(Astro.cookies.get(PREVIEW_LINK_FLASH)?.value ?? 'null');
+  if (typeof flash === 'object' && flash !== null) {
+    const { slug, url, label, expiresAt } = flash as Record<string, unknown>;
+    if (
+      typeof slug === 'string' &&
+      typeof url === 'string' &&
+      typeof label === 'string' &&
+      (expiresAt === null || typeof expiresAt === 'string')
+    ) {
+      freshPreviewLink = { slug, url, label, expiresAt };
+    }
+  }
+} catch {
+  // No link to show.
+}
+Astro.cookies.delete(PREVIEW_LINK_FLASH, { path: '/backoffice' });
 
 let notice: { ok: boolean; text: string; slug?: string } | null = null;
 const rawNotice = Astro.cookies.get(NOTICE)?.value;
@@ -239,6 +325,7 @@ const gameRows = games
       group,
       plays: stat?.plays ?? 0,
       players: stat?.players ?? 0,
+      gamePreviewLinks: previewLinksByGame.get(game.def.slug) ?? [],
     };
   })
   .toSorted((a, b) =>
@@ -403,6 +490,7 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
               group,
               plays,
               players: playerCount,
+              gamePreviewLinks,
             }) => (
               <li
                 class="panel game-card"
@@ -445,64 +533,191 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
                 <a class="btn ghost play" href={`/play/${def.slug}`}>
                   {phase === 'live' ? 'PLAY' : 'PREVIEW'}
                 </a>
-                <details class="edit">
-                  <summary class="btn ghost">
-                    {phase === 'live' ? 'CHANGE STATUS' : 'SCHEDULE / STATUS'}
-                  </summary>
-                  <form method="post" class="release">
-                    <input type="hidden" name="slug" value={def.slug} />
-                    <input type="hidden" name="releasedAt" value={releasedAt ?? ''} />
-                    <label>
-                      Status
-                      <select name="status">
-                        {STATUSES.map((option) => (
-                          <option value={option} selected={option === status}>
-                            {STATUS_LABELS[option]}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      Opens / released <span class="dim">(your time)</span>
-                      <input type="datetime-local" data-iso={releasedAt ?? ''} />
-                    </label>
-                    <div class="presets" hidden>
-                      <span class="dim">Quick date:</span>
-                      <button type="button" class="chip" data-preset-days="1">
-                        Tomorrow 9:00
-                      </button>
-                      <button type="button" class="chip" data-preset-days="3">
-                        +3 days
-                      </button>
-                      <button type="button" class="chip" data-preset-days="7">
-                        +1 week
-                      </button>
-                      <button type="button" class="chip" data-preset-clear>
-                        Clear
+                {freshPreviewLink?.slug === def.slug && (
+                  <div class="fresh-link" role="status">
+                    <p>
+                      Test link ready — shown once. Works for this preview only (no backoffice
+                      access).
+                      {freshPreviewLink.expiresAt !== null ? (
+                        <>
+                          {' '}
+                          Expires{' '}
+                          <time datetime={freshPreviewLink.expiresAt}>
+                            {utcLabel(freshPreviewLink.expiresAt)}
+                          </time>
+                          .
+                        </>
+                      ) : (
+                        ' No expiry.'
+                      )}
+                    </p>
+                    <div class="fresh-link-row">
+                      <input
+                        type="text"
+                        readonly
+                        class="fresh-link-url"
+                        value={freshPreviewLink.url}
+                        aria-label={`Test link for ${def.title}`}
+                      />
+                      <button type="button" class="btn copy-link" data-copy={freshPreviewLink.url}>
+                        COPY LINK
                       </button>
                     </div>
-                    <div class="row">
-                      <button class="btn" name="intent" value="save-game">
-                        SAVE
-                      </button>
-                      {status === 'hidden' && (
-                        <button class="btn ghost" name="intent" value="mark-soon">
-                          COMING SOON
+                  </div>
+                )}
+                <div class="card-panels">
+                  <details class="edit">
+                    <summary class="btn ghost">
+                      {phase === 'live' ? 'CHANGE STATUS' : 'SCHEDULE / STATUS'}
+                    </summary>
+                    <form method="post" class="release">
+                      <input type="hidden" name="slug" value={def.slug} />
+                      <input type="hidden" name="releasedAt" value={releasedAt ?? ''} />
+                      <label>
+                        Status
+                        <select name="status">
+                          {STATUSES.map((option) => (
+                            <option value={option} selected={option === status}>
+                              {STATUS_LABELS[option]}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Opens / released <span class="dim">(your time)</span>
+                        <input type="datetime-local" data-iso={releasedAt ?? ''} />
+                      </label>
+                      <div class="presets" hidden>
+                        <span class="dim">Quick date:</span>
+                        <button type="button" class="chip" data-preset-days="1">
+                          Tomorrow 9:00
                         </button>
-                      )}
-                      {status === 'coming_soon' && (
-                        <button class="btn ghost" name="intent" value="hide-game">
-                          HIDE
+                        <button type="button" class="chip" data-preset-days="3">
+                          +3 days
                         </button>
-                      )}
-                      {phase !== 'live' && (
-                        <button class="btn ghost" name="intent" value="release-now">
-                          RELEASE NOW
+                        <button type="button" class="chip" data-preset-days="7">
+                          +1 week
                         </button>
-                      )}
-                    </div>
-                  </form>
-                </details>
+                        <button type="button" class="chip" data-preset-clear>
+                          Clear
+                        </button>
+                      </div>
+                      <div class="row">
+                        <button class="btn" name="intent" value="save-game">
+                          SAVE
+                        </button>
+                        {status === 'hidden' && (
+                          <button class="btn ghost" name="intent" value="mark-soon">
+                            COMING SOON
+                          </button>
+                        )}
+                        {status === 'coming_soon' && (
+                          <button class="btn ghost" name="intent" value="hide-game">
+                            HIDE
+                          </button>
+                        )}
+                        {phase !== 'live' && (
+                          <button class="btn ghost" name="intent" value="release-now">
+                            RELEASE NOW
+                          </button>
+                        )}
+                      </div>
+                    </form>
+                  </details>
+                  {(phase !== 'live' || gamePreviewLinks.length > 0) && (
+                    <details class="share">
+                      <summary class="btn ghost">
+                        {gamePreviewLinks.length > 0
+                          ? `TEST LINKS (${String(gamePreviewLinks.length)})`
+                          : 'TEST LINK'}
+                      </summary>
+                      <div class="share-panel">
+                        {phase !== 'live' && (
+                          <form method="post" class="share-form">
+                            <input type="hidden" name="slug" value={def.slug} />
+                            <label>
+                              Note <span class="dim">(optional)</span>
+                              <input
+                                type="text"
+                                name="label"
+                                maxlength={LABEL_MAX}
+                                placeholder="e.g. For Mom to try"
+                              />
+                            </label>
+                            <label>
+                              Expires
+                              <select name="ttl">
+                                {PREVIEW_TTLS.map((option) => (
+                                  <option value={option} selected={option === DEFAULT_PREVIEW_TTL}>
+                                    {PREVIEW_TTL_LABELS[option]}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <button class="btn" name="intent" value="create-preview-link">
+                              GENERATE TEST LINK
+                            </button>
+                          </form>
+                        )}
+                        {gamePreviewLinks.length > 0 && (
+                          <ul class="share-list">
+                            {gamePreviewLinks.map((link) => (
+                              <li>
+                                <div class="share-meta">
+                                  <strong>{link.label !== '' ? link.label : 'Test link'}</strong>
+                                  <span class="dim">
+                                    {link.expiresAt !== null ? (
+                                      <>
+                                        Expires{' '}
+                                        <time datetime={link.expiresAt}>
+                                          {utcLabel(link.expiresAt)}
+                                        </time>
+                                      </>
+                                    ) : (
+                                      'No expiry'
+                                    )}
+                                    {' ・ '}
+                                    {link.uses > 0 ? (
+                                      <>
+                                        Opened {String(link.uses)}×
+                                        {link.lastUsedAt !== null && (
+                                          <>
+                                            {' '}
+                                            (last{' '}
+                                            <time datetime={link.lastUsedAt}>
+                                              {utcLabel(link.lastUsedAt)}
+                                            </time>
+                                            )
+                                          </>
+                                        )}
+                                      </>
+                                    ) : (
+                                      'Not opened yet'
+                                    )}
+                                  </span>
+                                </div>
+                                <form
+                                  method="post"
+                                  data-confirm={`Revoke this test link for ${def.title}? Anyone using it will lose preview access.`}
+                                >
+                                  <input type="hidden" name="slug" value={def.slug} />
+                                  <input type="hidden" name="id" value={link.id} />
+                                  <button
+                                    class="btn danger"
+                                    name="intent"
+                                    value="revoke-preview-link"
+                                  >
+                                    REVOKE
+                                  </button>
+                                </form>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    </details>
+                  )}
+                </div>
               </li>
             ),
           )}
@@ -920,7 +1135,7 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
       applyTools();
     }
     target.classList.add('just-saved');
-    if (openEditor) target.querySelector('details')?.setAttribute('open', '');
+    if (openEditor) target.querySelector('details.edit')?.setAttribute('open', '');
     target.scrollIntoView({ block: 'center' });
   }
 
@@ -997,6 +1212,38 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
   for (const form of document.querySelectorAll<HTMLFormElement>('form[data-confirm]')) {
     form.addEventListener('submit', (event) => {
       if (!confirm(form.dataset['confirm'])) event.preventDefault();
+    });
+  }
+
+  for (const input of document.querySelectorAll<HTMLInputElement>('.fresh-link-url')) {
+    input.addEventListener('focus', () => {
+      input.select();
+    });
+    input.addEventListener('click', () => {
+      input.select();
+    });
+  }
+
+  for (const button of document.querySelectorAll<HTMLButtonElement>('.copy-link')) {
+    button.addEventListener('click', () => {
+      const url = button.dataset['copy'] ?? '';
+      const row = button.closest('.fresh-link-row');
+      const input = row?.querySelector<HTMLInputElement>('.fresh-link-url') ?? null;
+      const done = (): void => {
+        const previous = button.textContent;
+        button.textContent = 'COPIED!';
+        window.setTimeout(() => {
+          button.textContent = previous;
+        }, 2000);
+      };
+      if (url === '') return;
+      void navigator.clipboard
+        .writeText(url)
+        .then(done)
+        .catch(() => {
+          input?.focus();
+          input?.select();
+        });
     });
   }
 </script>
@@ -1249,25 +1496,124 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
     }
   }
 
-  .edit {
+  .fresh-link {
     grid-column: 1 / -1;
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.7rem 0.85rem;
+    background: var(--bg);
+    border: 3px solid var(--yellow);
   }
 
-  .edit summary {
+  .fresh-link p {
+    margin: 0;
+    font-size: 0.92rem;
+  }
+
+  .fresh-link-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  .fresh-link-url {
+    flex: 1 1 16rem;
+    min-width: 0;
+    background: var(--panel);
+    border: 3px solid var(--ink);
+    padding: 0.4em 0.5em;
+    font-family: monospace;
+    font-size: 0.85rem;
+  }
+
+  .copy-link {
+    flex: none;
+    font-size: 0.58rem;
+    box-shadow: 3px 3px 0 #000;
+  }
+
+  .card-panels {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-items: start;
+  }
+
+  .card-panels > details[open] {
+    flex: 1 0 100%;
+  }
+
+  .edit summary,
+  .share summary {
     list-style: none;
     font-size: 0.58rem;
     padding: 0.6em 0.85em;
     box-shadow: 3px 3px 0 #000;
   }
 
-  .edit summary::-webkit-details-marker {
+  .edit summary::-webkit-details-marker,
+  .share summary::-webkit-details-marker {
     display: none;
   }
 
-  .edit[open] summary {
+  .edit[open] summary,
+  .share[open] summary {
     background: var(--yellow);
     color: #1b1530;
     margin-bottom: 0.85rem;
+  }
+
+  .share-panel {
+    display: grid;
+    gap: 0.85rem;
+    border-top: 2px dashed #ffffff22;
+    padding-top: 0.85rem;
+  }
+
+  .share-form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: 0.75rem;
+    align-items: end;
+  }
+
+  .share-form .btn {
+    justify-self: start;
+    font-size: 0.58rem;
+    box-shadow: 3px 3px 0 #000;
+  }
+
+  .share-list {
+    list-style: none;
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+  }
+
+  .share-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 0.75rem;
+    padding: 0.5rem 0.65rem;
+    background: var(--bg);
+    border: 2px solid #ffffff22;
+  }
+
+  .share-meta {
+    display: grid;
+    gap: 0.15rem;
+    min-width: 0;
+    font-size: 0.92rem;
+  }
+
+  .share-list .btn {
+    font-size: 0.55rem;
+    box-shadow: 2px 2px 0 #000;
   }
 
   h3 {
@@ -1385,6 +1731,7 @@ function badge(status: Status, phase: Phase, releasedAt: string | null): string 
   }
 
   select,
+  .share-form input[type='text'],
   input[type='datetime-local'] {
     width: 100%;
     background: var(--bg);

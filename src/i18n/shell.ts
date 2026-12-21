@@ -143,6 +143,10 @@ const PAGES: Dicts = {
     Scores: 'スコア',
     'PREVIEW ・ not released ・ scores are not saved':
       'プレビュー ・ 未公開 ・ スコアは保存されません',
+    'Preview unavailable': 'プレビューを表示できません',
+    'PREVIEW LINK UNAVAILABLE': 'プレビューリンクは無効です',
+    'This test link has expired or is no longer active.':
+      'このテスト用リンクは期限切れか、無効になっています。',
     'The board opens when the game is released.': 'ランキングはゲームの公開後に始まります。',
     'SAVE YOUR NAME': '名前を保存',
     CLOSE: 'とじる',
@@ -297,6 +301,10 @@ const PAGES: Dicts = {
     Scores: '점수',
     'PREVIEW ・ not released ・ scores are not saved':
       '미리보기 ・ 미공개 ・ 점수는 저장되지 않아요',
+    'Preview unavailable': '미리보기를 볼 수 없어요',
+    'PREVIEW LINK UNAVAILABLE': '미리보기 링크를 사용할 수 없어요',
+    'This test link has expired or is no longer active.':
+      '이 테스트 링크는 만료되었거나 더 이상 유효하지 않아요.',
     'The board opens when the game is released.': '게임이 공개되면 순위표가 열려요.',
     'SAVE YOUR NAME': '이름 저장하기',
     CLOSE: '닫기',
@@ -448,6 +456,10 @@ const PAGES: Dicts = {
     Scores: 'תוצאות',
     'PREVIEW ・ not released ・ scores are not saved':
       'תצוגה מקדימה ・ לא שוחרר ・ התוצאות לא נשמרות',
+    'Preview unavailable': 'התצוגה המקדימה אינה זמינה',
+    'PREVIEW LINK UNAVAILABLE': 'קישור הבדיקה אינו זמין',
+    'This test link has expired or is no longer active.':
+      'קישור הבדיקה הזה פג תוקף או שאינו פעיל עוד.',
     'The board opens when the game is released.': 'הטבלה תיפתח כשהמשחק ישוחרר.',
     'SAVE YOUR NAME': 'שמרו את השם',
     CLOSE: 'סגירה',
