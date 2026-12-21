@@ -1,26 +1,10 @@
 /**
- * Onsensei: walk a first-time visitor between the pools of a mountain onsen and keep him relaxed.
+ * Onsensei: walk a first-time visitor between the pools of a mountain onsen and keep them relaxed.
  * Built into one inline script by tools/build-games.mjs.
- *
- * The modules:
- *   data          the world, the places, the twists' tuning, the difficulty levels
- *   page          canvas, page elements, images
- *   helpers       random picks, geometry, paths
- *   state         everything one game changes, in one `game` object
- *   status        derived state: questions about `game` that the rules and the drawing share
- *   sfx           sound effects and the background tune
- *   effects       floating text, splashes and the ambient steam, snow and petals
- *   twists        the monkey, the attendant, the milk, the sakura and the ice
- *   massage       the secret behind the noren
- *   hud           the score line and the game-over panel (DOM)
- *   sprites, paint, scene, render, twists-art, massage-art, dumpling, panel
- *                 draw(): the scene, the characters, in-scene status, the panel under the scene
- *   main (this)   the game's flow, his walking, the frame update, taps and keys
- * The rules never draw; drawing only reads state.
  */
 import { unlockAudio, muteButton } from '../engine/audio';
 import { t } from './i18n';
-import { reportProgress, reportScore, onLevelPick } from '../engine/arcade';
+import { reportProgress, reportScore, onLevelPick, stored } from '../engine/arcade';
 import { clamp } from '../engine/draw';
 import { need, byId } from '../engine/dom';
 import { worldPoint } from '../engine/input';
@@ -31,6 +15,10 @@ import {
   POOLS,
   PLACES,
   PAR,
+  SPEED_BONUS_PER_SEC,
+  HOT_PEAK_TARGET,
+  COLD_DIP_TARGET,
+  FINAL_LANTERN_GRACE,
   MAX_SCORE,
   SCALDING,
   WAYPOINT,
@@ -47,13 +35,14 @@ import {
   WORLD_HEIGHT,
   LEVELS,
 } from './data';
-import type { EventType, PlaceId, Point } from './data';
+import type { EventType, PlaceId, Point, BatherId } from './data';
 import { elTitle, elOver, reduceMotion, elSoak, stage, canvas } from './page';
 import { randomBetween, pick, pathLength } from './helpers';
 import { game, bestStore } from './state';
 import type { PlannedEvent, ActiveEvent, Cooked, Walk, Banner } from './state';
-import { restartMusic, sfx, music } from './sfx';
+import { restartMusic, sfx, updateSoundscape, stopSoundscape } from './sfx';
 import {
+  chapter,
   difficulty,
   himPosition,
   cookPoof,
@@ -62,6 +51,10 @@ import {
   dumplePoof,
   busy,
   monkeyIn,
+  withZenMonkey,
+  withPartner,
+  withCapybara,
+  inYuzuWarm,
   place,
   placePull,
   inBand,
@@ -71,6 +64,7 @@ import {
   HOP_TIME,
   trayLeaving,
   shooable,
+  dwelling,
 } from './status';
 import {
   splash,
@@ -92,6 +86,11 @@ import {
   shoo,
   milkHit,
   bucketHit,
+  eggHit,
+  tapEgg,
+  iceHit,
+  meltIce,
+  showTip,
 } from './twists';
 import {
   updateMassage,
@@ -105,11 +104,37 @@ import { hud, showResults, clock } from './hud';
 import { draw } from './render';
 import { buttonAt, PANEL_LEFT, TOWEL_ROW_Y } from './panel';
 
+/* ===== bather persistence ===== */
+const batherStore = stored('onsensei.bather');
+function readBather(): BatherId {
+  return batherStore.read() === 'her' ? 'her' : 'him';
+}
+game.bather = readBather();
+const btnHim = byId('pick-him');
+const btnHer = byId('pick-her');
+function syncBatherButtons(): void {
+  btnHim.classList.toggle('active', game.bather === 'him');
+  btnHer.classList.toggle('active', game.bather === 'her');
+}
+syncBatherButtons();
+btnHim.addEventListener('click', () => {
+  game.bather = 'him';
+  batherStore.save('him');
+  syncBatherButtons();
+});
+btnHer.addEventListener('click', () => {
+  game.bather = 'her';
+  batherStore.save('her');
+  syncBatherButtons();
+});
+
 /* ===== game flow ===== */
 function startGame(): void {
   unlockAudio();
   game.state = 'play';
   game.won = false;
+  game.endless = false;
+  game.finalLanternTime = 0;
   game.playTime = 0;
   game.bandLo = BAND_LO;
   game.bandHi = BAND_HI;
@@ -127,11 +152,17 @@ function startGame(): void {
   game.walk = null;
   game.cycleStep = 0;
   game.cycleTime = 0;
+  game.offStepTime = 0;
+  game.cycleHotPeak = false;
+  game.cycleColdDip = false;
+  game.cycleClean = true;
   game.curEvent = null;
+  game.nextEvent = null; // armed once chapter >= 2
   game.lastType = '';
   game.guests = [];
   game.tray = null;
-  game.trayCooldown = randomBetween(12, 18);
+  game.trayCooldown = 5; // early sake tray on Lantern 1 so players discover it naturally
+  game.sakeGivenOnLantern1 = false;
   game.sipTime = 0;
   game.happyTime = 0;
   game.banner = null;
@@ -148,23 +179,30 @@ function startGame(): void {
   game.dumpleTime = -1;
   game.dumpledOnce = false;
   game.undumpleTime = 99;
+  game.duskAlpha = 0;
+  game.nightAlpha = 0;
+  game.snowBgAlpha = 0;
+  game.seenTips = new Set<string>();
   restartMusic();
   game.tapHintTime = 5;
   game.massage = null;
   game.secretFound = false;
   game.norenTaps = [];
   game.norenSway = 0;
-  game.nextEvent = plan(16);
   resetTwists();
   elTitle.hidden = true;
   elOver.hidden = true;
   hud();
 }
-/* ---------- events: one at a time, never the same kind twice in a row, announced in the forecast ---------- */
-const EVENT_TYPES: readonly EventType[] = ['snow', 'sun', 'surge', 'bus'];
+
+/* ---------- events: progressive unlock (chapter 2: weather, chapter 4: bus tours) ---------- */
+function eventPool(): readonly EventType[] {
+  return chapter() >= 4 ? ['snow', 'sun', 'surge', 'bus'] : ['snow', 'sun', 'surge'];
+}
 function plan(when: number): PlannedEvent {
-  const types = EVENT_TYPES.filter((type) => type !== game.lastType);
-  const type = pick(types);
+  const pool = eventPool();
+  const filtered = pool.filter((type) => type !== game.lastType);
+  const type = pick(filtered.length > 0 ? filtered : pool);
   return { type, pool: pick(POOLS), startAt: when, duration: randomBetween(10, 14) };
 }
 function startEvent(planned: PlannedEvent): void {
@@ -205,16 +243,15 @@ function endEvent(event: ActiveEvent): void {
     }
   game.guests = [];
   const ramp = difficulty();
-  const gap = Math.max(9, randomBetween(14, 22) / Math.sqrt(ramp));
+  const gap = Math.max(8, randomBetween(12, 19) / Math.sqrt(ramp));
   game.nextEvent = plan(game.playTime + gap);
   game.curEvent = null;
 }
+
 function gameOver(): void {
   game.state = 'over';
-  game.overTime = game.won ? 2.4 : 1.1;
-  // Cooked: he lost while above SCALDING, or within COOKED_GRACE seconds of it (the heat lags as
-  // he climbs out). Then he boils over into a dumpling and the panel waits for it.
-  // A dumpling already (or on the way) skips the build-up it has had.
+  game.overTime = game.won && !game.endless ? 2.4 : 1.1;
+  stopSoundscape();
   if (!game.won && (game.dumpleTime >= 0 || game.playTime - game.lastScaldAt <= COOKED_GRACE)) {
     const at = himPosition();
     const poof = cookPoof();
@@ -225,36 +262,42 @@ function gameOver(): void {
         ? (game.dumpleTime / DUMPLE_POOF) * poof
         : 0;
     game.cooked = { x: at.x, y: at.y, inPool: !at.onFoot, time };
-    game.walk = null; // he stops where he is
-    game.bodyEffects = []; // no sweat on a dumpling
+    game.walk = null;
+    game.bodyEffects = [];
     game.overTime = reduceMotion ? COOKED_PANEL_REDUCED : COOKED_PANEL - Math.min(time, poof);
     if (already) sfx.ding();
     else if (reduceMotion) sfx.poof();
-    else if (game.dumpleTime < 0) sfx.sizzle(); // a dumpling on the way is sizzling already
+    else if (game.dumpleTime < 0) sfx.sizzle();
     game.dumpleTime = -1;
   } else if (!game.won) sfx.over();
   let base = Math.floor(game.points);
   let bonus = '';
-  if (game.won) {
-    // reaching totonou: a win bonus, plus more for doing it fast and staying calm
-    const speed = Math.max(0, Math.round((PAR - game.playTime) * 40));
+  if (game.won && !game.endless) {
+    const speed = Math.max(0, Math.round((PAR - game.playTime) * SPEED_BONUS_PER_SEC));
     const calm = Math.round(game.zen * 20);
     base += 5000 + speed + calm;
     bonus = t('TOTONOU +5000<br>SPEED +{speed} &middot; CALM +{calm}', { speed, calm });
-  }
-  game.score = Math.min(MAX_SCORE, Math.round(base * game.curLevel.m));
-  reportScore(game.score);
-  if (game.score > game.best) {
-    game.best = game.score;
-    bestStore.save(game.best);
+    game.score = Math.min(MAX_SCORE, Math.round(base * game.curLevel.m));
+    reportScore(game.score);
+    if (game.score > game.best) {
+      game.best = game.score;
+      bestStore.save(game.best);
+    }
+  } else if (!game.endless) {
+    game.score = Math.min(MAX_SCORE, Math.round(base * game.curLevel.m));
+    reportScore(game.score);
+    if (game.score > game.best) {
+      game.best = game.score;
+      bestStore.save(game.best);
+    }
   }
   showResults(base, bonus);
 }
 
-/* ---------- the cooked-dumpling ending: red, steam, POOF, a steamed dumpling (drawn in dumpling.ts) ---------- */
-const COOKED_GRACE = 2; // seconds after he was last scalding that a loss still counts as overheating
-const COOKED_PANEL = 3.3; // seconds before the results panel shows
-const COOKED_PANEL_REDUCED = 1.4; // with reduced motion there is no build-up: he is a dumpling at once
+/* ---------- the cooked-dumpling ending ---------- */
+const COOKED_GRACE = 2;
+const COOKED_PANEL = 3.3;
+const COOKED_PANEL_REDUCED = 1.4;
 function updateCooked(cooking: Cooked, deltaSeconds: number): void {
   const before = cooking.time;
   cooking.time += deltaSeconds;
@@ -267,11 +310,8 @@ function updateCooked(cooking: Cooked, deltaSeconds: number): void {
   }
 }
 
-/* ---------- a dumpling while scalding: above SCALDING in play he boils over into the dumpling ---------- */
-/* It is only a look: the overheating penalties are the downside. He stays a dumpling (sitting in
-   the pool, hopping along the path, sitting on the deck, all steaming) until he cools below
-   UNDUMPLE_AT, then pops back. Losing as one plays the cooked ending without its build-up. */
-const UNDUMPLE_AT = 70; // below this heat he is himself again (well under SCALDING, so it doesn't flicker)
+/* ---------- a dumpling while scalding ---------- */
+const UNDUMPLE_AT = 70;
 function updateDumpled(deltaSeconds: number): void {
   game.undumpleTime += deltaSeconds;
   if (game.dumpleTime < 0) {
@@ -311,13 +351,20 @@ function dumplePoofOut(): void {
   const top = y - (onFoot ? 12 : 7);
   sfx.unpoof();
   poofCloud(x, top, 10, 0.6);
-  pop(x, top - 16, t('UN-DUMPLED!'), '#bfe8ff', 1.3);
+  if (!game.walk && game.spot === 'cold') {
+    const earned = 120 * game.multiplier;
+    game.points += earned;
+    game.zen = Math.min(100, game.zen + 10);
+    pop(x, top - 16, t('AL DENTE! +{n}', { n: earned }), '#8fd14f', 1.5);
+  } else {
+    pop(x, top - 16, t('UN-DUMPLED!'), '#bfe8ff', 1.3);
+  }
   game.undumpleTime = 0;
 }
 
 /* ---------- walking: out of the water at the rim, along the stone path, in at the next rim ---------- */
-const WALK_SPEED = 40; // world pixels per second
-const SHORTEST_WALK = 0.7; // seconds: a fresh short walk still reads as a walk
+const WALK_SPEED = 40;
+const SHORTEST_WALK = 0.7;
 
 function goTo(destination: PlaceId): void {
   if (game.state !== 'play') return;
@@ -355,7 +402,6 @@ function goTo(destination: PlaceId): void {
   const end: Point =
     destination === 'deck' ? [PLACES.deck.x, PLACES.deck.y] : PLACES[destination].rim;
   const path: Point[] = [[startX, startY]];
-  // the upper places (the hot pool's rim and the deck) are joined directly; anything lower goes via the waypoint
   if (
     !(startY < 92 && end[1] < 92) &&
     Math.abs(startX - WAYPOINT[0]) + Math.abs(startY - WAYPOINT[1]) > 3
@@ -368,7 +414,6 @@ function goTo(destination: PlaceId): void {
     x: startX,
     y: startY,
     destination,
-    // a fresh short walk takes at least SHORTEST_WALK; a change of mind mid-walk goes at full speed
     speed: fresh ? Math.min(WALK_SPEED, pathLength(path) / SHORTEST_WALK) : WALK_SPEED,
     time: game.walk ? game.walk.time : 0,
     dirX: 1,
@@ -377,9 +422,10 @@ function goTo(destination: PlaceId): void {
     slipped: game.walk ? game.walk.slipped : false,
   };
 }
+
 function arrive(finished: Walk): void {
   const destination = finished.destination;
-  const rinseOnTheWay = game.rinseQueued && destination === 'deck';
+  const detourOk = (game.rinseQueued || game.milkQueued) && destination === 'deck';
   game.walk = null;
   game.spot = destination;
   if (destination !== 'deck') {
@@ -388,59 +434,95 @@ function arrive(finished: Walk): void {
     etiquette(destination);
   } else {
     sfx.step();
+    if (game.cycleStep === 1 && !detourOk) game.deckDetourTime = 1.5;
     if (game.milkQueued && game.milk) drinkMilk();
     if (game.rinseQueued) startRinse();
   }
   game.milkQueued = false;
   game.rinseQueued = false;
-  // the totonou order: HOT, then COLD, then REST. Going back to the same step is fine, anything else starts over.
-  // A quick rinse at the bucket on the way to COLD is allowed.
-  if (game.cycleStep === 1 && destination !== 'cold' && destination !== 'hot' && !rinseOnTheWay)
+  // WARM is a sanctuary: visiting it PAUSES cycleStep instead of resetting!
+  if (destination === 'warm') {
+    game.cycleTime = 0;
+    return;
+  }
+  // Preserving step 1 for rinse/milk detours or brief deck grace window
+  if (game.cycleStep === 1 && destination !== 'cold' && destination !== 'hot' && !detourOk) {
+    if (game.deckDetourTime <= 0) {
+      game.cycleStep = 0;
+      game.cycleHotPeak = false;
+      game.cycleColdDip = false;
+    }
+  } else if (game.cycleStep === REST_STEP && destination !== 'deck' && destination !== 'cold') {
     game.cycleStep = 0;
-  else if (game.cycleStep === REST_STEP && destination !== 'deck' && destination !== 'cold')
-    game.cycleStep = 0;
+    game.cycleHotPeak = false;
+    game.cycleColdDip = false;
+  }
   game.cycleTime = 0;
 }
-// A cold towel on his head: for 6 s his heat cannot rise.
+
+// A cold towel: instant -10 heat relief + 5.5s heat-rise shield, usable anywhere when hot!
 function useTowel(): void {
   if (game.state !== 'play') return;
-  if (game.walk || game.spot === 'deck') {
+  if ((game.walk || game.spot === 'deck') && game.heat <= game.bandHi) {
     pop(PLACES.deck.x, PLACES.deck.y - 34, t('SOAK FIRST'), '#bfe8ff', 1);
     sfx.nope();
     return;
   }
   if (game.towelTime > 0) return;
   if (game.towels <= 0) {
-    pop(PLACES[game.spot].x, PLACES[game.spot].y - 22, t('NO TOWELS'), '#ff7a8a', 1);
+    const pos = himPosition();
+    pop(pos.x, pos.y - 22, t('NO TOWELS'), '#ff7a8a', 1);
     sfx.nope();
     return;
   }
   game.towels--;
-  game.towelTime = 6;
+  game.towelTime = 5.5;
+  game.heat = Math.max(0, game.heat - 10);
   sfx.towel();
-  pop(PLACES[game.spot].x, PLACES[game.spot].y - 22, 'AAAH...', '#bfe8ff', 1.2);
+  const pos = himPosition();
+  pop(pos.x, pos.y - 22, 'AAAH...', '#bfe8ff', 1.2);
 }
-// The cycle is complete: points, a bigger multiplier, a towel back, and maybe the win.
+
+// The cycle is complete: points, PERFECT grading, multiplier, towel, and maybe win (unless endless).
 function totonou(): void {
-  const earned = 200 * game.multiplier;
+  const perfect = game.cycleHotPeak && game.cycleColdDip && game.cycleClean;
+  const baseEarned = 300 * game.multiplier;
+  const perfectBonus = perfect ? 150 * game.multiplier : 0;
+  const earned = baseEarned + perfectBonus;
   game.points += earned;
   game.totonouCount++;
-  reportProgress(game.totonouCount, GOAL); // for the backoffice analytics
-  const shown: Banner = { age: 0, points: earned, multiplier: game.multiplier, win: false };
+  reportProgress(Math.min(game.totonouCount, GOAL), GOAL);
+  const shown: Banner = {
+    age: 0,
+    points: earned,
+    multiplier: game.multiplier,
+    win: false,
+    perfect,
+  };
   game.banner = shown;
+  if (perfect) {
+    game.zen = Math.min(100, game.zen + 15);
+    sfx.perfect();
+  } else {
+    sfx.toto();
+  }
   game.multiplier = Math.min(MAX_MULTIPLIER, game.multiplier + 1);
   game.towels = Math.min(MAX_TOWELS, game.towels + 1);
   game.cycleStep = 0;
   game.cycleTime = 0;
+  game.offStepTime = 0;
+  game.cycleHotPeak = false;
+  game.cycleColdDip = false;
+  game.cycleClean = true;
   game.happyTime = 3;
-  sfx.toto();
-  sparkle(PLACES.deck.x, PLACES.deck.y - 20, 24);
-  if (game.totonouCount >= GOAL) {
+  sparkle(PLACES.deck.x, PLACES.deck.y - 20, perfect ? 32 : 24);
+  if (game.totonouCount >= GOAL && !game.endless) {
     game.won = true;
     shown.win = true;
     gameOver();
   }
 }
+
 function useBucket(): void {
   if (game.state !== 'play' || game.rinseTime > 0) return;
   if (!game.walk && game.spot === 'deck') {
@@ -448,8 +530,9 @@ function useBucket(): void {
     return;
   }
   goTo('deck');
-  if (game.walk?.destination === 'deck') game.rinseQueued = true; // walk up to the bucket first
+  if (game.walk?.destination === 'deck') game.rinseQueued = true;
 }
+
 function useMilk(): void {
   if (game.state !== 'play') return;
   if (!game.walk && game.spot === 'deck') {
@@ -461,16 +544,28 @@ function useMilk(): void {
 }
 
 /* ===== the frame update ===== */
+function updateLighting(deltaSeconds: number): void {
+  const targetDusk = game.endless || game.totonouCount >= 4 ? 0 : game.totonouCount >= 2 ? 1 : 0;
+  const targetNight = game.endless || game.totonouCount >= 4 ? 1 : 0;
+  const targetSnow = game.curEvent?.type === 'snow' ? 1 : 0;
+  const rate = deltaSeconds * 0.45;
+  const move = (cur: number, target: number): number =>
+    cur < target ? Math.min(target, cur + rate) : Math.max(target, cur - rate);
+  game.duskAlpha = move(game.duskAlpha, targetDusk);
+  game.nightAlpha = move(game.nightAlpha, targetNight);
+  game.snowBgAlpha = move(game.snowBgAlpha, targetSnow);
+}
+
 function update(deltaSeconds: number): void {
   game.now += deltaSeconds;
   if (game.massage) {
-    // the onsen holds its breath: no heat, prune, zen, events or walking until the cutscene ends
     updateMassage(game.massage, deltaSeconds);
     return;
   }
   game.norenSway = Math.max(0, game.norenSway - deltaSeconds);
   const playing = game.state === 'play';
-  updateAmbient(deltaSeconds); // the title screen keeps the onsen alive
+  updateLighting(deltaSeconds);
+  updateAmbient(deltaSeconds);
   if (game.walk) updateWalk(game.walk, deltaSeconds);
   if (playing) updatePlay(deltaSeconds);
   if (game.cooked) updateCooked(game.cooked, deltaSeconds);
@@ -483,14 +578,26 @@ function update(deltaSeconds: number): void {
   updateBodyEffects(deltaSeconds);
 }
 
-// One frame of play. Order matters: totonou() (in updateCycle) may end the game with a win, and
-// then the rest of the frame's play logic is skipped so the game ends only once.
 function updatePlay(deltaSeconds: number): void {
   game.playTime += deltaSeconds;
-  music(deltaSeconds);
+  updateSoundscape(deltaSeconds, {
+    totonouCount: game.totonouCount,
+    endless: game.endless,
+    sakura: game.sakura !== null,
+    zen: game.zen,
+    heat: game.heat,
+    eventType: game.curEvent?.type ?? null,
+    massage: false,
+  });
   updateBody(deltaSeconds);
   updateDumpled(deltaSeconds);
-  // points are totted up and shown once a second
+  // Anti-stall nudge on Lantern 5 (4/5 complete)
+  if (game.totonouCount === GOAL - 1 && !game.endless) {
+    game.finalLanternTime += deltaSeconds;
+    if (game.finalLanternTime >= FINAL_LANTERN_GRACE) {
+      showTip('finish5', 80, 32, t('FINISH 5TH LANTERN!'), '#ffd84a');
+    }
+  }
   game.secondTime += deltaSeconds;
   if (game.secondTime >= 1) {
     game.secondTime -= 1;
@@ -512,7 +619,11 @@ function updatePlay(deltaSeconds: number): void {
   hud();
   elSoak.textContent = t('SOAK {time}', { time: clock(game.playTime) });
   updateCycle(deltaSeconds);
-  if (game.state !== 'play') return; // totonou() may have ended the game
+  if (game.state !== 'play') return;
+  // Arm weather events once chapter >= 2
+  if (chapter() >= 2 && !game.curEvent && !game.nextEvent) {
+    game.nextEvent = plan(game.playTime + 6);
+  }
   if (!game.curEvent && game.nextEvent && game.playTime >= game.nextEvent.startAt)
     startEvent(game.nextEvent);
   if (game.curEvent && game.playTime >= game.curEvent.endAt) endEvent(game.curEvent);
@@ -522,7 +633,6 @@ function updatePlay(deltaSeconds: number): void {
   game.sipTime = Math.max(0, game.sipTime - deltaSeconds);
   game.happyTime = Math.max(0, game.happyTime - deltaSeconds);
   game.tapHintTime = Math.max(0, game.tapHintTime - deltaSeconds);
-  // a soft warning bleep when he is losing it
   game.warnTime -= deltaSeconds;
   if (game.zen < 30 && game.warnTime <= 0) {
     sfx.warn();
@@ -531,18 +641,15 @@ function updatePlay(deltaSeconds: number): void {
   if (game.zen <= 0) gameOver();
 }
 
-// Heat, prune and zen, and the points he earns for being comfortable.
 function updateBody(deltaSeconds: number): void {
   const ramp = difficulty();
   const here = place();
-  const heatSpeedUp = 1 + (ramp - 1) * (here === 'hot' || here === 'cold' ? 0.5 : 0.9); // the extremes speed up less
-  const harmSpeedUp = 0.75 + (ramp - 1) * 0.55; // pruning and zen loss speed up with difficulty
+  const heatSpeedUp = 1 + (ramp - 1) * (here === 'hot' || here === 'cold' ? 0.5 : 0.9);
+  const harmSpeedUp = 0.75 + (ramp - 1) * 0.55;
   const pull = placePull(here);
-  // the band narrows to 42..58 by ~2 min of WARM, then creeps on
   const narrow = Math.min(7, (ramp - 1) * BAND_NARROWING + Math.max(0, game.playTime - 108) / 100);
   game.bandLo = BAND_LO + narrow;
   game.bandHi = BAND_HI - narrow;
-  // heat: pulled toward the place's target; a cold towel stops it rising
   const gap = pull.targetHeat - game.heat;
   let heatStep = pull.heatRate * heatSpeedUp * deltaSeconds;
   if (gap > 0 && game.towelTime > 0) heatStep = 0;
@@ -558,10 +665,20 @@ function updateBody(deltaSeconds: number): void {
     0,
     100,
   );
-  if (game.heat > SCALDING) game.lastScaldAt = game.playTime;
+  if (game.heat > SCALDING) {
+    game.lastScaldAt = game.playTime;
+    game.cycleClean = false;
+  }
+  if (game.heat < FREEZING) {
+    game.cycleClean = false;
+  }
   const comfy = inBand();
   const pruny = game.prune >= PRUNY_AT;
-  if (comfy && !pruny) game.zen += 4 * deltaSeconds;
+  // WARM sanctuary heals faster (+6/s, or +8/s with Yuzu!)
+  const baseHeal = inYuzuWarm() ? 8 : here === 'warm' ? 6 : 4;
+  if (comfy && !pruny) game.zen += baseHeal * deltaSeconds;
+  // Friendly companions heal Zen passively in any pool
+  if (withZenMonkey() || withPartner() || withCapybara()) game.zen += 3 * deltaSeconds;
   if (!comfy)
     game.zen -=
       (game.heat < FREEZING || game.heat > SCALDING ? 12 : 6) * harmSpeedUp * deltaSeconds;
@@ -577,17 +694,38 @@ function updateBody(deltaSeconds: number): void {
   }
   if (game.zen > 40) game.lowArmed = true;
   if (comfy && !pruny && !crowded()) {
+    const companionBonus = withZenMonkey() || withPartner() ? 1.5 : 1;
+    const stallFactor =
+      game.totonouCount === GOAL - 1 &&
+      !game.endless &&
+      game.finalLanternTime >= FINAL_LANTERN_GRACE
+        ? 0.25
+        : 1;
     const gain =
-      10 * PLACES[here].pointsFactor * game.multiplier * (game.sakura ? 2 : 1) * deltaSeconds;
+      10 *
+      PLACES[here].pointsFactor *
+      game.multiplier *
+      (game.sakura ? 2 : 1) *
+      companionBonus *
+      stallFactor *
+      deltaSeconds;
     game.points += gain;
     game.secondPoints += gain;
   }
 }
-// The totonou cycle: stay CYCLE_STEPS[step].need seconds in the right place to move on.
+
 function updateCycle(deltaSeconds: number): void {
+  if (dwelling()) {
+    game.offStepTime = 0;
+  } else {
+    game.offStepTime += deltaSeconds;
+  }
   if (game.walk) return;
   const step = cycleStepAt(game.cycleStep);
   if (game.spot !== step.place) return;
+  // Track thermal contrast flags for PERFECT TOTONOU!
+  if (game.cycleStep === 0 && game.heat >= HOT_PEAK_TARGET) game.cycleHotPeak = true;
+  if (game.cycleStep === 1 && game.heat <= COLD_DIP_TARGET) game.cycleColdDip = true;
   game.cycleTime += deltaSeconds;
   if (game.cycleTime < step.need) return;
   if (game.cycleStep === REST_STEP) {
@@ -596,18 +734,20 @@ function updateCycle(deltaSeconds: number): void {
   }
   game.cycleStep++;
   game.cycleTime = 0;
+  game.offStepTime = 0;
   sfx.pip();
   if (game.cycleStep === 1) pop(PLACES.hot.x, PLACES.hot.y - 22, t('NOW COLD!'), '#7fc8ff', 1.2);
   else pop(PLACES.cold.x, PLACES.cold.y - 22, t('NOW REST!'), '#ffd84a', 1.2);
 }
 
-// Walking: along the path, slowed (and once tripped up) by icy stones.
+// Walking: 1.28x faster panicked hops while dumpled!
 function updateWalk(current: Walk, deltaSeconds: number): void {
   const [nextX, nextY] = need(current.path[current.segment + 1], 'next waypoint');
   const deltaX = nextX - current.x;
   const deltaY = nextY - current.y;
   const distance = Math.hypot(deltaX, deltaY);
-  let stepLength = current.speed * deltaSeconds;
+  const speedMul = dumpled() ? 1.28 : 1;
+  let stepLength = current.speed * speedMul * deltaSeconds;
   current.time += deltaSeconds;
   if (distance > 0.01) {
     current.dirX = deltaX / distance;
@@ -643,7 +783,6 @@ function updateWalk(current: Walk, deltaSeconds: number): void {
       current.y += (deltaY / distance) * stepLength;
     }
   }
-  // a footstep every other walk frame (8 frames a second); a hopping dumpling only lands every HOP_TIME
   if (
     !arrived &&
     Math.floor(current.time * 8) !== Math.floor((current.time - deltaSeconds) * 8) &&
@@ -652,14 +791,16 @@ function updateWalk(current: Walk, deltaSeconds: number): void {
     sfx.step();
 }
 
-/* ---------- a tray of sake drifts across his pool now and then: tap it for points ---------- */
+/* ---------- sake tray ---------- */
 function updateTray(deltaSeconds: number): void {
   if (!game.tray && !game.walk && game.spot !== 'deck') {
     game.trayCooldown -= deltaSeconds;
     if (game.trayCooldown <= 0) {
+      // On Lantern 1, only give one early introductory sake tray
+      if (chapter() === 1 && game.sakeGivenOnLantern1) return;
+      game.sakeGivenOnLantern1 = true;
       const pool = PLACES[game.spot];
       const trayY = pool.y + 5;
-      // half the pool's width at the tray's line
       const half =
         pool.waterRadiusX *
         Math.sqrt(Math.max(0.2, 1 - Math.pow((trayY - pool.waterY) / pool.waterRadiusY, 2)));
@@ -670,8 +811,8 @@ function updateTray(deltaSeconds: number): void {
         endX: pool.waterX + direction * (half - 2),
         y: trayY,
         direction,
-        speed: (2 * half - 4) / 6.5, // crosses in 6.5 s
-        fade: 0, // fade: 0..1 in, then counts on to 1.6 out
+        speed: (2 * half - 4) / 6.5,
+        fade: 0,
         taken: false,
         lost: false,
       };
@@ -688,19 +829,22 @@ function updateTray(deltaSeconds: number): void {
 
 /* ===== input ===== */
 function himHit(x: number, y: number): boolean {
-  if (game.walk || game.spot === 'deck') return false;
+  const pos = himPosition();
+  if (pos.onFoot) {
+    return (
+      game.heat > game.bandHi && Math.abs(x - pos.x) <= 11 && y >= pos.y - 26 && y <= pos.y + 2
+    );
+  }
   const pool = PLACES[game.spot];
   return Math.abs(x - pool.x) <= (dumpled() ? 12 : 10) && y >= pool.y - 17 && y <= pool.y + 4;
 }
-/** Where a scene tap pulls toward each place: a centre and how far its pull reaches (x and y). */
 const TAP_PULL: Record<PlaceId, readonly [x: number, y: number, reachX: number, reachY: number]> = {
   hot: [PLACES.hot.waterX, PLACES.hot.waterY, 30, 22],
   warm: [PLACES.warm.waterX, PLACES.warm.waterY, PLACES.warm.tapRadiusX, PLACES.warm.tapRadiusY],
   cold: [PLACES.cold.waterX, PLACES.cold.waterY, PLACES.cold.tapRadiusX, PLACES.cold.tapRadiusY],
-  deck: [52, 58, 34, 22], // the wooden deck in front of the house
+  deck: [52, 58, 34, 22],
 };
 const PLACE_IDS: readonly PlaceId[] = ['hot', 'warm', 'cold', 'deck'];
-// The place nearest a scene tap, each distance scaled by how far that place's pull reaches.
 function nearestPlace(x: number, y: number): PlaceId {
   let nearest: PlaceId = 'deck';
   let nearestDistance = Infinity;
@@ -714,8 +858,7 @@ function nearestPlace(x: number, y: number): PlaceId {
   }
   return nearest;
 }
-// A tap at world (x, y): the sake tray first, then the twists, him, the noren, the nearest place;
-// in the panel, the place buttons and the towels.
+
 function tap(x: number, y: number): void {
   if (game.state !== 'play') return;
   if (game.massage) {
@@ -734,7 +877,7 @@ function tap(x: number, y: number): void {
     game.zen = Math.min(100, game.zen + 10);
     game.heat = Math.min(100, game.heat + 12);
     game.sipTime = 2.2;
-    pop(game.tray.x, game.tray.y - 16, t('+{n} KANPAI!', { n: earned }), '#ffd84a', 1.4);
+    pop(game.tray.x, game.tray.y - 16, t('+{n} KANPAI! +HEAT', { n: earned }), '#ffd84a', 1.4, 5);
     sfx.sake();
     sparkle(game.tray.x, game.tray.y - 6, 10);
     return;
@@ -744,12 +887,21 @@ function tap(x: number, y: number): void {
       shoo();
       return;
     }
+    if (eggHit(x, y)) {
+      if (game.egg?.state === 'ready') game.seenTips.add('eggDone');
+      tapEgg();
+      return;
+    }
     if (milkHit(x, y)) {
       useMilk();
       return;
     }
     if (bucketHit(x, y)) {
       useBucket();
+      return;
+    }
+    if (iceHit(x, y)) {
+      meltIce();
       return;
     }
     if (himHit(x, y)) {
@@ -768,12 +920,14 @@ function tap(x: number, y: number): void {
     y >= TOWEL_ROW_Y - 3 &&
     y <= TOWEL_ROW_Y + 9
   )
-    useTowel(); // the towel icons in the panel work too
+    useTowel();
 }
+
 stage.addEventListener('pointerdown', (event) => {
   const at = worldPoint(canvas, event, WORLD_WIDTH, WORLD_HEIGHT);
   tap(at.x, at.y);
 });
+
 window.addEventListener('keydown', (event) => {
   const key = event.key;
   if (game.massage) {
@@ -802,6 +956,7 @@ window.addEventListener('keydown', (event) => {
     if (shooable()) shoo();
   }
 });
+
 const toggleMute = muteButton(byId('mute'));
 onLevelPick(LEVELS, (level) => {
   game.curLevel = level;
@@ -809,10 +964,20 @@ onLevelPick(LEVELS, (level) => {
   game.levelIndex = index === 1 ? 1 : index === 2 ? 2 : 0;
   startGame();
 });
+byId('endless').addEventListener('click', () => {
+  game.endless = true;
+  game.state = 'play';
+  game.finalLanternTime = 0;
+  game.zen = Math.max(game.zen, 70);
+  elOver.hidden = true;
+  restartMusic();
+  hud();
+});
 byId('levels').addEventListener('click', () => {
   game.state = 'title';
-  game.cooked = null; // he is himself again behind the title
+  game.cooked = null;
   game.dumpleTime = -1;
+  stopSoundscape();
   elOver.hidden = true;
   elTitle.hidden = false;
 });

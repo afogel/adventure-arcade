@@ -59,13 +59,33 @@
         color: #ffb7c9;
       }
       .panel .rules {
-        font-size: 3cqw;
-        line-height: 1.75;
-        white-space: nowrap;
-        text-align: start;
+        font-size: 2.75cqw;
+        line-height: 1.85;
+        text-align: center;
         display: inline-block;
+        margin: 1cqw 0 2.5cqw;
+      }
+      .panel .dim.noren-hint {
+        margin-top: 2.2cqw;
+      }
+      .bathers {
+        display: flex;
+        justify-content: center;
+        gap: 2.5cqw;
+        margin: 1cqw 0 2.5cqw;
       }
       .btn {
+        color: #1b1530;
+      }
+      .btn.bather {
+        font-size: 3cqw;
+        padding: 0.7em 1.6em;
+        border-width: 0.65cqw;
+        background: #3a3160;
+        color: #fff6e6;
+      }
+      .btn.bather.active {
+        background: #8fd14f;
         color: #1b1530;
       }
       .pick {
@@ -82,9 +102,18 @@
       }
       .btn.ghost {
         background: #3a3160;
+        color: #fff6e6;
+      }
+      .btn.soak-on {
+        background: #5aa8ff;
+        color: #1b1530;
+        margin-bottom: 2cqw;
       }
       .lv {
         color: #ff4a7a;
+      }
+      .g {
+        color: #8fd14f;
       }
       .y {
         color: #ffd84a;
@@ -121,29 +150,26 @@
           <p class="pink" data-i18n="For our first time<br />in Japan">
             For our first time<br />in Japan
           </p>
-          <p data-i18n="Tap a pool or a button<br />to walk him. TOTONOU!">
-            Tap a pool or a button<br />to walk him. TOTONOU!
-          </p>
           <p class="rules" data-i18n="rules">
-            <span class="g">GREEN HEAT</span> = points<br /><span class="r">HOT</span> 44&deg; big
-            pts, prunes<br /><span class="b">COLD</span> 17&deg; chills, no prune<br /><span
-              class="y"
-              >DECK</span
-            >
-            dries, cools slow<br /><span class="lv">HOT&gt;COLD&gt;REST</span> = TOTONOU<br /><span
-              class="lv"
-              >GOAL</span
-            >
-            5 TOTONOU, fast!<br /><span class="y">TAP HIM</span> cold towel<br /><span class="y"
-              >TAP</span
-            >
-            sake, milk, monkeys<br /><span class="b">ATTENDANT?</span> tap bucket<br /><span
-              class="lv"
-              >SAKURA</span
-            >
-            x2, <span class="b">SNOW</span> = ice
+            <span class="lv">HOT &gt; COLD &gt; DECK</span> = TOTONOU!<br />Keep heat in the
+            <span class="g">GREEN</span> zone<br />Light <span class="y">5 lanterns</span> to master
+            the onsen
           </p>
-          <p class="dim" data-i18n>Psst... the noren?</p>
+          <p class="pick" data-i18n>BATHER</p>
+          <div class="bathers">
+            <button
+              class="btn bather active"
+              id="pick-him"
+              data-bather="him"
+              type="button"
+              data-i18n
+            >
+              HIM
+            </button>
+            <button class="btn bather" id="pick-her" data-bather="her" type="button" data-i18n>
+              HER
+            </button>
+          </div>
           <p class="pick" data-i18n>PICK A LEVEL</p>
           <div class="lvls">
             <button class="btn lvl l0" data-level="0" type="button" data-i18n>
@@ -154,6 +180,7 @@
               SCALDING <span>x2</span>
             </button>
           </div>
+          <p class="dim noren-hint" data-i18n>Psst... the noren?</p>
         </div>
       </div>
       <div class="overlay" id="over" hidden>
@@ -173,6 +200,9 @@
           <p class="dim" id="bonus"></p>
           <p class="pink" id="secret" hidden data-i18n>SECRET MASSAGE FOUND!</p>
           <p class="dim" id="mode"></p>
+          <button class="btn soak-on" id="endless" type="button" hidden data-i18n>
+            KEEP SOAKING
+          </button>
           <button class="btn" id="again" type="button" data-i18n>AGAIN</button>
           <button class="btn ghost" id="levels" type="button" data-i18n>LEVELS</button>
         </div>

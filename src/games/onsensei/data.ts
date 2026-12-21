@@ -6,6 +6,8 @@ export type Point = readonly [number, number];
 export type PoolId = 'hot' | 'warm' | 'cold';
 /** Where he can be: one of the pools, or the deck. */
 export type PlaceId = PoolId | 'deck';
+/** Playable bather character. */
+export type BatherId = 'him' | 'her';
 
 // A 160x240 pixel world drawn at 4x: the scene on top, the status panel below it.
 export const WORLD_WIDTH = 160;
@@ -27,7 +29,13 @@ export const MAX_TOWELS = 3;
 export const MAX_MULTIPLIER = 5;
 export const MAX_SCORE = 200000;
 export const GOAL = 5; // GOAL totonou cycles win the game
-export const PAR = 240; // each second under PAR is a speed bonus
+export const PAR = 180; // each second under PAR is a speed bonus
+export const SPEED_BONUS_PER_SEC = 55;
+export const HOT_PEAK_TARGET = 64; // thermal contrast target for Perfect Totonou
+export const COLD_DIP_TARGET = 52;
+export const FINAL_LANTERN_GRACE = 25; // seconds on lantern 5 before passive soak points taper
+export const EGG_COOK_TIME = 8; // seconds for onsen tamago to hit soft-boiled window
+export const EGG_READY_WINDOW = 6; // seconds it stays golden ready
 
 /* ---------- the onsen ---------- */
 /** A place he can be, with the heat it pulls him toward. */
@@ -77,7 +85,7 @@ export const PLACES: { hot: Pool; warm: Pool; cold: Pool; deck: Place } = {
     rim: [104, 77],
     targetHeat: 100,
     heatRate: 7,
-    prunePerSecond: 4.2,
+    prunePerSecond: 3.8,
     pointsFactor: 3,
     guestSeats: [
       [-11, 3],
@@ -97,9 +105,9 @@ export const PLACES: { hot: Pool; warm: Pool; cold: Pool; deck: Place } = {
     tapRadiusX: 38,
     tapRadiusY: 32,
     rim: [70, 112],
-    targetHeat: 72,
+    targetHeat: 66,
     heatRate: 2.2,
-    prunePerSecond: 1.7,
+    prunePerSecond: 1.0,
     pointsFactor: 2,
     guestSeats: [
       [-14, -9],
@@ -134,7 +142,7 @@ export const PLACES: { hot: Pool; warm: Pool; cold: Pool; deck: Place } = {
     name: t('DECK'),
     x: 64,
     y: 74,
-    targetHeat: 32,
+    targetHeat: 34,
     heatRate: 1.5,
     prunePerSecond: -3.5,
     pointsFactor: 0.5,
@@ -147,6 +155,8 @@ export const WAYPOINT: Point = [82, 100]; // the stone path's bend, which every 
 export const BUCKET: Point = [47, 75];
 export const MILK_CRATE: Point = [85, 75];
 export const TOWEL_SHELF: Point = [69, 45];
+export const EGG_SPOT: Point = [129, 64]; // bamboo egg basket at the HOT pool rim
+export const SPOUT_SPOT: Point = [122, 49]; // bamboo water spout feeding the HOT pool
 export const MONKEY_ENTRY: Point = [168, 80]; // off screen, in the bamboo
 export const ATTENDANT_DOOR: Point = [44, 42];
 export const ATTENDANT_POST: Point = [29, 67];
@@ -174,16 +184,16 @@ export interface CycleStep {
   place: PlaceId;
   label: string;
   colour: string;
-  /** seconds he must stay there */
+  /** base seconds he must stay there (scales gently per lantern) */
   need: number;
   /** where its "go here next" tag floats while he is elsewhere */
   tag: Point;
 }
 // The totonou cycle: HOT, then COLD, then REST, each for `need` seconds.
 export const CYCLE_STEPS: readonly CycleStep[] = [
-  { place: 'hot', label: t('1 HOT'), colour: '#ff8a3a', need: 3, tag: [111, 47] },
-  { place: 'cold', label: t('2 COLD'), colour: '#5aa8ff', need: 2, tag: [124, 86] },
-  { place: 'deck', label: t('3 REST'), colour: '#8fd14f', need: 3, tag: [46, 55] },
+  { place: 'hot', label: t('1 HOT'), colour: '#ff8a3a', need: 3.5, tag: [111, 47] },
+  { place: 'cold', label: t('2 COLD'), colour: '#5aa8ff', need: 2.2, tag: [124, 86] },
+  { place: 'deck', label: t('3 REST'), colour: '#8fd14f', need: 2.8, tag: [46, 55] },
 ];
 export const REST_STEP = 2; // the index of the last step, REST
 
@@ -205,11 +215,11 @@ export const LEVELS: readonly [Difficulty, Difficulty, Difficulty] = [
    Each entry is indexed by level: [WARM, STEAMY, SCALDING]. They also scale with the difficulty ramp. */
 type ByLevel = readonly [warm: number, steamy: number, scalding: number];
 interface TwistTuning {
-  /** seconds until the first monkey */
+  /** seconds until the first monkey (after unlock) */
   monkeyFirst: ByLevel;
   /** seconds the monkey takes to reach his goal */
   monkeyRunTime: ByLevel;
-  /** seconds until the attendant first comes out */
+  /** seconds until the attendant first comes out (after unlock) */
   attendantFirst: ByLevel;
   /** zen lost for getting in unrinsed while she watches */
   attendantPenalty: ByLevel;
@@ -221,9 +231,9 @@ interface TwistTuning {
   slipPause: ByLevel;
 }
 export const TWIST_TUNING: TwistTuning = {
-  monkeyFirst: [45, 32, 24],
+  monkeyFirst: [6, 5, 4],
   monkeyRunTime: [6.5, 5, 4.2],
-  attendantFirst: [60, 42, 32],
+  attendantFirst: [6, 5, 4],
   attendantPenalty: [6, 10, 14],
   milkLife: [14, 11, 9],
   iceSpeed: [0.65, 0.55, 0.5],

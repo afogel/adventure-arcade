@@ -1,5 +1,10 @@
-/** Onsensei's sound effects and background tune. */
+/** Onsensei's sound effects, ambient soundscape, and generative Japanese score. */
 import { beep } from '../engine/audio';
+import { ambience } from '../engine/ambience';
+import { music as createMusic } from '../engine/music';
+import type { Mood } from '../engine/music-score';
+import { SCALDING } from './data';
+import type { EventType } from './data';
 
 export const sfx = {
   step(): void {
@@ -27,6 +32,12 @@ export const sfx = {
   toto(): void {
     for (const [index, frequency] of [587, 740, 880, 1175, 880, 1175, 1480].entries())
       beep(frequency, 0.12, 'square', 0.05, 0, index * 0.08);
+    scoreMusic.bell(62, 0.65);
+  },
+  perfect(): void {
+    for (const [index, frequency] of [740, 880, 1175, 1480, 1760].entries())
+      beep(frequency, 0.14, 'triangle', 0.055, 0, index * 0.07);
+    scoreMusic.bell(67, 0.75);
   },
   warn(): void {
     beep(330, 0.08, 'square', 0.035, -60);
@@ -57,6 +68,24 @@ export const sfx = {
   slip(): void {
     beep(420, 0.18, 'sawtooth', 0.03, -260);
   },
+  melt(): void {
+    beep(620, 0.11, 'sine', 0.05, 360);
+    beep(980, 0.09, 'triangle', 0.03, 220, 0.06);
+  },
+  eggReady(): void {
+    beep(1319, 0.1, 'triangle', 0.055);
+    beep(1568, 0.14, 'triangle', 0.055, 0, 0.09);
+    beep(2093, 0.22, 'sine', 0.045, 0, 0.18);
+  },
+  eggCollect(): void {
+    for (const [index, frequency] of [659, 880, 1175, 1319].entries())
+      beep(frequency, 0.09, 'triangle', 0.055, 0, index * 0.055);
+  },
+  couple(): void {
+    beep(880, 0.14, 'sine', 0.05);
+    beep(1109, 0.16, 'sine', 0.05, 0, 0.08);
+    beep(1319, 0.22, 'sine', 0.05, 0, 0.16);
+  },
   chime(): void {
     for (const [index, frequency] of [880, 988, 1175, 1319, 1568].entries())
       beep(frequency, 0.16, 'sine', 0.04, 0, index * 0.07);
@@ -84,32 +113,128 @@ export const sfx = {
     beep(660, 0.12, 'square', 0.03, 400, 0.06);
   },
 };
-/* a calm koto-ish loop on the D major pentatonic */
-const PENTATONIC = [293.66, 329.63, 369.99, 440, 493.88, 587.33, 659.25, 739.99, 880];
-const TUNE = [
-  5, -1, 4, 3, -1, -1, 4, -1, 5, 7, -1, 5, 4, -1, 3, -1, 2, -1, 3, 4, -1, -1, 3, -1, 2, 1, -1, 0,
-  -1, -1, -1, -1,
-];
-const TUNE_STEP = 0.3; // seconds per note; -1 in TUNE is a rest
-let tuneStep = 0;
-let tuneTime = 0;
-/** Starts the tune again from its first note. */
-export function restartMusic(): void {
-  tuneStep = 0;
-  tuneTime = 0;
+
+/* ---------- generative Japanese score & cross-fading ambience ---------- */
+const MOODS = {
+  afternoon: { scale: 'yo', root: 50, phrase: 14, koto: 0.65, flute: 0.45, shade: 0.2, seed: 11 },
+  dusk: {
+    scale: 'ritsu',
+    root: 50,
+    phrase: 16,
+    pad: 0.45,
+    koto: 0.55,
+    bellEvery: 3,
+    shade: 0.35,
+    seed: 23,
+  },
+  night: {
+    scale: 'hirajoshi',
+    root: 48,
+    phrase: 18,
+    pad: 0.5,
+    flute: 0.5,
+    koto: 0.45,
+    bellEvery: 2,
+    shade: 0.5,
+    seed: 37,
+  },
+  sakura: { scale: 'yo', root: 55, phrase: 10, koto: 0.85, flute: 0.65, shade: 0.1, seed: 53 },
+  tense: { scale: 'in', root: 47, phrase: 9, pad: 0.35, koto: 0.8, shade: 0.65, seed: 71 },
+  massage: {
+    scale: 'ritsu',
+    root: 52,
+    phrase: 18,
+    pad: 0.6,
+    flute: 0.55,
+    koto: 0.25,
+    shade: 0.25,
+    seed: 89,
+  },
+} as const satisfies Record<string, Mood>;
+
+type MoodKey = keyof typeof MOODS;
+
+const scoreMusic = createMusic();
+scoreMusic.volume(0.55, 0.2);
+
+const soundAmbience = ambience({
+  water: { kind: 'water', pan: 0.15 },
+  wind: 'wind',
+  leaves: { kind: 'leaves', pan: 0.45 },
+  crickets: 'crickets',
+  drips: { kind: 'drips', pan: -0.25 },
+});
+soundAmbience.volume(0.45, 0.2);
+
+let currentMoodKey: MoodKey | null = null;
+let currentAmbKey = '';
+let soundCheckTimer = 0;
+
+export interface SoundscapeState {
+  totonouCount: number;
+  endless: boolean;
+  sakura: boolean;
+  zen: number;
+  heat: number;
+  eventType: EventType | null;
+  massage: boolean;
 }
-export function music(deltaSeconds: number): void {
-  tuneTime -= deltaSeconds;
-  if (tuneTime > 0) return;
-  tuneTime += TUNE_STEP;
-  const note = TUNE[tuneStep % TUNE.length] ?? -1;
-  const pitch = note >= 0 ? PENTATONIC[note] : undefined;
-  if (pitch !== undefined) {
-    beep(pitch, 0.5, 'triangle', 0.035);
-    beep(pitch * 2, 0.18, 'sine', 0.008);
+
+/** Resets soundscape state when starting a new game. */
+export function restartMusic(): void {
+  currentMoodKey = null;
+  currentAmbKey = '';
+  soundCheckTimer = 0;
+}
+
+/** Updates ambient layers and musical mood when game conditions change. */
+export function updateSoundscape(deltaSeconds: number, state: SoundscapeState): void {
+  soundCheckTimer -= deltaSeconds;
+  if (soundCheckTimer > 0) return;
+  soundCheckTimer = 0.5;
+
+  let moodKey: MoodKey;
+  if (state.massage) moodKey = 'massage';
+  else if (state.zen < 30 || state.heat > SCALDING) moodKey = 'tense';
+  else if (state.sakura) moodKey = 'sakura';
+  else if (state.endless || state.totonouCount >= 4) moodKey = 'night';
+  else if (state.totonouCount >= 2) moodKey = 'dusk';
+  else moodKey = 'afternoon';
+
+  if (moodKey !== currentMoodKey) {
+    currentMoodKey = moodKey;
+    scoreMusic.play(MOODS[moodKey]);
   }
-  // a soft bass on beats 1 and 3 of each bar, alternating chords every two bars
-  if (tuneStep % 8 === 0) beep(tuneStep % 32 < 16 ? 73.4 : 110, 0.9, 'sine', 0.05);
-  if (tuneStep % 8 === 4) beep(tuneStep % 32 < 16 ? 110 : 98, 0.6, 'sine', 0.03);
-  tuneStep++;
+
+  let water = state.eventType === 'surge' ? 0.65 : 0.35;
+  let wind = state.eventType === 'snow' ? 0.55 : 0.1;
+  let leaves = state.endless || state.totonouCount >= 4 ? 0.1 : 0.25;
+  let crickets =
+    state.endless || state.totonouCount >= 4 ? 0.45 : state.totonouCount >= 2 ? 0.25 : 0;
+  let drips =
+    state.endless || state.totonouCount >= 4 ? 0.25 : state.totonouCount >= 2 ? 0.15 : 0.2;
+
+  if (state.massage) {
+    water = 0;
+    wind = 0;
+    leaves = 0;
+    crickets = 0.08;
+    drips = 0;
+  }
+
+  const ambKey = `${String(water)},${String(wind)},${String(leaves)},${String(crickets)},${String(drips)}`;
+  if (ambKey !== currentAmbKey) {
+    currentAmbKey = ambKey;
+    soundAmbience.set({ water, wind, leaves, crickets, drips }, 2.2);
+  }
+}
+
+/** Fades out music and ambience on title screen or game over. */
+export function stopSoundscape(): void {
+  if (currentMoodKey === null && currentAmbKey === '') return;
+  currentMoodKey = null;
+  currentAmbKey = '';
+  soundCheckTimer = 0;
+  scoreMusic.stop(2);
+  soundAmbience.hush(1.5);
 }
