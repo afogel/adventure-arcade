@@ -23,26 +23,85 @@
       }
       #hud {
         z-index: 2;
-        padding: 1cqw 2.4cqw;
-        font-size: 3.4cqw;
+        padding: 0.9cqw 2.2cqw;
+        font-size: 3cqw;
+        background: linear-gradient(180deg, #2b180be8 0%, #3d2413de 86%, #1a0e06 100%);
+        border-bottom: 0.45cqw solid #8b6036;
+        box-shadow: 0 0.4cqw 0.8cqw #0008;
       }
       #hud .row {
         gap: 1.6cqw;
       }
-      #lives {
-        font-size: 2.8cqw;
-        color: #ff9c8a;
-        letter-spacing: 0.08em;
+      #scorewrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45em;
+        background: #f6ecd6;
+        color: #16264a;
+        border: 0.4cqw solid #231208;
+        box-shadow: 0.35cqw 0.35cqw 0 #000a;
+        padding: 0.22em 0.55em 0.22em 0.32em;
+        text-shadow: none;
+        font-size: 2.85cqw;
+        line-height: 1;
       }
-      #swatches {
-        font-size: 2.6cqw;
-        color: #9fd8ff;
+      #hanko {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: #c93e2e;
+        color: #fff4de;
+        border: 0.25cqw solid #7a1c12;
+        padding: 0.14em 0.22em;
+        font-size: 0.82em;
+        line-height: 1;
+        transition:
+          transform 0.18s ease,
+          box-shadow 0.18s ease;
+      }
+      #hanko.glow {
+        transform: scale(1.1);
+        box-shadow: 0 0 0 0.25cqw #ffd257;
+      }
+      #lives {
+        display: inline-flex;
+        align-items: center;
+        gap: 1.2cqw;
+        font-size: 2.4cqw;
+        color: #f6ecd6;
+      }
+      .cloth-pip {
+        display: inline-block;
+        width: 4.8cqw;
+        height: 3.4cqw;
+        background: #f6ecd6;
+        border: 0.4cqw solid #231208;
+        box-shadow:
+          inset 0 -0.85cqw 0 #1c3f7a,
+          0.3cqw 0.3cqw 0 #0008;
+      }
+      .cloth-pip.used {
+        background: #6c5442;
+        opacity: 0.45;
+        box-shadow: inset 0 -0.6cqw 0 #3a2a1e;
+      }
+      .lab-pill {
+        background: #234d44;
+        color: #f6ecd6;
+        border: 0.35cqw solid #d9c598;
+        padding: 0.28em 0.55em;
+        font-size: 2.1cqw;
+        text-shadow: none;
       }
       #mute {
-        font-size: 2.7cqw;
-        padding: 0.35em 0.5em;
+        font-size: 2.5cqw;
+        padding: 0.35em 0.55em;
+        background: #4a2d18;
+        border-color: #e6d7b8;
+        color: #f6ecd6;
+        box-shadow: 0.3cqw 0.3cqw 0 #1a0d05;
       }
-      /* Bottom workshop control dock: occupies y=339..480 (44cqw of 150cqw stage height) */
+      /* Bottom workshop control dock: cedar craftsman tool box (dogubako), y=339..480 */
       #controls {
         position: absolute;
         left: 0;
@@ -54,8 +113,17 @@
         flex-direction: column;
         justify-content: space-between;
         gap: 1.4cqw;
-        background: linear-gradient(180deg, #102145ee 0%, #09152ff8 100%);
-        border-top: 0.65cqw solid var(--yellow);
+        background:
+          repeating-linear-gradient(
+            180deg,
+            rgba(255, 224, 178, 0.04) 0px,
+            rgba(255, 224, 178, 0.04) 2px,
+            rgba(0, 0, 0, 0.07) 2px,
+            rgba(0, 0, 0, 0.07) 5px
+          ),
+          linear-gradient(180deg, #694224 0%, #52321a 52%, #432612 100%);
+        border-top: 0.7cqw solid #221107;
+        box-shadow: inset 0 0.55cqw 0 #9c6b3d;
         z-index: 2;
       }
       #controls[hidden] {
@@ -77,33 +145,33 @@
         flex: 1.18;
       }
       .dip-group {
-        flex: 0.86;
+        flex: 0.88;
       }
       .chip {
         font: inherit;
-        font-size: 1.68cqw;
+        font-size: 1.65cqw;
         line-height: 1.15;
-        color: var(--ink);
-        background: #1c3568;
-        border: 0.5cqw solid #9fd8ff88;
-        box-shadow: 0.4cqw 0.4cqw 0 #000;
-        padding: 0.45em 0.15em;
-        min-height: 9cqw;
+        color: #eadbc0;
+        background: #3a2110;
+        border: 0.45cqw solid #221107;
+        box-shadow: inset 0 0.4cqw 0 #241207;
+        padding: 0.4em 0.15em;
+        min-height: 9.2cqw;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 0.4cqw;
+        gap: 0.35cqw;
         cursor: pointer;
         touch-action: manipulation;
       }
       .chip[aria-pressed='true'] {
-        background: #2f5fb3;
-        color: #fff;
-        border-color: var(--yellow);
+        background: #f7eed9;
+        color: #16264a;
+        border-color: #18356b;
         box-shadow:
-          0 0 0 0.25cqw var(--yellow),
-          0.4cqw 0.4cqw 0 #000;
+          0 0 0 0.25cqw #c93e2e,
+          0.35cqw 0.35cqw 0 #1a0d05;
       }
       .chip img {
         width: 5cqw;
@@ -111,20 +179,28 @@
         image-rendering: pixelated;
         display: block;
       }
+      .dip-btn {
+        background: #462a16;
+      }
+      /* Round stoneware dye bowls seen from above */
       .swatch-dot {
-        width: 5.5cqw;
-        height: 3cqw;
-        border: 0.35cqw solid var(--ink);
+        width: 4.8cqw;
+        height: 4.8cqw;
+        border-radius: 50%;
+        border: 0.55cqw solid #d2be9c;
+        box-shadow:
+          inset 0 0.45cqw 0.6cqw #0009,
+          0 0.28cqw 0 #1a0d05;
         display: block;
       }
       .swatch-dot.sky {
-        background: linear-gradient(135deg, #2c68a8, #7cbbe8);
+        background: radial-gradient(circle at 38% 34%, #8cc6ee 0%, #3d7cb8 65%, #234f82 100%);
       }
       .swatch-dot.indigo {
-        background: linear-gradient(135deg, #0c1d4c, #244b96);
+        background: radial-gradient(circle at 38% 34%, #2d5aa8 0%, #10265e 68%, #071232 100%);
       }
       .swatch-dot.ombre {
-        background: linear-gradient(180deg, #0e2454 0%, #4b8bd0 55%, #dceaf7 100%);
+        background: linear-gradient(180deg, #0e2454 0%, #4b8bd0 56%, #eef5fb 100%);
       }
       .tool-row {
         display: grid;
@@ -132,30 +208,41 @@
         gap: 1.3cqw;
       }
       .tool-btn {
+        position: relative;
         font: inherit;
-        font-size: 1.75cqw;
+        font-size: 1.72cqw;
         line-height: 1.15;
-        color: var(--ink);
-        background: #1a2e5a;
-        border: 0.55cqw solid #fff4de88;
-        box-shadow: 0.45cqw 0.45cqw 0 #000;
+        color: #efe0c1;
+        background: linear-gradient(180deg, #382010 0%, #482b16 100%);
+        border: 0.5cqw solid #221107;
+        box-shadow: inset 0 0.45cqw 0.7cqw #1a0c04;
         padding: 0.5cqw 0.3cqw;
         min-height: 16.5cqw;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 0.8cqw;
+        gap: 0.7cqw;
         cursor: pointer;
         touch-action: manipulation;
       }
       .tool-btn[aria-pressed='true'] {
-        background: #ffd257;
-        color: #10244d;
-        border-color: #fff;
+        background: #f7eed9;
+        color: #16264a;
+        border: 0.55cqw solid #18356b;
         box-shadow:
-          0 0 0 0.3cqw #ff9f43,
-          0.45cqw 0.45cqw 0 #000;
+          inset 0 0 0 0.35cqw #fffaf0,
+          0.4cqw 0.4cqw 0 #1a0d05;
+      }
+      .tool-btn[aria-pressed='true']::after {
+        content: '';
+        position: absolute;
+        top: 0.9cqw;
+        right: 0.9cqw;
+        width: 2cqw;
+        height: 2cqw;
+        background: #c93e2e;
+        border: 0.28cqw solid #7a1c12;
       }
       .tool-btn img {
         width: 9.2cqw;
@@ -173,36 +260,41 @@
       }
       .act {
         font: inherit;
-        font-size: 2.35cqw;
+        font-size: 2.25cqw;
         line-height: 1.15;
-        color: #0b1936;
-        background: #9fd8ff;
-        border: 0.6cqw solid var(--ink);
-        box-shadow: 0.55cqw 0.55cqw 0 #000;
-        padding: 0.55em 0.25em;
+        border: 0.55cqw solid #221107;
+        box-shadow: 0.45cqw 0.45cqw 0 #1a0d05;
+        padding: 0.5em 0.25em;
         min-height: 10cqw;
         cursor: pointer;
         touch-action: manipulation;
-        flex: 1.1;
+        flex: 1.12;
         min-width: 0;
       }
       .act#swatchbtn {
-        background: #8fd14f;
+        background: #f5ebd4;
+        color: #16264a;
+        border: 0.55cqw dashed #1c3f7a;
       }
       .act#swatchbtn.empty {
         opacity: 0.45;
       }
       .act#dyebtn {
         flex: 1.45;
-        background: var(--yellow);
+        background: linear-gradient(180deg, #d84b3a 0%, #b53224 100%);
+        color: #fff6e5;
+        border: 0.6cqw solid #f6ecd6;
+        text-shadow: 0.22cqw 0.22cqw 0 #5c130b;
       }
       .act#guidebtn {
         flex: 0.72;
-        background: #ffb7a8;
+        background: #d7b887;
+        color: #2b180b;
+        border: 0.55cqw solid #221107;
       }
       .act small {
         display: block;
-        font-size: 1.7cqw;
+        font-size: 1.65cqw;
         margin-top: 0.3cqw;
         opacity: 0.85;
       }
@@ -378,9 +470,11 @@
       ></canvas>
       <div id="hud">
         <div class="row">
-          <span id="score">000000</span>
+          <span id="scorewrap">
+            <span id="hanko" aria-hidden="true">藍</span>
+            <span id="score">000000</span>
+          </span>
           <span id="lives"></span>
-          <span id="swatches"></span>
           <button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
             SND
           </button>
