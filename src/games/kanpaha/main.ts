@@ -12,6 +12,7 @@ import { initAudio, muteButton, unlockAudio } from '../engine/audio';
 import { buttonById, byId, canvasById, context2d } from '../engine/dom';
 import { img, lerp, prefersReducedMotion } from '../engine/draw';
 import { startLoop } from '../engine/loop';
+import { createPause } from '../engine/pause';
 import {
   artProblems,
   type CoupleMood,
@@ -149,6 +150,13 @@ let levelIndex = 0;
 let run: RunState = createRun(0, Math.random);
 let strip: PlacedTile[] = [];
 let bookOpen = false;
+const pause = createPause({
+  button: buttonById('pause'),
+  overlay: byId('paused'),
+  resume: buttonById('resume'),
+  leave: buttonById('leave'),
+  canPause: () => phase === 'play' && !bookOpen,
+});
 let bestSoFar = BEST_STORE.read();
 
 let animTime = 0;
@@ -523,6 +531,8 @@ function handleSpeak(): void {
 
 function showBetween(cleared: boolean, clearBonus: number): void {
   phase = 'between';
+  pause.setAvailable(false);
+  reportPlaying(false);
   if (cleared) sfxBarClear();
   else sfxGameOver();
   const bar = run.bar;
@@ -553,6 +563,8 @@ function continueNextBar(): void {
     return;
   }
   phase = 'play';
+  pause.setAvailable(true);
+  reportPlaying(true);
   displayLaugh = 0;
   coupleReaction = null;
   popups = [];
@@ -564,6 +576,7 @@ function continueNextBar(): void {
 
 function finishRun(): void {
   phase = 'over';
+  pause.setAvailable(false);
   betweenOverlay.hidden = true;
   boardEl.hidden = true;
   sayEl.hidden = true;
@@ -678,6 +691,7 @@ function startRun(pickedIndex: number): void {
   sayEl.hidden = false;
   boardEl.hidden = false;
   bookBtn.hidden = false;
+  pause.setAvailable(true);
 
   reportPlaying(true);
   reportProgress(0, BARTENDERS.length);
@@ -707,6 +721,8 @@ levelsBtn.addEventListener('click', () => {
   unlockAudio();
   sfxTap();
   phase = 'title';
+  pause.setAvailable(false);
+  reportPlaying(false);
   overOverlay.hidden = true;
   betweenOverlay.hidden = true;
   boardEl.hidden = true;
@@ -716,6 +732,13 @@ levelsBtn.addEventListener('click', () => {
 });
 
 document.addEventListener('keydown', (e) => {
+  if (pause.paused) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      pause.setPaused(false);
+    }
+    return;
+  }
   if (e.key === 'Escape' && bookOpen) {
     e.preventDefault();
     toggleBook(false);
@@ -727,6 +750,11 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (phase !== 'play') return;
+  if (e.key === 'Escape' && !bookOpen) {
+    e.preventDefault();
+    pause.setPaused(true);
+    return;
+  }
   if (e.key === 'p' || e.key === 'P') {
     e.preventDefault();
     toggleBook();
@@ -777,6 +805,7 @@ function currentCoupleMood(): CoupleMood {
 }
 
 function update(dt: number): void {
+  if (pause.paused) return;
   animTime += dt;
   const smoothRate = reduceMotion ? 1 : Math.min(1, dt * 10);
   displayLaugh = lerp(displayLaugh, run.bar.laugh, smoothRate);

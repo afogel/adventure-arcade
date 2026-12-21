@@ -8,6 +8,7 @@ import { buttonById, byId, canvasById } from '../engine/dom';
 import { clamp, prefersReducedMotion } from '../engine/draw';
 import { immersion, wantsHomeScreen } from '../engine/immerse';
 import { startLoop } from '../engine/loop';
+import { createPause } from '../engine/pause';
 import { KEEPSAKE_IMG, TITLE_IMG } from './assets.js';
 import { beginAudio, hushAudio, playEvents, syncAudioChapter } from './audio';
 import { CHAPTERS, CHAPTER_COUNT, CHAPTER_W, TRAIL_LEN, WORLD_H, WORLD_W } from './config';
@@ -96,6 +97,28 @@ let nudgeDir: -1 | 0 | 1 = 0;
 let nudgeTimer = 0;
 const keys = new Set<string>();
 let reportedChapter = 0;
+const pause = createPause({
+  button: buttonById('pause'),
+  overlay: byId('paused'),
+  resume: buttonById('resume'),
+  leave: buttonById('leave'),
+  canPause: () => state.mode === 'hike',
+  managePlaying: false,
+  onChange: (paused) => {
+    if (paused) {
+      pointer = null;
+      btnWalk = 0;
+      nudgeDir = 0;
+      nudgeTimer = 0;
+      keys.clear();
+      hushAudio();
+      immerse.leave();
+    } else {
+      immerse.enter();
+      beginAudio(state.chapter);
+    }
+  },
+});
 
 function canFinish(): boolean {
   return (
@@ -188,6 +211,7 @@ function beginHike(): void {
 
   titleEl.hidden = true;
   overEl.hidden = true;
+  pause.setAvailable(true);
   immerse.enter();
   beginAudio(state.chapter);
   syncHud();
@@ -197,6 +221,7 @@ function endHike(): void {
   if (state.mode !== 'hike') return;
   if (photos.length === 0) takePhoto(true);
   state.mode = 'over';
+  pause.setAvailable(false);
   pointer = null;
   btnWalk = 0;
   nudgeDir = 0;
@@ -329,6 +354,7 @@ function syncHud(): void {
 /* ---------- Input ---------- */
 
 stage.addEventListener('pointerdown', (event) => {
+  if (pause.paused) return;
   unlockAudio();
   immerse.stir();
   if (state.mode === 'hike') beginAudio(state.chapter);
@@ -357,7 +383,7 @@ stage.addEventListener('pointerdown', (event) => {
 });
 
 stage.addEventListener('pointermove', (event) => {
-  if (pointer?.id !== event.pointerId || state.mode !== 'hike') return;
+  if (pause.paused || pointer?.id !== event.pointerId || state.mode !== 'hike') return;
   immerse.stir();
   const coalesced =
     typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : [];
@@ -383,7 +409,7 @@ stage.addEventListener('pointermove', (event) => {
 });
 
 function releasePointer(event: PointerEvent): void {
-  if (pointer?.id !== event.pointerId) return;
+  if (pause.paused || pointer?.id !== event.pointerId) return;
   const held = state.clock - pointer.downClock;
   if (state.mode === 'hike' && !pointer.onTrail && !pointer.dragged && held < 0.55) {
     playEvents(tapWorldAt(state, state.camX + pointer.x, pointer.y));
@@ -467,6 +493,13 @@ byId('again').addEventListener('click', () => {
 
 window.addEventListener('keydown', (event) => {
   const k = event.key.toLowerCase();
+  if (pause.paused) {
+    if (k === 'escape') {
+      event.preventDefault();
+      pause.setPaused(false);
+    }
+    return;
+  }
   keys.add(k);
   if (k === 'm') {
     toggleMute();
@@ -474,6 +507,11 @@ window.addEventListener('keydown', (event) => {
   }
   if (state.mode !== 'hike') {
     if (k === 'enter' && state.mode === 'title') beginHike();
+    return;
+  }
+  if (k === 'escape') {
+    event.preventDefault();
+    pause.setPaused(true);
     return;
   }
   immerse.stir();
@@ -515,6 +553,7 @@ function resolveInput(dt: number): StepInput {
 }
 
 function update(dt: number): void {
+  if (pause.paused) return;
   immerse.update(dt);
   const events = stepState(state, dt, resolveInput(dt));
   if (events.length > 0) playEvents(events);

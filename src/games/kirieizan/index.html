@@ -418,6 +418,23 @@
         color: var(--yellow);
         margin: 0 0 0.8em;
       }
+      .btn.ghost {
+        font-size: calc(var(--u) * 2.8);
+        color: var(--ink);
+        background: #1e2f26;
+      }
+      #paused {
+        z-index: 5;
+      }
+      #paused .panel {
+        width: min(54cqw, 96cqh);
+      }
+      #paused .btn,
+      #paused .btn.ghost {
+        display: block;
+        margin: calc(var(--u) * 2.2) auto 0;
+        min-width: calc(var(--u) * 34);
+      }
       @media (prefers-reduced-motion: reduce) {
         #soundPoint {
           animation: none;
@@ -458,6 +475,16 @@
             </button>
             <button id="mute" type="button" aria-label="Mute the sound" data-i18n-attr="aria-label">
               SND
+            </button>
+            <button
+              id="pause"
+              class="hud-btn"
+              type="button"
+              hidden
+              aria-label="Pause"
+              data-i18n-attr="aria-label"
+            >
+              II
             </button>
           </div>
         </div>
@@ -517,6 +544,13 @@
               </p>
             </div>
           </div>
+        </div>
+      </div>
+      <div class="overlay" id="paused" hidden>
+        <div class="panel">
+          <h1 data-i18n>PAUSED</h1>
+          <button class="btn" id="resume" type="button" data-i18n>RESUME</button>
+          <button class="btn ghost" id="leave" type="button" data-i18n>LIBRARY</button>
         </div>
       </div>
       <div class="overlay" id="over" hidden>

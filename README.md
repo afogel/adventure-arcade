@@ -126,6 +126,7 @@ saved.
    | `ambience.ts`                   | A place's sound in layers (wind, water, leaves, birds...), cross-fading  |
    | `music.ts` (+ `music-score.ts`) | A score that writes itself in Japanese scales: pad, flute, koto, bell    |
    | `immerse.ts`                    | Full screen, screen kept awake, buttons that go when nothing is touched  |
+   | `pause.ts`                      | Pause button and pause overlay with resume and back-to-library controls  |
 
    Link `../engine/base.css` after `font.css` and keep only what differs in the game's own
    `<style>`. Write the copy in English through `t(...)` from the game's `i18n.ts`, which holds

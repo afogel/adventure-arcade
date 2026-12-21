@@ -12,6 +12,7 @@ import { muteButton, unlockAudio } from '../engine/audio';
 import { buttonById, byId, canvasById, context2d } from '../engine/dom';
 import { worldPoint } from '../engine/input';
 import { startLoop } from '../engine/loop';
+import { createPause } from '../engine/pause';
 import {
   SCALE,
   WORLD_H,
@@ -127,6 +128,17 @@ const defaultOrder: OrderDef = defaultOrders[0] ?? {
 
 let screen: Screen = 'title';
 let labMode = false;
+const pause = createPause({
+  button: buttonById('pause'),
+  overlay: byId('paused'),
+  resume: buttonById('resume'),
+  leave: buttonById('leave'),
+  canPause: () => screen === 'play',
+  managePlaying: false,
+  onChange: (paused) => {
+    reportPlaying(!paused && !labMode);
+  },
+});
 let time = 0;
 let level: LevelDef = defaultLevel;
 let orderList: readonly OrderDef[] = defaultOrders;
@@ -194,6 +206,7 @@ function showScreen(next: Screen): void {
   revealOverlay.hidden = next !== 'reveal';
   overOverlay.hidden = next !== 'over';
   controlsEl.hidden = next !== 'play';
+  pause.setAvailable(next === 'play');
   reportPlaying(next === 'play' && !labMode);
 }
 
@@ -564,7 +577,7 @@ levelsBtn.addEventListener('click', () => {
 });
 
 canvas.addEventListener('pointerdown', (e) => {
-  if (screen !== 'play' || dipAnim !== null) return;
+  if (pause.paused || screen !== 'play' || dipAnim !== null) return;
   const pt = worldPoint(canvas, e, WORLD_W, WORLD_H);
   if (hitTestVat(pt.x, pt.y)) {
     onDyeCloth();
@@ -588,6 +601,13 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 addEventListener('keydown', (e) => {
+  if (pause.paused) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      pause.setPaused(false);
+    }
+    return;
+  }
   if (screen === 'guide') {
     if (e.key === 'Escape' || e.key === 'g' || e.key === 'G') showScreen('play');
     return;
@@ -597,6 +617,11 @@ addEventListener('keydown', (e) => {
       e.preventDefault();
       advanceFromReveal();
     }
+    return;
+  }
+  if (screen === 'play' && e.key === 'Escape') {
+    e.preventDefault();
+    pause.setPaused(true);
     return;
   }
   if (screen !== 'play' || dipAnim !== null) return;
@@ -617,9 +642,6 @@ addEventListener('keydown', (e) => {
     onSwatchOrClear();
   } else if (e.key === 'g' || e.key === 'G') {
     showScreen('guide');
-  } else if (e.key === 'Escape' && labMode) {
-    labMode = false;
-    showScreen('title');
   } else if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault();
     onDyeCloth();
@@ -629,6 +651,7 @@ addEventListener('keydown', (e) => {
 /* ---------------- Frame loop ---------------- */
 
 function update(dt: number): void {
+  if (pause.paused) return;
   time += dt;
   bounce = Math.max(0, bounce - dt * 5.2);
 

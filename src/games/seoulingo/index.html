@@ -30,10 +30,10 @@
       #hud {
         z-index: 3;
         padding: 1.4cqw 2cqw;
-        font-size: 3.3cqw;
+        font-size: 2.9cqw;
       }
       #hud .row {
-        gap: 1.4cqw;
+        gap: 1cqw;
       }
       #stop {
         color: var(--yellow);
@@ -42,17 +42,19 @@
         margin-left: auto;
       }
       #mute,
-      #bookbtn {
+      #bookbtn,
+      #pause {
         pointer-events: auto;
         font: inherit;
-        font-size: 2.8cqw;
+        font-size: 2.5cqw;
         color: var(--ink);
         background: #0c1222cc;
         border: 0.3cqw solid #d9e4ff;
         padding: 0.32em 0.52em;
         cursor: pointer;
       }
-      #bookbtn[hidden] {
+      #bookbtn[hidden],
+      #pause[hidden] {
         display: none;
       }
 
@@ -588,6 +590,15 @@
       .btn.ghost {
         background: #334066;
       }
+      #paused {
+        z-index: 6;
+      }
+      #paused .btn,
+      #paused .btn.ghost {
+        display: block;
+        margin: 2.4cqw auto 0;
+        min-width: 48cqw;
+      }
       #book-sub,
       #stats,
       #mode {
@@ -790,7 +801,9 @@
           >
             ★ 0/47</button
           ><button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
-            SND
+            SND</button
+          ><button id="pause" type="button" aria-label="Pause" data-i18n-attr="aria-label" hidden>
+            II
           </button>
         </div>
       </div>
@@ -878,6 +891,14 @@
           <p id="route-label" data-i18n>PICK YOUR NEXT SEOUL STOP</p>
           <div id="route-grid"></div>
           <button class="btn" id="nextbar" type="button" data-i18n>NEXT STOP</button>
+        </div>
+      </div>
+
+      <div class="overlay" id="paused" hidden>
+        <div class="panel">
+          <h1 data-i18n>PAUSED</h1>
+          <button class="btn" id="resume" type="button" data-i18n>RESUME</button>
+          <button class="btn ghost" id="leave" type="button" data-i18n>LIBRARY</button>
         </div>
       </div>
 

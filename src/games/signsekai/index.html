@@ -55,10 +55,24 @@
       #clock {
         color: var(--cyan);
       }
-      #mute {
+      .hud-btns {
+        display: flex;
+        align-items: center;
+        gap: 1cqw;
+      }
+      #mute,
+      #pause {
+        pointer-events: auto;
+        font: inherit;
         font-size: 2.15cqw;
+        color: var(--ink);
+        background: #000a;
         border: 0.35cqw solid var(--ink);
         padding: 0.35em 0.55em;
+        cursor: pointer;
+      }
+      #pause[hidden] {
+        display: none;
       }
 
       /* Bottom 55% fixed-height management console */
@@ -600,6 +614,15 @@
         color: var(--ink);
         border-color: #b79fd0;
       }
+      #paused {
+        z-index: 6;
+      }
+      #paused .btn,
+      #paused .btn.ghost {
+        display: block;
+        margin: 2.4cqw auto 0;
+        min-width: 48cqw;
+      }
       #collection-line {
         margin: 0.65em 0 0;
         font-size: 2.05cqw;
@@ -769,9 +792,14 @@
           <span id="night">NIGHT 1/8</span>
           <span id="cash">¥1,900</span>
           <span id="clock">20s</span>
-          <button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
-            SND
-          </button>
+          <span class="hud-btns">
+            <button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+              SND
+            </button>
+            <button id="pause" type="button" aria-label="Pause" data-i18n-attr="aria-label" hidden>
+              II
+            </button>
+          </span>
         </div>
       </div>
 
@@ -869,6 +897,14 @@
             </button>
           </div>
           <button class="btn" id="nextnight" type="button">OPEN NIGHT 2</button>
+        </div>
+      </div>
+
+      <div class="overlay" id="paused" hidden>
+        <div class="panel">
+          <h1 data-i18n>PAUSED</h1>
+          <button class="btn" id="resume" type="button" data-i18n>RESUME</button>
+          <button class="btn ghost" id="leave" type="button" data-i18n>LIBRARY</button>
         </div>
       </div>
 

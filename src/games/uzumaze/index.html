@@ -30,9 +30,24 @@
         font-size: 3.1cqw;
         color: #9fd8ff;
       }
-      #mute {
+      .hud-btns {
+        display: flex;
+        align-items: center;
+        gap: 1.2cqw;
+      }
+      #mute,
+      #pause {
+        pointer-events: auto;
+        font: inherit;
         font-size: 3cqw;
+        color: var(--ink);
+        background: #000a;
+        border: 0.25em solid var(--ink);
         padding: 0.35em 0.5em;
+        cursor: pointer;
+      }
+      #pause[hidden] {
+        display: none;
       }
       #pad {
         position: absolute;
@@ -203,6 +218,15 @@
         background: #234f78;
         font-size: 3cqw;
       }
+      #paused {
+        z-index: 6;
+      }
+      #paused .btn,
+      #paused .btn.ghost {
+        display: block;
+        margin: 2.4cqw auto 0;
+        min-width: 48cqw;
+      }
     </style>
   </head>
   <body>
@@ -217,9 +241,14 @@
       <div id="hud">
         <div class="row">
           <span id="score">000000</span><span id="clock"></span
-          ><button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
-            SND
-          </button>
+          ><span class="hud-btns">
+            <button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+              SND
+            </button>
+            <button id="pause" type="button" aria-label="Pause" data-i18n-attr="aria-label" hidden>
+              II
+            </button>
+          </span>
         </div>
       </div>
       <div id="pad" hidden>
@@ -319,6 +348,13 @@
           <div id="tallyrows"></div>
           <p><span class="big" id="tallytotal">0</span></p>
           <button class="btn" id="next" type="button" data-i18n>NEXT CROSSING</button>
+        </div>
+      </div>
+      <div class="overlay" id="paused" hidden>
+        <div class="panel">
+          <h1 data-i18n>PAUSED</h1>
+          <button class="btn" id="resume" type="button" data-i18n>RESUME</button>
+          <button class="btn ghost" id="leave" type="button" data-i18n>LIBRARY</button>
         </div>
       </div>
       <div class="overlay" id="over" hidden>

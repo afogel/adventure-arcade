@@ -13,6 +13,7 @@ import { buttonById, byId, canvasById, context2d } from '../engine/dom';
 import { img, prefersReducedMotion } from '../engine/draw';
 import { worldPoint } from '../engine/input';
 import { startLoop } from '../engine/loop';
+import { createPause } from '../engine/pause';
 import {
   type Banner,
   drawScene,
@@ -152,6 +153,13 @@ const sprites: SignsekaiSprites = {
 
 let game: GameState = createGame(1, Math.random);
 game.phase = 'title';
+const pause = createPause({
+  button: buttonById('pause'),
+  overlay: byId('paused'),
+  resume: buttonById('resume'),
+  leave: buttonById('leave'),
+  canPause: () => game.phase === 'night',
+});
 let activeTab: Tab = 'signs';
 let stampPayMode = false;
 let lastUiPhase: ScreenPhase = 'title';
@@ -832,6 +840,8 @@ function showLedger(): void {
   shownCash = game.cash;
   setText(cashEl, formatYen(game.cash));
   consoleEl.hidden = true;
+  pause.setAvailable(false);
+  reportPlaying(false);
   ledgerOverlay.hidden = false;
 
   setText(ledgerHeadEl, t('NIGHT {n} SETTLED', { n: ledger.night }));
@@ -900,6 +910,7 @@ function showLedger(): void {
 }
 
 function showOver(): void {
+  pause.setAvailable(false);
   shownCash = game.cash;
   setText(cashEl, formatYen(game.cash));
   consoleEl.hidden = true;
@@ -959,6 +970,7 @@ function startRun(level: (typeof LEVELS)[number]): void {
   ledgerOverlay.hidden = true;
   overOverlay.hidden = true;
   consoleEl.hidden = false;
+  pause.setAvailable(true);
   reportPlaying(true);
   reportProgress(0, TOTAL_NIGHTS);
   drainEvents();
@@ -989,7 +1001,7 @@ stampBtn.addEventListener('click', () => {
 
 canvas.addEventListener('click', (e) => {
   unlockAudio();
-  if (game.phase !== 'night') return;
+  if (pause.paused || game.phase !== 'night') return;
   const pt = worldPoint(canvas, e, W, H);
   const action = tapStreet(game, pt.x, pt.y, Math.random);
   if (action !== 'none') {
@@ -1042,6 +1054,8 @@ function openNextNight(choiceId?: StoryChoiceId): void {
   fireworkClock = 0;
   ledgerOverlay.hidden = true;
   consoleEl.hidden = false;
+  pause.setAvailable(true);
+  reportPlaying(true);
   reportProgress(game.night - 1, TOTAL_NIGHTS);
   drainEvents();
   syncUi();
@@ -1070,6 +1084,7 @@ levelsBtn.addEventListener('click', () => {
   unlockAudio();
   game.phase = 'title';
   lastUiPhase = 'title';
+  pause.setAvailable(false);
   consoleEl.hidden = true;
   ledgerOverlay.hidden = true;
   overOverlay.hidden = true;
@@ -1079,7 +1094,19 @@ levelsBtn.addEventListener('click', () => {
 });
 
 document.addEventListener('keydown', (e) => {
+  if (pause.paused) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      pause.setPaused(false);
+    }
+    return;
+  }
   if (game.phase === 'night') {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      pause.setPaused(true);
+      return;
+    }
     if (e.key === '1') switchTab('signs');
     else if (e.key === '2') switchTab('food');
     else if (e.key === '3') switchTab('deals');
@@ -1143,6 +1170,7 @@ function phaseOf(state: GameState): ScreenPhase {
 }
 
 function update(dt: number): void {
+  if (pause.paused) return;
   if (shake > 0) shake = Math.max(0, shake - dt * 22);
   if (flash > 0) flash = Math.max(0, flash - dt * 1.8);
   if (banner !== null) {
