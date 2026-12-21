@@ -12,11 +12,12 @@ import {
 import type { PlaceId } from './data';
 import { reduceMotion, ctx, px, txt, loaded, ready, portraitImg, portraitHerImg } from './page';
 import { game } from './state';
-import { glow, busy, monkeyIn, stepNow, cycleStepAt, directive } from './status';
+import { glow, busy, monkeyIn, cycleStepAt, nextAction, bandFloor } from './status';
+import type { NextAction } from './status';
 import { flatText } from './paint';
 
 /* The status panel under the scene. Top: his/her close-up, ZEN, the totonou pips, towels, multiplier,
-   and one clear NEXT ACTION directive pill (no duplicate goal squares — the lanterns up top show progress).
+   and a clean Heat Status chip (the big Action Strip in the scene shows the next action).
    Bottom: four big buttons, one per place, that walk him/her there. */
 interface PlaceButton {
   place: PlaceId;
@@ -74,25 +75,42 @@ function blockedReason(placeId: PlaceId): string | null {
   if (monkeyIn(placeId)) return t('MONKEY');
   return null;
 }
-function drawPlaceButton(button: PlaceButton): void {
+function heatStatusChip(): { text: string; colour: string } {
+  if (game.heat > SCALDING) return { text: t('SCALDING!'), colour: '#ff4a5e' };
+  if (game.heat < FREEZING && !glow()) return { text: t('FREEZING!'), colour: '#9fd8ff' };
+  if (game.prune >= PRUNY_AT) return { text: t('PRUNY!'), colour: '#e0a0ff' };
+  if (glow() && game.heat < game.bandLo) return { text: t('AFTERGLOW'), colour: '#8fd14f' };
+  if (game.heat > game.bandHi) return { text: t('HEAT: HOT'), colour: '#ff8a3a' };
+  if (game.heat < bandFloor()) return { text: t('HEAT: COLD'), colour: '#5aa8ff' };
+  return { text: t('HEAT: OK'), colour: '#8fd14f' };
+}
+function drawPlaceButton(button: PlaceButton, action: NextAction): void {
   const { x, colour } = button;
   const y = BUTTON_Y;
   const playing = game.state === 'play';
   const here = playing && !game.walk && game.spot === button.place;
   const heading = playing && game.walk?.destination === button.place;
   const blocked = playing ? blockedReason(button.place) : null;
-  const step = stepNow();
-  const next =
-    step !== null && step.place === button.place && !here && !heading && blocked === null;
-  // the place the next totonou step wants glows round its edge
-  if (next) {
-    const pulse = reduceMotion ? 0.8 : 0.45 + 0.45 * Math.sin(game.now * 5);
+  const recommended =
+    playing && action.button === button.place && !here && !heading && blocked === null;
+  const pulseColour = recommended ? action.colour : colour;
+  // the recommended button glows round its edge (faster when urgent)
+  if (recommended) {
+    const speed = action.urgent === true ? 9 : 5;
+    const pulse = reduceMotion ? 0.85 : 0.45 + 0.5 * Math.sin(game.now * speed);
     ctx.globalAlpha = pulse;
-    px(colour, x - 2, y - 2, BUTTON_WIDTH + 4, BUTTON_HEIGHT + 4);
+    px(pulseColour, x - 2, y - 2, BUTTON_WIDTH + 4, BUTTON_HEIGHT + 4);
     ctx.globalAlpha = 1;
   }
   px('#000', x - 1, y - 1, BUTTON_WIDTH + 2, BUTTON_HEIGHT + 2);
-  let face = '#241c40';
+  const muted =
+    playing &&
+    action.urgent === true &&
+    action.button !== null &&
+    action.button !== button.place &&
+    !here &&
+    blocked === null;
+  let face = muted ? '#1b1530' : '#241c40';
   let ink = colour;
   if (blocked !== null) {
     face = '#3a3356';
@@ -110,21 +128,31 @@ function drawPlaceButton(button: PlaceButton): void {
   }
   if (here) px('rgba(255,255,255,.55)', x, y, BUTTON_WIDTH, 1);
   else if (blocked === null) {
-    px(colour, x, y, BUTTON_WIDTH, 1);
-    px(colour, x, y + BUTTON_HEIGHT - 2, BUTTON_WIDTH, 2);
+    px(pulseColour, x, y, BUTTON_WIDTH, 1);
+    px(pulseColour, x, y + BUTTON_HEIGHT - 2, BUTTON_WIDTH, 2);
   }
   const centreX = x + BUTTON_WIDTH / 2;
   const shadowed = !here && !heading;
   if (shadowed) txt(button.name, centreX, y + 5, ink, 6, 'center');
   else flatText(button.name, centreX, y + 5, ink, 6);
-  const sub = blocked ?? (next ? t('NEXT') : here ? t('HERE') : button.sub);
+  const sub =
+    blocked ??
+    (recommended
+      ? (action.buttonSub ?? t('TAP!'))
+      : here && action.kind === 'step-stay' && action.buttonSub !== null
+        ? action.buttonSub
+        : here
+          ? t('HERE')
+          : heading
+            ? t('GO...')
+            : button.sub);
   const subColour =
     blocked !== null
       ? '#ff9aa8'
-      : next
-        ? reduceMotion || Math.floor(game.now * 2.5) % 2
+      : recommended
+        ? reduceMotion || Math.floor(game.now * (action.urgent === true ? 5 : 2.5)) % 2
           ? '#fff6e6'
-          : colour
+          : pulseColour
         : ink;
   flatText(sub, centreX, y + 14, subColour, 4);
   if (blocked !== null) {
@@ -132,6 +160,7 @@ function drawPlaceButton(button: PlaceButton): void {
   }
 }
 export function drawPanel(): void {
+  const action = nextAction();
   px('#171030', 0, SCENE_HEIGHT, WORLD_WIDTH, WORLD_HEIGHT - SCENE_HEIGHT);
   px('#fff6e6', 0, SCENE_HEIGHT, WORLD_WIDTH, 1);
   px('#000', 0, SCENE_HEIGHT + 1, WORLD_WIDTH, 1);
@@ -182,6 +211,13 @@ export function drawPanel(): void {
   px(zenColour, ZEN_BAR_X, 177, Math.round((ZEN_BAR_WIDTH * game.zen) / 100), 6);
   px('rgba(255,255,255,.35)', ZEN_BAR_X, 177, Math.round((ZEN_BAR_WIDTH * game.zen) / 100), 1);
   drawCyclePips();
+  // Highlight towel row when a towel rescue is the active next action
+  if (game.state === 'play' && action.kind === 'towel') {
+    const pulse = reduceMotion ? 0.9 : 0.45 + 0.55 * Math.sin(game.now * 9);
+    ctx.globalAlpha = pulse;
+    px('#bfe8ff', 39, 197, 35, 11);
+    ctx.globalAlpha = 1;
+  }
   // cold towels (tap them, or him/her, to use one) and multiplier
   for (let index = 0; index < MAX_TOWELS; index++) {
     const towelX = PANEL_LEFT + index * 11;
@@ -201,17 +237,17 @@ export function drawPanel(): void {
     game.multiplier > 1 ? '#ffd84a' : '#7a7096',
     5,
   );
-  // Single clear NEXT ACTION directive pill (replaces duplicate 5 goal squares)
+  // Clean single-glance Heat Status chip (the scene's Action Strip owns next-action instructions)
   if (game.state === 'play') {
-    const cue = directive();
+    const chip = heatStatusChip();
     const pillX = 94;
     const pillW = 63;
     px('#000', pillX - 1, TOWEL_ROW_Y - 1, pillW + 2, 10);
     px('#241c40', pillX, TOWEL_ROW_Y, pillW, 8);
-    px(cue.colour, pillX, TOWEL_ROW_Y, 2, 8);
-    flatText(cue.text, pillX + pillW / 2 + 1, TOWEL_ROW_Y + 2, cue.colour, 4);
+    px(chip.colour, pillX, TOWEL_ROW_Y, 2, 8);
+    flatText(chip.text, pillX + pillW / 2 + 1, TOWEL_ROW_Y + 2, chip.colour, 4);
   }
-  for (const button of PLACE_BUTTONS) drawPlaceButton(button);
+  for (const button of PLACE_BUTTONS) drawPlaceButton(button, action);
 }
 // The totonou pips: HOT, COLD, REST. Done steps are solid; the current one fills while he/she dwells.
 function drawCyclePips(): void {

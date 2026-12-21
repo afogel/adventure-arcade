@@ -34,6 +34,7 @@ import {
   WORLD_WIDTH,
   WORLD_HEIGHT,
   LEVELS,
+  ACTION_STRIP,
 } from './data';
 import type { EventType, PlaceId, Point, BatherId } from './data';
 import { elTitle, elOver, reduceMotion, elSoak, stage, canvas } from './page';
@@ -65,6 +66,7 @@ import {
   trayLeaving,
   shooable,
   dwelling,
+  nextAction,
 } from './status';
 import {
   splash,
@@ -736,8 +738,13 @@ function updateCycle(deltaSeconds: number): void {
   game.cycleTime = 0;
   game.offStepTime = 0;
   sfx.pip();
-  if (game.cycleStep === 1) pop(PLACES.hot.x, PLACES.hot.y - 22, t('NOW COLD!'), '#7fc8ff', 1.2);
-  else pop(PLACES.cold.x, PLACES.cold.y - 22, t('NOW REST!'), '#ffd84a', 1.2);
+  if (game.cycleStep === 1) {
+    pop(PLACES.hot.x, PLACES.hot.y - 22, t('DONE! GO COLD!'), '#7fc8ff', 1.3);
+    sparkle(PLACES.cold.x, PLACES.cold.y - 8, 10);
+  } else {
+    pop(PLACES.cold.x, PLACES.cold.y - 22, t('DONE! GO DECK!'), '#ffd84a', 1.3);
+    sparkle(PLACES.deck.x, PLACES.deck.y - 14, 10);
+  }
 }
 
 // Walking: 1.28x faster panicked hops while dumpled!
@@ -859,6 +866,57 @@ function nearestPlace(x: number, y: number): PlaceId {
   return nearest;
 }
 
+function takeTray(): void {
+  if (!game.tray) return;
+  game.tray.taken = true;
+  const earned = 150 * game.multiplier;
+  game.points += earned;
+  game.zen = Math.min(100, game.zen + 10);
+  game.heat = Math.min(100, game.heat + 12);
+  game.sipTime = 2.2;
+  pop(game.tray.x, game.tray.y - 16, t('+{n} KANPAI! +HEAT', { n: earned }), '#ffd84a', 1.4, 5);
+  sfx.sake();
+  sparkle(game.tray.x, game.tray.y - 6, 10);
+}
+
+function performNextAction(): boolean {
+  const action = nextAction();
+  switch (action.kind) {
+    case 'towel':
+      useTowel();
+      return true;
+    case 'shoo':
+      shoo();
+      return true;
+    case 'rinse':
+      useBucket();
+      return true;
+    case 'sake':
+      takeTray();
+      return true;
+    case 'egg':
+      if (game.egg?.state === 'ready') game.seenTips.add('eggDone');
+      tapEgg();
+      return true;
+    case 'milk':
+      useMilk();
+      return true;
+    case 'ice':
+      meltIce();
+      return true;
+    case 'cool':
+    case 'warm':
+    case 'dry':
+    case 'wait-blocked':
+    case 'step-go':
+      if (action.button) goTo(action.button);
+      return true;
+    case 'step-stay':
+    case 'walking':
+      return true;
+  }
+}
+
 function tap(x: number, y: number): void {
   if (game.state !== 'play') return;
   if (game.massage) {
@@ -871,15 +929,7 @@ function tap(x: number, y: number): void {
     !game.tray.taken &&
     Math.hypot(x - game.tray.x, y - (game.tray.y - 4)) < 11
   ) {
-    game.tray.taken = true;
-    const earned = 150 * game.multiplier;
-    game.points += earned;
-    game.zen = Math.min(100, game.zen + 10);
-    game.heat = Math.min(100, game.heat + 12);
-    game.sipTime = 2.2;
-    pop(game.tray.x, game.tray.y - 16, t('+{n} KANPAI! +HEAT', { n: earned }), '#ffd84a', 1.4, 5);
-    sfx.sake();
-    sparkle(game.tray.x, game.tray.y - 6, 10);
+    takeTray();
     return;
   }
   if (y < SCENE_HEIGHT) {
@@ -909,6 +959,16 @@ function tap(x: number, y: number): void {
       return;
     }
     if (norenHit(x, y) && tapNoren()) return;
+    if (
+      !game.banner &&
+      x >= ACTION_STRIP.x &&
+      x <= ACTION_STRIP.x + ACTION_STRIP.width &&
+      y >= ACTION_STRIP.y &&
+      y <= ACTION_STRIP.y + ACTION_STRIP.height
+    ) {
+      performNextAction();
+      return;
+    }
     goTo(nearestPlace(x, y));
     return;
   }
