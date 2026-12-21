@@ -77,19 +77,29 @@ const FOLD_LABEL: Record<FoldKind, string> = {
 };
 
 const VAT_BOX = { x: 214, y: 214, w: 94, h: 112 } as const;
+const BENCH_BOX = { x: 22, y: 214, w: 174, h: 106 } as const;
 
 export function swatchBox(index: number): { x: number; y: number; w: number; h: number } {
   return {
     x: 14 + index * 148,
     y: 162,
     w: 140,
-    h: 36,
+    h: 38,
   };
 }
 
 export function hitTestVat(wx: number, wy: number): boolean {
   return (
     wx >= VAT_BOX.x && wx <= VAT_BOX.x + VAT_BOX.w && wy >= VAT_BOX.y && wy <= VAT_BOX.y + VAT_BOX.h
+  );
+}
+
+export function hitTestBench(wx: number, wy: number): boolean {
+  return (
+    wx >= BENCH_BOX.x &&
+    wx <= BENCH_BOX.x + BENCH_BOX.w &&
+    wy >= BENCH_BOX.y &&
+    wy <= BENCH_BOX.y + BENCH_BOX.h
   );
 }
 
@@ -119,24 +129,6 @@ export function extractSpriteDataUri(
   octx.imageSmoothingEnabled = false;
   octx.drawImage(sheet, col * cellSize, 0, cellSize, cellSize, 0, 0, cellSize, cellSize);
   return off.toDataURL('image/png');
-}
-
-function drawRoundedPanel(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  fill: string,
-  stroke = '#fff4de',
-): void {
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
-  ctx.fillRect(x + 2, y + 2, w, h);
-  ctx.fillStyle = fill;
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = stroke;
-  ctx.lineWidth = 1.6;
-  ctx.strokeRect(x, y, w, h);
 }
 
 function drawWrappedText(
@@ -258,18 +250,23 @@ function drawHangingCloth(ctx: CanvasRenderingContext2D, state: SceneState): voi
   ctx.strokeRect(cw * 0.34 - 6, -8, 6, 13);
   ctx.restore();
 
-  // Small pill tag at top of hanging cloth
-  ctx.font = '6px "Press Start 2P", monospace';
+  // Wooden nafuda / washi shop tag at top of hanging cloth
+  ctx.font = '5.8px "Press Start 2P", monospace';
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  const tagW = Math.min(168, ctx.measureText(headerText).width + 10);
-  ctx.fillStyle = state.labMode ? '#1e4a43' : '#10244d';
-  ctx.fillRect(18, 24, tagW, 12);
-  ctx.strokeStyle = '#ffd257';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(18, 24, tagW, 12);
-  ctx.fillStyle = '#ffd257';
-  ctx.fillText(headerText, 23, 30.5);
+  const tagW = Math.min(168, ctx.measureText(headerText).width + 16);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.fillRect(20, 27, tagW, 11);
+  ctx.fillStyle = state.labMode ? '#e6f0e6' : '#f3e6ca';
+  ctx.fillRect(18, 25, tagW, 11);
+  ctx.strokeStyle = '#4a2c16';
+  ctx.lineWidth = 1.1;
+  ctx.strokeRect(18, 25, tagW, 11);
+  // Tiny vermilion pin dot
+  ctx.fillStyle = state.labMode ? '#234d44' : '#c93e2e';
+  ctx.fillRect(21.5, 29, 3, 3);
+  ctx.fillStyle = '#16264a';
+  ctx.fillText(headerText, 27.5, 31);
 }
 
 function drawMasterPortrait(ctx: CanvasRenderingContext2D, state: SceneState): void {
@@ -278,127 +275,236 @@ function drawMasterPortrait(ctx: CanvasRenderingContext2D, state: SceneState): v
   const pw = 100;
   const ph = 92;
 
-  // Framed portrait backdrop matching workshop wall
-  drawRoundedPanel(ctx, px, py, pw, ph, '#203152', '#ffd257');
+  // Cedar shoji window frame with warm lantern-lit plaster behind Master Bando
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+  ctx.fillRect(px + 2, py + 2, pw, ph);
+  ctx.fillStyle = '#5c381f';
+  ctx.fillRect(px, py, pw, ph);
+  ctx.strokeStyle = '#231208';
+  ctx.lineWidth = 1.8;
+  ctx.strokeRect(px, py, pw, ph);
+
+  // Inner warm shoji recess
+  ctx.fillStyle = '#3c281a';
+  ctx.fillRect(px + 4, py + 4, pw - 8, ph - 8);
+  const wg = ctx.createRadialGradient(
+    px + pw * 0.5,
+    py + ph * 0.45,
+    8,
+    px + pw * 0.5,
+    py + ph * 0.45,
+    52,
+  );
+  wg.addColorStop(0, 'rgba(255, 220, 150, 0.28)');
+  wg.addColorStop(1, 'rgba(60, 40, 26, 0)');
+  ctx.fillStyle = wg;
+  ctx.fillRect(px + 4, py + 4, pw - 8, ph - 8);
+
+  // Subtle shoji lattice behind portrait
+  ctx.strokeStyle = 'rgba(235, 210, 165, 0.14)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(px + pw * 0.35, py + 4);
+  ctx.lineTo(px + pw * 0.35, py + ph - 4);
+  ctx.moveTo(px + pw * 0.65, py + 4);
+  ctx.lineTo(px + pw * 0.65, py + ph - 4);
+  ctx.moveTo(px + 4, py + ph * 0.38);
+  ctx.lineTo(px + pw - 4, py + ph * 0.38);
+  ctx.stroke();
 
   const bob = Math.sin(state.time * 2.5) * 1.3;
   if (castImg.complete && castImg.naturalWidth >= 384) {
     const col = CAST_COL[state.mood];
-    ctx.drawImage(castImg, col * 96, 0, 96, 96, px + 4, py + 2 + bob, pw - 8, ph - 4);
+    ctx.drawImage(castImg, col * 96, 0, 96, 96, px + 5, py + 2 + bob, pw - 10, ph - 5);
   } else {
     ctx.fillStyle = '#3b5998';
     ctx.fillRect(px + 6, py + 6, pw - 12, ph - 12);
   }
 
-  // Tiny order pill below portrait edge
+  // Carved wood/washi plaque at base of window frame
   ctx.font = '5.5px "Press Start 2P", monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#0d1b38';
-  ctx.fillRect(px + 4, py + ph - 13, pw - 8, 11);
-  ctx.fillStyle = '#fff4de';
+  ctx.fillStyle = '#efe0c0';
+  ctx.fillRect(px + 6, py + ph - 13, pw - 12, 11);
+  ctx.strokeStyle = '#231208';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(px + 6, py + ph - 13, pw - 12, 11);
+  ctx.fillStyle = '#16264a';
   ctx.fillText(state.orderLabel, px + pw * 0.5, py + ph - 7.5);
 }
 
 function drawInstructionBanner(ctx: CanvasRenderingContext2D, state: SceneState): void {
-  drawRoundedPanel(ctx, 10, 124, 300, 32, 'rgba(13, 28, 60, 0.92)', '#ffd257');
-  ctx.font = '6.5px "Press Start 2P", monospace';
+  const bx = 10;
+  const by = 124;
+  const bw = 300;
+  const bh = 31;
+
+  // Soft shadow
+  ctx.fillStyle = 'rgba(20, 10, 4, 0.36)';
+  ctx.fillRect(bx + 2, by + 2, bw, bh);
+
+  // Warm cream washi paper slip with upward speech pointer toward Master Bando
+  ctx.fillStyle = '#f6ecd6';
+  ctx.strokeStyle = '#24140a';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(bx, by);
+  ctx.lineTo(240, by);
+  ctx.lineTo(247, by - 6);
+  ctx.lineTo(254, by);
+  ctx.lineTo(bx + bw, by);
+  ctx.lineTo(bx + bw, by + bh);
+  ctx.lineTo(bx, by + bh);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Subtle deckled inner hairline
+  ctx.strokeStyle = '#d9c6a0';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(bx + 2.5, by + 2.5, bw - 5, bh - 5);
+
+  // Tiny vermilion hanko stamp accent in bottom-right corner
+  ctx.fillStyle = '#c93e2e';
+  ctx.fillRect(bx + bw - 10, by + bh - 10, 5.5, 5.5);
+
+  // Sumi-indigo ink text
+  ctx.font = '6.4px "Press Start 2P", monospace';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  ctx.fillStyle = '#fff4de';
-  drawWrappedText(ctx, state.message, 18, 131, 284, 10.5, 2);
+  ctx.fillStyle = '#16264a';
+  drawWrappedText(ctx, state.message, bx + 9, by + 6.5, bw - 26, 10.5, 2);
+}
+
+function drawClothespin(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.fillStyle = '#d9b578';
+  ctx.strokeStyle = '#3b2410';
+  ctx.lineWidth = 0.9;
+  ctx.fillRect(x - 2, y - 4, 4, 9);
+  ctx.strokeRect(x - 2, y - 4, 4, 9);
 }
 
 function drawSwatchStrip(ctx: CanvasRenderingContext2D, state: SceneState): void {
-  // Clothesline wire
-  ctx.strokeStyle = '#d9c598';
-  ctx.lineWidth = 1.2;
+  // Wall pegs on left & right holding sagging hemp twine
+  ctx.fillStyle = '#5c381f';
+  ctx.strokeStyle = '#231208';
+  ctx.lineWidth = 1;
+  ctx.fillRect(4, 159, 6, 8);
+  ctx.strokeRect(4, 159, 6, 8);
+  ctx.fillRect(310, 159, 6, 8);
+  ctx.strokeRect(310, 159, 6, 8);
+
+  // Gently sagging twine line
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.3)';
+  ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.moveTo(8, 165);
-  ctx.lineTo(312, 165);
+  ctx.moveTo(8, 164.5);
+  ctx.quadraticCurveTo(160, 173, 312, 164.5);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#dfd0a8';
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.moveTo(8, 163.5);
+  ctx.quadraticCurveTo(160, 172, 312, 163.5);
   ctx.stroke();
 
   for (let i = 0; i < 2; i += 1) {
     const b = swatchBox(i);
     const entry = state.swatches[i];
+    // Approximate twine Y at slot center
+    const midX = b.x + 30;
+    const tNorm = (midX - 8) / 304;
+    const twineY =
+      (1 - tNorm) * (1 - tNorm) * 163.5 + 2 * (1 - tNorm) * tNorm * 172 + tNorm * tNorm * 163.5;
+
     if (!entry) {
-      ctx.fillStyle = 'rgba(15, 26, 48, 0.42)';
-      ctx.fillRect(b.x, b.y, b.w, b.h);
-      ctx.strokeStyle = 'rgba(255, 244, 222, 0.32)';
-      ctx.lineWidth = 1;
-      ctx.setLineDash([3, 3]);
-      ctx.strokeRect(b.x, b.y, b.w, b.h);
-      ctx.setLineDash([]);
+      // Waiting wooden clothespins on empty twine — no dark dashed boxes
+      drawClothespin(ctx, b.x + 18, twineY);
+      drawClothespin(ctx, b.x + 44, twineY + 0.5);
       continue;
     }
 
-    drawRoundedPanel(ctx, b.x, b.y, b.w, b.h, 'rgba(16, 33, 66, 0.92)', '#9fd8ff');
-    // Mini cloth preview
-    ctx.drawImage(getClothCanvas(entry.recipe, 56, 28), b.x + 4, b.y + 4, 54, 28);
-    ctx.strokeStyle = '#fff4de';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(b.x + 4, b.y + 4, 54, 28);
+    const sway = Math.sin(state.time * 2.1 + i * 1.4) * 0.025;
+    ctx.save();
+    ctx.translate(b.x + 31, twineY + 1);
+    ctx.rotate(sway);
 
-    // Tiny recipe tags
-    ctx.font = '5.5px "Press Start 2P", monospace';
+    // Shadow & pinned mini dyed tenugui cloth
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+    ctx.fillRect(-26, 2, 56, 30);
+    ctx.fillStyle = '#f8f3e6';
+    ctx.fillRect(-28, 0, 56, 30);
+    ctx.drawImage(getClothCanvas(entry.recipe, 56, 28), -27, 1, 54, 28);
+    ctx.strokeStyle = '#231208';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-28, 0, 56, 30);
+
+    drawClothespin(ctx, -14, -1);
+    drawClothespin(ctx, 14, -1);
+    ctx.restore();
+
+    // Small cream paper swatch tag beside the hanging cloth
+    const tx = b.x + 62;
+    const ty = twineY + 1;
+    const tw = 74;
+    const th = 31;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+    ctx.fillRect(tx + 1.5, ty + 1.5, tw, th);
+    ctx.fillStyle = '#f6ecd6';
+    ctx.fillRect(tx, ty, tw, th);
+    ctx.strokeStyle = '#3b2410';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(tx, ty, tw, th);
+
+    // Tiny twine tie-string connecting cloth tag corner up to rope
+    ctx.strokeStyle = '#c93e2e';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(tx + 3, ty);
+    ctx.lineTo(tx - 1, twineY - 1);
+    ctx.stroke();
+
+    ctx.font = '5px "Press Start 2P", monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillStyle = '#fff4de';
-    ctx.fillText(t(FOLD_LABEL[entry.recipe.fold]), b.x + 62, b.y + 6);
-    ctx.fillStyle = '#9fd8ff';
-    ctx.fillText(t(DIP_LABEL[entry.recipe.dip]), b.x + 62, b.y + 15);
+    ctx.fillStyle = '#16264a';
+    ctx.fillText(t(FOLD_LABEL[entry.recipe.fold]), tx + 4, ty + 4);
+    ctx.fillStyle = '#2c68a8';
+    ctx.fillText(t(DIP_LABEL[entry.recipe.dip]), tx + 4, ty + 12.5);
 
-    // Match pill
     if (entry.matchPct !== null) {
       ctx.fillStyle =
-        entry.matchPct >= 99 ? '#8fd14f' : entry.matchPct >= 70 ? '#ffd257' : '#ff8c7a';
-      ctx.fillText(`${String(entry.matchPct)}%`, b.x + 62, b.y + 25);
+        entry.matchPct >= 99 ? '#1d6b34' : entry.matchPct >= 70 ? '#9c5600' : '#b83224';
+      ctx.fillText(`${String(entry.matchPct)}%`, tx + 4, ty + 21.5);
     }
 
-    // Tiny tool icons strip on bottom-right
     if (toolsImg.complete && toolsImg.naturalWidth >= 256) {
       entry.recipe.tools.forEach((tool, ti) => {
         const col = TOOL_COL[tool];
-        ctx.drawImage(toolsImg, col * 64, 0, 64, 64, b.x + 124 - ti * 13, b.y + 20, 12, 12);
+        ctx.drawImage(toolsImg, col * 64, 0, 64, 64, tx + 59 - ti * 11, ty + 17, 11, 11);
       });
     }
   }
 }
 
 function drawWorkbench(ctx: CanvasRenderingContext2D, state: SceneState): void {
-  // Subtle framed cedar mat area on left half
-  ctx.fillStyle = 'rgba(28, 17, 10, 0.36)';
-  ctx.fillRect(12, 206, 194, 122);
-  ctx.strokeStyle = 'rgba(255, 224, 166, 0.45)';
-  ctx.lineWidth = 1.4;
-  ctx.strokeRect(12, 206, 194, 122);
-
-  // Active bound cloth on bench (hidden while dipping into vat)
+  // Active bound cloth sits directly on the cedar workshop table (no overlay rectangle)
   if (state.dipAnim === null) {
-    drawBoundCloth(ctx, 109, 260, 162, 78, state.current, state.time, state.bounce);
+    drawBoundCloth(ctx, 109, 266, 166, 80, state.current, state.time, state.bounce);
   }
-
-  // Recipe tag chip at bottom of workbench
-  ctx.font = '5.5px "Press Start 2P", monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const foldTxt = t(FOLD_LABEL[state.current.fold]);
-  const dipTxt = t(DIP_LABEL[state.current.dip]);
-  const countTxt = `${String(state.current.tools.length)}T`;
-  ctx.fillStyle = 'rgba(13, 28, 60, 0.85)';
-  ctx.fillRect(20, 308, 178, 14);
-  ctx.fillStyle = '#ffd257';
-  ctx.fillText(`${foldTxt} · ${dipTxt} · ${countTxt}`, 109, 315.5);
 }
 
 function drawVat(ctx: CanvasRenderingContext2D, state: SceneState): void {
   const { x, y, w, h } = VAT_BOX;
+  const hasTools = state.current.tools.length > 0;
 
-  // Highlight glow when ready to dip
-  const pulse = 0.25 + Math.sin(state.time * 4) * 0.12;
+  // Gentle indigo aura when cloth is bound and ready to dip
+  const pulse = (hasTools ? 0.24 : 0.14) + Math.sin(state.time * (hasTools ? 4.8 : 3.2)) * 0.1;
   ctx.fillStyle = `rgba(110, 190, 255, ${pulse.toFixed(3)})`;
   ctx.beginPath();
-  ctx.ellipse(x + w * 0.5, y + h * 0.56, w * 0.52, h * 0.46, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + w * 0.5, y + h * 0.56, w * 0.5, h * 0.44, 0, 0, Math.PI * 2);
   ctx.fill();
 
   if (iconsImg.complete && iconsImg.naturalWidth >= 256) {
@@ -417,25 +523,28 @@ function drawVat(ctx: CanvasRenderingContext2D, state: SceneState): void {
   // Animated indigo vat foam shimmer ("ai no hana")
   const fx = x + w * 0.5;
   const fy = y + 34;
-  ctx.strokeStyle = 'rgba(159, 216, 255, 0.55)';
-  ctx.lineWidth = 1.2;
-  const r = 10 + ((state.time * 12) % 16);
-  ctx.globalAlpha = 1 - (r - 10) / 16;
+  ctx.strokeStyle = 'rgba(159, 216, 255, 0.62)';
+  ctx.lineWidth = 1.25;
+  const speed = hasTools ? 17 : 11;
+  const r = 9 + ((state.time * speed) % 17);
+  ctx.globalAlpha = 1 - (r - 9) / 17;
   ctx.beginPath();
   ctx.ellipse(fx, fy, r, r * 0.42, 0, 0, Math.PI * 2);
   ctx.stroke();
   ctx.globalAlpha = 1;
 
-  // Label badge
+  // Washi & vermilion wooden rim tag
   ctx.font = '5.5px "Press Start 2P", monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(13, 28, 60, 0.9)';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+  ctx.fillRect(x + 8, y + h - 14, w - 12, 13);
+  ctx.fillStyle = '#f5ebd4';
   ctx.fillRect(x + 6, y + h - 16, w - 12, 13);
-  ctx.strokeStyle = '#9fd8ff';
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#c93e2e';
+  ctx.lineWidth = 1.3;
   ctx.strokeRect(x + 6, y + h - 16, w - 12, 13);
-  ctx.fillStyle = '#ffd257';
+  ctx.fillStyle = '#8f2014';
   ctx.fillText(t('DYE CLOTH!'), x + w * 0.5, y + h - 9.5);
 }
 
