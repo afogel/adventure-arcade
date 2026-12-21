@@ -57,6 +57,9 @@ const COMMON: Dicts = {
     'TAP TO START': 'タップでスタート',
     'TAP TO GO ON': 'タップで次へ',
     PAUSED: '一時停止',
+    Pause: '一時停止',
+    RESUME: 'つづける',
+    LIBRARY: 'ライブラリー',
   },
   ko: {
     'Turn the sound on': '소리 켜기',
@@ -77,6 +80,9 @@ const COMMON: Dicts = {
     'TAP TO START': '탭해서 시작',
     'TAP TO GO ON': '탭해서 계속',
     PAUSED: '일시 정지',
+    Pause: '일시 정지',
+    RESUME: '계속하기',
+    LIBRARY: '라이브러리',
   },
   he: {
     'Turn the sound on': 'הפעלת הצליל',
@@ -97,6 +103,9 @@ const COMMON: Dicts = {
     'TAP TO START': 'הקישו כדי להתחיל',
     'TAP TO GO ON': 'הקישו כדי להמשיך',
     PAUSED: 'בהפסקה',
+    Pause: 'הפסקה',
+    RESUME: 'המשיכו',
+    LIBRARY: 'ספרייה',
   },
 };
 

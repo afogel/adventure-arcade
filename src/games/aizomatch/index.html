@@ -27,20 +27,38 @@
         font-size: 3.4cqw;
       }
       #hud .row {
-        gap: 1.6cqw;
+        gap: 1.2cqw;
       }
       #lives {
         font-size: 2.8cqw;
         color: #ff9c8a;
         letter-spacing: 0.08em;
       }
+      #lives:empty {
+        display: none;
+      }
       #swatches {
         font-size: 2.6cqw;
         color: #9fd8ff;
       }
-      #mute {
+      .hud-btns {
+        display: flex;
+        align-items: center;
+        gap: 1.2cqw;
+      }
+      #mute,
+      #pause {
+        pointer-events: auto;
+        font: inherit;
         font-size: 2.7cqw;
+        color: var(--ink);
+        background: #000a;
+        border: 0.25em solid var(--ink);
         padding: 0.35em 0.5em;
+        cursor: pointer;
+      }
+      #pause[hidden] {
+        display: none;
       }
       /* Bottom workshop control dock: occupies y=339..480 (44cqw of 150cqw stage height) */
       #controls {
@@ -295,6 +313,15 @@
         color: var(--ink);
         font-size: 2.8cqw;
       }
+      #paused {
+        z-index: 6;
+      }
+      #paused .btn,
+      #paused .btn.ghost {
+        display: block;
+        margin: 2.4cqw auto 0;
+        min-width: 48cqw;
+      }
       .guide-list {
         list-style: none;
         padding: 0;
@@ -381,9 +408,14 @@
           <span id="score">000000</span>
           <span id="lives"></span>
           <span id="swatches"></span>
-          <button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
-            SND
-          </button>
+          <span class="hud-btns">
+            <button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+              SND
+            </button>
+            <button id="pause" type="button" aria-label="Pause" data-i18n-attr="aria-label" hidden>
+              II
+            </button>
+          </span>
         </div>
       </div>
 
@@ -544,6 +576,14 @@
           <p class="reveal-hint" id="revealhint"></p>
           <div id="revealrows"></div>
           <button class="btn" id="nextbtn" type="button" data-i18n>NEXT ORDER</button>
+        </div>
+      </div>
+
+      <div class="overlay" id="paused" hidden>
+        <div class="panel">
+          <h1 data-i18n>PAUSED</h1>
+          <button class="btn" id="resume" type="button" data-i18n>RESUME</button>
+          <button class="btn ghost" id="leave" type="button" data-i18n>LIBRARY</button>
         </div>
       </div>
 

@@ -14,6 +14,7 @@ import { buttonById, byId, canvasById, context2d } from '../engine/dom';
 import { clamp, lerp } from '../engine/draw';
 import { worldPoint } from '../engine/input';
 import { startLoop } from '../engine/loop';
+import { createPause } from '../engine/pause';
 import {
   SCALE,
   WORLD_H,
@@ -130,6 +131,16 @@ if (!firstCrossing) {
 }
 
 let screen: Screen = 'title';
+const pause = createPause({
+  button: buttonById('pause'),
+  overlay: byId('paused'),
+  resume: buttonById('resume'),
+  leave: buttonById('leave'),
+  canPause: () => screen === 'play',
+  onChange: (paused) => {
+    if (paused) dragBoatIdx = null;
+  },
+});
 let time = 0;
 let level: LevelDef = firstLevel;
 let levelCrossings: readonly CrossingDef[] = firstCrossings;
@@ -226,6 +237,7 @@ function showOverlay(nextScreen: Screen): void {
   tallyOverlay.hidden = nextScreen !== 'tally';
   overOverlay.hidden = nextScreen !== 'over';
   padEl.hidden = nextScreen !== 'play';
+  pause.setAvailable(nextScreen === 'play');
   reportPlaying(nextScreen === 'play');
 }
 
@@ -586,6 +598,7 @@ function buildActiveBoat(): ActiveBoatDraw | null {
 }
 
 function update(dt: number): void {
+  if (pause.paused) return;
   time += dt;
   if (tideFlash > 0) tideFlash = Math.max(0, tideFlash - dt * 2.4);
   if (shake > 0) shake = Math.max(0, shake - dt * 3.2);
@@ -639,7 +652,7 @@ function draw(): void {
 /* ---------- input ---------- */
 
 canvas.addEventListener('pointerdown', (e) => {
-  if (screen !== 'play') return;
+  if (pause.paused || screen !== 'play') return;
   unlockAudio();
   if (sailing !== null) {
     sailing.fast = !sailing.fast;
@@ -687,7 +700,7 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 canvas.addEventListener('pointermove', (e) => {
-  if (dragBoatIdx === null) return;
+  if (pause.paused || dragBoatIdx === null) return;
   dragPos = worldPoint(canvas, e, WORLD_W, WORLD_H);
   // Dynamically preview closest gate while dragging
   const gates = gateBoxes(crossing.gates);
@@ -707,7 +720,7 @@ canvas.addEventListener('pointermove', (e) => {
 });
 
 const finishDrag = (e: PointerEvent): void => {
-  if (dragBoatIdx === null) return;
+  if (pause.paused || dragBoatIdx === null) return;
   const pt = worldPoint(canvas, e, WORLD_W, WORLD_H);
   const droppedIdx = dragBoatIdx;
   dragBoatIdx = null;
@@ -757,6 +770,13 @@ onLevelPick(LEVELS, (picked) => {
 });
 
 addEventListener('keydown', (e) => {
+  if (pause.paused) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      pause.setPaused(false);
+    }
+    return;
+  }
   if (e.key === 'm' || e.key === 'M') {
     toggleMute();
     return;
@@ -768,6 +788,11 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (screen !== 'play') return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    pause.setPaused(true);
+    return;
+  }
   if (e.key === 'g' || e.key === 'G') {
     showOverlay('guide');
     return;

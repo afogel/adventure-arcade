@@ -120,6 +120,10 @@ export const DICTS: Dicts = {
     'Flat, Pleat, or Diagonal + Sky, Deep, or Ombre.':
       '平・じゃばら・斜め巻き＋空色・濃藍・ぼかし。',
     'BACK TO BENCH': '作業台にもどる',
+    PAUSED: '一時停止',
+    Pause: '一時停止',
+    RESUME: 'つづける',
+    LIBRARY: 'ライブラリー',
     // Reveal overlay
     'PERFECT MATCH!': '完璧な仕上がり！',
     'GREAT DYE!': 'いい染め上がり！',
@@ -264,6 +268,10 @@ export const DICTS: Dicts = {
     'Fold & Vat Dip': '접기와 쪽 항아리',
     'Flat, Pleat, or Diagonal + Sky, Deep, or Ombre.': '평·주름·대각선 + 하늘·진한쪽·그라데이션.',
     'BACK TO BENCH': '작업대로 돌아가기',
+    PAUSED: '일시 정지',
+    Pause: '일시 정지',
+    RESUME: '계속하기',
+    LIBRARY: '라이브러리',
     'PERFECT MATCH!': '완벽한 일치!',
     'GREAT DYE!': '멋진 염색!',
     'NOT QUITE!': '조금 아쉬워요!',
@@ -407,6 +415,10 @@ export const DICTS: Dicts = {
     'Flat, Pleat, or Diagonal + Sky, Deep, or Ombre.':
       'שטוח, אקורדיון או אלכסון + תכלת, עמוק או מדורג.',
     'BACK TO BENCH': 'חזרה לשולחן',
+    PAUSED: 'בהפסקה',
+    Pause: 'הפסקה',
+    RESUME: 'המשיכו',
+    LIBRARY: 'ספרייה',
     'PERFECT MATCH!': 'התאמה מושלמת!',
     'GREAT DYE!': 'צביעה נהדרת!',
     'NOT QUITE!': 'עוד קצת!',
