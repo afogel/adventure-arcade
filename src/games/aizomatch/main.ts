@@ -21,6 +21,7 @@ import {
   drawRevealComparison,
   extractSpriteDataUri,
   foldSpriteCol,
+  hitTestBench,
   hitTestSwatch,
   hitTestVat,
   iconsImg,
@@ -72,8 +73,8 @@ canvas.height = WORLD_H * SCALE;
 ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
 
 const scoreEl = byId('score');
+const hankoEl = byId('hanko');
 const livesEl = byId('lives');
-const swatchesEl = byId('swatches');
 const controlsEl = byId('controls');
 const titleOverlay = byId('title');
 const guideOverlay = byId('guide');
@@ -240,16 +241,24 @@ function syncControls(): void {
 }
 
 function updateHud(): void {
+  hankoEl.classList.toggle('glow', !labMode && streak > 0);
   if (labMode) {
     scoreEl.textContent = t('FREE LAB');
-    livesEl.textContent = '';
-    swatchesEl.textContent = t('SWATCHES: FREE');
+    livesEl.innerHTML = '';
+    const pill = document.createElement('span');
+    pill.className = 'lab-pill';
+    pill.textContent = t('SWATCHES: FREE');
+    livesEl.appendChild(pill);
     return;
   }
   scoreEl.textContent = padScore(totalScore);
-  livesEl.textContent =
-    '●'.repeat(Math.max(0, lives)) + '○'.repeat(Math.max(0, level.lives - lives));
-  swatchesEl.textContent = t('SWATCHES {n}', { n: swatchesLeft });
+  livesEl.innerHTML = '';
+  for (let i = 0; i < level.lives; i += 1) {
+    const pip = document.createElement('span');
+    pip.className = i < lives ? 'cloth-pip' : 'cloth-pip used';
+    pip.setAttribute('aria-hidden', 'true');
+    livesEl.appendChild(pip);
+  }
 }
 
 function loadOrder(idx: number): void {
@@ -597,6 +606,12 @@ canvas.addEventListener('pointerdown', (e) => {
       sfxFold();
       syncControls();
     }
+    return;
+  }
+  if (hitTestBench(pt.x, pt.y)) {
+    const idx = ALL_FOLDS.indexOf(current.fold);
+    const next = ALL_FOLDS[(idx + 1) % ALL_FOLDS.length] ?? 'flat';
+    onSelectFold(next);
   }
 });
 
