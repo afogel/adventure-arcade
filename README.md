@@ -97,7 +97,8 @@ In the backoffice each game has one of four states:
 - **Retired**: taken off the shelf; its scores are kept.
 
 Anything that isn't playable yet can be previewed from the backoffice; preview scores are not
-saved.
+saved. You can also generate revocable, optionally expiring test links from a game's card in the
+backoffice to share a preview of that single game without giving access to the backoffice.
 
 ## Add a game
 

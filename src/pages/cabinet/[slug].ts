@@ -4,6 +4,7 @@ import { etags } from 'virtual:arcade-games';
 import { gameSource } from '../../games/registry';
 import { isAdmin } from '../../lib/admin';
 import { getGame } from '../../lib/games';
+import { PREVIEW_PARAM, verifyPreviewToken } from '../../lib/preview-links';
 
 /** Whether the browser already holds this version of the game (its If-None-Match names it). */
 function sameVersion(header: string | null, etag: string | undefined): boolean {
@@ -12,12 +13,16 @@ function sameVersion(header: string | null, etag: string | undefined): boolean {
   return header.split(',').some((tag) => tag.trim() === '*' || strip(tag) === strip(etag));
 }
 
-/** Serves a game's HTML into the cabinet iframe. Unreleased games are only served to the backoffice. */
-export const GET: APIRoute = async ({ params, cookies, request }) => {
+/** Serves a game's HTML into the cabinet iframe. Unreleased games require the backoffice or a valid preview link. */
+export const GET: APIRoute = async ({ params, cookies, request, url }) => {
   const game = await getGame(params['slug']);
   const source = game === undefined ? undefined : gameSource(game.def.slug);
   if (game === undefined || source === undefined) return new Response('Not found', { status: 404 });
-  if (game.phase !== 'live' && !(await isAdmin(cookies))) {
+  if (
+    game.phase !== 'live' &&
+    !(await isAdmin(cookies)) &&
+    !(await verifyPreviewToken(game.def.slug, url.searchParams.get(PREVIEW_PARAM)))
+  ) {
     return new Response('Not released yet', { status: 404 });
   }
   // A released game is a megabyte or two that only changes when it is rebuilt: the browser keeps
@@ -34,7 +39,9 @@ export const GET: APIRoute = async ({ params, cookies, request }) => {
         ? { 'cache-control': 'no-store' }
         : { 'cache-control': 'no-cache', etag }),
       // Released games are kept on the device for offline play; previews never are.
-      ...(game.phase === 'live' ? {} : { 'x-arcade-offline': 'skip' }),
+      ...(game.phase === 'live'
+        ? {}
+        : { 'x-arcade-offline': 'skip', 'referrer-policy': 'no-referrer' }),
       // Games are self-contained: no network, and only our own pages may frame them.
       'content-security-policy':
         "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; frame-ancestors 'self'",

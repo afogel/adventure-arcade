@@ -5,90 +5,125 @@ import Base from '../../layouts/Base.astro';
 import { isAdmin } from '../../lib/admin';
 import { RENAMED } from '../../games/registry';
 import { getGame } from '../../lib/games';
+import { PREVIEW_PARAM, cabinetPreviewPath, verifyPreviewToken } from '../../lib/preview-links';
 import { getBoard } from '../../lib/scores';
 import { dirOf } from '../../i18n/lang';
 import { shellT } from '../../i18n/shell';
 
+const rawPreviewToken = Astro.url.searchParams.get(PREVIEW_PARAM);
+
 // an old link to a game that has since been renamed still finds it
 const moved = RENAMED[Astro.params['slug'] ?? ''];
-if (moved !== undefined) return Astro.redirect(`/play/${moved}`, 301);
+if (moved !== undefined) {
+  const query =
+    rawPreviewToken !== null ? `?${PREVIEW_PARAM}=${encodeURIComponent(rawPreviewToken)}` : '';
+  return Astro.redirect(`/play/${moved}${query}`, 301);
+}
 const game = await getGame(Astro.params['slug']);
 if (game === undefined) return new Response('Not found', { status: 404 });
 
-// Unreleased games can be test-driven from the backoffice; scores aren't recorded.
+// Unreleased games can be test-driven from the backoffice or via a scoped test link; scores aren't recorded.
 const preview = game.phase !== 'live';
-if (preview && !(await isAdmin(Astro.cookies))) return Astro.redirect('/');
-// Never keep a preview on the device for offline play.
-if (preview) Astro.response.headers.set('x-arcade-offline', 'skip');
+if (!preview && rawPreviewToken !== null) {
+  return Astro.redirect(`/play/${game.def.slug}`, 302);
+}
+const admin = preview ? await isAdmin(Astro.cookies) : false;
+const guestPreview =
+  preview && rawPreviewToken !== null
+    ? await verifyPreviewToken(game.def.slug, rawPreviewToken, { recordUse: !admin })
+    : false;
+const denied = preview && !admin && !guestPreview;
+if (denied && rawPreviewToken === null) return Astro.redirect('/');
+if (preview) {
+  // Never keep a preview on the device for offline play, and don't leak the token via Referer.
+  Astro.response.headers.set('x-arcade-offline', 'skip');
+  Astro.response.headers.set('cache-control', 'no-store');
+  Astro.response.headers.set('referrer-policy', 'no-referrer');
+  if (denied) Astro.response.status = 403;
+}
 
 const { def } = game;
 const t = shellT(Astro.locals.lang);
 const board = preview ? [] : await getBoard(def.slug);
+const cabinetSrc =
+  preview && !admin && rawPreviewToken !== null
+    ? cabinetPreviewPath(def.slug, rawPreviewToken)
+    : `/cabinet/${def.slug}`;
+const backHref = preview && admin ? '/backoffice' : '/';
 ---
 
-<Base title={def.title}>
-  <div
-    class="room"
-    data-slug={def.slug}
-    data-preview={preview ? '' : undefined}
-    data-landscape={def.landscape ? '' : undefined}
-  >
-    <header>
-      <a
-        class="btn ghost back"
-        href={preview ? '/backoffice' : '/'}
-        aria-label={t('Back to the library')}
-      >
-        <span aria-hidden="true">{dirOf(Astro.locals.lang) === 'rtl' ? '▶' : '◀'}</span>
-        <span class="wide">{t('LIBRARY')}</span>
-      </a>
-      <h1>
-        {def.emoji} {def.title.toUpperCase()}
-      </h1>
-      <button class="btn ghost scores" type="button" id="scores-toggle" aria-controls="scores">
-        🏆<span class="visually-hidden"> {t('Scores')}</span>
-      </button>
-      <PlayerBadge />
-    </header>
-
-    {preview && <p class="preview">{t('PREVIEW ・ not released ・ scores are not saved')}</p>}
-
-    <main>
-      <div class="screen">
-        <iframe
-          src={`/cabinet/${def.slug}`}
-          title={def.title}
-          id="cabinet"
-          allow="autoplay; fullscreen"
-        ></iframe>
+<Base title={denied ? t('Preview unavailable') : def.title}>
+  {denied ? (
+    <main class="denied">
+      <div class="panel denied-card">
+        <h1>{t('PREVIEW LINK UNAVAILABLE')}</h1>
+        <p>{t('This test link has expired or is no longer active.')}</p>
+        <a class="btn ghost" href="/">
+          <span aria-hidden="true">{dirOf(Astro.locals.lang) === 'rtl' ? '▶' : '◀'}</span>{' '}
+          {t('LIBRARY')}
+        </a>
       </div>
     </main>
-
-    <aside id="scores" aria-labelledby="scores-title">
-      <div class="panel">
-        <h2 id="scores-title">{t('HIGH SCORES')}</h2>
-        <Board board={board} id="board" />
-        <p class="empty" id="board-empty" hidden={board.length > 0}>
-          {preview
-            ? t('The board opens when the game is released.')
-            : t('Nobody on the board. Be the first!')}
-        </p>
-        <button class="btn" type="button" id="join" hidden>
-          {t('SAVE YOUR NAME')}
+  ) : (
+    <div
+      class="room"
+      data-slug={def.slug}
+      data-preview={preview ? '' : undefined}
+      data-landscape={def.landscape ? '' : undefined}
+    >
+      <header>
+        <a class="btn ghost back" href={backHref} aria-label={t('Back to the library')}>
+          <span aria-hidden="true">{dirOf(Astro.locals.lang) === 'rtl' ? '▶' : '◀'}</span>
+          <span class="wide">{t('LIBRARY')}</span>
+        </a>
+        <h1>
+          {def.emoji} {def.title.toUpperCase()}
+        </h1>
+        <button class="btn ghost scores" type="button" id="scores-toggle" aria-controls="scores">
+          🏆<span class="visually-hidden"> {t('Scores')}</span>
         </button>
-        <button class="btn ghost close" type="button" id="scores-close">
-          {t('CLOSE')}
+        <PlayerBadge />
+      </header>
+
+      {preview && <p class="preview">{t('PREVIEW ・ not released ・ scores are not saved')}</p>}
+
+      <main>
+        <div class="screen">
+          <iframe
+            src={cabinetSrc}
+            title={def.title}
+            id="cabinet"
+            allow="autoplay; fullscreen"
+          ></iframe>
+        </div>
+      </main>
+
+      <aside id="scores" aria-labelledby="scores-title">
+        <div class="panel">
+          <h2 id="scores-title">{t('HIGH SCORES')}</h2>
+          <Board board={board} id="board" />
+          <p class="empty" id="board-empty" hidden={board.length > 0}>
+            {preview
+              ? t('The board opens when the game is released.')
+              : t('Nobody on the board. Be the first!')}
+          </p>
+          <button class="btn" type="button" id="join" hidden>
+            {t('SAVE YOUR NAME')}
+          </button>
+          <button class="btn ghost close" type="button" id="scores-close">
+            {t('CLOSE')}
+          </button>
+        </div>
+      </aside>
+
+      <div class="toast" id="toast" role="status" hidden>
+        <span id="toast-text"></span>
+        <button class="btn" type="button" id="toast-join" hidden>
+          {t('SAVE NAME')}
         </button>
       </div>
-    </aside>
-
-    <div class="toast" id="toast" role="status" hidden>
-      <span id="toast-text"></span>
-      <button class="btn" type="button" id="toast-join" hidden>
-        {t('SAVE NAME')}
-      </button>
     </div>
-  </div>
+  )}
 </Base>
 
 <script>
@@ -121,8 +156,8 @@ const board = preview ? [] : await getBoard(def.slug);
   const toastText = document.querySelector<HTMLElement>('#toast-text');
   const toastJoin = document.querySelector<HTMLButtonElement>('#toast-join');
   const scores = document.querySelector<HTMLElement>('#scores');
-  // Previews are the organisers testing an unreleased game: they aren't counted.
-  const visit = preview ? null : trackVisit(slug, cabinet);
+  // Previews and denied preview links aren't counted.
+  const visit = room === null || preview ? null : trackVisit(slug, cabinet);
   let toastTimer = 0;
 
   function say(message: string, offerJoin = false): void {
@@ -313,17 +348,44 @@ const board = preview ? [] : await getBoard(def.slug);
     scores?.removeAttribute('data-open');
   });
 
-  paintJoin();
-  addEventListener('online', () => {
+  if (room !== null) {
+    paintJoin();
+    addEventListener('online', () => {
+      void flushSaves();
+    });
     void flushSaves();
-  });
-  void flushSaves();
-  cabinet?.addEventListener('load', () => {
-    cabinet.focus();
-  });
+    cabinet?.addEventListener('load', () => {
+      cabinet.focus();
+    });
+  }
 </script>
 
 <style>
+  .denied {
+    display: grid;
+    place-items: center;
+    min-height: 100dvh;
+    padding: 1rem;
+  }
+
+  .denied-card {
+    width: min(100%, 26rem);
+    display: grid;
+    gap: 0.9rem;
+    justify-items: start;
+  }
+
+  .denied-card h1 {
+    font-size: 0.95rem;
+    color: var(--yellow);
+    margin: 0;
+    line-height: 1.5;
+  }
+
+  .denied-card p {
+    margin: 0;
+  }
+
   /* A drag that starts on the game never pulls the page down to reload it or rubber-bands it. */
   :global(html:has(.room)) {
     overscroll-behavior: none;
