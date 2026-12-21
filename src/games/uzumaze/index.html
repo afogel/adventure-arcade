@@ -73,6 +73,12 @@
       #pad #shift.empty {
         opacity: 0.45;
       }
+      #pad #shift.live {
+        background: #5df2ff;
+        box-shadow:
+          0 0 0 0.7cqw #ffd257,
+          0.75cqw 0.75cqw 0 #000;
+      }
       #pad #guidebtn {
         flex: 0.65;
         background: #ffb7a8;
@@ -238,7 +244,8 @@
             <span class="y">TAP A GATE</span> twice (or drag a boat there) to launch!<br />
             Dodge <span class="r">whirlpools</span>, read <span class="b">flip arrows</span> &amp;
             <span class="y">buoy bells</span>.<br />
-            <span class="g">TIDE SHIFT</span> flips every flip arrow on the strait at once!
+            <span class="g">TIDE SHIFT</span> flips every flip arrow—even
+            <span class="y">mid-voyage</span> for greedy photo routes!
           </p>
           <p class="rules keys" data-i18n="keys">
             KEYS: 1-7 BOAT, ARROWS GATE, SPACE LAUNCH/2X, S SHIFT, G KEY
@@ -292,14 +299,14 @@
               <span class="sym">🌀</span>
               <div>
                 <b data-i18n>Whirlpool &amp; Photo</b>
-                <span data-i18n>Avoid vortexes. Snap photo buoys for bonuses!</span>
+                <span data-i18n>Avoid vortexes. Optional photo buoys pay +500 each!</span>
               </div>
             </li>
             <li>
               <span class="sym">🌊</span>
               <div>
                 <b data-i18n>Tide Shift Twist</b>
-                <span data-i18n>Swaps every flip arrow on the grid instantly.</span>
+                <span data-i18n>Swaps every flip arrow instantly—even while a boat sails!</span>
               </div>
             </li>
           </ul>

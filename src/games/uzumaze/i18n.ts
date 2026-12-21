@@ -9,7 +9,7 @@ export const DICTS: Dicts = {
     pink: '淡路島・大鳴門橋の下。<br />鳴門の渦潮がうずまく海峡。',
     goal: '<span class="y">目標</span> すべての観光船を<br /><span class="g">四国ドック</span>へ導こう！',
     rules:
-      '船を<span class="y">タップ</span>すると合う潮流が<span class="y">光る</span>。<br />ゲートを<span class="y">2回タップ</span>（またはドラッグ）で出航！<br /><span class="r">渦潮</span>をさけ、<span class="b">反転矢印</span>や<span class="y">ブイベル</span>を読み切ろう。<br /><span class="g">潮の切替</span>で全反転矢印をその場で一斉反転！',
+      '船を<span class="y">タップ</span>すると合う潮流が<span class="y">光る</span>。<br />ゲートを<span class="y">2回タップ</span>（またはドラッグ）で出航！<br /><span class="r">渦潮</span>をさけ、<span class="b">反転矢印</span>や<span class="y">ブイベル</span>を読み切ろう。<br /><span class="g">潮の切替</span>は航行中もOK！<span class="y">途中切替</span>で高得点の写真ルートをねらおう！',
     keys: 'キー: 1-7船、←/→ゲート、スペース出航/倍速、S潮切替、G凡例',
     LAUNCH: '出航',
     '2x FAST': '倍速',
@@ -29,26 +29,36 @@ export const DICTS: Dicts = {
     'TWIN VORTEX': '双子の渦',
     'ONARUTO STRAIT': '大鳴門海峡',
     'Matching trait badges steer your boat.': '同じしるしの船だけ矢印にそって曲がる。',
-    'Twin arrows swap each time a boat crosses.': '船が通るたび、矢印の向きが入れ替わる。',
-    'Coral bells flip every coral arrow.': 'サンゴの鐘を鳴らすとサンゴの矢印が反転。',
-    'Hold a boat in the eddy, then ring the bell.': 'うずに1隻とめて、鐘で解放しよう。',
-    'Weave flips, trait badges, and a buoy bell.': '反転・しるし・鐘を組み合わせて進もう。',
-    'Guide Ariel & Arielle safely under the bridge!': 'アリエルとアリエルを橋の下へ安全に導こう！',
-    'Sort hull, charm, and bubble traits.': '船の色・小物・推進で見分けよう。',
-    'Plan the order so every flip catches the next boat.': '反転の順番を読んで全員を通そう。',
-    'Ring both bells before the outer gates open.': '2つの鐘を鳴らして左右の門を開けよう。',
-    'Park both scouts, then ring the twin bells.': '左右に1隻ずつ停泊させ、鐘で同時に解放！',
-    'Order the flips to park, ring, and clear the coral gate.':
-      '反転順を決めて停泊・鐘・通過を決めよう。',
-    'Bring Ariel & Arielle through the spring current!':
-      '大潮を越えてアリエルとアリエルを届けよう！',
-    'No sonar. Read every current badge carefully.': 'ソナーなし。しるしをじっくり読もう。',
-    'Stacked flips punish rushing the wrong hull.': '順番をまちがえると渦にのみこまれる！',
-    'Two bells, three gates, one safe sequence.': '2つの鐘と3つの門。安全な順番はひとつ。',
-    'Hold, swap, and release before the tide peaks.': '停泊・入れ替え・解放のタイミング勝負。',
-    'Master the bump-push and dual photo buoys.': '押し出しと2つの写真ブイを使いこなそう。',
-    'The king tide finale. Bring Ariel & Arielle home!':
-      'いよいよ最終関門。アリエルとアリエルを四国へ！',
+    'Reorder boats so each flip catches the next.': '反転のたびに合う船が来るよう順番を組もう。',
+    'Batch left first! The bell opens right and shuts left.':
+      '先に左を通そう！鐘で右が開き左が閉じる。',
+    'Park trapped boats first, then ring the bell to free them.':
+      '先に船を停泊させ、鐘を鳴らして解放しよう。',
+    'Parked boat faces the vortex—bump it sideways to rescue!':
+      '停泊船が渦を向いている！横から押して救おう！',
+    'Batch, park, and ring to guide Ariel & Arielle home!':
+      'まとめ送り・停泊・鐘でアリエルとアリエルを家へ！',
+    'Every gate has a trap—pick each boat’s safe lane.':
+      'どの門にも罠がある。船に合う安全な道を選ぼう。',
+    'Order bubble and jet boats to match the flip arrow.':
+      '反転矢印に合うようバブル船とジェット船を並べよう。',
+    'Batch before ringing—one bell swaps the whole strait!':
+      '鳴らす前にまとめ送り！鐘一つで海峡が入れ替わる！',
+    'Bump red sideways past the vortex, then ring the scout bell!':
+      '赤船を渦の横へ押し出し、偵察の鐘を鳴らそう！',
+    'Bump, ring, and escort Ariel & Arielle through spring tide!':
+      '押出と鐘で大潮をぬけ、アリエルとアリエルを導こう！',
+    'Stacked trait traps—read every badge with no sonar.':
+      '重なるしるし罠！ソナーなしで全部読み切ろう。',
+    'No sonar—track every flip in your head!': 'ソナーなし！反転の向きを頭で追いかけよう！',
+    'One bell opens Gate 5 and slams Gate 1 shut.':
+      '鐘一つで第5門が開き、第1門がピシャリと閉じる。',
+    'Park both fleets before the sole scout rings the bell!':
+      '唯一の偵察船が鐘を鳴らす前に両側へ停泊させよう！',
+    'Chain bump-pushes past twin vortexes with no sonar!':
+      'ソナーなしで双子の渦をこえる連続押し出し！',
+    'King tide finale: bump, toggle, and bring Ariel & Arielle home!':
+      '最終関門！押出・切替でアリエルとアリエルを四国へ！',
     'CROSSING {n}/{of}': '航海 {n}/{of}',
     'SAFE {n}/{of}': '無事 {n}/{of}',
     'TAP A BOAT': '船をえらぼう',
@@ -58,6 +68,7 @@ export const DICTS: Dicts = {
     'SNAP! +{n}': '撮影! +{n}',
     'BELL!': 'チリン！',
     'FLIP!': '反転！',
+    'LIVE SHIFT!': 'ライブ切替！',
     'HELD!': '停泊！',
     'BUMP!': '押出！',
     'WHOOSH!': 'ザバーン！',
@@ -101,9 +112,10 @@ export const DICTS: Dicts = {
     'Anchor Eddy': 'うずの停泊所',
     'Holds 1 boat until a bell or bump frees it.': '1隻を停める。鐘か次の船で押し出せる。',
     'Whirlpool & Photo': '渦潮と写真ブイ',
-    'Avoid vortexes. Snap photo buoys for bonuses!': '渦は危険。写真ブイはボーナス！',
+    'Avoid vortexes. Optional photo buoys pay +500 each!': '渦は危険。任意の写真ブイは1個+500！',
     'Tide Shift Twist': '潮の切替（お助け）',
-    'Swaps every flip arrow on the grid instantly.': 'すべての反転矢印をその場で一斉反転！',
+    'Swaps every flip arrow instantly—even while a boat sails!':
+      '航行中でも全反転矢印をその場で一斉反転！',
     'BACK TO STRAIT': '海峡にもどる',
     'CROSSING CLEAR!': '航海クリア！',
     'SWEPT AWAY!': '流された！',
@@ -138,7 +150,7 @@ export const DICTS: Dicts = {
     pink: '아와지섬 오나루토 대교 아래.<br />나루토 소용돌이가 휘몰아치는 해협.',
     goal: '<span class="y">목표</span> 모든 유람선을<br /><span class="g">시코쿠 부두</span>로 안내하자!',
     rules:
-      '배를 <span class="y">탭</span>하면 맞는 조류가 <span class="y">빛나요</span>.<br />게이트를 <span class="y">두 번 탭</span>하거나 드래그해 출항!<br /><span class="r">소용돌이</span>를 피해 <span class="b">반전 화살표</span>와 <span class="y">부표 종</span>을 읽자.<br /><span class="g">조류 전환</span>으로 모든 반전 화살표를 즉시 뒤집기!',
+      '배를 <span class="y">탭</span>하면 맞는 조류가 <span class="y">빛나요</span>.<br />게이트를 <span class="y">두 번 탭</span>하거나 드래그해 출항!<br /><span class="r">소용돌이</span>를 피해 <span class="b">반전 화살표</span>와 <span class="y">부표 종</span>을 읽자.<br /><span class="g">조류 전환</span>은 항해 중에도 가능! <span class="y">중간 전환</span>으로 고득점 사진 코스를 노리자!',
     keys: '키: 1-7 배, ←/→ 게이트, 스페이스 출항/배속, S 조류 전환, G 범례',
     LAUNCH: '출항',
     '2x FAST': '2배속',
@@ -158,26 +170,36 @@ export const DICTS: Dicts = {
     'TWIN VORTEX': '쌍둥이 소용돌이',
     'ONARUTO STRAIT': '오나루토 해협',
     'Matching trait badges steer your boat.': '표식이 같은 배만 화살표를 따라 꺾여요.',
-    'Twin arrows swap each time a boat crosses.': '배가 지날 때마다 화살표 방향이 바뀌어요.',
-    'Coral bells flip every coral arrow.': '산호 종을 울리면 산호 화살표가 반전돼요.',
-    'Hold a boat in the eddy, then ring the bell.': '소용돌이에 한 척을 세워 두고 종으로 풀어요.',
-    'Weave flips, trait badges, and a buoy bell.': '반전·표식·종을 조합해 통과하자.',
-    'Guide Ariel & Arielle safely under the bridge!':
-      '아리엘과 아리엘을 다리 아래로 무사히 안내하자!',
-    'Sort hull, charm, and bubble traits.': '선체 색·소품·추진 방식을 구분하자.',
-    'Plan the order so every flip catches the next boat.': '반전 순서를 계산해 모든 배를 보내자.',
-    'Ring both bells before the outer gates open.': '두 종을 울려 바깥 게이트를 열자.',
-    'Park both scouts, then ring the twin bells.': '양쪽에 한 척씩 세우고 종을 울려 해방하자.',
-    'Order the flips to park, ring, and clear the coral gate.':
-      '순서를 맞춰 정박·종·산호 문을 통과하자.',
-    'Bring Ariel & Arielle through the spring current!':
-      '사리 물살을 넘어 아리엘과 아리엘을 데려가자!',
-    'No sonar. Read every current badge carefully.': '소나 없음. 모든 표식을 꼼꼼히 읽자.',
-    'Stacked flips punish rushing the wrong hull.': '순서를 틀리면 소용돌이에 빨려 들어가요!',
-    'Two bells, three gates, one safe sequence.': '두 종과 세 문. 안전한 순서는 하나뿐.',
-    'Hold, swap, and release before the tide peaks.': '정박·교대·해방의 타이밍이 핵심!',
-    'Master the bump-push and dual photo buoys.': '밀어내기와 두 사진 부표를 활용하자.',
-    'The king tide finale. Bring Ariel & Arielle home!': '마지막 관문! 아리엘과 아리엘을 시코쿠로!',
+    'Reorder boats so each flip catches the next.':
+      '반전될 때마다 맞는 배가 오도록 순서를 바꾸세요.',
+    'Batch left first! The bell opens right and shuts left.':
+      '먼저 왼쪽부터! 종이 오른쪽을 열고 왼쪽을 닫아요.',
+    'Park trapped boats first, then ring the bell to free them.':
+      '배를 먼저 정박시키고 종을 울려 해방하세요.',
+    'Parked boat faces the vortex—bump it sideways to rescue!':
+      '정박한 배가 소용돌이를 향해요! 옆으로 밀어 구출하세요!',
+    'Batch, park, and ring to guide Ariel & Arielle home!':
+      '몰아보내고 정박해 종으로 아리엘과 아리엘을 데려가요!',
+    'Every gate has a trap—pick each boat’s safe lane.':
+      '모든 문에 함정이 있어요. 각 배에 맞는 안전한 길을 고르세요.',
+    'Order bubble and jet boats to match the flip arrow.':
+      '반전 화살표에 맞춰 버블선과 제트선 순서를 정하세요.',
+    'Batch before ringing—one bell swaps the whole strait!':
+      '울리기 전에 몰아보내기! 종 하나로 해협이 뒤바뀌어요!',
+    'Bump red sideways past the vortex, then ring the scout bell!':
+      '빨간 배를 소용돌이 옆으로 밀어내고 정찰 종을 울리세요!',
+    'Bump, ring, and escort Ariel & Arielle through spring tide!':
+      '밀어내기와 종으로 사리 물살을 넘어 아리엘과 아리엘을 안내하세요!',
+    'Stacked trait traps—read every badge with no sonar.':
+      '겹쳐진 표식 함정! 소나 없이 모든 표식을 읽으세요.',
+    'No sonar—track every flip in your head!': '소나 없음! 모든 반전 방향을 머릿속으로 따라가세요!',
+    'One bell opens Gate 5 and slams Gate 1 shut.': '종 하나가 5번 문을 열고 1번 문을 쾅 닫아요.',
+    'Park both fleets before the sole scout rings the bell!':
+      '유일한 정찰선이 종을 울리기 전에 양쪽 모두 정박시키세요!',
+    'Chain bump-pushes past twin vortexes with no sonar!':
+      '소나 없이 쌍둥이 소용돌이를 넘는 연속 밀어내기!',
+    'King tide finale: bump, toggle, and bring Ariel & Arielle home!':
+      '최종 관문! 밀어내기와 전환으로 아리엘과 아리엘을 시코쿠로!',
     'CROSSING {n}/{of}': '항해 {n}/{of}',
     'SAFE {n}/{of}': '도착 {n}/{of}',
     'TAP A BOAT': '배를 선택하세요',
@@ -187,6 +209,7 @@ export const DICTS: Dicts = {
     'SNAP! +{n}': '찰칵! +{n}',
     'BELL!': '딸랑!',
     'FLIP!': '반전!',
+    'LIVE SHIFT!': '실시간 전환!',
     'HELD!': '정박!',
     'BUMP!': '밀어내기!',
     'WHOOSH!': '쏴아!',
@@ -232,9 +255,11 @@ export const DICTS: Dicts = {
     'Anchor Eddy': '정박 소용돌이',
     'Holds 1 boat until a bell or bump frees it.': '종이나 다음 배로 밀어낼 때까지 1척을 잡아요.',
     'Whirlpool & Photo': '소용돌이 & 사진 부표',
-    'Avoid vortexes. Snap photo buoys for bonuses!': '소용돌이는 피하고 사진 부표는 찍자!',
+    'Avoid vortexes. Optional photo buoys pay +500 each!':
+      '소용돌이는 피하세요. 선택 사진 부표는 개당 +500!',
     'Tide Shift Twist': '조류 전환 트위스트',
-    'Swaps every flip arrow on the grid instantly.': '모든 반전 화살표를 즉시 한 번에 뒤집어요!',
+    'Swaps every flip arrow instantly—even while a boat sails!':
+      '배가 항해 중일 때도 모든 반전 화살표를 즉시 뒤집어요!',
     'BACK TO STRAIT': '해협으로 돌아가기',
     'CROSSING CLEAR!': '항해 클리어!',
     'SWEPT AWAY!': '휩쓸렸어요!',
@@ -269,7 +294,7 @@ export const DICTS: Dicts = {
     pink: "מתחת לגשר אונארוטו באי אוואג'י.<br />המערבולות של נארוטו גועשות.",
     goal: '<span class="y">מטרה</span> הובילו כל סירה<br />בבטחה אל <span class="g">רציף שיקוקו</span>!',
     rules:
-      '<span class="y">הקישו</span> על סירה והזרמים המתאימים <span class="y">יזהרו</span>.<br />הקישו <span class="y">פעמיים</span> על שער (או גררו) כדי לשגר!<br />הימנעו מ<span class="r">מערבולות</span> ופענחו <span class="b">חצים מתחלפים</span> ו<span class="y">פעמוני מצוף</span>.<br /><span class="g">היפוך גאות</span> הופך מיד את כל החצים המתחלפים!',
+      '<span class="y">הקישו</span> על סירה והזרמים המתאימים <span class="y">יזהרו</span>.<br />הקישו <span class="y">פעמיים</span> על שער (או גררו) כדי לשגר!<br />הימנעו מ<span class="r">מערבולות</span> ופענחו <span class="b">חצים מתחלפים</span> ו<span class="y">פעמוני מצוף</span>.<br /><span class="g">היפוך גאות</span> עובד גם <span class="y">באמצע הפלגה</span> למסלולי צילום נועזים!',
     keys: 'מקשים: 1-7 סירות, חיצים לשער, רווח שיגור/מהר, S היפוך גאות, G מקרא',
     LAUNCH: 'שגר',
     '2x FAST': 'מהר x2',
@@ -289,26 +314,34 @@ export const DICTS: Dicts = {
     'TWIN VORTEX': 'מערבולות תאומות',
     'ONARUTO STRAIT': 'מצר אונארוטו',
     'Matching trait badges steer your boat.': 'סמלים תואמים מסיטים את הסירה שלכם.',
-    'Twin arrows swap each time a boat crosses.': 'חצים כפולים מתהפכים בכל מעבר.',
-    'Coral bells flip every coral arrow.': 'פעמון אלמוג הופך את כל חיצי האלמוג.',
-    'Hold a boat in the eddy, then ring the bell.': 'החזיקו סירה במערבולת ושחררו עם הפעמון.',
-    'Weave flips, trait badges, and a buoy bell.': 'שלבו היפוכים, סמלים ופעמוני מצוף.',
-    'Guide Ariel & Arielle safely under the bridge!': 'הובילו את אריאל ואריאל בבטחה מתחת לגשר!',
-    'Sort hull, charm, and bubble traits.': 'מיינו לפי צבע, סמל וסוג דחף.',
-    'Plan the order so every flip catches the next boat.':
-      'תכננו את הסדר כך שכל היפוך יתפוס את הסירה הבאה.',
-    'Ring both bells before the outer gates open.': 'צלצלו בשני הפעמונים כדי לפתוח את השערים.',
-    'Park both scouts, then ring the twin bells.': 'החנו שתי סירות ושחררו עם הפעמונים.',
-    'Order the flips to park, ring, and clear the coral gate.':
-      'תכננו היפוכים כדי לעגון, לצלצל ולעבור בשער האלמוג.',
-    'Bring Ariel & Arielle through the spring current!': 'העבירו את אריאל ואריאל בזרם האביב!',
-    'No sonar. Read every current badge carefully.': 'בלי סונאר. קראו כל סמל זרם בזהירות.',
-    'Stacked flips punish rushing the wrong hull.': 'הסדר השגוי שולח ישר למערבולת!',
-    'Two bells, three gates, one safe sequence.': 'שני פעמונים, שלושה שערים, סדר בטוח אחד.',
-    'Hold, swap, and release before the tide peaks.': 'עגינה, החלפה ושחרור לפני שיא הגאות.',
-    'Master the bump-push and dual photo buoys.': 'שלבו דחיפת סירות ושני מצופי צילום.',
-    'The king tide finale. Bring Ariel & Arielle home!':
-      'השלב האחרון! הביאו את אריאל ואריאל הביתה!',
+    'Reorder boats so each flip catches the next.': 'סדרו את הסירות כך שכל היפוך יתפוס את הבאה.',
+    'Batch left first! The bell opens right and shuts left.':
+      'שלחו את השמאליות קודם! הפעמון פותח ימינה וסוגר שמאלה.',
+    'Park trapped boats first, then ring the bell to free them.':
+      'החנו קודם את הסירות הלכודות, ואז צלצלו לשחרר אותן.',
+    'Parked boat faces the vortex—bump it sideways to rescue!':
+      'הסירה החונה פונה למערבולת — דחפו אותה הצידה לחילוץ!',
+    'Batch, park, and ring to guide Ariel & Arielle home!':
+      'קבצו, החנו וצלצלו כדי להוביל את אריאל ואריאל הביתה!',
+    'Every gate has a trap—pick each boat’s safe lane.':
+      'בכל שער יש מלכודת — בחרו נתיב בטוח לכל סירה.',
+    'Order bubble and jet boats to match the flip arrow.': 'סדרו סירות בועה וסילון לפי החץ המתחלף.',
+    'Batch before ringing—one bell swaps the whole strait!':
+      'קבצו לפני הצלצול — פעמון אחד הופך את כל המצר!',
+    'Bump red sideways past the vortex, then ring the scout bell!':
+      'דחפו את האדומה הצידה מעבר למערבולת, ואז צלצלו בפעמון הסיור!',
+    'Bump, ring, and escort Ariel & Arielle through spring tide!':
+      'דחפו, צלצלו ולוו את אריאל ואריאל דרך גאות האביב!',
+    'Stacked trait traps—read every badge with no sonar.':
+      'מלכודות סמלים חופפות — קראו כל סמל בלי סונאר.',
+    'No sonar—track every flip in your head!': 'בלי סונאר — עקבו בראש אחרי כל היפוך!',
+    'One bell opens Gate 5 and slams Gate 1 shut.': 'פעמון אחד פותח את שער 5 וטורק את שער 1.',
+    'Park both fleets before the sole scout rings the bell!':
+      'החנו את שני הציים לפני שסירת הסיור היחידה מצלצלת!',
+    'Chain bump-pushes past twin vortexes with no sonar!':
+      'שרשרו דחיפות צד מעבר למערבולות התאומות בלי סונאר!',
+    'King tide finale: bump, toggle, and bring Ariel & Arielle home!':
+      'גמר גאות שיא: דחפו, הפכו והביאו את אריאל ואריאל הביתה!',
     'CROSSING {n}/{of}': 'חצייה {n}/{of}',
     'SAFE {n}/{of}': 'בטוחות {n}/{of}',
     'TAP A BOAT': 'בחרו סירה',
@@ -318,6 +351,7 @@ export const DICTS: Dicts = {
     'SNAP! +{n}': 'צילום! +{n}',
     'BELL!': 'דינג!',
     'FLIP!': 'היפוך!',
+    'LIVE SHIFT!': 'היפוך חי!',
     'HELD!': 'עגינה!',
     'BUMP!': 'דחיפה!',
     'WHOOSH!': 'ספלאש!',
@@ -363,9 +397,11 @@ export const DICTS: Dicts = {
     'Anchor Eddy': 'מערבולת עגינה',
     'Holds 1 boat until a bell or bump frees it.': 'מחזיקה סירה עד שפעמון או דחיפה משחררים אותה.',
     'Whirlpool & Photo': 'מערבולת וצילום',
-    'Avoid vortexes. Snap photo buoys for bonuses!': 'הימנעו ממערבולות ואספו מצופי צילום!',
+    'Avoid vortexes. Optional photo buoys pay +500 each!':
+      'הימנעו ממערבולות. מצופי צילום אופציונליים שווים +500!',
     'Tide Shift Twist': 'טוויסט היפוך הגאות',
-    'Swaps every flip arrow on the grid instantly.': 'הופך מיד את כל החצים המתחלפים בלוח!',
+    'Swaps every flip arrow instantly—even while a boat sails!':
+      'הופך מיד את כל החצים המתחלפים — גם כשסירה שטה!',
     'BACK TO STRAIT': 'חזרה למצר',
     'CROSSING CLEAR!': 'החצייה הצליחה!',
     'SWEPT AWAY!': 'נסחפתם!',

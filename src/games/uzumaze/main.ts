@@ -37,14 +37,17 @@ import {
   applyTideShift,
   cloneGrid,
   countAnchored,
+  countFlipTiles,
+  createLiveLaunch,
   dirDelta,
+  finishLiveVoyage,
   previewPath,
   scoreCrossing,
-  simulateLaunch,
+  stepLiveArrival,
   tileAt,
   updateStreak,
 } from './rules';
-import type { Boat, LaunchResult, PreviewPoint, Tile, VoyageTrace } from './rules';
+import type { Boat, LiveLaunch, PreviewPoint, Tile, VoyageOutcome } from './rules';
 import {
   sfxAim,
   sfxAnchor,
@@ -66,19 +69,15 @@ import {
 type Screen = 'title' | 'play' | 'guide' | 'tally' | 'over';
 
 const MAX_SCORE = 200_000;
-const STEP_SECS = 0.28;
+const STEP_SECS = 0.32;
 const EXIT_SECS = 0.36;
 const SINK_SECS = 0.55;
 const FAST_MULT = 2.6;
 
 interface SailingState {
-  readonly result: LaunchResult;
-  voyageIdx: number;
-  stepIdx: number;
+  readonly live: LiveLaunch;
   stepAge: number;
-  phase: 'step' | 'exit' | 'sink';
   fast: boolean;
-  lastPlayedStep: number;
 }
 
 const canvas = canvasById('game');
@@ -212,9 +211,12 @@ function updateHud(): void {
     launchBtn.classList.toggle('fast', false);
   }
 
+  const hasFlips = countFlipTiles(grid) > 0;
+  const canShift = shiftsLeft > 0 && hasFlips;
   shiftLabelEl.textContent = t('TIDE SHIFT');
   shiftCountEl.textContent = t('SHIFTS {n}', { n: shiftsLeft });
-  shiftBtn.classList.toggle('empty', shiftsLeft <= 0);
+  shiftBtn.classList.toggle('empty', !canShift);
+  shiftBtn.classList.toggle('live', sailing !== null && canShift);
 }
 
 function showOverlay(nextScreen: Screen): void {
@@ -271,14 +273,21 @@ function startRun(picked: LevelDef): void {
 }
 
 function triggerTideShift(): void {
-  if (screen !== 'play' || shiftsLeft <= 0) return;
+  if (screen !== 'play' || shiftsLeft <= 0 || countFlipTiles(grid) === 0) return;
   unlockAudio();
   const flipped = applyTideShift(grid);
+  if (flipped <= 0) return;
   shiftsLeft -= 1;
   tideFlash = 1;
   previewDirty = true;
   sfxTideShift();
-  spawnPopup(flipped > 0 ? t('FLIP!') : t('TIDE SHIFT'), WORLD_W / 2, 180, '#9fe9ff', 0.9);
+  spawnPopup(
+    sailing !== null ? t('LIVE SHIFT!') : t('FLIP!'),
+    WORLD_W / 2,
+    180,
+    sailing !== null ? '#ffd257' : '#9fe9ff',
+    0.95,
+  );
   setMood('cheer', 0.9);
   updateHud();
 }
@@ -294,49 +303,46 @@ function launchSelected(gateCol: number): void {
   const boat = queue[selectedBoatIdx];
   if (!boat) return;
   aimedGateCol = gateCol;
-  const result = simulateLaunch(grid, boat, gateCol);
+  const live = createLiveLaunch(grid, boat, gateCol);
   queue.splice(selectedBoatIdx, 1);
   if (selectedBoatIdx >= queue.length) selectedBoatIdx = Math.max(0, queue.length - 1);
-  sailing = {
-    result,
-    voyageIdx: 0,
-    stepIdx: 0,
-    stepAge: 0,
-    phase: 'step',
-    fast: false,
-    lastPlayedStep: -1,
-  };
+  sailing = { live, stepAge: 0, fast: false };
   inspected = null;
   previewDirty = true;
   sfxLaunch();
   updateHud();
 }
 
-function finishVoyageOutcome(v: VoyageTrace): void {
-  const c = cellCenter(clamp(v.exitCol, 0, 4), clamp(v.exitRow, 0, ROWS - 1));
-  const { streak, bonus } = updateStreak(crossingStreak, v.outcome);
+function finishVoyageOutcome(done: {
+  readonly boat: Boat;
+  readonly outcome: VoyageOutcome;
+  readonly exitCol: number;
+  readonly exitRow: number;
+}): void {
+  const c = cellCenter(clamp(done.exitCol, 0, 4), clamp(done.exitRow, 0, ROWS - 1));
+  const { streak, bonus } = updateStreak(crossingStreak, done.outcome);
   crossingStreak = streak;
-  if (v.outcome === 'safe') {
-    savedBoats.push(v.boat);
+  if (done.outcome === 'safe') {
+    savedBoats.push(done.boat);
     crossingStreakBonus += bonus;
-    const vipAdd = v.boat.vip ? SCORE_VIP_BONUS : 0;
-    if (v.boat.vip) crossingSavedVip += 1;
+    const vipAdd = done.boat.vip ? SCORE_VIP_BONUS : 0;
+    if (done.boat.vip) crossingSavedVip += 1;
     const gained = SCORE_SAFE_BOAT + bonus + vipAdd;
     crossingScore += gained;
     sfxSafe(streak);
     spawnPopup(t('SAFE! +{n}', { n: gained }), c.x, 82, '#8fd14f', 1.1);
-    if (v.boat.vip) {
+    if (done.boat.vip) {
       spawnPopup(t('VIP +{n}', { n: vipAdd }), c.x, 66, '#ffd257', 1.2);
       setMood('kiss', 1.8);
     } else {
       setMood('cheer', 1.0);
     }
     spawnRing(c.x, 96, '#8fd14f', 24, 0.45);
-  } else if (v.outcome === 'parked') {
+  } else if (done.outcome === 'parked') {
     sfxAnchor();
     spawnPopup(t('HELD!'), c.x, c.y, '#ffd770', 0.9);
   } else {
-    lostBoats.push(v.boat);
+    lostBoats.push(done.boat);
     sfxWhirlpool();
     shake = 1;
     spawnPopup(t('WHOOSH!'), c.x, c.y, '#ff7a6a', 1.0);
@@ -457,9 +463,8 @@ function updateSailing(dt: number): void {
   const speed = s.fast ? FAST_MULT : 1;
   s.stepAge += dt * speed;
 
-  const v = s.result.voyages[s.voyageIdx];
-  if (!v) {
-    grid = s.result.nextGrid;
+  const cur = s.live.current;
+  if (!cur) {
     sailing = null;
     previewDirty = true;
     updateHud();
@@ -467,73 +472,58 @@ function updateSailing(dt: number): void {
     return;
   }
 
-  if (s.phase === 'step') {
-    if (s.stepIdx < v.steps.length) {
-      if (s.lastPlayedStep !== s.stepIdx) {
-        s.lastPlayedStep = s.stepIdx;
-        const step = v.steps[s.stepIdx];
-        if (step) {
-          const p = cellCenter(step.col, step.row);
-          if (step.events.length === 0) sfxStep();
-          for (const ev of step.events) {
-            switch (ev) {
-              case 'turn':
-                sfxTurn();
-                break;
-              case 'flip':
-                sfxFlip();
-                spawnRing(p.x, p.y, '#9fe9ff', 22, 0.38);
-                spawnPopup(t('FLIP!'), p.x, p.y - 10, '#9fe9ff', 0.7);
-                break;
-              case 'traitMatch':
-                spawnRing(p.x, p.y, '#ffd257', 20, 0.35);
-                break;
-              case 'bell':
-                sfxBell();
-                spawnRing(p.x, p.y, step.switchColor === 'amber' ? '#ffd770' : '#ff96a1', 38, 0.55);
-                spawnPopup(t('BELL!'), p.x, p.y - 12, '#ffd257', 0.8);
-                break;
-              case 'anchorHold':
-                spawnRing(p.x, p.y, '#ffd770', 22, 0.45);
-                break;
-              case 'bumpPush':
-                sfxBump();
-                spawnRing(p.x, p.y, '#ffffff', 26, 0.45);
-                spawnPopup(t('BUMP!'), p.x, p.y - 12, '#fff4de', 0.8);
-                break;
-              case 'photo':
-                crossingPhotos += 1;
-                crossingScore += SCORE_PHOTO;
-                sfxPhoto();
-                spawnRing(p.x, p.y, '#ffffff', 34, 0.45);
-                spawnPopup(t('SNAP! +{n}', { n: SCORE_PHOTO }), p.x, p.y - 12, '#ffd257', 1.0);
-                break;
-            }
-          }
-        }
+  if (cur.phase === 'travel') {
+    if (s.stepAge < STEP_SECS) return;
+    s.stepAge -= STEP_SECS;
+    const res = stepLiveArrival(s.live);
+    if (!res) return;
+    const p = cellCenter(res.col, res.row);
+    if (res.events.length === 0) sfxStep();
+    for (const ev of res.events) {
+      switch (ev) {
+        case 'turn':
+          sfxTurn();
+          break;
+        case 'flip':
+          sfxFlip();
+          spawnRing(p.x, p.y, '#9fe9ff', 22, 0.38);
+          spawnPopup(t('FLIP!'), p.x, p.y - 10, '#9fe9ff', 0.7);
+          break;
+        case 'traitMatch':
+          spawnRing(p.x, p.y, '#ffd257', 20, 0.35);
+          break;
+        case 'bell':
+          sfxBell();
+          spawnRing(p.x, p.y, res.switchColor === 'amber' ? '#ffd770' : '#ff96a1', 38, 0.55);
+          spawnPopup(t('BELL!'), p.x, p.y - 12, '#ffd257', 0.8);
+          break;
+        case 'anchorHold':
+          spawnRing(p.x, p.y, '#ffd770', 22, 0.45);
+          break;
+        case 'bumpPush':
+          sfxBump();
+          spawnRing(p.x, p.y, '#ffffff', 26, 0.45);
+          spawnPopup(t('BUMP!'), p.x, p.y - 12, '#fff4de', 0.8);
+          break;
+        case 'photo':
+          crossingPhotos += 1;
+          crossingScore += SCORE_PHOTO;
+          sfxPhoto();
+          spawnRing(p.x, p.y, '#ffffff', 34, 0.45);
+          spawnPopup(t('SNAP! +{n}', { n: SCORE_PHOTO }), p.x, p.y - 12, '#ffd257', 1.0);
+          break;
       }
-      if (s.stepAge >= STEP_SECS) {
-        s.stepAge -= STEP_SECS;
-        s.stepIdx += 1;
-      }
-      return;
     }
-    s.stepAge = 0;
-    s.phase = v.outcome === 'whirlpool' ? 'sink' : 'exit';
     return;
   }
 
-  const targetDur = s.phase === 'sink' ? SINK_SECS : EXIT_SECS;
+  const targetDur = cur.phase === 'sink' ? SINK_SECS : EXIT_SECS;
   if (s.stepAge >= targetDur) {
-    finishVoyageOutcome(v);
-    s.voyageIdx += 1;
-    s.stepIdx = 0;
+    const done = finishLiveVoyage(s.live);
+    if (done) finishVoyageOutcome(done);
     s.stepAge = 0;
-    s.phase = 'step';
-    s.lastPlayedStep = -1;
     updateHud();
-    if (s.voyageIdx >= s.result.voyages.length) {
-      grid = s.result.nextGrid;
+    if (!s.live.current) {
       sailing = null;
       previewDirty = true;
       updateHud();
@@ -545,67 +535,50 @@ function updateSailing(dt: number): void {
 function buildActiveBoat(): ActiveBoatDraw | null {
   const s = sailing;
   if (!s) return null;
-  const v = s.result.voyages[s.voyageIdx];
-  if (!v) return null;
-  const lastStep = v.steps[Math.max(0, v.steps.length - 1)];
+  const cur = s.live.current;
+  if (!cur) return null;
 
-  if (s.phase === 'step') {
-    const step = v.steps[s.stepIdx];
-    if (!step) return null;
-    const p = cellCenter(step.col, step.row);
+  // Held boat is already rendered by drawTile inside the anchor eddy.
+  if (cur.phase === 'parked') return null;
+
+  if (cur.phase === 'travel') {
+    const fromPos = cellCenter(cur.prevCol, cur.prevRow);
+    const toPos = cellCenter(cur.col, cur.row);
     const tNorm = clamp(s.stepAge / STEP_SECS, 0, 1);
-    const prevStep = s.stepIdx > 0 ? v.steps[s.stepIdx - 1] : undefined;
-    const prevPos = prevStep
-      ? cellCenter(prevStep.col, prevStep.row)
-      : v.fromAnchor
-        ? cellCenter(v.startCol, v.startRow)
-        : { x: p.x, y: p.y + 34 };
     const bob = Math.sin(time * 9) * 1.4;
     return {
-      boat: v.boat,
-      x: lerp(prevPos.x, p.x, tNorm),
-      y: lerp(prevPos.y, p.y, tNorm) + bob,
-      dir: tNorm < 0.5 ? step.dir : step.outDir,
+      boat: cur.boat,
+      x: lerp(fromPos.x, toPos.x, tNorm),
+      y: lerp(fromPos.y, toPos.y, tNorm) + bob,
+      dir: cur.dir,
       scale: 1,
       angleOffset: Math.sin(time * 6) * 0.06,
       alpha: 1,
     };
   }
 
-  const base = lastStep
-    ? cellCenter(lastStep.col, lastStep.row)
-    : cellCenter(v.startCol, v.startRow);
-  const outDir = lastStep ? lastStep.outDir : v.startDir;
-  if (s.phase === 'sink') {
+  if (cur.phase === 'sink') {
+    const base = cellCenter(cur.exitCol, cur.exitRow);
     const p = clamp(s.stepAge / SINK_SECS, 0, 1);
     return {
-      boat: v.boat,
+      boat: cur.boat,
       x: base.x,
       y: base.y,
-      dir: outDir,
+      dir: cur.dir,
       scale: Math.max(0.1, 1 - p * 0.85),
       angleOffset: p * Math.PI * 3.2,
       alpha: 1 - p * 0.85,
     };
   }
+
+  const base = cellCenter(cur.prevCol, cur.prevRow);
   const p = clamp(s.stepAge / EXIT_SECS, 0, 1);
-  if (v.outcome === 'parked') {
-    return {
-      boat: v.boat,
-      x: base.x,
-      y: base.y,
-      dir: outDir,
-      scale: 0.9,
-      angleOffset: 0,
-      alpha: 1 - p * 0.5,
-    };
-  }
-  const { dc, dr } = dirDelta(outDir);
+  const { dc, dr } = dirDelta(cur.dir);
   return {
-    boat: v.boat,
+    boat: cur.boat,
     x: base.x + dc * 48 * p,
     y: base.y + dr * 48 * p,
-    dir: outDir,
+    dir: cur.dir,
     scale: 1 - p * 0.15,
     angleOffset: 0,
     alpha: 1 - p * 0.6,
