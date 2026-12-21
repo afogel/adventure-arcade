@@ -10,9 +10,21 @@ import {
   SCENE_HEIGHT,
   POOLS,
   NOREN,
+  SPOUT_SPOT,
 } from './data';
 import type { PoolId, Point } from './data';
-import { loaded, bgImg, px, ctx, reduceMotion } from './page';
+import {
+  loaded,
+  ready,
+  bgImg,
+  bgDuskImg,
+  bgNightImg,
+  bgSnowImg,
+  extrasImg,
+  px,
+  ctx,
+  reduceMotion,
+} from './page';
 import { inEllipse } from './helpers';
 import { game } from './state';
 import { fillEllipse, drawLayer } from './paint';
@@ -210,8 +222,24 @@ function fallbackBg(): void {
 }
 export function drawScene(): void {
   if (maskSource !== bgImg.naturalWidth) buildMasks();
-  if (loaded(bgImg)) drawLayer(bgImg);
-  else fallbackBg();
+  if (loaded(bgImg)) {
+    drawLayer(bgImg);
+    if (game.duskAlpha > 0.01 && ready(bgDuskImg)) {
+      ctx.globalAlpha = Math.min(1, game.duskAlpha);
+      drawLayer(bgDuskImg);
+      ctx.globalAlpha = 1;
+    }
+    if (game.nightAlpha > 0.01 && ready(bgNightImg)) {
+      ctx.globalAlpha = Math.min(1, game.nightAlpha);
+      drawLayer(bgNightImg);
+      ctx.globalAlpha = 1;
+    }
+    if (game.snowBgAlpha > 0.01 && ready(bgSnowImg)) {
+      ctx.globalAlpha = Math.min(1, game.snowBgAlpha);
+      drawLayer(bgSnowImg);
+      ctx.globalAlpha = 1;
+    }
+  } else fallbackBg();
   const snowing = game.curEvent !== null && game.curEvent.type === 'snow';
   drawLayer(tinted('cold', snowing ? 'rgba(70,120,255,.45)' : 'rgba(60,110,255,.3)'));
   drawLayer(tinted('hot', 'rgba(255,150,90,.14)'));
@@ -239,6 +267,20 @@ export function drawScene(): void {
         Math.round(bubbleY * 2) / 2 + 1,
         0.5,
         0.5,
+      );
+    }
+  }
+  // gentle bamboo water spout pouring into the HOT pool
+  if (ready(extrasImg)) {
+    ctx.drawImage(extrasImg, 6 * 64, 0, 64, 64, SPOUT_SPOT[0], SPOUT_SPOT[1] - 6, 16, 16);
+    if (!reduceMotion) {
+      const drop = (game.now * 2.2) % 1;
+      px(
+        'rgba(220,248,255,0.8)',
+        Math.round((SPOUT_SPOT[0] + 3 - drop * 1.5) * 2) / 2,
+        Math.round((SPOUT_SPOT[1] + 5 + drop * 4) * 2) / 2,
+        1,
+        1.5,
       );
     }
   }

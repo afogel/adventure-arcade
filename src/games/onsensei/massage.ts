@@ -4,7 +4,7 @@ import { t } from './i18n';
 import { NOREN, MASSAGE_PANELS, MAX_SCORE, PLACES, MASSAGE_SKIP } from './data';
 import { game } from './state';
 import type { Massage } from './state';
-import { sfx, music } from './sfx';
+import { sfx, updateSoundscape } from './sfx';
 import { massagePanel } from './status';
 import { sparkle, pop } from './effects';
 import { hud } from './hud';
@@ -44,7 +44,15 @@ function startMassage(): void {
 export function updateMassage(playing: Massage, deltaSeconds: number): void {
   playing.elapsed += deltaSeconds;
   playing.total += deltaSeconds;
-  music(deltaSeconds);
+  updateSoundscape(deltaSeconds, {
+    totonouCount: game.totonouCount,
+    endless: game.endless,
+    sakura: game.sakura !== null,
+    zen: game.zen,
+    heat: game.heat,
+    eventType: game.curEvent?.type ?? null,
+    massage: true,
+  });
   const shot = massagePanel(playing.panel).shot;
   // a soft knock on the door, then the pats of the massage
   if (shot === 'door' && playing.elapsed - deltaSeconds < 0.15 && playing.elapsed >= 0.15) {

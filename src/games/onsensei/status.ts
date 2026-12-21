@@ -21,6 +21,22 @@ import type { Walk, Attendant, Tray } from './state';
 export function difficulty(): number {
   return Math.min(2.2, 1 + game.playTime / 90 + game.curLevel.headStart);
 }
+// Progressive twist unlock stage (1..5), unlocking 1 lantern earlier on STEAMY/SCALDING,
+// with playTime fallbacks so slow players still experience new twists.
+export function chapter(): number {
+  const byLantern = game.totonouCount + 1 + (game.levelIndex >= 1 ? 1 : 0);
+  const byTime =
+    game.playTime >= 95
+      ? 5
+      : game.playTime >= 68
+        ? 4
+        : game.playTime >= 42
+          ? 3
+          : game.playTime >= 20
+            ? 2
+            : 1;
+  return Math.min(5, Math.max(byLantern, byTime));
+}
 // Where he is for temperature: walking counts as the deck.
 export function place(): PlaceId {
   return game.walk ? 'deck' : game.spot;
@@ -36,7 +52,7 @@ export function bandFloor(): number {
 export function inBand(): boolean {
   return game.heat >= bandFloor() && game.heat <= game.bandHi;
 }
-// Sharing his pool with a bus tour or the monkey: no points.
+// Sharing his pool with a bus tour or a BANDIT monkey: no points. (Friendly Zen monkeys welcome!)
 export function crowded(): boolean {
   return !game.walk && (busy(game.spot) || monkeyIn(game.spot));
 }
@@ -44,8 +60,31 @@ export function crowded(): boolean {
 export function busy(placeId: PlaceId): boolean {
   return game.curEvent?.type === 'bus' && game.curEvent.pool === placeId;
 }
+// True only when a BANDIT monkey is occupying this pool (blocks entry).
 export function monkeyIn(placeId: PlaceId): boolean {
-  return game.monkey?.mode === 'sit' && game.monkey.goal === placeId;
+  return game.monkey?.mode === 'sit' && !game.monkey.friendly && game.monkey.goal === placeId;
+}
+// True when sharing a pool with a friendly Zen Macaque.
+export function withZenMonkey(): boolean {
+  return (
+    !game.walk &&
+    game.monkey !== null &&
+    game.monkey.mode === 'sit' &&
+    game.monkey.friendly &&
+    game.monkey.goal === game.spot
+  );
+}
+// True when sharing a pool with the partner cameo.
+export function withPartner(): boolean {
+  return !game.walk && game.partner !== null && game.partner.pool === game.spot;
+}
+// True when sharing a pool with the VIP capybara.
+export function withCapybara(): boolean {
+  return !game.walk && game.capybara !== null && game.capybara.pool === game.spot;
+}
+// True when soaking in WARM while Yuzu citrus floats in it.
+export function inYuzuWarm(): boolean {
+  return !game.walk && game.spot === 'warm' && game.yuzu !== null;
 }
 /** The pull of a place right now. */
 interface Pull {
@@ -54,20 +93,22 @@ interface Pull {
   heatRate: number;
   prunePerSecond: number;
 }
-// The pull of each place right now, with the weather: its target heat, how fast he heads there
-// (heat per second) and the prune per second.
+// The pull of each place right now, with the weather and yuzu.
 export function placePull(placeId: PlaceId): Pull {
   const pulling = PLACES[placeId];
   let targetHeat = pulling.targetHeat;
   let heatRate = pulling.heatRate;
-  const prunePerSecond = pulling.prunePerSecond;
+  let prunePerSecond = pulling.prunePerSecond;
+  if (placeId === 'warm' && game.yuzu !== null) {
+    prunePerSecond = -1.5;
+  }
   if (game.curEvent) {
     if (game.curEvent.type === 'snow') {
       if (placeId === 'deck') {
         targetHeat = 5;
         heatRate = 4;
       } else if (placeId === 'cold') heatRate = 10;
-      else if (placeId === 'warm') targetHeat = 64;
+      else if (placeId === 'warm') targetHeat = 60;
     } else if (game.curEvent.type === 'sun') {
       targetHeat = Math.min(100, targetHeat + 14);
       if (placeId === 'cold') heatRate = 7;
@@ -106,10 +147,11 @@ export function hopHeight(current: Walk | null): number {
   if (!current || current.pauseTime > 0 || reduceMotion) return 0;
   return Math.sin(((current.time / HOP_TIME) % 1) * Math.PI);
 }
-// He can be shooed on his way in, in the bath, or while he runs off with a towel.
+// A bandit monkey can be shooed on his way in, in the bath, or while he runs off with a towel.
 export function shooable(): boolean {
   return (
     game.monkey !== null &&
+    !game.monkey.friendly &&
     (game.monkey.mode === 'go' || game.monkey.mode === 'sit' || game.monkey.holdingTowel)
   );
 }
@@ -124,9 +166,13 @@ export function massagePanel(index: number): MassagePanel {
   return need(MASSAGE_PANELS[index], `massage panel ${String(index)}`);
 }
 
-// The step of the totonou cycle at this index.
+// The step of the totonou cycle at this index, with dwell time scaling gently by lantern index.
 export function cycleStepAt(index: number): CycleStep {
-  return need(CYCLE_STEPS[index], `cycle step ${String(index)}`);
+  const base = need(CYCLE_STEPS[index], `cycle step ${String(index)}`);
+  const lantern = Math.min(game.totonouCount, 5);
+  const bump = index === 0 ? 0.25 * lantern : index === 1 ? 0.2 * lantern : 0.15 * lantern;
+  const maxNeed = index === 0 ? 4.75 : index === 1 ? 3.2 : 3.5;
+  return { ...base, need: Math.min(maxNeed, base.need + bump) };
 }
 
 // Past its far side, taken, or left behind when he climbed out: it fades away.
@@ -161,16 +207,9 @@ export function hint(): Hint | null {
   if (game.prune >= 55 && place() !== 'deck') return HINTS.wrinkly;
   return null;
 }
-// Too hot with a towel to hand: tell the player to tap him.
+// Too hot with a towel to hand: tell the player to tap him/her.
 export function towelCue(): boolean {
-  return (
-    game.state === 'play' &&
-    game.heat > game.bandHi &&
-    game.towels > 0 &&
-    game.towelTime <= 0 &&
-    !game.walk &&
-    game.spot !== 'deck'
-  );
+  return game.state === 'play' && game.heat > game.bandHi && game.towels > 0 && game.towelTime <= 0;
 }
 // 0 fine, 1 chilly, 2 freezing (a towel or the afterglow keeps him from feeling it)
 export function chill(): number {
@@ -218,4 +257,37 @@ export function dwelling(): boolean {
 // A real danger outranks the step tag over his head.
 export function tagYieldsTo(): boolean {
   return game.heat > SCALDING || game.heat < FREEZING || game.prune >= PRUNY_AT || crowded();
+}
+
+/** Single unambiguous focal cue for the panel's directive pill. */
+export interface Directive {
+  text: string;
+  colour: string;
+}
+export function directive(): Directive {
+  if (game.state !== 'play') return { text: '', colour: '#fff6e6' };
+  if (towelCue() && game.heat > SCALDING - 6) {
+    return {
+      text: game.bather === 'her' ? t('TAP HER: TOWEL') : t('TAP HIM: TOWEL'),
+      colour: '#bfe8ff',
+    };
+  }
+  if (shooable()) {
+    return { text: t('TAP MONKEY!'), colour: '#ff9ab8' };
+  }
+  if (watchingAttendant() && !game.rinsed) {
+    return { text: t('TAP BUCKET!'), colour: '#7fc8ff' };
+  }
+  if (game.egg?.state === 'ready') {
+    return { text: t('TAP EGG!'), colour: '#ffd84a' };
+  }
+  const step = cycleStepAt(game.cycleStep);
+  if (!game.walk && game.spot === step.place) {
+    if (game.cycleStep === 0) return { text: t('SOAK HOT...'), colour: '#ff8a3a' };
+    if (game.cycleStep === 1) return { text: t('COOL DOWN...'), colour: '#5aa8ff' };
+    return { text: t('RELAX...'), colour: '#8fd14f' };
+  }
+  if (game.cycleStep === 0) return { text: t('1. TAP HOT'), colour: '#ff8a3a' };
+  if (game.cycleStep === 1) return { text: t('2. TAP COLD'), colour: '#5aa8ff' };
+  return { text: t('3. TAP DECK'), colour: '#8fd14f' };
 }

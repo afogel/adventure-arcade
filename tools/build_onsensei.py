@@ -4,17 +4,16 @@
 
 Sprites are stored at 4x the game's 160x240 world, which is the canvas's real resolution.
 Writes previews to art/preview/onsensei-*.png, the cover to public/covers/onsensei.png and the
-game's images, as data URIs, to src/games/onsensei/assets.js (imported by main.ts).
+game's images, as data URIs, to src/games/onsensei/assets.js (imported by page.ts).
 """
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 from sprites import (
     cutout,
     data_uri,
-    enclosed,
     grown,
     inked,
     opened,
@@ -42,9 +41,16 @@ cold_hot = load("20-soak-cold-hot.jpg")
 milk = load("22-onsen-robe-milk.jpg")
 robe = load("23-walk-onsen-robe.jpg")
 
+# Flow-generated sheets
+flow_dumpling = load("930-onsensei-dumpling.jpg")
+flow_cast = load("931-onsensei-cast.jpg")
+flow_massage = load("932-onsensei-massage.jpg")
+flow_extras = load("933-onsensei-extras.jpg")
+
 # The soak sheets' backdrop is a flat grey, but their pool water covers enough of the sheet that
 # backdrop_colours() takes it for backdrop too: name the greys explicitly.
 SOAK_GREYS = np.array([[185, 185, 175], [185, 185, 185], [185, 195, 185], [195, 195, 185]])
+FLOW_GREY = np.array([[214, 214, 214]])
 
 
 # --- cutting -------------------------------------------------------------------------------
@@ -79,16 +85,7 @@ def cleaned(
     protect: tuple[int, int, int, int] | None = None,
     peel: int = 0,
 ) -> np.ndarray:
-    """Drops scenery from a cutout and makes the figure solid.
-
-    From row `below` down: `rocks` drops grey stones, `water` drops pool water and `shadow`
-    drops the floor shadow, together with the outline that only belonged to them. `steam` drops
-    pale wisps that touch the backdrop in the top `steam` rows. Then only patches at least
-    `share` of the biggest one stay, and holes inside the figure (whites of the eyes, a towel's
-    shading, a cream sake bottle) are filled back in with the artwork's own colours. `keep` is a
-    polygon outside which everything goes; inside the box `protect` nothing counts as scenery.
-    `peel` takes that many rings of pale, water-tinted pixels off the edge (JPEG blur of water).
-    """
+    """Drops scenery from a cutout and makes the figure solid."""
     pixels = pixels.copy()
     solid = pixels[..., 3] > 0
     if keep:
@@ -115,10 +112,13 @@ def cleaned(
         scenery[py0:py1, px0:px1] = False
     labels, sizes = regions(scenery)
     scenery = np.isin(labels, np.nonzero(sizes > 60)[0]) & scenery
-    near = solid & ~scenery & ~ink
-    for _ in range(5):
-        near = grown(near)
-    solid &= ~scenery & ~(ink & ~near & zone)
+    if rocks or water or shadow:
+        near = solid & ~scenery & ~ink
+        for _ in range(5):
+            near = grown(near)
+        solid &= ~scenery & ~(ink & ~near & zone)
+    else:
+        solid &= ~scenery
     if steam:
         pale = (saturation < 40) & (lightness >= 170)
         pale[steam:] = False
@@ -130,18 +130,17 @@ def cleaned(
         solid = opened(solid, reach)
     labels, sizes = regions(solid)
     sizes[0] = 0
-    solid = np.isin(labels, np.nonzero(sizes >= sizes.max() * share)[0])
+    if sizes.max() > 0:
+        solid = np.isin(labels, np.nonzero(sizes >= sizes.max() * share)[0])
     border = np.zeros_like(solid)
     border[0] = border[-1] = True
     border[:, 0] = border[:, -1] = True
     outside = reached(border & ~solid, ~solid)
     hole = ~solid & ~outside
     labels, sizes = regions(hole)
-    # Grey of the backdrop: the cream sake bottle is only a shade off it, but warmer.
     backdrop = (saturation < 22) & (lightness > 150) & (lightness < 196) & ((r + g) / 2 - b < 10)
     for label in np.nonzero(sizes)[0]:
         patch = labels == label
-        # Big holes are gaps (between an arm and the body) if they show the backdrop.
         if sizes[label] < holes or backdrop[patch].mean() < 0.5:
             solid |= patch
     pixels[~solid] = 0
@@ -158,6 +157,51 @@ def finished(pixels: np.ndarray, out: tuple[int, int]) -> Image.Image:
     return inked(Image.fromarray(hard, "RGBA"))
 
 
+def cut_flow_cell(
+    sheet: Image.Image,
+    row: int,
+    col: int,
+    out: tuple[int, int],
+    *,
+    align_bottom: bool = False,
+    tolerance: int = 20,
+    keep_all: bool = False,
+) -> Image.Image:
+    """Cut one sprite from a 2x4 Flow sheet on #D4D4D4 grey and fit cleanly into `out`."""
+    cw = sheet.width // 4
+    ch = sheet.height // 2
+    x0, y0 = col * cw, row * ch
+    rgba = np.asarray(cutout(sheet, (x0, y0, x0 + cw, y0 + ch), tolerance, FLOW_GREY)).copy()
+    solid = rgba[..., 3] > 0
+    if not keep_all:
+        # Keep significant patches (drops stray 1-px JPEG dust)
+        labels, sizes = regions(solid)
+        sizes[0] = 0
+        if sizes.max() > 0:
+            solid = np.isin(labels, np.nonzero(sizes >= max(25, int(sizes.max() * 0.015)))[0])
+    rgba[~solid] = 0
+    rgba[solid, 3] = 255
+    ys, xs = np.nonzero(solid)
+    if len(ys) == 0:
+        return Image.new("RGBA", out, (0, 0, 0, 0))
+    crop = Image.fromarray(rgba[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1], "RGBA")
+    pad = 4
+    avail_w = max(1, out[0] - pad * 2)
+    avail_h = max(1, out[1] - pad * 2)
+    scale = min(avail_w / crop.width, avail_h / crop.height)
+    nw = max(1, round(crop.width * scale))
+    nh = max(1, round(crop.height * scale))
+    resized = crop.resize((nw, nh), Image.Resampling.LANCZOS)
+    arr = np.asarray(resized).copy()
+    arr[..., 3] = np.where(arr[..., 3] > 128, 255, 0)
+    arr[arr[..., 3] == 0] = 0
+    canvas = Image.new("RGBA", out, (0, 0, 0, 0))
+    px = (out[0] - nw) // 2
+    py = (out[1] - nh - pad // 2) if align_bottom else (out[1] - nh) // 2
+    canvas.paste(Image.fromarray(arr, "RGBA"), (px, py))
+    return canvas
+
+
 def boxed(centre_x: int, top: int, size: tuple[int, int]) -> tuple[int, int, int, int]:
     return (centre_x - size[0] // 2, top, centre_x - size[0] // 2 + size[0], top + size[1])
 
@@ -165,58 +209,151 @@ def boxed(centre_x: int, top: int, size: tuple[int, int]) -> tuple[int, int, int
 # --- scene ---------------------------------------------------------------------------------
 
 SCENE_BOX = (330, 0, 1044, 768)
+BG_SIZE = (160 * SCALE, 172 * SCALE)
 BG_COLOURS = 96
 
 
-def background() -> Image.Image:
-    scene = empty.crop(SCENE_BOX).resize((160 * SCALE, 172 * SCALE), Image.Resampling.LANCZOS)
-    return scene.quantize(BG_COLOURS, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+def background_rgb() -> Image.Image:
+    return empty.crop(SCENE_BOX).resize(BG_SIZE, Image.Resampling.LANCZOS)
 
-# --- walking in the robe: sheet 23, top row ------------------------------------------------
-# Frames: walk right, carrying the bucket, waving, walking away, front with towel.
+
+def background() -> Image.Image:
+    return background_rgb().quantize(BG_COLOURS, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+
+
+def _shoji_glow_mask(w: int, h: int) -> np.ndarray:
+    """Soft radial glow mask over the house's shoji panes and doorway."""
+    mask = Image.new("L", (w, h), 0)
+    d = ImageDraw.Draw(mask)
+    # Left shoji, doorway under noren, right shoji (in 160x172 world coords * SCALE)
+    d.rectangle([10 * SCALE, 22 * SCALE, 27 * SCALE, 48 * SCALE], fill=210)
+    d.rectangle([28 * SCALE, 22 * SCALE, 58 * SCALE, 42 * SCALE], fill=165)
+    d.rectangle([60 * SCALE, 10 * SCALE, 80 * SCALE, 40 * SCALE], fill=210)
+    # Subtle spill onto the wooden deck
+    d.ellipse([20 * SCALE, 38 * SCALE, 78 * SCALE, 68 * SCALE], fill=110)
+    mask = mask.filter(ImageFilter.GaussianBlur(radius=6 * SCALE))
+    return np.asarray(mask, dtype=np.float32) / 255.0
+
+
+def background_dusk(base: Image.Image) -> Image.Image:
+    arr = np.asarray(base, dtype=np.float32)
+    # Warm golden-amber sunset grade
+    out = np.empty_like(arr)
+    out[..., 0] = arr[..., 0] * 1.07 + 8
+    out[..., 1] = arr[..., 1] * 0.90 + 2
+    out[..., 2] = arr[..., 2] * 0.74
+    # Warm shoji lantern glow
+    glow = _shoji_glow_mask(base.width, base.height)[..., None]
+    amber = np.array([255.0, 200.0, 110.0], dtype=np.float32)
+    out = out * (1.0 - glow * 0.42) + amber * (glow * 0.42)
+    img = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGB")
+    return img.quantize(72, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+
+
+def background_night(base: Image.Image) -> Image.Image:
+    arr = np.asarray(base, dtype=np.float32)
+    # Serene moonlit indigo grade
+    out = np.empty_like(arr)
+    out[..., 0] = arr[..., 0] * 0.44 + 4
+    out[..., 1] = arr[..., 1] * 0.48 + 8
+    out[..., 2] = arr[..., 2] * 0.76 + 18
+    # Bright warm amber shoji glow & deck lantern pools
+    glow = _shoji_glow_mask(base.width, base.height)[..., None]
+    warm = np.array([255.0, 186.0, 88.0], dtype=np.float32)
+    out = out * (1.0 - glow * 0.68) + warm * (glow * 0.68)
+    # Soft lantern pool on the hanging stone lantern (left bottom) and deck post
+    lamps = Image.new("L", (base.width, base.height), 0)
+    ld = ImageDraw.Draw(lamps)
+    ld.ellipse([2 * SCALE, 56 * SCALE, 18 * SCALE, 76 * SCALE], fill=170)
+    ld.ellipse([22 * SCALE, 134 * SCALE, 44 * SCALE, 158 * SCALE], fill=160)
+    lm = np.asarray(lamps.filter(ImageFilter.GaussianBlur(radius=5 * SCALE)), dtype=np.float32)[..., None] / 255.0
+    out = out * (1.0 - lm * 0.5) + warm * (lm * 0.5)
+    img = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGB")
+    return img.quantize(72, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+
+
+def background_snow(base: Image.Image) -> Image.Image:
+    arr = np.asarray(base, dtype=np.float32)
+    r, g, b = arr[..., 0], arr[..., 1], arr[..., 2]
+    # Detect teal pool water so it stays crisp and free of snow paint
+    is_water = (g > 150) & (b > 140) & ((b - r) > 8) & ((g - r) > 12)
+    # Smooth cool winter grade (no scanlines, no checkerboard)
+    out = np.empty_like(arr)
+    out[..., 0] = r * 0.92 + 12
+    out[..., 1] = g * 0.96 + 14
+    out[..., 2] = b * 1.06 + 20
+    lum = (r + g + b) / 3.0
+    snow_col = np.array([235.0, 246.0, 255.0], dtype=np.float32)
+    # Soft solid snow dusting on mossy greens (excluding water)
+    is_moss = (g > r + 10) & (g > b + 6) & ~is_water
+    moss_blend = is_moss[..., None].astype(np.float32) * 0.55
+    out = out * (1.0 - moss_blend) + snow_col * moss_blend
+    # Crisp thin frost highlights along upper edges of dark rock rims & roof tiles
+    dark = (lum < 115) & ~is_water
+    d_down = np.zeros_like(dark)
+    d_down[2:] = dark[:-2]
+    is_edge = ~dark & d_down & ~is_water & (lum < 165)
+    edge_blend = is_edge[..., None].astype(np.float32) * 0.65
+    out = out * (1.0 - edge_blend) + snow_col * edge_blend
+    img = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGB")
+    return img.quantize(72, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+
+
+# --- walking in the robe: sheet 23 ------------------------------------------------
 WALK_OUT = (18 * SCALE, 26 * SCALE)
-WALK_BOX = (228, 330)  # 72x104 at 0.315
+WALK_BOX = (228, 330)
 WALK_TOP = 44
 WALK_CELLS = [(50, 236), (325, 494), (600, 810), (893, 1067), (1163, 1320)]
 WALK_CENTRES = [150, 428, 697, 978, 1240]
 
+WALK_HER_TOP = 408
+WALK_HER_CELLS = [(60, 216), (318, 514), (610, 792), (892, 1055), (1128, 1338)]
+WALK_HER_CENTRES = [137, 416, 700, 973, 1232]
 
-def walker(index: int) -> Image.Image:
-    box = boxed(WALK_CENTRES[index], WALK_TOP, WALK_BOX)
-    x0, x1 = WALK_CELLS[index]
-    pixels = cut(robe, box, (x0, WALK_TOP, x1, WALK_TOP + WALK_BOX[1]))
-    return finished(cleaned(pixels, below=345 - WALK_TOP, shadow=True), WALK_OUT)
+
+def walker(index: int, top: int, cells, centres) -> Image.Image:
+    box = boxed(centres[index], top, WALK_BOX)
+    x0, x1 = cells[index]
+    pixels = cut(robe, box, (x0, top, x1, top + WALK_BOX[1]))
+    return finished(cleaned(pixels, below=300, shadow=True), WALK_OUT)
 
 
 def walk_frames():
-    return [walker(i) for i in range(5)]
+    return [walker(i, WALK_TOP, WALK_CELLS, WALK_CENTRES) for i in range(5)]
+
+
+def walk_her_frames():
+    return [walker(i, WALK_HER_TOP, WALK_HER_CELLS, WALK_HER_CENTRES) for i in range(5)]
+
 
 # --- heads above the water: sheets 19 and 20 ---------------------------------------------
-# Each window runs from about 70 above his eyes to 85 below them, where it is cut flat: the game
-# sinks this edge into the pool. `keep` (window coordinates) traces him and leaves out the rocks
-# behind his shoulders and arms that run out of the window; what is left of the rocks below
-# `below`, the water and the steam is dropped by colour.
 HEAD_OUT = (16 * SCALE, 14 * SCALE)
 HEAD_BOX = (177, 155)
 HEADS = [
-    # relaxed, eyes closed
     (relaxed, 680, 15, [(0, 0), (177, 0), (177, 100), (165, 155), (0, 155), (0, 127), (30, 121), (60, 115),
                         (75, 108), (52, 98), (45, 80), (0, 80)], {"below": 90, "rocks": True, "water": True}),
-    # towel on head, happy
     (relaxed, 128, 15, [(0, 0), (177, 0), (177, 80), (140, 80), (135, 95), (130, 108), (150, 118), (177, 121),
                         (177, 135), (150, 155), (0, 155), (0, 134), (30, 125), (60, 112), (65, 100), (55, 90), (0, 90)],
      {"below": 90, "rocks": True, "water": True}),
-    # chilly, purple: his arms crossed end where the snowy rocks begin
     (cold_hot, 405, 25, [(0, 0), (177, 0), (177, 95), (153, 97), (153, 155), (37, 155), (37, 97), (0, 95)], {}),
-    # frozen blue, with shiver marks around him that go too
     (cold_hot, 705, 27, [(31, 0), (137, 0), (137, 92), (145, 98), (145, 155), (32, 155), (32, 98), (36, 92),
                          (31, 60)], {"reach": 2}),
-    # hot red, wiping his brow
     (cold_hot, 972, 22, [(25, 0), (177, 0), (177, 100), (150, 103), (135, 125), (133, 155), (25, 155), (25, 130),
                          (48, 97), (25, 92)], {"below": 90, "rocks": True, "water": True}),
-    # overheated, dizzy, towel slipping
     (cold_hot, 1280, 26, [(0, 0), (150, 0), (150, 76), (136, 96), (131, 118), (143, 141), (143, 155), (0, 155),
                           (0, 118), (30, 112), (42, 98), (42, 84), (0, 80)], {"below": 80, "rocks": True, "water": True}),
+]
+
+# Her heads: row 2 of sheets 19 & 20
+HER_KEEP_STD = [(26, 0), (150, 0), (150, 92), (140, 155), (36, 155), (26, 92)]
+HER_KEEP_WIDE = [(16, 0), (160, 0), (160, 95), (152, 155), (22, 155), (16, 95)]
+HEADS_HER = [
+    (relaxed, 702, 362, HER_KEEP_WIDE, {"below": 95, "rocks": True, "water": True, "protect": (36, 0, 140, 155)}),
+    (relaxed, 148, 362, HER_KEEP_STD, {"below": 95, "rocks": True, "water": True, "protect": (44, 0, 132, 155)}),
+    (cold_hot, 424, 362, HER_KEEP_STD, {"below": 95, "rocks": True, "water": True, "protect": (44, 0, 132, 155)}),
+    (cold_hot, 705, 362, HER_KEEP_STD, {"below": 95, "rocks": True, "water": True, "protect": (44, 0, 132, 155)}),
+    (cold_hot, 980, 360, HER_KEEP_WIDE, {"below": 95, "rocks": True, "water": True, "protect": (36, 0, 140, 155)}),
+    (cold_hot, 1244, 358, HER_KEEP_WIDE, {"below": 95, "rocks": True, "water": True, "protect": (36, 0, 140, 155)}),
 ]
 
 
@@ -228,11 +365,16 @@ def head(sheet, centre_x, top, keep, options) -> Image.Image:
 def head_frames():
     return [head(*spec) for spec in HEADS]
 
+
+def head_her_frames():
+    return [head(*spec) for spec in HEADS_HER]
+
+
 # --- portraits: whole soak frames with their rocks and water ------------------------------
 PORTRAIT_OUT = (56 * SCALE, 56 * SCALE)
 PORTRAIT_BOX = 306
 PORTRAIT_TOP = 6
-# (sheet, frame cell x0, x1) along the top rows.
+PORTRAIT_HER_TOP = 342
 CELLS = [(11, 286), (303, 544), (572, 836), (860, 1100), (1123, 1358)]
 PORTRAITS = [
     (relaxed, 2), (relaxed, 0), (relaxed, 1), (relaxed, 3), (relaxed, 4),
@@ -240,12 +382,11 @@ PORTRAITS = [
 ]
 
 
-def portrait(sheet, column) -> Image.Image:
+def portrait(sheet, column, top: int = PORTRAIT_TOP) -> Image.Image:
     x0, x1 = CELLS[column]
     centre = (x0 + x1) // 2
-    box = boxed(centre, PORTRAIT_TOP, (PORTRAIT_BOX, PORTRAIT_BOX))
-    pixels = cut(sheet, box, (x0 - 6, PORTRAIT_TOP, x1 + 6, PORTRAIT_TOP + PORTRAIT_BOX), SOAK_GREYS)
-    # The snowy rocks are as pale as steam: only the warm frames lose their wisps.
+    box = boxed(centre, top, (PORTRAIT_BOX, PORTRAIT_BOX))
+    pixels = cut(sheet, box, (x0 - 6, top, x1 + 6, top + PORTRAIT_BOX), SOAK_GREYS)
     steam = 130 if sheet is relaxed or column >= 3 else 0
     return finished(cleaned(pixels, steam=steam), PORTRAIT_OUT)
 
@@ -253,15 +394,15 @@ def portrait(sheet, column) -> Image.Image:
 def portrait_frames():
     return [portrait(*spec) for spec in PORTRAITS]
 
+
+def portrait_her_frames():
+    return [portrait(*spec, top=PORTRAIT_HER_TOP) for spec in PORTRAITS]
+
+
 # --- other bathers' heads: sheet 18 --------------------------------------------------------
-# The scene's own bathers, small (an art pixel is three image pixels). Each window is cut flat
-# at its bottom, just above the water; `keep` traces the head and shoulders and leaves out the
-# rocks behind them; the water around them goes by colour (and their teal-dark outline with it,
-# which inked() draws back).
 GUEST_OUT = (12 * SCALE, 12 * SCALE)
 GUEST_BOX = 57
 GUESTS = [
-    # centre x, top, keep
     (348, 415, [(10, 4), (48, 4), (50, 20), (49, 42), (50, 50), (50, 57), (8, 57), (10, 48), (7, 30), (8, 15)]),
     (433, 408, [(14, 6), (42, 6), (48, 14), (50, 30), (52, 45), (53, 57), (10, 57), (10, 45), (10, 30), (12, 14)]),
     (1037, 530, [(8, 8), (35, 3), (53, 5), (53, 20), (48, 35), (50, 48), (50, 57), (8, 57), (9, 45), (8, 20)]),
@@ -279,10 +420,11 @@ def guest(centre_x, top, keep) -> Image.Image:
 def guest_frames():
     return [guest(*spec) for spec in GUESTS]
 
+
 # --- props: sheet 19, bottom row ------------------------------------------------------------
 PROP_OUT = (16 * SCALE, 12 * SCALE)
 PROP_BOX = (128, 96)
-PROP_CELLS = [(436, 531), (552, 657), (678, 755), (775, 858), (879, 967)]  # bucket, tray, sake, towel, ladle
+PROP_CELLS = [(436, 531), (552, 657), (678, 755), (775, 858), (879, 967)]
 
 
 def prop(x0, x1) -> Image.Image:
@@ -296,34 +438,108 @@ def prop(x0, x1) -> Image.Image:
 def prop_frames():
     return [prop(*cell) for cell in PROP_CELLS]
 
-# --- totonou cheer: sheet 22, top row, first frame ----------------------------------------
+
+# --- totonou cheer & seated milk poses: sheet 22 ----------------------------------------
 CHEER_OUT = (40 * SCALE, 40 * SCALE)
+
+
 def cheer_frame():
     pixels = cut(milk, boxed(146, 22, (356, 356)), (8, 22, 292, 378))
-    return finished(cleaned(pixels, below=345 - 22, shadow=True, share=0.012), CHEER_OUT)
+    return finished(cleaned(pixels, below=323, shadow=True, share=0.012), CHEER_OUT)
 
-# --- output
+
+def cheer_her_frame():
+    pixels = cut(milk, boxed(137, 392, (356, 356)), (6, 387, 272, 760))
+    return finished(cleaned(pixels, below=315, shadow=True, share=0.012), CHEER_OUT)
+
+
+def milk_vignette(box: tuple[int, int, int, int]) -> Image.Image:
+    """Crisp framed pixel vignette of him/her sitting on the deck drinking cold milk."""
+    crop = milk.crop(box).resize((100, 100), Image.Resampling.LANCZOS).convert("RGBA")
+    out = Image.new("RGBA", (104, 104), (26, 16, 32, 255))
+    out.paste(crop, (2, 2))
+    return out
+
+
+# --- Flow-generated sheets --------------------------------------------------------------
+def dumpling_frames():
+    # 0 boil, 1 swell, 2 steam ball, 3 poof, 4 happy dumpling, 5 steam dumpling, 6 mid-hop
+    specs = [(0, 0), (0, 1), (0, 2), (0, 3), (1, 0), (1, 1), (1, 2)]
+    return [cut_flow_cell(flow_dumpling, r, c, (96, 96), align_bottom=(r == 0 and c < 2 or r == 1)) for r, c in specs]
+
+
+def massage_panels_sheet() -> Image.Image:
+    boxes = [
+        (30, 31, 1342, 748),
+        (1377, 31, 2689, 748),
+        (30, 782, 1342, 1499),
+        (1377, 782, 2689, 1499),
+    ]
+    pw, ph = 640, 352  # 160x88 world (matches ~1.83 aspect with zero clipping!)
+    strip = Image.new("RGB", (pw * 4, ph))
+    for i, b in enumerate(boxes):
+        panel = flow_massage.crop(b).resize((pw, ph), Image.Resampling.LANCZOS)
+        strip.paste(panel, (i * pw, 0))
+    return strip.quantize(80, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+
+
+def monkey_frames():
+    # 0 stepA, 1 stepB, 2 sit in water, 3 flee with towel
+    return [cut_flow_cell(flow_cast, 0, c, (56, 56), align_bottom=True) for c in range(4)]
+
+
+def attendant_frames():
+    # 0 watch, 1 bow, 2 scold
+    return [cut_flow_cell(flow_cast, 1, c, (56, 88), align_bottom=True) for c in range(3)]
+
+
+def sakura_branch_image() -> Image.Image:
+    return cut_flow_cell(flow_extras, 0, 1, (180, 120), align_bottom=False)
+
+
+def extras_frames():
+    # 0 capybara w/ yuzu, 1 yuzu cluster, 2 raw egg basket, 3 golden egg basket,
+    # 4 overcooked egg basket, 5 milk crate, 6 bamboo spout
+    return [
+        cut_flow_cell(flow_extras, 0, 0, (64, 64), align_bottom=True),
+        cut_flow_cell(flow_extras, 0, 2, (64, 64), align_bottom=False),
+        cut_flow_cell(flow_dumpling, 1, 3, (64, 64), align_bottom=True),
+        cut_flow_cell(flow_extras, 0, 3, (64, 64), align_bottom=True),
+        cut_flow_cell(flow_extras, 1, 0, (64, 64), align_bottom=True),
+        cut_flow_cell(flow_cast, 1, 3, (64, 64), align_bottom=True),
+        cut_flow_cell(flow_extras, 1, 3, (64, 64), align_bottom=False),
+    ]
+
+
+# --- output -----------------------------------------------------------------------------
 
 
 def main() -> None:
+    base_bg = background_rgb()
     portraits = portrait_frames()
-    # Keyed by the preview's name; exported from assets.js as NAME_IMG.
-    # TODO: art for the secret massage cutscene (main.ts draws stand-ins until these exist; sizes at 4x):
-    #   "massage_panels" 2560x688 (four 640x688 panels), "massage_room" 640x688,
-    #   "ladies" strip of 96x160 frames (9), "couple_samue" strip of 320x320 frames (3).
-    #   See "render: the secret massage" in src/games/onsensei/main.ts for what each frame shows.
-    # TODO: art for the dumpling he turns into while scalding (in play, and in the cooked ending
-    #   when he loses overheated), exported as "dumpling" (DUMPLING_IMG): a strip of 96x96 frames
-    #   (6, or 7): 0-3 him turning into a dumpling, 4-5 the steaming dumpling, 6 (optional) the
-    #   dumpling mid-hop. See "render: cooked" in src/games/onsensei/main.ts for what each frame shows.
     images = {
-        "bg": background(),
+        "bg": base_bg.quantize(BG_COLOURS, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE),
+        "bg_dusk": background_dusk(base_bg),
+        "bg_night": background_night(base_bg),
+        "bg_snow": background_snow(base_bg),
         "walk": sheet_of(walk_frames(), 64),
+        "walk_her": sheet_of(walk_her_frames(), 64),
         "head": sheet_of(head_frames(), 64),
+        "head_her": sheet_of(head_her_frames(), 64),
         "portrait": sheet_of(portraits, 64),
+        "portrait_her": sheet_of(portrait_her_frames(), 64),
         "guest": sheet_of(guest_frames(), 48),
         "prop": sheet_of(prop_frames(), 64),
         "cheer": sheet_of([cheer_frame()], 64),
+        "cheer_her": sheet_of([cheer_her_frame()], 64),
+        "milk_him": milk_vignette((1104, 14, 1372, 366)),
+        "milk_her": milk_vignette((1104, 390, 1372, 756)),
+        "dumpling": sheet_of(dumpling_frames(), 64),
+        "massage_panels": massage_panels_sheet(),
+        "monkey": sheet_of(monkey_frames(), 64),
+        "attendant": sheet_of(attendant_frames(), 64),
+        "sakura_branch": sakura_branch_image().quantize(64, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE),
+        "extras": sheet_of(extras_frames(), 64),
     }
     PREVIEW.mkdir(parents=True, exist_ok=True)
     for name, image in images.items():
@@ -338,8 +554,8 @@ def main() -> None:
 
     uris = {name: data_uri(image) for name, image in images.items()}
     for name, uri in uris.items():
-        print(f"{name:12} {images[name].size[0]:4}x{images[name].size[1]:<4} {len(uri) // 1024:4} KB data URI")
-    print(f"{'total':12} {sum(len(u) for u in uris.values()) // 1024:14} KB")
+        print(f"{name:15} {images[name].size[0]:4}x{images[name].size[1]:<4} {len(uri) // 1024:4} KB data URI")
+    print(f"{'total':15} {sum(len(u) for u in uris.values()) // 1024:14} KB")
 
     exports = {f"{name.upper()}_IMG": uri for name, uri in uris.items()}
     size = write_assets(ASSETS, exports, "tools/build_onsensei.py")

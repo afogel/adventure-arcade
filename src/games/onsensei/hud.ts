@@ -5,6 +5,7 @@ import { levelLabel } from '../engine/arcade';
 import { elScore } from './page';
 import { game } from './state';
 import { dumplingPicture } from './dumpling';
+import { GOAL } from './data';
 
 // The six-digit score over the scene.
 export function hud(): void {
@@ -26,7 +27,10 @@ export function clock(seconds: number): string {
   );
 }
 function rankName(): string {
-  if (game.won) return game.playTime < 150 ? t('TOTONOU MASTER') : t('ONSEN SENSEI');
+  if (game.won) {
+    if (game.endless && game.totonouCount >= 10) return t('NIGHT MASTER');
+    return game.playTime < 130 ? t('TOTONOU MASTER') : t('ONSEN SENSEI');
+  }
   if (game.cooked) return t('STEAMED TO PERFECTION');
   if (game.totonouCount >= 3) return t('ALMOST ZEN');
   if (game.totonouCount >= 1) return t('REGULAR');
@@ -47,6 +51,7 @@ export function showResults(base: number, bonus: string): void {
   byId('toto').textContent = String(game.totonouCount);
   byId('best').textContent = String(game.best);
   byId('secret').hidden = !game.secretFound;
+  byId('endless').hidden = !(game.won && !game.endless && game.totonouCount >= GOAL);
   const picture = byId('dumpling');
   picture.hidden = !game.cooked;
   if (game.cooked && picture instanceof HTMLImageElement) picture.src = dumplingPicture();

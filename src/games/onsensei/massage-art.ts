@@ -6,7 +6,6 @@ import {
   SCENE_HEIGHT,
   WORLD_HEIGHT,
   SCENE_PX_WIDTH,
-  SCENE_PX_HEIGHT,
   MASSAGE_PANELS,
   MASSAGE_SKIP,
 } from './data';
@@ -22,6 +21,7 @@ import {
   txt,
   reduceMotion,
   portraitImg,
+  portraitHerImg,
   massagePanelsImg,
 } from './page';
 import { game } from './state';
@@ -376,8 +376,9 @@ function drawDoorShot(elapsed: number, art: boolean): void {
     }
   }
   if (elapsed < 1)
-    txt(t('KON KON!'), 80 + (Math.floor(elapsed * 8) % 2), 40, '#e23b4e', 8, 'center');
-  speech([t('MASSAAJI?')], 80, 44, 80, 70, '#3a4ea8', elapsed - 1.4);
+    txt(t('KON KON!'), 80 + (Math.floor(elapsed * 8) % 2), art ? 18 : 40, '#e23b4e', 8, 'center');
+  if (art) speech([t('MASSAAJI?')], 110, 14, 118, 66, '#3a4ea8', elapsed - 1.4);
+  else speech([t('MASSAAJI?')], 80, 44, 80, 70, '#3a4ea8', elapsed - 1.4);
   if (bowing && !reduceMotion) {
     twinkle(44, 84, 0.5 + 0.5 * Math.sin(game.now * 6), '#ffd84a');
     twinkle(118, 90, 0.5 + 0.5 * Math.cos(game.now * 6), '#ffd84a');
@@ -392,26 +393,34 @@ function drawBedShot(elapsed: number, art: boolean): void {
     const jiggle = laughing && !reduceMotion ? Math.floor(game.now * 10) % 2 : 0;
     drawLady('b', laughing ? 'laugh' : 'stand', LADY_B_X, LADY_FEET - jiggle, 2);
   }
-  speech([t('ITAI'), t('DESU KA?')], 26, 64, LADY_A_X + 2, 82, '#3a4ea8', elapsed - 0.3);
-  speech(
-    [t('...YES? NO?'), t('ARIGATO?')],
-    54,
-    12,
-    HIM_X - 2,
-    PILLOW_Y - 13,
-    '#1b1530',
-    elapsed - 1.5,
-  );
-  speech([t('HOHOHO')], 134, 66, LADY_B_X - 2, 82, '#e23b4e', elapsed - 2.7);
-  if (elapsed > 3.5) {
-    speech(['?!'], 118, 26, HER_X + 4, PILLOW_Y - 12, '#e23b4e', elapsed - 3.5, 8);
-    px('#7fc8ff', HER_X + 8, PILLOW_Y - 8, 2, 3); // a sweat drop
+  if (art) {
+    speech([t('ITAI'), t('DESU KA?')], 126, 12, 124, 62, '#3a4ea8', elapsed - 0.3);
+    speech([t('...YES? NO?'), t('ARIGATO?')], 48, 12, 48, 86, '#1b1530', elapsed - 1.5);
+    speech([t('HOHOHO')], 130, 136, 132, 108, '#e23b4e', elapsed - 2.7);
+    if (elapsed > 3.5) {
+      speech(['?!'], 86, 136, 88, 106, '#e23b4e', elapsed - 3.5, 8);
+    }
+  } else {
+    speech([t('ITAI'), t('DESU KA?')], 26, 64, LADY_A_X + 2, 82, '#3a4ea8', elapsed - 0.3);
+    speech(
+      [t('...YES? NO?'), t('ARIGATO?')],
+      54,
+      12,
+      HIM_X - 2,
+      PILLOW_Y - 13,
+      '#1b1530',
+      elapsed - 1.5,
+    );
+    speech([t('HOHOHO')], 134, 66, LADY_B_X - 2, 82, '#e23b4e', elapsed - 2.7);
+    if (elapsed > 3.5) {
+      speech(['?!'], 118, 26, HER_X + 4, PILLOW_Y - 12, '#e23b4e', elapsed - 3.5, 8);
+      px('#7fc8ff', HER_X + 8, PILLOW_Y - 8, 2, 3); // a sweat drop
+    }
+    if (elapsed > 1.5 && (reduceMotion || Math.floor(game.now * 3) % 2))
+      txt('?', HIM_X + 11, PILLOW_Y - 14, '#ffd84a', 6, 'center');
+    if (elapsed > 3.6 && (reduceMotion || Math.floor(game.now * 3 + 1) % 2))
+      txt('?', HER_X - 12, PILLOW_Y - 12, '#ffd84a', 6, 'center');
   }
-  // question marks hop over them
-  if (elapsed > 1.5 && (reduceMotion || Math.floor(game.now * 3) % 2))
-    txt('?', HIM_X + 11, PILLOW_Y - 14, '#ffd84a', 6, 'center');
-  if (elapsed > 3.6 && (reduceMotion || Math.floor(game.now * 3 + 1) % 2))
-    txt('?', HER_X - 12, PILLOW_Y - 12, '#ffd84a', 6, 'center');
 }
 function drawMassageShot(elapsed: number, art: boolean): void {
   const beat = reduceMotion ? 0 : Math.sin(elapsed * 9);
@@ -423,7 +432,6 @@ function drawMassageShot(elapsed: number, art: boolean): void {
     drawLady('a', 'knead', LADY_A_X, LADY_FEET, 2, handsDown);
     drawLady('b', 'knead', LADY_B_X, LADY_FEET, 2, otherDown);
     if (!ready(ladiesImg)) {
-      // their arms reach over to the backs and knead, turn about
       const pushA = handsDown ? 2 : 0;
       const pushB = otherDown ? 2 : 0;
       ladyArm(LADY_A_X + 9, LADY_FEET - 20, HIM_X - 7, PILLOW_Y + 16 + pushA);
@@ -457,19 +465,27 @@ function drawMassageShot(elapsed: number, art: boolean): void {
   }
   if (elapsed > 1.2)
     heart(HER_X + 8, PILLOW_Y - 16 - (reduceMotion ? 0 : Math.floor(game.now * 2) % 2));
-  speech([t('MOMI'), t('MOMI')], 20, 62, LADY_A_X + 2, 82, '#3a4ea8', elapsed - 0.3);
-  speech([t('AAAAH...')], 52, 22, HIM_X - 4, PILLOW_Y - 13, '#2f7a3a', elapsed - 0.9);
-  speech([t('HOHO')], 140, 68, LADY_B_X - 2, 82, '#e23b4e', elapsed - 2.2);
-  // his close-up: pure bliss
+  if (art) {
+    speech([t('MOMI'), t('MOMI')], 34, 12, 46, 66, '#3a4ea8', elapsed - 0.3);
+    speech([t('AAAAH...')], 56, 136, 68, 108, '#2f7a3a', elapsed - 0.9);
+    speech([t('HOHO')], 128, 136, 114, 98, '#e23b4e', elapsed - 2.2);
+  } else {
+    speech([t('MOMI'), t('MOMI')], 20, 62, LADY_A_X + 2, 82, '#3a4ea8', elapsed - 0.3);
+    speech([t('AAAAH...')], 52, 22, HIM_X - 4, PILLOW_Y - 13, '#2f7a3a', elapsed - 0.9);
+    speech([t('HOHO')], 140, 68, LADY_B_X - 2, 82, '#e23b4e', elapsed - 2.2);
+  }
+  // close-up: pure bliss
   if (elapsed > 1.6) {
     inkedBlocks([['#fff6e6', 110, 3, 48, 44]]);
-    if (loaded(portraitImg)) {
+    const blissSheet =
+      game.bather === 'her' && ready(portraitHerImg) ? portraitHerImg : portraitImg;
+    if (loaded(blissSheet)) {
       ctx.save();
       ctx.beginPath();
       ctx.rect(111, 4, 46, 34);
       ctx.clip();
       ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(portraitImg, 30, 4, 160, 118, 111, 4, 46, 34);
+      ctx.drawImage(blissSheet, 30, 4, 160, 118, 111, 4, 46, 34);
       ctx.imageSmoothingEnabled = false;
       ctx.restore();
     } else {
@@ -484,7 +500,7 @@ function drawMassageShot(elapsed: number, art: boolean): void {
 }
 function drawCardShot(elapsed: number, art: boolean, bonus: number): void {
   if (!art) drawMassageShot(1.9, false);
-  ctx.fillStyle = 'rgba(13,10,26,.72)';
+  ctx.fillStyle = art ? 'rgba(13,10,26,.38)' : 'rgba(13,10,26,.72)';
   ctx.fillRect(0, 0, WORLD_WIDTH, SCENE_HEIGHT);
   const slide = ease(elapsed / 0.45);
   const top = Math.round(22 + (1 - slide) * 170);
@@ -528,18 +544,25 @@ export function drawMassage(playing: Massage): void {
   ctx.clip();
   const panels = massagePanelsImg; // a local name, so the check below narrows it
   const art = ready(panels);
-  if (art)
+  if (art) {
+    // Fit the full landscape Flow panel cleanly centered inside the letterbox frame
+    const panelH =
+      panels.naturalHeight > 0
+        ? Math.round((WORLD_WIDTH * panels.naturalHeight) / (panels.naturalWidth / 4))
+        : SCENE_HEIGHT;
+    const drawY = Math.round((SCENE_HEIGHT - panelH) / 2);
     ctx.drawImage(
       panels,
       playing.panel * SCENE_PX_WIDTH,
       0,
       SCENE_PX_WIDTH,
-      SCENE_PX_HEIGHT,
+      panels.naturalHeight,
       0,
-      0,
+      drawY,
       WORLD_WIDTH,
-      SCENE_HEIGHT,
+      panelH,
     );
+  }
   if (panel.shot === 'door') drawDoorShot(elapsed, art);
   else if (panel.shot === 'bed') drawBedShot(elapsed, art);
   else if (panel.shot === 'massage') drawMassageShot(elapsed, art);

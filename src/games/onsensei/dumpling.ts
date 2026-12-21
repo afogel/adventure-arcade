@@ -1,12 +1,26 @@
 /** Draws him as a steamed dumpling: boiling over in play, and the cooked ending. */
 import { context2d } from '../engine/dom';
 import { WORLD_WIDTH } from './data';
-import { ctx, ready, dumplingImg, loaded, headImg, px, walkImg, reduceMotion } from './page';
+import {
+  ctx,
+  ready,
+  dumplingImg,
+  loaded,
+  headImg,
+  headHerImg,
+  px,
+  walkImg,
+  walkHerImg,
+  reduceMotion,
+} from './page';
 import { game } from './state';
 import type { Cooked, Walk } from './state';
 import { hopHeight, cookPoof, himPosition, dumplePoof } from './status';
 import { DUMPLING, SPRITES } from './sprites';
 import { ripple, frameTint, headTints, shadow, walkTints, drawSprite, fillEllipse } from './paint';
+
+const headHerBoilTints = new Map<string, HTMLCanvasElement>();
+const walkHerBoilTints = new Map<string, HTMLCanvasElement>();
 
 /* Lost by overheating (see "the cooked-dumpling ending" in main.ts): he reddens and swells as
    steam billows round him, POOF, and a plump steamed dumpling sits where he was, his sunglasses
@@ -14,9 +28,7 @@ import { ripple, frameTint, headTints, shadow, walkTints, drawSprite, fillEllips
    says YOU'RE COOKED, DUMPLING!
    The same dumpling shows in play while he is scalding (see "a dumpling while scalding" in
    main.ts), after a quicker build-up (DUMPLE_POOF): it sits in the pool or on the deck and hops
-   along the path.
-
-   The dumpling is a procedural stand-in until real art drops in (see page.ts). */
+   along the path. */
 const DUMPLING_FRAME = 96;
 const DUMPLING_SINK = 3; // in a pool, the bottom DUMPLING_SINK world px are under the water
 const HOP_LIFT = 4; // world px at the top of a hop along the path
@@ -45,7 +57,7 @@ function drawCookedImage(
   ctx.drawImage(image, frameX, 0, frameWidth, frameHeight, x, y, width, height);
   ctx.restore();
 }
-// Him before the poof: boiling red, shaking and swelling (progress 0..1).
+// Him/her before the poof: boiling red, shaking and swelling (progress 0..1).
 function drawBoiling(cooking: Cooked, progress: number): void {
   const shake = Math.round(Math.sin(game.now * 45) * 0.6 * progress * 4) / 4;
   const swell = 1 + 0.18 * progress * progress;
@@ -68,16 +80,20 @@ function drawBoiling(cooking: Cooked, progress: number): void {
     );
     return;
   }
+  const headSheet = game.bather === 'her' && ready(headHerImg) ? headHerImg : headImg;
+  const hCache = headSheet === headImg ? headTints : headHerBoilTints;
+  const walkSheet = game.bather === 'her' && ready(walkHerImg) ? walkHerImg : walkImg;
+  const wCache = walkSheet === walkImg ? walkTints : walkHerBoilTints;
   ctx.save();
-  // swell about where he meets the water or the ground
+  // swell about where he/she meets the water or the ground
   ctx.translate(x + shake, y);
   ctx.scale(swell, swell);
   ctx.translate(-x, -y);
   if (cooking.inPool) {
-    if (loaded(headImg)) {
-      ctx.drawImage(headImg, 5 * 64, 0, 64, 56, x - 8, y - 14, 16, 14);
+    if (loaded(headSheet)) {
+      ctx.drawImage(headSheet, 5 * 64, 0, 64, 56, x - 8, y - 14, 16, 14);
       ctx.globalAlpha = redness;
-      ctx.drawImage(frameTint(headImg, headTints, 5, 64, 56, '#ff3a2a'), x - 8, y - 14, 16, 14);
+      ctx.drawImage(frameTint(headSheet, hCache, 5, 64, 56, '#ff3a2a'), x - 8, y - 14, 16, 14);
       ctx.globalAlpha = 1;
     } else {
       px('#ff5a4a', x - 5, y - 12, 10, 9);
@@ -85,10 +101,10 @@ function drawBoiling(cooking: Cooked, progress: number): void {
     }
   } else {
     shadow(x, y, 6, 1.8);
-    if (loaded(walkImg)) {
-      ctx.drawImage(walkImg, 4 * 72, 0, 72, 104, x - 9, y - 26, 18, 26);
+    if (loaded(walkSheet)) {
+      ctx.drawImage(walkSheet, 4 * 72, 0, 72, 104, x - 9, y - 26, 18, 26);
       ctx.globalAlpha = redness;
-      ctx.drawImage(frameTint(walkImg, walkTints, 4, 72, 104, '#ff3a2a'), x - 9, y - 26, 18, 26);
+      ctx.drawImage(frameTint(walkSheet, wCache, 4, 72, 104, '#ff3a2a'), x - 9, y - 26, 18, 26);
       ctx.globalAlpha = 1;
     } else {
       px('#ff5a4a', x - 5, y - 25, 10, 22);

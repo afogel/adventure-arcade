@@ -8,18 +8,16 @@ import {
   WORLD_WIDTH,
   WORLD_HEIGHT,
   MAX_TOWELS,
-  GOAL,
 } from './data';
 import type { PlaceId } from './data';
-import { reduceMotion, ctx, px, txt, loaded, portraitImg } from './page';
+import { reduceMotion, ctx, px, txt, loaded, ready, portraitImg, portraitHerImg } from './page';
 import { game } from './state';
-import { glow, busy, monkeyIn, stepNow, towelCue, cycleStepAt } from './status';
+import { glow, busy, monkeyIn, stepNow, cycleStepAt, directive } from './status';
 import { flatText } from './paint';
 
-/* The status panel under the scene. Top: his close-up, ZEN, the totonou pips, towels, the multiplier
-   and the goal. Bottom: four big buttons, one per place, that walk him there (the heat and prune
-   meters live on the thermometer beside him in the scene). */
-/** One of the destination buttons along the bottom of the panel. */
+/* The status panel under the scene. Top: his/her close-up, ZEN, the totonou pips, towels, multiplier,
+   and one clear NEXT ACTION directive pill (no duplicate goal squares — the lanterns up top show progress).
+   Bottom: four big buttons, one per place, that walk him/her there. */
 interface PlaceButton {
   place: PlaceId;
   name: string;
@@ -105,7 +103,6 @@ function drawPlaceButton(button: PlaceButton): void {
   }
   px(face, x, y, BUTTON_WIDTH, BUTTON_HEIGHT);
   if (heading) {
-    // on his way: the button fills in as he walks
     ctx.globalAlpha = reduceMotion ? 0.6 : 0.45 + 0.2 * Math.sin(game.now * 8);
     px(colour, x, y, BUTTON_WIDTH, BUTTON_HEIGHT);
     ctx.globalAlpha = 1;
@@ -131,7 +128,6 @@ function drawPlaceButton(button: PlaceButton): void {
         : ink;
   flatText(sub, centreX, y + 14, subColour, 4);
   if (blocked !== null) {
-    // a strike through a blocked place
     px('#ff7a8a', x + 3, y + BUTTON_HEIGHT - 4, BUTTON_WIDTH - 6, 1);
   }
 }
@@ -139,11 +135,12 @@ export function drawPanel(): void {
   px('#171030', 0, SCENE_HEIGHT, WORLD_WIDTH, WORLD_HEIGHT - SCENE_HEIGHT);
   px('#fff6e6', 0, SCENE_HEIGHT, WORLD_WIDTH, 1);
   px('#000', 0, SCENE_HEIGHT + 1, WORLD_WIDTH, 1);
-  // the close-up of him, small
+  // the close-up of him or her
   px('#fff6e6', 3, 175, 34, 34);
-  if (loaded(portraitImg)) {
-    ctx.imageSmoothingEnabled = true; // a 7x reduction reads better smoothed
-    ctx.drawImage(portraitImg, portraitFrame() * 224, 0, 224, 224, 4, 176, 32, 32);
+  const sheet = game.bather === 'her' && ready(portraitHerImg) ? portraitHerImg : portraitImg;
+  if (loaded(sheet)) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(sheet, portraitFrame() * 224, 0, 224, 224, 4, 176, 32, 32);
     ctx.imageSmoothingEnabled = false;
   } else {
     const frame = portraitFrame();
@@ -164,7 +161,7 @@ export function drawPanel(): void {
     px(skin, 8, 198, 24, 10);
     if (frame === 1) px('#fff6e6', 11, 177, 18, 4);
   }
-  // ZEN, his "health"
+  // ZEN, his/her "health"
   txt(
     t('ZEN'),
     PANEL_LEFT,
@@ -185,7 +182,7 @@ export function drawPanel(): void {
   px(zenColour, ZEN_BAR_X, 177, Math.round((ZEN_BAR_WIDTH * game.zen) / 100), 6);
   px('rgba(255,255,255,.35)', ZEN_BAR_X, 177, Math.round((ZEN_BAR_WIDTH * game.zen) / 100), 1);
   drawCyclePips();
-  // cold towels (tap them, or him, to use one) and the multiplier
+  // cold towels (tap them, or him/her, to use one) and multiplier
   for (let index = 0; index < MAX_TOWELS; index++) {
     const towelX = PANEL_LEFT + index * 11;
     const have = index < game.towels;
@@ -196,28 +193,27 @@ export function drawPanel(): void {
       px('#bfe8ff', towelX, TOWEL_ROW_Y, 9, 7);
   }
   if (game.towelTime > 0)
-    px('#bfe8ff', PANEL_LEFT, TOWEL_ROW_Y + 8, Math.round((31 * game.towelTime) / 6), 1);
+    px('#bfe8ff', PANEL_LEFT, TOWEL_ROW_Y + 8, Math.round((31 * game.towelTime) / 5.5), 1);
   txt(
     'x' + String(game.multiplier),
-    80,
-    TOWEL_ROW_Y,
+    78,
+    TOWEL_ROW_Y + 0.5,
     game.multiplier > 1 ? '#ffd84a' : '#7a7096',
-    6,
+    5,
   );
-  // the goal: five totonou (or, blinking, the towel hint)
-  if (towelCue() && Math.floor(game.now * 3) % 2)
-    txt(t('TAP HIM'), 157, TOWEL_ROW_Y, '#bfe8ff', 6, 'right');
-  else
-    for (let index = 0; index < GOAL; index++) {
-      const goalX = 113 + index * 9;
-      const got = index < game.totonouCount;
-      px('#000', goalX, TOWEL_ROW_Y - 1, 8, 8);
-      px(got ? '#ffd84a' : '#2a2244', goalX + 1, TOWEL_ROW_Y, 6, 6);
-      if (got) px('#fff6e6', goalX + 2, TOWEL_ROW_Y + 1, 2, 2);
-    }
+  // Single clear NEXT ACTION directive pill (replaces duplicate 5 goal squares)
+  if (game.state === 'play') {
+    const cue = directive();
+    const pillX = 94;
+    const pillW = 63;
+    px('#000', pillX - 1, TOWEL_ROW_Y - 1, pillW + 2, 10);
+    px('#241c40', pillX, TOWEL_ROW_Y, pillW, 8);
+    px(cue.colour, pillX, TOWEL_ROW_Y, 2, 8);
+    flatText(cue.text, pillX + pillW / 2 + 1, TOWEL_ROW_Y + 2, cue.colour, 4);
+  }
   for (const button of PLACE_BUTTONS) drawPlaceButton(button);
 }
-// The totonou pips: HOT, COLD, REST. Done steps are solid; the current one fills while he dwells.
+// The totonou pips: HOT, COLD, REST. Done steps are solid; the current one fills while he/she dwells.
 function drawCyclePips(): void {
   let x = PANEL_LEFT;
   const y = 187;

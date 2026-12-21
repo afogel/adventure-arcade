@@ -1,7 +1,16 @@
 /** Everything one game of Onsensei changes: the shapes of its things, and `game`, which holds them. */
 import { bestScore } from '../engine/arcade';
 import { LEVELS, BAND_LO, BAND_HI } from './data';
-import type { Point, PlaceId, EventType, PoolId, MonkeyGoal, Difficulty, LevelIndex } from './data';
+import type {
+  Point,
+  PlaceId,
+  EventType,
+  PoolId,
+  MonkeyGoal,
+  Difficulty,
+  LevelIndex,
+  BatherId,
+} from './data';
 import type { PathWalker } from './helpers';
 
 type GameState = 'title' | 'play' | 'over';
@@ -72,6 +81,10 @@ export interface Monkey extends PathWalker {
   /** seconds of bath left */
   bathTimeLeft: number;
   speed: number;
+  /** true for a peaceful Zen Macaque that boosts Zen instead of blocking */
+  friendly: boolean;
+  /** cooldown so petting doesn't spam points */
+  petCooldown: number;
 }
 type AttendantMode = 'in' | 'watch' | 'out';
 export interface Attendant extends PathWalker {
@@ -92,6 +105,26 @@ interface Milk {
 interface Sakura {
   endAt: number;
 }
+export type EggState = 'idle' | 'cooking' | 'ready' | 'overcooked';
+export interface EggBasket {
+  state: EggState;
+  timer: number;
+}
+export interface Yuzu {
+  timeLeft: number;
+  lifetime: number;
+}
+export interface Partner {
+  pool: PoolId;
+  timeLeft: number;
+  phase: number;
+  heartTime: number;
+}
+export interface Capybara {
+  pool: 'warm' | 'hot';
+  timeLeft: number;
+  sparkleTime: number;
+}
 /** The TOTONOU! banner. */
 export interface Banner {
   age: number;
@@ -99,6 +132,7 @@ export interface Banner {
   /** the multiplier the points were earned at */
   multiplier: number;
   win: boolean;
+  perfect: boolean;
 }
 /** Floating text. */
 interface Popup {
@@ -177,6 +211,7 @@ export interface Massage {
 /** Everything one game changes. */
 interface Game {
   state: GameState;
+  bather: BatherId;
   curLevel: Difficulty;
   levelIndex: LevelIndex;
   /** seconds since the page opened (animation clock, runs on the title screen too) */
@@ -184,13 +219,17 @@ interface Game {
   /** seconds of this game */
   playTime: number;
   won: boolean;
+  /** true after clicking KEEP SOAKING following the 5-lantern win */
+  endless: boolean;
+  /** seconds spent on lantern 5 (4/5 complete) before winning, for anti-stall tapering */
+  finalLanternTime: number;
   /** the running score, fractional */
   points: number;
   /** what is shown: points capped, then the final score */
   score: number;
   best: number;
 
-  // him
+  // him / her
   heat: number;
   prune: number;
   /** the "health" bar: the game ends at 0 */
@@ -211,6 +250,12 @@ interface Game {
   cycleStep: number;
   /** seconds spent on the current step */
   cycleTime: number;
+  /** seconds spent off the current cycle step (drives gentle guiding arrow) */
+  offStepTime: number;
+  /** thermal contrast & clean tracking for PERFECT TOTONOU */
+  cycleHotPeak: boolean;
+  cycleColdDip: boolean;
+  cycleClean: boolean;
   totonouCount: number;
   /** drinking the sake */
   sipTime: number;
@@ -226,6 +271,7 @@ interface Game {
   /** the floating sake tray */
   tray: Tray | null;
   trayCooldown: number;
+  sakeGivenOnLantern1: boolean;
 
   // twists
   monkey: Monkey | null;
@@ -236,6 +282,15 @@ interface Game {
   milkAt: number;
   sakura: Sakura | null;
   sakuraAt: number;
+  sakuraGuaranteeDone: boolean;
+  yuzu: Yuzu | null;
+  yuzuAt: number;
+  egg: EggBasket | null;
+  eggAt: number;
+  partner: Partner | null;
+  partnerAt: number;
+  capybara: Capybara | null;
+  capybaraAt: number;
   /** how glazed the stone path is, 0..1 */
   iceAlpha: number;
   /** rinsed at the bucket since his last dip */
@@ -245,7 +300,17 @@ interface Game {
   rinseQueued: boolean;
   /** drink once the walk to the deck ends */
   milkQueued: boolean;
+  /** brief grace window on deck so tapping deck then bucket/milk preserves cycleStep */
+  deckDetourTime: number;
   drinkTime: number;
+
+  // scene lighting crossfade alphas (0..1)
+  duskAlpha: number;
+  nightAlpha: number;
+  snowBgAlpha: number;
+
+  // one-time coaching tips shown during this run
+  seenTips: Set<string>;
 
   // effects and feedback
   /** the TOTONOU! banner */
@@ -290,15 +355,18 @@ interface Game {
 export const bestStore = bestScore('onsensei.best');
 export const game: Game = {
   state: 'title',
+  bather: 'him',
   curLevel: LEVELS[0],
   levelIndex: 0,
   now: 0,
   playTime: 0,
   won: false,
+  endless: false,
+  finalLanternTime: 0,
   points: 0,
   score: 0,
   best: bestStore.read(),
-  // him
+  // him / her
   heat: 50,
   prune: 0,
   zen: 100,
@@ -312,6 +380,10 @@ export const game: Game = {
   walk: null,
   cycleStep: 0,
   cycleTime: 0,
+  offStepTime: 0,
+  cycleHotPeak: false,
+  cycleColdDip: false,
+  cycleClean: true,
   totonouCount: 0,
   sipTime: 0,
   happyTime: 0,
@@ -321,7 +393,8 @@ export const game: Game = {
   lastType: '',
   guests: [],
   tray: null,
-  trayCooldown: 14,
+  trayCooldown: 8,
+  sakeGivenOnLantern1: false,
   // twists
   monkey: null,
   monkeyAt: 0,
@@ -331,12 +404,27 @@ export const game: Game = {
   milkAt: 0,
   sakura: null,
   sakuraAt: 0,
+  sakuraGuaranteeDone: false,
+  yuzu: null,
+  yuzuAt: 0,
+  egg: null,
+  eggAt: 0,
+  partner: null,
+  partnerAt: 0,
+  capybara: null,
+  capybaraAt: 0,
   iceAlpha: 0,
   rinsed: false,
   rinseTime: 0,
   rinseQueued: false,
   milkQueued: false,
+  deckDetourTime: 0,
   drinkTime: 0,
+  // scene lighting
+  duskAlpha: 0,
+  nightAlpha: 0,
+  snowBgAlpha: 0,
+  seenTips: new Set<string>(),
   // effects and feedback
   banner: null,
   popups: [],

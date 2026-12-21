@@ -14,18 +14,24 @@ import {
 } from './data';
 import {
   loaded,
+  ready,
   headImg,
+  headHerImg,
   ctx,
   reduceMotion,
   px,
   guestImg,
   walkImg,
+  walkHerImg,
   propImg,
   txt,
   cheerImg,
+  cheerHerImg,
+  milkHimImg,
+  milkHerImg,
 } from './page';
 import { game } from './state';
-import type { Guest, Tray, Banner } from './state';
+import type { Guest, Tray, Banner, Partner } from './state';
 import {
   glow,
   jitter,
@@ -45,6 +51,7 @@ import {
   UNPOOF_TIME,
   hint,
   dwelling,
+  withPartner,
 } from './status';
 import { rimGlow, drawScene, drawNoren, drawSteam, drawWeather } from './scene';
 import { SPRITES } from './sprites';
@@ -60,11 +67,14 @@ import {
   smallFont,
   eventIcon,
 } from './paint';
-import { twistEntities, drawPetals, drawTwistMarks } from './twists-art';
+import { twistEntities, drawPetals, drawTwistMarks, arrow } from './twists-art';
 import type { Entity } from './twists-art';
 import { drawMassage } from './massage-art';
 import { drawCooked, drawDumpled, drawCookedSteam, dumpledHim, drawUnpoof } from './dumpling';
 import { drawPanel } from './panel';
+
+const headHerTints = new Map<string, HTMLCanvasElement>();
+const walkHerTints = new Map<string, HTMLCanvasElement>();
 
 // head frames: relaxed, towel, chilly, frozen, hot, overheated
 function headFrame(): number {
@@ -74,16 +84,18 @@ function headFrame(): number {
   if (game.heat > SCALDING) return 5;
   return game.heat > game.bandHi ? 4 : 0;
 }
-// His head and shoulders in a pool, (headX, headY) on the waterline.
+// His/her head and shoulders in a pool, (headX, headY) on the waterline.
 function drawHead(headX: number, headY: number, frame: number): void {
   const x = Math.round((headX + jitter()) * 4) / 4;
   const y = Math.round(headY * 4) / 4;
+  const sheet = game.bather === 'her' && ready(headHerImg) ? headHerImg : headImg;
+  const tintCache = sheet === headImg ? headTints : headHerTints;
   ripple(x, y, 9, false);
-  if (loaded(headImg)) {
-    ctx.drawImage(headImg, frame * 64, 0, 64, 56, x - 8, y - 14, 16, 14);
+  if (loaded(sheet)) {
+    ctx.drawImage(sheet, frame * 64, 0, 64, 56, x - 8, y - 14, 16, 14);
     if (game.state === 'play' && game.prune >= PRUNY_AT) {
       ctx.globalAlpha = reduceMotion ? 0.35 : 0.25 + 0.15 * Math.sin(game.now * 6);
-      ctx.drawImage(frameTint(headImg, headTints, frame, 64, 56, '#b050ff'), x - 8, y - 14, 16, 14);
+      ctx.drawImage(frameTint(sheet, tintCache, frame, 64, 56, '#b050ff'), x - 8, y - 14, 16, 14);
       ctx.globalAlpha = 1;
     }
   } else {
@@ -109,8 +121,31 @@ function drawHead(headX: number, headY: number, frame: number): void {
       px('#d9cdb8', x - 6, y - 14, 12, 1);
     }
   }
-  px('rgba(150,210,195,.55)', x - 7, y - 1, 14, 1); // the waterline across his chest
-  ripple(x, y, 9, true); // the ring passes in front of him
+  px('rgba(150,210,195,.55)', x - 7, y - 1, 14, 1); // the waterline across chest
+  ripple(x, y, 9, true); // the ring passes in front
+}
+function drawPartner(partner: Partner): void {
+  const spot = PLACES[partner.pool];
+  const bob = reduceMotion ? 0 : Math.round(Math.sin(game.now * 1.8 + partner.phase) * 0.5 * 2) / 2;
+  const x = spot.x + (partner.pool === 'cold' ? -13 : 12);
+  const y = spot.y + 4 + bob;
+  const oppositeIsHer = game.bather === 'him';
+  const sheet = oppositeIsHer && ready(headHerImg) ? headHerImg : headImg;
+  ripple(x, y, 8, false);
+  if (loaded(sheet)) {
+    ctx.drawImage(sheet, 0, 0, 64, 56, x - 7.5, y - 13, 15, 13);
+  } else {
+    px('#ffd8b8', x - 4, y - 9, 8, 8);
+    px(oppositeIsHer ? '#2a1a22' : '#c89a40', x - 5, y - 11, 10, 4);
+  }
+  px('rgba(150,210,195,.55)', x - 6, y - 1, 12, 1);
+  ripple(x, y, 8, true);
+  if (withPartner() && !reduceMotion) {
+    const float = (game.now * 1.4) % 1;
+    txt('♥', x, y - 16 - float * 6, '#ff9ab8', 5, 'center');
+  } else if (Math.floor(game.now * 2) % 2 === 0 || reduceMotion) {
+    txt('♥', x, y - 17, '#ffb7c9', 4, 'center');
+  }
 }
 const GUEST_HAIR = ['#1a1420', '#3a2418', '#6a6a70', '#1a1420', '#5a3a20', '#2a1a22'];
 function drawGuest(guest: Guest): void {
@@ -132,11 +167,21 @@ function drawGuest(guest: Guest): void {
   px('rgba(150,210,195,.55)', x - 5, y - 1, 10, 1);
   ripple(x, y, 7, true);
 }
-// Him on foot: walking, or standing on the deck.
+// Him/her on foot: walking, or standing on the deck.
 function drawWalker(): void {
   const current = game.walk;
   let x = current ? current.x : PLACES.deck.x;
   let y = current ? current.y : PLACES.deck.y;
+  if (!current && game.drinkTime > 0) {
+    const vignette = game.bather === 'her' ? milkHerImg : milkHimImg;
+    if (ready(vignette)) {
+      const popScale = Math.min(1, 0.75 + (1.6 - game.drinkTime) * 1.5);
+      const size = Math.round(26 * popScale);
+      shadow(x, y, 9, 2);
+      ctx.drawImage(vignette, Math.round(x - size / 2), Math.round(y - size + 1), size, size);
+      return;
+    }
+  }
   const stepPhase = current ? Math.floor(current.time * 8) % 2 : 0;
   const bob = current && !reduceMotion ? stepPhase : 0;
   let frame = current ? (current.dirY < -0.75 ? 3 : 0) : 4;
@@ -156,17 +201,19 @@ function drawWalker(): void {
     ctx.rotate(Math.sin(game.now * 18) * 0.25);
     ctx.translate(-x, -y);
   }
-  if (loaded(walkImg)) {
+  const sheet = game.bather === 'her' && ready(walkHerImg) ? walkHerImg : walkImg;
+  const tintCache = sheet === walkImg ? walkTints : walkHerTints;
+  if (loaded(sheet)) {
     const tintColour = chill() ? '#4a8aff' : hotness() ? '#ff3a2a' : null;
     const tintAlpha = chill() > 1 || hotness() > 1 ? 0.34 : 0.22;
     const tint = tintColour
-      ? frameTint(walkImg, walkTints, flip ? 0 : frame, 72, 104, tintColour)
+      ? frameTint(sheet, tintCache, flip ? 0 : frame, 72, 104, tintColour)
       : null;
     if (flip) {
       ctx.save();
       ctx.translate(x, 0);
       ctx.scale(-1, 1);
-      ctx.drawImage(walkImg, 0, 0, 72, 104, -9, y - 26 - bob, 18, 26);
+      ctx.drawImage(sheet, 0, 0, 72, 104, -9, y - 26 - bob, 18, 26);
       if (tint) {
         ctx.globalAlpha = tintAlpha;
         ctx.drawImage(tint, -9, y - 26 - bob, 18, 26);
@@ -174,7 +221,7 @@ function drawWalker(): void {
       }
       ctx.restore();
     } else {
-      ctx.drawImage(walkImg, frame * 72, 0, 72, 104, x - 9, y - 26 - bob, 18, 26);
+      ctx.drawImage(sheet, frame * 72, 0, 72, 104, x - 9, y - 26 - bob, 18, 26);
       if (tint) {
         ctx.globalAlpha = tintAlpha;
         ctx.drawImage(tint, x - 9, y - 26 - bob, 18, 26);
@@ -580,6 +627,17 @@ export function draw(): void {
   let himY: number;
   for (const guest of game.guests) entities.push({ y: guest.y, kind: 'guest', guest });
   if (game.tray) entities.push({ y: game.tray.y, kind: 'tray', tray: game.tray });
+  const shownPartner = game.partner;
+  if (shownPartner) {
+    const spot = PLACES[shownPartner.pool];
+    entities.push({
+      y: spot.y + 4,
+      kind: 'drawn',
+      draw: () => {
+        drawPartner(shownPartner);
+      },
+    });
+  }
   twistEntities(entities);
   const cooking = game.cooked;
   if (cooking) {
@@ -638,6 +696,11 @@ export function draw(): void {
   drawBodyEffects();
   drawVignette();
   drawStepTag();
+  // Unmistakable guiding arrow on Lantern 1 or when off-step for >3.5s
+  const step = stepNow();
+  if (step && !dwelling() && (game.totonouCount === 0 || game.offStepTime > 3.5)) {
+    arrow(step.tag[0], step.tag[1] - 11, step.colour);
+  }
   drawThermo();
   drawGoal();
   drawForecast();
@@ -678,9 +741,10 @@ function drawBanner(shown: Banner): void {
   const alpha = shown.age > 2 ? 1 - (shown.age - 2) / 0.4 : 1;
   ctx.globalAlpha = clamp(alpha, 0, 1);
   px('rgba(13,10,26,.88)', 8, y, 144, 70);
-  px('#ffd84a', 8, y, 144, 1);
-  px('#ffd84a', 8, y + 69, 144, 1);
-  if (loaded(cheerImg)) ctx.drawImage(cheerImg, 0, 0, 160, 160, 12, y + 15, 40, 40);
+  px(shown.perfect ? '#fff0a0' : '#ffd84a', 8, y, 144, 1);
+  px(shown.perfect ? '#fff0a0' : '#ffd84a', 8, y + 69, 144, 1);
+  const cheer = game.bather === 'her' && ready(cheerHerImg) ? cheerHerImg : cheerImg;
+  if (loaded(cheer)) ctx.drawImage(cheer, 0, 0, 160, 160, 12, y + 15, 40, 40);
   else {
     px('#2f8a4a', 24, y + 32, 14, 20);
     px('#ffd2b0', 25, y + 22, 12, 10);
@@ -689,7 +753,14 @@ function drawBanner(shown: Banner): void {
     px('#ffd2b0', 39, y + 24, 3, 8);
   }
   const wobble = reduceMotion ? 0 : Math.round(Math.sin(shown.age * 10) * 1);
-  txt(t('TOTONOU!'), 100, y + 12 + wobble, '#ffd84a', 8, 'center');
+  txt(
+    shown.perfect ? t('PERFECT TOTONOU!') : t('TOTONOU!'),
+    100,
+    y + 12 + wobble,
+    shown.perfect ? '#fff0a0' : '#ffd84a',
+    shown.perfect ? 6 : 8,
+    'center',
+  );
   txt('+' + String(shown.points), 100, y + 30, '#fff6e6', 6, 'center');
   if (shown.win) {
     txt(t('PERFECT'), 100, y + 42, '#8fd14f', 6, 'center');
