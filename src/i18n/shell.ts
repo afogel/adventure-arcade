@@ -78,6 +78,7 @@ const PAGES: Dicts = {
     Osaka: '大阪',
     'Mt. Hiei': '比叡山',
     'Awaji Island': '淡路島',
+    Tokushima: '徳島',
     // Player
     'YOUR NAME?': 'なまえは？',
     "WHO'S PLAYING?": 'だれがあそぶ？',
@@ -231,6 +232,7 @@ const PAGES: Dicts = {
     Osaka: '오사카',
     'Mt. Hiei': '히에이산',
     'Awaji Island': '아와지섬',
+    Tokushima: '도쿠시마',
     // Player
     'YOUR NAME?': '이름은?',
     "WHO'S PLAYING?": '누가 플레이해요?',
@@ -383,6 +385,7 @@ const PAGES: Dicts = {
     Osaka: 'אוסקה',
     'Mt. Hiei': 'הר הייאי',
     'Awaji Island': "האי אוואג'י",
+    Tokushima: 'טוקושימה',
     // Player
     'YOUR NAME?': 'מה השם?',
     "WHO'S PLAYING?": 'מי משחק?',

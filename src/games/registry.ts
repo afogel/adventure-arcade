@@ -328,6 +328,19 @@ export const GAMES: readonly GameDef[] = [
     color: '#1d78b5',
     maxScore: 200_000,
   },
+  {
+    slug: 'aizomatch',
+    title: 'Aizomatch!',
+    localTitle: 'アイゾマッチ！',
+    tagline:
+      'Match Awa indigo shibori patterns at Bando Shoten in Tokushima using film tubes, ribbon, rubber band, and string.',
+    country: 'japan',
+    stop: 'Tokushima',
+    flag: '🇯🇵',
+    emoji: '💠',
+    color: '#1d3c78',
+    maxScore: 200_000,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {
