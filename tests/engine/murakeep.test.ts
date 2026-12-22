@@ -16,6 +16,7 @@ import {
   counterOffer,
   createGame,
   cycleFleetOrder,
+  getAdvisorTip,
   getBoardLeverageBreakdown,
   getClaimCost,
   getFortUpgradeCost,
@@ -49,6 +50,9 @@ void test('asymmetric Murakami Houses initialize distinct islands, fleets, and s
   );
   assert.equal(noshima.envoyOffers.length, 2);
   assert.equal(ISLANDS.length, 8);
+  const tip1 = getAdvisorTip(noshima);
+  assert.equal(tip1.focus, 'claim');
+  assert.ok(tip1.targetIslandId !== null);
 });
 
 void test('claiming islands, upgrading forts to Lv3 Keep, and district synergies boost economy & cap', () => {
