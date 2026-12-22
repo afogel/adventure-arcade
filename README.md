@@ -204,7 +204,7 @@ python3 tools/build_kabanzai.py       # sheets 900-903: ryokan room, 20 packable
 python3 tools/build_seoulingo.py      # sheets 910-922 (plus Ariel & Arielle from 704): Ariel, Arielle, Molly & TEB, 7 Seoul hosts, 10 drinks & anju, 7 Seoul venue interiors, 4-friend cover
 python3 tools/build_uzumaze.py        # sheets 910-913: Naruto Strait, boats & icons, couple portraits, cover
 python3 tools/build_aizomatch.py      # sheets 930-933: Bando Shoten workshop, shibori tools & folds, Master Bando & couple portraits, cover
-python3 tools/build_murakeep.py       # sheets 940-944: Geiyo Islands chart, towers/ships/keeps/entrepot/sekibune/carrack, Takeyoshi/Kyo/Frois/couple portraits, cover
+python3 tools/build_murakeep.py       # sheets 940-945: Geiyo Islands chart, towers/ships/keeps/entrepot/sekibune/carrack, cast portraits, candlelit council hall, cover
 ```
 
 Hikarikyu's backgrounds, big eggs, glass eggs, trees, flowers and story pictures come from the

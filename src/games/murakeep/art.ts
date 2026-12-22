@@ -4,7 +4,7 @@
  * 8 interactive islands with forts/districts/traits, stationed suigun fleets,
  * animated season resolution vessels/firebombs, threat forecast, and brass compass.
  */
-import { CAST_IMG, CHART_IMG, CIV_IMG, SHIPS_IMG, TOWERS_IMG } from './assets.js';
+import { CAST_IMG, CHART_IMG, CIV_IMG, COUNCIL_IMG, SHIPS_IMG, TOWERS_IMG } from './assets.js';
 import {
   DISTRICTS,
   FLEET_ORDERS,
@@ -15,6 +15,7 @@ import {
   type LaneId,
 } from './config';
 import {
+  getAdvisorTip,
   isIslandReachable,
   projectSeason,
   sampleLane,
@@ -30,15 +31,17 @@ const towersImg = img(TOWERS_IMG);
 const shipsImg = img(SHIPS_IMG);
 const civImg = img(CIV_IMG);
 const castImg = img(CAST_IMG);
+const councilImg = img(COUNCIL_IMG);
 
 const CELL = 64;
-const CAST_CELL = 96;
 
 export interface ArtRefs {
   readonly towers: HTMLImageElement;
   readonly ships: HTMLImageElement;
   readonly civ: HTMLImageElement;
   readonly cast: HTMLImageElement;
+  readonly council: HTMLImageElement;
+  readonly councilSrc: string;
 }
 
 export const ART_REFS: ArtRefs = {
@@ -46,6 +49,8 @@ export const ART_REFS: ArtRefs = {
   ships: shipsImg,
   civ: civImg,
   cast: castImg,
+  council: councilImg,
+  councilSrc: COUNCIL_IMG,
 };
 
 function drawSeaRoutes(ctx: CanvasRenderingContext2D, state: GameState): void {
@@ -166,14 +171,25 @@ function drawIslandStructure(
 
 function drawIslands(ctx: CanvasRenderingContext2D, state: GameState): void {
   const pulse = 0.5 + 0.5 * Math.sin(state.elapsed * 4.5);
+  const tip = getAdvisorTip(state);
 
   for (const def of ISLANDS) {
     const isl = state.islands.find((i) => i.id === def.id);
     if (!isl) continue;
     const selected = state.selectedIslandId === def.id;
     const reachable = isl.owner !== 'player' && isIslandReachable(state, def.id);
+    const advised = tip.targetIslandId === def.id;
 
     ctx.save();
+    // Pulsing Sid Meier Advisor beacon on recommended first move
+    if (advised) {
+      ctx.strokeStyle = `rgba(255, 210, 87, ${String(0.45 + pulse * 0.5)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(def.x, def.y + 2, 21 + pulse * 4, 14 + pulse * 3, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     // Territory ring
     ctx.beginPath();
     ctx.ellipse(def.x, def.y + 2, selected ? 20 : 16, selected ? 13 : 10, 0, 0, Math.PI * 2);
@@ -191,13 +207,14 @@ function drawIslands(ctx: CanvasRenderingContext2D, state: GameState): void {
       ctx.stroke();
     } else {
       ctx.fillStyle = selected
-        ? 'rgba(255, 210, 87, 0.25)'
+        ? 'rgba(255, 210, 87, 0.28)'
         : reachable
-          ? `rgba(93, 242, 255, ${String(0.12 + pulse * 0.14)})`
-          : 'rgba(16, 28, 36, 0.45)';
+          ? `rgba(93, 242, 255, ${String(0.14 + pulse * 0.16)})`
+          : 'rgba(16, 28, 36, 0.42)';
       ctx.fill();
-      ctx.strokeStyle = selected ? '#ffd257' : reachable ? '#5df2ff' : 'rgba(216, 177, 106, 0.55)';
-      ctx.lineWidth = selected ? 1.8 : 1.1;
+      ctx.strokeStyle =
+        selected || advised ? '#ffd257' : reachable ? '#5df2ff' : 'rgba(216, 177, 106, 0.55)';
+      ctx.lineWidth = selected || advised ? 2 : 1.1;
       ctx.stroke();
     }
 
@@ -210,11 +227,11 @@ function drawIslands(ctx: CanvasRenderingContext2D, state: GameState): void {
       drawIslandStructure(ctx, isl, def.x, def.y);
     }
 
-    // Island label pill + trait dot + fort pips / rival power
+    // Island label pill + trait dot
     const label = def.name.split(' ')[0] ?? def.name;
-    ctx.font = 'bold 5.5px monospace';
+    ctx.font = 'bold 6.5px system-ui, sans-serif';
     const textW = ctx.measureText(label).width;
-    const pillW = Math.max(30, textW + 14);
+    const pillW = Math.max(32, textW + 14);
     const pillX = def.x - pillW / 2;
     const pillY = def.y + 10;
 
@@ -503,58 +520,6 @@ function drawThreatHudAndCompass(ctx: CanvasRenderingContext2D, state: GameState
   ctx.restore();
 }
 
-function drawSeasonBanner(ctx: CanvasRenderingContext2D, state: GameState): void {
-  const b = state.banner;
-  if (!b) return;
-  const alpha = b.timer < 0.7 ? Math.max(0, b.timer / 0.7) : 1;
-  ctx.save();
-  ctx.globalAlpha = alpha * 0.96;
-  const bx = 7;
-  const by = 6;
-  const bw = 248;
-  const bh = 48;
-  ctx.fillStyle = '#1b110a';
-  ctx.fillRect(bx, by, bw, bh);
-  ctx.strokeStyle = '#d8b16a';
-  ctx.lineWidth = 1.4;
-  ctx.strokeRect(bx, by, bw, bh);
-
-  if (castImg.complete && castImg.naturalWidth > 0) {
-    ctx.fillStyle = '#2d1c10';
-    ctx.fillRect(bx + 4, by + 4, 40, 40);
-    ctx.drawImage(castImg, b.speaker * CAST_CELL, 0, CAST_CELL, CAST_CELL, bx + 4, by + 4, 40, 40);
-    ctx.strokeStyle = '#8c6236';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(bx + 4, by + 4, 40, 40);
-  }
-
-  ctx.fillStyle = '#ffd257';
-  ctx.font = 'bold 6.5px monospace';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillText(`${b.tag} • ${b.title}`, bx + 49, by + 5);
-
-  ctx.fillStyle = '#f4e8cd';
-  ctx.font = '6px monospace';
-  const words = b.lore.split(' ');
-  const lines: string[] = [];
-  let cur = '';
-  for (const w of words) {
-    const test = cur ? `${cur} ${w}` : w;
-    if (test.length > 43 && cur) {
-      lines.push(cur);
-      cur = w;
-    } else {
-      cur = test;
-    }
-  }
-  if (cur) lines.push(cur);
-  for (let i = 0; i < Math.min(3, lines.length); i++) {
-    ctx.fillText(lines[i] ?? '', bx + 49, by + 16 + i * 9);
-  }
-  ctx.restore();
-}
-
 export function drawWorld(ctx: CanvasRenderingContext2D, state: GameState): void {
   if (chartImg.complete && chartImg.naturalWidth > 0) {
     ctx.drawImage(chartImg, 0, 0, WORLD_W, WORLD_H);
@@ -570,5 +535,4 @@ export function drawWorld(ctx: CanvasRenderingContext2D, state: GameState): void
   drawResolutionVessels(ctx, state);
   drawFxAndPopups(ctx, state);
   drawThreatHudAndCompass(ctx, state);
-  drawSeasonBanner(ctx, state);
 }

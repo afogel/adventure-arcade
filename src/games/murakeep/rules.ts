@@ -1761,3 +1761,74 @@ export function victoryTitle(kind: VictoryKind | null): { title: string; subtitl
       };
   }
 }
+
+export interface AdvisorTip {
+  readonly badge: string;
+  readonly text: string;
+  readonly focus: 'claim' | 'bargain' | 'defend' | 'fleet' | 'sail';
+  readonly targetIslandId: number | null;
+}
+
+/** Sid Meier-style single next-best-decision cue to eliminate first-turn cognitive load. */
+export function getAdvisorTip(state: GameState): AdvisorTip {
+  if (state.phase === 'resolving') {
+    return {
+      badge: 'SAILING',
+      text: 'Your fleets and merchant convoys are running the 10-knot Geiyo Strait!',
+      focus: 'sail',
+      targetIslandId: null,
+    };
+  }
+  const proj = projectSeason(state);
+  const owned = getPlayerIslands(state);
+
+  // 1. Urgent defense warning first if strait is exposed!
+  if (!proj.raidSafe) {
+    return {
+      badge: 'DEFEND',
+      text: `${proj.threatLane.toUpperCase()} strait needs +${String(proj.raidPower - proj.laneDefense)} defense! Patrol there or build an Arsenal.`,
+      focus: 'defend',
+      targetIslandId: null,
+    };
+  }
+
+  // 2. First-turn gentle ramp: claim your first new island!
+  const claimable = state.islands.find((isl) => canClaimIsland(state, isl.id));
+  if (owned.length <= 2 && claimable) {
+    const def = getIslandDef(claimable.id);
+    return {
+      badge: state.season === 1 ? 'STEP 1' : 'EXPAND',
+      text: `Tap glowing ${def?.name ?? 'island'} on the map to claim it for ${String(getClaimCost(state, claimable.id))}文!`,
+      focus: 'claim',
+      targetIslandId: claimable.id,
+    };
+  }
+
+  // 3. Envoys waiting in the candlelit hall!
+  if (state.envoyOffers.length > 0) {
+    return {
+      badge: state.season === 1 ? 'STEP 2' : 'ENVOYS',
+      text: 'Warlord envoys await in Noshima Hall — tap BARGAIN to haggle or spark a Bidding War!',
+      focus: 'bargain',
+      targetIslandId: null,
+    };
+  }
+
+  // 4. Can commission a fresh ship
+  if (canCommissionShip(state, 'sekibune') || canCommissionShip(state, 'kohaya')) {
+    return {
+      badge: 'NAVY',
+      text: 'Your yards have room for another squadron — check the FLEETS tab to grow your navy.',
+      focus: 'fleet',
+      targetIslandId: null,
+    };
+  }
+
+  // 5. Ready to roll the season!
+  return {
+    badge: state.season === 1 ? 'STEP 3' : 'READY',
+    text: `Ready! Tap SAIL S${String(state.season)} to collect ${proj.netMon >= 0 ? '+' : ''}${String(proj.netMon)}文 and advance the campaign.`,
+    focus: 'sail',
+    targetIslandId: null,
+  };
+}
