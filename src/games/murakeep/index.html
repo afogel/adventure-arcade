@@ -4,13 +4,13 @@
     <meta charset="utf-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <title>Murakeep!</title>
     <link rel="stylesheet" href="../engine/font.css" />
     <link rel="stylesheet" href="../engine/base.css" />
     <style>
-      /* Noshima Sea-Castle War Table: responsive full-bleed desktop + upright portrait mobile. */
+      /* Noshima Sea-Castle War Table: mobile-first thumb ergonomics + wide desktop war-table. */
       :root {
         --bg: #0b1620;
         --ink: #fff6e6;
@@ -30,7 +30,7 @@
         --ui: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
       }
 
-      /* Full-bleed responsive stage: uses 100% of available real estate, NEVER forces sideways rotation! */
+      /* Full-bleed viewport: slim top HUD bar + responsive workspace below, NEVER forced sideways */
       #stage {
         position: relative;
         flex: none;
@@ -39,24 +39,150 @@
         max-width: none;
         aspect-ratio: auto;
         container-type: inline-size;
-        display: grid;
-        grid-template-columns: minmax(0, 1.42fr) minmax(310px, 0.92fr);
-        grid-template-rows: minmax(0, 1fr);
+        display: flex;
+        flex-direction: column;
         background: var(--wood-dark);
         font-family: var(--ui);
         touch-action: manipulation;
         overflow: hidden;
       }
 
-      /* Upright phone / narrow portrait: flush full-width sea-chart on top, maximum desk space below */
+      /* 1. Unified Slim Top Resource Bar (44px tall, frees maximum space for map & CTAs!) */
+      #top-hud {
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: max(6px, env(safe-area-inset-top)) 10px 6px;
+        background: linear-gradient(180deg, #321f13 0%, #21130b 100%);
+        border-bottom: 2px solid var(--brass);
+        z-index: 4;
+      }
+      .hud-stats {
+        display: flex;
+        align-items: center;
+        gap: clamp(6px, 1.4vw, 14px);
+        min-width: 0;
+        overflow: hidden;
+      }
+      .crest {
+        width: 28px;
+        height: 28px;
+        flex: none;
+        border-radius: 50%;
+        background: var(--red);
+        border: 2px solid var(--ink);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: var(--pixel);
+        font-size: 12px;
+        color: var(--ink);
+        box-shadow: 1px 2px 0 #000;
+      }
+      .stat-chip {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 4px;
+        white-space: nowrap;
+      }
+      .stat-chip .v {
+        font-family: var(--pixel);
+        font-size: clamp(10px, 1.15vw, 13px);
+        color: var(--ink);
+      }
+      .stat-chip .v.gold {
+        color: var(--yellow);
+      }
+      .stat-chip .v.cyan {
+        color: var(--cyan);
+      }
+      .stat-chip .v.heart {
+        color: #ff9c94;
+      }
+      .stat-chip .d {
+        font-size: 11px;
+        font-weight: 800;
+        color: var(--green);
+      }
+      .stat-chip .d.neg {
+        color: #ff7c73;
+      }
+      @media (max-width: 500px) {
+        .hide-xs {
+          display: none;
+        }
+        #top-hud {
+          padding: max(6px, env(safe-area-inset-top)) 6px 6px;
+          gap: 4px;
+        }
+        .hud-stats {
+          gap: 6px;
+        }
+        .crest {
+          width: 24px;
+          height: 24px;
+          font-size: 11px;
+        }
+        .stat-chip .v {
+          font-size: 9.5px;
+        }
+      }
+
+      .rail-tools {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex: none;
+      }
+      .tool-btn,
+      #mute,
+      #pause,
+      #speed-btn {
+        pointer-events: auto;
+        font-family: var(--pixel);
+        font-size: 9.5px;
+        color: var(--ink);
+        background: #3c2516;
+        border: 2px solid var(--brass);
+        padding: 3px 5px;
+        cursor: pointer;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 29px;
+        height: 30px;
+      }
+      #mute svg {
+        width: 15px;
+        height: 15px;
+      }
+      #speed-btn.active {
+        background: var(--yellow);
+        color: #1b110a;
+      }
+      #pause[hidden] {
+        display: none;
+      }
+
+      /* 2. Responsive Main Workspace: side-by-side on wide screens, upright stack on phones */
+      #workspace {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: minmax(0, 1.45fr) minmax(330px, 0.95fr);
+        grid-template-rows: minmax(0, 1fr);
+      }
       @media (max-aspect-ratio: 11/10) {
-        #stage {
+        #workspace {
           grid-template-columns: minmax(0, 1fr);
           grid-template-rows: auto minmax(0, 1fr);
         }
       }
 
-      /* Map Pane: centered crisp 368:270 sea-chart filling its pane cleanly */
+      /* Map Pane */
       #board {
         position: relative;
         width: 100%;
@@ -77,246 +203,104 @@
         max-height: 100%;
         aspect-ratio: 368 / 270;
         cursor: pointer;
-        box-shadow: 0 0 28px rgba(0, 0, 0, 0.45);
+        box-shadow: 0 0 24px rgba(0, 0, 0, 0.45);
       }
       @media (max-aspect-ratio: 11/10) {
         #board {
           height: auto;
-          max-height: 44dvh;
+          max-height: 38dvh;
           border-right: 0;
-          border-bottom: 3px solid var(--brass);
+          border-bottom: 2px solid var(--brass);
         }
         #game {
           width: 100%;
           height: auto;
+          max-height: 38dvh;
         }
       }
 
-      /* Command Desk: generous spacing, readable body font, 3 focused tabs */
+      /* Command Desk */
       #rail {
         height: 100%;
         min-height: 0;
         min-width: 0;
-        padding: clamp(8px, 1.2vw, 14px);
+        padding: 8px 10px max(10px, env(safe-area-inset-bottom));
         display: flex;
         flex-direction: column;
-        gap: clamp(6px, 0.9vh, 10px);
-        background: linear-gradient(180deg, #2b1b11 0%, #1a1009 100%);
+        gap: 7px;
+        background: linear-gradient(180deg, #27180e 0%, #170e08 100%);
         color: var(--ink);
         overflow: hidden;
       }
 
-      /* 1. Top Resource Bar */
-      .top-bar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 6px;
-        padding-bottom: 6px;
-        border-bottom: 2px solid #5e4124;
-      }
-      .top-left {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        min-width: 0;
-      }
-      .crest {
-        width: 30px;
-        height: 30px;
-        flex: none;
-        border-radius: 50%;
-        background: var(--red);
-        border: 2px solid var(--ink);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-family: var(--pixel);
-        font-size: 13px;
-        color: var(--ink);
-        box-shadow: 2px 2px 0 #000;
-      }
-      .season-meta {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-        min-width: 0;
-      }
-      #season-lbl {
-        font-family: var(--pixel);
-        font-size: clamp(9px, 1vw, 11px);
-        color: var(--yellow);
-        white-space: nowrap;
-      }
-      #lives-lbl {
-        font-size: clamp(11px, 1.1vw, 13px);
-        font-weight: 700;
-        color: #ffaaa3;
-        white-space: nowrap;
-      }
-      .rail-tools {
-        display: flex;
-        align-items: center;
-        gap: 5px;
-        flex: none;
-      }
-      .tool-btn,
-      #mute,
-      #pause,
-      #speed-btn {
-        pointer-events: auto;
-        font-family: var(--pixel);
-        font-size: 10px;
-        color: var(--ink);
-        background: #3c2516;
-        border: 2px solid var(--brass);
-        padding: 4px 6px;
-        cursor: pointer;
-        line-height: 1;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-width: 30px;
-        height: 30px;
-      }
-      #mute svg {
-        width: 15px;
-        height: 15px;
-      }
-      #speed-btn.active {
-        background: var(--yellow);
-        color: #1b110a;
-      }
-      #pause[hidden] {
-        display: none;
-      }
-
-      /* Compact Washi Resource Chips */
-      .res-strip {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 6px;
-      }
-      .res-box {
-        background: var(--washi);
-        color: var(--washi-ink);
-        border: 2px solid #3a2313;
-        box-shadow: inset 0 0 0 1px #cbb282;
-        padding: 5px 8px;
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-      }
-      .res-top {
-        display: flex;
-        justify-content: space-between;
-        align-items: baseline;
-        gap: 4px;
-      }
-      .res-k {
-        font-size: 10px;
-        font-weight: 800;
-        letter-spacing: 0.04em;
-        color: #6b4a2b;
-        text-transform: uppercase;
-      }
-      .res-v {
-        font-family: var(--pixel);
-        font-size: clamp(12px, 1.3vw, 15px);
-        color: #16100a;
-      }
-      .res-v.gold {
-        color: #964e00;
-      }
-      .res-delta {
-        font-size: 12px;
-        font-weight: 800;
-        color: #1d6f3f;
-      }
-      .res-delta.neg {
-        color: #b5241b;
-      }
-      .trust-bar {
-        height: 6px;
-        background: #cbb894;
-        border: 1px solid #3a2313;
-        border-radius: 2px;
-        overflow: hidden;
-      }
-      .trust-fill {
-        height: 100%;
-        width: 55%;
-        background: #2f8f5b;
-        transition: width 0.2s ease;
-      }
-      .trust-fill.high {
-        background: #d89b18;
-      }
-      .trust-fill.low {
-        background: var(--red);
-      }
-
-      /* 2. Sid Meier Advisor Whisper (one clear next move!) */
+      /* Slim 1-line Clickable Sid Meier Advisor Cue */
       #advisor-bar {
+        flex: none;
         display: flex;
         align-items: center;
         gap: 8px;
-        background: linear-gradient(90deg, #342012 0%, #24160c 100%);
+        background: linear-gradient(90deg, #382313 0%, #24160c 100%);
         border: 2px solid var(--brass);
         border-left: 5px solid var(--yellow);
-        padding: 6px 8px;
+        padding: 5px 9px;
+        min-height: 38px;
         cursor: pointer;
         text-align: left;
         color: var(--ink);
         width: 100%;
       }
-      #advisor-bar:hover {
-        border-color: var(--yellow);
-      }
       #advisor-bar.urgent {
         border-color: #ff6d62;
         border-left-color: #ff6d62;
-        background: linear-gradient(90deg, #471815 0%, #26100e 100%);
+        background: linear-gradient(90deg, #4b1915 0%, #27100e 100%);
       }
       .adv-pic {
-        width: 34px;
-        height: 34px;
+        width: 28px;
+        height: 28px;
         flex: none;
-        border: 2px solid var(--brass);
+        border: 1.5px solid var(--brass);
         background: #1c110a;
         image-rendering: pixelated;
-      }
-      .adv-body {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-        min-width: 0;
       }
       .adv-badge {
         font-family: var(--pixel);
         font-size: 9px;
         color: var(--yellow);
+        flex: none;
       }
       #advisor-bar.urgent .adv-badge {
-        color: #ff8e85;
+        color: #ff9c94;
       }
       .adv-text {
-        font-size: clamp(11px, 1.05vw, 13px);
-        line-height: 1.28;
+        flex: 1;
+        min-width: 0;
+        font-size: 12.5px;
+        line-height: 1.25;
+        font-weight: 700;
         color: var(--ink);
-        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .adv-go {
+        font-family: var(--pixel);
+        font-size: 10px;
+        color: var(--yellow);
+        flex: none;
       }
 
-      /* 3. Three Focused Tabs */
+      /* 3 Big Ergonomic Tab Pills */
       .tab-bar {
+        flex: none;
         display: grid;
         grid-template-columns: repeat(3, 1fr);
-        gap: 5px;
+        gap: 6px;
       }
       .tab-btn {
         font-family: var(--pixel);
-        font-size: clamp(9px, 0.9vw, 10px);
-        padding: 8px 4px;
+        font-size: 10px;
+        min-height: 38px;
+        padding: 6px 4px;
         background: #180f08;
         color: var(--muted);
         border: 2px solid #5a3d22;
@@ -324,23 +308,27 @@
         text-align: center;
       }
       .tab-btn.active {
-        background: #432816;
+        background: #462b17;
         color: var(--yellow);
         border-color: var(--yellow);
       }
 
-      /* 4. Tab Content Area (scrolls cleanly on small phones, never cramped) */
+      /* Focused Action Deck (designed to fit cleanly above the fold on mobile, smooth pan-y fallback) */
       #tab-body {
         flex: 1;
         min-height: 0;
         background: #170e08;
         border: 2px solid #5e4124;
-        padding: 10px;
+        padding: 9px 10px;
         display: flex;
         flex-direction: column;
         gap: 8px;
         overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-y;
       }
+
+      /* Island Header with thumb-friendly Prev/Next island cycle buttons! */
       .insp-head {
         display: flex;
         justify-content: space-between;
@@ -349,18 +337,55 @@
         padding-bottom: 6px;
         border-bottom: 1px solid #4a321c;
       }
+      .insp-nav {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+      .nav-arrow {
+        font-family: var(--pixel);
+        font-size: 11px;
+        width: 34px;
+        height: 34px;
+        flex: none;
+        background: #2f1d12;
+        border: 2px solid var(--brass);
+        color: var(--yellow);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .insp-title-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
       .insp-title {
         font-family: var(--pixel);
-        font-size: clamp(11px, 1.15vw, 13px);
+        font-size: 11.5px;
         color: var(--yellow);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .insp-sub {
+        font-size: 12px;
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .owner-tag {
         font-family: var(--pixel);
         font-size: 9px;
-        padding: 4px 7px;
-        border: 1px solid #8c6236;
+        padding: 5px 7px;
+        border: 1.5px solid #8c6236;
         background: #2f1d12;
         color: var(--ink);
+        flex: none;
       }
       .owner-tag.player {
         background: #6c1c16;
@@ -370,35 +395,14 @@
         background: #5c1430;
         border-color: #ff6d62;
       }
-      .trait-pill {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 8px;
-        background: #25170d;
-        border-left: 4px solid var(--cyan);
-        padding: 6px 9px;
-        font-size: 12px;
-        font-weight: 700;
-        color: #f4e6cb;
-      }
-      .trait-pill span:last-child {
-        font-weight: 500;
-        color: var(--muted);
-      }
-      .stat-line {
-        font-size: 12px;
-        color: var(--muted);
-        display: flex;
-        justify-content: space-between;
-        gap: 6px;
-      }
 
-      .act-btn {
+      /* Big 44px+ Thumb CTAs */
+      .cta-btn {
         font-family: var(--ui);
-        font-size: 13px;
+        font-size: 14px;
         font-weight: 800;
-        padding: 9px 11px;
+        min-height: 44px;
+        padding: 8px 12px;
         background: #301d12;
         border: 2px solid var(--brass);
         color: var(--ink);
@@ -408,78 +412,122 @@
         align-items: center;
         gap: 8px;
         text-align: left;
+        width: 100%;
       }
-      .act-btn.primary {
-        background: linear-gradient(180deg, #5c3a14 0%, #3d240b 100%);
+      .cta-btn.primary {
+        background: linear-gradient(180deg, #633e16 0%, #41260c 100%);
         border-color: var(--yellow);
         color: var(--yellow);
+        box-shadow: 0 2px 0 #000;
       }
-      .act-btn.diplo {
-        background: #16394c;
+      .cta-btn.diplo {
+        background: #163b4f;
         border-color: var(--cyan);
-        color: #dcf9ff;
+        color: #e0faff;
       }
-      .act-btn:disabled {
+      .cta-btn:disabled {
         opacity: 0.42;
         cursor: not-allowed;
       }
-      .act-cost {
+      .cta-price {
         font-family: var(--pixel);
         font-size: 11px;
         flex: none;
       }
 
-      .sec-label {
-        font-family: var(--pixel);
-        font-size: 9px;
-        color: var(--brass);
-        margin-top: 2px;
-      }
-      .dist-grid {
+      /* Compact 1-Row District Selector + Single Action Bar (zero vertical bloat!) */
+      .dist-picker {
         display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 6px;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 5px;
       }
-      .dist-btn {
+      .dist-chip {
         font-family: var(--ui);
-        padding: 7px 8px;
+        min-height: 44px;
+        padding: 5px 3px;
         background: #24160d;
         border: 2px solid #5e4124;
-        color: var(--ink);
+        color: var(--muted);
         cursor: pointer;
         display: flex;
         flex-direction: column;
-        gap: 3px;
-        text-align: left;
-      }
-      .dist-btn.active {
-        border-color: var(--yellow);
-        background: #392311;
-      }
-      .dist-btn:disabled {
-        opacity: 0.42;
-        cursor: not-allowed;
-      }
-      .dist-top {
-        display: flex;
-        justify-content: space-between;
         align-items: center;
-        gap: 4px;
-        font-size: 12px;
-        font-weight: 800;
+        justify-content: center;
+        gap: 2px;
       }
-      .dist-cost {
-        font-family: var(--pixel);
-        font-size: 9px;
+      .dist-chip.built {
+        border-color: var(--green);
+        color: #c8ff9a;
+      }
+      .dist-chip.selected {
+        background: #422814;
+        border-color: var(--yellow);
         color: var(--yellow);
       }
-      .dist-sub {
-        font-size: 11px;
-        line-height: 1.25;
-        color: var(--muted);
+      .dist-chip .dk {
+        font-size: 12px;
+        font-weight: 900;
+      }
+      .dist-chip .dn {
+        font-size: 10px;
+        font-weight: 700;
+      }
+      .dist-detail {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        background: #24160d;
+        border: 1.5px solid #6b4b2a;
+        padding: 7px 9px;
+      }
+      .dist-detail-copy {
+        flex: 1;
+        min-width: 0;
+        font-size: 12px;
+        line-height: 1.3;
+        color: var(--washi);
+      }
+      .dist-detail-copy strong {
+        color: var(--yellow);
+      }
+      .build-pill {
+        font-family: var(--pixel);
+        font-size: 10px;
+        min-height: 38px;
+        padding: 6px 10px;
+        background: var(--yellow);
+        color: #1b110a;
+        border: 2px solid var(--ink);
+        cursor: pointer;
+        flex: none;
+      }
+      .build-pill:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
       }
 
-      /* Fleet Cards inside FLEETS tab & Inspector */
+      /* Fleet Sub-tabs & Compact Tactile Squadron Cards */
+      .sub-tabs {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 5px;
+      }
+      .sub-tab {
+        font-family: var(--pixel);
+        font-size: 9px;
+        min-height: 34px;
+        padding: 5px 4px;
+        background: #21140b;
+        color: var(--muted);
+        border: 1.5px solid #5a3d22;
+        cursor: pointer;
+      }
+      .sub-tab.active {
+        background: #173445;
+        color: var(--cyan);
+        border-color: var(--cyan);
+      }
       .fleet-card {
         display: flex;
         align-items: center;
@@ -487,7 +535,8 @@
         gap: 8px;
         background: #24160d;
         border: 1.5px solid #5e4124;
-        padding: 6px 8px;
+        padding: 7px 8px;
+        flex-wrap: wrap;
       }
       .fleet-pic {
         width: 36px;
@@ -499,29 +548,34 @@
       }
       .fleet-meta {
         flex: 1;
-        min-width: 0;
+        min-width: 120px;
         display: flex;
         flex-direction: column;
         gap: 2px;
       }
       .fleet-title {
-        font-size: 12px;
+        font-size: 13px;
         font-weight: 800;
         color: var(--ink);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .fleet-sub {
-        font-size: 11px;
+        font-size: 11.5px;
         color: var(--muted);
+        line-height: 1.25;
       }
       .fleet-btns {
         display: flex;
-        gap: 4px;
+        gap: 5px;
         flex: none;
       }
       .pill-btn {
         font-family: var(--pixel);
         font-size: 9px;
-        padding: 6px 7px;
+        min-height: 38px;
+        padding: 6px 8px;
         border: 2px solid var(--cyan);
         background: #132836;
         color: var(--ink);
@@ -529,7 +583,7 @@
       }
       .pill-btn.gold {
         border-color: var(--yellow);
-        background: #3b250e;
+        background: #42290f;
         color: var(--yellow);
       }
       .pill-btn:disabled {
@@ -537,7 +591,7 @@
         cursor: not-allowed;
       }
 
-      /* Tolls & Victory Progress Tab */
+      /* Empire / Tolls Tab */
       .policy-btns {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
@@ -546,7 +600,8 @@
       .policy-btn {
         font-family: var(--pixel);
         font-size: 10px;
-        padding: 9px 4px;
+        min-height: 42px;
+        padding: 6px 4px;
         background: #1a1009;
         color: var(--muted);
         border: 2px solid #5a3d22;
@@ -571,35 +626,38 @@
         padding: 8px 10px;
         display: flex;
         flex-direction: column;
-        gap: 4px;
-        font-size: 12px;
+        gap: 5px;
+        font-size: 12.5px;
         line-height: 1.35;
       }
       .vic-row {
         display: flex;
         justify-content: space-between;
+        gap: 8px;
         font-size: 12px;
         color: var(--muted);
       }
       .vic-row strong {
         color: var(--yellow);
+        white-space: nowrap;
       }
 
-      /* 5. Bottom Action Footer (2 BIG unmistakable CTAs!) */
+      /* Sticky Bottom Thumb Action Footer (48px tall!) */
       .rail-actions {
+        flex: none;
         display: grid;
         grid-template-columns: 1fr 1.15fr;
-        gap: 7px;
+        gap: 8px;
       }
       .big-btn {
         font-family: var(--pixel);
-        font-size: clamp(10px, 1.05vw, 12px);
-        padding: 11px 6px;
+        font-size: 11px;
+        min-height: 48px;
+        padding: 10px 6px;
         border: 2px solid var(--ink);
         cursor: pointer;
         text-align: center;
         box-shadow: 0 3px 0 #000;
-        position: relative;
       }
       #council-btn {
         background: #362113;
@@ -607,7 +665,7 @@
         border-color: var(--brass);
       }
       #council-btn.envoy {
-        background: linear-gradient(180deg, #b34715 0%, #752809 100%);
+        background: linear-gradient(180deg, #b84a16 0%, #7a2909 100%);
         border-color: var(--yellow);
         color: var(--yellow);
         box-shadow:
@@ -632,11 +690,11 @@
       .overlay {
         position: absolute;
         inset: 0;
-        background: rgba(8, 13, 20, 0.86);
+        background: rgba(8, 13, 20, 0.88);
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: clamp(10px, 2vw, 24px);
+        padding: clamp(8px, 1.8vw, 20px);
         z-index: 30;
       }
       .overlay[hidden] {
@@ -654,9 +712,10 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: clamp(10px, 1.6vh, 16px);
+        gap: clamp(10px, 1.5vh, 15px);
         text-align: center;
         overflow-y: auto;
+        touch-action: pan-y;
       }
       .title-logo {
         font-family: var(--pixel);
@@ -679,75 +738,88 @@
         flex-wrap: wrap;
       }
       .cast-pic {
-        width: clamp(56px, 7.5vw, 78px);
-        height: clamp(56px, 7.5vw, 78px);
+        width: clamp(56px, 7.5vw, 76px);
+        height: clamp(56px, 7.5vw, 76px);
         background: #23140b;
         border: 2.5px solid var(--brass);
         image-rendering: pixelated;
       }
       .title-blurb {
         font-size: clamp(13px, 1.3vw, 15px);
-        line-height: 1.48;
+        line-height: 1.45;
         color: var(--washi);
         max-width: 640px;
         margin: 0;
         background: rgba(14, 8, 4, 0.55);
         border: 1.5px dashed #7b5630;
-        padding: 10px 16px;
+        padding: 10px 14px;
       }
       .house-grid {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 10px;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
         width: 100%;
-      }
-      @media (max-width: 560px) {
-        .house-grid {
-          grid-template-columns: 1fr;
-        }
       }
       #house-grid .lvl {
         font-family: var(--ui);
         font-size: 13px;
         width: auto;
         min-width: 0;
-        padding: 12px 10px;
+        min-height: 54px;
+        padding: 10px 10px;
         border: 2.5px solid var(--ink);
-        background: #ffd166;
+        background: #ffa952;
         color: #16100a;
         cursor: pointer;
         box-shadow: 0 3px 0 #000;
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 5px;
+        justify-content: center;
+        gap: 3px;
       }
-      #house-grid .lvl[data-level='1'] {
-        background: #ffa952;
+      #house-grid .lvl[data-level='0'] {
+        grid-column: 1 / -1;
+        min-height: 64px;
+        background: linear-gradient(180deg, #ffe27a 0%, #f5ba32 100%);
+        border-width: 3px;
+        box-shadow:
+          0 4px 0 #000,
+          0 0 18px rgba(255, 210, 87, 0.45);
       }
       #house-grid .lvl[data-level='2'] {
         background: #ff7c61;
       }
       #house-grid .lvl-name {
         font-family: var(--pixel);
-        font-size: clamp(12px, 1.4vw, 16px);
+        font-size: clamp(11px, 1.3vw, 15px);
       }
-      #house-grid .lvl-tag {
-        font-size: 11px;
-        font-weight: 800;
-        background: rgba(22, 16, 10, 0.16);
-        padding: 2px 7px;
-        border-radius: 99px;
+      #house-grid .lvl[data-level='0'] .lvl-name {
+        font-size: clamp(14px, 1.8vw, 20px);
       }
       #house-grid .lvl-perk {
         font-size: 12px;
-        font-weight: 600;
-        line-height: 1.3;
+        font-weight: 700;
+        opacity: 0.9;
+      }
+      .modal-head {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding-bottom: 8px;
+        border-bottom: 2px solid #5e4124;
+        position: sticky;
+        top: 0;
+        background: #28180e;
+        z-index: 2;
       }
       .ghost-btn {
         font-family: var(--pixel);
-        font-size: clamp(10px, 1vw, 12px);
-        padding: 10px 16px;
+        font-size: 10px;
+        min-height: 42px;
+        padding: 8px 14px;
         background: #2a190e;
         color: var(--ink);
         border: 2px solid var(--brass);
@@ -764,199 +836,310 @@
       }
 
       /* =====================================================================
-         THEATRICAL WARLORD BARGAINING HALL (Candlelit Noshima Tatami Hall!)
+         VISUAL-NOVEL CANDLELIT BARGAINING STAGE (Zero-scroll on mobile & desktop!)
          ===================================================================== */
       #council {
-        padding: clamp(8px, 1.8vw, 20px);
-        background: rgba(5, 9, 15, 0.9);
+        padding: 0;
+        background: #0c0806;
       }
       .hall-frame {
+        width: min(1020px, 100%);
+        height: min(740px, 100dvh);
+        background: #170f0a;
+        border: 2px solid var(--brass);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      @media (max-width: 720px) {
+        .hall-frame {
+          height: 100dvh;
+          border: 0;
+        }
+      }
+
+      /* TOP SCENIC STAGE: Unobstructed candlelit tatami room + moonlit Seto bay + Envoys flanking! */
+      .hall-stage {
         position: relative;
-        width: min(980px, 100%);
-        max-height: 95dvh;
-        border: 3px solid var(--brass);
-        box-shadow:
-          0 0 0 2px #0f0804,
-          0 20px 50px rgba(0, 0, 0, 0.85);
+        flex: none;
+        height: clamp(205px, 34dvh, 275px);
         background-color: #160e09;
         background-size: cover;
-        background-position: center;
-        overflow-y: auto;
+        background-position: center 48%;
+        border-bottom: 3px solid var(--brass);
         display: flex;
         flex-direction: column;
+        justify-content: space-between;
+        padding: max(8px, env(safe-area-inset-top)) 12px 10px;
+        overflow: hidden;
       }
-      .hall-scrim {
-        width: 100%;
-        min-height: 100%;
-        padding: clamp(12px, 2vw, 22px);
+      .hall-stage::before {
+        content: '';
+        position: absolute;
+        inset: 0;
         background: linear-gradient(
           180deg,
-          rgba(14, 9, 6, 0.78) 0%,
-          rgba(16, 10, 8, 0.46) 36%,
-          rgba(16, 10, 7, 0.82) 100%
+          rgba(12, 7, 5, 0.72) 0%,
+          rgba(12, 7, 5, 0.12) 34%,
+          rgba(12, 7, 5, 0.18) 68%,
+          rgba(12, 7, 5, 0.88) 100%
         );
-        display: flex;
-        flex-direction: column;
-        gap: clamp(10px, 1.5vh, 14px);
+        pointer-events: none;
+      }
+      .hall-stage > * {
+        position: relative;
+        z-index: 1;
       }
       .hall-top {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
-        flex-wrap: wrap;
+        gap: 8px;
       }
       .hall-title {
         font-family: var(--pixel);
-        font-size: clamp(15px, 2.2vw, 24px);
+        font-size: clamp(12px, 2vw, 20px);
         color: var(--yellow);
         text-shadow: 2px 2px 0 #000;
       }
+      .hall-close-btn {
+        font-family: var(--pixel);
+        font-size: 10px;
+        min-height: 34px;
+        padding: 6px 10px;
+        background: rgba(25, 14, 9, 0.9);
+        color: var(--ink);
+        border: 2px solid var(--brass);
+        cursor: pointer;
+      }
 
-      /* Persistent 4-Clan Standing Strip */
-      .standing-strip {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 8px;
-      }
-      @media (max-width: 600px) {
-        .standing-strip {
-          grid-template-columns: repeat(2, 1fr);
-        }
-      }
-      .st-card {
-        background: rgba(20, 12, 8, 0.88);
-        border: 1.5px solid #7a5832;
-        padding: 6px 9px;
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        backdrop-filter: blur(2px);
-      }
-      .st-top {
+      /* Envoys seated left & right of the moonlit shoji balcony! */
+      .stage-actors {
         display: flex;
         justify-content: space-between;
-        align-items: center;
-        font-size: 12px;
-        font-weight: 800;
-        color: var(--ink);
+        align-items: flex-end;
+        gap: 10px;
+        margin: auto 0 6px;
+        padding: 0 clamp(4px, 4vw, 48px);
       }
-      .st-mon {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-      }
-      .st-dot {
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        display: inline-block;
-      }
-      .st-tier {
-        font-size: 11px;
-        color: var(--muted);
-      }
-      .st-meter {
-        height: 5px;
-        background: #2f1e12;
-        border-radius: 2px;
-        overflow: hidden;
-      }
-      .st-fill {
-        height: 100%;
-        background: var(--green);
-      }
-      .st-fill.neg {
-        background: #ff5f57;
-      }
-
-      /* Live Sengoku Dialogue Stage (sits across the moonlit balcony view!) */
-      .hall-speech {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        background: rgba(24, 14, 9, 0.9);
-        border: 2px solid var(--brass);
-        border-left: 5px solid var(--yellow);
-        padding: 10px 14px;
-        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
-      }
-      .speech-pic {
-        width: 56px;
-        height: 56px;
-        flex: none;
-        border: 2px solid var(--yellow);
-        background: #24140b;
-        image-rendering: pixelated;
-      }
-      .speech-body {
+      .actor-seat {
+        position: relative;
+        background: none;
+        border: 0;
+        padding: 0;
+        cursor: pointer;
         display: flex;
         flex-direction: column;
-        gap: 3px;
+        align-items: center;
+        gap: 4px;
+        transition: transform 0.15s ease;
+      }
+      .actor-seat.focused {
+        transform: translateY(-4px) scale(1.04);
+      }
+      .actor-seat.walked {
+        opacity: 0.45;
+        filter: grayscale(0.75);
+      }
+      .actor-pic-box {
+        position: relative;
+      }
+      .actor-pic {
+        width: clamp(66px, 10vw, 88px);
+        height: clamp(66px, 10vw, 88px);
+        background: rgba(24, 14, 9, 0.88);
+        border: 3px solid var(--brass);
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.75);
+        image-rendering: pixelated;
+        display: block;
+      }
+      .actor-seat.focused .actor-pic {
+        border-color: var(--yellow);
+        box-shadow:
+          0 6px 18px rgba(0, 0, 0, 0.85),
+          0 0 18px rgba(255, 210, 87, 0.65);
+      }
+      .actor-seat.sweet .actor-pic {
+        border-color: var(--green);
+      }
+      .clan-seal {
+        position: absolute;
+        bottom: -5px;
+        right: -5px;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        border: 2px solid var(--washi);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 9px;
+        font-weight: 900;
+        color: var(--ink);
+        box-shadow: 0 2px 5px #000;
+      }
+      .actor-plate {
+        font-family: var(--pixel);
+        font-size: 9px;
+        padding: 3px 7px;
+        background: rgba(18, 11, 7, 0.92);
+        border: 1.5px solid var(--brass);
+        color: var(--washi);
+        white-space: nowrap;
+      }
+      .actor-seat.focused .actor-plate {
+        border-color: var(--yellow);
+        color: var(--yellow);
+      }
+
+      /* Live Sengoku Speech Caption across bottom of scenic balcony */
+      .hall-speech {
+        background: rgba(20, 12, 8, 0.92);
+        border: 1.5px solid var(--brass);
+        border-left: 4px solid var(--yellow);
+        padding: 6px 10px;
         text-align: left;
       }
       .speech-who {
         font-family: var(--pixel);
-        font-size: 10px;
+        font-size: 9px;
         color: var(--yellow);
       }
       .speech-quote {
-        font-size: clamp(13px, 1.35vw, 15px);
-        line-height: 1.4;
+        font-size: 13px;
+        line-height: 1.32;
         color: var(--washi);
         font-style: italic;
+        margin-top: 2px;
       }
 
-      /* Two Spacious Washi/Lacquer Envoy Scrolls */
+      /* Slim 4-Clan Standing Chips */
+      .standing-strip {
+        flex: none;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+        padding: 7px 10px;
+        background: #20130b;
+        border-bottom: 1.5px solid #4e341c;
+      }
+      .st-chip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+        background: #140c07;
+        border: 1px solid #5a3d22;
+        padding: 4px 6px;
+        font-size: 11px;
+        font-weight: 800;
+      }
+      .st-mon {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .st-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        flex: none;
+      }
+      .st-val {
+        color: var(--green);
+      }
+      .st-val.neg {
+        color: #ff766e;
+      }
+
+      /* Lower Bargaining Desk (fits above the fold on mobile via envoy switcher; 2 columns on desktop!) */
+      .hall-desk {
+        flex: 1;
+        min-height: 0;
+        padding: 10px 12px max(10px, env(safe-area-inset-bottom));
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        overflow-y: auto;
+        touch-action: pan-y;
+      }
+      .envoy-switcher {
+        display: none;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        flex: none;
+      }
+      @media (max-width: 720px) {
+        .envoy-switcher {
+          display: grid;
+        }
+      }
+      .envoy-tab {
+        font-family: var(--pixel);
+        font-size: 9.5px;
+        min-height: 36px;
+        padding: 6px 6px;
+        background: #23150c;
+        color: var(--muted);
+        border: 2px solid #5e4124;
+        cursor: pointer;
+      }
+      .envoy-tab.active {
+        background: #462a14;
+        color: var(--yellow);
+        border-color: var(--yellow);
+      }
+
       .council-grid {
+        flex: 1;
+        min-height: 0;
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 14px;
-        width: 100%;
+        gap: 12px;
         text-align: left;
       }
-      @media (max-width: 680px) {
+      @media (max-width: 720px) {
         .council-grid {
           grid-template-columns: 1fr;
         }
+        .pact-card.mob-hidden {
+          display: none;
+        }
       }
+
       .pact-card {
         position: relative;
-        background: linear-gradient(180deg, rgba(36, 22, 13, 0.95) 0%, rgba(22, 13, 8, 0.97) 100%);
+        background: linear-gradient(180deg, #2b1a10 0%, #1a1009 100%);
         border: 2.5px solid var(--brass);
-        padding: 14px;
+        padding: 12px;
         display: flex;
         flex-direction: column;
-        gap: 10px;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+        gap: 8px;
         overflow: hidden;
       }
       .pact-card.sweet {
         border-color: var(--green);
-        box-shadow:
-          0 8px 24px rgba(0, 0, 0, 0.65),
-          0 0 18px rgba(143, 209, 79, 0.35);
+        box-shadow: 0 0 14px rgba(143, 209, 79, 0.25);
       }
       .pact-card.capstone {
         border-color: var(--yellow);
-        box-shadow:
-          0 8px 24px rgba(0, 0, 0, 0.65),
-          0 0 22px rgba(255, 210, 87, 0.45);
+        box-shadow: 0 0 18px rgba(255, 210, 87, 0.35);
       }
       .pact-card.walked {
         opacity: 0.62;
-        filter: saturate(0.55);
+        filter: saturate(0.5);
       }
       .stamp-badge {
         position: absolute;
-        top: 10px;
-        right: 10px;
+        top: 8px;
+        right: 8px;
         font-family: var(--pixel);
         font-size: 9px;
-        padding: 5px 8px;
+        padding: 4px 7px;
         border: 2px solid;
-        transform: rotate(4deg);
-        z-index: 2;
+        transform: rotate(3deg);
       }
       .stamp-badge.sweet {
         background: #1d4a26;
@@ -973,54 +1156,21 @@
         border-color: var(--yellow);
         color: var(--yellow);
       }
-      .pact-head {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-      }
-      .pact-pic-wrap {
-        position: relative;
-        flex: none;
-      }
-      .pact-pic {
-        width: 68px;
-        height: 68px;
-        background: #28170d;
-        border: 2.5px solid var(--brass);
-        image-rendering: pixelated;
-        display: block;
-      }
-      .clan-seal {
-        position: absolute;
-        bottom: -6px;
-        right: -6px;
-        width: 26px;
-        height: 26px;
-        border-radius: 50%;
-        border: 2px solid var(--washi);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 10px;
-        font-weight: 900;
-        color: var(--ink);
-        box-shadow: 0 2px 5px #000;
-      }
       .pact-clan {
         font-family: var(--pixel);
-        font-size: clamp(12px, 1.3vw, 15px);
+        font-size: 13px;
         color: var(--yellow);
       }
       .pact-sub {
-        font-size: 13px;
+        font-size: 12.5px;
         font-weight: 700;
         color: var(--washi);
-        margin-top: 3px;
+        margin-top: 2px;
       }
       .lev-wrap {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: 3px;
       }
       .lev-label {
         display: flex;
@@ -1043,7 +1193,7 @@
       .pact-perk {
         font-size: 13px;
         font-weight: 700;
-        line-height: 1.4;
+        line-height: 1.38;
         color: #ccff9e;
         background: rgba(34, 110, 68, 0.28);
         border: 1.5px solid #499462;
@@ -1052,19 +1202,20 @@
       .pact-catch {
         font-size: 12px;
         font-weight: 600;
-        line-height: 1.35;
+        line-height: 1.3;
         color: #ffb0a8;
       }
       .pact-actions {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 8px;
+        gap: 7px;
         margin-top: auto;
       }
       .pact-btn {
         font-family: var(--pixel);
         font-size: 10px;
-        padding: 10px 6px;
+        min-height: 44px;
+        padding: 8px 6px;
         cursor: pointer;
         border: 2px solid var(--ink);
         text-align: center;
@@ -1075,7 +1226,7 @@
         border-color: var(--cyan);
       }
       .pact-btn.bid {
-        background: linear-gradient(180deg, #7d2964 0%, #521840 100%);
+        background: linear-gradient(180deg, #872b6b 0%, #561943 100%);
         color: #ffe0f5;
         border-color: #ff94e3;
         grid-column: 1 / -1;
@@ -1088,14 +1239,16 @@
         opacity: 0.42;
         cursor: not-allowed;
       }
-
       .hall-foot {
+        flex: none;
         display: flex;
         justify-content: space-between;
         align-items: center;
-        gap: 10px;
-        flex-wrap: wrap;
-        padding-top: 4px;
+        gap: 8px;
+      }
+      #indep-btn {
+        flex: 1;
+        min-height: 44px;
       }
 
       /* Chronicle & End cards */
@@ -1131,7 +1284,7 @@
       }
       .chron-p {
         font-size: 12px;
-        line-height: 1.42;
+        line-height: 1.4;
         color: #dfd0b6;
       }
 
@@ -1172,134 +1325,129 @@
   </head>
   <body>
     <div id="stage">
-      <!-- Geiyo Islands Strategic Sea Chart -->
-      <section id="board">
-        <canvas id="game"></canvas>
-      </section>
-
-      <!-- Spacious, Low-Clutter Sid Meier Admiral Command Desk -->
-      <aside id="rail">
-        <div class="top-bar">
-          <div class="top-left">
-            <div class="crest" title="Maru-ni-Ue (Murakami Flag)">上</div>
-            <div class="season-meta">
-              <div id="season-lbl">S1/10 • 1555</div>
-              <div id="lives-lbl">♥ 10 Castle • 1/8 Islands</div>
-            </div>
+      <!-- Slim Unified Top HUD Bar -->
+      <header id="top-hud">
+        <div class="hud-stats">
+          <div class="crest" title="Maru-ni-Ue (Murakami Flag)">上</div>
+          <div class="stat-chip">
+            <span id="season-lbl" class="v">S1/10</span>
+            <span id="year-lbl" class="d hide-xs" style="color: var(--muted)">1555</span>
           </div>
-          <div class="rail-tools">
-            <button id="speed-btn" class="tool-btn" type="button" title="Toggle 2x speed">
-              1x
-            </button>
-            <button id="pause" class="tool-btn" type="button" title="Pause" hidden>||</button>
-            <button id="mute" class="tool-btn" type="button" title="Sound"></button>
+          <div class="stat-chip">
+            <span id="mon-val" class="v gold">190文</span>
+            <span id="mon-delta" class="d hide-xs">+105</span>
+          </div>
+          <div class="stat-chip">
+            <span id="trust-val" class="v cyan">★58%</span>
+          </div>
+          <div class="stat-chip">
+            <span id="lives-lbl" class="v heart">♥10</span>
           </div>
         </div>
-
-        <div class="res-strip">
-          <div class="res-box">
-            <div class="res-top">
-              <span class="res-k">Treasury</span>
-              <span id="mon-delta" class="res-delta">+95/turn</span>
-            </div>
-            <span id="mon-val" class="res-v gold">190文</span>
-          </div>
-          <div class="res-box">
-            <div class="res-top">
-              <span class="res-k">Sea-Trust</span>
-              <span id="trust-delta" class="res-delta">+4★</span>
-            </div>
-            <div class="res-top">
-              <span id="trust-val" class="res-v">58%</span>
-              <div class="trust-bar" style="flex: 1; margin-left: 6px">
-                <div id="trust-fill" class="trust-fill"></div>
-              </div>
-            </div>
-          </div>
+        <div class="rail-tools">
+          <button id="speed-btn" class="tool-btn" type="button" title="Toggle 2x speed">1x</button>
+          <button id="pause" class="tool-btn" type="button" title="Pause" hidden>||</button>
+          <button id="mute" class="tool-btn" type="button" title="Sound"></button>
         </div>
+      </header>
 
-        <!-- Sid Meier Guided Advisor Cue -->
-        <button id="advisor-bar" type="button">
-          <span id="advisor-pic-slot"></span>
-          <span class="adv-body">
+      <!-- Responsive Main Workspace -->
+      <div id="workspace">
+        <section id="board">
+          <canvas id="game"></canvas>
+        </section>
+
+        <aside id="rail">
+          <!-- 1-Line Clickable Sid Meier Advisor Cue -->
+          <button id="advisor-bar" type="button">
+            <span id="advisor-pic-slot"></span>
             <span id="advisor-badge" class="adv-badge">STEP 1</span>
-            <span id="advisor-text" class="adv-text">Tap a glowing island to expand!</span>
-          </span>
-        </button>
+            <span id="advisor-text" class="adv-text">Tap glowing Innoshima to claim it!</span>
+            <span class="adv-go">▸</span>
+          </button>
 
-        <!-- 3 Focused Tabs: one clear domain at a time -->
-        <div class="tab-bar">
-          <button class="tab-btn active" type="button" data-tab="island">ISLAND</button>
-          <button class="tab-btn" type="button" data-tab="fleets">FLEETS</button>
-          <button class="tab-btn" type="button" data-tab="policy">TOLLS</button>
-        </div>
+          <!-- 3 Big Tab Pills -->
+          <div class="tab-bar">
+            <button class="tab-btn active" type="button" data-tab="island">ISLAND</button>
+            <button id="fleets-tab-btn" class="tab-btn" type="button" data-tab="fleets">
+              FLEETS
+            </button>
+            <button class="tab-btn" type="button" data-tab="policy">EMPIRE</button>
+          </div>
 
-        <div id="tab-body"></div>
+          <div id="tab-body"></div>
 
-        <!-- 2 Big Unmistakable Actions -->
-        <div class="rail-actions">
-          <button id="council-btn" class="big-btn envoy" type="button">📜 BARGAIN!</button>
-          <button id="sail-btn" class="big-btn" type="button">⛵ SAIL S1</button>
-        </div>
-      </aside>
+          <!-- Sticky 48px Safe-Area Thumb Footer -->
+          <div class="rail-actions">
+            <button id="council-btn" class="big-btn envoy" type="button">📜 BARGAIN (2)</button>
+            <button id="sail-btn" class="big-btn" type="button">⛵ SAIL S1</button>
+          </div>
+        </aside>
+      </div>
 
-      <!-- Title Overlay -->
+      <!-- Title Overlay: Sid Meier 1-Tap Play + optional House replayability -->
       <div id="title" class="overlay">
-        <div class="scroll-box">
+        <div class="scroll-box" style="max-width: 560px">
           <div class="title-logo">MURAKEEP!</div>
-          <div class="title-sub">SETO INLAND SEA • MARITIME STRATEGY</div>
+          <div class="title-sub">SETO INLAND SEA • 1555–1588</div>
           <div id="title-cast" class="cast-row"></div>
           <p class="title-blurb">
-            Lead the Murakami Kaizoku from 1555 to 1588. Claim Geiyo islands, build forts &amp;
-            fleets, and pit Sengoku warlords against each other in the Noshima Bargaining Hall.
+            Claim Geiyo islands, command the Murakami navy, and out-bargain rival warlords.
           </p>
-          <div class="title-sub" style="color: var(--yellow)">CHOOSE YOUR MURAKAMI HOUSE</div>
           <div id="house-grid" class="house-grid"></div>
-          <button id="chronicle-btn" class="ghost-btn" type="button">PIRATE CHRONICLE</button>
+          <button id="chronicle-btn" class="ghost-btn" type="button">📖 MURAKAMI HISTORY</button>
         </div>
       </div>
 
-      <!-- Theatrical Candlelit Noshima Bargaining Hall -->
+      <!-- Visual-Novel Candlelit Noshima Bargaining Stage -->
       <div id="council" class="overlay" hidden>
-        <div id="hall-frame" class="hall-frame">
-          <div class="hall-scrim">
+        <div class="hall-frame">
+          <div id="hall-stage" class="hall-stage">
             <div class="hall-top">
-              <div class="hall-title">NOSHIMA AUDIENCE HALL</div>
-              <button id="council-close" class="ghost-btn" type="button">BACK TO MAP</button>
+              <div class="hall-title">NOSHIMA HALL</div>
+              <button id="council-close" class="hall-close-btn" type="button">✕ MAP</button>
             </div>
-            <div id="standing-strip" class="standing-strip"></div>
+            <div id="stage-actors" class="stage-actors"></div>
             <div id="hall-speech" class="hall-speech"></div>
+          </div>
+
+          <div id="standing-strip" class="standing-strip"></div>
+
+          <div class="hall-desk">
+            <div id="envoy-switcher" class="envoy-switcher"></div>
             <div id="council-grid" class="council-grid"></div>
             <div class="hall-foot">
               <button id="indep-btn" class="ghost-btn primary" type="button">
                 STAY INDEPENDENT (+50文 • +12★)
               </button>
-              <span id="pact-status-note" style="font-size: 12px; color: var(--muted)"></span>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Historical Pirate Chronicle -->
+      <!-- Historical Pirate Chronicle (sticky top close bar so mobile never hunts for Back!) -->
       <div id="chronicle" class="overlay" hidden>
         <div class="scroll-box">
-          <div class="title-logo" style="font-size: clamp(20px, 3vw, 32px)">MURAKAMI CHRONICLE</div>
-          <div class="title-sub">REAL HISTORY OF JAPAN’S GREATEST SEA-LORDS</div>
+          <div class="modal-head">
+            <div class="title-logo" style="font-size: clamp(14px, 2.2vw, 24px)">
+              MURAKAMI HISTORY
+            </div>
+            <button id="chronicle-close" class="ghost-btn primary" type="button">✕ BACK</button>
+          </div>
           <div id="chronicle-grid" class="chronicle-grid"></div>
-          <button id="chronicle-close" class="ghost-btn primary" type="button">
-            BACK TO WAR TABLE
-          </button>
         </div>
       </div>
 
       <!-- Pause Overlay -->
       <div id="paused" class="overlay" hidden>
-        <div class="scroll-box" style="max-width: 440px">
-          <div class="title-logo" style="font-size: 28px">PAUSED</div>
-          <div class="btn-row">
-            <button id="resume-btn" class="ghost-btn primary" type="button">RESUME</button>
-            <button id="pause-chronicle" class="ghost-btn" type="button">CHRONICLE</button>
-            <button id="quit-btn" class="ghost-btn" type="button">LIBRARY</button>
+        <div class="scroll-box" style="max-width: 360px">
+          <div class="title-logo" style="font-size: 24px">PAUSED</div>
+          <div style="display: flex; flex-direction: column; gap: 10px; width: 100%">
+            <button id="resume-btn" class="ghost-btn primary" type="button">▶ RESUME</button>
+            <button id="pause-chronicle" class="ghost-btn" type="button">
+              📖 MURAKAMI HISTORY
+            </button>
+            <button id="quit-btn" class="ghost-btn" type="button">🏠 ARCADE LIBRARY</button>
           </div>
         </div>
       </div>
