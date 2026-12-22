@@ -3,11 +3,14 @@ import Base from '../../layouts/Base.astro';
 import { points, utcLabel } from '../../lib/format';
 import { listGames } from '../../lib/games';
 import { duration, lastDays, percent } from '../../lib/play-report';
+import { groupSubSlices } from '../../lib/play-slices';
 import {
   SLICES,
   funnel,
   isSlice,
+  resolveSubSlice,
   sliceBy,
+  sliceBySub,
   usage,
   type GameUsage,
   type Slice,
@@ -30,21 +33,35 @@ const since =
 
 const askedSlice = Astro.url.searchParams.get('by');
 const slice: Slice = isSlice(askedSlice) ? askedSlice : 'player';
+const subSlice: Slice | null = resolveSubSlice(Astro.url.searchParams.get('then'), slice);
 const allGames = await listGames();
 const askedGame = Astro.url.searchParams.get('game') ?? '';
 const focus = allGames.find((game) => game.def.slug === askedGame)?.def.slug ?? '';
-const [stats, flow, sliced] = await Promise.all([
+const [stats, flow, sliced, subSliced] = await Promise.all([
   usage(since),
   funnel(since, focus),
   sliceBy(slice, since, focus),
+  subSlice === null ? Promise.resolve([]) : sliceBySub(slice, subSlice, since, focus),
 ]);
 const games = allGames;
 
 /** A link to this page with some of its choices changed. */
-function linkWith(change: Record<string, string>): string {
-  const params = new URLSearchParams({ days: period.key, game: focus, by: slice, ...change });
+function linkWith(change: Record<string, string>, hash?: string): string {
+  const nextBy = change['by'] ?? slice;
+  const rawThen = change['then'] ?? subSlice ?? '';
+  const nextThen = rawThen === nextBy ? '' : rawThen;
+  const params = new URLSearchParams({
+    days: period.key,
+    game: focus,
+    by: nextBy,
+    then: nextThen,
+    ...change,
+  });
+  if (params.get('then') === params.get('by')) params.delete('then');
   for (const [key, value] of [...params]) if (value === '') params.delete(key);
-  return `/backoffice/analytics?${params.toString()}#${change['by'] === undefined ? 'top' : 'slices-title'}`;
+  const target =
+    hash ?? (change['by'] === undefined && change['then'] === undefined ? 'top' : 'slices-title');
+  return `/backoffice/analytics?${params.toString()}#${target}`;
 }
 
 /** Every game that is open now or has anything to show, most played first. */
@@ -87,7 +104,13 @@ const people = new Set(stats.players.map((player) => player.playerId)).size;
 // The chart: games played each day (UTC). "All time" shows the last 30 days.
 const chartDays = lastDays(now, period.days ?? 30).map((day) => {
   const row = stats.days.find((candidate) => candidate.day === day);
-  return { day, engaged: row?.engaged ?? 0, rounds: row?.rounds ?? 0, seconds: row?.seconds ?? 0 };
+  return {
+    day,
+    visits: row?.visits ?? 0,
+    engaged: row?.engaged ?? 0,
+    rounds: row?.rounds ?? 0,
+    seconds: row?.seconds ?? 0,
+  };
 });
 const peak = Math.max(1, ...chartDays.map((day) => day.engaged));
 const dayLabel = new Intl.DateTimeFormat('en-GB', {
@@ -95,7 +118,30 @@ const dayLabel = new Intl.DateTimeFormat('en-GB', {
   month: 'short',
   timeZone: 'UTC',
 });
+const dayWeekdayLabel = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'UTC',
+});
+const dayWeekdayYearLabel = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+const currentYear = String(now.getUTCFullYear());
 const labelOf = (day: string): string => dayLabel.format(new Date(`${day}T00:00:00Z`));
+const sliceDayLabel = (day: string): string => {
+  const date = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return day;
+  return day.startsWith(currentYear)
+    ? dayWeekdayLabel.format(date)
+    : dayWeekdayYearLabel.format(date);
+};
+/** Clicking a day in the chart jumps to that day's breakdown, keeping the current subcategory. */
+const dayDrillThen: Slice = subSlice ?? (slice !== 'day' ? slice : 'player');
 /** A few dates along the axis: the first, the last and two between. */
 const ticks = new Set([0, 1, 2, 3].map((part) => Math.round(((chartDays.length - 1) * part) / 3)));
 
@@ -154,15 +200,17 @@ const DEVICES: Record<string, string> = {
   desktop: '💻 Computer',
 };
 
-/** What a row of the chosen slice is called. */
-function sliceLabel(row: SliceRow): string {
+/** What a row of a chosen slice is called. */
+function sliceLabel(kind: Slice, row: SliceRow): string {
   if (row.key === '') {
-    if (slice === 'player') return 'No saved name';
-    if (slice === 'level') return 'None picked';
-    if (slice === 'stage') return 'None reported';
+    if (kind === 'player') return 'No saved name';
+    if (kind === 'level') return 'None picked';
+    if (kind === 'stage') return 'None reported';
     return 'Not known';
   }
-  switch (slice) {
+  switch (kind) {
+    case 'day':
+      return sliceDayLabel(row.key);
     case 'game':
       return titleOf(row.key);
     case 'player':
@@ -196,22 +244,10 @@ function sliceLabel(row: SliceRow): string {
   }
 }
 
-/** Slices with an order of their own are listed in it; the rest by time played. */
-const ORDERED: readonly Slice[] = ['level', 'stage', 'again', 'hour'];
-const sliceRows = ORDERED.includes(slice)
-  ? sliced.toSorted((a, b) => {
-      if (a.key === '' || b.key === '') return a.key === '' ? 1 : -1;
-      // "kaizoom|1" and "kaizoom|3/5" sort by game, then by number; "14" by its number.
-      const [gameA, restA] = a.key.includes('|') ? a.key.split('|') : ['', a.key];
-      const [gameB, restB] = b.key.includes('|') ? b.key.split('|') : ['', b.key];
-      return (
-        (gameA ?? '').localeCompare(gameB ?? '') ||
-        parseFloat(restA ?? '') - parseFloat(restB ?? '')
-      );
-    })
-  : sliced;
-const mostTime = Math.max(1, ...sliceRows.map((row) => row.seconds));
+const sliceGroups = groupSubSlices(slice, sliced, subSlice, subSliced);
+const mostTime = Math.max(1, ...sliceGroups.map((group) => group.row.seconds));
 const SLICE_NOTES: Partial<Record<Slice, string>> = {
+  day: 'Days are UTC, newest first.',
   level: 'Only games with a difficulty menu report this.',
   stage:
     'The furthest each visit got. Every game measures it its own way (months, voyages, courses…); pick one game above to read it on its own.',
@@ -221,6 +257,14 @@ const SLICE_NOTES: Partial<Record<Slice, string>> = {
   hour: "On the player's own clock, when they opened the game.",
   player: 'Players with a saved name; everyone else is under "No saved name".',
 };
+const sliceNotes = [
+  ...new Set(
+    [SLICE_NOTES[slice], subSlice === null ? undefined : SLICE_NOTES[subSlice]].filter(
+      (note): note is string => note !== undefined,
+    ),
+  ),
+];
+const sliceEntries = Object.entries(SLICES) as [Slice, (typeof SLICES)[Slice]][];
 ---
 
 <Base title="Analytics">
@@ -289,23 +333,32 @@ const SLICE_NOTES: Partial<Record<Slice, string>> = {
     <section aria-labelledby="days-title">
       <h2 id="days-title">GAMES PLAYED A DAY</h2>
       <div class="chart panel">
-        <div
-          class="bars"
-          role="img"
-          aria-label="Games played each day; the table below has the numbers."
-        >
-          {chartDays.map((day) => (
-            <div
-              class="slot"
-              data-tip={`${labelOf(day.day)}: ${String(day.engaged)} played · ${String(day.rounds)} rounds · ${duration(day.seconds)}`}
-            >
-              <span
-                class="bar"
-                style={`height: ${String((day.engaged / peak) * 100)}%`}
-                data-empty={day.engaged === 0 ? '' : undefined}
-              ></span>
-            </div>
-          ))}
+        <div class="bars" aria-label="Games played each day; pick a bar to inspect that day below.">
+          {chartDays.map((day) => {
+            const summary = `${labelOf(day.day)}: ${String(day.engaged)} played · ${String(day.rounds)} rounds · ${duration(day.seconds)}`;
+            return day.visits > 0 ? (
+              <a
+                class="slot"
+                href={linkWith({ by: 'day', then: dayDrillThen }, `day-${day.day}`)}
+                data-tip={summary}
+                aria-label={`${summary} — show breakdown`}
+              >
+                <span
+                  class="bar"
+                  style={`height: ${String((day.engaged / peak) * 100)}%`}
+                  data-empty={day.engaged === 0 ? '' : undefined}
+                ></span>
+              </a>
+            ) : (
+              <div class="slot" data-tip={summary}>
+                <span
+                  class="bar"
+                  style={`height: ${String((day.engaged / peak) * 100)}%`}
+                  data-empty=""
+                ></span>
+              </div>
+            );
+          })}
         </div>
         <div class="axis dim" aria-hidden="true">
           {chartDays
@@ -315,7 +368,9 @@ const SLICE_NOTES: Partial<Record<Slice, string>> = {
             ))}
         </div>
         <p class="tip" id="tip" hidden></p>
-        <p class="peak dim">Tallest bar: {points(peak)} · days are UTC</p>
+        <p class="peak dim">
+          Tallest bar: {points(peak)} · days are UTC · click any active day to break it down
+        </p>
       </div>
       <details class="help">
         <summary class="dim">Show as a table</summary>
@@ -332,7 +387,18 @@ const SLICE_NOTES: Partial<Record<Slice, string>> = {
             <tbody>
               {chartDays.toReversed().map((day) => (
                 <tr>
-                  <td>{labelOf(day.day)}</td>
+                  <td>
+                    {day.visits > 0 ? (
+                      <a
+                        class="day-link"
+                        href={linkWith({ by: 'day', then: dayDrillThen }, `day-${day.day}`)}
+                      >
+                        {labelOf(day.day)}
+                      </a>
+                    ) : (
+                      labelOf(day.day)
+                    )}
+                  </td>
                   <td>{day.engaged}</td>
                   <td>{day.rounds}</td>
                   <td>{duration(day.seconds)}</td>
@@ -367,11 +433,26 @@ const SLICE_NOTES: Partial<Record<Slice, string>> = {
       <label>
         Slice by
         <select name="by">
-          {Object.entries(SLICES).map(([key, option]) => (
+          {sliceEntries.map(([key, option]) => (
             <option value={key} selected={key === slice}>
               {option.label}
             </option>
           ))}
+        </select>
+      </label>
+      <label>
+        Then by
+        <select name="then">
+          <option value="" selected={subSlice === null}>
+            None
+          </option>
+          {sliceEntries
+            .filter(([key]) => key !== slice)
+            .map(([key, option]) => (
+              <option value={key} selected={key === subSlice}>
+                {option.label}
+              </option>
+            ))}
         </select>
       </label>
       <button class="btn" type="submit">
@@ -405,24 +486,66 @@ const SLICE_NOTES: Partial<Record<Slice, string>> = {
     <section aria-labelledby="slices-title">
       <h2 id="slices-title">
         BY {SLICES[slice].label.toUpperCase()}
+        {subSlice !== null && ` · THEN BY ${SLICES[subSlice].label.toUpperCase()}`}
         {focus !== '' && ` · ${titleOf(focus).toUpperCase()}`}
       </h2>
-      <nav class="chips" aria-label="Slice by">
-        {Object.entries(SLICES).map(([key, option]) => (
-          <a href={linkWith({ by: key })} aria-current={key === slice ? 'page' : undefined}>
-            {option.label}
+      <div class="chip-row">
+        <span class="chip-label dim">Slice by</span>
+        <nav class="chips" aria-label="Slice by">
+          {sliceEntries.map(([key, option]) => (
+            <a href={linkWith({ by: key })} aria-current={key === slice ? 'page' : undefined}>
+              {option.label}
+            </a>
+          ))}
+        </nav>
+      </div>
+      <div class="chip-row">
+        <span class="chip-label dim">Then by</span>
+        <nav class="chips sub-chips" aria-label="Then by">
+          <a href={linkWith({ then: '' })} aria-current={subSlice === null ? 'page' : undefined}>
+            None
           </a>
-        ))}
-      </nav>
-      {SLICE_NOTES[slice] !== undefined && <p class="dim note">{SLICE_NOTES[slice]}</p>}
-      {sliceRows.length === 0 ? (
+          {sliceEntries
+            .filter(([key]) => key !== slice)
+            .map(([key, option]) => (
+              <a
+                href={linkWith({ then: key })}
+                aria-current={key === subSlice ? 'page' : undefined}
+              >
+                {option.label}
+              </a>
+            ))}
+        </nav>
+      </div>
+      {sliceNotes.length > 0 && (
+        <div class="slice-bar">
+          <p class="dim note">{sliceNotes.join(' ')}</p>
+          {subSlice !== null && sliceGroups.length > 0 && (
+            <button type="button" class="toggle-all" id="toggle-all" hidden>
+              Collapse all
+            </button>
+          )}
+        </div>
+      )}
+      {sliceNotes.length === 0 && subSlice !== null && sliceGroups.length > 0 && (
+        <div class="slice-bar">
+          <button type="button" class="toggle-all" id="toggle-all" hidden>
+            Collapse all
+          </button>
+        </div>
+      )}
+      {sliceGroups.length === 0 ? (
         <p class="empty">No visits in this period.</p>
       ) : (
         <div class="scroll">
           <table>
             <thead>
               <tr>
-                <th>{SLICES[slice].label}</th>
+                <th>
+                  {subSlice === null
+                    ? SLICES[slice].label
+                    : `${SLICES[slice].label} / ${SLICES[subSlice].label}`}
+                </th>
                 <th class="n">Opened</th>
                 <th class="n">Played</th>
                 <th class="n">Rounds</th>
@@ -437,31 +560,110 @@ const SLICE_NOTES: Partial<Record<Slice, string>> = {
                 </th>
               </tr>
             </thead>
-            <tbody>
-              {sliceRows.map((row) => (
-                <tr>
-                  <th scope="row">{sliceLabel(row)}</th>
-                  <td class="n">{points(row.visits)}</td>
-                  <td class="n">{points(row.engaged)}</td>
-                  <td class="n">{points(row.rounds)}</td>
-                  <td class="n">{percent(row.engaged - row.finished, row.engaged)}</td>
-                  <td class="time">
-                    <span class="track">
-                      <span
-                        class="fill"
-                        style={`width: ${String((row.seconds / mostTime) * 100)}%`}
-                      ></span>
-                    </span>
-                    {duration(row.seconds)}
-                  </td>
-                  <td class="n">{row.engaged === 0 ? '–' : duration(row.seconds / row.engaged)}</td>
-                  <td class="n">{points(row.players)}</td>
-                  <td class="n">{points(row.games)}</td>
-                  <td class="n">{row.best === null ? '–' : points(row.best)}</td>
-                  <td class="n">{row.crashed === 0 ? '–' : percent(row.crashed, row.visits)}</td>
-                </tr>
-              ))}
-            </tbody>
+            {subSlice === null ? (
+              <tbody>
+                {sliceGroups.map(({ row }) => (
+                  <tr id={slice === 'day' ? `day-${row.key}` : undefined}>
+                    <th scope="row" title={slice === 'day' ? `${row.key} (UTC)` : undefined}>
+                      {sliceLabel(slice, row)}
+                    </th>
+                    <td class="n">{points(row.visits)}</td>
+                    <td class="n">{points(row.engaged)}</td>
+                    <td class="n">{points(row.rounds)}</td>
+                    <td class="n">{percent(row.engaged - row.finished, row.engaged)}</td>
+                    <td class="time">
+                      <span class="track">
+                        <span
+                          class="fill"
+                          style={`width: ${String((row.seconds / mostTime) * 100)}%`}
+                        ></span>
+                      </span>
+                      {duration(row.seconds)}
+                    </td>
+                    <td class="n">
+                      {row.engaged === 0 ? '–' : duration(row.seconds / row.engaged)}
+                    </td>
+                    <td class="n">{points(row.players)}</td>
+                    <td class="n">{points(row.games)}</td>
+                    <td class="n">{row.best === null ? '–' : points(row.best)}</td>
+                    <td class="n">{row.crashed === 0 ? '–' : percent(row.crashed, row.visits)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            ) : (
+              sliceGroups.map(({ row, children }) => {
+                const groupMax = Math.max(1, row.seconds);
+                return (
+                  <tbody class="slice-group" id={slice === 'day' ? `day-${row.key}` : undefined}>
+                    <tr class="group-row">
+                      <th scope="row" title={slice === 'day' ? `${row.key} (UTC)` : undefined}>
+                        <button type="button" class="group-toggle" aria-expanded="true">
+                          <span class="caret" aria-hidden="true">
+                            ▾
+                          </span>
+                          <span>{sliceLabel(slice, row)}</span>
+                          <span class="count dim">({points(children.length)})</span>
+                        </button>
+                      </th>
+                      <td class="n">{points(row.visits)}</td>
+                      <td class="n">{points(row.engaged)}</td>
+                      <td class="n">{points(row.rounds)}</td>
+                      <td class="n">{percent(row.engaged - row.finished, row.engaged)}</td>
+                      <td class="time">
+                        <span class="track">
+                          <span
+                            class="fill"
+                            style={`width: ${String((row.seconds / mostTime) * 100)}%`}
+                          ></span>
+                        </span>
+                        {duration(row.seconds)}
+                      </td>
+                      <td class="n">
+                        {row.engaged === 0 ? '–' : duration(row.seconds / row.engaged)}
+                      </td>
+                      <td class="n">{points(row.players)}</td>
+                      <td class="n">{points(row.games)}</td>
+                      <td class="n">{row.best === null ? '–' : points(row.best)}</td>
+                      <td class="n">
+                        {row.crashed === 0 ? '–' : percent(row.crashed, row.visits)}
+                      </td>
+                    </tr>
+                    {children.map((child) => (
+                      <tr class="sub-row">
+                        <th
+                          scope="row"
+                          title={subSlice === 'day' ? `${child.key} (UTC)` : undefined}
+                        >
+                          {sliceLabel(subSlice, child)}
+                        </th>
+                        <td class="n">{points(child.visits)}</td>
+                        <td class="n">{points(child.engaged)}</td>
+                        <td class="n">{points(child.rounds)}</td>
+                        <td class="n">{percent(child.engaged - child.finished, child.engaged)}</td>
+                        <td class="time">
+                          <span class="track">
+                            <span
+                              class="fill sub"
+                              style={`width: ${String((child.seconds / groupMax) * 100)}%`}
+                            ></span>
+                          </span>
+                          {duration(child.seconds)}
+                        </td>
+                        <td class="n">
+                          {child.engaged === 0 ? '–' : duration(child.seconds / child.engaged)}
+                        </td>
+                        <td class="n">{points(child.players)}</td>
+                        <td class="n">{points(child.games)}</td>
+                        <td class="n">{child.best === null ? '–' : points(child.best)}</td>
+                        <td class="n">
+                          {child.crashed === 0 ? '–' : percent(child.crashed, child.visits)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                );
+              })
+            )}
           </table>
         </div>
       )}
@@ -600,10 +802,21 @@ const SLICE_NOTES: Partial<Record<Slice, string>> = {
 <script>
   // Picking a game or a slice shows it straight away (the SHOW button is for no script).
   const filters = document.querySelector<HTMLFormElement>('#filters');
+  const byField = filters?.elements.namedItem('by');
+  const thenField = filters?.elements.namedItem('then');
   for (const select of filters?.querySelectorAll('select') ?? []) {
-    select.addEventListener('change', () => filters?.submit());
+    select.addEventListener('change', () => {
+      if (
+        byField instanceof HTMLSelectElement &&
+        thenField instanceof HTMLSelectElement &&
+        byField.value === thenField.value
+      ) {
+        thenField.value = '';
+      }
+      filters?.submit();
+    });
   }
-  // Hovering a day shows its numbers above the chart.
+  // Hovering or focusing a day shows its numbers above the chart.
   const tip = document.querySelector<HTMLElement>('#tip');
   for (const slot of document.querySelectorAll<HTMLElement>('.slot[data-tip]')) {
     const show = (): void => {
@@ -616,6 +829,47 @@ const SLICE_NOTES: Partial<Record<Slice, string>> = {
     };
     slot.addEventListener('pointerenter', show);
     slot.addEventListener('pointerleave', hide);
+    slot.addEventListener('focus', show);
+    slot.addEventListener('blur', hide);
+  }
+  // Expanding and collapsing two-level slice groups (without script every group stays open).
+  const groups = [...document.querySelectorAll<HTMLTableSectionElement>('tbody.slice-group')];
+  const toggleAll = document.querySelector<HTMLButtonElement>('#toggle-all');
+  const setGroupOpen = (group: HTMLTableSectionElement, open: boolean): void => {
+    const button = group.querySelector<HTMLButtonElement>('.group-toggle');
+    if (button === null) return;
+    button.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const caret = button.querySelector<HTMLElement>('.caret');
+    if (caret !== null) caret.textContent = open ? '▾' : '▸';
+    for (const row of group.querySelectorAll<HTMLTableRowElement>('tr.sub-row')) {
+      row.hidden = !open;
+    }
+  };
+  const syncToggleAll = (): void => {
+    if (toggleAll === null) return;
+    const anyOpen = groups.some(
+      (group) => group.querySelector('.group-toggle')?.getAttribute('aria-expanded') === 'true',
+    );
+    toggleAll.textContent = anyOpen ? 'Collapse all' : 'Expand all';
+  };
+  for (const group of groups) {
+    const button = group.querySelector<HTMLButtonElement>('.group-toggle');
+    button?.addEventListener('click', () => {
+      const open = button.getAttribute('aria-expanded') !== 'true';
+      setGroupOpen(group, open);
+      syncToggleAll();
+    });
+  }
+  if (toggleAll !== null && groups.length > 0) {
+    toggleAll.hidden = false;
+    syncToggleAll();
+    toggleAll.addEventListener('click', () => {
+      const anyOpen = groups.some(
+        (group) => group.querySelector('.group-toggle')?.getAttribute('aria-expanded') === 'true',
+      );
+      for (const group of groups) setGroupOpen(group, !anyOpen);
+      syncToggleAll();
+    });
   }
 </script>
 
@@ -688,11 +942,28 @@ const SLICE_NOTES: Partial<Record<Slice, string>> = {
     border-radius: 0 4px 4px 0;
   }
 
+  .fill.sub {
+    background: var(--pink);
+  }
+
+  .chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4rem 0.75rem;
+    margin-bottom: 0.55rem;
+  }
+
+  .chip-label {
+    font-size: 0.9rem;
+    min-width: 4.5rem;
+  }
+
   .chips {
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
-    margin-bottom: 0.75rem;
+    flex: 1;
   }
 
   .chips a {
@@ -706,6 +977,96 @@ const SLICE_NOTES: Partial<Record<Slice, string>> = {
     color: #1b1530;
     background: var(--yellow);
     border-color: var(--yellow);
+  }
+
+  .sub-chips a[aria-current='page'] {
+    color: #1b1530;
+    background: var(--pink);
+    border-color: var(--pink);
+  }
+
+  .slice-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    margin: 0.4rem 0 0.75rem;
+  }
+
+  .slice-bar .note {
+    margin: 0;
+  }
+
+  .toggle-all {
+    background: transparent;
+    color: var(--dim);
+    border: 2px solid var(--dim);
+    padding: 0.2em 0.6em;
+    font: inherit;
+    font-size: 0.9rem;
+    cursor: pointer;
+    margin-left: auto;
+  }
+
+  .toggle-all:hover {
+    color: var(--ink);
+    border-color: var(--ink);
+  }
+
+  .group-row {
+    background: var(--panel-2);
+  }
+
+  .group-row th {
+    color: var(--yellow);
+  }
+
+  .group-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .group-toggle .caret {
+    display: inline-block;
+    width: 0.85em;
+    color: var(--pink);
+  }
+
+  .group-toggle .count {
+    font-size: 0.85rem;
+  }
+
+  .sub-row th {
+    padding-left: 1.85rem;
+    color: var(--ink);
+  }
+
+  .sub-row td {
+    color: var(--dim);
+  }
+
+  .sub-row[hidden] {
+    display: none;
+  }
+
+  tbody.slice-group:target .group-row,
+  tr:target {
+    outline: 2px solid var(--yellow);
+    outline-offset: -2px;
+  }
+
+  .day-link {
+    color: var(--yellow);
+    text-decoration: underline;
   }
 
   td.time {
@@ -810,9 +1171,15 @@ const SLICE_NOTES: Partial<Record<Slice, string>> = {
     align-items: flex-end;
     height: 100%;
     cursor: default;
+    text-decoration: none;
   }
 
-  .slot:hover .bar {
+  a.slot {
+    cursor: pointer;
+  }
+
+  .slot:hover .bar,
+  .slot:focus-visible .bar {
     background: var(--ink);
   }
 

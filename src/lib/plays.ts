@@ -1,6 +1,17 @@
 import { env } from 'cloudflare:workers';
 
 import type { PlayReport } from './play-report';
+import {
+  SLICES,
+  isSlice,
+  resolveSubSlice,
+  sliceNameSql,
+  type Slice,
+  type SliceRow,
+  type SubSliceRow,
+} from './play-slices';
+
+export { SLICES, isSlice, resolveSubSlice, type Slice, type SliceRow, type SubSliceRow };
 
 /** Where a visit came from, as Cloudflare places it. */
 export interface Place {
@@ -94,6 +105,7 @@ export interface GameUsage {
 
 export interface DayUsage {
   day: string;
+  visits: number;
   engaged: number;
   rounds: number;
   seconds: number;
@@ -156,8 +168,8 @@ export async function usage(since: string | null): Promise<Usage> {
        FROM scores WHERE created_at >= ?1 GROUP BY game_slug`,
     ).bind(from),
     env.DB.prepare(
-      `SELECT substr(started_at, 1, 10) AS day, SUM(engaged) AS engaged, SUM(rounds) AS rounds,
-              SUM(seconds) AS seconds
+      `SELECT substr(started_at, 1, 10) AS day, COUNT(*) AS visits, SUM(engaged) AS engaged,
+              SUM(rounds) AS rounds, SUM(seconds) AS seconds
        FROM plays WHERE started_at >= ?1 GROUP BY day ORDER BY day`,
     ).bind(from),
     // Who plays each game: their saved scores, and their time from the visits they were
@@ -214,72 +226,52 @@ export async function usage(since: string | null): Promise<Usage> {
   };
 }
 
-/** Ways to slice the visits. Each is a fixed SQL expression: nothing from the request is spliced in. */
-export const SLICES = {
-  game: { label: 'Game', key: 'p.game_slug' },
-  player: { label: 'Player', key: "COALESCE(p.player_id, '')" },
-  // Each game has its own difficulties, so they're kept apart: "kaizoom|1".
-  level: { label: 'Difficulty', key: "COALESCE(p.game_slug || '|' || p.level, '')" },
-  // Each game measures progress its own way, so games are kept apart: "kaizoom|3/5".
-  stage: {
-    label: 'Furthest stage',
-    key: "COALESCE(p.game_slug || '|' || p.stage || '/' || p.stages, '')",
-  },
-  again: { label: 'Rounds in one visit', key: 'MIN(p.rounds, 5)' },
-  country: { label: 'Country', key: "COALESCE(p.country, '')" },
-  city: { label: 'City', key: "COALESCE(p.country || '|' || p.city, p.country, '')" },
-  device: { label: 'Device', key: "COALESCE(p.device, '')" },
-  app: { label: 'App or browser', key: "COALESCE(p.app, '')" },
-  lang: { label: 'Language', key: "COALESCE(p.lang, '')" },
-  hour: { label: 'Hour (their clock)', key: "COALESCE(p.local_hour, '')" },
-} as const;
-export type Slice = keyof typeof SLICES;
-
-export function isSlice(value: unknown): value is Slice {
-  return typeof value === 'string' && Object.hasOwn(SLICES, value);
-}
-
-export interface SliceRow {
-  key: string;
-  /** A name to show when the key alone isn't one (a player's name, a difficulty's name). */
-  name: string | null;
-  visits: number;
-  engaged: number;
-  finished: number;
-  rounds: number;
-  seconds: number;
-  players: number;
-  games: number;
-  best: number | null;
-  /** Visits where the game threw an error nothing caught. */
-  crashed: number;
-}
-
 /** Visits from `since` on (all time when null), for one game or all (''), split by `slice`. */
 export async function sliceBy(
   slice: Slice,
   since: string | null,
   game: string,
 ): Promise<SliceRow[]> {
-  const name =
-    slice === 'player'
-      ? "MAX(pl.avatar || ' ' || pl.name)"
-      : // Names come in the player's language; MIN favours the Latin one.
-        slice === 'level'
-        ? 'MIN(p.level_name)'
-        : 'NULL';
   const { results } = await env.DB.prepare(
-    `SELECT CAST(${SLICES[slice].key} AS TEXT) AS key, ${name} AS name, COUNT(*) AS visits,
-            SUM(p.engaged) AS engaged, SUM(p.rounds > 0) AS finished, SUM(p.rounds) AS rounds,
-            SUM(p.seconds) AS seconds, COUNT(DISTINCT p.player_id) AS players,
-            COUNT(DISTINCT p.game_slug) AS games, MAX(p.best) AS best,
-            SUM(p.errors > 0) AS crashed
+    `SELECT CAST(${SLICES[slice].key} AS TEXT) AS key, ${sliceNameSql(slice)} AS name,
+            COUNT(*) AS visits, SUM(p.engaged) AS engaged, SUM(p.rounds > 0) AS finished,
+            SUM(p.rounds) AS rounds, SUM(p.seconds) AS seconds,
+            COUNT(DISTINCT p.player_id) AS players, COUNT(DISTINCT p.game_slug) AS games,
+            MAX(p.best) AS best, SUM(p.errors > 0) AS crashed
      FROM plays p LEFT JOIN players pl ON pl.id = p.player_id
      WHERE p.started_at >= ?1 AND (?2 = '' OR p.game_slug = ?2)
      GROUP BY 1 ORDER BY seconds DESC, visits DESC`,
   )
     .bind(since ?? '', game)
     .all<SliceRow>();
+  return results;
+}
+
+/**
+ * Visits from `since` on (all time when null), for one game or all (''), split by `primary` and
+ * then subcategorized by `secondary`.
+ */
+export async function sliceBySub(
+  primary: Slice,
+  secondary: Slice,
+  since: string | null,
+  game: string,
+): Promise<SubSliceRow[]> {
+  if (primary === secondary) return [];
+  const { results } = await env.DB.prepare(
+    `SELECT CAST(${SLICES[primary].key} AS TEXT) AS parentKey,
+            CAST(${SLICES[secondary].key} AS TEXT) AS key,
+            ${sliceNameSql(secondary)} AS name, COUNT(*) AS visits,
+            SUM(p.engaged) AS engaged, SUM(p.rounds > 0) AS finished, SUM(p.rounds) AS rounds,
+            SUM(p.seconds) AS seconds, COUNT(DISTINCT p.player_id) AS players,
+            COUNT(DISTINCT p.game_slug) AS games, MAX(p.best) AS best,
+            SUM(p.errors > 0) AS crashed
+     FROM plays p LEFT JOIN players pl ON pl.id = p.player_id
+     WHERE p.started_at >= ?1 AND (?2 = '' OR p.game_slug = ?2)
+     GROUP BY 1, 2 ORDER BY seconds DESC, visits DESC`,
+  )
+    .bind(since ?? '', game)
+    .all<SubSliceRow>();
   return results;
 }
 
