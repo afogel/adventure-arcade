@@ -1,0 +1,229 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { ISLANDS, LEVELS } from '../../src/games/murakeep/config';
+import {
+  assignFleet,
+  bribeRivalIsland,
+  buildOrUpgradeDistrict,
+  buyDoctrine,
+  canBribeRivalIsland,
+  canClaimIsland,
+  canCommissionShip,
+  canStartBiddingWar,
+  claimIsland,
+  commissionShip,
+  counterOffer,
+  createGame,
+  cycleFleetOrder,
+  getBoardLeverageBreakdown,
+  getClaimCost,
+  getFortUpgradeCost,
+  getIsland,
+  getLaneDefense,
+  getNavalCap,
+  getPlayerIslands,
+  isTollLockedFair,
+  projectSeason,
+  setTollPolicy,
+  signPact,
+  startBiddingWar,
+  startSeasonResolution,
+  stayIndependent,
+  stepGame,
+  upgradeFort,
+} from '../../src/games/murakeep/rules';
+
+void test('asymmetric Murakami Houses initialize distinct islands, fleets, and standings', () => {
+  const noshima = createGame(LEVELS[0]);
+  const innoshima = createGame(LEVELS[1]);
+  const kurushima = createGame(LEVELS[2]);
+
+  assert.equal(getPlayerIslands(noshima).length, 1);
+  assert.equal(getPlayerIslands(innoshima).length, 2);
+  assert.equal(getPlayerIslands(kurushima).length, 2);
+  assert.equal(innoshima.factions.mori.standing, 25);
+  assert.equal(
+    kurushima.fleets.some((f) => f.kind === 'atakebune'),
+    true,
+  );
+  assert.equal(noshima.envoyOffers.length, 2);
+  assert.equal(ISLANDS.length, 8);
+});
+
+void test('claiming islands, upgrading forts to Lv3 Keep, and district synergies boost economy & cap', () => {
+  const state = createGame(LEVELS[0]);
+  state.mon = 600;
+
+  // Hakatajima (id=4) is adjacent to Noshima (id=0)
+  assert.equal(canClaimIsland(state, 4), true);
+  const baseClaim = getClaimCost(state, 4);
+  assert.equal(claimIsland(state, 4), true);
+  assert.equal(getIsland(state, 4)?.owner, 'player');
+  assert.equal(getIsland(state, 4)?.fortLevel, 1);
+  assert.equal(state.mon, 600 - baseClaim);
+
+  // Upgrade Fort Lv1 -> Lv2 -> Lv3 Sea-Castle Keep
+  const capBefore = getNavalCap(state);
+  const c2 = getFortUpgradeCost(state, 4);
+  assert.ok(c2 !== null);
+  assert.equal(upgradeFort(state, 4), true);
+  assert.equal(upgradeFort(state, 4), true);
+  assert.equal(getIsland(state, 4)?.fortLevel, 3);
+  assert.ok(getNavalCap(state) > capBefore);
+
+  // Build Entrepot on Hakatajima (shares north/mid lane with Noshima's Sekisho!) -> income jumps!
+  const beforeProj = projectSeason(state);
+  assert.equal(buildOrUpgradeDistrict(state, 4, 'entrepot'), true);
+  const afterProj = projectSeason(state);
+  assert.ok(afterProj.grossIncome > beforeProj.grossIncome);
+});
+
+void test('Suigun Admiralty unlocks Sekibune & Atakebune via Shipyard, assigns orders, and researches doctrines', () => {
+  const state = createGame(LEVELS[0]);
+  state.mon = 700;
+
+  // At start, Noshima has no Shipyard -> Sekibune locked, Kohaya unlocked
+  assert.equal(canCommissionShip(state, 'kohaya'), true);
+  assert.equal(canCommissionShip(state, 'sekibune'), false);
+
+  // Claim Innoshima (id=2) and build Shipyard Lv1 -> Lv2
+  assert.equal(claimIsland(state, 2), true);
+  assert.equal(buildOrUpgradeDistrict(state, 2, 'shipyard'), true);
+  assert.equal(canCommissionShip(state, 'sekibune'), true);
+  assert.equal(canCommissionShip(state, 'atakebune'), false);
+
+  assert.equal(buildOrUpgradeDistrict(state, 2, 'shipyard'), true);
+  assert.equal(canCommissionShip(state, 'atakebune'), true);
+  assert.equal(commissionShip(state, 'atakebune', 2), true);
+
+  const flagship = state.fleets[state.fleets.length - 1];
+  assert.ok(flagship);
+  assert.equal(flagship.kind, 'atakebune');
+  const northDefBefore = getLaneDefense(state, 'north', true);
+  assert.equal(buyDoctrine(state, 'matchlock'), true);
+  const northDefAfter = getLaneDefense(state, 'north', true);
+  assert.ok(northDefAfter > northDefBefore);
+
+  // Cycle fleet order cleanly
+  const prevOrder = flagship.order;
+  assert.equal(cycleFleetOrder(state, flagship.id), true);
+  assert.notEqual(flagship.order, prevOrder);
+});
+
+void test('persistent faction diplomacy supports Bidding Wars, Otomo fair-lock, and Staying Independent', () => {
+  const state = createGame(LEVELS[0]);
+  state.mon = 300;
+  state.envoyOffers = [
+    { factionId: 'mori', sweetened: false, walkedOut: false, bidded: false, isCapstone: false },
+    { factionId: 'oda', sweetened: false, walkedOut: false, bidded: false, isCapstone: false },
+  ];
+
+  // Board-driven leverage responds to fleet/island state
+  const levBefore = getBoardLeverageBreakdown(state, 'mori').chance;
+  assert.ok(levBefore >= 18 && levBefore <= 94);
+
+  // Start Bidding War favoring Mori: guarantees sweetened Mori & angers Oda (-18 + retaliation)
+  assert.equal(canStartBiddingWar(state), true);
+  const odaBefore = state.factions.oda.standing;
+  assert.equal(startBiddingWar(state, 'mori'), true);
+  assert.equal(state.envoyOffers[0]?.sweetened, true);
+  assert.equal(state.envoyOffers[1]?.walkedOut, true);
+  assert.equal(state.factions.oda.standing, odaBefore - 18);
+  assert.equal(state.retaliationFaction, 'oda');
+
+  // Sign sweetened Mori Pact -> +125 Mon & standing rises
+  const monBefore = state.mon;
+  assert.equal(signPact(state, 'mori'), true);
+  assert.equal(state.mon, monBefore + 125);
+  assert.equal(state.activePact?.factionId, 'mori');
+  assert.equal(state.envoyOffers.length, 0);
+
+  // Otomo Charter locks toll policy to Fair
+  state.envoyOffers = [
+    { factionId: 'otomo', sweetened: false, walkedOut: false, bidded: false, isCapstone: false },
+  ];
+  assert.equal(setTollPolicy(state, 'steep'), true);
+  assert.equal(signPact(state, 'otomo'), true);
+  assert.equal(isTollLockedFair(state), true);
+  assert.equal(state.policy, 'fair');
+  assert.equal(setTollPolicy(state, 'extort'), false);
+
+  // Staying independent grants Noshima 2x bonus (+50 Mon, +12 Trust)
+  state.envoyOffers = [
+    {
+      factionId: 'kurushima',
+      sweetened: false,
+      walkedOut: false,
+      bidded: false,
+      isCapstone: false,
+    },
+  ];
+  const m2 = state.mon;
+  assert.equal(stayIndependent(state), true);
+  assert.equal(state.mon, m2 + 50);
+  assert.equal(state.independentSeasons, 1);
+});
+
+void test('counter-offer uses deterministic RNG cleanly and Rival islands can be bribed or assaulted', () => {
+  const state = createGame(LEVELS[0]);
+  state.mon = 500;
+  state.envoyOffers = [
+    { factionId: 'otomo', sweetened: false, walkedOut: false, bidded: false, isCapstone: false },
+  ];
+
+  const origRand = Math.random;
+  try {
+    Math.random = () => 0.01;
+    assert.equal(counterOffer(state, 'otomo'), 'sweetened');
+    state.envoyOffers = [
+      { factionId: 'oda', sweetened: false, walkedOut: false, bidded: false, isCapstone: false },
+    ];
+    Math.random = () => 0.99;
+    assert.equal(counterOffer(state, 'oda'), 'walked');
+    assert.equal(state.factions.oda.standing, -8);
+  } finally {
+    Math.random = origRand;
+  }
+
+  // Claim Hakatajima (4) to reach Rival island Omishima (5), then bribe peacefully
+  assert.equal(claimIsland(state, 4), true);
+  assert.equal(canBribeRivalIsland(state, 5), true);
+  assert.equal(bribeRivalIsland(state, 5), true);
+  assert.equal(getIsland(state, 5)?.owner, 'player');
+});
+
+void test('season resolution advances turn, executes fleet assaults, and detects Dominion Victory', () => {
+  const state = createGame(LEVELS[2]); // Kurushima starts with Sekibune + Atakebune (strong!)
+  state.mon = 900;
+
+  // Assign both fleets to assault Rival island Iwagi (id=7, rivalPower=12)
+  for (const fl of state.fleets) {
+    assert.equal(assignFleet(state, fl.id, 7, 'claim'), true);
+  }
+  assert.equal(startSeasonResolution(state), true);
+  assert.equal(state.phase, 'resolving');
+
+  // Step through entire animated resolution
+  for (let i = 0; i < 90; i++) {
+    stepGame(state, 0.05);
+  }
+  assert.equal(state.phase, 'planning');
+  assert.equal(state.season, 2);
+  assert.equal(getIsland(state, 7)?.owner, 'player');
+
+  // Set up Dominion Victory condition (6+ islands, 3+ at Fort Lv2+) and sail Season 2
+  for (const id of [1, 2, 3, 4]) {
+    const isl = getIsland(state, id);
+    if (isl) {
+      isl.owner = 'player';
+      isl.fortLevel = 2;
+    }
+  }
+  assert.equal(startSeasonResolution(state), true);
+  for (let i = 0; i < 90; i++) {
+    stepGame(state, 0.05);
+  }
+  assert.equal(state.phase, 'won');
+  assert.equal(state.victoryKind, 'dominion');
+});

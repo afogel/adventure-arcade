@@ -341,6 +341,20 @@ export const GAMES: readonly GameDef[] = [
     color: '#1d3c78',
     maxScore: 200_000,
   },
+  {
+    slug: 'murakeep',
+    title: 'Murakeep!',
+    localTitle: 'ムラキープ！',
+    tagline:
+      'Command the Murakami suigun across the Geiyo Islands (1555–1588). Claim islands, build forts & shipyards, direct naval fleets, and pit rival warlords in bargaining wars.',
+    country: 'japan',
+    stop: 'Imabari',
+    flag: '🇯🇵',
+    emoji: '⚓',
+    color: '#a32620',
+    maxScore: 200_000,
+    landscape: true,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {
