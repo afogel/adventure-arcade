@@ -1,0 +1,1080 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Murakeep!</title>
+    <link rel="stylesheet" href="../engine/font.css" />
+    <link rel="stylesheet" href="../engine/base.css" />
+    <style>
+      /* Noshima Sea-Castle War Table: Seto indigo, lacquered walnut, washi parchment, crimson crest & brass gold. */
+      :root {
+        --bg: #0c141c;
+        --ink: #fff4de;
+        --red: #d4382c;
+        --yellow: #ffd257;
+        --panel: #1f140d;
+        --wood-dark: #1b110a;
+        --wood-mid: #2e1d12;
+        --wood-edge: #8c6236;
+        --brass: #d8b16a;
+        --washi: #f4e8cd;
+        --washi-ink: #1e140c;
+        --cyan: #5df2ff;
+        --green: #8fd14f;
+      }
+
+      /* Landscape 16:9 war-table board; rotates cleanly on upright phones. */
+      #stage {
+        flex: none;
+        width: min(100vw, calc(100dvh * 16 / 9));
+        height: min(100dvh, calc(100vw * 9 / 16));
+        aspect-ratio: auto;
+        container-type: inline-size;
+        display: grid;
+        grid-template-columns: 75% 25%;
+        background: var(--wood-dark);
+        border: 0.45cqw solid var(--wood-edge);
+        box-shadow: inset 0 0 0 0.25cqw #0f0804;
+        touch-action: manipulation;
+      }
+      @media (orientation: portrait) {
+        #stage {
+          width: min(100dvh, calc(100vw * 16 / 9));
+          height: min(100vw, calc(100dvh * 9 / 16));
+          transform: rotate(90deg);
+        }
+      }
+
+      /* Left 75%: Full-height Geiyo Strait strategic chart canvas */
+      #board {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #0d3a54;
+        border-right: 0.45cqw solid var(--brass);
+      }
+      #game {
+        width: 100%;
+        height: 100%;
+        cursor: pointer;
+      }
+      #board::before,
+      #board::after {
+        content: '';
+        position: absolute;
+        width: 1.4cqw;
+        height: 1.4cqw;
+        pointer-events: none;
+        border: 0.28cqw solid var(--brass);
+        opacity: 0.7;
+      }
+      #board::before {
+        top: 0.45cqw;
+        left: 0.45cqw;
+        border-right: 0;
+        border-bottom: 0;
+      }
+      #board::after {
+        bottom: 0.45cqw;
+        left: 0.45cqw;
+        border-right: 0;
+        border-top: 0;
+      }
+
+      /* Right 25%: Vertical Admiral Strategy Rail */
+      #rail {
+        height: 100%;
+        min-height: 0;
+        padding: 0.72cqw;
+        display: flex;
+        flex-direction: column;
+        gap: 0.55cqw;
+        background:
+          repeating-linear-gradient(
+            90deg,
+            rgba(255, 224, 178, 0.025) 0px,
+            rgba(255, 224, 178, 0.025) 2px,
+            rgba(0, 0, 0, 0.08) 2px,
+            rgba(0, 0, 0, 0.08) 6px
+          ),
+          linear-gradient(180deg, #2a1a10 0%, #1d120b 100%);
+        color: var(--ink);
+        overflow: hidden;
+      }
+
+      /* 1. Crown bar */
+      .rail-crown {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.4cqw;
+        padding-bottom: 0.42cqw;
+        border-bottom: 0.2cqw solid #6b4b2a;
+      }
+      .crest-wrap {
+        display: flex;
+        align-items: center;
+        gap: 0.48cqw;
+        min-width: 0;
+      }
+      .crest {
+        width: 2.1cqw;
+        height: 2.1cqw;
+        flex: none;
+        border-radius: 50%;
+        background: var(--red);
+        border: 0.18cqw solid var(--ink);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.08cqw;
+        color: var(--ink);
+        box-shadow: 0.14cqw 0.14cqw 0 #000;
+      }
+      .crown-meta {
+        display: flex;
+        flex-direction: column;
+        gap: 0.16cqw;
+        min-width: 0;
+        overflow: hidden;
+      }
+      #season-lbl {
+        font-size: 0.76cqw;
+        color: var(--yellow);
+        white-space: nowrap;
+      }
+      #lives-lbl {
+        font-size: 0.74cqw;
+        color: #ff9c94;
+        white-space: nowrap;
+      }
+      .rail-tools {
+        display: flex;
+        align-items: center;
+        gap: 0.26cqw;
+        flex: none;
+      }
+      .tool-btn,
+      #mute,
+      #pause,
+      #speed-btn {
+        pointer-events: auto;
+        font: inherit;
+        font-size: 0.88cqw;
+        color: var(--ink);
+        background: #3b2415;
+        border: 0.18cqw solid var(--brass);
+        padding: 0.3em 0.38em;
+        cursor: pointer;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 2.15cqw;
+        height: 2.15cqw;
+      }
+      #mute svg {
+        width: 1.15cqw;
+        height: 1.15cqw;
+      }
+      .tool-btn.active,
+      #speed-btn.active {
+        background: var(--yellow);
+        color: #1b110a;
+      }
+      #pause[hidden] {
+        display: none;
+      }
+
+      /* 2. Dual Economy Ledger */
+      .ledger-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.45cqw;
+      }
+      .ledger-box {
+        background: var(--washi);
+        color: var(--washi-ink);
+        border: 0.22cqw solid #3a2313;
+        box-shadow: inset 0 0 0 0.12cqw #c9b082;
+        padding: 0.36cqw 0.45cqw;
+        display: flex;
+        flex-direction: column;
+        gap: 0.18cqw;
+      }
+      .ledger-box .k {
+        font-size: 0.72cqw;
+        color: #6b4a2b;
+        white-space: nowrap;
+      }
+      .ledger-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.25cqw;
+      }
+      .ledger-box .v {
+        font-size: 1.24cqw;
+        color: #16100a;
+        white-space: nowrap;
+      }
+      .ledger-box .v.gold {
+        color: #9e5600;
+      }
+      .ledger-delta {
+        font-size: 0.76cqw;
+        color: #216f42;
+        white-space: nowrap;
+      }
+      .ledger-delta.neg {
+        color: #b5241b;
+      }
+      .trust-bar {
+        height: 0.45cqw;
+        background: #c8b693;
+        border: 0.12cqw solid #3a2313;
+        overflow: hidden;
+      }
+      .trust-fill {
+        height: 100%;
+        width: 55%;
+        background: #2f8f5b;
+        transition: width 0.2s ease;
+      }
+      .trust-fill.high {
+        background: #d89b18;
+      }
+      .trust-fill.low {
+        background: var(--red);
+      }
+
+      /* 3. Toll Switcher */
+      .policy-card {
+        background: #24160d;
+        border: 0.18cqw solid #6b4b2a;
+        padding: 0.36cqw 0.44cqw;
+        display: flex;
+        flex-direction: column;
+        gap: 0.3cqw;
+      }
+      .section-hd {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 0.76cqw;
+        color: var(--brass);
+      }
+      .policy-btns {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 0.28cqw;
+      }
+      .policy-btn {
+        font: inherit;
+        font-size: 0.8cqw;
+        padding: 0.32cqw 0.15cqw;
+        background: #170e08;
+        color: #cbb89d;
+        border: 0.16cqw solid #5a3d22;
+        cursor: pointer;
+        text-align: center;
+      }
+      .policy-btn.active {
+        background: var(--yellow);
+        color: #1a1008;
+        border-color: var(--ink);
+        box-shadow: 0 0.14cqw 0 #000;
+      }
+      .policy-btn[data-policy='extort'].active {
+        background: #ff6b57;
+        color: #160906;
+      }
+      .policy-btn:disabled {
+        opacity: 0.36;
+        cursor: not-allowed;
+      }
+      #policy-desc {
+        font-size: 0.7cqw;
+        line-height: 1.25;
+        color: #d7c7ad;
+      }
+
+      /* 4. Diplomacy & Admiralty Strip */
+      .cmd-strip {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.38cqw;
+      }
+      .cmd-btn {
+        font: inherit;
+        font-size: 0.78cqw;
+        padding: 0.42cqw 0.32cqw;
+        border: 0.18cqw solid #7a5832;
+        background: #2b1a0f;
+        color: var(--ink);
+        cursor: pointer;
+        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .cmd-btn.envoy {
+        background: linear-gradient(180deg, #9a3d12 0%, #632308 100%);
+        border-color: var(--yellow);
+        color: var(--yellow);
+        box-shadow: 0 0 0.6cqw rgba(255, 210, 87, 0.35);
+      }
+      .cmd-btn.navy {
+        background: #183446;
+        border-color: var(--cyan);
+        color: #d8f8ff;
+      }
+
+      /* 5. Island & Fleet Strategy Inspector */
+      #inspector {
+        flex: 1;
+        min-height: 0;
+        background: #1a1009;
+        border: 0.2cqw solid #6b4b2a;
+        padding: 0.45cqw;
+        display: flex;
+        flex-direction: column;
+        gap: 0.38cqw;
+        overflow-y: auto;
+      }
+      .insp-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.25cqw;
+        border-bottom: 0.16cqw solid #47301b;
+        padding-bottom: 0.28cqw;
+      }
+      .insp-title {
+        font-size: 0.94cqw;
+        color: var(--yellow);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .owner-tag {
+        font-size: 0.68cqw;
+        padding: 0.14cqw 0.32cqw;
+        border: 0.14cqw solid #8c6236;
+        background: #2f1d12;
+        color: var(--ink);
+        flex: none;
+      }
+      .owner-tag.player {
+        background: #6c1c16;
+        border-color: #ff8e85;
+      }
+      .owner-tag.rival {
+        background: #5c1430;
+        border-color: #ff6d62;
+      }
+      .trait-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 0.72cqw;
+        background: #25170d;
+        border-left: 0.26cqw solid var(--cyan);
+        padding: 0.22cqw 0.35cqw;
+        color: #f0dec0;
+      }
+      .insp-stats {
+        font-size: 0.72cqw;
+        color: #cbb89d;
+        display: flex;
+        justify-content: space-between;
+      }
+
+      .act-btn {
+        font: inherit;
+        font-size: 0.78cqw;
+        padding: 0.4cqw 0.45cqw;
+        background: #2e1d12;
+        border: 0.18cqw solid var(--brass);
+        color: var(--ink);
+        cursor: pointer;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.3cqw;
+        text-align: left;
+      }
+      .act-btn.primary {
+        background: #3a240e;
+        border-color: var(--yellow);
+        color: var(--yellow);
+      }
+      .act-btn.diplo {
+        background: #173444;
+        border-color: var(--cyan);
+        color: #d8f8ff;
+      }
+      .act-btn:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+
+      .dist-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.28cqw;
+      }
+      .dist-btn {
+        font: inherit;
+        font-size: 0.72cqw;
+        padding: 0.32cqw 0.34cqw;
+        background: #24160d;
+        border: 0.16cqw solid #6b4b2a;
+        color: var(--ink);
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        gap: 0.12cqw;
+        text-align: left;
+      }
+      .dist-btn.active {
+        border-color: var(--yellow);
+        background: #352110;
+      }
+      .dist-btn:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+      .dist-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.2cqw;
+      }
+      .dist-cost {
+        color: var(--yellow);
+        font-size: 0.7cqw;
+      }
+      .dist-sub {
+        font-size: 0.64cqw;
+        color: #bfa98b;
+        line-height: 1.2;
+      }
+
+      /* Stationed fleets inside inspector */
+      .fleet-sec {
+        border-top: 0.16cqw solid #47301b;
+        padding-top: 0.32cqw;
+        display: flex;
+        flex-direction: column;
+        gap: 0.28cqw;
+      }
+      .fleet-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.25cqw;
+        background: #24160d;
+        border: 0.14cqw solid #5a3d22;
+        padding: 0.24cqw 0.32cqw;
+        font-size: 0.72cqw;
+      }
+      .fleet-name {
+        color: var(--ink);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .order-pill {
+        font: inherit;
+        font-size: 0.68cqw;
+        padding: 0.18cqw 0.36cqw;
+        border: 0.16cqw solid var(--cyan);
+        background: #142834;
+        color: var(--ink);
+        cursor: pointer;
+        flex: none;
+      }
+
+      /* 6. Bottom Season Bar */
+      .rail-actions {
+        display: grid;
+        grid-template-columns: 0.85fr 1.15fr;
+        gap: 0.42cqw;
+      }
+      .action-btn {
+        font: inherit;
+        font-size: 0.84cqw;
+        padding: 0.56cqw 0.3cqw;
+        border: 0.2cqw solid var(--ink);
+        cursor: pointer;
+        text-align: center;
+        line-height: 1.15;
+        box-shadow: 0 0.2cqw 0 #000;
+      }
+      #cycle-btn {
+        background: #3b2415;
+        color: var(--ink);
+        border-color: var(--brass);
+      }
+      #sail-btn {
+        background: var(--yellow);
+        color: #1b110a;
+      }
+      #sail-btn:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+
+      /* Full-stage overlays */
+      .overlay {
+        position: absolute;
+        inset: 0;
+        background: rgba(10, 14, 20, 0.84);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 2cqw;
+        z-index: 20;
+      }
+      .overlay[hidden] {
+        display: none;
+      }
+      .scroll-box {
+        width: min(86cqw, 100%);
+        max-height: 92%;
+        background: linear-gradient(180deg, #2d1b10 0%, #1d110a 100%);
+        border: 0.38cqw solid var(--brass);
+        box-shadow:
+          0 0 0 0.25cqw #0f0804,
+          0 1cqw 3cqw rgba(0, 0, 0, 0.75);
+        padding: 1.8cqw 2.2cqw;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1.1cqw;
+        text-align: center;
+        overflow-y: auto;
+      }
+      .title-logo {
+        font-size: 4.1cqw;
+        color: var(--yellow);
+        text-shadow:
+          0.35cqw 0.35cqw 0 var(--red),
+          0.55cqw 0.55cqw 0 #000;
+        letter-spacing: 0.06em;
+      }
+      .title-sub {
+        font-size: 1.25cqw;
+        color: var(--cyan);
+      }
+      .cast-row {
+        display: flex;
+        gap: 1.1cqw;
+        justify-content: center;
+      }
+      .cast-pic {
+        width: 6.2cqw;
+        height: 6.2cqw;
+        background: #23140b;
+        border: 0.24cqw solid var(--brass);
+        image-rendering: pixelated;
+      }
+      .title-blurb {
+        font-size: 1.05cqw;
+        line-height: 1.48;
+        color: #f4e8cd;
+        max-width: 64cqw;
+        background: rgba(14, 8, 4, 0.55);
+        border: 0.16cqw dashed #7b5630;
+        padding: 0.75cqw 1.2cqw;
+      }
+      .house-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 0.9cqw;
+        width: 100%;
+      }
+      #house-grid .lvl {
+        font: inherit;
+        font-size: 0.95cqw;
+        width: auto;
+        min-width: 0;
+        padding: 0.85cqw 0.65cqw;
+        border: 0.24cqw solid var(--ink);
+        background: #ffd166;
+        color: #16100a;
+        cursor: pointer;
+        box-shadow: 0 0.28cqw 0 #000;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.28cqw;
+      }
+      #house-grid .lvl[data-level='1'] {
+        background: #ffa952;
+      }
+      #house-grid .lvl[data-level='2'] {
+        background: #ff7c61;
+      }
+      #house-grid .lvl-name {
+        font-size: 1.38cqw;
+      }
+      #house-grid .lvl-meta {
+        font-size: 0.84cqw;
+        opacity: 0.9;
+      }
+      #house-grid .lvl-perk {
+        font-size: 0.74cqw;
+        line-height: 1.25;
+        opacity: 0.92;
+      }
+      .ghost-btn {
+        font: inherit;
+        font-size: 1.02cqw;
+        padding: 0.65cqw 1.3cqw;
+        background: #2a190e;
+        color: var(--ink);
+        border: 0.22cqw solid var(--brass);
+        cursor: pointer;
+      }
+      .ghost-btn.primary {
+        background: var(--yellow);
+        color: #1b110a;
+        border-color: var(--ink);
+      }
+
+      /* Warlord Council & Persistent Standing */
+      .standing-strip {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 0.6cqw;
+      }
+      .st-card {
+        background: #170e08;
+        border: 0.16cqw solid #6b4b2a;
+        padding: 0.45cqw 0.55cqw;
+        display: flex;
+        flex-direction: column;
+        gap: 0.22cqw;
+        text-align: left;
+      }
+      .st-top {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.78cqw;
+        color: var(--yellow);
+      }
+      .st-tier {
+        font-size: 0.72cqw;
+        color: #d7c7ad;
+      }
+      .st-meter {
+        height: 0.38cqw;
+        background: #2e1d12;
+        border: 0.1cqw solid #5a3d22;
+        overflow: hidden;
+      }
+      .st-fill {
+        height: 100%;
+        background: var(--green);
+      }
+      .st-fill.neg {
+        background: var(--red);
+      }
+
+      .council-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1cqw;
+        width: 100%;
+        text-align: left;
+      }
+      .pact-card {
+        background: #180f09;
+        border: 0.22cqw solid var(--brass);
+        padding: 0.85cqw 1cqw;
+        display: flex;
+        flex-direction: column;
+        gap: 0.52cqw;
+      }
+      .pact-card.sweet {
+        border-color: var(--green);
+        box-shadow: 0 0 0.8cqw rgba(143, 209, 79, 0.3);
+      }
+      .pact-card.walked {
+        opacity: 0.48;
+      }
+      .pact-head {
+        display: flex;
+        align-items: center;
+        gap: 0.65cqw;
+      }
+      .pact-pic {
+        width: 4.3cqw;
+        height: 4.3cqw;
+        flex: none;
+        background: #28170d;
+        border: 0.18cqw solid var(--brass);
+        image-rendering: pixelated;
+      }
+      .pact-clan {
+        font-size: 1.08cqw;
+        color: var(--yellow);
+      }
+      .pact-sub {
+        font-size: 0.76cqw;
+        color: #cbb89d;
+      }
+      .pact-lev {
+        font-size: 0.72cqw;
+        color: var(--cyan);
+      }
+      .pact-perk {
+        font-size: 0.82cqw;
+        line-height: 1.32;
+        color: #b7f587;
+        background: rgba(47, 143, 91, 0.18);
+        border: 0.14cqw solid #3c7d54;
+        padding: 0.38cqw 0.5cqw;
+      }
+      .pact-catch {
+        font-size: 0.76cqw;
+        line-height: 1.3;
+        color: #ff9c94;
+      }
+      .pact-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.42cqw;
+        margin-top: auto;
+      }
+      .pact-btn {
+        font: inherit;
+        font-size: 0.78cqw;
+        padding: 0.46cqw 0.3cqw;
+        cursor: pointer;
+        border: 0.18cqw solid var(--ink);
+        text-align: center;
+      }
+      .pact-btn.haggle {
+        background: #256480;
+        color: var(--ink);
+        border-color: var(--cyan);
+      }
+      .pact-btn.bid {
+        background: #6d2658;
+        color: #ffd9f2;
+        border-color: #ff8de0;
+      }
+      .pact-btn.sign {
+        background: var(--yellow);
+        color: #1b110a;
+      }
+      .pact-btn:disabled {
+        opacity: 0.42;
+        cursor: not-allowed;
+      }
+
+      /* Admiralty & Doctrines Modal */
+      .adm-grid {
+        width: 100%;
+        display: grid;
+        grid-template-columns: 1.12fr 0.88fr;
+        gap: 1.1cqw;
+        text-align: left;
+      }
+      .adm-col {
+        display: flex;
+        flex-direction: column;
+        gap: 0.55cqw;
+      }
+      .adm-hd {
+        font-size: 0.92cqw;
+        color: var(--cyan);
+        border-bottom: 0.16cqw solid #5a3d22;
+        padding-bottom: 0.25cqw;
+      }
+      .ship-card,
+      .doc-card {
+        background: #170e08;
+        border: 0.18cqw solid #6b4b2a;
+        padding: 0.55cqw 0.65cqw;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.55cqw;
+      }
+      .doc-card.owned {
+        border-color: var(--green);
+        background: #182515;
+      }
+      .ship-pic {
+        width: 3.6cqw;
+        height: 3.6cqw;
+        flex: none;
+        background: #112a3b;
+        border: 0.14cqw solid #5a3d22;
+        image-rendering: pixelated;
+      }
+      .card-info {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.18cqw;
+      }
+      .card-title {
+        font-size: 0.88cqw;
+        color: var(--yellow);
+      }
+      .card-desc {
+        font-size: 0.72cqw;
+        color: #d7c7ad;
+        line-height: 1.25;
+      }
+      .mini-buy {
+        font: inherit;
+        font-size: 0.78cqw;
+        padding: 0.42cqw 0.6cqw;
+        background: var(--yellow);
+        color: #1b110a;
+        border: 0.18cqw solid var(--ink);
+        cursor: pointer;
+        flex: none;
+      }
+      .mini-buy:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+
+      /* Chronicle & End cards */
+      .chronicle-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.75cqw;
+        width: 100%;
+        text-align: left;
+      }
+      .chron-card {
+        background: #180f09;
+        border: 0.18cqw solid #6b4b2a;
+        padding: 0.65cqw 0.8cqw;
+        display: flex;
+        flex-direction: column;
+        gap: 0.28cqw;
+      }
+      .chron-year {
+        font-size: 0.8cqw;
+        color: var(--yellow);
+      }
+      .chron-h {
+        font-size: 0.92cqw;
+        color: var(--ink);
+      }
+      .chron-p {
+        font-size: 0.74cqw;
+        line-height: 1.38;
+        color: #d8c7ab;
+      }
+
+      .end-stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 0.65cqw;
+        width: 100%;
+      }
+      .end-stat {
+        background: #170e08;
+        border: 0.18cqw solid #6b4b2a;
+        padding: 0.58cqw;
+      }
+      .end-stat .k {
+        font-size: 0.72cqw;
+        color: var(--brass);
+      }
+      .end-stat .v {
+        font-size: 1.35cqw;
+        color: var(--yellow);
+        margin-top: 0.22cqw;
+      }
+      .btn-row {
+        display: flex;
+        gap: 0.8cqw;
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <!-- Left 75%: Geiyo Islands Strategic Sea Chart -->
+      <section id="board">
+        <canvas id="game"></canvas>
+      </section>
+
+      <!-- Right 25%: Admiral Strategy Command Rail -->
+      <aside id="rail">
+        <div class="rail-crown">
+          <div class="crest-wrap">
+            <div class="crest" title="Maru-ni-Ue (Murakami Flag)">上</div>
+            <div class="crown-meta">
+              <div id="season-lbl">S1/10 • 1555</div>
+              <div id="lives-lbl">♥ 10/10 • 1/8 ISLES</div>
+            </div>
+          </div>
+          <div class="rail-tools">
+            <button id="speed-btn" class="tool-btn" type="button" title="Toggle 2x animation">
+              1x
+            </button>
+            <button id="pause" class="tool-btn" type="button" title="Pause" hidden>||</button>
+            <button id="mute" class="tool-btn" type="button" title="Sound"></button>
+          </div>
+        </div>
+
+        <div class="ledger-grid">
+          <div class="ledger-box">
+            <span class="k">MON TREASURY</span>
+            <div class="ledger-row">
+              <span id="mon-val" class="v gold">190文</span>
+              <span id="mon-delta" class="ledger-delta">+45</span>
+            </div>
+          </div>
+          <div class="ledger-box">
+            <span class="k">SEA TRUST</span>
+            <div class="ledger-row">
+              <span id="trust-val" class="v">58%</span>
+              <span id="trust-delta" class="ledger-delta">+4★</span>
+            </div>
+            <div class="trust-bar"><div id="trust-fill" class="trust-fill"></div></div>
+          </div>
+        </div>
+
+        <div class="policy-card">
+          <div class="section-hd">
+            <span>HOZEN TOLL</span>
+            <span id="pact-tag">INDEPENDENT</span>
+          </div>
+          <div class="policy-btns">
+            <button class="policy-btn active" type="button" data-policy="fair">FAIR</button>
+            <button class="policy-btn" type="button" data-policy="steep">STEEP</button>
+            <button class="policy-btn" type="button" data-policy="extort">EXTORT</button>
+          </div>
+          <div id="policy-desc">Builds Sea-Trust (+4★) & invites Nanban Galleons.</div>
+        </div>
+
+        <div class="cmd-strip">
+          <button id="council-btn" class="cmd-btn envoy" type="button">ENVOYS!</button>
+          <button id="admiralty-btn" class="cmd-btn navy" type="button">NAVY 2/3</button>
+        </div>
+
+        <div id="inspector"></div>
+
+        <div class="rail-actions">
+          <button id="cycle-btn" class="action-btn" type="button">NEXT ISLE ▸</button>
+          <button id="sail-btn" class="action-btn" type="button">SAIL SEASON</button>
+        </div>
+      </aside>
+
+      <!-- Title Overlay -->
+      <div id="title" class="overlay">
+        <div class="scroll-box">
+          <div class="title-logo">MURAKEEP!</div>
+          <div class="title-sub">SETO INLAND SEA • MARITIME STRATEGY</div>
+          <div id="title-cast" class="cast-row"></div>
+          <p class="title-blurb">
+            Command the Murakami Kaizoku from 1555 to 1588! Claim Geiyo islands, build forts,
+            shipyards & trade entrepots, direct suigun fleets, and pit rival warlords in bargaining
+            wars.
+          </p>
+          <div class="title-sub" style="font-size: 1.05cqw; color: var(--yellow)">
+            CHOOSE YOUR MURAKAMI HOUSE
+          </div>
+          <div id="house-grid" class="house-grid"></div>
+          <button id="chronicle-btn" class="ghost-btn" type="button">PIRATE CHRONICLE</button>
+        </div>
+      </div>
+
+      <!-- Warlord Diplomacy & Bargaining Council -->
+      <div id="council" class="overlay" hidden>
+        <div class="scroll-box">
+          <div class="title-logo" style="font-size: 2.8cqw">WARLORD COUNCIL</div>
+          <div id="council-sub" class="title-sub" style="font-size: 0.96cqw">
+            Your islands, navy & Sea-Trust drive bargaining leverage.
+          </div>
+          <div id="standing-strip" class="standing-strip"></div>
+          <div id="council-grid" class="council-grid"></div>
+          <div class="btn-row">
+            <button id="indep-btn" class="ghost-btn primary" type="button">
+              STAY INDEPENDENT (+25文 • +6★)
+            </button>
+            <button id="council-close" class="ghost-btn" type="button">CLOSE</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Suigun Admiralty & Naval Doctrines -->
+      <div id="admiralty" class="overlay" hidden>
+        <div class="scroll-box">
+          <div class="title-logo" style="font-size: 2.8cqw">SUIGUN ADMIRALTY</div>
+          <div id="adm-sub" class="title-sub" style="font-size: 0.96cqw">
+            Commission warships, repair squadrons & research Murakami naval doctrines.
+          </div>
+          <div id="adm-grid" class="adm-grid"></div>
+          <div class="btn-row">
+            <button id="adm-close" class="ghost-btn primary" type="button">BACK TO CHART</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Historical Pirate Chronicle -->
+      <div id="chronicle" class="overlay" hidden>
+        <div class="scroll-box">
+          <div class="title-logo" style="font-size: 2.8cqw">MURAKAMI CHRONICLE</div>
+          <div class="title-sub" style="font-size: 0.96cqw">
+            REAL HISTORY OF JAPAN’S GREATEST SEA-LORDS
+          </div>
+          <div id="chronicle-grid" class="chronicle-grid"></div>
+          <button id="chronicle-close" class="ghost-btn primary" type="button">
+            BACK TO WAR TABLE
+          </button>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="paused" class="overlay" hidden>
+        <div class="scroll-box" style="width: 44cqw">
+          <div class="title-logo" style="font-size: 3cqw">PAUSED</div>
+          <div class="btn-row">
+            <button id="resume-btn" class="ghost-btn primary" type="button">RESUME</button>
+            <button id="pause-chronicle" class="ghost-btn" type="button">CHRONICLE</button>
+            <button id="quit-btn" class="ghost-btn" type="button">TITLE</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- End Overlay -->
+      <div id="over" class="overlay" hidden>
+        <div class="scroll-box">
+          <div id="over-title" class="title-logo" style="font-size: 3.1cqw">LEGEND OF 1588!</div>
+          <div id="over-sub" class="title-sub" style="font-size: 1cqw">
+            Your fleet commands the Geiyo Islands!
+          </div>
+          <div id="over-stats" class="end-stats"></div>
+          <div class="btn-row">
+            <button id="again-btn" class="ghost-btn primary" type="button">NEW CAMPAIGN</button>
+            <button id="menu-btn" class="ghost-btn" type="button">CHOOSE HOUSE</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
