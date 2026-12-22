@@ -1,7 +1,7 @@
 /**
- * Murakeep! main controller: Turn-based Geiyo Islands maritime strategy.
- * Binds the Flow sea-chart canvas, Admiral Strategy Rail, Island/Fleet inspector,
- * Warlord Bargaining & Standing Council, Suigun Admiralty & Doctrines modal, and audio.
+ * Murakeep! main controller: Responsive, low-clutter turn-based maritime strategy.
+ * Features a Sid Meier Advisor Cue, 3 focused Command Desk tabs (ISLAND / FLEETS / TOLLS),
+ * and the theatrical candlelit Noshima Audience Hall for Warlord Bargaining & Bidding Wars.
  */
 import { reportPlaying, reportProgress, reportScore } from '../engine/arcade';
 import { muteButton, unlockAudio } from '../engine/audio';
@@ -29,7 +29,6 @@ import {
   WORLD_H,
   WORLD_W,
   type MurakeepLevel,
-  type TollPolicy,
 } from './config';
 import { t } from './i18n';
 import {
@@ -46,6 +45,7 @@ import {
   counterOffer,
   createGame,
   cycleFleetOrder,
+  getAdvisorTip,
   getBoardLeverageBreakdown,
   getBribeCost,
   getClaimCost,
@@ -79,6 +79,14 @@ import {
 } from './rules';
 import { playEvents } from './sfx';
 
+type DeskTab = 'island' | 'fleets' | 'policy';
+
+interface CouncilSpeech {
+  readonly speaker: 0 | 1 | 2 | 3;
+  readonly who: string;
+  readonly quote: string;
+}
+
 const canvas = canvasById('game');
 const ctx = context2d(canvas);
 canvas.width = WORLD_W * SCALE;
@@ -97,12 +105,12 @@ const monDelta = byId('mon-delta');
 const trustVal = byId('trust-val');
 const trustDelta = byId('trust-delta');
 const trustFill = byId('trust-fill');
-const pactTag = byId('pact-tag');
-const policyDesc = byId('policy-desc');
+const advisorBar = buttonById('advisor-bar');
+const advisorPicSlot = byId('advisor-pic-slot');
+const advisorBadge = byId('advisor-badge');
+const advisorText = byId('advisor-text');
+const tabBody = byId('tab-body');
 const councilBtn = buttonById('council-btn');
-const admiraltyBtn = buttonById('admiralty-btn');
-const inspectorEl = byId('inspector');
-const cycleBtn = buttonById('cycle-btn');
 const sailBtn = buttonById('sail-btn');
 
 const titleOverlay = byId('title');
@@ -111,21 +119,24 @@ const houseGrid = byId('house-grid');
 const chronicleOverlay = byId('chronicle');
 const chronicleGrid = byId('chronicle-grid');
 const councilOverlay = byId('council');
-const councilSub = byId('council-sub');
+const hallFrame = byId('hall-frame');
+const hallSpeech = byId('hall-speech');
 const standingStrip = byId('standing-strip');
 const councilGrid = byId('council-grid');
 const indepBtn = buttonById('indep-btn');
-const admiraltyOverlay = byId('admiralty');
-const admSub = byId('adm-sub');
-const admGrid = byId('adm-grid');
+const pactStatusNote = byId('pact-status-note');
 const pausedOverlay = byId('paused');
 const overOverlay = byId('over');
 const overTitle = byId('over-title');
 const overSub = byId('over-sub');
 const overStats = byId('over-stats');
 
+hallFrame.style.backgroundImage = `url(${ART_REFS.councilSrc})`;
+
 let currentLevel: MurakeepLevel = LEVELS[0];
 let state: GameState = createGame(currentLevel);
+let activeTab: DeskTab = 'island';
+let lastCouncilSpeech: CouncilSpeech | null = null;
 let inRun = false;
 let reported = false;
 
@@ -169,7 +180,7 @@ function renderCastPortrait(idx: 0 | 1 | 2 | 3, className: string): HTMLCanvasEl
 }
 
 function renderShipIcon(kind: 'kohaya' | 'sekibune' | 'atakebune'): HTMLCanvasElement {
-  const c = el('canvas', 'ship-pic');
+  const c = el('canvas', 'fleet-pic');
   c.width = 64;
   c.height = 64;
   const imgRef = kind === 'sekibune' ? ART_REFS.civ : ART_REFS.ships;
@@ -188,10 +199,17 @@ function renderShipIcon(kind: 'kohaya' | 'sekibune' | 'atakebune'): HTMLCanvasEl
   return c;
 }
 
+// Mount static Title Cast, Advisor Portrait (Ariel & Arielle!), House buttons, and Chronicle
 for (const i of [0, 1, 2, 3] as const) {
   add(titleCast, renderCastPortrait(i, 'cast-pic'));
 }
+add(advisorPicSlot, renderCastPortrait(3, 'adv-pic'));
 
+const HOUSE_TAGS = [
+  'Best First Play • 10 Seasons',
+  'Shipbuilders • 12 Seasons',
+  'Raiders • 12 Seasons',
+];
 LEVELS.forEach((lv, idx) => {
   const btn = el('button', 'lvl');
   btn.type = 'button';
@@ -199,7 +217,7 @@ LEVELS.forEach((lv, idx) => {
   add(
     btn,
     el('span', 'lvl-name', t(lv.n)),
-    el('span', 'lvl-meta', `${String(lv.seasons)} ${t('SEASONS')} • ${String(lv.startMon)}文`),
+    el('span', 'lvl-tag', HOUSE_TAGS[idx] ?? `${String(lv.seasons)} ${t('SEASONS')}`),
     el('span', 'lvl-perk', t(lv.perkShort)),
   );
   btn.addEventListener('click', () => {
@@ -227,8 +245,7 @@ const pause = createPause({
   canPause: () => inRun && (state.phase === 'planning' || state.phase === 'resolving'),
 });
 
-function syncInspector(): void {
-  inspectorEl.replaceChildren();
+function renderIslandTab(): void {
   const isl = getIsland(state, state.selectedIslandId);
   const def = getIslandDef(state.selectedIslandId);
   if (!isl || !def) return;
@@ -236,18 +253,20 @@ function syncInspector(): void {
   const trait = ISLAND_TRAITS[isl.trait];
   const head = el('div', 'insp-head');
   add(head, el('span', 'insp-title', `${def.name} ${def.kanji}`));
-  const ownerBadge = el(
-    'span',
-    `owner-tag ${isl.owner}`,
-    isl.owner === 'player' ? t('YOURS') : isl.owner === 'rival' ? t('RIVAL') : t('NEUTRAL'),
+  add(
+    head,
+    el(
+      'span',
+      `owner-tag ${isl.owner}`,
+      isl.owner === 'player' ? t('YOURS') : isl.owner === 'rival' ? t('RIVAL') : t('NEUTRAL'),
+    ),
   );
-  add(head, ownerBadge);
-  add(inspectorEl, head);
+  add(tabBody, head);
 
-  const traitBar = el('div', 'trait-bar');
-  traitBar.style.borderLeftColor = trait.color;
-  add(traitBar, el('span', '', t(trait.label)), el('span', '', t(trait.short)));
-  add(inspectorEl, traitBar);
+  const traitPill = el('div', 'trait-pill');
+  traitPill.style.borderLeftColor = trait.color;
+  add(traitPill, el('span', '', t(trait.label)), el('span', '', t(trait.short)));
+  add(tabBody, traitPill);
 
   const stationed = state.fleets.filter((f) => f.islandId === isl.id);
   const planning = state.phase === 'planning';
@@ -256,11 +275,11 @@ function syncInspector(): void {
     const cost = getClaimCost(state, isl.id);
     const reachable = isIslandReachable(state, isl.id);
     add(
-      inspectorEl,
+      tabBody,
       el(
         'div',
-        'insp-stats',
-        `${t('BASE YIELD')} +${String(def.baseYield)}文 • ${t('LANES')}: ${def.lanes.join('/').toUpperCase()}`,
+        'stat-line',
+        `+${String(def.baseYield)}文/turn base • Controls ${def.lanes.join(' & ').toUpperCase()} channel`,
       ),
     );
     const claimBtn = el('button', 'act-btn primary');
@@ -268,7 +287,7 @@ function syncInspector(): void {
     add(
       claimBtn,
       el('span', '', reachable ? t('CLAIM & BUILD FORT') : t('NEED ADJACENT OR FLEET')),
-      el('span', '', `${String(cost)}文`),
+      el('span', 'act-cost', `${String(cost)}文`),
     );
     claimBtn.disabled = !canClaimIsland(state, isl.id);
     claimBtn.addEventListener('click', () => {
@@ -277,23 +296,27 @@ function syncInspector(): void {
         syncAll();
       }
     });
-    add(inspectorEl, claimBtn);
+    add(tabBody, claimBtn);
   } else if (isl.owner === 'rival') {
     const assaultPower = stationed
       .filter((f) => f.order === 'claim')
       .reduce((sum, f) => sum + getFleetPower(state, f, false), 0);
     add(
-      inspectorEl,
+      tabBody,
       el(
         'div',
-        'insp-stats',
-        `${t('RIVAL PWR')} ${String(isl.rivalPower)} • ${t('YOUR ASSAULT')} ${String(assaultPower)}`,
+        'stat-line',
+        `Rival Garrison: ${String(isl.rivalPower)} Power • Your Assault: ${String(assaultPower)}`,
       ),
     );
     const bribeCost = getBribeCost(state, isl.id);
     const bribeBtn = el('button', 'act-btn diplo');
     bribeBtn.type = 'button';
-    add(bribeBtn, el('span', '', t('BRIBE GARRISON')), el('span', '', `${String(bribeCost)}文`));
+    add(
+      bribeBtn,
+      el('span', '', t('BRIBE GARRISON')),
+      el('span', 'act-cost', `${String(bribeCost)}文`),
+    );
     bribeBtn.disabled = !canBribeRivalIsland(state, isl.id);
     bribeBtn.addEventListener('click', () => {
       if (bribeRivalIsland(state, isl.id)) {
@@ -301,16 +324,16 @@ function syncInspector(): void {
         syncAll();
       }
     });
-    add(inspectorEl, bribeBtn);
+    add(tabBody, bribeBtn);
   } else {
     const defScore = getIslandDefense(state, isl.id, false);
     const ft = FORT_TIERS[Math.max(0, isl.fortLevel - 1)];
     add(
-      inspectorEl,
+      tabBody,
       el(
         'div',
-        'insp-stats',
-        `${ft ? t(ft.name) : ''} • ${t('DEF')} ${String(defScore)} • ${def.lanes.join('/').toUpperCase()}`,
+        'stat-line',
+        `${ft ? t(ft.name) : ''} (Lv${String(isl.fortLevel)}) • Defense ${String(defScore)}`,
       ),
     );
 
@@ -321,8 +344,8 @@ function syncInspector(): void {
       upgBtn.type = 'button';
       add(
         upgBtn,
-        el('span', '', `▲ ${t('FORT')} LV${String(isl.fortLevel + 1)} (${t(nextTier.name)})`),
-        el('span', '', `${String(fortCost)}文`),
+        el('span', '', `▲ Upgrade to ${t(nextTier.name)} (Lv${String(isl.fortLevel + 1)})`),
+        el('span', 'act-cost', `${String(fortCost)}文`),
       );
       upgBtn.disabled = !planning || state.mon < fortCost;
       upgBtn.addEventListener('click', () => {
@@ -331,9 +354,10 @@ function syncInspector(): void {
           syncAll();
         }
       });
-      add(inspectorEl, upgBtn);
+      add(tabBody, upgBtn);
     }
 
+    add(tabBody, el('div', 'sec-label', 'ISLAND DISTRICT'));
     const dGrid = el('div', 'dist-grid');
     for (const kind of DISTRICT_ORDER) {
       const spec = DISTRICTS[kind];
@@ -370,25 +394,26 @@ function syncInspector(): void {
       });
       add(dGrid, btn);
     }
-    add(inspectorEl, dGrid);
+    add(tabBody, dGrid);
   }
 
-  const fleetSec = el('div', 'fleet-sec');
-  const fHead = el('div', 'section-hd');
-  add(
-    fHead,
-    el('span', '', `${t('FLEETS HERE')} (${String(stationed.length)})`),
-    el('span', '', t('CLICK ORDER')),
-  );
-  add(fleetSec, fHead);
-
+  // Stationed squadrons or 1-tap Deploy button
+  add(tabBody, el('div', 'sec-label', `${t('FLEETS HERE')} (${String(stationed.length)})`));
   for (const fl of stationed) {
-    const row = el('div', 'fleet-row');
+    const row = el('div', 'fleet-card');
     const sp = SHIP_CLASSES[fl.kind];
-    const pwr = getFleetPower(state, fl, false);
-    add(row, el('span', 'fleet-name', `${sp.kanji} ${fl.name} (${String(pwr)}P)`));
+    const meta = el('div', 'fleet-meta');
+    add(
+      meta,
+      el(
+        'div',
+        'fleet-title',
+        `${sp.kanji} ${fl.name} (${String(getFleetPower(state, fl))} Power)`,
+      ),
+      el('div', 'fleet-sub', FLEET_ORDERS[fl.order].desc),
+    );
     const ordSpec = FLEET_ORDERS[fl.order];
-    const ordBtn = el('button', 'order-pill', t(ordSpec.label));
+    const ordBtn = el('button', 'pill-btn', t(ordSpec.label));
     ordBtn.type = 'button';
     ordBtn.style.borderColor = ordSpec.color;
     ordBtn.style.color = ordSpec.color;
@@ -399,8 +424,8 @@ function syncInspector(): void {
         syncAll();
       }
     });
-    add(row, ordBtn);
-    add(fleetSec, row);
+    add(row, renderShipIcon(fl.kind), meta, ordBtn);
+    add(tabBody, row);
   }
 
   const otherFleet = state.fleets.find((f) => f.islandId !== isl.id);
@@ -409,8 +434,8 @@ function syncInspector(): void {
     moveBtn.type = 'button';
     add(
       moveBtn,
-      el('span', '', `⚓ ${t('DEPLOY')} ${SHIP_CLASSES[otherFleet.kind].kanji} ${otherFleet.name}`),
-      el('span', '', isl.owner === 'player' ? t('DEFEND') : t('EXPAND')),
+      el('span', '', `⚓ Move ${SHIP_CLASSES[otherFleet.kind].kanji} ${otherFleet.name} here`),
+      el('span', 'act-cost', isl.owner === 'player' ? t('DEFEND') : t('EXPAND')),
     );
     moveBtn.disabled = !planning;
     moveBtn.addEventListener('click', () => {
@@ -419,23 +444,268 @@ function syncInspector(): void {
         syncAll();
       }
     });
-    add(fleetSec, moveBtn);
+    add(tabBody, moveBtn);
   }
-  add(inspectorEl, fleetSec);
+}
+
+function renderFleetsTab(): void {
+  const cap = getNavalCap(state);
+  const yardLv = getMaxShipyardLevel(state);
+  const planning = state.phase === 'planning';
+  const selDef = getIslandDef(state.selectedIslandId);
+
+  add(
+    tabBody,
+    el(
+      'div',
+      'stat-line',
+      `Active Navy: ${String(state.fleets.length)}/${String(cap)} • Max Shipyard: Lv${String(yardLv)}`,
+    ),
+  );
+
+  // Active Squadrons
+  add(tabBody, el('div', 'sec-label', 'YOUR SQUADRONS (TAP ORDER TO SWITCH)'));
+  for (const fl of state.fleets) {
+    const card = el('div', 'fleet-card');
+    const sp = SHIP_CLASSES[fl.kind];
+    const loc = getIslandDef(fl.islandId)?.name ?? 'Noshima';
+    const meta = el('div', 'fleet-meta');
+    add(
+      meta,
+      el('div', 'fleet-title', `${sp.kanji} ${fl.name} • ${String(getFleetPower(state, fl))} Pwr`),
+      el('div', 'fleet-sub', `At ${loc} • HP ${String(fl.hp)}/${String(fl.maxHp)}`),
+    );
+    const btns = el('div', 'fleet-btns');
+    const ordSpec = FLEET_ORDERS[fl.order];
+    const ordBtn = el('button', 'pill-btn', t(ordSpec.label));
+    ordBtn.type = 'button';
+    ordBtn.style.borderColor = ordSpec.color;
+    ordBtn.style.color = ordSpec.color;
+    ordBtn.disabled = !planning;
+    ordBtn.addEventListener('click', () => {
+      if (cycleFleetOrder(state, fl.id)) {
+        flushEvents();
+        syncAll();
+      }
+    });
+    add(btns, ordBtn);
+
+    if (fl.hp < fl.maxHp) {
+      const rBtn = el('button', 'pill-btn gold', 'FIX');
+      rBtn.type = 'button';
+      rBtn.disabled = !planning;
+      rBtn.addEventListener('click', () => {
+        if (repairFleet(state, fl.id)) {
+          flushEvents();
+          syncAll();
+        }
+      });
+      add(btns, rBtn);
+    } else if (fl.islandId !== state.selectedIslandId && selDef) {
+      const mBtn = el('button', 'pill-btn gold', 'SEND');
+      mBtn.type = 'button';
+      mBtn.title = `Send to ${selDef.name}`;
+      mBtn.disabled = !planning;
+      mBtn.addEventListener('click', () => {
+        if (assignFleet(state, fl.id, state.selectedIslandId)) {
+          flushEvents();
+          syncAll();
+        }
+      });
+      add(btns, mBtn);
+    }
+    add(card, renderShipIcon(fl.kind), meta, btns);
+    add(tabBody, card);
+  }
+
+  // Commission Ships
+  add(tabBody, el('div', 'sec-label', 'BUILD NEW SHIPS'));
+  for (const kind of SHIP_ORDER) {
+    const spec = SHIP_CLASSES[kind];
+    const cost = getShipCost(state, kind);
+    const unlocked = yardLv >= spec.minShipyardLv;
+    const card = el('div', 'fleet-card');
+    const meta = el('div', 'fleet-meta');
+    add(
+      meta,
+      el('div', 'fleet-title', `${spec.kanji} ${t(spec.name)} (${String(spec.power)} Pwr)`),
+      el(
+        'div',
+        'fleet-sub',
+        unlocked
+          ? `${t(spec.role)} • -${String(spec.upkeep)}文/turn`
+          : `Build a Shipyard Lv${String(spec.minShipyardLv)} to unlock`,
+      ),
+    );
+    const bBtn = el('button', 'pill-btn gold', `${String(cost)}文`);
+    bBtn.type = 'button';
+    bBtn.disabled = !canCommissionShip(state, kind);
+    bBtn.addEventListener('click', () => {
+      if (commissionShip(state, kind, state.selectedIslandId)) {
+        flushEvents();
+        syncAll();
+      }
+    });
+    add(card, renderShipIcon(kind), meta, bBtn);
+    add(tabBody, card);
+  }
+
+  // Permanent Naval Doctrines
+  add(tabBody, el('div', 'sec-label', 'NAVAL DOCTRINES (PERMANENT)'));
+  const dGrid = el('div', 'dist-grid');
+  for (const id of DOCTRINE_ORDER) {
+    const spec = DOCTRINES[id];
+    const owned = hasDoctrine(state, id);
+    const cost = getDoctrineCost(state, id);
+    const btn = el('button', owned ? 'dist-btn active' : 'dist-btn');
+    btn.type = 'button';
+    const top = el('div', 'dist-top');
+    add(
+      top,
+      el('span', '', `${spec.kanji} ${t(spec.name)}`),
+      el('span', 'dist-cost', owned ? 'ON' : `${String(cost)}文`),
+    );
+    add(btn, top, el('div', 'dist-sub', t(spec.desc)));
+    btn.disabled = owned || !planning || state.mon < cost;
+    btn.addEventListener('click', () => {
+      if (buyDoctrine(state, id)) {
+        flushEvents();
+        syncAll();
+      }
+    });
+    add(dGrid, btn);
+  }
+  add(tabBody, dGrid);
+}
+
+function renderPolicyTab(): void {
+  const proj = projectSeason(state);
+  const fairLocked = isTollLockedFair(state);
+  const planning = state.phase === 'planning';
+
+  add(tabBody, el('div', 'sec-label', 'HOZEN SAIL-TOLL POLICY'));
+  const pBtns = el('div', 'policy-btns');
+  for (const p of ['fair', 'steep', 'extort'] as const) {
+    const btn = el(
+      'button',
+      state.policy === p ? 'policy-btn active' : 'policy-btn',
+      TOLL_POLICIES[p].label,
+    );
+    btn.type = 'button';
+    btn.dataset.policy = p;
+    btn.disabled = !planning || (fairLocked && p !== 'fair');
+    btn.addEventListener('click', () => {
+      if (setTollPolicy(state, p)) {
+        flushEvents();
+        syncAll();
+      }
+    });
+    add(pBtns, btn);
+  }
+  add(tabBody, pBtns);
+
+  const pCard = el('div', 'info-card');
+  add(
+    pCard,
+    el(
+      'div',
+      '',
+      fairLocked
+        ? 'Otomo Nanban Charter active: Fair tolls are locked for booming trade.'
+        : proj.boycottActive
+          ? '⚠ MERCHANT BOYCOTT! Raise Sea-Trust above 25% to restore full trade.'
+          : TOLL_POLICIES[state.policy].desc,
+    ),
+  );
+  add(tabBody, pCard);
+
+  // Current Season Forecast
+  add(tabBody, el('div', 'sec-label', `SEASON ${String(state.season)} FORECAST`));
+  const evCard = el('div', 'info-card');
+  add(
+    evCard,
+    el('strong', '', `${state.currentEvent.title} (${state.tidePhase.toUpperCase()} TIDE)`),
+    el('div', '', state.currentEvent.lore),
+    el(
+      'div',
+      '',
+      `Threat: ${proj.threatLane.toUpperCase()} Raid ${String(proj.raidPower)} vs Your Defense ${String(proj.laneDefense)} (${proj.raidSafe ? '✓ Safe' : '⚠ Exposed'})`,
+    ),
+  );
+  add(tabBody, evCard);
+
+  // Sid Meier Victory Progress Tracker!
+  add(tabBody, el('div', 'sec-label', 'PATHS TO VICTORY'));
+  const owned = getPlayerIslands(state);
+  const strongForts = owned.filter((i) => i.fortLevel >= 2).length;
+  const maxStanding = Math.max(...FACTION_ORDER.map((id) => state.factions[id].standing));
+  const vCard = el('div', 'info-card');
+  const rows: readonly [string, string][] = [
+    [
+      'Dominion (6 Isles + 3 Forts Lv2)',
+      `${String(owned.length)}/6 Isles • ${String(strongForts)}/3 Forts`,
+    ],
+    [
+      'Wealth (750文 + 80% Trust)',
+      `${String(state.mon)}/750文 • ${String(Math.round(state.trust))}% Trust`,
+    ],
+    [
+      'Kingmaker (75 Standing + 4 Isles)',
+      `${String(maxStanding)}/75 Standing • ${String(owned.length)}/4`,
+    ],
+    ['Survive to 1588 Edict', `Season ${String(state.season)}/${String(state.level.seasons)}`],
+  ];
+  for (const [k, v] of rows) {
+    const r = el('div', 'vic-row');
+    add(r, el('span', '', k), el('strong', '', v));
+    add(vCard, r);
+  }
+  add(tabBody, vCard);
+}
+
+function renderActiveTab(): void {
+  tabBody.replaceChildren();
+  for (const btn of Array.from(document.querySelectorAll<HTMLButtonElement>('.tab-btn'))) {
+    btn.classList.toggle('active', btn.dataset.tab === activeTab);
+  }
+  if (activeTab === 'island') renderIslandTab();
+  else if (activeTab === 'fleets') renderFleetsTab();
+  else renderPolicyTab();
+}
+
+function defaultCouncilSpeech(): CouncilSpeech {
+  const first = state.envoyOffers.find((o) => !o.walkedOut);
+  if (first) {
+    const spec = FACTIONS[first.factionId];
+    return {
+      speaker: spec.speaker,
+      who: `${spec.name} (${spec.motto})`,
+      quote: first.sweetened ? spec.quoteSweet : spec.quoteOpen,
+    };
+  }
+  return {
+    speaker: 3,
+    who: 'Ariel & Arielle • Noshima Advisors',
+    quote:
+      state.activePact !== null
+        ? `“Our treaty with ${FACTIONS[state.activePact.factionId].name} holds for ${String(state.activePact.seasonsLeft)} more seasons. Sail on when ready!”`
+        : '“The hall is quiet until next season’s sails arrive. Back to the Geiyo map!”',
+  };
 }
 
 function renderCouncil(): void {
+  // 1. Persistent 4-Clan Standing Strip
   standingStrip.replaceChildren();
   for (const fid of FACTION_ORDER) {
     const spec = FACTIONS[fid];
     const fst = state.factions[fid];
     const card = el('div', 'st-card');
     const top = el('div', 'st-top');
-    add(
-      top,
-      el('span', '', `${spec.kanji} ${spec.id.toUpperCase()}`),
-      el('span', '', `${fst.standing >= 0 ? '+' : ''}${String(fst.standing)}`),
-    );
+    const mon = el('span', 'st-mon');
+    const dot = el('span', 'st-dot');
+    dot.style.background = spec.color;
+    add(mon, dot, el('span', '', `${spec.kanji} ${spec.id.toUpperCase()}`));
+    add(top, mon, el('span', '', `${fst.standing >= 0 ? '+' : ''}${String(fst.standing)}`));
     const meter = el('div', 'st-meter');
     const fill = el('div', fst.standing < 0 ? 'st-fill neg' : 'st-fill');
     fill.style.width = `${String(Math.round(((fst.standing + 100) / 200) * 100))}%`;
@@ -444,72 +714,112 @@ function renderCouncil(): void {
     add(standingStrip, card);
   }
 
+  // 2. Live Sengoku Dialogue Stage
+  const speech = lastCouncilSpeech ?? defaultCouncilSpeech();
+  hallSpeech.replaceChildren();
+  const sBody = el('div', 'speech-body');
+  add(sBody, el('div', 'speech-who', speech.who), el('div', 'speech-quote', speech.quote));
+  add(hallSpeech, renderCastPortrait(speech.speaker, 'speech-pic'), sBody);
+
+  // 3. Two Theatrical Washi/Lacquer Envoy Scrolls
   councilGrid.replaceChildren();
   const canBid = canStartBiddingWar(state);
   const mult = state.level.id === 'noshima' ? 2 : 1;
   indepBtn.textContent = `${t('STAY INDEPENDENT')} (+${String(25 * mult)}文 • +${String(6 * mult)}★)`;
   indepBtn.disabled = state.phase !== 'planning' || state.envoyOffers.length === 0;
-
-  if (state.envoyOffers.length === 0) {
-    councilSub.textContent = state.activePact
-      ? `${t('ACTIVE TREATY')}: ${FACTIONS[state.activePact.factionId].name} (${String(state.activePact.seasonsLeft)} ${t('SEASONS LEFT')})`
-      : t('Diplomacy settled for this season. Sail to welcome new envoys!');
-    return;
-  }
-
-  councilSub.textContent = canBid
-    ? t('Counter-offer with board leverage, or start a BIDDING WAR between both envoys!')
-    : t('Your islands, fleet power & Sea-Trust drive bargaining leverage.');
+  pactStatusNote.textContent = state.activePact
+    ? `Active Treaty: ${FACTIONS[state.activePact.factionId].name} (${String(state.activePact.seasonsLeft)} seasons left)`
+    : canBid
+      ? 'Tip: Use BIDDING WAR to guarantee Grand Terms — at the cost of angering the other clan!'
+      : 'Standing ≥ 60 unlocks a faction’s Sworn Grand Charter!';
 
   for (const offer of state.envoyOffers) {
     const spec = FACTIONS[offer.factionId];
     const fst = state.factions[offer.factionId];
     const lev = getBoardLeverageBreakdown(state, offer.factionId);
-    const card = el(
-      'div',
-      `pact-card${offer.sweetened || offer.isCapstone ? ' sweet' : ''}${offer.walkedOut ? ' walked' : ''}`,
-    );
+    const cardCls = `pact-card${offer.isCapstone ? ' capstone' : offer.sweetened ? ' sweet' : ''}${offer.walkedOut ? ' walked' : ''}`;
+    const card = el('div', cardCls);
 
+    // Dramatic ink stamp overlay
+    if (offer.walkedOut) {
+      add(card, el('div', 'stamp-badge walked', '✕ STORMED OUT'));
+    } else if (offer.isCapstone) {
+      add(card, el('div', 'stamp-badge capstone', '👑 SWORN CHARTER'));
+    } else if (offer.sweetened) {
+      add(card, el('div', 'stamp-badge sweet', '★ GRAND TERMS'));
+    }
+
+    // Header with big portrait & circular Clan Mon seal
     const head = el('div', 'pact-head');
+    const picWrap = el('div', 'pact-pic-wrap');
+    const seal = el('div', 'clan-seal', spec.kanji);
+    seal.style.background = spec.color;
+    add(picWrap, renderCastPortrait(spec.speaker, 'pact-pic'), seal);
     const titleBox = el('div');
     add(
       titleBox,
-      el('div', 'pact-clan', `${spec.name} ${spec.kanji}`),
+      el('div', 'pact-clan', spec.name),
       el(
         'div',
         'pact-sub',
         offer.isCapstone
-          ? `★ ${t(spec.capstoneTitle)}`
-          : `${t(spec.envoyTitle)} • ${t(getStandingTier(fst.standing))}`,
+          ? `★ ${spec.capstoneTitle}`
+          : `${spec.envoyTitle} • ${t(getStandingTier(fst.standing))}`,
       ),
-      el('div', 'pact-lev', `${String(lev.chance)}% ${t('LEVERAGE')} (${t(lev.reason)})`),
     );
-    add(head, renderCastPortrait(spec.speaker, 'pact-pic'), titleBox);
+    add(head, picWrap, titleBox);
+
+    // Visual Leverage Gauge Bar
+    const levWrap = el('div', 'lev-wrap');
+    const levLabel = el('div', 'lev-label');
+    add(
+      levLabel,
+      el('span', '', `Leverage: ${lev.reason}`),
+      el('span', '', `${String(lev.chance)}%`),
+    );
+    const levTrack = el('div', 'lev-track');
+    const levFill = el('div', 'lev-fill');
+    levFill.style.width = `${String(lev.chance)}%`;
+    add(levTrack, levFill);
+    add(levWrap, levLabel, levTrack);
 
     const perkText = offer.isCapstone
-      ? t(spec.capstoneSummary)
+      ? `✓ ${spec.capstoneSummary}`
       : offer.sweetened
-        ? `★ ${t(spec.sweetSummary)}`
-        : t(spec.perkSummary);
+        ? `★ ${spec.sweetSummary}`
+        : `✓ ${spec.perkSummary}`;
     const catchText = offer.walkedOut
-      ? t('Envoy stormed out! Standing dropped.')
-      : `⚠ ${t(spec.catchSummary)}`;
+      ? '✕ This envoy stormed out of Noshima Hall!'
+      : `▲ ${spec.catchSummary}`;
 
     const actions = el('div', 'pact-actions');
     const counterBtn = el(
       'button',
       'pact-btn haggle',
       offer.isCapstone
-        ? t('SWORN!')
+        ? 'SWORN'
         : offer.sweetened
-          ? t('SWEETENED!')
+          ? 'SWEETENED!'
           : `${t('COUNTER')} ${String(lev.chance)}%`,
     );
     counterBtn.type = 'button';
     counterBtn.disabled =
       state.phase !== 'planning' || offer.sweetened || offer.walkedOut || offer.isCapstone;
     counterBtn.addEventListener('click', () => {
-      counterOffer(state, offer.factionId);
+      const res = counterOffer(state, offer.factionId);
+      if (res === 'sweetened') {
+        lastCouncilSpeech = {
+          speaker: spec.speaker,
+          who: `${spec.name} • Terms Sweetened!`,
+          quote: spec.quoteSweet,
+        };
+      } else if (res === 'walked') {
+        lastCouncilSpeech = {
+          speaker: spec.speaker,
+          who: `${spec.name} • Walked Out (-8 Standing)`,
+          quote: spec.quoteWalk,
+        };
+      }
       flushEvents();
       syncAll();
       renderCouncil();
@@ -526,6 +836,7 @@ function renderCouncil(): void {
     signBtn.disabled = state.phase !== 'planning' || offer.walkedOut || cantAfford;
     signBtn.addEventListener('click', () => {
       if (signPact(state, offer.factionId)) {
+        lastCouncilSpeech = null;
         flushEvents();
         councilOverlay.hidden = true;
         syncAll();
@@ -534,11 +845,21 @@ function renderCouncil(): void {
     add(actions, counterBtn, signBtn);
 
     if (canBid && !offer.sweetened && !offer.walkedOut && !offer.isCapstone) {
-      const bidBtn = el('button', 'pact-btn bid', t('BIDDING WAR (100% / RIVAL -18)'));
+      const other = state.envoyOffers.find((o) => o.factionId !== offer.factionId && !o.walkedOut);
+      const otherName = other ? FACTIONS[other.factionId].name : 'Rival';
+      const bidBtn = el(
+        'button',
+        'pact-btn bid',
+        `⚔ BIDDING WAR — Force Grand Terms (${otherName} -18)`,
+      );
       bidBtn.type = 'button';
-      bidBtn.style.gridColumn = '1 / -1';
       bidBtn.addEventListener('click', () => {
         if (startBiddingWar(state, offer.factionId)) {
+          lastCouncilSpeech = {
+            speaker: spec.speaker,
+            who: `${spec.name} • Bidding War Won! (${otherName} furious!)`,
+            quote: spec.quoteBidWin,
+          };
           flushEvents();
           syncAll();
           renderCouncil();
@@ -547,172 +868,67 @@ function renderCouncil(): void {
       add(actions, bidBtn);
     }
 
-    add(card, head, el('div', 'pact-perk', perkText), el('div', 'pact-catch', catchText), actions);
+    add(
+      card,
+      head,
+      levWrap,
+      el('div', 'pact-perk', perkText),
+      el('div', 'pact-catch', catchText),
+      actions,
+    );
     add(councilGrid, card);
   }
-}
-
-function renderAdmiralty(): void {
-  admGrid.replaceChildren();
-  const cap = getNavalCap(state);
-  const yardLv = getMaxShipyardLevel(state);
-  admSub.textContent = `${t('NAVAL CAP')}: ${String(state.fleets.length)}/${String(cap)} • ${t('MAX SHIPYARD')}: LV${String(yardLv)} • ${t('TREASURY')}: ${String(state.mon)}文`;
-
-  const left = el('div', 'adm-col');
-  add(left, el('div', 'adm-hd', t('COMMISSION SUIGUN FLEETS')));
-  for (const kind of SHIP_ORDER) {
-    const spec = SHIP_CLASSES[kind];
-    const cost = getShipCost(state, kind);
-    const unlocked = yardLv >= spec.minShipyardLv;
-    const card = el('div', 'ship-card');
-    const info = el('div', 'card-info');
-    add(
-      info,
-      el(
-        'div',
-        'card-title',
-        `${spec.kanji} ${t(spec.name)} (${String(spec.power)}P • -${String(spec.upkeep)}文/s)`,
-      ),
-      el(
-        'div',
-        'card-desc',
-        unlocked ? t(spec.role) : `${t('Requires Shipyard')} LV${String(spec.minShipyardLv)}`,
-      ),
-    );
-    const btn = el('button', 'mini-buy', `${String(cost)}文`);
-    btn.type = 'button';
-    btn.disabled = !canCommissionShip(state, kind);
-    btn.addEventListener('click', () => {
-      if (commissionShip(state, kind, state.selectedIslandId)) {
-        flushEvents();
-        syncAll();
-        renderAdmiralty();
-      }
-    });
-    add(card, renderShipIcon(kind), info, btn);
-    add(left, card);
-  }
-
-  const damaged = state.fleets.filter((f) => f.hp < f.maxHp);
-  if (damaged.length > 0) {
-    add(left, el('div', 'adm-hd', t('DAMAGED SQUADRONS')));
-    for (const fl of damaged) {
-      const card = el('div', 'ship-card');
-      const isl = getIsland(state, fl.islandId);
-      const free =
-        isl?.owner === 'player' && (isl.district === 'shipyard' || isl.trait === 'harbor');
-      const cost = free ? 0 : 18;
-      const info = el('div', 'card-info');
-      add(
-        info,
-        el('div', 'card-title', `${SHIP_CLASSES[fl.kind].kanji} ${fl.name}`),
-        el(
-          'div',
-          'card-desc',
-          `HP ${String(fl.hp)}/${String(fl.maxHp)} • ${getIslandDef(fl.islandId)?.name ?? ''}`,
-        ),
-      );
-      const rBtn = el('button', 'mini-buy', free ? t('FREE') : `${String(cost)}文`);
-      rBtn.type = 'button';
-      rBtn.disabled = state.phase !== 'planning' || state.mon < cost;
-      rBtn.addEventListener('click', () => {
-        if (repairFleet(state, fl.id)) {
-          flushEvents();
-          syncAll();
-          renderAdmiralty();
-        }
-      });
-      add(card, info, rBtn);
-      add(left, card);
-    }
-  }
-
-  const right = el('div', 'adm-col');
-  add(right, el('div', 'adm-hd', t('NAVAL DOCTRINES (PERMANENT)')));
-  for (const id of DOCTRINE_ORDER) {
-    const spec = DOCTRINES[id];
-    const owned = hasDoctrine(state, id);
-    const cost = getDoctrineCost(state, id);
-    const card = el('div', owned ? 'doc-card owned' : 'doc-card');
-    const info = el('div', 'card-info');
-    add(
-      info,
-      el('div', 'card-title', `${spec.kanji} ${t(spec.name)}`),
-      el('div', 'card-desc', t(spec.desc)),
-    );
-    const btn = el('button', 'mini-buy', owned ? t('ACTIVE') : `${String(cost)}文`);
-    btn.type = 'button';
-    btn.disabled = owned || state.phase !== 'planning' || state.mon < cost;
-    btn.addEventListener('click', () => {
-      if (buyDoctrine(state, id)) {
-        flushEvents();
-        syncAll();
-        renderAdmiralty();
-      }
-    });
-    add(card, info, btn);
-    add(right, card);
-  }
-
-  add(admGrid, left, right);
 }
 
 function syncRail(): void {
   const proj = projectSeason(state);
   const ownedCount = getPlayerIslands(state).length;
+  const tip = getAdvisorTip(state);
+
   seasonLbl.textContent = `S${String(state.season)}/${String(state.level.seasons)} • ${String(seasonYear(state))}`;
-  livesLbl.textContent = `♥${String(state.lives)} • ${String(ownedCount)}/8 ${t('ISLES')}`;
+  livesLbl.textContent = `♥ ${String(state.lives)} Castle • ${String(ownedCount)}/8 Islands`;
   monVal.textContent = `${String(state.mon)}文`;
-  monDelta.textContent = `${proj.netMon >= 0 ? '+' : ''}${String(proj.netMon)}`;
-  monDelta.className = proj.netMon < 0 ? 'ledger-delta neg' : 'ledger-delta';
+  monDelta.textContent = `${proj.netMon >= 0 ? '+' : ''}${String(proj.netMon)}/turn`;
+  monDelta.className = proj.netMon < 0 ? 'res-delta neg' : 'res-delta';
 
   trustVal.textContent = `${String(Math.round(state.trust))}%`;
   trustDelta.textContent = `${proj.trustDelta >= 0 ? '+' : ''}${String(proj.trustDelta)}★`;
-  trustDelta.className = proj.trustDelta < 0 ? 'ledger-delta neg' : 'ledger-delta';
+  trustDelta.className = proj.trustDelta < 0 ? 'res-delta neg' : 'res-delta';
   trustFill.style.width = `${String(Math.round(state.trust))}%`;
   trustFill.className =
     state.trust >= 70 ? 'trust-fill high' : state.trust < 25 ? 'trust-fill low' : 'trust-fill';
 
-  const fairLocked = isTollLockedFair(state);
-  pactTag.textContent = state.activePact
-    ? `${FACTIONS[state.activePact.factionId].kanji} (${String(state.activePact.seasonsLeft)}S)`
-    : t('INDEPENDENT');
+  // Sid Meier Advisor Whisper
+  advisorBadge.textContent = tip.badge;
+  advisorText.textContent = tip.text;
+  advisorBar.classList.toggle('urgent', tip.focus === 'defend');
 
-  for (const btn of Array.from(document.querySelectorAll<HTMLButtonElement>('.policy-btn'))) {
-    const p = btn.dataset.policy as TollPolicy | undefined;
-    btn.classList.toggle('active', p === state.policy);
-    btn.disabled = state.phase !== 'planning' || (fairLocked && p !== 'fair');
-  }
-  policyDesc.textContent = fairLocked
-    ? t('Otomo Charter: Fair tolls locked for Nanban trade.')
-    : proj.boycottActive
-      ? t('MERCHANT BOYCOTT! Raise Trust above 25%!')
-      : t(TOLL_POLICIES[state.policy].desc);
-
+  // Bottom Bargaining & Sail CTAs
   if (state.envoyOffers.length > 0 && state.phase === 'planning') {
-    councilBtn.textContent = `📜 ${t('ENVOYS!')}`;
-    councilBtn.className = 'cmd-btn envoy';
+    councilBtn.textContent = `📜 BARGAIN (${String(state.envoyOffers.length)})`;
+    councilBtn.className = 'big-btn envoy';
   } else {
     councilBtn.textContent = `📜 ${t('COUNCIL')}`;
-    councilBtn.className = 'cmd-btn';
+    councilBtn.className = 'big-btn';
   }
-  admiraltyBtn.textContent = `⚓ ${t('NAVY')} ${String(state.fleets.length)}/${String(getNavalCap(state))}`;
 
   speedBtn.textContent = state.speedMult === 2 ? '2x' : '1x';
   speedBtn.classList.toggle('active', state.speedMult === 2);
 
   if (state.phase === 'resolving') {
     sailBtn.textContent = t('SAILING...');
+    sailBtn.className = 'big-btn';
     sailBtn.disabled = true;
   } else {
-    sailBtn.textContent = `${t('SAIL')} S${String(state.season)}`;
+    sailBtn.textContent = `⛵ ${t('SAIL')} S${String(state.season)}`;
+    sailBtn.className = tip.focus === 'sail' ? 'big-btn glow' : 'big-btn';
     sailBtn.disabled = state.phase !== 'planning';
   }
 }
 
 function syncAll(): void {
   syncRail();
-  syncInspector();
+  renderActiveTab();
 }
 
 function showEndScreen(): void {
@@ -751,13 +967,14 @@ function showEndScreen(): void {
 function startRun(level: MurakeepLevel): void {
   currentLevel = level;
   state = createGame(level);
+  activeTab = 'island';
+  lastCouncilSpeech = null;
   inRun = true;
   reported = false;
   titleOverlay.hidden = true;
   overOverlay.hidden = true;
   chronicleOverlay.hidden = true;
   councilOverlay.hidden = true;
-  admiraltyOverlay.hidden = true;
   pause.setAvailable(true);
   reportPlaying(true);
   unlockAudio();
@@ -766,12 +983,6 @@ function startRun(level: MurakeepLevel): void {
 
 function clientToWorld(clientX: number, clientY: number): { x: number; y: number } {
   const rect = canvas.getBoundingClientRect();
-  const isPortrait = window.matchMedia('(orientation: portrait)').matches;
-  if (isPortrait) {
-    const u = (clientY - rect.top) / Math.max(1, rect.height);
-    const v = 1 - (clientX - rect.left) / Math.max(1, rect.width);
-    return { x: u * WORLD_W, y: v * WORLD_H };
-  }
   const u = (clientX - rect.left) / Math.max(1, rect.width);
   const v = (clientY - rect.top) / Math.max(1, rect.height);
   return { x: u * WORLD_W, y: v * WORLD_H };
@@ -791,23 +1002,43 @@ canvas.addEventListener('pointerdown', (ev) => {
     }
   }
   state.selectedIslandId = bestId;
-  syncInspector();
+  activeTab = 'island';
+  syncAll();
 });
 
-for (const btn of Array.from(document.querySelectorAll<HTMLButtonElement>('.policy-btn'))) {
+for (const btn of Array.from(document.querySelectorAll<HTMLButtonElement>('.tab-btn'))) {
   btn.addEventListener('click', () => {
-    if (!inRun || pause.paused) return;
-    const p = btn.dataset.policy as TollPolicy | undefined;
-    if (p && setTollPolicy(state, p)) {
-      flushEvents();
-      syncAll();
-    }
+    const tab = btn.dataset.tab as DeskTab | undefined;
+    if (!tab) return;
+    activeTab = tab;
+    renderActiveTab();
   });
 }
 
+// Clicking the Advisor Bar jumps straight to the recommended action!
+advisorBar.addEventListener('click', () => {
+  if (!inRun || pause.paused) return;
+  const tip = getAdvisorTip(state);
+  if (tip.targetIslandId !== null) {
+    state.selectedIslandId = tip.targetIslandId;
+    activeTab = 'island';
+    syncAll();
+  } else if (tip.focus === 'bargain') {
+    lastCouncilSpeech = null;
+    renderCouncil();
+    councilOverlay.hidden = false;
+  } else if (tip.focus === 'fleet' || tip.focus === 'defend') {
+    activeTab = 'fleets';
+    renderActiveTab();
+  } else if (tip.focus === 'sail' && startSeasonResolution(state)) {
+    flushEvents();
+    syncAll();
+  }
+});
+
 councilBtn.addEventListener('click', () => {
   if (!inRun || pause.paused) return;
-  admiraltyOverlay.hidden = true;
+  lastCouncilSpeech = null;
   renderCouncil();
   councilOverlay.hidden = false;
 });
@@ -816,33 +1047,17 @@ buttonById('council-close').addEventListener('click', () => {
 });
 indepBtn.addEventListener('click', () => {
   if (stayIndependent(state)) {
+    lastCouncilSpeech = null;
     flushEvents();
     councilOverlay.hidden = true;
     syncAll();
   }
 });
 
-admiraltyBtn.addEventListener('click', () => {
-  if (!inRun || pause.paused) return;
-  councilOverlay.hidden = true;
-  renderAdmiralty();
-  admiraltyOverlay.hidden = false;
-});
-buttonById('adm-close').addEventListener('click', () => {
-  admiraltyOverlay.hidden = true;
-});
-
-cycleBtn.addEventListener('click', () => {
-  if (!inRun || pause.paused) return;
-  state.selectedIslandId = (state.selectedIslandId + 1) % ISLANDS.length;
-  syncInspector();
-});
-
 sailBtn.addEventListener('click', () => {
   if (!inRun || pause.paused) return;
   unlockAudio();
   councilOverlay.hidden = true;
-  admiraltyOverlay.hidden = true;
   if (startSeasonResolution(state)) {
     flushEvents();
     syncAll();
@@ -881,10 +1096,6 @@ window.addEventListener('keydown', (ev) => {
       councilOverlay.hidden = true;
       return;
     }
-    if (admiraltyOverlay.hidden === false) {
-      admiraltyOverlay.hidden = true;
-      return;
-    }
   }
   if (!inRun) return;
   if (ev.key === 'p' || ev.key === 'P' || ev.key === 'Escape') {
@@ -892,19 +1103,11 @@ window.addEventListener('keydown', (ev) => {
     return;
   }
   if (pause.paused) return;
-  if (ev.key === 'c' || ev.key === 'C' || ev.key === 'b' || ev.key === 'B') {
-    admiraltyOverlay.hidden = true;
+  if (ev.key === 'b' || ev.key === 'B' || ev.key === 'c' || ev.key === 'C') {
+    lastCouncilSpeech = null;
     renderCouncil();
     councilOverlay.hidden = councilOverlay.hidden === false;
-  } else if (ev.key === 'a' || ev.key === 'A') {
-    councilOverlay.hidden = true;
-    renderAdmiralty();
-    admiraltyOverlay.hidden = admiraltyOverlay.hidden === false;
-  } else if (
-    ev.key === ' ' &&
-    councilOverlay.hidden !== false &&
-    admiraltyOverlay.hidden !== false
-  ) {
+  } else if (ev.key === ' ' && councilOverlay.hidden !== false) {
     ev.preventDefault();
     if (startSeasonResolution(state)) {
       flushEvents();
@@ -913,7 +1116,8 @@ window.addEventListener('keydown', (ev) => {
   } else if (ev.key === 'Tab') {
     ev.preventDefault();
     state.selectedIslandId = (state.selectedIslandId + 1) % ISLANDS.length;
-    syncInspector();
+    activeTab = 'island';
+    syncAll();
   }
 });
 
@@ -929,6 +1133,7 @@ startLoop(
       if (state.phase !== lastPhase || state.season !== lastSeason) {
         if (state.season !== lastSeason) {
           reportProgress(state.seasonsCleared, state.level.seasons);
+          lastCouncilSpeech = null;
         }
         lastPhase = state.phase;
         lastSeason = state.season;

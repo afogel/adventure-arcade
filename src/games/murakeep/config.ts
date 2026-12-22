@@ -697,6 +697,7 @@ export interface FactionSpec {
   readonly id: FactionId;
   readonly name: string;
   readonly kanji: string;
+  readonly color: string;
   readonly speaker: 0 | 1 | 2 | 3;
   readonly rival: FactionId;
   readonly leverageType: 'military' | 'trade' | 'territory';
@@ -722,6 +723,10 @@ export interface FactionSpec {
   readonly catchSummary: string;
   readonly capstoneTitle: string;
   readonly capstoneSummary: string;
+  readonly quoteOpen: string;
+  readonly quoteSweet: string;
+  readonly quoteBidWin: string;
+  readonly quoteWalk: string;
 }
 
 export const FACTIONS: Readonly<Record<FactionId, FactionSpec>> = {
@@ -729,6 +734,7 @@ export const FACTIONS: Readonly<Record<FactionId, FactionSpec>> = {
     id: 'mori',
     name: 'MORI CLAN',
     kanji: '毛利',
+    color: '#d4382c',
     speaker: 0,
     rival: 'oda',
     leverageType: 'military',
@@ -754,11 +760,17 @@ export const FACTIONS: Readonly<Record<FactionId, FactionSpec>> = {
     catchSummary: 'Angers Oda (-16 Standing) -> heavier Oda raids',
     capstoneTitle: 'Mori Grand Admiral',
     capstoneSummary: '+180文 War Chest & Free Sekibune Cruiser!',
+    quoteOpen: '“Hold the Seto tide for Aki, Sea-Lord — our silver chest stands open.”',
+    quoteSweet: '“Hah! Your navy commands respect. Take the Grand Stipend and burn Oda’s sails!”',
+    quoteBidWin:
+      '“You dare show me their seal?! Fine — take our richest war chest and banish them!”',
+    quoteWalk: '“Too greedy for a reef lord! Mori keeps its silver this season.”',
   },
   oda: {
     id: 'oda',
     name: 'ODA NOBUNAGA',
     kanji: '織田',
+    color: '#9b59d6',
     speaker: 1,
     rival: 'mori',
     leverageType: 'military',
@@ -784,11 +796,17 @@ export const FACTIONS: Readonly<Record<FactionId, FactionSpec>> = {
     catchSummary: '25文 hawk gift, -8★ Trust & angers Mori (-16)',
     capstoneTitle: 'Ironclad Charter',
     capstoneSummary: 'Free Atakebune Flagship & Oda Truce!',
+    quoteOpen: '“Send Nobunaga a falcon gift and our ironclads will pass Noshima in peace.”',
+    quoteSweet: '“Bold! Nobunaga admires steel nerves — keep your coins, take our forge discount.”',
+    quoteBidWin:
+      '“Playing rivals in my face? Clever pirate — take Oda’s Grand Truce before I reconsider.”',
+    quoteWalk: '“Refuse Oda’s grace and answer to our ironclads on the open strait!”',
   },
   otomo: {
     id: 'otomo',
     name: 'OTOMO SORIN',
     kanji: '大友',
+    color: '#3498db',
     speaker: 2,
     rival: 'kurushima',
     leverageType: 'trade',
@@ -814,11 +832,19 @@ export const FACTIONS: Readonly<Record<FactionId, FactionSpec>> = {
     catchSummary: 'Locked to FAIR toll (3 seasons) • cools Kurushima',
     capstoneTitle: 'Golden Carrack Monopoly',
     capstoneSummary: '+160文 Silver Bullion & +20★ Sea-Trust!',
+    quoteOpen:
+      '“Promise fair Hozen tolls, and our Portuguese carracks will fill your harbors with silk.”',
+    quoteSweet:
+      '“Your ports are renowned across Kyushu! We double the silver cargo under Noshima’s flag.”',
+    quoteBidWin:
+      '“We cannot lose the Seto lane to rivals — accept our Grand Nanban Charter at once!”',
+    quoteWalk: '“Merchants seek honest harbors. Our carracks will anchor elsewhere!”',
   },
   kurushima: {
     id: 'kurushima',
     name: 'KURUSHIMA HOUSE',
     kanji: '来島',
+    color: '#e08e2c',
     speaker: 3,
     rival: 'otomo',
     leverageType: 'territory',
@@ -844,6 +870,11 @@ export const FACTIONS: Readonly<Record<FactionId, FactionSpec>> = {
     catchSummary: 'Shares strait spoils • cools Otomo (-10)',
     capstoneTitle: 'United Murakami Armada',
     capstoneSummary: 'Free Sekibune + Kohaya & +12% all yields!',
+    quoteOpen: '“Three Murakami houses sail stronger together — take our oars and rule the Geiyo!”',
+    quoteSweet: '“Deal! With your islands growing, we’ll send a full Sekibune war cruiser too!”',
+    quoteBidWin:
+      '“Ha! Sending those outsiders packing? We’ll bring our finest Sekibune to your pier!”',
+    quoteWalk: '“Careful, cousin — push Kurushima too far and we’ll sail our own flag!”',
   },
 };
 

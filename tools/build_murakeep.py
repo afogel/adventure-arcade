@@ -231,6 +231,11 @@ def build_civ() -> Image.Image:
     )
 
 
+def build_council() -> Image.Image:
+    raw = load("945-murakeep-council.jpg")
+    return raw.resize((768, 432), Image.Resampling.LANCZOS)
+
+
 def build_cover() -> Image.Image:
     raw = load("943-murakeep-cover.jpg")
     side = min(raw.width, raw.height)
@@ -246,6 +251,7 @@ def main() -> None:
     towers, ships = build_units()
     cast = build_cast()
     civ = build_civ()
+    council = build_council()
     cover = build_cover()
 
     chart.save(PREVIEW / "murakeep-chart.png")
@@ -253,6 +259,7 @@ def main() -> None:
     ships.save(PREVIEW / "murakeep-ships.png")
     cast.save(PREVIEW / "murakeep-cast.png")
     civ.save(PREVIEW / "murakeep-civ.png")
+    council.save(PREVIEW / "murakeep-council.png")
     cover.save(COVER, optimize=True)
 
     write_assets(
@@ -263,8 +270,9 @@ def main() -> None:
             "SHIPS_IMG": data_uri(ships, "PNG"),
             "CAST_IMG": data_uri(cast, "PNG"),
             "CIV_IMG": data_uri(civ, "PNG"),
+            "COUNCIL_IMG": data_uri(council, "JPEG", quality=84),
         },
-        "Murakeep! pixel-art images built by tools/build_murakeep.py from sheets 940-944.",
+        "Murakeep! pixel-art images built by tools/build_murakeep.py from sheets 940-945.",
     )
     print(f"Wrote {ASSETS} ({ASSETS.stat().st_size:,} bytes)")
     print(f"Wrote {COVER} ({COVER.stat().st_size:,} bytes)")
