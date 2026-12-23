@@ -626,8 +626,15 @@
           gap: 6px;
         }
         .draft-card .draft-name {
-          font-size: 10.5px;
+          font-size: 9.5px;
           line-height: 1.25;
+          overflow-wrap: anywhere;
+        }
+        .draft-icon-row {
+          gap: 6px;
+        }
+        .draft-icon-row .sheet-nav {
+          min-width: 0;
         }
         .draft-card .ghost-btn {
           font-size: 8.5px;
@@ -708,6 +715,28 @@
         gap: 8px;
         min-width: 0;
         overflow: hidden;
+      }
+      .draft-icon-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .draft-icon {
+        width: 48px;
+        height: 48px;
+        flex: none;
+        image-rendering: pixelated;
+        background: radial-gradient(circle at 50% 60%, #2d1e12 0%, #140c07 100%);
+        border: 1.5px solid var(--brass);
+        border-radius: 4px;
+        padding: 2px;
+      }
+      @media (max-width: 560px) {
+        .draft-icon {
+          width: 40px;
+          height: 40px;
+        }
       }
       .draft-card.active {
         border-color: var(--yellow);

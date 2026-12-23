@@ -286,6 +286,38 @@ function renderShipIcon(
   return c;
 }
 
+function renderStripIcon(
+  imgRef: HTMLImageElement,
+  idx: number,
+  cls = 'draft-icon',
+): HTMLCanvasElement {
+  const c = el('canvas', cls);
+  c.width = 64;
+  c.height = 64;
+  const draw = (): void => {
+    const g = c.getContext('2d');
+    if (!g) return;
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, 64, 64);
+    if (imgRef.complete && imgRef.naturalWidth > 0) {
+      g.drawImage(imgRef, idx * 64, 0, 64, 64, 0, 0, 64, 64);
+    }
+  };
+  if (imgRef.complete) draw();
+  else imgRef.addEventListener('load', draw, { once: true });
+  return c;
+}
+
+function renderDistrictIcon(kind: Exclude<DistrictKind, 'none'>): HTMLCanvasElement {
+  const idx = DISTRICT_ORDER.indexOf(kind);
+  return renderStripIcon(ART_REFS.districts, idx >= 0 ? idx : 0);
+}
+
+function renderDoctrineIcon(id: (typeof DOCTRINE_ORDER)[number]): HTMLCanvasElement {
+  const idx = DOCTRINE_ORDER.indexOf(id);
+  return renderStripIcon(ART_REFS.doctrines, idx >= 0 ? idx : 0);
+}
+
 // Mount static Title Cast, Advisor Portrait (Ariel & Arielle), House buttons, and Chronicle
 for (const i of [0, 1, 2, 3] as const) {
   add(titleCast, renderCastPortrait(i, 'cast-pic'));
@@ -568,6 +600,7 @@ function renderDistrictModal(): void {
     const card = el('div', `draft-card${isBuilt ? ' built' : ''}`);
     const top = el('div', 'draft-top');
     const help = makeHelpToggle(levelIdx === 0 ? spec.descLv1 : spec.descLv2);
+    const iconRow = el('div', 'draft-icon-row');
     const titleWrap = el('div', 'sheet-nav');
     add(
       titleWrap,
@@ -578,7 +611,8 @@ function renderDistrictModal(): void {
       ),
       help.btn,
     );
-    add(top, titleWrap, chip(maxed ? 'MAX' : `${String(cost ?? 0)}文`, maxed ? 'green' : 'gold'));
+    add(iconRow, renderDistrictIcon(kind), titleWrap);
+    add(top, iconRow, chip(maxed ? 'MAX' : `${String(cost ?? 0)}文`, maxed ? 'green' : 'gold'));
     const chipsRow = el('div', 'sheet-chips');
     for (const c of districtChips(kind, levelIdx)) add(chipsRow, c);
     if (kind === 'shipyard') add(chipsRow, chip(levelIdx === 0 ? 'Sekibune' : 'Atakebune', 'cyan'));
@@ -806,9 +840,11 @@ function renderNavyModal(): void {
       const card = el('div', `draft-card${owned ? ' built' : ''}`);
       const top = el('div', 'draft-top');
       const help = makeHelpToggle(spec.desc);
+      const iconRow = el('div', 'draft-icon-row');
       const titleWrap = el('div', 'sheet-nav');
       add(titleWrap, el('div', 'draft-name', `${spec.kanji} ${spec.name}`), help.btn);
-      add(top, titleWrap, chip(owned ? 'ACTIVE' : `${String(cost)}文`, owned ? 'green' : 'gold'));
+      add(iconRow, renderDoctrineIcon(id), titleWrap);
+      add(top, iconRow, chip(owned ? 'ACTIVE' : `${String(cost)}文`, owned ? 'green' : 'gold'));
       const chipsRow = el('div', 'sheet-chips');
       for (const c of doctrineChips(id)) add(chipsRow, c);
       const btn = el(
