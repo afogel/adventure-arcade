@@ -32,7 +32,10 @@ import {
   getRepairCost,
   isCrisisSeason,
   isTollLockedFair,
+  DIPLOMATIC_GIFT_COST,
+  DIPLOMATIC_GIFT_STANDING,
   projectSeason,
+  sendDiplomaticGift,
   setTollPolicy,
   signPact,
   startBiddingWar,
@@ -135,13 +138,13 @@ void test('persistent faction diplomacy supports Bidding Wars, Otomo fair-lock, 
   const levBefore = getBoardLeverageBreakdown(state, 'mori').chance;
   assert.ok(levBefore >= 18 && levBefore <= 94);
 
-  // Start Bidding War favoring Mori: guarantees sweetened Mori & angers Oda (-18 + retaliation)
+  // Start Bidding War favoring Mori: guarantees sweetened Mori & angers Oda (-26 + retaliation)
   assert.equal(canStartBiddingWar(state), true);
   const odaBefore = state.factions.oda.standing;
   assert.equal(startBiddingWar(state, 'mori'), true);
   assert.equal(state.envoyOffers[0]?.sweetened, true);
   assert.equal(state.envoyOffers[1]?.walkedOut, true);
-  assert.equal(state.factions.oda.standing, odaBefore - 18);
+  assert.equal(state.factions.oda.standing, odaBefore - 26);
   assert.equal(state.retaliationFaction, 'oda');
 
   // Sign sweetened Mori Pact -> +125 Mon & standing rises
@@ -376,4 +379,39 @@ void test('expansion twists: overextension upkeep, diplomatic turf, and rival ne
   assert.equal(startSeasonResolution(race), true);
   for (let i = 0; i < 90; i++) stepGame(race, 0.05);
   assert.equal(getIsland(race, warnedId)?.owner, 'rival');
+});
+
+void test('strategic diplomacy: 1/season gift, bidding war cooldown/cost, and Oathbreaker penalty', () => {
+  const s = createGame(LEVELS[0]);
+  const startMon = s.mon;
+  const odaBefore = s.factions.oda.standing;
+  assert.equal(sendDiplomaticGift(s, 'oda'), true);
+  assert.equal(s.mon, startMon - DIPLOMATIC_GIFT_COST);
+  assert.equal(s.factions.oda.standing, odaBefore + DIPLOMATIC_GIFT_STANDING);
+  assert.equal(sendDiplomaticGift(s, 'oda'), false); // once per season
+
+  // Bidding war has real teeth (-26 rival, -8% Trust) and triggers 3-season cooldown
+  const firstOffer = s.envoyOffers[0];
+  const secondOffer = s.envoyOffers[1];
+  assert.ok(firstOffer && secondOffer);
+  const trustBeforeBid = s.trust;
+  const rivalBeforeBid = s.factions[secondOffer.factionId].standing;
+  assert.equal(startBiddingWar(s, firstOffer.factionId), true);
+  assert.equal(s.biddingWarCooldown, 3);
+  assert.equal(s.trust, trustBeforeBid - 8);
+  assert.equal(s.factions[secondOffer.factionId].standing, rivalBeforeBid - 26);
+  assert.equal(canStartBiddingWar(s), false);
+
+  // Oathbreaker penalty when breaking an active pact with a different house early
+  s.activePact = { factionId: 'otomo', sweetened: false, seasonsLeft: 2 };
+  s.envoyOffers = [
+    { factionId: 'mori', sweetened: false, walkedOut: false, bidded: false, isCapstone: false },
+  ];
+  const otomoBefore = s.factions.otomo.standing;
+  const otomoBetrayalsBefore = s.factions.otomo.betrayals;
+  const trustBeforeBreak = s.trust;
+  assert.equal(signPact(s, 'mori'), true);
+  assert.equal(s.factions.otomo.standing, otomoBefore - 12);
+  assert.equal(s.factions.otomo.betrayals, otomoBetrayalsBefore + 1);
+  assert.ok(s.trust < trustBeforeBreak);
 });
