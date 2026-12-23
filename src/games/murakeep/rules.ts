@@ -181,6 +181,7 @@ export interface SeasonLedger {
 export interface SeasonProjection {
   readonly grossIncome: number;
   readonly upkeep: number;
+  readonly overextensionUpkeep: number;
   readonly netMon: number;
   readonly trustDelta: number;
   readonly threatLane: LaneId;
@@ -229,6 +230,7 @@ export interface GameState {
   islands: IslandState[];
   fleets: FleetUnit[];
   doctrines: DoctrineId[];
+  rivalClaimTargetId: number | null;
   factions: Record<FactionId, FactionState>;
   activePact: ActivePact | null;
   envoyOffers: EnvoyOffer[];
@@ -592,6 +594,34 @@ export function isIslandReachable(state: GameState, islandId: number): boolean {
   return false;
 }
 
+export const FREE_ISLAND_CAP = 3;
+export const OVEREXTENSION_PER_ISLAND = 8;
+
+export function getOverextensionUpkeep(playerIslandCount: number): number {
+  return Math.max(0, playerIslandCount - FREE_ISLAND_CAP) * OVEREXTENSION_PER_ISLAND;
+}
+
+export interface IslandTurf {
+  readonly factionId: FactionId;
+  readonly delta: number;
+  readonly rivalId: FactionId;
+  readonly rivalDelta: number;
+}
+
+const ISLAND_TURF: Readonly<Record<number, IslandTurf>> = {
+  1: { factionId: 'kurushima', delta: 8, rivalId: 'otomo', rivalDelta: -6 }, // Taizaki
+  2: { factionId: 'mori', delta: 8, rivalId: 'oda', rivalDelta: -4 }, // Innoshima
+  3: { factionId: 'otomo', delta: 8, rivalId: 'kurushima', rivalDelta: -4 }, // Oshima Bay
+  4: { factionId: 'oda', delta: -10, rivalId: 'mori', rivalDelta: 6 }, // Hakatajima
+  5: { factionId: 'oda', delta: -12, rivalId: 'mori', rivalDelta: 6 }, // Omishima
+  6: { factionId: 'kurushima', delta: -10, rivalId: 'otomo', rivalDelta: 8 }, // Kurushima
+  7: { factionId: 'oda', delta: -10, rivalId: 'mori', rivalDelta: 6 }, // Iwagi Cape
+};
+
+export function getIslandTurf(islandId: number): IslandTurf | null {
+  return ISLAND_TURF[islandId] ?? null;
+}
+
 export function canClaimIsland(state: GameState, islandId: number): boolean {
   if (state.phase !== 'planning') return false;
   const isl = getIsland(state, islandId);
@@ -866,6 +896,7 @@ export function createGame(level: MurakeepLevel): GameState {
     islands,
     fleets,
     doctrines: [],
+    rivalClaimTargetId: null,
     factions,
     activePact: null,
     envoyOffers: [],
@@ -926,6 +957,20 @@ export function claimIsland(state: GameState, islandId: number): boolean {
   state.mon -= cost;
   isl.owner = 'player';
   isl.fortLevel = 1;
+  if (state.rivalClaimTargetId === islandId) state.rivalClaimTargetId = null;
+  const turf = getIslandTurf(islandId);
+  if (turf) {
+    state.factions[turf.factionId].standing = clamp(
+      state.factions[turf.factionId].standing + turf.delta,
+      -100,
+      100,
+    );
+    state.factions[turf.rivalId].standing = clamp(
+      state.factions[turf.rivalId].standing + turf.rivalDelta,
+      -100,
+      100,
+    );
+  }
   state.islandsClaimed += 1;
   state.score += 120;
   state.events.push('claim');
@@ -959,6 +1004,19 @@ export function bribeRivalIsland(state: GameState, islandId: number): boolean {
   isl.owner = 'player';
   isl.fortLevel = 1;
   isl.rivalPower = 0;
+  const turf = getIslandTurf(islandId);
+  if (turf) {
+    state.factions[turf.factionId].standing = clamp(
+      state.factions[turf.factionId].standing + turf.delta,
+      -100,
+      100,
+    );
+    state.factions[turf.rivalId].standing = clamp(
+      state.factions[turf.rivalId].standing + turf.rivalDelta,
+      -100,
+      100,
+    );
+  }
   state.islandsClaimed += 1;
   state.trust = clamp(state.trust + 4, 0, 100);
   state.score += 160;
@@ -1403,11 +1461,11 @@ export function projectSeason(state: GameState): SeasonProjection {
     gross += Math.round(28 * ev.tradeMult * pactTradeMult);
   }
 
-  // Fleet mission income & upkeep
-  let upkeep = 0;
+  // Fleet mission income & upkeep + overextension garrison upkeep (wide vs. tall trade-off)
+  let fleetUpkeep = 0;
   for (const fl of state.fleets) {
     const spec = SHIP_CLASSES[fl.kind];
-    upkeep += spec.upkeep;
+    fleetUpkeep += spec.upkeep;
     if (fl.order === 'escort') {
       gross += Math.round(
         (14 + spec.escortBonus) * kashokiMult * ev.tradeMult * (boycottActive ? 0.6 : 1),
@@ -1420,6 +1478,8 @@ export function projectSeason(state: GameState): SeasonProjection {
       trustDelta -= state.level.id === 'kurushima' ? 1 : 3;
     }
   }
+  const overextensionUpkeep = getOverextensionUpkeep(getPlayerIslands(state).length);
+  const upkeep = fleetUpkeep + overextensionUpkeep;
 
   // Incoming Raid Power on threatLane
   const seasonScale = 1 + (state.season - 1) * 0.22;
@@ -1437,6 +1497,7 @@ export function projectSeason(state: GameState): SeasonProjection {
   return {
     grossIncome: Math.max(0, Math.round(gross)),
     upkeep,
+    overextensionUpkeep,
     netMon: Math.max(0, Math.round(gross)) - upkeep,
     trustDelta,
     threatLane: ev.threatLane,
@@ -1776,10 +1837,56 @@ function commitSeasonOutcome(state: GameState): void {
   // Record Season Ledger with itemized breakdown for the post-sail "Why It Happened" card
   const preProj = projectSeason(state);
   const rivalBeats: string[] = [];
-  if (preProj.odaBlockade) rivalBeats.push('☠ Oda Blockade (-18文)');
-  if (preProj.otomoGalleon) rivalBeats.push('★ Otomo Galleon (+20文)');
-  if (preProj.kurushimaAid) rivalBeats.push('⚔ Kurushima Raid Aid (+20%)');
-  if (preProj.crisisActive) rivalBeats.push('🔥 Hideyoshi Crisis!');
+
+  // Rival race for unclaimed neutral islands bordering rival strongholds
+  if (state.rivalClaimTargetId !== null) {
+    const targetIsl = getIsland(state, state.rivalClaimTargetId);
+    const targetDef = getIslandDef(state.rivalClaimTargetId);
+    if (targetIsl?.owner === 'neutral' && targetDef) {
+      targetIsl.owner = 'rival';
+      targetIsl.fortLevel = 1;
+      targetIsl.rivalPower = 8 + state.season;
+      state.fx.push({
+        kind: 'ring',
+        x: targetDef.x,
+        y: targetDef.y,
+        radius: 26,
+        color: '#ff5f57',
+        age: 0,
+        duration: 0.85,
+      });
+      state.popups.push({
+        text: `${targetDef.name.toUpperCase()} LOST!`,
+        x: targetDef.x,
+        y: targetDef.y - 16,
+        color: '#ff5f57',
+        age: 0,
+        duration: 1.7,
+      });
+      rivalBeats.push(`Rival seized ${targetDef.name}!`);
+    }
+    state.rivalClaimTargetId = null;
+  }
+  const rivalOwnedIds = new Set(state.islands.filter((i) => i.owner === 'rival').map((i) => i.id));
+  const openBorderIslands = state.islands.filter((i) => {
+    if (i.owner !== 'neutral') return false;
+    const def = getIslandDef(i.id);
+    return def?.neighbors.some((n) => rivalOwnedIds.has(n)) === true;
+  });
+  if (openBorderIslands.length > 0) {
+    openBorderIslands.sort((a, b) => a.id - b.id);
+    const nextThreat = openBorderIslands[0];
+    if (nextThreat) {
+      state.rivalClaimTargetId = nextThreat.id;
+      const ntDef = getIslandDef(nextThreat.id);
+      if (ntDef) rivalBeats.push(`Rival eyes ${ntDef.name}`);
+    }
+  }
+
+  if (preProj.odaBlockade) rivalBeats.push('Oda Blockade (-18 Mon)');
+  if (preProj.otomoGalleon) rivalBeats.push('Otomo Galleon (+20 Mon)');
+  if (preProj.kurushimaAid) rivalBeats.push('Kurushima Raid Aid (+20%)');
+  if (preProj.crisisActive) rivalBeats.push('Hideyoshi Crisis!');
   const breakdown: { label: string; value: number }[] = [];
   const basePlusOther =
     out.grossIncome -
@@ -1789,12 +1896,16 @@ function commitSeasonOutcome(state: GameState): void {
     (preProj.odaBlockade ? 18 : 0);
   if (basePlusOther !== 0) breakdown.push({ label: 'Islands & Tolls/Trade', value: basePlusOther });
   if (preProj.monopolyBonus > 0)
-    breakdown.push({ label: '🔗 Strait Monopoly', value: preProj.monopolyBonus });
+    breakdown.push({ label: 'Strait Monopoly', value: preProj.monopolyBonus });
   if (preProj.galleonBonus > 0)
-    breakdown.push({ label: '⛵ Escort Galleon', value: preProj.galleonBonus });
-  if (preProj.otomoGalleon) breakdown.push({ label: '★ Otomo Bonus', value: 20 });
-  if (preProj.odaBlockade) breakdown.push({ label: '☠ Oda Blockade', value: -18 });
-  if (out.upkeep > 0) breakdown.push({ label: '⚓ Fleet Upkeep', value: -out.upkeep });
+    breakdown.push({ label: 'Escort Galleon', value: preProj.galleonBonus });
+  if (preProj.otomoGalleon) breakdown.push({ label: 'Otomo Bonus', value: 20 });
+  if (preProj.odaBlockade) breakdown.push({ label: 'Oda Blockade', value: -18 });
+  const fleetOnlyUpkeep = Math.max(0, out.upkeep - preProj.overextensionUpkeep);
+  if (fleetOnlyUpkeep > 0) breakdown.push({ label: 'Fleet Upkeep', value: -fleetOnlyUpkeep });
+  if (preProj.overextensionUpkeep > 0) {
+    breakdown.push({ label: 'Overextension Upkeep', value: -preProj.overextensionUpkeep });
+  }
   state.lastLedger = {
     season: state.season,
     year: seasonYear(state),
