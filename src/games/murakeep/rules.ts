@@ -73,6 +73,7 @@ export interface FleetUnit {
   order: FleetOrder;
   hp: number;
   readonly maxHp: number;
+  veterancy: number;
 }
 
 export interface FactionState {
@@ -174,6 +175,7 @@ export interface SeasonLedger {
   readonly castleDamage: number;
   readonly capturedCount: number;
   readonly rivalBeat: string;
+  readonly breakdown: readonly { readonly label: string; readonly value: number }[];
 }
 
 export interface SeasonProjection {
@@ -500,6 +502,7 @@ export function getFleetPower(state: GameState, fleet: FleetUnit, vsIronclad = f
   if (getIslandAdjacency(state, fleet.islandId).armedYard) {
     power += 2;
   }
+  power += fleet.veterancy * 2;
   return Math.round(power);
 }
 
@@ -815,6 +818,7 @@ export function createGame(level: MurakeepLevel): GameState {
       order: idx === 0 ? 'escort' : 'patrol',
       hp: spec.maxHp,
       maxHp: spec.maxHp,
+      veterancy: 0,
     };
   });
 
@@ -1071,6 +1075,7 @@ export function commissionShip(state: GameState, kind: ShipClass, islandId?: num
     order: kind === 'kohaya' ? 'escort' : 'patrol',
     hp: spec.maxHp,
     maxHp: spec.maxHp,
+    veterancy: 0,
   });
   state.score += 80;
   state.events.push('ship');
@@ -1209,6 +1214,7 @@ function grantBonusShip(state: GameState, kind: ShipClass): void {
     order: 'patrol',
     hp: spec.maxHp,
     maxHp: spec.maxHp,
+    veterancy: 0,
   });
 }
 
@@ -1692,7 +1698,8 @@ function commitSeasonOutcome(state: GameState): void {
     }
   }
 
-  // Apply raid outcome
+  // Apply raid outcome & award Fleet Veteran Stars (★ +2P each, max 3)
+  const capSet = new Set(out.capturedIslands);
   if (out.raidRepelled) {
     state.raidsRepelled += 1;
     state.score += 120 + out.raidPower * 2;
@@ -1707,6 +1714,17 @@ function commitSeasonOutcome(state: GameState): void {
       age: 0,
       duration: 1.5,
     });
+  }
+  for (const fl of state.fleets) {
+    const capturedHere = fl.order === 'claim' && capSet.has(fl.islandId);
+    const flDef = getIslandDef(fl.islandId);
+    const defendedRaid =
+      out.raidRepelled &&
+      (fl.order === 'patrol' || fl.order === 'escort') &&
+      flDef?.lanes.includes(out.threatLane) === true;
+    if ((capturedHere || defendedRaid) && fl.veterancy < 3) {
+      fl.veterancy += 1;
+    }
   }
 
   // Policy standing ripple with Otomo
@@ -1745,13 +1763,28 @@ function commitSeasonOutcome(state: GameState): void {
     return;
   }
 
-  // Record Season Ledger for the post-sail "Why It Happened" card
+  // Record Season Ledger with itemized breakdown for the post-sail "Why It Happened" card
   const preProj = projectSeason(state);
   const rivalBeats: string[] = [];
   if (preProj.odaBlockade) rivalBeats.push('☠ Oda Blockade (-18文)');
   if (preProj.otomoGalleon) rivalBeats.push('★ Otomo Galleon (+20文)');
   if (preProj.kurushimaAid) rivalBeats.push('⚔ Kurushima Raid Aid (+20%)');
   if (preProj.crisisActive) rivalBeats.push('🔥 Hideyoshi Crisis!');
+  const breakdown: { label: string; value: number }[] = [];
+  const basePlusOther =
+    out.grossIncome -
+    preProj.monopolyBonus -
+    preProj.galleonBonus -
+    (preProj.otomoGalleon ? 20 : 0) +
+    (preProj.odaBlockade ? 18 : 0);
+  if (basePlusOther !== 0) breakdown.push({ label: 'Islands & Tolls/Trade', value: basePlusOther });
+  if (preProj.monopolyBonus > 0)
+    breakdown.push({ label: '🔗 Strait Monopoly', value: preProj.monopolyBonus });
+  if (preProj.galleonBonus > 0)
+    breakdown.push({ label: '⛵ Escort Galleon', value: preProj.galleonBonus });
+  if (preProj.otomoGalleon) breakdown.push({ label: '★ Otomo Bonus', value: 20 });
+  if (preProj.odaBlockade) breakdown.push({ label: '☠ Oda Blockade', value: -18 });
+  if (out.upkeep > 0) breakdown.push({ label: '⚓ Fleet Upkeep', value: -out.upkeep });
   state.lastLedger = {
     season: state.season,
     year: seasonYear(state),
@@ -1771,6 +1804,7 @@ function commitSeasonOutcome(state: GameState): void {
     castleDamage: out.castleDamage,
     capturedCount: out.capturedIslands.length,
     rivalBeat: rivalBeats.join(' · '),
+    breakdown,
   };
 
   // Advance to next Season!

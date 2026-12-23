@@ -301,4 +301,41 @@ void test('Sid Meier depth: adjacency, tides, crisis, rival memory, gamble, and 
   assert.equal(state.lastLedger.galleonEarned, 80);
   assert.equal(state.lastLedger.odaBlockade, true);
   assert.equal(state.galleonGamble, false);
+
+  // Itemized breakdown sums cleanly to netMon
+  const sumBreakdown = state.lastLedger.breakdown.reduce((acc, b) => acc + b.value, 0);
+  assert.equal(sumBreakdown, state.lastLedger.netMon);
+});
+
+void test('fleet veteran stars reward surviving defenders and captors, and strategies diverge cleanly', () => {
+  const s = createGame(LEVELS[0]);
+  const defender = s.fleets[0];
+  assert.ok(defender);
+  defender.order = 'patrol';
+  const beforeStars = defender.veterancy;
+  assert.equal(startSeasonResolution(s), true);
+  for (let i = 0; i < 90; i++) stepGame(s, 0.05);
+  assert.equal(defender.veterancy, beforeStars + 1);
+
+  // Dominant-strategy simulation: compare Fair+Trade vs Extort+Raid over 4 seasons (no Turn 3 win!)
+  const runSim = (policy: 'fair' | 'extort'): { mon: number; trust: number; wonEarly: boolean } => {
+    const sim = createGame(LEVELS[0]);
+    setTollPolicy(sim, policy);
+    for (let t = 0; t < 4; t++) {
+      if (sim.phase !== 'planning') break;
+      if (policy === 'extort') {
+        for (const fl of sim.fleets) fl.order = 'raid';
+      }
+      assert.equal(startSeasonResolution(sim), true);
+      for (let i = 0; i < 90; i++) stepGame(sim, 0.05);
+    }
+    return { mon: sim.mon, trust: sim.trust, wonEarly: sim.phase === 'won' };
+  };
+
+  const fair = runSim('fair');
+  const extort = runSim('extort');
+  assert.equal(fair.wonEarly, false);
+  assert.equal(extort.wonEarly, false);
+  assert.ok(fair.trust > extort.trust);
+  assert.ok(extort.mon > 0);
 });

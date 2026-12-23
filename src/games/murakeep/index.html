@@ -1911,9 +1911,15 @@
         <div class="scroll-box" style="max-width: 500px">
           <div class="modal-head">
             <div id="ledger-title" class="modal-title">SEASON LEDGER</div>
-            <button id="ledger-close" class="ghost-btn primary" type="button">NEXT →</button>
+            <div style="display: flex; gap: 6px; align-items: center">
+              <button id="ledger-help" class="help-toggle" type="button" title="Income breakdown">
+                ?
+              </button>
+              <button id="ledger-close" class="ghost-btn primary" type="button">NEXT →</button>
+            </div>
           </div>
           <div id="ledger-grid" class="ledger-grid"></div>
+          <div id="ledger-breakdown" class="flavor-note" style="width: 100%" hidden></div>
         </div>
       </div>
 
@@ -1969,6 +1975,12 @@
           </div>
           <div class="vig-body">
             <div id="vig-quote" class="vig-quote"></div>
+            <div id="vig-extras" class="howto-goals-grid" hidden>
+              <div class="goal-pill"><span>👑 DOMINION</span><span>6🏝 + 3🏰 · S6+</span></div>
+              <div class="goal-pill"><span>💰 WEALTH</span><span>1250文 + ★85%</span></div>
+              <div class="goal-pill"><span>🤝 KINGMAKER</span><span>75 + 4🏝 · S6+</span></div>
+              <div class="goal-pill"><span>⏳ 1588</span><span>♥ &gt; 0</span></div>
+            </div>
             <button id="vig-continue" class="ghost-btn primary" type="button">CONTINUE →</button>
           </div>
         </div>

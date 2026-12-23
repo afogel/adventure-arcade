@@ -162,6 +162,8 @@ const howtoModal = byId('howto-modal');
 const ledgerModal = byId('ledger-modal');
 const ledgerTitle = byId('ledger-title');
 const ledgerGrid = byId('ledger-grid');
+const ledgerHelp = buttonById('ledger-help');
+const ledgerBreakdown = byId('ledger-breakdown');
 const briefCrisis = byId('brief-crisis');
 const briefGamble = buttonById('brief-gamble');
 const briefGambleVal = byId('brief-gamble-val');
@@ -172,6 +174,7 @@ const vigPicSlot = byId('vig-pic-slot');
 const vigTag = byId('vig-tag');
 const vigTitle = byId('vig-title');
 const vigQuote = byId('vig-quote');
+const vigExtras = byId('vig-extras');
 const vigContinue = buttonById('vig-continue');
 const overEpilogue = byId('over-epilogue');
 let vignetteCallback: (() => void) | null = null;
@@ -302,6 +305,8 @@ function showVignette(opts: {
   title: string;
   quote: string;
   crisis?: boolean;
+  showGoals?: boolean;
+  buttonLabel?: string;
   onDone?: () => void;
 }): void {
   vigStage.style.backgroundImage = `url(${ART_REFS.councilSrc})`;
@@ -310,6 +315,8 @@ function showVignette(opts: {
   vigTag.textContent = opts.tag;
   vigTitle.textContent = opts.title;
   vigQuote.textContent = opts.quote;
+  vigExtras.hidden = opts.showGoals !== true;
+  vigContinue.textContent = opts.buttonLabel ?? 'CONTINUE →';
   vignetteCallback = opts.onDone ?? null;
   vignetteModal.hidden = false;
 }
@@ -808,7 +815,8 @@ function renderNavyModal(): void {
       const meta = el('div', 'fleet-meta');
       const chipsRow = el('div', 'sheet-chips');
       add(chipsRow, chip(`${String(getFleetPower(state, fl))}P`, 'gold'), chip(loc, 'cyan'));
-      add(meta, el('div', 'fleet-title', `${sp.kanji} ${fl.name}`), chipsRow);
+      const stars = fl.veterancy > 0 ? ` ${'★'.repeat(fl.veterancy)}` : '';
+      add(meta, el('div', 'fleet-title', `${sp.kanji} ${fl.name}${stars}`), chipsRow);
 
       const btns = el('div', 'fleet-btns');
       const ordSpec = FLEET_ORDERS[fl.order];
@@ -1010,6 +1018,11 @@ function renderLedgerModal(): void {
   if (led.rivalBeat.length > 0) {
     add(ledgerGrid, row('📜 WORLD', led.rivalBeat, led.odaBlockade ? 'bad' : 'gold'));
   }
+  ledgerBreakdown.hidden = true;
+  ledgerHelp.classList.remove('open');
+  ledgerBreakdown.textContent = led.breakdown
+    .map((b) => `${b.label}: ${b.value >= 0 ? '+' : ''}${String(b.value)}文`)
+    .join('  •  ');
 }
 
 function renderBriefModal(): void {
@@ -1504,21 +1517,19 @@ function startRun(level: MurakeepLevel): void {
   reportPlaying(true);
   unlockAudio();
   syncAll();
-  const showOpening = (): void => {
-    showVignette({
-      speaker: 3,
-      tag: `1555 • ${level.house.toUpperCase()}`,
-      title: 'THE STRAIT OPENS',
-      quote:
-        '“Hold the 10-knot Geiyo Strait, tax passing merchants, and out-bargain the warlords before Hideyoshi’s 1588 edict.”',
-    });
-  };
-  if (!hasSeenHowto()) {
-    howtoModal.hidden = false;
-    vignetteCallback = showOpening;
-  } else {
-    showOpening();
-  }
+  const firstRun = !hasSeenHowto();
+  showVignette({
+    speaker: 3,
+    tag: `1555 • ${level.house.toUpperCase()}`,
+    title: 'THE STRAIT OPENS',
+    quote:
+      '“Hold the 10-knot Geiyo Strait, tax passing merchants, and out-bargain the warlords before Hideyoshi’s 1588 edict.”',
+    showGoals: firstRun,
+    buttonLabel: 'PLAY!',
+    onDone: () => {
+      if (firstRun) markHowtoSeen();
+    },
+  });
 }
 
 function clientToWorld(clientX: number, clientY: number): { x: number; y: number } {
@@ -1635,15 +1646,17 @@ buttonById('ledger-close').addEventListener('click', () => {
       quote:
         '“The Regent demands control of the Seto Inland Sea! Raids surge +30% — but fleeing merchants pay +20%.”',
       crisis: true,
-      onDone: () => {
-        renderBriefModal();
-        briefModal.hidden = false;
-      },
+      buttonLabel: 'PLAN TURN',
     });
     return;
   }
   renderBriefModal();
   briefModal.hidden = false;
+});
+ledgerHelp.addEventListener('click', () => {
+  const opening = ledgerBreakdown.hidden === true;
+  ledgerBreakdown.hidden = !opening;
+  ledgerHelp.classList.toggle('open', opening);
 });
 buttonById('brief-howto').addEventListener('click', () => {
   briefModal.hidden = true;
