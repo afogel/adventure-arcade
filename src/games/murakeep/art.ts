@@ -399,23 +399,43 @@ function drawStationedFleets(ctx: CanvasRenderingContext2D, state: GameState): v
         ctx.fillStyle = '#ff6d62';
         ctx.fillRect(fx - 7, fy - 12, 14 * (fl.hp / Math.max(1, fl.maxHp)), 2.5);
       }
-      // Veteran star pips (★ +2P each)
+      // Veteran star pips (vector gold diamonds, +2P each)
       if (fl.veterancy > 0) {
         const starsY = fl.hp < fl.maxHp ? fy - 16 : fy - 12;
-        ctx.font = 'bold 7px sans-serif';
+        const gap = 5.5;
+        const startX = fx - ((fl.veterancy - 1) * gap) / 2;
+        for (let s = 0; s < fl.veterancy; s++) {
+          const sx = startX + s * gap;
+          ctx.fillStyle = '#180e08';
+          ctx.beginPath();
+          ctx.moveTo(sx + 0.5, starsY - 2.5);
+          ctx.lineTo(sx + 3, starsY + 0.5);
+          ctx.lineTo(sx + 0.5, starsY + 3.5);
+          ctx.lineTo(sx - 2, starsY + 0.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#ffd257';
+          ctx.beginPath();
+          ctx.moveTo(sx, starsY - 3);
+          ctx.lineTo(sx + 2.5, starsY);
+          ctx.lineTo(sx, starsY + 3);
+          ctx.lineTo(sx - 2.5, starsY);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      // Contextual SLACK tide half-cost repair badge (pure ASCII for deterministic rendering)
+      if (fl.hp < fl.maxHp && state.tidePhase === 'slack') {
+        ctx.fillStyle = 'rgba(13, 36, 48, 0.9)';
+        ctx.fillRect(fx - 13, fy + 5, 26, 8);
+        ctx.strokeStyle = '#5df2ff';
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(fx - 13, fy + 5, 26, 8);
+        ctx.font = 'bold 5.5px monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#180e08';
-        ctx.fillText('★'.repeat(fl.veterancy), fx + 0.5, starsY + 0.5);
-        ctx.fillStyle = '#ffd257';
-        ctx.fillText('★'.repeat(fl.veterancy), fx, starsY);
-      }
-      // Contextual SLACK tide half-cost repair badge
-      if (fl.hp < fl.maxHp && state.tidePhase === 'slack') {
-        ctx.font = 'bold 6.5px sans-serif';
-        ctx.textAlign = 'center';
         ctx.fillStyle = '#5df2ff';
-        ctx.fillText('🔧½', fx, fy + 10);
+        ctx.fillText('FIX 1/2', fx, fy + 9.2);
       }
       ctx.restore();
     });
@@ -588,10 +608,12 @@ function drawRivalPresenceShips(ctx: CanvasRenderingContext2D, state: GameState)
     ctx.ellipse(ox, oy + 2, 16 + pulse * 3, 7 + pulse, 0, 0, Math.PI * 2);
     ctx.stroke();
     drawShipSprite(ctx, 'atakebune', ox, oy, 24, false);
-    ctx.font = 'bold 7px sans-serif';
+    ctx.font = 'bold 6.5px monospace';
     ctx.textAlign = 'center';
+    ctx.fillStyle = '#180e08';
+    ctx.fillText('! ODA', ox + 0.5, oy - 13.5);
     ctx.fillStyle = '#ff9c94';
-    ctx.fillText('☠ ODA', ox, oy - 14);
+    ctx.fillText('! ODA', ox, oy - 14);
     ctx.restore();
   }
   if (state.factions.otomo.standing >= 25 || state.galleonGamble) {
@@ -604,10 +626,13 @@ function drawRivalPresenceShips(ctx: CanvasRenderingContext2D, state: GameState)
     ctx.ellipse(gx, gy + 2, 17 + pulse * 3, 7 + pulse, 0, 0, Math.PI * 2);
     ctx.stroke();
     drawShipSprite(ctx, 'sekibune', gx, gy, 24, true);
-    ctx.font = 'bold 7px sans-serif';
+    const shipLabel = state.galleonGamble ? 'GALLEON' : 'OTOMO';
+    ctx.font = 'bold 6.5px monospace';
     ctx.textAlign = 'center';
+    ctx.fillStyle = '#180e08';
+    ctx.fillText(shipLabel, gx + 0.5, gy - 13.5);
     ctx.fillStyle = '#ffe27a';
-    ctx.fillText(state.galleonGamble ? '⛵ GALLEON' : '★ OTOMO', gx, gy - 14);
+    ctx.fillText(shipLabel, gx, gy - 14);
     ctx.restore();
   }
 }
@@ -616,19 +641,19 @@ function drawTimingBadges(ctx: CanvasRenderingContext2D, state: GameState): void
   if (state.phase === 'resolving' || state.tidePhase !== 'ebb') return;
   const pulse = 0.5 + 0.5 * Math.sin(state.elapsed * 4.5);
   ctx.save();
-  ctx.font = 'bold 6.5px sans-serif';
+  ctx.font = 'bold 5.5px monospace';
   ctx.textAlign = 'center';
   for (const def of ISLANDS) {
     const isl = state.islands.find((i) => i.id === def.id);
     if (isl?.owner !== 'rival') continue;
     const by = def.y - 25 - pulse * 1.6;
     ctx.fillStyle = 'rgba(13, 36, 48, 0.9)';
-    ctx.fillRect(def.x - 14, by - 5, 28, 9.5);
+    ctx.fillRect(def.x - 17, by - 5, 34, 9.5);
     ctx.strokeStyle = '#5df2ff';
     ctx.lineWidth = 0.9;
-    ctx.strokeRect(def.x - 14, by - 5, 28, 9.5);
+    ctx.strokeRect(def.x - 17, by - 5, 34, 9.5);
     ctx.fillStyle = '#5df2ff';
-    ctx.fillText('↩+25%', def.x, by + 2.2);
+    ctx.fillText('EBB +25%', def.x, by + 2);
   }
   ctx.restore();
 }
