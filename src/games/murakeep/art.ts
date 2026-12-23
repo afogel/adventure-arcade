@@ -84,11 +84,28 @@ function drawSeaRoutes(ctx: CanvasRenderingContext2D, state: GameState): void {
       if (!b || !stateA || !stateB) continue;
       const bothOwned = stateA.owner === 'player' && stateB.owner === 'player';
       const eitherOwned = stateA.owner === 'player' || stateB.owner === 'player';
-      ctx.strokeStyle = bothOwned
-        ? 'rgba(255, 210, 87, 0.55)'
-        : eitherOwned
-          ? 'rgba(255, 244, 222, 0.34)'
-          : 'rgba(200, 232, 245, 0.16)';
+      const isTradeCorridor =
+        bothOwned &&
+        ((stateA.district === 'sekisho' && stateB.district === 'entrepot') ||
+          (stateA.district === 'entrepot' && stateB.district === 'sekisho'));
+      const isArmedYard =
+        bothOwned &&
+        ((stateA.district === 'shipyard' && stateB.district === 'arsenal') ||
+          (stateA.district === 'arsenal' && stateB.district === 'shipyard'));
+      if (isTradeCorridor) {
+        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = 'rgba(255, 210, 87, 0.92)';
+      } else if (isArmedYard) {
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = 'rgba(93, 242, 255, 0.9)';
+      } else {
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = bothOwned
+          ? 'rgba(255, 210, 87, 0.5)'
+          : eitherOwned
+            ? 'rgba(255, 244, 222, 0.34)'
+            : 'rgba(200, 232, 245, 0.16)';
+      }
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
@@ -382,6 +399,17 @@ function drawStationedFleets(ctx: CanvasRenderingContext2D, state: GameState): v
         ctx.fillStyle = '#ff6d62';
         ctx.fillRect(fx - 7, fy - 12, 14 * (fl.hp / Math.max(1, fl.maxHp)), 2.5);
       }
+      // Veteran star pips (★ +2P each)
+      if (fl.veterancy > 0) {
+        const starsY = fl.hp < fl.maxHp ? fy - 16 : fy - 12;
+        ctx.font = 'bold 7px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#180e08';
+        ctx.fillText('★'.repeat(fl.veterancy), fx + 0.5, starsY + 0.5);
+        ctx.fillStyle = '#ffd257';
+        ctx.fillText('★'.repeat(fl.veterancy), fx, starsY);
+      }
       ctx.restore();
     });
   }
@@ -535,6 +563,42 @@ function drawThreatHudAndCompass(ctx: CanvasRenderingContext2D, state: GameState
   ctx.restore();
 }
 
+function drawRivalPresenceShips(ctx: CanvasRenderingContext2D, state: GameState): void {
+  const pulse = 0.5 + 0.5 * Math.sin(state.elapsed * 3.8);
+  if (state.factions.oda.standing <= -15) {
+    const ox = 112 + Math.sin(state.elapsed * 0.9) * 8;
+    const oy = 68 + Math.cos(state.elapsed * 1.4) * 2.5;
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 95, 87, ${String(0.45 + pulse * 0.45)})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(ox, oy + 2, 16 + pulse * 3, 7 + pulse, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    drawShipSprite(ctx, 'atakebune', ox, oy, 24, false);
+    ctx.font = 'bold 7px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ff9c94';
+    ctx.fillText('☠ ODA', ox, oy - 14);
+    ctx.restore();
+  }
+  if (state.factions.otomo.standing >= 25 || state.galleonGamble) {
+    const gx = 246 + Math.sin(state.elapsed * 0.8 + 1.2) * 10;
+    const gy = 204 + Math.cos(state.elapsed * 1.2) * 2.2;
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 210, 87, ${String(0.5 + pulse * 0.4)})`;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(gx, gy + 2, 17 + pulse * 3, 7 + pulse, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    drawShipSprite(ctx, 'sekibune', gx, gy, 24, true);
+    ctx.font = 'bold 7px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffe27a';
+    ctx.fillText(state.galleonGamble ? '⛵ GALLEON' : '★ OTOMO', gx, gy - 14);
+    ctx.restore();
+  }
+}
+
 export function drawWorld(ctx: CanvasRenderingContext2D, state: GameState): void {
   if (chartImg.complete && chartImg.naturalWidth > 0) {
     ctx.drawImage(chartImg, 0, 0, WORLD_W, WORLD_H);
@@ -547,6 +611,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, state: GameState): void
   drawTidalCurrents(ctx, state);
   drawIslands(ctx, state);
   drawStationedFleets(ctx, state);
+  drawRivalPresenceShips(ctx, state);
   drawResolutionVessels(ctx, state);
   drawFxAndPopups(ctx, state);
   drawThreatHudAndCompass(ctx, state);
