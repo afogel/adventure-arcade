@@ -292,7 +292,7 @@ void test('Sid Meier depth: adjacency, tides, crisis, rival memory, gamble, and 
   assert.equal(toggleGalleonGamble(state), true);
   const gProj = projectSeason(state);
   assert.equal(gProj.galleonBonus, 80);
-  assert.equal(gProj.laneDefense, Math.max(0, rProj.laneDefense - 8));
+  assert.equal(gProj.laneDefense, Math.max(0, rProj.laneDefense - 12));
 
   // 6. Post-sail Season Ledger is recorded and gamble resets on next season
   assert.equal(startSeasonResolution(state), true);

@@ -400,26 +400,66 @@ for (const i of [0, 1, 2, 3] as const) {
 }
 add(advisorPicSlot, renderCastPortrait(3, 'adv-pic'));
 
+const MASTERY_KEY = 'murakeep_mastery_v1';
+interface MasteryEntry {
+  score: number;
+  crest: string;
+}
+type MasteryMap = Partial<Record<MurakeepLevel['id'], MasteryEntry>>;
+
+function loadMastery(): MasteryMap {
+  try {
+    const raw = window.localStorage.getItem(MASTERY_KEY);
+    if (raw === null || raw === '') return {};
+    return JSON.parse(raw) as MasteryMap;
+  } catch {
+    return {};
+  }
+}
+
+function saveMastery(levelId: MurakeepLevel['id'], score: number, crest: string): void {
+  const map = loadMastery();
+  const prev = map[levelId];
+  if (!prev || score > prev.score) {
+    map[levelId] = { score, crest };
+    try {
+      window.localStorage.setItem(MASTERY_KEY, JSON.stringify(map));
+    } catch {
+      /* ignore storage errors */
+    }
+  }
+}
+
 const HOUSE_PLAY: readonly [string, string][] = [
   ['▶ PLAY NOSHIMA', 'Recommended • Diplomats & Tolls (10 Seasons)'],
   ['INNOSHIMA', 'Shipbuilders • 12 Seasons'],
   ['KURUSHIMA', 'Raiders • 12 Seasons'],
 ];
-LEVELS.forEach((lv, idx) => {
-  const btn = el('button', 'lvl');
-  btn.type = 'button';
-  btn.dataset.level = String(idx);
-  const copy = HOUSE_PLAY[idx];
-  add(
-    btn,
-    el('span', 'lvl-name', copy ? copy[0] : t(lv.n)),
-    el('span', 'lvl-perk', copy ? copy[1] : t(lv.perkShort)),
-  );
-  btn.addEventListener('click', () => {
-    startRun(lv);
+
+function renderHouseButtons(): void {
+  houseGrid.replaceChildren();
+  const mastery = loadMastery();
+  LEVELS.forEach((lv, idx) => {
+    const btn = el('button', 'lvl');
+    btn.type = 'button';
+    btn.dataset.level = String(idx);
+    const copy = HOUSE_PLAY[idx];
+    add(
+      btn,
+      el('span', 'lvl-name', copy ? copy[0] : t(lv.n)),
+      el('span', 'lvl-perk', copy ? copy[1] : t(lv.perkShort)),
+    );
+    const m = mastery[lv.id];
+    if (m) {
+      add(btn, el('span', 'mastery-badge', `${m.crest} ${String(m.score)}`));
+    }
+    btn.addEventListener('click', () => {
+      startRun(lv);
+    });
+    add(houseGrid, btn);
   });
-  add(houseGrid, btn);
-});
+}
+renderHouseButtons();
 
 for (const entry of CHRONICLE) {
   const card = el('div', 'chron-card');
@@ -1452,6 +1492,16 @@ function showEndScreen(): void {
     const vt = victoryTitle(state.victoryKind);
     overTitle.textContent = t(vt.title);
     overSub.textContent = t(vt.subtitle);
+    const crest =
+      state.victoryKind === 'dominion'
+        ? '👑'
+        : state.victoryKind === 'wealth'
+          ? '💰'
+          : state.victoryKind === 'diplomacy'
+            ? '🤝'
+            : '⏳';
+    saveMastery(state.level.id, state.score, crest);
+    renderHouseButtons();
   } else {
     overTitle.textContent = t('NOSHIMA FALLS');
     overSub.textContent = t('Rival fleets breached the Sea-Castle. Refit & bargain anew!');
@@ -1813,6 +1863,6 @@ startLoop(
     }
   },
   () => {
-    drawWorld(ctx, state);
+    drawWorld(ctx, state, sheetOpen);
   },
 );

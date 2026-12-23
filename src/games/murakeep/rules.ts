@@ -1422,17 +1422,17 @@ export function projectSeason(state: GameState): SeasonProjection {
   }
 
   // Incoming Raid Power on threatLane
-  const seasonScale = 1 + (state.season - 1) * 0.14;
+  const seasonScale = 1 + (state.season - 1) * 0.22;
   const odaHostility = state.factions.oda.standing < -20 ? 1.25 : 1;
   const crisisRaidMult = crisisActive ? 1.3 : 1;
   const retaliationBonus = state.retaliationFaction !== null ? 8 : 0;
   const raidPower = Math.round(
     (ev.raidBasePower * seasonScale * pactRaidMult * odaHostility * tideRaidMult * crisisRaidMult +
       retaliationBonus) *
-      (state.level.id === 'noshima' ? 0.92 : state.level.id === 'kurushima' ? 1.12 : 1.0),
+      (state.level.id === 'noshima' ? 1.0 : state.level.id === 'kurushima' ? 1.2 : 1.08),
   );
   const rawLaneDef = getLaneDefense(state, ev.threatLane, ev.ironcladRaid);
-  const laneDefense = Math.max(0, rawLaneDef - (state.galleonGamble ? 8 : 0));
+  const laneDefense = Math.max(0, rawLaneDef - (state.galleonGamble ? 12 : 0));
 
   return {
     grossIncome: Math.max(0, Math.round(gross)),
@@ -1724,6 +1724,16 @@ function commitSeasonOutcome(state: GameState): void {
       flDef?.lanes.includes(out.threatLane) === true;
     if ((capturedHere || defendedRaid) && fl.veterancy < 3) {
       fl.veterancy += 1;
+      if (flDef) {
+        state.popups.push({
+          text: `${fl.name} ★ +2P!`,
+          x: flDef.x,
+          y: flDef.y - 24,
+          color: '#ffd257',
+          age: 0,
+          duration: 1.9,
+        });
+      }
     }
   }
 
