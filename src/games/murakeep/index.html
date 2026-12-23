@@ -1276,6 +1276,58 @@
         border-color: var(--yellow);
         color: var(--yellow);
       }
+      .hall-prompt {
+        font-family: var(--pixel);
+        font-size: 9.5px;
+        color: var(--cyan);
+        text-align: center;
+        letter-spacing: 0.03em;
+      }
+      .st-chip.inactive {
+        opacity: 0.55;
+      }
+      .pact-group {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .pact-group-lbl {
+        font-family: var(--pixel);
+        font-size: 8px;
+        color: var(--muted);
+        letter-spacing: 0.05em;
+      }
+      .pact-group-lbl.get {
+        color: #9be870;
+      }
+      .pact-group-lbl.cost {
+        color: #ff9c94;
+      }
+      .pact-btn .btn-sub {
+        display: block;
+        font-family: var(--sans);
+        font-size: 10.5px;
+        font-weight: 700;
+        opacity: 0.88;
+        margin-top: 2px;
+        text-transform: none;
+      }
+      .vic-bar {
+        width: 100%;
+        height: 5px;
+        background: #140c07;
+        border: 1px solid #4f351e;
+        border-radius: 3px;
+        overflow: hidden;
+        margin-top: 4px;
+      }
+      .vic-bar > div {
+        height: 100%;
+        background: linear-gradient(90deg, var(--brass), var(--yellow));
+      }
+      .vic-bar.done > div {
+        background: var(--green);
+      }
       .pact-clan {
         font-family: var(--pixel);
         font-size: 13px;
@@ -1574,10 +1626,13 @@
           <div id="standing-strip" class="standing-strip"></div>
 
           <div class="hall-desk">
+            <div id="hall-prompt" class="hall-prompt">
+              Pick 1 envoy to sign — or stay independent.
+            </div>
             <div id="envoy-switcher" class="envoy-switcher"></div>
             <div id="council-grid" class="council-grid"></div>
             <div class="hall-foot">
-              <button id="indep-btn" class="ghost-btn primary" type="button">
+              <button id="indep-btn" class="ghost-btn" type="button">
                 STAY INDEPENDENT (+50文 • +12★)
               </button>
             </div>
