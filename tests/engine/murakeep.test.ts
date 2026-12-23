@@ -222,7 +222,7 @@ void test('season resolution advances turn, executes fleet assaults, and detects
   assert.equal(state.season, 2);
   assert.equal(getIsland(state, 7)?.owner, 'player');
 
-  // Set up Dominion Victory condition (6+ islands, 3+ at Fort Lv2+) and sail Season 2
+  // Set up Dominion Victory condition (6+ islands, 3+ at Fort Lv2+) on Season 2 -> must NOT win yet!
   for (const id of [1, 2, 3, 4]) {
     const isl = getIsland(state, id);
     if (isl) {
@@ -230,6 +230,15 @@ void test('season resolution advances turn, executes fleet assaults, and detects
       isl.fortLevel = 2;
     }
   }
+  assert.equal(startSeasonResolution(state), true);
+  for (let i = 0; i < 90; i++) {
+    stepGame(state, 0.05);
+  }
+  assert.equal(state.phase, 'planning');
+  assert.equal(state.victoryKind, null);
+
+  // At Season 6+, Dominion Victory triggers cleanly
+  state.season = 6;
   assert.equal(startSeasonResolution(state), true);
   for (let i = 0; i < 90; i++) {
     stepGame(state, 0.05);

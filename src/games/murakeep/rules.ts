@@ -1617,13 +1617,19 @@ export function startSeasonResolution(state: GameState): boolean {
   return true;
 }
 
+export const EARLY_WIN_MIN_SEASON = 6;
+export const WEALTH_TARGET_MON = 1250;
+export const WEALTH_TARGET_TRUST = 85;
+
 function checkVictoryCondition(state: GameState): VictoryKind | null {
   const owned = getPlayerIslands(state);
   const strongForts = owned.filter((isl) => isl.fortLevel >= 2).length;
-  if (owned.length >= 6 && strongForts >= 3) return 'dominion';
-  if ((state.mon >= 750 || state.lifetimeTrade >= 1000) && state.trust >= 80) return 'wealth';
-  const sworn = FACTION_ORDER.some((id) => state.factions[id].standing >= 75);
-  if (sworn && owned.length >= 4) return 'diplomacy';
+  if (state.season >= EARLY_WIN_MIN_SEASON) {
+    if (owned.length >= 6 && strongForts >= 3) return 'dominion';
+    if (state.mon >= WEALTH_TARGET_MON && state.trust >= WEALTH_TARGET_TRUST) return 'wealth';
+    const sworn = FACTION_ORDER.some((id) => state.factions[id].standing >= 75);
+    if (sworn && owned.length >= 4) return 'diplomacy';
+  }
   if (state.season >= state.level.seasons) {
     if (state.pactsSigned === 0 && owned.length >= 3) return 'independent';
     return 'edict';
