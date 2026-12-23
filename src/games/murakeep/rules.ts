@@ -231,6 +231,8 @@ export interface GameState {
   fleets: FleetUnit[];
   doctrines: DoctrineId[];
   rivalClaimTargetId: number | null;
+  biddingWarCooldown: number;
+  giftSentThisSeason: boolean;
   factions: Record<FactionId, FactionState>;
   activePact: ActivePact | null;
   envoyOffers: EnvoyOffer[];
@@ -897,6 +899,8 @@ export function createGame(level: MurakeepLevel): GameState {
     fleets,
     doctrines: [],
     rivalClaimTargetId: null,
+    biddingWarCooldown: 0,
+    giftSentThisSeason: false,
     factions,
     activePact: null,
     envoyOffers: [],
@@ -1140,7 +1144,7 @@ export function commissionShip(state: GameState, kind: ShipClass, islandId?: num
   const def = getIslandDef(targetId);
   if (def) {
     state.popups.push({
-      text: `+${spec.kanji} LAUNCHED`,
+      text: `+${spec.name.toUpperCase()} LAUNCHED`,
       x: def.x,
       y: def.y - 18,
       color: spec.color,
@@ -1235,13 +1239,42 @@ export function counterOffer(
   return 'walked';
 }
 
+export const DIPLOMATIC_GIFT_COST = 45;
+export const DIPLOMATIC_GIFT_STANDING = 14;
+export const BIDDING_WAR_COOLDOWN_SEASONS = 3;
+
+export function canSendDiplomaticGift(state: GameState, factionId: FactionId): boolean {
+  if (state.phase !== 'planning' || state.giftSentThisSeason) return false;
+  if (state.mon < DIPLOMATIC_GIFT_COST) return false;
+  return state.factions[factionId].standing < 100;
+}
+
+export function sendDiplomaticGift(state: GameState, factionId: FactionId): boolean {
+  if (!canSendDiplomaticGift(state, factionId)) return false;
+  state.mon -= DIPLOMATIC_GIFT_COST;
+  state.giftSentThisSeason = true;
+  const fState = state.factions[factionId];
+  fState.standing = clamp(fState.standing + DIPLOMATIC_GIFT_STANDING, -100, 100);
+  state.trust = clamp(state.trust + 2, 0, 100);
+  state.events.push('toll');
+  state.popups.push({
+    text: `${FACTIONS[factionId].name.split(' ')[0] ?? factionId.toUpperCase()} +${String(DIPLOMATIC_GIFT_STANDING)}`,
+    x: 286,
+    y: 136,
+    color: '#8fd14f',
+    age: 0,
+    duration: 1.4,
+  });
+  return true;
+}
+
 export function canStartBiddingWar(state: GameState): boolean {
-  if (state.phase !== 'planning') return false;
+  if (state.phase !== 'planning' || state.biddingWarCooldown > 0) return false;
   const active = state.envoyOffers.filter((o) => !o.walkedOut);
   return active.length >= 2 && active.some((o) => !o.sweetened && !o.bidded);
 }
 
-/** Play two rival envoys against each other: guarantees Sweetened terms for favoredId, infuriates the other! */
+/** Play two rival envoys against each other: guarantees Sweetened terms, costs Trust & triggers rival retaliation! */
 export function startBiddingWar(state: GameState, favoredId: FactionId): boolean {
   if (!canStartBiddingWar(state)) return false;
   const favored = state.envoyOffers.find((o) => o.factionId === favoredId && !o.walkedOut);
@@ -1251,8 +1284,10 @@ export function startBiddingWar(state: GameState, favoredId: FactionId): boolean
   favored.bidded = true;
   scorned.walkedOut = true;
   const scornedState = state.factions[scorned.factionId];
-  scornedState.standing = clamp(scornedState.standing - 18, -100, 100);
+  scornedState.standing = clamp(scornedState.standing - 26, -100, 100);
   scornedState.betrayals += 1;
+  state.trust = clamp(state.trust - 8, 0, 100);
+  state.biddingWarCooldown = BIDDING_WAR_COOLDOWN_SEASONS;
   state.retaliationFaction = scorned.factionId;
   state.biddingWars += 1;
   state.hagglesWon += 1;
@@ -1283,6 +1318,26 @@ export function signPact(state: GameState, factionId: FactionId): boolean {
   const spec = FACTIONS[factionId];
   const fState = state.factions[factionId];
   const rivalState = state.factions[spec.rival];
+
+  // Oathbreaker penalty when breaking an active pact with another house early
+  const breakingPact =
+    state.activePact !== null &&
+    state.activePact.factionId !== factionId &&
+    state.activePact.seasonsLeft > 0;
+  if (breakingPact && state.activePact) {
+    const betrayed = state.factions[state.activePact.factionId];
+    betrayed.standing = clamp(betrayed.standing - 12, -100, 100);
+    betrayed.betrayals += 1;
+    state.trust = clamp(state.trust - 6, 0, 100);
+    state.popups.push({
+      text: 'OATHBREAKER! -6 TRUST',
+      x: 286,
+      y: 128,
+      color: '#ff6d62',
+      age: 0,
+      duration: 1.6,
+    });
+  }
 
   if (offer.isCapstone) {
     fState.capstoneClaimed = true;
@@ -1327,7 +1382,7 @@ export function signPact(state: GameState, factionId: FactionId): boolean {
   state.envoyOffers = [];
   state.events.push('pact');
   state.popups.push({
-    text: `${spec.kanji} PACT SIGNED!`,
+    text: `${spec.name.split(' ')[0] ?? spec.name} PACT!`,
     x: 286,
     y: 144,
     color: '#ffd257',
@@ -1347,7 +1402,7 @@ export function stayIndependent(state: GameState): boolean {
   state.score += 90 * mult;
   state.events.push('toll');
   state.popups.push({
-    text: `INDEPENDENT +${String(25 * mult)}文`,
+    text: `INDEPENDENT +${String(25 * mult)} MON`,
     x: 286,
     y: 146,
     color: '#8fd14f',
@@ -1768,7 +1823,7 @@ function commitSeasonOutcome(state: GameState): void {
     state.lives = Math.max(0, state.lives - out.castleDamage);
     state.events.push('breach');
     state.popups.push({
-      text: `CASTLE -${String(out.castleDamage)}♥`,
+      text: `CASTLE -${String(out.castleDamage)} HP`,
       x: 286,
       y: 146,
       color: '#ff5f57',
@@ -1787,7 +1842,7 @@ function commitSeasonOutcome(state: GameState): void {
       fl.veterancy += 1;
       if (flDef) {
         state.popups.push({
-          text: `${fl.name} ★ +2P!`,
+          text: `${fl.name} VET +2P!`,
           x: flDef.x,
           y: flDef.y - 24,
           color: '#ffd257',
@@ -1931,6 +1986,8 @@ function commitSeasonOutcome(state: GameState): void {
   // Advance to next Season!
   state.season += 1;
   state.galleonGamble = false;
+  state.giftSentThisSeason = false;
+  if (state.biddingWarCooldown > 0) state.biddingWarCooldown -= 1;
   state.phase = 'planning';
   const nextEvent =
     state.season >= state.level.seasons
@@ -2015,7 +2072,7 @@ export function stepGame(state: GameState, rawDt: number): void {
       v.alive = false;
       state.events.push('toll');
       state.popups.push({
-        text: v.sprite === 'carrack' ? '+NANBAN!' : '+HOZEN文',
+        text: v.sprite === 'carrack' ? '+NANBAN!' : '+TOLL MON',
         x: 274,
         y: 158,
         color: '#ffd257',

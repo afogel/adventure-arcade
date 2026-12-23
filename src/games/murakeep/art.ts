@@ -544,18 +544,17 @@ function drawThreatHudAndCompass(
     ctx.save();
     const px = 7;
     const py = WORLD_H - 25;
-    const pw = 186;
+    ctx.font = 'bold 6.5px monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const threatLabel = `${proj.threatLane.toUpperCase()} ${proj.ironcladThreat ? 'IRONCLAD' : 'RAID'} ${String(proj.raidPower)} vs DEF ${String(proj.laneDefense)}`;
+    const pw = Math.ceil(ctx.measureText(threatLabel).width) + 12;
     const ph = 18;
     ctx.fillStyle = 'rgba(22, 13, 8, 0.9)';
     ctx.fillRect(px, py, pw, ph);
     ctx.strokeStyle = proj.raidSafe ? '#8fd14f' : '#ff6d62';
     ctx.lineWidth = 1.2;
     ctx.strokeRect(px, py, pw, ph);
-
-    ctx.font = 'bold 6.5px monospace';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    const threatLabel = `${proj.threatLane.toUpperCase()} ${proj.ironcladThreat ? 'IRONCLAD' : 'RAID'} ${String(proj.raidPower)} vs DEF ${String(proj.laneDefense)}`;
     ctx.fillStyle = proj.raidSafe ? '#a7ec6a' : '#ff8c82';
     ctx.fillText(threatLabel, px + 6, py + 9.5);
     ctx.restore();

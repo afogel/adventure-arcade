@@ -33,6 +33,8 @@ import {
 } from './config';
 import { t } from './i18n';
 import {
+  DIPLOMATIC_GIFT_COST,
+  DIPLOMATIC_GIFT_STANDING,
   EARLY_WIN_MIN_SEASON,
   WEALTH_TARGET_MON,
   WEALTH_TARGET_TRUST,
@@ -43,6 +45,7 @@ import {
   canBribeRivalIsland,
   canClaimIsland,
   canCommissionShip,
+  canSendDiplomaticGift,
   canStartBiddingWar,
   claimIsland,
   commissionShip,
@@ -75,6 +78,7 @@ import {
   isTollLockedFair,
   projectSeason,
   repairFleet,
+  sendDiplomaticGift,
   seasonYear,
   setTollPolicy,
   signPact,
@@ -544,7 +548,7 @@ function renderIslandSheet(): void {
       chip(`DEF ${String(getIslandDefense(state, isl.id))}`, 'green'),
     );
     if (isl.district !== 'none') {
-      add(chipsRow, chip(`${DISTRICTS[isl.district].kanji} L${String(isl.districtLevel)}`, 'gold'));
+      add(chipsRow, chip(`${DISTRICTS[isl.district].short} L${String(isl.districtLevel)}`, 'gold'));
     }
   } else if (isl.owner === 'rival') {
     add(chipsRow, chip(`Rival P${String(isl.rivalPower)}`, 'red'));
@@ -552,8 +556,8 @@ function renderIslandSheet(): void {
     if (state.factions.kurushima.standing >= 20) add(chipsRow, chip('⚔ +20%', 'gold'));
     const turf = getIslandTurf(isl.id);
     if (turf) {
-      const fName = FACTIONS[turf.factionId].name;
-      const rName = FACTIONS[turf.rivalId].name;
+      const fName = FACTIONS[turf.factionId].name.split(' ')[0] ?? FACTIONS[turf.factionId].name;
+      const rName = FACTIONS[turf.rivalId].name.split(' ')[0] ?? FACTIONS[turf.rivalId].name;
       const d1 = `${turf.delta >= 0 ? '+' : ''}${String(turf.delta)}`;
       const d2 = `${turf.rivalDelta >= 0 ? '+' : ''}${String(turf.rivalDelta)}`;
       add(chipsRow, chip(`${fName} ${d1} · ${rName} ${d2}`, turf.delta < 0 ? 'red' : 'green'));
@@ -565,14 +569,14 @@ function renderIslandSheet(): void {
     }
     const turf = getIslandTurf(isl.id);
     if (turf) {
-      const fName = FACTIONS[turf.factionId].name;
-      const rName = FACTIONS[turf.rivalId].name;
+      const fName = FACTIONS[turf.factionId].name.split(' ')[0] ?? FACTIONS[turf.factionId].name;
+      const rName = FACTIONS[turf.rivalId].name.split(' ')[0] ?? FACTIONS[turf.rivalId].name;
       const d1 = `${turf.delta >= 0 ? '+' : ''}${String(turf.delta)}`;
       const d2 = `${turf.rivalDelta >= 0 ? '+' : ''}${String(turf.rivalDelta)}`;
       add(chipsRow, chip(`${fName} ${d1} · ${rName} ${d2}`, turf.delta < 0 ? 'red' : 'green'));
     }
   }
-  add(titleWrap, el('div', 'sheet-title', `${def.name} ${def.kanji}`), chipsRow);
+  add(titleWrap, el('div', 'sheet-title', def.name), chipsRow);
   add(nav, prevBtn, titleWrap, nextBtn);
 
   const closeBtn = el('button', 'nav-arrow', '✕');
@@ -690,7 +694,7 @@ function renderIslandSheet(): void {
         el(
           'span',
           '',
-          `${SHIP_CLASSES[fl.kind].kanji} ${fl.name} · ${String(getFleetPower(state, fl))}P`,
+          `${SHIP_CLASSES[fl.kind].name} ${fl.name} · ${String(getFleetPower(state, fl))}P`,
         ),
       );
       const ordSpec = FLEET_ORDERS[fl.order];
@@ -714,7 +718,7 @@ function renderIslandSheet(): void {
       moveBtn.type = 'button';
       add(
         moveBtn,
-        el('span', '', `⚓ Move ${SHIP_CLASSES[other.kind].kanji} ${other.name} here`),
+        el('span', '', `⚓ Move ${SHIP_CLASSES[other.kind].name} ${other.name} here`),
         el('span', 'cta-price', isl.owner === 'player' ? 'DEFEND' : 'EXPAND'),
       );
       moveBtn.addEventListener('click', () => {
@@ -748,11 +752,7 @@ function renderDistrictModal(): void {
     const titleWrap = el('div', 'sheet-nav');
     add(
       titleWrap,
-      el(
-        'div',
-        'draft-name',
-        `${spec.kanji} ${spec.title}${isBuilt ? ` L${String(isl.districtLevel)}` : ''}`,
-      ),
+      el('div', 'draft-name', `${spec.title}${isBuilt ? ` L${String(isl.districtLevel)}` : ''}`),
       help.btn,
     );
     add(iconRow, renderDistrictIcon(kind), titleWrap);
@@ -882,7 +882,7 @@ function renderNavyModal(): void {
       const chipsRow = el('div', 'sheet-chips');
       add(chipsRow, chip(`${String(getFleetPower(state, fl))}P`, 'gold'), chip(loc, 'cyan'));
       const stars = fl.veterancy > 0 ? ` ${'★'.repeat(fl.veterancy)}` : '';
-      add(meta, el('div', 'fleet-title', `${sp.kanji} ${fl.name}${stars}`), chipsRow);
+      add(meta, el('div', 'fleet-title', `${sp.name} ${fl.name}${stars}`), chipsRow);
 
       const btns = el('div', 'fleet-btns');
       const ordSpec = FLEET_ORDERS[fl.order];
@@ -951,7 +951,7 @@ function renderNavyModal(): void {
         chip(`-${String(spec.upkeep)}文/t`, 'red'),
         chip(`+${String(spec.escortBonus)}文 escort`, 'green'),
       );
-      add(meta, el('div', 'fleet-title', `${spec.kanji} ${spec.name}`), chipsRow);
+      add(meta, el('div', 'fleet-title', spec.name), chipsRow);
       const btn = el('button', 'pill-btn gold', `${String(cost)}文`);
       btn.type = 'button';
       btn.disabled = !canCommissionShip(state, kind);
@@ -997,7 +997,7 @@ function renderNavyModal(): void {
       const help = makeHelpToggle(spec.desc);
       const iconRow = el('div', 'draft-icon-row');
       const titleWrap = el('div', 'sheet-nav');
-      add(titleWrap, el('div', 'draft-name', `${spec.kanji} ${spec.name}`), help.btn);
+      add(titleWrap, el('div', 'draft-name', spec.name), help.btn);
       add(iconRow, renderDoctrineIcon(id), titleWrap);
       add(top, iconRow);
       if (owned) add(top, chip('ACTIVE', 'green'));
@@ -1256,7 +1256,7 @@ function renderCouncil(): void {
       );
       seat.type = 'button';
       const picBox = el('div', 'actor-pic-box');
-      const seal = el('div', 'clan-seal', spec.kanji);
+      const seal = el('div', 'clan-seal', spec.id.slice(0, 2).toUpperCase());
       seal.style.background = spec.color;
       add(picBox, renderCastPortrait(spec.speaker, 'actor-pic'), seal);
       const badge = offer.walkedOut
@@ -1294,13 +1294,33 @@ function renderCouncil(): void {
     const mon = el('span', 'st-mon');
     const dot = el('span', 'st-dot');
     dot.style.background = spec.color;
-    add(mon, dot, el('span', '', spec.kanji));
+    const shortName = spec.name.split(' ')[0] ?? spec.name;
+    add(mon, dot, el('span', '', shortName));
     const val = el(
       'span',
       fst.standing < 0 ? 'st-val neg' : 'st-val',
       `${fst.standing >= 0 ? '+' : ''}${String(fst.standing)}`,
     );
-    add(st, mon, val);
+    const giftBtn = el(
+      'button',
+      'st-gift-btn',
+      state.giftSentThisSeason ? 'SENT' : `GIFT ${String(DIPLOMATIC_GIFT_COST)}`,
+    );
+    giftBtn.type = 'button';
+    giftBtn.title = `Send ${String(DIPLOMATIC_GIFT_COST)} Mon gift (+${String(DIPLOMATIC_GIFT_STANDING)} standing, 1/season)`;
+    giftBtn.disabled = !canSendDiplomaticGift(state, fid);
+    giftBtn.addEventListener('click', () => {
+      if (sendDiplomaticGift(state, fid)) {
+        lastCouncilSpeech = {
+          who: `${spec.name} • Gift Accepted (+${String(DIPLOMATIC_GIFT_STANDING)})`,
+          quote: '“Your gesture is remembered across the strait.”',
+        };
+        flushEvents();
+        syncAll();
+        renderCouncil();
+      }
+    });
+    add(st, mon, val, giftBtn);
     add(standingStrip, st);
   }
 
@@ -1311,7 +1331,7 @@ function renderCouncil(): void {
     const tab = el(
       'button',
       idx === focusedEnvoyIdx ? 'envoy-tab active' : 'envoy-tab',
-      `${spec.kanji} ${spec.name.split(' ')[0] ?? spec.name} ${stg >= 0 ? '+' : ''}${String(stg)}${offer.walkedOut ? ' ✕' : offer.sweetened ? ' ★' : ''}`,
+      `${spec.name.split(' ')[0] ?? spec.name} ${stg >= 0 ? '+' : ''}${String(stg)}${offer.walkedOut ? ' ✕' : offer.sweetened ? ' ★' : ''}`,
     );
     tab.type = 'button';
     tab.addEventListener('click', () => {
@@ -1325,7 +1345,7 @@ function renderCouncil(): void {
   councilGrid.replaceChildren();
   const canBid = canStartBiddingWar(state);
   const mult = state.level.id === 'noshima' ? 2 : 1;
-  indepBtn.textContent = `${t('STAY INDEPENDENT')} (+${String(25 * mult)}文 · ★+${String(6 * mult)})`;
+  indepBtn.textContent = `${t('STAY INDEPENDENT')} (+${String(25 * mult)} Mon · Trust +${String(6 * mult)}%)`;
   indepBtn.disabled = state.phase !== 'planning' || state.envoyOffers.length === 0;
 
   state.envoyOffers.forEach((offer, idx) => {
@@ -1350,7 +1370,7 @@ function renderCouncil(): void {
       : `${spec.envoyTitle} • ${t(getStandingTier(fst.standing))} • Leverage: ${lev.reason}. ${offer.sweetened ? spec.sweetSummary : spec.perkSummary}. Trade-off: ${spec.catchSummary}`;
     const help = makeHelpToggle(detailText);
     const titleWrap = el('div', 'sheet-nav');
-    add(titleWrap, el('div', 'pact-clan', `${spec.kanji} ${spec.name}`), help.btn);
+    add(titleWrap, el('div', 'pact-clan', spec.name), help.btn);
     add(headRow, titleWrap);
 
     const chips = pactTradeoffChips(offer);
@@ -1364,10 +1384,20 @@ function renderCouncil(): void {
       const r = el('div', 'sheet-chips');
       add(r, chip('Stormed out — unavailable', 'red'));
       add(costGroup, el('div', 'pact-group-lbl cost', 'STATUS'), r);
-    } else if (chips.cost.length > 0) {
+    } else {
       const r = el('div', 'sheet-chips');
       for (const c of chips.cost) add(r, c);
-      add(costGroup, el('div', 'pact-group-lbl cost', 'TRADE-OFF'), r);
+      if (
+        state.activePact !== null &&
+        state.activePact.factionId !== offer.factionId &&
+        state.activePact.seasonsLeft > 0
+      ) {
+        const curName = FACTIONS[state.activePact.factionId].name.split(' ')[0] ?? 'Ally';
+        add(r, chip(`Breaks ${curName} pact (−12, Trust −6%)`, 'red'));
+      }
+      if (r.childElementCount > 0) {
+        add(costGroup, el('div', 'pact-group-lbl cost', 'TRADE-OFF'), r);
+      }
     }
 
     const actions = el('div', 'pact-actions');
@@ -1376,7 +1406,7 @@ function renderCouncil(): void {
     add(signBtn, el('span', '', offer.isCapstone ? t('CLAIM CHARTER') : t('SIGN PACT')));
     const cost = offer.isCapstone ? 0 : offer.sweetened ? spec.sweetMon : spec.baseMon;
     const cantAfford = cost < 0 && state.mon < -cost;
-    if (cantAfford) add(signBtn, el('span', 'btn-sub', `Need ${String(-cost)}文`));
+    if (cantAfford) add(signBtn, el('span', 'btn-sub', `Need ${String(-cost)} Mon`));
     signBtn.disabled = state.phase !== 'planning' || offer.walkedOut || cantAfford;
     signBtn.addEventListener('click', () => {
       if (signPact(state, offer.factionId)) {
@@ -1421,16 +1451,26 @@ function renderCouncil(): void {
 
     add(actions, signBtn, counterBtn);
 
-    if (canBid && !offer.sweetened && !offer.walkedOut && !offer.isCapstone) {
+    if (!offer.sweetened && !offer.walkedOut && !offer.isCapstone) {
       const other = state.envoyOffers.find((o) => o.factionId !== offer.factionId && !o.walkedOut);
       const otherName = other ? (FACTIONS[other.factionId].name.split(' ')[0] ?? 'Rival') : 'Rival';
       const bidBtn = el('button', 'pact-btn bid');
       bidBtn.type = 'button';
-      add(
-        bidBtn,
-        el('span', '', '⚔ BIDDING WAR'),
-        el('span', 'btn-sub', `Guaranteed Grand Terms • ${otherName} -18`),
-      );
+      if (state.biddingWarCooldown > 0) {
+        add(
+          bidBtn,
+          el('span', '', 'BIDDING WAR'),
+          el('span', 'btn-sub', `Cooldown: ${String(state.biddingWarCooldown)} seasons`),
+        );
+        bidBtn.disabled = true;
+      } else {
+        add(
+          bidBtn,
+          el('span', '', 'BIDDING WAR'),
+          el('span', 'btn-sub', `Guaranteed Grand • ${otherName} −26 • Trust −8%`),
+        );
+        bidBtn.disabled = !canBid;
+      }
       bidBtn.addEventListener('click', () => {
         focusedEnvoyIdx = idx;
         if (startBiddingWar(state, offer.factionId)) {
