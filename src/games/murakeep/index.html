@@ -1567,6 +1567,108 @@
         color: var(--yellow);
         margin-bottom: 3px;
       }
+      .howto-goals-grid {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 6px;
+        text-align: left;
+      }
+      .goal-pill {
+        background: #2b1a0e;
+        border: 1.5px solid var(--yellow);
+        padding: 7px 9px;
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--ink);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .goal-pill span:first-child {
+        font-family: var(--pixel);
+        font-size: 8px;
+        color: var(--yellow);
+      }
+      .howto-tides {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+      }
+      .tide-pill {
+        background: #132230;
+        border: 1.5px solid var(--cyan);
+        padding: 6px 5px;
+        text-align: center;
+        font-size: 10.5px;
+        font-weight: 800;
+        color: var(--ink);
+      }
+      .tide-pill strong {
+        display: block;
+        font-family: var(--pixel);
+        font-size: 8px;
+        color: var(--cyan);
+        margin-bottom: 2px;
+      }
+      .gamble-btn {
+        width: 100%;
+        min-height: 44px;
+        padding: 8px 12px;
+        background: #1a2d3a;
+        border: 2px solid var(--cyan);
+        color: var(--ink);
+        font-family: var(--pixel);
+        font-size: 9.5px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        cursor: pointer;
+      }
+      .gamble-btn.active {
+        background: #3d2c0b;
+        border-color: var(--yellow);
+        color: var(--yellow);
+      }
+      .ledger-grid {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .ledger-row {
+        background: #180f09;
+        border: 1.5px solid #5e4124;
+        padding: 8px 10px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 800;
+      }
+      .ledger-row.good {
+        border-color: var(--green);
+      }
+      .ledger-row.bad {
+        border-color: #ff6d62;
+      }
+      .ledger-row.gold {
+        border-color: var(--yellow);
+      }
+      .crisis-banner {
+        width: 100%;
+        background: #5c1414;
+        border: 2px solid #ff6d62;
+        color: #fff2dc;
+        padding: 7px 10px;
+        font-family: var(--pixel);
+        font-size: 9px;
+        text-align: center;
+      }
     </style>
   </head>
   <body>
@@ -1692,46 +1794,66 @@
               <button id="brief-close" class="ghost-btn primary" type="button">PLAN TURN</button>
             </div>
           </div>
+          <div id="brief-crisis" class="crisis-banner" hidden>
+            🔥 HIDEYOSHI CRISIS • ⚔+30% · 💰+20%
+          </div>
           <div id="brief-card" class="brief-card"></div>
-          <div class="vic-kicker">WIN ANY 1 PATH (OR SURVIVE TO 1588)</div>
+          <button id="brief-gamble" class="gamble-btn" type="button">
+            <span>⛵ ESCORT GALLEON</span>
+            <span id="brief-gamble-val">+55文 · 🛡-8</span>
+          </button>
+          <div class="vic-kicker">WIN ANY 1 PATH · ⏳ 1588</div>
           <div id="brief-vic" class="vic-grid"></div>
         </div>
       </div>
 
-      <!-- First-Run Goal & Levers Guide -->
+      <!-- Post-Sail Season Ledger Modal -->
+      <div id="ledger-modal" class="overlay" hidden>
+        <div class="scroll-box" style="max-width: 500px">
+          <div class="modal-head">
+            <div id="ledger-title" class="modal-title">SEASON LEDGER</div>
+            <button id="ledger-close" class="ghost-btn primary" type="button">NEXT →</button>
+          </div>
+          <div id="ledger-grid" class="ledger-grid"></div>
+        </div>
+      </div>
+
+      <!-- First-Run Icon-Driven Goal & Levers Guide -->
       <div id="howto-modal" class="overlay" hidden>
         <div class="scroll-box" style="max-width: 620px">
           <div class="modal-head">
             <div class="modal-title">HOW TO WIN</div>
-            <button id="howto-close" class="ghost-btn primary" type="button">GOT IT — PLAY!</button>
+            <button id="howto-close" class="ghost-btn primary" type="button">PLAY!</button>
           </div>
-          <div class="howto-goal">
-            <strong>🎯 YOUR GOAL</strong>
-            Rule the Geiyo Strait before <b>1588</b> via <b>any 1 path</b>: <b>Dominion</b> (6
-            islands + 3 forts Lv2+), <b>Wealth</b> (750文 + 80% Trust), <b>Kingmaker</b> (75
-            Standing + 4 islands), or survive all seasons with <b>♥</b> left.
+          <div class="howto-goals-grid">
+            <div class="goal-pill"><span>👑 DOMINION</span><span>6🏝 + 3🏰</span></div>
+            <div class="goal-pill"><span>💰 WEALTH</span><span>750文 + ★80%</span></div>
+            <div class="goal-pill"><span>🤝 KINGMAKER</span><span>75 + 4🏝</span></div>
+            <div class="goal-pill"><span>⏳ 1588</span><span>♥ &gt; 0</span></div>
           </div>
           <div class="howto-levers">
             <div class="lever-card">
-              <strong>🏝 ISLANDS &amp; FORTS</strong>
-              Tap any island to claim it, raise forts, or build districts (<b>+文</b>, <b>+Cap</b>,
-              <b>+DEF</b>).
+              <strong>🏝 BUILD &amp; LINK</strong>
+              🔗 関所+交易 = <b>+25%</b><br />⚒ 造船+焙烙 = <b>+2P</b>
             </div>
             <div class="lever-card">
-              <strong>★ TOLLS &amp; TRUST</strong>
-              Tap <b>★58%</b> at top. High tolls pay more <b>文</b> now, but drop Trust (<b>★</b>)
-              and shrink future merchant trade.
+              <strong>★ TOLLS</strong>
+              Tap <b>★%</b>: 💰↑ ↔ ★↓<br />Low ★ shrinks trade
             </div>
             <div class="lever-card">
-              <strong>📜 PACTS &amp; FLEETS</strong>
-              Sign <b>1 envoy</b> per season for big perks (rival loses standing). Fleets patrol
-              lanes to block incoming raids.
+              <strong>📜 PACTS &amp; ⚓</strong>
+              1 Envoy/turn · Rival −<br />Patrol blocks ⚔ raids
             </div>
           </div>
+          <div class="howto-tides">
+            <div class="tide-pill"><strong>🌊 FLOOD</strong>💰+25% · ⚔+15%</div>
+            <div class="tide-pill"><strong>↩ EBB</strong>⚔+25% · Toll−10%</div>
+            <div class="tide-pill"><strong>◯ SLACK</strong>🤝+10% · 🔧½</div>
+          </div>
           <div class="howto-loop">
-            <div class="loop-step"><span>BEAT 1</span>Build &amp; Position</div>
-            <div class="loop-step"><span>BEAT 2</span>Meet Envoys</div>
-            <div class="loop-step"><span>BEAT 3</span>Sail &amp; Defend!</div>
+            <div class="loop-step"><span>1</span>🏝 Build</div>
+            <div class="loop-step"><span>2</span>📜 Envoy</div>
+            <div class="loop-step"><span>3</span>⛵ Sail!</div>
           </div>
         </div>
       </div>

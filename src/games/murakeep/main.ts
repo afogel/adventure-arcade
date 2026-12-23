@@ -54,15 +54,18 @@ import {
   getFleetPower,
   getFortUpgradeCost,
   getIsland,
+  getIslandAdjacency,
   getIslandDef,
   getIslandDefense,
   getMaxShipyardLevel,
   getNavalCap,
   getPlayerIslands,
+  getRepairCost,
   getShipCost,
   getStandingTier,
   hasDoctrine,
   isIslandReachable,
+  toggleGalleonGamble,
   isTollLockedFair,
   projectSeason,
   repairFleet,
@@ -153,6 +156,12 @@ const overSub = byId('over-sub');
 const overStats = byId('over-stats');
 const unlockToast = byId('unlock-toast');
 const howtoModal = byId('howto-modal');
+const ledgerModal = byId('ledger-modal');
+const ledgerTitle = byId('ledger-title');
+const ledgerGrid = byId('ledger-grid');
+const briefCrisis = byId('brief-crisis');
+const briefGamble = buttonById('brief-gamble');
+const briefGambleVal = byId('brief-gamble-val');
 const HOWTO_KEY = 'murakeep_howto_seen_v1';
 let howtoSeenSession = false;
 
@@ -254,6 +263,7 @@ function anyModalOpen(): boolean {
     tollModal.hidden === false ||
     navyModal.hidden === false ||
     briefModal.hidden === false ||
+    ledgerModal.hidden === false ||
     howtoModal.hidden === false ||
     chronicleOverlay.hidden === false
   );
@@ -265,6 +275,7 @@ function closeAllModals(): void {
   tollModal.hidden = true;
   navyModal.hidden = true;
   briefModal.hidden = true;
+  ledgerModal.hidden = true;
   howtoModal.hidden = true;
   chronicleOverlay.hidden = true;
 }
@@ -453,6 +464,8 @@ function renderIslandSheet(): void {
     }
   } else if (isl.owner === 'rival') {
     add(chipsRow, chip(`Rival P${String(isl.rivalPower)}`, 'red'));
+    if (state.tidePhase === 'ebb') add(chipsRow, chip('↩ +25%', 'cyan'));
+    if (state.factions.kurushima.standing >= 20) add(chipsRow, chip('⚔ +20%', 'gold'));
   } else {
     add(chipsRow, chip(`+${String(def.baseYield)}文/turn`, 'gold'));
   }
@@ -642,6 +655,9 @@ function renderDistrictModal(): void {
     const chipsRow = el('div', 'sheet-chips');
     for (const c of districtChips(kind, levelIdx)) add(chipsRow, c);
     if (kind === 'shipyard') add(chipsRow, chip(levelIdx === 0 ? 'Sekibune' : 'Atakebune', 'cyan'));
+    const adj = getIslandAdjacency(state, isl.id, kind);
+    if (adj.tradeCorridor) add(chipsRow, chip('🔗 +25% toll', 'gold'));
+    if (adj.armedYard) add(chipsRow, chip('⚒ +2P ships', 'cyan'));
 
     const btn = el(
       'button',
@@ -776,7 +792,12 @@ function renderNavyModal(): void {
       add(btns, ordBtn);
 
       if (fl.hp < fl.maxHp) {
-        const rBtn = el('button', 'pill-btn gold', 'FIX');
+        const rCost = getRepairCost(state, fl.id);
+        const rBtn = el(
+          'button',
+          'pill-btn gold',
+          rCost === 0 ? '🔧 FREE' : `🔧 ${String(rCost)}文`,
+        );
         rBtn.type = 'button';
         rBtn.addEventListener('click', () => {
           if (repairFleet(state, fl.id)) {
@@ -905,9 +926,68 @@ function renderNavyModal(): void {
   }
 }
 
+function tideEffectLabel(tide: GameState['tidePhase']): string {
+  if (tide === 'flood') return '🌊 FLOOD: 💰+25% ⚔+15%';
+  if (tide === 'ebb') return '↩ EBB: ⚔+25% Toll−10%';
+  return '◯ SLACK: 🤝+10% 🔧½';
+}
+
+function renderLedgerModal(): void {
+  const led = state.lastLedger;
+  if (!led) return;
+  ledgerTitle.textContent = `S${String(led.season)} (${String(led.year)})`;
+  ledgerGrid.replaceChildren();
+
+  const row = (label: string, val: string, cls = ''): HTMLDivElement => {
+    const r = el('div', cls ? `ledger-row ${cls}` : 'ledger-row');
+    add(r, el('span', '', label), el('span', '', val));
+    return r;
+  };
+
+  add(
+    ledgerGrid,
+    row(
+      '💰 NET',
+      `${led.netMon >= 0 ? '+' : ''}${String(led.netMon)}文`,
+      led.netMon >= 0 ? 'gold' : 'bad',
+    ),
+    row(
+      '★ TRUST',
+      `${led.trustDelta >= 0 ? '+' : ''}${String(led.trustDelta)}`,
+      led.trustDelta >= 0 ? 'good' : 'bad',
+    ),
+    row(
+      `🛡 ${led.threatLane.toUpperCase()}`,
+      led.raidRepelled
+        ? `✓ ${String(led.laneDefense)} ≥ ${String(led.raidPower)}`
+        : `−${String(led.castleDamage)}♥ (${String(led.laneDefense)} < ${String(led.raidPower)})`,
+      led.raidRepelled ? 'good' : 'bad',
+    ),
+  );
+  if (led.monopolyBonus > 0) {
+    add(ledgerGrid, row('🔗 MONOPOLY', `+${String(led.monopolyBonus)}文`, 'gold'));
+  }
+  if (led.galleonEarned > 0) {
+    add(ledgerGrid, row('⛵ GALLEON', `+${String(led.galleonEarned)}文`, 'gold'));
+  }
+  if (led.capturedCount > 0) {
+    add(ledgerGrid, row('⚑ CAPTURED', `+${String(led.capturedCount)}🏝`, 'good'));
+  }
+  if (led.rivalBeat.length > 0) {
+    add(ledgerGrid, row('📜 WORLD', led.rivalBeat, led.odaBlockade ? 'bad' : 'gold'));
+  }
+}
+
 function renderBriefModal(): void {
   const proj = projectSeason(state);
-  briefTitle.textContent = `SEASON ${String(state.season)} (${String(seasonYear(state))})`;
+  briefTitle.textContent = `S${String(state.season)} (${String(seasonYear(state))})`;
+  briefCrisis.hidden = !proj.crisisActive;
+
+  const gamblePay = proj.otomoGalleon ? 80 : 55;
+  briefGamble.classList.toggle('active', state.galleonGamble);
+  briefGambleVal.textContent = state.galleonGamble
+    ? `✓ +${String(gamblePay)}文 · 🛡-8`
+    : `+${String(gamblePay)}文 · 🛡-8`;
 
   briefCard.replaceChildren();
   const head = el('div', 'draft-top');
@@ -916,16 +996,20 @@ function renderBriefModal(): void {
   const chipsRow = el('div', 'sheet-chips');
   add(
     chipsRow,
-    chip(`${state.tidePhase.toUpperCase()} TIDE`, 'cyan'),
+    chip(tideEffectLabel(state.tidePhase), 'cyan'),
     chip(
-      `${proj.threatLane.toUpperCase()} ${proj.raidSafe ? `✓ DEF ${String(proj.laneDefense)} ≥ ${String(proj.raidPower)}` : `⚠ NEED +${String(proj.raidPower - proj.laneDefense)}`}`,
+      `🛡 ${proj.threatLane.toUpperCase()} ${proj.raidSafe ? `✓ ${String(proj.laneDefense)}≥${String(proj.raidPower)}` : `⚠ +${String(proj.raidPower - proj.laneDefense)}`}`,
       proj.raidSafe ? 'green' : 'red',
     ),
     chip(
-      `${proj.netMon >= 0 ? '+' : ''}${String(proj.netMon)}文`,
+      `💰 ${proj.netMon >= 0 ? '+' : ''}${String(proj.netMon)}文`,
       proj.netMon >= 0 ? 'gold' : 'red',
     ),
   );
+  if (proj.monopolyBonus > 0) add(chipsRow, chip(`🔗 +${String(proj.monopolyBonus)}文`, 'gold'));
+  if (proj.odaBlockade) add(chipsRow, chip('☠ Oda −18文', 'red'));
+  if (proj.otomoGalleon) add(chipsRow, chip('★ Otomo +20文', 'green'));
+  if (proj.kurushimaAid) add(chipsRow, chip('⚔ Kurushima +20%', 'cyan'));
   add(briefCard, head, chipsRow, help.note);
 
   briefVic.replaceChildren();
@@ -934,23 +1018,23 @@ function renderBriefModal(): void {
   const maxStg = Math.max(...FACTION_ORDER.map((id) => state.factions[id].standing));
   const paths: readonly [string, string, number][] = [
     [
-      'DOMINION',
-      `${String(owned.length)}/6 Isles · ${String(strongForts)}/3 Forts Lv2+`,
+      '👑 DOMINION',
+      `${String(owned.length)}/6🏝 · ${String(strongForts)}/3🏰`,
       (Math.min(1, owned.length / 6) + Math.min(1, strongForts / 3)) / 2,
     ],
     [
-      'WEALTH',
-      `${String(state.mon)}/750文 · ${String(Math.round(state.trust))}%/80% Trust`,
+      '💰 WEALTH',
+      `${String(state.mon)}/750文 · ★${String(Math.round(state.trust))}%/80%`,
       (Math.min(1, state.mon / 750) + Math.min(1, state.trust / 80)) / 2,
     ],
     [
-      'KINGMAKER',
-      `${String(maxStg)}/75 Standing · ${String(owned.length)}/4 Isles`,
+      '🤝 KINGMAKER',
+      `${String(maxStg)}/75 · ${String(owned.length)}/4🏝`,
       (Math.min(1, Math.max(0, maxStg) / 75) + Math.min(1, owned.length / 4)) / 2,
     ],
     [
-      '1588 EDICT',
-      `Season ${String(state.season)}/${String(state.level.seasons)}`,
+      '⏳ 1588',
+      `S${String(state.season)}/${String(state.level.seasons)}`,
       Math.min(1, state.season / Math.max(1, state.level.seasons)),
     ],
   ];
@@ -1460,6 +1544,18 @@ briefBtn.addEventListener('click', () => {
 buttonById('brief-close').addEventListener('click', () => {
   briefModal.hidden = true;
 });
+briefGamble.addEventListener('click', () => {
+  if (toggleGalleonGamble(state)) {
+    flushEvents();
+    syncAll();
+    renderBriefModal();
+  }
+});
+buttonById('ledger-close').addEventListener('click', () => {
+  ledgerModal.hidden = true;
+  renderBriefModal();
+  briefModal.hidden = false;
+});
 buttonById('brief-howto').addEventListener('click', () => {
   briefModal.hidden = true;
   howtoModal.hidden = false;
@@ -1587,8 +1683,13 @@ startLoop(
         if (state.phase === 'won' || state.phase === 'lost') {
           showEndScreen();
         } else if (seasonChanged && state.phase === 'planning') {
-          renderBriefModal();
-          briefModal.hidden = false;
+          if (state.lastLedger !== null) {
+            renderLedgerModal();
+            ledgerModal.hidden = false;
+          } else {
+            renderBriefModal();
+            briefModal.hidden = false;
+          }
         }
       }
     }
