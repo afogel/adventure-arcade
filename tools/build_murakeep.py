@@ -33,11 +33,14 @@ TOWER_CELL = 64
 SHIP_CELL = 64
 CAST_CELL = 96
 CIV_CELL = 64
+ICON_CELL = 64
 
 TOWER_IDS = ["yumi", "horoku", "kohaya", "sekisho"]
 SHIP_IDS = ["kohaya", "merchant", "sekibune", "tekkosen"]
 CAST_IDS = ["takeyoshi", "kyo", "frois", "couple"]
 CIV_IDS = ["keep", "entrepot", "sekibune", "carrack"]
+DISTRICT_IDS = ["sekisho", "shipyard", "entrepot", "arsenal"]
+DOCTRINE_IDS = ["horoku", "matchlock", "kashoki", "pilots"]
 
 
 def load(name: str) -> Image.Image:
@@ -231,6 +234,37 @@ def build_civ() -> Image.Image:
     )
 
 
+def build_icons() -> tuple[Image.Image, Image.Image]:
+    sheet = load("946-murakeep-icons.jpg")
+    bg = sheet_backdrop(sheet)
+    grid = row_cells(sheet, bg, expected_rows=2, expected_cols=4, tol=18, pad=18)
+    print("District icons:")
+    districts = cut_strip(
+        sheet,
+        grid[0],
+        bg,
+        DISTRICT_IDS,
+        ICON_CELL,
+        solid_flags=[False, False, True, False],
+        tols=[22, 22, 22, 22],
+        anchor="bottom",
+        pad=2,
+    )
+    print("Doctrine icons:")
+    doctrines = cut_strip(
+        sheet,
+        grid[1],
+        bg,
+        DOCTRINE_IDS,
+        ICON_CELL,
+        solid_flags=[False, False, True, False],
+        tols=[22, 22, 22, 22],
+        anchor="middle",
+        pad=2,
+    )
+    return districts, doctrines
+
+
 def build_council() -> Image.Image:
     raw = load("945-murakeep-council.jpg")
     return raw.resize((768, 432), Image.Resampling.LANCZOS)
@@ -251,6 +285,7 @@ def main() -> None:
     towers, ships = build_units()
     cast = build_cast()
     civ = build_civ()
+    districts, doctrines = build_icons()
     council = build_council()
     cover = build_cover()
 
@@ -259,6 +294,8 @@ def main() -> None:
     ships.save(PREVIEW / "murakeep-ships.png")
     cast.save(PREVIEW / "murakeep-cast.png")
     civ.save(PREVIEW / "murakeep-civ.png")
+    districts.save(PREVIEW / "murakeep-districts.png")
+    doctrines.save(PREVIEW / "murakeep-doctrines.png")
     council.save(PREVIEW / "murakeep-council.png")
     cover.save(COVER, optimize=True)
 
@@ -270,9 +307,11 @@ def main() -> None:
             "SHIPS_IMG": data_uri(ships, "PNG"),
             "CAST_IMG": data_uri(cast, "PNG"),
             "CIV_IMG": data_uri(civ, "PNG"),
+            "DISTRICTS_IMG": data_uri(districts, "PNG"),
+            "DOCTRINES_IMG": data_uri(doctrines, "PNG"),
             "COUNCIL_IMG": data_uri(council, "JPEG", quality=84),
         },
-        "Murakeep! pixel-art images built by tools/build_murakeep.py from sheets 940-945.",
+        "Murakeep! pixel-art images built by tools/build_murakeep.py from sheets 940-946.",
     )
     print(f"Wrote {ASSETS} ({ASSETS.stat().st_size:,} bytes)")
     print(f"Wrote {COVER} ({COVER.stat().st_size:,} bytes)")
