@@ -1489,6 +1489,84 @@
         flex-wrap: wrap;
         justify-content: center;
       }
+      .vic-kicker {
+        width: 100%;
+        font-family: var(--pixel);
+        font-size: 8.5px;
+        color: var(--cyan);
+        text-align: left;
+        letter-spacing: 0.04em;
+        margin-top: 2px;
+      }
+      .howto-goal {
+        width: 100%;
+        background: #2b1a0e;
+        border: 2px solid var(--yellow);
+        padding: 10px 12px;
+        text-align: left;
+        font-size: 13px;
+        line-height: 1.4;
+        color: var(--washi);
+      }
+      .howto-goal strong,
+      .howto-lbl {
+        font-family: var(--pixel);
+        font-size: 9px;
+        color: var(--yellow);
+        display: block;
+        margin-bottom: 4px;
+        letter-spacing: 0.04em;
+      }
+      .howto-levers {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        text-align: left;
+      }
+      @media (max-width: 600px) {
+        .howto-levers {
+          grid-template-columns: 1fr;
+          gap: 6px;
+        }
+      }
+      .lever-card {
+        background: #170e08;
+        border: 1.5px solid #6b4b2a;
+        padding: 9px 10px;
+        font-size: 12px;
+        line-height: 1.35;
+        color: #dfd0b6;
+      }
+      .lever-card strong {
+        font-family: var(--pixel);
+        font-size: 8.5px;
+        color: var(--cyan);
+        display: block;
+        margin-bottom: 4px;
+      }
+      .howto-loop {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+        text-align: center;
+      }
+      .loop-step {
+        background: #21140b;
+        border: 1.5px solid var(--brass);
+        padding: 7px 6px;
+        font-size: 11px;
+        font-weight: 800;
+        color: var(--ink);
+      }
+      .loop-step span {
+        display: block;
+        font-family: var(--pixel);
+        font-size: 8px;
+        color: var(--yellow);
+        margin-bottom: 3px;
+      }
     </style>
   </head>
   <body>
@@ -1560,7 +1638,10 @@
             Claim Geiyo islands, command the Murakami navy, and out-bargain rival warlords.
           </p>
           <div id="house-grid" class="house-grid"></div>
-          <button id="chronicle-btn" class="ghost-btn" type="button">📖 MURAKAMI HISTORY</button>
+          <div class="btn-row">
+            <button id="title-howto" class="ghost-btn" type="button">? HOW TO PLAY</button>
+            <button id="chronicle-btn" class="ghost-btn" type="button">📖 MURAKAMI HISTORY</button>
+          </div>
         </div>
       </div>
 
@@ -1604,10 +1685,54 @@
         <div class="scroll-box" style="max-width: 640px">
           <div class="modal-head">
             <div id="brief-title" class="modal-title">SEASON 1 BRIEFING</div>
-            <button id="brief-close" class="ghost-btn primary" type="button">PLAN TURN</button>
+            <div style="display: flex; gap: 6px; align-items: center">
+              <button id="brief-howto" class="help-toggle" type="button" title="How to play">
+                ?
+              </button>
+              <button id="brief-close" class="ghost-btn primary" type="button">PLAN TURN</button>
+            </div>
           </div>
           <div id="brief-card" class="brief-card"></div>
+          <div class="vic-kicker">WIN ANY 1 PATH (OR SURVIVE TO 1588)</div>
           <div id="brief-vic" class="vic-grid"></div>
+        </div>
+      </div>
+
+      <!-- First-Run Goal & Levers Guide -->
+      <div id="howto-modal" class="overlay" hidden>
+        <div class="scroll-box" style="max-width: 620px">
+          <div class="modal-head">
+            <div class="modal-title">HOW TO WIN</div>
+            <button id="howto-close" class="ghost-btn primary" type="button">GOT IT — PLAY!</button>
+          </div>
+          <div class="howto-goal">
+            <strong>🎯 YOUR GOAL</strong>
+            Rule the Geiyo Strait before <b>1588</b> via <b>any 1 path</b>: <b>Dominion</b> (6
+            islands + 3 forts Lv2+), <b>Wealth</b> (750文 + 80% Trust), <b>Kingmaker</b> (75
+            Standing + 4 islands), or survive all seasons with <b>♥</b> left.
+          </div>
+          <div class="howto-levers">
+            <div class="lever-card">
+              <strong>🏝 ISLANDS &amp; FORTS</strong>
+              Tap any island to claim it, raise forts, or build districts (<b>+文</b>, <b>+Cap</b>,
+              <b>+DEF</b>).
+            </div>
+            <div class="lever-card">
+              <strong>★ TOLLS &amp; TRUST</strong>
+              Tap <b>★58%</b> at top. High tolls pay more <b>文</b> now, but drop Trust (<b>★</b>)
+              and shrink future merchant trade.
+            </div>
+            <div class="lever-card">
+              <strong>📜 PACTS &amp; FLEETS</strong>
+              Sign <b>1 envoy</b> per season for big perks (rival loses standing). Fleets patrol
+              lanes to block incoming raids.
+            </div>
+          </div>
+          <div class="howto-loop">
+            <div class="loop-step"><span>BEAT 1</span>Build &amp; Position</div>
+            <div class="loop-step"><span>BEAT 2</span>Meet Envoys</div>
+            <div class="loop-step"><span>BEAT 3</span>Sail &amp; Defend!</div>
+          </div>
         </div>
       </div>
 
@@ -1657,6 +1782,7 @@
           <div class="modal-title">PAUSED</div>
           <div style="display: flex; flex-direction: column; gap: 10px; width: 100%">
             <button id="resume-btn" class="ghost-btn primary" type="button">▶ RESUME</button>
+            <button id="pause-howto" class="ghost-btn" type="button">? HOW TO PLAY</button>
             <button id="pause-chronicle" class="ghost-btn" type="button">
               📖 MURAKAMI HISTORY
             </button>

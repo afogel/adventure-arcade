@@ -152,6 +152,27 @@ const overTitle = byId('over-title');
 const overSub = byId('over-sub');
 const overStats = byId('over-stats');
 const unlockToast = byId('unlock-toast');
+const howtoModal = byId('howto-modal');
+const HOWTO_KEY = 'murakeep_howto_seen_v1';
+let howtoSeenSession = false;
+
+function hasSeenHowto(): boolean {
+  if (howtoSeenSession) return true;
+  try {
+    return window.localStorage.getItem(HOWTO_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markHowtoSeen(): void {
+  howtoSeenSession = true;
+  try {
+    window.localStorage.setItem(HOWTO_KEY, '1');
+  } catch {
+    /* ignore storage errors */
+  }
+}
 
 hallStage.style.backgroundImage = `url(${ART_REFS.councilSrc})`;
 
@@ -233,6 +254,7 @@ function anyModalOpen(): boolean {
     tollModal.hidden === false ||
     navyModal.hidden === false ||
     briefModal.hidden === false ||
+    howtoModal.hidden === false ||
     chronicleOverlay.hidden === false
   );
 }
@@ -243,6 +265,7 @@ function closeAllModals(): void {
   tollModal.hidden = true;
   navyModal.hidden = true;
   briefModal.hidden = true;
+  howtoModal.hidden = true;
   chronicleOverlay.hidden = true;
 }
 
@@ -656,7 +679,7 @@ function renderTollModal(): void {
   const fairLocked = isTollLockedFair(state);
   tollNote.textContent = fairLocked
     ? 'Otomo Charter active: Fair tolls are locked for booming Nanban trade.'
-    : 'Compare exact income & Sea-Trust impact for this season:';
+    : 'Higher tolls pay more 文 now, but drop Sea-Trust (★) and shrink future merchant convoys.';
   tollGrid.replaceChildren();
 
   const saved = state.policy;
@@ -1336,6 +1359,9 @@ function startRun(level: MurakeepLevel): void {
   reportPlaying(true);
   unlockAudio();
   syncAll();
+  if (!hasSeenHowto()) {
+    howtoModal.hidden = false;
+  }
 }
 
 function clientToWorld(clientX: number, clientY: number): { x: number; y: number } {
@@ -1433,6 +1459,20 @@ briefBtn.addEventListener('click', () => {
 });
 buttonById('brief-close').addEventListener('click', () => {
   briefModal.hidden = true;
+});
+buttonById('brief-howto').addEventListener('click', () => {
+  briefModal.hidden = true;
+  howtoModal.hidden = false;
+});
+buttonById('title-howto').addEventListener('click', () => {
+  howtoModal.hidden = false;
+});
+buttonById('pause-howto').addEventListener('click', () => {
+  howtoModal.hidden = false;
+});
+buttonById('howto-close').addEventListener('click', () => {
+  markHowtoSeen();
+  howtoModal.hidden = true;
 });
 
 trustChip.addEventListener('click', () => {
