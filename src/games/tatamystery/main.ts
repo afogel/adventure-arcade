@@ -895,6 +895,7 @@ function renderMap(): void {
       pendingRooms: pending,
       selected: selectedRoom,
       crossLabels: { gate: t('H2'), alley: t('H1') },
+      streetLabel: t(mapPlan.startsWith('one') ? 'Street' : 'Alley'),
       onShortcuts: (shortcuts) => {
         lastMapShortcuts = shortcuts;
       },
