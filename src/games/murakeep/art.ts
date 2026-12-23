@@ -4,7 +4,16 @@
  * 8 interactive islands with forts/districts/traits, stationed suigun fleets,
  * animated season resolution vessels/firebombs, threat forecast, and brass compass.
  */
-import { CAST_IMG, CHART_IMG, CIV_IMG, COUNCIL_IMG, SHIPS_IMG, TOWERS_IMG } from './assets.js';
+import {
+  CAST_IMG,
+  CHART_IMG,
+  CIV_IMG,
+  COUNCIL_IMG,
+  DISTRICTS_IMG,
+  DOCTRINES_IMG,
+  SHIPS_IMG,
+  TOWERS_IMG,
+} from './assets.js';
 import {
   DISTRICTS,
   FLEET_ORDERS,
@@ -32,6 +41,8 @@ const shipsImg = img(SHIPS_IMG);
 const civImg = img(CIV_IMG);
 const castImg = img(CAST_IMG);
 const councilImg = img(COUNCIL_IMG);
+const districtsImg = img(DISTRICTS_IMG);
+const doctrinesImg = img(DOCTRINES_IMG);
 
 const CELL = 64;
 
@@ -42,6 +53,8 @@ export interface ArtRefs {
   readonly cast: HTMLImageElement;
   readonly council: HTMLImageElement;
   readonly councilSrc: string;
+  readonly districts: HTMLImageElement;
+  readonly doctrines: HTMLImageElement;
 }
 
 export const ART_REFS: ArtRefs = {
@@ -51,6 +64,8 @@ export const ART_REFS: ArtRefs = {
   cast: castImg,
   council: councilImg,
   councilSrc: COUNCIL_IMG,
+  districts: districtsImg,
+  doctrines: doctrinesImg,
 };
 
 function drawSeaRoutes(ctx: CanvasRenderingContext2D, state: GameState): void {
