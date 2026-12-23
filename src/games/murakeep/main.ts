@@ -32,6 +32,9 @@ import {
 } from './config';
 import { t } from './i18n';
 import {
+  EARLY_WIN_MIN_SEASON,
+  WEALTH_TARGET_MON,
+  WEALTH_TARGET_TRUST,
   assignFleet,
   bribeRivalIsland,
   buildOrUpgradeDistrict,
@@ -162,6 +165,17 @@ const ledgerGrid = byId('ledger-grid');
 const briefCrisis = byId('brief-crisis');
 const briefGamble = buttonById('brief-gamble');
 const briefGambleVal = byId('brief-gamble-val');
+const vignetteModal = byId('vignette');
+const vigBox = byId('vig-box');
+const vigStage = byId('vig-stage');
+const vigPicSlot = byId('vig-pic-slot');
+const vigTag = byId('vig-tag');
+const vigTitle = byId('vig-title');
+const vigQuote = byId('vig-quote');
+const vigContinue = buttonById('vig-continue');
+const overEpilogue = byId('over-epilogue');
+let vignetteCallback: (() => void) | null = null;
+let crisisVignetteShown = false;
 const HOWTO_KEY = 'murakeep_howto_seen_v1';
 let howtoSeenSession = false;
 
@@ -265,6 +279,7 @@ function anyModalOpen(): boolean {
     briefModal.hidden === false ||
     ledgerModal.hidden === false ||
     howtoModal.hidden === false ||
+    vignetteModal.hidden === false ||
     chronicleOverlay.hidden === false
   );
 }
@@ -277,7 +292,26 @@ function closeAllModals(): void {
   briefModal.hidden = true;
   ledgerModal.hidden = true;
   howtoModal.hidden = true;
+  vignetteModal.hidden = true;
   chronicleOverlay.hidden = true;
+}
+
+function showVignette(opts: {
+  speaker: 0 | 1 | 2 | 3;
+  tag: string;
+  title: string;
+  quote: string;
+  crisis?: boolean;
+  onDone?: () => void;
+}): void {
+  vigStage.style.backgroundImage = `url(${ART_REFS.councilSrc})`;
+  vigBox.classList.toggle('crisis', opts.crisis === true);
+  vigPicSlot.replaceChildren(renderCastPortrait(opts.speaker, 'vig-pic'));
+  vigTag.textContent = opts.tag;
+  vigTitle.textContent = opts.title;
+  vigQuote.textContent = opts.quote;
+  vignetteCallback = opts.onDone ?? null;
+  vignetteModal.hidden = false;
 }
 
 function renderCastPortrait(idx: 0 | 1 | 2 | 3, className: string): HTMLCanvasElement {
@@ -1016,20 +1050,23 @@ function renderBriefModal(): void {
   const owned = getPlayerIslands(state);
   const strongForts = owned.filter((i) => i.fortLevel >= 2).length;
   const maxStg = Math.max(...FACTION_ORDER.map((id) => state.factions[id].standing));
+  const s6Tag = state.season < EARLY_WIN_MIN_SEASON ? ` · S${String(EARLY_WIN_MIN_SEASON)}+` : '';
   const paths: readonly [string, string, number][] = [
     [
       '👑 DOMINION',
-      `${String(owned.length)}/6🏝 · ${String(strongForts)}/3🏰`,
+      `${String(owned.length)}/6🏝 · ${String(strongForts)}/3🏰${s6Tag}`,
       (Math.min(1, owned.length / 6) + Math.min(1, strongForts / 3)) / 2,
     ],
     [
       '💰 WEALTH',
-      `${String(state.mon)}/750文 · ★${String(Math.round(state.trust))}%/80%`,
-      (Math.min(1, state.mon / 750) + Math.min(1, state.trust / 80)) / 2,
+      `${String(state.mon)}/${String(WEALTH_TARGET_MON)}文 · ★${String(Math.round(state.trust))}%/${String(WEALTH_TARGET_TRUST)}%`,
+      (Math.min(1, state.mon / WEALTH_TARGET_MON) +
+        Math.min(1, state.trust / WEALTH_TARGET_TRUST)) /
+        2,
     ],
     [
       '🤝 KINGMAKER',
-      `${String(maxStg)}/75 · ${String(owned.length)}/4🏝`,
+      `${String(maxStg)}/75 · ${String(owned.length)}/4🏝${s6Tag}`,
       (Math.min(1, Math.max(0, maxStg) / 75) + Math.min(1, owned.length / 4)) / 2,
     ],
     [
@@ -1407,6 +1444,29 @@ function showEndScreen(): void {
     overSub.textContent = t('Rival fleets breached the Sea-Castle. Refit & bargain anew!');
   }
 
+  const epilogueSpeaker: 0 | 1 | 2 | 3 =
+    state.phase === 'lost'
+      ? 1
+      : state.victoryKind === 'wealth'
+        ? 2
+        : state.victoryKind === 'dominion'
+          ? 0
+          : 3;
+  const epilogueQuote =
+    state.phase === 'lost'
+      ? '“The tide turned against Noshima today — refit the kobaya fleet and reclaim the strait.”'
+      : state.victoryKind === 'dominion'
+        ? '“Every beacon across the Geiyo islands answers your flag. The Inland Sea is yours.”'
+        : state.victoryKind === 'wealth'
+          ? '“Silver from Kyoto to Macao flows under your safe-passage crest.”'
+          : state.victoryKind === 'diplomacy'
+            ? '“Rival warlords kneel to your charters — peace bought by clever bargaining.”'
+            : '“Neither Mori nor Oda broke your independence. Noshima stands free into history.”';
+  overEpilogue.replaceChildren(
+    renderCastPortrait(epilogueSpeaker, 'vig-pic'),
+    el('div', 'vig-quote', epilogueQuote),
+  );
+
   overStats.replaceChildren();
   const stats: readonly [string, string][] = [
     [t('FINAL SCORE'), String(state.score)],
@@ -1435,6 +1495,7 @@ function startRun(level: MurakeepLevel): void {
   reported = false;
   seenUnlocks.clear();
   navyUnreadDot = false;
+  crisisVignetteShown = false;
   unlockToast.hidden = true;
   titleOverlay.hidden = true;
   overOverlay.hidden = true;
@@ -1443,8 +1504,20 @@ function startRun(level: MurakeepLevel): void {
   reportPlaying(true);
   unlockAudio();
   syncAll();
+  const showOpening = (): void => {
+    showVignette({
+      speaker: 3,
+      tag: `1555 • ${level.house.toUpperCase()}`,
+      title: 'THE STRAIT OPENS',
+      quote:
+        '“Hold the 10-knot Geiyo Strait, tax passing merchants, and out-bargain the warlords before Hideyoshi’s 1588 edict.”',
+    });
+  };
   if (!hasSeenHowto()) {
     howtoModal.hidden = false;
+    vignetteCallback = showOpening;
+  } else {
+    showOpening();
   }
 }
 
@@ -1553,22 +1626,54 @@ briefGamble.addEventListener('click', () => {
 });
 buttonById('ledger-close').addEventListener('click', () => {
   ledgerModal.hidden = true;
+  if (state.season === 6 && state.level.seasons >= 8 && !crisisVignetteShown) {
+    crisisVignetteShown = true;
+    showVignette({
+      speaker: 1,
+      tag: `${String(seasonYear(state))} • CRISIS`,
+      title: 'HIDEYOSHI’S ARMADA',
+      quote:
+        '“The Regent demands control of the Seto Inland Sea! Raids surge +30% — but fleeing merchants pay +20%.”',
+      crisis: true,
+      onDone: () => {
+        renderBriefModal();
+        briefModal.hidden = false;
+      },
+    });
+    return;
+  }
   renderBriefModal();
   briefModal.hidden = false;
 });
 buttonById('brief-howto').addEventListener('click', () => {
   briefModal.hidden = true;
+  vignetteCallback = null;
   howtoModal.hidden = false;
 });
 buttonById('title-howto').addEventListener('click', () => {
+  vignetteCallback = null;
   howtoModal.hidden = false;
 });
 buttonById('pause-howto').addEventListener('click', () => {
+  vignetteCallback = null;
   howtoModal.hidden = false;
 });
 buttonById('howto-close').addEventListener('click', () => {
   markHowtoSeen();
   howtoModal.hidden = true;
+  if (vignetteCallback) {
+    const cb = vignetteCallback;
+    vignetteCallback = null;
+    cb();
+  }
+});
+vigContinue.addEventListener('click', () => {
+  vignetteModal.hidden = true;
+  if (vignetteCallback) {
+    const cb = vignetteCallback;
+    vignetteCallback = null;
+    cb();
+  }
 });
 
 trustChip.addEventListener('click', () => {

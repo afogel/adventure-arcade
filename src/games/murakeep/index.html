@@ -1669,6 +1669,105 @@
         font-size: 9px;
         text-align: center;
       }
+      .vig-box {
+        width: min(560px, 100%);
+        background: linear-gradient(180deg, rgba(28, 16, 10, 0.94) 0%, rgba(14, 8, 5, 0.97) 100%);
+        border: 3px solid var(--yellow);
+        box-shadow:
+          0 0 0 2px #0d0704,
+          0 16px 40px rgba(0, 0, 0, 0.85);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+      .vig-box.crisis {
+        border-color: #ff6d62;
+        box-shadow:
+          0 0 0 2px #0d0704,
+          0 0 36px rgba(255, 85, 70, 0.45);
+      }
+      .vig-stage {
+        position: relative;
+        min-height: 170px;
+        background-size: cover;
+        background-position: center;
+        display: flex;
+        align-items: flex-end;
+        gap: 14px;
+        padding: 14px 16px;
+        border-bottom: 2px solid var(--brass);
+      }
+      .vig-stage::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(180deg, rgba(14, 8, 5, 0.25) 0%, rgba(14, 8, 5, 0.88) 100%);
+      }
+      .vig-box.crisis .vig-stage::before {
+        background: linear-gradient(180deg, rgba(92, 16, 16, 0.35) 0%, rgba(28, 6, 6, 0.92) 100%);
+      }
+      .vig-pic {
+        position: relative;
+        width: 84px;
+        height: 84px;
+        flex: none;
+        border: 3px solid var(--yellow);
+        background: #1c110a;
+        image-rendering: pixelated;
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.75);
+      }
+      .vig-box.crisis .vig-pic {
+        border-color: #ff8c82;
+      }
+      .vig-meta {
+        position: relative;
+        text-align: left;
+        min-width: 0;
+      }
+      .vig-tag {
+        font-family: var(--pixel);
+        font-size: 9px;
+        color: var(--cyan);
+        letter-spacing: 0.05em;
+      }
+      .vig-box.crisis .vig-tag {
+        color: #ffaba4;
+      }
+      .vig-title {
+        font-family: var(--pixel);
+        font-size: clamp(14px, 2.8vw, 19px);
+        color: var(--yellow);
+        margin-top: 4px;
+        text-shadow: 2px 2px 0 #000;
+      }
+      .vig-body {
+        padding: 14px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        text-align: left;
+      }
+      .vig-quote {
+        font-size: 14px;
+        line-height: 1.45;
+        color: var(--washi);
+        font-style: italic;
+      }
+      .over-epilogue {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        background: #1b110a;
+        border: 2px solid var(--brass);
+        padding: 10px 12px;
+        text-align: left;
+      }
+      .over-epilogue .vig-pic {
+        width: 60px;
+        height: 60px;
+        border-width: 2px;
+      }
     </style>
   </head>
   <body>
@@ -1826,9 +1925,9 @@
             <button id="howto-close" class="ghost-btn primary" type="button">PLAY!</button>
           </div>
           <div class="howto-goals-grid">
-            <div class="goal-pill"><span>👑 DOMINION</span><span>6🏝 + 3🏰</span></div>
-            <div class="goal-pill"><span>💰 WEALTH</span><span>750文 + ★80%</span></div>
-            <div class="goal-pill"><span>🤝 KINGMAKER</span><span>75 + 4🏝</span></div>
+            <div class="goal-pill"><span>👑 DOMINION</span><span>6🏝 + 3🏰 · S6+</span></div>
+            <div class="goal-pill"><span>💰 WEALTH</span><span>1250文 + ★85%</span></div>
+            <div class="goal-pill"><span>🤝 KINGMAKER</span><span>75 + 4🏝 · S6+</span></div>
             <div class="goal-pill"><span>⏳ 1588</span><span>♥ &gt; 0</span></div>
           </div>
           <div class="howto-levers">
@@ -1854,6 +1953,23 @@
             <div class="loop-step"><span>1</span>🏝 Build</div>
             <div class="loop-step"><span>2</span>📜 Envoy</div>
             <div class="loop-step"><span>3</span>⛵ Sail!</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Skippable Visual-Novel Story Vignette (Opening 1555 / Season 6 Crisis) -->
+      <div id="vignette" class="overlay" hidden>
+        <div id="vig-box" class="vig-box">
+          <div id="vig-stage" class="vig-stage">
+            <div id="vig-pic-slot"></div>
+            <div class="vig-meta">
+              <div id="vig-tag" class="vig-tag">1555 • SETO INLAND SEA</div>
+              <div id="vig-title" class="vig-title">THE STRAIT OPENS</div>
+            </div>
+          </div>
+          <div class="vig-body">
+            <div id="vig-quote" class="vig-quote"></div>
+            <button id="vig-continue" class="ghost-btn primary" type="button">CONTINUE →</button>
           </div>
         </div>
       </div>
@@ -1922,6 +2038,7 @@
           <div id="over-sub" class="title-sub" style="font-family: var(--ui); font-size: 15px">
             Your fleet commands the Geiyo Islands!
           </div>
+          <div id="over-epilogue" class="over-epilogue"></div>
           <div id="over-stats" class="end-stats"></div>
           <div class="btn-row">
             <button id="again-btn" class="ghost-btn primary" type="button">NEW CAMPAIGN</button>
