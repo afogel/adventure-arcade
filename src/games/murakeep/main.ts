@@ -142,6 +142,7 @@ const hallSpeech = byId('hall-speech');
 const standingStrip = byId('standing-strip');
 const envoySwitcher = byId('envoy-switcher');
 const councilGrid = byId('council-grid');
+const hallPrompt = byId('hall-prompt');
 const indepBtn = buttonById('indep-btn');
 const chronicleOverlay = byId('chronicle');
 const chronicleGrid = byId('chronicle-grid');
@@ -486,7 +487,7 @@ function renderIslandSheet(): void {
     sendBtn.type = 'button';
     add(
       sendBtn,
-      el('span', '', `⚔ Assault (${String(assaultPower)}P)`),
+      el('span', '', assaultPower > 0 ? `⚔ Assault (${String(assaultPower)}P)` : '⚔ Need Fleet'),
       el('span', 'cta-price', `vs ${String(isl.rivalPower)}`),
     );
     const freeFleet = state.fleets.find((f) => f.islandId !== isl.id || f.order !== 'claim');
@@ -612,7 +613,9 @@ function renderDistrictModal(): void {
       help.btn,
     );
     add(iconRow, renderDistrictIcon(kind), titleWrap);
-    add(top, iconRow, chip(maxed ? 'MAX' : `${String(cost ?? 0)}文`, maxed ? 'green' : 'gold'));
+    add(top, iconRow);
+    if (maxed) add(top, chip('MAX', 'green'));
+    else if (isBuilt) add(top, chip(`L${String(isl.districtLevel)}`, 'green'));
     const chipsRow = el('div', 'sheet-chips');
     for (const c of districtChips(kind, levelIdx)) add(chipsRow, c);
     if (kind === 'shipyard') add(chipsRow, chip(levelIdx === 0 ? 'Sekibune' : 'Atakebune', 'cyan'));
@@ -710,7 +713,7 @@ function renderNavyModal(): void {
   navySubTabs.replaceChildren();
   const subs: readonly [NavySubTab, string][] = [
     ['squadrons', `FLEETS (${String(state.fleets.length)})`],
-    ['build', `BUILD (Y${String(yardLv)})`],
+    ['build', 'SHIPS'],
     ['doctrines', `TECH (${String(state.doctrines.length)}/4)`],
   ];
   for (const [key, lbl] of subs) {
@@ -844,7 +847,8 @@ function renderNavyModal(): void {
       const titleWrap = el('div', 'sheet-nav');
       add(titleWrap, el('div', 'draft-name', `${spec.kanji} ${spec.name}`), help.btn);
       add(iconRow, renderDoctrineIcon(id), titleWrap);
-      add(top, iconRow, chip(owned ? 'ACTIVE' : `${String(cost)}文`, owned ? 'green' : 'gold'));
+      add(top, iconRow);
+      if (owned) add(top, chip('ACTIVE', 'green'));
       const chipsRow = el('div', 'sheet-chips');
       for (const c of doctrineChips(id)) add(chipsRow, c);
       const btn = el(
@@ -905,15 +909,35 @@ function renderBriefModal(): void {
   const owned = getPlayerIslands(state);
   const strongForts = owned.filter((i) => i.fortLevel >= 2).length;
   const maxStg = Math.max(...FACTION_ORDER.map((id) => state.factions[id].standing));
-  const paths: readonly [string, string][] = [
-    ['DOMINION', `${String(owned.length)}/6 Isles · ${String(strongForts)}/3 Forts Lv2+`],
-    ['WEALTH', `${String(state.mon)}/750文 · ${String(Math.round(state.trust))}%/80% Trust`],
-    ['KINGMAKER', `${String(maxStg)}/75 Standing · ${String(owned.length)}/4 Isles`],
-    ['1588 EDICT', `Season ${String(state.season)}/${String(state.level.seasons)}`],
+  const paths: readonly [string, string, number][] = [
+    [
+      'DOMINION',
+      `${String(owned.length)}/6 Isles · ${String(strongForts)}/3 Forts Lv2+`,
+      (Math.min(1, owned.length / 6) + Math.min(1, strongForts / 3)) / 2,
+    ],
+    [
+      'WEALTH',
+      `${String(state.mon)}/750文 · ${String(Math.round(state.trust))}%/80% Trust`,
+      (Math.min(1, state.mon / 750) + Math.min(1, state.trust / 80)) / 2,
+    ],
+    [
+      'KINGMAKER',
+      `${String(maxStg)}/75 Standing · ${String(owned.length)}/4 Isles`,
+      (Math.min(1, Math.max(0, maxStg) / 75) + Math.min(1, owned.length / 4)) / 2,
+    ],
+    [
+      '1588 EDICT',
+      `Season ${String(state.season)}/${String(state.level.seasons)}`,
+      Math.min(1, state.season / Math.max(1, state.level.seasons)),
+    ],
   ];
-  for (const [k, v] of paths) {
+  for (const [k, v, pct] of paths) {
     const c = el('div', 'vic-card');
-    add(c, el('strong', '', k), el('span', '', v));
+    const bar = el('div', pct >= 1 ? 'vic-bar done' : 'vic-bar');
+    const fill = el('div');
+    fill.style.width = `${String(Math.round(pct * 100))}%`;
+    add(bar, fill);
+    add(c, el('strong', '', k), el('span', '', v), bar);
     add(briefVic, c);
   }
 }
@@ -936,8 +960,68 @@ function defaultCouncilSpeech(): CouncilSpeech {
   };
 }
 
+function pactTradeoffChips(offer: GameState['envoyOffers'][number]): {
+  get: HTMLSpanElement[];
+  cost: HTMLSpanElement[];
+} {
+  if (offer.isCapstone) {
+    if (offer.factionId === 'mori')
+      return { get: [chip('+180文', 'gold'), chip('Free Sekibune', 'cyan')], cost: [] };
+    if (offer.factionId === 'oda')
+      return { get: [chip('Free Atakebune', 'cyan'), chip('Oda Truce', 'green')], cost: [] };
+    if (offer.factionId === 'otomo')
+      return { get: [chip('+160文', 'gold'), chip('★+20 Trust', 'green')], cost: [] };
+    return { get: [chip('Free Sekibune+Kohaya', 'cyan'), chip('+12% yields', 'gold')], cost: [] };
+  }
+  if (offer.sweetened) {
+    if (offer.factionId === 'mori')
+      return {
+        get: [chip('+125文', 'gold'), chip('+38% Fleet', 'cyan'), chip('-10% builds', 'green')],
+        cost: [chip('ODA -16', 'red')],
+      };
+    if (offer.factionId === 'oda')
+      return {
+        get: [chip('+25文', 'gold'), chip('-36% costs', 'green'), chip('+12% Power', 'cyan')],
+        cost: [chip('★-8 Trust', 'red'), chip('MORI -16', 'red')],
+      };
+    if (offer.factionId === 'otomo')
+      return {
+        get: [chip('+75文', 'gold'), chip('★+22 Trust', 'green'), chip('+80% Trade', 'cyan')],
+        cost: [chip('FAIR lock 3t', 'red'), chip('KURUSHIMA -', 'red')],
+      };
+    return {
+      get: [chip('+85文', 'gold'), chip('Free Sekibune', 'cyan'), chip('+24% Power', 'green')],
+      cost: [chip('OTOMO -10', 'red')],
+    };
+  }
+  if (offer.factionId === 'mori')
+    return {
+      get: [chip('+75文', 'gold'), chip('+22% Fleet', 'cyan'), chip('3 turns')],
+      cost: [chip('ODA -16', 'red'), chip('Raid +', 'red')],
+    };
+  if (offer.factionId === 'oda')
+    return {
+      get: [chip('Oda raids -35%', 'green'), chip('-25% Forts/Tech', 'cyan')],
+      cost: [chip('-25文 gift', 'red'), chip('★-8 Trust', 'red'), chip('MORI -16', 'red')],
+    };
+  if (offer.factionId === 'otomo')
+    return {
+      get: [chip('+35文', 'gold'), chip('★+14 Trust', 'green'), chip('+45% Trade', 'cyan')],
+      cost: [chip('FAIR lock 3t', 'red'), chip('KURUSHIMA -', 'red')],
+    };
+  return {
+    get: [chip('+45文', 'gold'), chip('Free Kohaya', 'cyan'), chip('-15% ships', 'green')],
+    cost: [chip('OTOMO -10', 'red')],
+  };
+}
+
 function renderCouncil(): void {
   if (focusedEnvoyIdx >= state.envoyOffers.length) focusedEnvoyIdx = 0;
+  const activeFactions = new Set(state.envoyOffers.map((o) => o.factionId));
+  hallPrompt.textContent =
+    state.envoyOffers.length > 0
+      ? 'Pick 1 envoy to sign — or stay independent.'
+      : 'No envoys awaiting this season.';
 
   stageActors.replaceChildren();
   if (state.envoyOffers.length > 0) {
@@ -983,7 +1067,7 @@ function renderCouncil(): void {
   for (const fid of FACTION_ORDER) {
     const spec = FACTIONS[fid];
     const fst = state.factions[fid];
-    const st = el('div', 'st-chip');
+    const st = el('div', activeFactions.has(fid) ? 'st-chip' : 'st-chip inactive');
     const mon = el('span', 'st-mon');
     const dot = el('span', 'st-dot');
     dot.style.background = spec.color;
@@ -1000,10 +1084,11 @@ function renderCouncil(): void {
   envoySwitcher.replaceChildren();
   state.envoyOffers.forEach((offer, idx) => {
     const spec = FACTIONS[offer.factionId];
+    const stg = state.factions[offer.factionId].standing;
     const tab = el(
       'button',
       idx === focusedEnvoyIdx ? 'envoy-tab active' : 'envoy-tab',
-      `${spec.kanji} ${spec.name.split(' ')[0] ?? spec.name}${offer.walkedOut ? ' ✕' : offer.sweetened ? ' ★' : ''}`,
+      `${spec.kanji} ${spec.name.split(' ')[0] ?? spec.name} ${stg >= 0 ? '+' : ''}${String(stg)}${offer.walkedOut ? ' ✕' : offer.sweetened ? ' ★' : ''}`,
     );
     tab.type = 'button';
     tab.addEventListener('click', () => {
@@ -1017,7 +1102,7 @@ function renderCouncil(): void {
   councilGrid.replaceChildren();
   const canBid = canStartBiddingWar(state);
   const mult = state.level.id === 'noshima' ? 2 : 1;
-  indepBtn.textContent = `${t('STAY INDEPENDENT')} (+${String(25 * mult)}文 • +${String(6 * mult)}★)`;
+  indepBtn.textContent = `${t('STAY INDEPENDENT')} (+${String(25 * mult)}文 · ★+${String(6 * mult)})`;
   indepBtn.disabled = state.phase !== 'planning' || state.envoyOffers.length === 0;
 
   state.envoyOffers.forEach((offer, idx) => {
@@ -1036,51 +1121,63 @@ function renderCouncil(): void {
       add(card, el('div', 'stamp-badge sweet', '★ GRAND TERMS'));
     }
 
-    add(
-      card,
-      el('div', 'pact-clan', `${spec.kanji} ${spec.name}`),
-      el(
-        'div',
-        'pact-sub',
-        offer.isCapstone
-          ? `★ ${spec.capstoneTitle}`
-          : `${spec.envoyTitle} • ${t(getStandingTier(fst.standing))}`,
-      ),
-    );
+    const headRow = el('div', 'draft-top');
+    const detailText = offer.isCapstone
+      ? `${spec.capstoneTitle}: ${spec.capstoneSummary}`
+      : `${spec.envoyTitle} • ${t(getStandingTier(fst.standing))} • Leverage: ${lev.reason}. ${offer.sweetened ? spec.sweetSummary : spec.perkSummary}. Trade-off: ${spec.catchSummary}`;
+    const help = makeHelpToggle(detailText);
+    const titleWrap = el('div', 'sheet-nav');
+    add(titleWrap, el('div', 'pact-clan', `${spec.kanji} ${spec.name}`), help.btn);
+    add(headRow, titleWrap);
 
-    const levWrap = el('div', 'lev-wrap');
-    const levLabel = el('div', 'lev-label');
-    add(
-      levLabel,
-      el('span', '', `Leverage: ${lev.reason}`),
-      el('span', '', `${String(lev.chance)}%`),
-    );
-    const levTrack = el('div', 'lev-track');
-    const levFill = el('div', 'lev-fill');
-    levFill.style.width = `${String(lev.chance)}%`;
-    add(levTrack, levFill);
-    add(levWrap, levLabel, levTrack);
+    const chips = pactTradeoffChips(offer);
+    const getGroup = el('div', 'pact-group');
+    const getRow = el('div', 'sheet-chips');
+    for (const c of chips.get) add(getRow, c);
+    add(getGroup, el('div', 'pact-group-lbl get', 'YOU GET'), getRow);
 
-    const perkText = offer.isCapstone
-      ? `✓ ${spec.capstoneSummary}`
-      : offer.sweetened
-        ? `★ ${spec.sweetSummary}`
-        : `✓ ${spec.perkSummary}`;
-    const catchText = offer.walkedOut
-      ? '✕ This envoy stormed out of Noshima Hall!'
-      : `▲ ${spec.catchSummary}`;
+    const costGroup = el('div', 'pact-group');
+    if (offer.walkedOut) {
+      const r = el('div', 'sheet-chips');
+      add(r, chip('Stormed out — unavailable', 'red'));
+      add(costGroup, el('div', 'pact-group-lbl cost', 'STATUS'), r);
+    } else if (chips.cost.length > 0) {
+      const r = el('div', 'sheet-chips');
+      for (const c of chips.cost) add(r, c);
+      add(costGroup, el('div', 'pact-group-lbl cost', 'TRADE-OFF'), r);
+    }
 
     const actions = el('div', 'pact-actions');
-    const counterBtn = el(
-      'button',
-      'pact-btn haggle',
-      offer.isCapstone
-        ? 'SWORN'
-        : offer.sweetened
-          ? 'SWEETENED!'
-          : `${t('COUNTER')} ${String(lev.chance)}%`,
-    );
+    const signBtn = el('button', 'pact-btn sign');
+    signBtn.type = 'button';
+    add(signBtn, el('span', '', offer.isCapstone ? t('CLAIM CHARTER') : t('SIGN PACT')));
+    const cost = offer.isCapstone ? 0 : offer.sweetened ? spec.sweetMon : spec.baseMon;
+    const cantAfford = cost < 0 && state.mon < -cost;
+    if (cantAfford) add(signBtn, el('span', 'btn-sub', `Need ${String(-cost)}文`));
+    signBtn.disabled = state.phase !== 'planning' || offer.walkedOut || cantAfford;
+    signBtn.addEventListener('click', () => {
+      if (signPact(state, offer.factionId)) {
+        lastCouncilSpeech = null;
+        flushEvents();
+        councilOverlay.hidden = true;
+        syncAll();
+      }
+    });
+
+    const counterBtn = el('button', 'pact-btn haggle');
     counterBtn.type = 'button';
+    const failPct = Math.max(0, 100 - lev.chance);
+    if (offer.isCapstone) {
+      counterBtn.textContent = 'SWORN';
+    } else if (offer.sweetened) {
+      counterBtn.textContent = 'SWEETENED!';
+    } else {
+      add(
+        counterBtn,
+        el('span', '', `${t('COUNTER')} ${String(lev.chance)}%`),
+        el('span', 'btn-sub', `${String(failPct)}% walk (-8)`),
+      );
+    }
     counterBtn.disabled =
       state.phase !== 'planning' || offer.sweetened || offer.walkedOut || offer.isCapstone;
     counterBtn.addEventListener('click', () => {
@@ -1099,30 +1196,18 @@ function renderCouncil(): void {
       renderCouncil();
     });
 
-    const signBtn = el(
-      'button',
-      'pact-btn sign',
-      offer.isCapstone ? t('CLAIM CHARTER') : t('SIGN PACT'),
-    );
-    signBtn.type = 'button';
-    const cost = offer.isCapstone ? 0 : offer.sweetened ? spec.sweetMon : spec.baseMon;
-    const cantAfford = cost < 0 && state.mon < -cost;
-    signBtn.disabled = state.phase !== 'planning' || offer.walkedOut || cantAfford;
-    signBtn.addEventListener('click', () => {
-      if (signPact(state, offer.factionId)) {
-        lastCouncilSpeech = null;
-        flushEvents();
-        councilOverlay.hidden = true;
-        syncAll();
-      }
-    });
-    add(actions, counterBtn, signBtn);
+    add(actions, signBtn, counterBtn);
 
     if (canBid && !offer.sweetened && !offer.walkedOut && !offer.isCapstone) {
       const other = state.envoyOffers.find((o) => o.factionId !== offer.factionId && !o.walkedOut);
       const otherName = other ? (FACTIONS[other.factionId].name.split(' ')[0] ?? 'Rival') : 'Rival';
-      const bidBtn = el('button', 'pact-btn bid', `⚔ BIDDING WAR — Grand Terms (${otherName} -18)`);
+      const bidBtn = el('button', 'pact-btn bid');
       bidBtn.type = 'button';
+      add(
+        bidBtn,
+        el('span', '', '⚔ BIDDING WAR'),
+        el('span', 'btn-sub', `Guaranteed Grand Terms • ${otherName} -18`),
+      );
       bidBtn.addEventListener('click', () => {
         focusedEnvoyIdx = idx;
         if (startBiddingWar(state, offer.factionId)) {
@@ -1138,13 +1223,9 @@ function renderCouncil(): void {
       add(actions, bidBtn);
     }
 
-    add(
-      card,
-      levWrap,
-      el('div', 'pact-perk', perkText),
-      el('div', 'pact-catch', catchText),
-      actions,
-    );
+    add(card, headRow, getGroup);
+    if (costGroup.childElementCount > 0) add(card, costGroup);
+    add(card, help.note, actions);
     add(councilGrid, card);
   });
 }
