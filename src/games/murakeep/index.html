@@ -10,17 +10,16 @@
     <link rel="stylesheet" href="../engine/font.css" />
     <link rel="stylesheet" href="../engine/base.css" />
     <style>
-      /* Noshima Sea-Castle War Table: mobile-first thumb ergonomics + wide desktop war-table. */
+      /* Noshima Sea-Castle War Table: Polytopia-style full-bleed map + contextual sheets + draft modals. */
       :root {
-        --bg: #0b1620;
+        --bg: #081e2d;
         --ink: #fff6e6;
         --muted: #d9c8ac;
         --red: #d4382c;
         --yellow: #ffd257;
-        --panel: #1f140d;
-        --wood-dark: #191009;
+        --panel: #1e130c;
+        --wood-dark: #160d08;
         --wood-mid: #2b1b11;
-        --wood-edge: #8c6236;
         --brass: #d8b16a;
         --washi: #f5ead2;
         --washi-ink: #1e140c;
@@ -30,7 +29,7 @@
         --ui: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
       }
 
-      /* Full-bleed viewport: slim top HUD bar + responsive workspace below, NEVER forced sideways */
+      /* Full-bleed viewport: slim top bar + 100% open map + slim smart bottom dock */
       #stage {
         position: relative;
         flex: none;
@@ -41,28 +40,28 @@
         container-type: inline-size;
         display: flex;
         flex-direction: column;
-        background: var(--wood-dark);
+        background: var(--bg);
         font-family: var(--ui);
         touch-action: manipulation;
         overflow: hidden;
       }
 
-      /* 1. Unified Slim Top Resource Bar (44px tall, frees maximum space for map & CTAs!) */
+      /* 1. Slim Unified Top Resource Bar (chips are clickable for Tolls & Season Briefing!) */
       #top-hud {
         flex: none;
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 6px;
-        padding: max(6px, env(safe-area-inset-top)) 10px 6px;
-        background: linear-gradient(180deg, #321f13 0%, #21130b 100%);
+        padding: max(6px, env(safe-area-inset-top)) 8px 6px;
+        background: linear-gradient(180deg, #321f13 0%, #20130b 100%);
         border-bottom: 2px solid var(--brass);
-        z-index: 4;
+        z-index: 6;
       }
       .hud-stats {
         display: flex;
         align-items: center;
-        gap: clamp(6px, 1.4vw, 14px);
+        gap: clamp(5px, 1.3vw, 12px);
         min-width: 0;
         overflow: hidden;
       }
@@ -86,10 +85,22 @@
         align-items: baseline;
         gap: 4px;
         white-space: nowrap;
+        background: rgba(255, 246, 230, 0.06);
+        border: 1.5px solid rgba(216, 177, 106, 0.35);
+        padding: 4px 7px;
+        color: var(--ink);
+      }
+      button.stat-chip {
+        cursor: pointer;
+        border-color: rgba(216, 177, 106, 0.72);
+        background: rgba(255, 210, 87, 0.1);
+      }
+      button.stat-chip:hover {
+        border-color: var(--yellow);
       }
       .stat-chip .v {
         font-family: var(--pixel);
-        font-size: clamp(10px, 1.15vw, 13px);
+        font-size: clamp(9.5px, 1.1vw, 12.5px);
         color: var(--ink);
       }
       .stat-chip .v.gold {
@@ -109,7 +120,7 @@
       .stat-chip .d.neg {
         color: #ff7c73;
       }
-      @media (max-width: 500px) {
+      @media (max-width: 560px) {
         .hide-xs {
           display: none;
         }
@@ -118,15 +129,18 @@
           gap: 4px;
         }
         .hud-stats {
-          gap: 6px;
+          gap: 4px;
         }
         .crest {
           width: 24px;
           height: 24px;
-          font-size: 11px;
+          font-size: 10.5px;
+        }
+        .stat-chip {
+          padding: 3px 5px;
         }
         .stat-chip .v {
-          font-size: 9.5px;
+          font-size: 9px;
         }
       }
 
@@ -167,33 +181,16 @@
         display: none;
       }
 
-      /* 2. Responsive Main Workspace: side-by-side on wide screens, upright stack on phones */
-      #workspace {
+      /* 2. Full-Bleed Map Arena (owns 100% of remaining height & width!) */
+      #map-wrap {
+        position: relative;
         flex: 1;
         min-height: 0;
-        display: grid;
-        grid-template-columns: minmax(0, 1.45fr) minmax(330px, 0.95fr);
-        grid-template-rows: minmax(0, 1fr);
-      }
-      @media (max-aspect-ratio: 11/10) {
-        #workspace {
-          grid-template-columns: minmax(0, 1fr);
-          grid-template-rows: auto minmax(0, 1fr);
-        }
-      }
-
-      /* Map Pane */
-      #board {
-        position: relative;
         width: 100%;
-        height: 100%;
-        min-height: 0;
-        min-width: 0;
         display: flex;
         align-items: center;
         justify-content: center;
-        background: radial-gradient(circle at 50% 45%, #124866 0%, #0a2538 100%);
-        border-right: 3px solid var(--brass);
+        background: radial-gradient(circle at 50% 45%, #124866 0%, #071e2d 100%);
         overflow: hidden;
       }
       #game {
@@ -203,60 +200,39 @@
         max-height: 100%;
         aspect-ratio: 368 / 270;
         cursor: pointer;
-        box-shadow: 0 0 24px rgba(0, 0, 0, 0.45);
-      }
-      @media (max-aspect-ratio: 11/10) {
-        #board {
-          height: auto;
-          max-height: 38dvh;
-          border-right: 0;
-          border-bottom: 2px solid var(--brass);
-        }
-        #game {
-          width: 100%;
-          height: auto;
-          max-height: 38dvh;
-        }
+        box-shadow: 0 0 36px rgba(0, 0, 0, 0.55);
       }
 
-      /* Command Desk */
-      #rail {
-        height: 100%;
-        min-height: 0;
-        min-width: 0;
-        padding: 8px 10px max(10px, env(safe-area-inset-bottom));
-        display: flex;
-        flex-direction: column;
-        gap: 7px;
-        background: linear-gradient(180deg, #27180e 0%, #170e08 100%);
-        color: var(--ink);
-        overflow: hidden;
-      }
-
-      /* Slim 1-line Clickable Sid Meier Advisor Cue */
-      #advisor-bar {
-        flex: none;
+      /* Floating 1-line Advisor Whisper at top-center of map */
+      #advisor-pill {
+        position: absolute;
+        top: 10px;
+        left: 50%;
+        transform: translateX(-50%);
+        max-width: calc(100% - 20px);
         display: flex;
         align-items: center;
         gap: 8px;
-        background: linear-gradient(90deg, #382313 0%, #24160c 100%);
-        border: 2px solid var(--brass);
-        border-left: 5px solid var(--yellow);
-        padding: 5px 9px;
-        min-height: 38px;
+        background: rgba(24, 14, 8, 0.92);
+        border: 2px solid var(--yellow);
+        border-radius: 999px;
+        padding: 4px 12px 4px 5px;
         cursor: pointer;
-        text-align: left;
         color: var(--ink);
-        width: 100%;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+        z-index: 4;
       }
-      #advisor-bar.urgent {
+      #advisor-pill.urgent {
         border-color: #ff6d62;
-        border-left-color: #ff6d62;
-        background: linear-gradient(90deg, #4b1915 0%, #27100e 100%);
+        background: rgba(68, 20, 16, 0.95);
+      }
+      #advisor-pill[hidden] {
+        display: none;
       }
       .adv-pic {
-        width: 28px;
-        height: 28px;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
         flex: none;
         border: 1.5px solid var(--brass);
         background: #1c110a;
@@ -264,80 +240,59 @@
       }
       .adv-badge {
         font-family: var(--pixel);
-        font-size: 9px;
+        font-size: 8.5px;
         color: var(--yellow);
         flex: none;
       }
-      #advisor-bar.urgent .adv-badge {
+      #advisor-pill.urgent .adv-badge {
         color: #ff9c94;
       }
       .adv-text {
-        flex: 1;
-        min-width: 0;
         font-size: 12.5px;
-        line-height: 1.25;
         font-weight: 700;
-        color: var(--ink);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      .adv-go {
-        font-family: var(--pixel);
-        font-size: 10px;
-        color: var(--yellow);
-        flex: none;
-      }
 
-      /* 3 Big Ergonomic Tab Pills */
-      .tab-bar {
-        flex: none;
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 6px;
-      }
-      .tab-btn {
-        font-family: var(--pixel);
-        font-size: 10px;
-        min-height: 38px;
-        padding: 6px 4px;
-        background: #180f08;
-        color: var(--muted);
-        border: 2px solid #5a3d22;
-        cursor: pointer;
-        text-align: center;
-      }
-      .tab-btn.active {
-        background: #462b17;
-        color: var(--yellow);
-        border-color: var(--yellow);
-      }
-
-      /* Focused Action Deck (designed to fit cleanly above the fold on mobile, smooth pan-y fallback) */
-      #tab-body {
-        flex: 1;
-        min-height: 0;
-        background: #170e08;
-        border: 2px solid #5e4124;
-        padding: 9px 10px;
+      /* 3. Contextual Island Action Sheet (hidden until an island is tapped!) */
+      #island-sheet {
+        position: absolute;
+        left: 50%;
+        bottom: 10px;
+        transform: translateX(-50%);
+        width: min(470px, calc(100% - 16px));
+        background: linear-gradient(180deg, rgba(40, 24, 14, 0.97) 0%, rgba(22, 13, 8, 0.98) 100%);
+        border: 2.5px solid var(--brass);
+        box-shadow:
+          0 0 0 1px #0d0704,
+          0 12px 28px rgba(0, 0, 0, 0.78);
+        padding: 10px 12px;
         display: flex;
         flex-direction: column;
         gap: 8px;
-        overflow-y: auto;
-        -webkit-overflow-scrolling: touch;
-        touch-action: pan-y;
+        z-index: 5;
       }
-
-      /* Island Header with thumb-friendly Prev/Next island cycle buttons! */
-      .insp-head {
+      #island-sheet[hidden] {
+        display: none;
+      }
+      @media (min-width: 820px) {
+        #island-sheet {
+          left: 14px;
+          bottom: 14px;
+          transform: none;
+          width: 390px;
+        }
+      }
+      .sheet-head {
         display: flex;
-        justify-content: space-between;
         align-items: center;
+        justify-content: space-between;
         gap: 6px;
         padding-bottom: 6px;
-        border-bottom: 1px solid #4a321c;
+        border-bottom: 1px solid #4f351e;
       }
-      .insp-nav {
+      .sheet-nav {
         display: flex;
         align-items: center;
         gap: 6px;
@@ -345,9 +300,9 @@
       }
       .nav-arrow {
         font-family: var(--pixel);
-        font-size: 11px;
-        width: 34px;
-        height: 34px;
+        font-size: 10px;
+        width: 32px;
+        height: 32px;
         flex: none;
         background: #2f1d12;
         border: 2px solid var(--brass);
@@ -357,52 +312,69 @@
         align-items: center;
         justify-content: center;
       }
-      .insp-title-wrap {
+      .sheet-title-wrap {
         display: flex;
         flex-direction: column;
         gap: 2px;
         min-width: 0;
       }
-      .insp-title {
+      .sheet-title {
         font-family: var(--pixel);
-        font-size: 11.5px;
+        font-size: 11px;
         color: var(--yellow);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      .insp-sub {
-        font-size: 12px;
-        color: var(--muted);
+      .sheet-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .chip {
+        font-size: 11px;
+        font-weight: 800;
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: #2a1a0f;
+        border: 1px solid #6b4b2a;
+        color: var(--washi);
         white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
       }
-      .owner-tag {
-        font-family: var(--pixel);
-        font-size: 9px;
-        padding: 5px 7px;
-        border: 1.5px solid #8c6236;
-        background: #2f1d12;
-        color: var(--ink);
-        flex: none;
+      .chip.gold {
+        color: var(--yellow);
+        border-color: #9e7526;
+        background: rgba(255, 210, 87, 0.12);
       }
-      .owner-tag.player {
-        background: #6c1c16;
-        border-color: #ff8e85;
+      .chip.cyan {
+        color: var(--cyan);
+        border-color: #2f7d8f;
+        background: rgba(93, 242, 255, 0.1);
       }
-      .owner-tag.rival {
-        background: #5c1430;
-        border-color: #ff6d62;
+      .chip.green {
+        color: #c2ff8d;
+        border-color: #498739;
+        background: rgba(143, 209, 79, 0.12);
       }
-
-      /* Big 44px+ Thumb CTAs */
+      .chip.red {
+        color: #ffaaa3;
+        border-color: #9b352c;
+        background: rgba(212, 56, 44, 0.15);
+      }
+      .sheet-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 7px;
+      }
+      .sheet-actions.single {
+        grid-template-columns: 1fr;
+      }
       .cta-btn {
         font-family: var(--ui);
-        font-size: 14px;
+        font-size: 13px;
         font-weight: 800;
         min-height: 44px;
-        padding: 8px 12px;
+        padding: 8px 10px;
         background: #301d12;
         border: 2px solid var(--brass);
         color: var(--ink);
@@ -410,15 +382,13 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         text-align: left;
-        width: 100%;
       }
       .cta-btn.primary {
         background: linear-gradient(180deg, #633e16 0%, #41260c 100%);
         border-color: var(--yellow);
         color: var(--yellow);
-        box-shadow: 0 2px 0 #000;
       }
       .cta-btn.diplo {
         background: #163b4f;
@@ -431,155 +401,345 @@
       }
       .cta-price {
         font-family: var(--pixel);
-        font-size: 11px;
+        font-size: 10px;
         flex: none;
       }
-
-      /* Compact 1-Row District Selector + Single Action Bar (zero vertical bloat!) */
-      .dist-picker {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 5px;
-      }
-      .dist-chip {
-        font-family: var(--ui);
-        min-height: 44px;
-        padding: 5px 3px;
-        background: #24160d;
-        border: 2px solid #5e4124;
-        color: var(--muted);
-        cursor: pointer;
+      .sheet-fleet-row {
         display: flex;
-        flex-direction: column;
         align-items: center;
-        justify-content: center;
-        gap: 2px;
+        justify-content: space-between;
+        gap: 6px;
+        background: #1d120a;
+        border: 1.5px solid #573a20;
+        padding: 5px 8px;
       }
-      .dist-chip.built {
-        border-color: var(--green);
-        color: #c8ff9a;
-      }
-      .dist-chip.selected {
-        background: #422814;
-        border-color: var(--yellow);
-        color: var(--yellow);
-      }
-      .dist-chip .dk {
+      .sheet-fleet-info {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
         font-size: 12px;
-        font-weight: 900;
+        font-weight: 800;
       }
-      .dist-chip .dn {
-        font-size: 10px;
-        font-weight: 700;
+      .mini-pic {
+        width: 28px;
+        height: 28px;
+        flex: none;
+        image-rendering: pixelated;
+        background: #102a3b;
+        border: 1px solid #5a3d22;
       }
-      .dist-detail {
+
+      /* 4. Slim Smart Bottom Action Dock (Civ VI single primary CTA!) */
+      #bottom-dock {
+        flex: none;
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        background: #24160d;
-        border: 1.5px solid #6b4b2a;
-        padding: 7px 9px;
+        padding: 7px 10px max(9px, env(safe-area-inset-bottom));
+        background: linear-gradient(180deg, #25160d 0%, #160d08 100%);
+        border-top: 2px solid var(--brass);
+        z-index: 6;
       }
-      .dist-detail-copy {
-        flex: 1;
+      .dock-left {
+        display: flex;
+        align-items: center;
+        gap: 5px;
         min-width: 0;
-        font-size: 12px;
-        line-height: 1.3;
-        color: var(--washi);
+        flex: 1 1 auto;
       }
-      .dist-detail-copy strong {
+      .dock-pill {
+        font-family: var(--pixel);
+        font-size: 9px;
+        min-height: 44px;
+        padding: 6px 9px;
+        background: #2f1d12;
+        color: var(--ink);
+        border: 2px solid var(--brass);
+        cursor: pointer;
+        white-space: nowrap;
+        flex: none;
+      }
+      .dock-pill.badge {
+        border-color: var(--cyan);
+        color: #d8f8ff;
+      }
+      .dock-right {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex: none;
+      }
+      #smart-cta {
+        font-family: var(--pixel);
+        font-size: clamp(9.5px, 1.2vw, 12px);
+        min-height: 46px;
+        padding: 8px 13px;
+        border: 2.5px solid var(--ink);
+        cursor: pointer;
+        color: #1a1008;
+        background: linear-gradient(180deg, #ffe27a 0%, #f0b62b 100%);
+        box-shadow:
+          0 3px 0 #000,
+          0 0 14px rgba(255, 210, 87, 0.45);
+        white-space: nowrap;
+      }
+      @media (max-width: 440px) {
+        #bottom-dock {
+          gap: 5px;
+          padding: 6px 7px max(8px, env(safe-area-inset-bottom));
+        }
+        .dock-pill {
+          font-size: 8.5px;
+          padding: 5px 7px;
+        }
+        #smart-cta {
+          font-size: 9px;
+          padding: 7px 10px;
+        }
+        #skip-sail-btn {
+          width: 38px;
+          min-width: 38px;
+          padding: 0;
+        }
+      }
+      #smart-cta.envoy {
         color: var(--yellow);
+        border-color: var(--yellow);
+        background: linear-gradient(180deg, #b84a16 0%, #7a2909 100%);
       }
-      .build-pill {
+      #smart-cta.danger {
+        color: #fff4de;
+        border-color: #ffaaa3;
+        background: linear-gradient(180deg, #c43227 0%, #7d1912 100%);
+      }
+      #smart-cta:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      #skip-sail-btn {
+        font-size: 16px;
+        min-width: 44px;
+        height: 46px;
+        background: #2b1b11;
+        border: 2px solid var(--brass);
+        color: var(--yellow);
+        cursor: pointer;
+      }
+      #skip-sail-btn[hidden] {
+        display: none;
+      }
+
+      /* Shared Overlay & Card-Draft Modal System */
+      .overlay {
+        position: absolute;
+        inset: 0;
+        background: rgba(6, 12, 18, 0.86);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: clamp(8px, 2vw, 20px);
+        z-index: 30;
+      }
+      .overlay[hidden] {
+        display: none;
+      }
+      .scroll-box {
+        width: min(760px, 100%);
+        max-height: 92dvh;
+        background: linear-gradient(180deg, #2d1b10 0%, #1a1009 100%);
+        border: 3px solid var(--brass);
+        box-shadow:
+          0 0 0 2px #0f0804,
+          0 16px 40px rgba(0, 0, 0, 0.82);
+        padding: clamp(12px, 2vw, 20px);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+        text-align: center;
+        overflow-y: auto;
+        touch-action: pan-y;
+      }
+      .modal-head {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding-bottom: 8px;
+        border-bottom: 2px solid #5e4124;
+        position: sticky;
+        top: 0;
+        background: #29190f;
+        z-index: 2;
+      }
+      .modal-title {
+        font-family: var(--pixel);
+        font-size: clamp(13px, 2vw, 19px);
+        color: var(--yellow);
+        text-align: left;
+      }
+      .ghost-btn {
         font-family: var(--pixel);
         font-size: 10px;
-        min-height: 38px;
-        padding: 6px 10px;
-        background: var(--yellow);
-        color: #1b110a;
-        border: 2px solid var(--ink);
+        min-height: 40px;
+        padding: 8px 13px;
+        background: #2a190e;
+        color: var(--ink);
+        border: 2px solid var(--brass);
         cursor: pointer;
         flex: none;
       }
-      .build-pill:disabled {
-        opacity: 0.4;
+      .ghost-btn.primary {
+        background: var(--yellow);
+        color: #1b110a;
+        border-color: var(--ink);
+      }
+      .ghost-btn:disabled {
+        opacity: 0.42;
         cursor: not-allowed;
       }
 
-      /* Fleet Sub-tabs & Compact Tactile Squadron Cards */
-      .sub-tabs {
+      /* Card-Draft Grids for Districts, Tolls, Navy & Tech */
+      .draft-grid {
+        width: 100%;
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 5px;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+        text-align: left;
       }
-      .sub-tab {
+      .draft-grid.cols-3 {
+        grid-template-columns: repeat(3, 1fr);
+      }
+      @media (max-width: 560px) {
+        .draft-grid {
+          grid-template-columns: repeat(2, 1fr);
+          gap: 7px;
+        }
+        .draft-grid.cols-3 {
+          grid-template-columns: 1fr;
+        }
+        .draft-card {
+          padding: 8px;
+          gap: 6px;
+        }
+        .draft-card .draft-name {
+          font-size: 10.5px;
+          line-height: 1.25;
+        }
+        .draft-card .ghost-btn {
+          font-size: 8.5px;
+          padding: 7px 5px;
+          min-height: 36px;
+        }
+        .draft-card .chip {
+          font-size: 9.5px;
+          padding: 2px 5px;
+        }
+        .draft-top,
+        .draft-top .sheet-nav {
+          flex-wrap: wrap;
+        }
+      }
+      .help-toggle {
         font-family: var(--pixel);
         font-size: 9px;
-        min-height: 34px;
-        padding: 5px 4px;
-        background: #21140b;
-        color: var(--muted);
-        border: 1.5px solid #5a3d22;
-        cursor: pointer;
-      }
-      .sub-tab.active {
-        background: #173445;
-        color: var(--cyan);
-        border-color: var(--cyan);
-      }
-      .fleet-card {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        background: #24160d;
-        border: 1.5px solid #5e4124;
-        padding: 7px 8px;
-        flex-wrap: wrap;
-      }
-      .fleet-pic {
-        width: 36px;
-        height: 36px;
+        width: 22px;
+        height: 22px;
         flex: none;
-        background: #102b3d;
-        border: 1.5px solid #5a3d22;
-        image-rendering: pixelated;
+        padding: 0;
+        border-radius: 50%;
+        background: #2b1a0f;
+        border: 1.5px solid var(--brass);
+        color: var(--cyan);
+        cursor: pointer;
+        line-height: 1;
       }
-      .fleet-meta {
-        flex: 1;
-        min-width: 120px;
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
+      .help-toggle:hover,
+      .help-toggle.open {
+        background: var(--cyan);
+        color: #130b06;
       }
-      .fleet-title {
-        font-size: 13px;
-        font-weight: 800;
-        color: var(--ink);
+      .flavor-note {
+        font-size: 11.5px;
+        line-height: 1.35;
+        color: #e3d5bc;
+        background: #140c07;
+        border-left: 2px solid var(--cyan);
+        padding: 5px 8px;
+      }
+      .unlock-note {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: var(--muted);
+        text-align: center;
+        padding: 4px 6px;
+      }
+      #unlock-toast {
+        position: absolute;
+        top: 52px;
+        left: 50%;
+        transform: translateX(-50%);
+        max-width: calc(100% - 24px);
+        background: linear-gradient(180deg, #4b3211 0%, #2b1a08 100%);
+        border: 2px solid var(--yellow);
+        color: var(--yellow);
+        font-family: var(--pixel);
+        font-size: 10px;
+        padding: 8px 14px;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.72);
+        z-index: 8;
+        pointer-events: none;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      .fleet-sub {
-        font-size: 11.5px;
-        color: var(--muted);
-        line-height: 1.25;
+      #unlock-toast[hidden] {
+        display: none;
       }
-      .fleet-btns {
+      .draft-card {
+        background: #1a1009;
+        border: 2px solid #6b4b2a;
+        padding: 11px;
         display: flex;
-        gap: 5px;
-        flex: none;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+        overflow: hidden;
+      }
+      .draft-card.active {
+        border-color: var(--yellow);
+        background: #2e1d10;
+      }
+      .draft-card.built {
+        border-color: var(--green);
+      }
+      .draft-card.locked {
+        opacity: 0.58;
+      }
+      .draft-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .draft-name {
+        font-family: var(--pixel);
+        font-size: 11px;
+        color: var(--yellow);
       }
       .pill-btn {
         font-family: var(--pixel);
         font-size: 9px;
-        min-height: 38px;
+        min-height: 36px;
         padding: 6px 8px;
         border: 2px solid var(--cyan);
         background: #132836;
         color: var(--ink);
         cursor: pointer;
+        flex: none;
       }
       .pill-btn.gold {
         border-color: var(--yellow);
@@ -591,132 +751,112 @@
         cursor: not-allowed;
       }
 
-      /* Empire / Tolls Tab */
-      .policy-btns {
+      /* Navy Sub-tabs */
+      .sub-tabs {
+        width: 100%;
         display: grid;
         grid-template-columns: repeat(3, 1fr);
         gap: 6px;
       }
-      .policy-btn {
+      .sub-tab {
         font-family: var(--pixel);
-        font-size: 10px;
-        min-height: 42px;
-        padding: 6px 4px;
-        background: #1a1009;
+        font-size: 9.5px;
+        min-height: 38px;
+        background: #1c110a;
         color: var(--muted);
         border: 2px solid #5a3d22;
         cursor: pointer;
       }
-      .policy-btn.active {
-        background: var(--yellow);
-        color: #1b110a;
-        border-color: var(--ink);
+      .sub-tab.active {
+        background: #163749;
+        color: var(--cyan);
+        border-color: var(--cyan);
       }
-      .policy-btn[data-policy='extort'].active {
-        background: #ff6b57;
-        color: #160906;
-      }
-      .policy-btn:disabled {
-        opacity: 0.38;
-        cursor: not-allowed;
-      }
-      .info-card {
-        background: #24160d;
-        border: 1.5px solid #5e4124;
-        padding: 8px 10px;
+      .fleet-list {
+        width: 100%;
         display: flex;
         flex-direction: column;
-        gap: 5px;
-        font-size: 12.5px;
-        line-height: 1.35;
+        gap: 8px;
+        text-align: left;
       }
-      .vic-row {
+      .fleet-card {
         display: flex;
+        align-items: center;
         justify-content: space-between;
         gap: 8px;
+        background: #1a1009;
+        border: 1.5px solid #5e4124;
+        padding: 9px 10px;
+        flex-wrap: wrap;
+      }
+      .fleet-pic {
+        width: 40px;
+        height: 40px;
+        flex: none;
+        background: #102b3d;
+        border: 1.5px solid #5a3d22;
+        image-rendering: pixelated;
+      }
+      .fleet-meta {
+        flex: 1;
+        min-width: 120px;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .fleet-title {
+        font-size: 13.5px;
+        font-weight: 800;
+        color: var(--ink);
+      }
+      .fleet-btns {
+        display: flex;
+        gap: 6px;
+        flex: none;
+      }
+
+      /* Season Briefing & Victory Progress */
+      .brief-card {
+        width: 100%;
+        background: #180f09;
+        border: 2px solid var(--brass);
+        padding: 12px;
+        text-align: left;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .vic-grid {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+        text-align: left;
+      }
+      @media (max-width: 520px) {
+        .vic-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .vic-card {
+        background: #180f09;
+        border: 1.5px solid #5e4124;
+        padding: 9px 11px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .vic-card strong {
+        font-family: var(--pixel);
+        font-size: 9.5px;
+        color: var(--yellow);
+      }
+      .vic-card span {
         font-size: 12px;
         color: var(--muted);
       }
-      .vic-row strong {
-        color: var(--yellow);
-        white-space: nowrap;
-      }
 
-      /* Sticky Bottom Thumb Action Footer (48px tall!) */
-      .rail-actions {
-        flex: none;
-        display: grid;
-        grid-template-columns: 1fr 1.15fr;
-        gap: 8px;
-      }
-      .big-btn {
-        font-family: var(--pixel);
-        font-size: 11px;
-        min-height: 48px;
-        padding: 10px 6px;
-        border: 2px solid var(--ink);
-        cursor: pointer;
-        text-align: center;
-        box-shadow: 0 3px 0 #000;
-      }
-      #council-btn {
-        background: #362113;
-        color: var(--ink);
-        border-color: var(--brass);
-      }
-      #council-btn.envoy {
-        background: linear-gradient(180deg, #b84a16 0%, #7a2909 100%);
-        border-color: var(--yellow);
-        color: var(--yellow);
-        box-shadow:
-          0 3px 0 #000,
-          0 0 14px rgba(255, 210, 87, 0.45);
-      }
-      #sail-btn {
-        background: linear-gradient(180deg, #ffe072 0%, #f0b62b 100%);
-        color: #1a1008;
-      }
-      #sail-btn.glow {
-        box-shadow:
-          0 3px 0 #000,
-          0 0 16px rgba(255, 210, 87, 0.7);
-      }
-      #sail-btn:disabled {
-        opacity: 0.55;
-        cursor: not-allowed;
-      }
-
-      /* Full-stage overlays */
-      .overlay {
-        position: absolute;
-        inset: 0;
-        background: rgba(8, 13, 20, 0.88);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: clamp(8px, 1.8vw, 20px);
-        z-index: 30;
-      }
-      .overlay[hidden] {
-        display: none;
-      }
-      .scroll-box {
-        width: min(860px, 100%);
-        max-height: 94dvh;
-        background: linear-gradient(180deg, #2d1b10 0%, #1a1009 100%);
-        border: 3px solid var(--brass);
-        box-shadow:
-          0 0 0 2px #0f0804,
-          0 16px 40px rgba(0, 0, 0, 0.8);
-        padding: clamp(14px, 2.2vw, 24px);
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: clamp(10px, 1.5vh, 15px);
-        text-align: center;
-        overflow-y: auto;
-        touch-action: pan-y;
-      }
+      /* Title Menu */
       .title-logo {
         font-family: var(--pixel);
         font-size: clamp(24px, 4.2vw, 44px);
@@ -748,11 +888,11 @@
         font-size: clamp(13px, 1.3vw, 15px);
         line-height: 1.45;
         color: var(--washi);
-        max-width: 640px;
+        max-width: 520px;
         margin: 0;
         background: rgba(14, 8, 4, 0.55);
         border: 1.5px dashed #7b5630;
-        padding: 10px 14px;
+        padding: 9px 14px;
       }
       .house-grid {
         display: grid;
@@ -802,42 +942,8 @@
         font-weight: 700;
         opacity: 0.9;
       }
-      .modal-head {
-        width: 100%;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        padding-bottom: 8px;
-        border-bottom: 2px solid #5e4124;
-        position: sticky;
-        top: 0;
-        background: #28180e;
-        z-index: 2;
-      }
-      .ghost-btn {
-        font-family: var(--pixel);
-        font-size: 10px;
-        min-height: 42px;
-        padding: 8px 14px;
-        background: #2a190e;
-        color: var(--ink);
-        border: 2px solid var(--brass);
-        cursor: pointer;
-      }
-      .ghost-btn.primary {
-        background: var(--yellow);
-        color: #1b110a;
-        border-color: var(--ink);
-      }
-      .ghost-btn:disabled {
-        opacity: 0.45;
-        cursor: not-allowed;
-      }
 
-      /* =====================================================================
-         VISUAL-NOVEL CANDLELIT BARGAINING STAGE (Zero-scroll on mobile & desktop!)
-         ===================================================================== */
+      /* Visual-Novel Candlelit Noshima Bargaining Stage */
       #council {
         padding: 0;
         background: #0c0806;
@@ -857,8 +963,6 @@
           border: 0;
         }
       }
-
-      /* TOP SCENIC STAGE: Unobstructed candlelit tatami room + moonlit Seto bay + Envoys flanking! */
       .hall-stage {
         position: relative;
         flex: none;
@@ -912,8 +1016,6 @@
         border: 2px solid var(--brass);
         cursor: pointer;
       }
-
-      /* Envoys seated left & right of the moonlit shoji balcony! */
       .stage-actors {
         display: flex;
         justify-content: space-between;
@@ -923,7 +1025,6 @@
         padding: 0 clamp(4px, 4vw, 48px);
       }
       .actor-seat {
-        position: relative;
         background: none;
         border: 0;
         padding: 0;
@@ -991,8 +1092,6 @@
         border-color: var(--yellow);
         color: var(--yellow);
       }
-
-      /* Live Sengoku Speech Caption across bottom of scenic balcony */
       .hall-speech {
         background: rgba(20, 12, 8, 0.92);
         border: 1.5px solid var(--brass);
@@ -1012,8 +1111,6 @@
         font-style: italic;
         margin-top: 2px;
       }
-
-      /* Slim 4-Clan Standing Chips */
       .standing-strip {
         flex: none;
         display: grid;
@@ -1053,8 +1150,6 @@
       .st-val.neg {
         color: #ff766e;
       }
-
-      /* Lower Bargaining Desk (fits above the fold on mobile via envoy switcher; 2 columns on desktop!) */
       .hall-desk {
         flex: 1;
         min-height: 0;
@@ -1080,7 +1175,7 @@
         font-family: var(--pixel);
         font-size: 9.5px;
         min-height: 36px;
-        padding: 6px 6px;
+        padding: 6px;
         background: #23150c;
         color: var(--muted);
         border: 2px solid #5e4124;
@@ -1091,7 +1186,6 @@
         color: var(--yellow);
         border-color: var(--yellow);
       }
-
       .council-grid {
         flex: 1;
         min-height: 0;
@@ -1108,7 +1202,6 @@
           display: none;
         }
       }
-
       .pact-card {
         position: relative;
         background: linear-gradient(180deg, #2b1a10 0%, #1a1009 100%);
@@ -1121,14 +1214,12 @@
       }
       .pact-card.sweet {
         border-color: var(--green);
-        box-shadow: 0 0 14px rgba(143, 209, 79, 0.25);
       }
       .pact-card.capstone {
         border-color: var(--yellow);
-        box-shadow: 0 0 18px rgba(255, 210, 87, 0.35);
       }
       .pact-card.walked {
-        opacity: 0.62;
+        opacity: 0.6;
         filter: saturate(0.5);
       }
       .stamp-badge {
@@ -1162,7 +1253,7 @@
         color: var(--yellow);
       }
       .pact-sub {
-        font-size: 12.5px;
+        font-size: 12px;
         font-weight: 700;
         color: var(--washi);
         margin-top: 2px;
@@ -1242,9 +1333,6 @@
       .hall-foot {
         flex: none;
         display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 8px;
       }
       #indep-btn {
         flex: 1;
@@ -1287,7 +1375,6 @@
         line-height: 1.4;
         color: #dfd0b6;
       }
-
       .end-stats {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
@@ -1325,21 +1412,22 @@
   </head>
   <body>
     <div id="stage">
-      <!-- Slim Unified Top HUD Bar -->
+      <!-- 1. Slim Top HUD (Season & Trust chips open Briefing & Tolls modals!) -->
       <header id="top-hud">
         <div class="hud-stats">
-          <div class="crest" title="Maru-ni-Ue (Murakami Flag)">上</div>
-          <div class="stat-chip">
+          <div class="crest" title="Maru-ni-Ue">上</div>
+          <button id="season-chip" class="stat-chip" type="button" title="Season Briefing">
             <span id="season-lbl" class="v">S1/10</span>
             <span id="year-lbl" class="d hide-xs" style="color: var(--muted)">1555</span>
-          </div>
+          </button>
           <div class="stat-chip">
             <span id="mon-val" class="v gold">190文</span>
             <span id="mon-delta" class="d hide-xs">+105</span>
           </div>
-          <div class="stat-chip">
+          <button id="trust-chip" class="stat-chip" type="button" title="Change Toll Policy">
             <span id="trust-val" class="v cyan">★58%</span>
-          </div>
+            <span id="toll-lbl" class="d hide-xs" style="color: var(--yellow)">FAIR</span>
+          </button>
           <div class="stat-chip">
             <span id="lives-lbl" class="v heart">♥10</span>
           </div>
@@ -1351,41 +1439,37 @@
         </div>
       </header>
 
-      <!-- Responsive Main Workspace -->
-      <div id="workspace">
-        <section id="board">
-          <canvas id="game"></canvas>
-        </section>
+      <!-- 2. Full-Bleed Map Workspace (no permanent side/bottom panel!) -->
+      <main id="map-wrap">
+        <canvas id="game"></canvas>
 
-        <aside id="rail">
-          <!-- 1-Line Clickable Sid Meier Advisor Cue -->
-          <button id="advisor-bar" type="button">
-            <span id="advisor-pic-slot"></span>
-            <span id="advisor-badge" class="adv-badge">STEP 1</span>
-            <span id="advisor-text" class="adv-text">Tap glowing Innoshima to claim it!</span>
-            <span class="adv-go">▸</span>
-          </button>
+        <!-- Floating 1-line Sid Meier Advisor Whisper -->
+        <button id="advisor-pill" type="button">
+          <span id="advisor-pic-slot"></span>
+          <span id="advisor-badge" class="adv-badge">STEP 1</span>
+          <span id="advisor-text" class="adv-text">Tap glowing Innoshima</span>
+        </button>
 
-          <!-- 3 Big Tab Pills -->
-          <div class="tab-bar">
-            <button class="tab-btn active" type="button" data-tab="island">ISLAND</button>
-            <button id="fleets-tab-btn" class="tab-btn" type="button" data-tab="fleets">
-              FLEETS
-            </button>
-            <button class="tab-btn" type="button" data-tab="policy">EMPIRE</button>
-          </div>
+        <!-- 1-Time Progressive Disclosure Unlock Badge -->
+        <div id="unlock-toast" hidden></div>
 
-          <div id="tab-body"></div>
+        <!-- Contextual Island Action Sheet (slides up only when an island is tapped!) -->
+        <section id="island-sheet" hidden></section>
+      </main>
 
-          <!-- Sticky 48px Safe-Area Thumb Footer -->
-          <div class="rail-actions">
-            <button id="council-btn" class="big-btn envoy" type="button">📜 BARGAIN (2)</button>
-            <button id="sail-btn" class="big-btn" type="button">⛵ SAIL S1</button>
-          </div>
-        </aside>
-      </div>
+      <!-- 3. Slim Bottom Action Dock (Civ VI single smart primary CTA!) -->
+      <footer id="bottom-dock">
+        <div class="dock-left">
+          <button id="navy-btn" class="dock-pill badge" type="button">⚓ 2/4</button>
+          <button id="brief-btn" class="dock-pill" type="button">📜 BRIEF</button>
+        </div>
+        <div class="dock-right">
+          <button id="skip-sail-btn" type="button" title="Sail immediately" hidden>⛵</button>
+          <button id="smart-cta" type="button">📜 ENVOYS (2)</button>
+        </div>
+      </footer>
 
-      <!-- Title Overlay: Sid Meier 1-Tap Play + optional House replayability -->
+      <!-- Title Menu -->
       <div id="title" class="overlay">
         <div class="scroll-box" style="max-width: 560px">
           <div class="title-logo">MURAKEEP!</div>
@@ -1396,6 +1480,53 @@
           </p>
           <div id="house-grid" class="house-grid"></div>
           <button id="chronicle-btn" class="ghost-btn" type="button">📖 MURAKAMI HISTORY</button>
+        </div>
+      </div>
+
+      <!-- District Card-Draft Comparison Modal -->
+      <div id="district-modal" class="overlay" hidden>
+        <div class="scroll-box">
+          <div class="modal-head">
+            <div id="district-modal-title" class="modal-title">BUILD DISTRICT</div>
+            <button id="district-close" class="ghost-btn" type="button">✕ BACK</button>
+          </div>
+          <div id="district-grid" class="draft-grid"></div>
+        </div>
+      </div>
+
+      <!-- Hozen Toll Policy Comparison Modal (opened by tapping ★Trust chip) -->
+      <div id="toll-modal" class="overlay" hidden>
+        <div class="scroll-box">
+          <div class="modal-head">
+            <div class="modal-title">HOZEN SAIL-TOLL POLICY</div>
+            <button id="toll-close" class="ghost-btn" type="button">✕ BACK</button>
+          </div>
+          <div id="toll-note" style="font-size: 13px; color: var(--muted)"></div>
+          <div id="toll-grid" class="draft-grid cols-3"></div>
+        </div>
+      </div>
+
+      <!-- Navy & Naval Doctrines Modal (progressive disclosure!) -->
+      <div id="navy-modal" class="overlay" hidden>
+        <div class="scroll-box">
+          <div class="modal-head">
+            <div id="navy-modal-title" class="modal-title">SUIGUN NAVY</div>
+            <button id="navy-close" class="ghost-btn" type="button">✕ BACK</button>
+          </div>
+          <div id="navy-sub-tabs" class="sub-tabs"></div>
+          <div id="navy-body" class="fleet-list"></div>
+        </div>
+      </div>
+
+      <!-- Season Briefing & Victory Paths Modal -->
+      <div id="brief-modal" class="overlay" hidden>
+        <div class="scroll-box" style="max-width: 640px">
+          <div class="modal-head">
+            <div id="brief-title" class="modal-title">SEASON 1 BRIEFING</div>
+            <button id="brief-close" class="ghost-btn primary" type="button">PLAN TURN</button>
+          </div>
+          <div id="brief-card" class="brief-card"></div>
+          <div id="brief-vic" class="vic-grid"></div>
         </div>
       </div>
 
@@ -1425,23 +1556,21 @@
         </div>
       </div>
 
-      <!-- Historical Pirate Chronicle (sticky top close bar so mobile never hunts for Back!) -->
+      <!-- Historical Pirate Chronicle -->
       <div id="chronicle" class="overlay" hidden>
         <div class="scroll-box">
           <div class="modal-head">
-            <div class="title-logo" style="font-size: clamp(14px, 2.2vw, 24px)">
-              MURAKAMI HISTORY
-            </div>
+            <div class="modal-title">MURAKAMI HISTORY</div>
             <button id="chronicle-close" class="ghost-btn primary" type="button">✕ BACK</button>
           </div>
           <div id="chronicle-grid" class="chronicle-grid"></div>
         </div>
       </div>
 
-      <!-- Pause Overlay -->
+      <!-- Pause Menu -->
       <div id="paused" class="overlay" hidden>
         <div class="scroll-box" style="max-width: 360px">
-          <div class="title-logo" style="font-size: 24px">PAUSED</div>
+          <div class="modal-title">PAUSED</div>
           <div style="display: flex; flex-direction: column; gap: 10px; width: 100%">
             <button id="resume-btn" class="ghost-btn primary" type="button">▶ RESUME</button>
             <button id="pause-chronicle" class="ghost-btn" type="button">
