@@ -27,6 +27,8 @@ import {
   NOTES,
   PUZZLE_ROOMS,
   ROOMS,
+  HOUSE_ONE_TOTAL,
+  isHouseOne,
   STOPS,
   TOTAL,
   WORLD,
@@ -40,6 +42,28 @@ const PER_FIND = 20000;
 const QUICK = 100000;
 const QUICK_LOSS_PER_SECOND = 250;
 const PREFS_KEY = 'tatamystery.prefs';
+const SCOPE_KEY = 'tatamystery.scope';
+
+type HouseScope = 'full' | 'house1';
+
+let scope: HouseScope = (() => {
+  try {
+    return localStorage.getItem(SCOPE_KEY) === 'house1' ? 'house1' : 'full';
+  } catch {
+    return 'full';
+  }
+})();
+
+const isHouseOneMode = (): boolean => scope === 'house1';
+
+function saveScope(next: HouseScope): void {
+  scope = next;
+  try {
+    localStorage.setItem(SCOPE_KEY, next);
+  } catch {
+    // a browser that keeps nothing
+  }
+}
 
 interface Prefs {
   glints: boolean;
@@ -383,6 +407,7 @@ const game = need(
       syncSeen();
       showFound();
       if (
+        !isHouseOneMode() &&
         events.some(
           (event) =>
             event.type === 'fact' && event.name === 'seal-complete' && event.value === true,
@@ -392,7 +417,23 @@ const game = need(
         world.set('story-shown', true);
         storySoon = 2.6;
       }
-      if (events.some((event) => event.type === 'ended')) finishSoon = 2.4;
+      if (isHouseOneMode()) {
+        if (
+          events.some(
+            (event) => event.type === 'fact' && event.name === 'gate-open' && event.value === true,
+          ) &&
+          world.fact('house1-gate-shown') !== true
+        ) {
+          world.set('house1-gate-shown', true);
+          house1Reason = 'gate';
+          house1Soon = 2.0;
+        } else if (foundHouse1() >= HOUSE_ONE_TOTAL && world.fact('house1-seen-shown') !== true) {
+          world.set('house1-seen-shown', true);
+          house1Reason = 'house1';
+          house1Soon = 2.0;
+        }
+      }
+      if (!isHouseOneMode() && events.some((event) => event.type === 'ended')) finishSoon = 2.4;
     },
     onSaveFound: () => {
       syncSeen();
@@ -408,12 +449,39 @@ const asked = navigator.webdriver ? /at=(\w+)/u.exec(location.hash)?.[1] : undef
 
 /** Seconds until the visit's last panel comes up, once everything is noticed (0 = not yet). */
 let finishSoon = 0;
+/** Seconds until the House 1 chapter-complete panel opens (0 = not yet). */
+let house1Soon = 0;
+let house1Reason: 'gate' | 'house1' = 'gate';
 /** Seconds until the family-seal finale panel opens (0 = not yet). */
 let storySoon = 0;
 /** Seconds this visit has taken: kept in the world, so a visit carried on keeps its time. */
 let spent = 0;
 
 const found = (): number => Number(world.fact('found')) || 0;
+const foundHouse1 = (): number => {
+  let count = 0;
+  for (const stop of STOPS) {
+    if (!isHouseOne(stop.id)) continue;
+    for (const find of FINDS.get(stop.id) ?? []) {
+      if (world.fact(`found-${find.id}`) === true) count++;
+    }
+  }
+  return count;
+};
+const activeFound = (): number => (isHouseOneMode() ? foundHouse1() : found());
+const activeTotal = (): number => (isHouseOneMode() ? HOUSE_ONE_TOTAL : TOTAL);
+
+function syncScope(): void {
+  const one = isHouseOneMode();
+  world.set('scope-house1', one);
+  const fullBtn = buttonById('scope-full');
+  const oneBtn = buttonById('scope-one');
+  fullBtn.classList.toggle('active', !one);
+  oneBtn.classList.toggle('active', one);
+  fullBtn.setAttribute('aria-pressed', String(!one));
+  oneBtn.setAttribute('aria-pressed', String(one));
+  byId('of').textContent = String(activeTotal());
+}
 
 function roomDist(ring: boolean, at: { u: number; v: number }, u: number, v: number): number {
   const wrapped = ring ? at.u - Math.floor(at.u) : at.u;
@@ -515,6 +583,7 @@ function renderObservations(): void {
   ];
   for (const stop of STOPS) {
     const isTwo = planOf(stop.id)?.startsWith('two') === true;
+    if (isHouseOneMode() && isTwo) continue;
     const target = isTwo ? houses[1] : houses[0];
     if (!target) continue;
     for (const find of FINDS.get(stop.id) ?? []) {
@@ -578,7 +647,8 @@ function showJournalTab(tab: 'letters' | 'notes'): void {
 }
 
 function showFound(): void {
-  byId('found').textContent = String(found());
+  byId('found').textContent = String(activeFound());
+  byId('of').textContent = String(activeTotal());
   byId('room-name').textContent = t(ROOMS[world.state.at] ?? '');
   byId('letters').classList.toggle('unread', unreadNotes);
   byId('notebook-empty').hidden = world.state.notes.length > 0;
@@ -612,6 +682,7 @@ function openOptions(): void {
 }
 
 function showTitle(): void {
+  syncScope();
   byId('resume').hidden = !game.canResume;
   buttonById('enter').textContent = t(game.canResume ? 'BEGIN AGAIN' : 'STEP INSIDE');
   showFound();
@@ -636,6 +707,7 @@ function begin(fresh: boolean): void {
   byId('teaceremony').hidden = true;
   byId('optsbook').hidden = true;
   finishSoon = 0;
+  house1Soon = 0;
   storySoon = 0;
   puffs.length = 0;
   splashes.length = 0;
@@ -651,7 +723,11 @@ function begin(fresh: boolean): void {
     journalTab = 'letters';
   }
   if (fresh && asked !== undefined) world.restore({ at: asked });
+  if (!fresh && isHouseOneMode() && !isHouseOne(world.state.at)) {
+    world.restore({ ...world.snapshot(), at: 'street' });
+  }
   game.begin(fresh && asked === undefined);
+  syncScope();
   syncSeen();
   syncLanternsNow();
   applyPrefs();
@@ -672,28 +748,41 @@ function pause(): void {
   byId('title').hidden = false;
 }
 
-function finish(reason: 'seal' | 'seen' = 'seen'): void {
+function finish(reason: 'seal' | 'seen' | 'gate' | 'house1' = 'seen'): void {
   if (reason === 'seen') storySoon = 0;
+  const chapterOne = reason === 'gate' || reason === 'house1';
   const sealBonus = world.fact('seal-complete') === true ? 500 : 0;
   const teaBonus = world.fact('tea-prepared') === true ? 150 : 0;
   const score = Math.round(
-    found() * PER_FIND + sealBonus + teaBonus + Math.max(0, QUICK - spent * QUICK_LOSS_PER_SECOND),
+    activeFound() * PER_FIND +
+      sealBonus +
+      teaBonus +
+      Math.max(0, QUICK - spent * QUICK_LOSS_PER_SECOND),
   );
   if (score > best.read()) best.save(score);
   byId('done-title').textContent = t(
-    reason === 'seal' ? 'THE FAMILY SEAL RESTORED' : 'EVERY ROOM SEEN',
+    chapterOne
+      ? 'LATTICE HOUSE COMPLETE'
+      : reason === 'seal'
+        ? 'THE FAMILY SEAL RESTORED'
+        : 'EVERY ROOM SEEN',
   );
-  byId('keep-exploring').hidden = reason !== 'seal';
+  byId('continue-house2').hidden = !chapterOne;
+  byId('keep-exploring').hidden = !(reason === 'seal' || chapterOne);
   byId('epilogue').textContent = t(
-    reason === 'seal'
-      ? world.fact('tea-spring-water') === true
-        ? 'Both cedar halves lock together over glowing embers and winter incense. A bowl of matcha whisked with spring water rests warm in memory across the houses.'
-        : world.fact('tea-prepared') === true
-          ? 'Both cedar halves lock together over winter incense beside a freshly whisked bowl of matcha. Warm lantern light settles peacefully over Naramachi.'
-          : 'Both cedar halves lock together into the family seal beneath the golden shrine. Every quiet lamp in Naramachi answers with a steady ember.'
-      : world.fact('seal-complete') === true
-        ? 'Both roofs of Naramachi stand quiet at dusk. With the family seal joined beside the altar, the winter houses rest warm in memory.'
-        : 'Both merchant houses stand quiet in the falling dusk. Every corner has been noticed, though the cedar seal still waits by the altar.',
+    reason === 'gate'
+      ? 'The brass key turns and the garden gate opens onto the alley. Continue across to the lantern house whenever you are ready, or stay a while longer in the lattice house.'
+      : reason === 'house1'
+        ? 'Every corner of the lattice house has been noticed in the winter light. Step across the alley into the second house whenever you are ready.'
+        : reason === 'seal'
+          ? world.fact('tea-spring-water') === true
+            ? 'Both cedar halves lock together over glowing embers and winter incense. A bowl of matcha whisked with spring water rests warm in memory across the houses.'
+            : world.fact('tea-prepared') === true
+              ? 'Both cedar halves lock together over winter incense beside a freshly whisked bowl of matcha. Warm lantern light settles peacefully over Naramachi.'
+              : 'Both cedar halves lock together into the family seal beneath the golden shrine. Every quiet lamp in Naramachi answers with a steady ember.'
+          : world.fact('seal-complete') === true
+            ? 'Both roofs of Naramachi stand quiet at dusk. With the family seal joined beside the altar, the winter houses rest warm in memory.'
+            : 'Both merchant houses stand quiet in the falling dusk. Every corner has been noticed, though the cedar seal still waits by the altar.',
   );
   byId('final').textContent = String(score);
   byId('best').textContent = String(best.read());
@@ -766,6 +855,13 @@ function update(dt: number): void {
     if (storySoon <= 0) {
       storySoon = 0;
       if (byId('done').hidden === true) finish('seal');
+    }
+  }
+  if (house1Soon > 0 && finishSoon === 0) {
+    house1Soon -= dt;
+    if (house1Soon <= 0) {
+      house1Soon = 0;
+      if (byId('done').hidden === true) finish(house1Reason);
     }
   }
   if (finishSoon > 0) {
@@ -852,10 +948,12 @@ function resolveVisitedStop(roomId: string): string | null {
 function renderMap(): void {
   const mapTabs = byId('map-tabs');
   const mapCanvas = canvasById('map-canvas');
-  const plans = discoveredPlans(seen);
+  const plans = discoveredPlans(seen).filter((id) => !isHouseOneMode() || id.startsWith('one'));
   const at = world.state.at;
   const current = planOf(at);
-  const list = current !== undefined && !plans.includes(current) ? [current, ...plans] : plans;
+  const rawList = current !== undefined && !plans.includes(current) ? [current, ...plans] : plans;
+  const list = rawList.filter((id) => !isHouseOneMode() || id.startsWith('one'));
+  if (!list.includes(mapPlan)) mapPlan = list[0] ?? 'one';
   mapTabs.replaceChildren(
     ...list.map((id) => {
       const btn = document.createElement('button');
@@ -894,7 +992,7 @@ function renderMap(): void {
       detailed: true,
       pendingRooms: pending,
       selected: selectedRoom,
-      crossLabels: { gate: t('H2'), alley: t('H1') },
+      ...(isHouseOneMode() ? {} : { crossLabels: { gate: t('H2'), alley: t('H1') } }),
       streetLabel: t(mapPlan.startsWith('one') ? 'Street' : 'Alley'),
       onShortcuts: (shortcuts) => {
         lastMapShortcuts = shortcuts;
@@ -1207,9 +1305,19 @@ function drawLife(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
 
 /* ---------- the page ---------- */
 
-byId('of').textContent = String(TOTAL);
+byId('of').textContent = String(activeTotal());
 muteButton(byId('mute'));
 byId('home-hint').hidden = !wantsHomeScreen();
+buttonById('scope-full').addEventListener('click', () => {
+  saveScope('full');
+  syncScope();
+  showFound();
+});
+buttonById('scope-one').addEventListener('click', () => {
+  saveScope('house1');
+  syncScope();
+  showFound();
+});
 buttonById('enter').addEventListener('click', () => {
   begin(true);
 });
@@ -1218,6 +1326,12 @@ buttonById('resume').addEventListener('click', () => {
 });
 buttonById('again').addEventListener('click', () => {
   begin(true);
+});
+buttonById('continue-house2').addEventListener('click', () => {
+  saveScope('full');
+  syncScope();
+  byId('done').hidden = true;
+  showFound();
 });
 buttonById('keep-exploring').addEventListener('click', () => {
   byId('done').hidden = true;
@@ -1287,7 +1401,7 @@ canvasById('map-canvas').addEventListener('click', (event) => {
   const turned = mapCanvas.clientWidth > mapCanvas.clientHeight !== rect.width > rect.height;
   const x = (turned ? ry : rx) * mapCanvas.clientWidth;
   const y = (turned ? 1 - rx : ry) * mapCanvas.clientHeight;
-  const plans = discoveredPlans(seen);
+  const plans = discoveredPlans(seen).filter((id) => !isHouseOneMode() || id.startsWith('one'));
   const shortcut = lastMapShortcuts.find(
     (one) =>
       x >= one.x &&

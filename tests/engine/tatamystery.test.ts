@@ -21,6 +21,8 @@ import {
   ALIVE,
   DETAILS,
   FINDS,
+  HOUSE_ONE_TOTAL,
+  isHouseOne,
   LANTERNS,
   STOPS,
   TOTAL,
@@ -1353,4 +1355,26 @@ await test('expanded LANTERNS and DETAILS cover 14 lamps and 165+ non-overlappin
   }
   assert.ok(count >= 165, `expected at least 165 DETAILS entries, got ${String(count)}`);
   assert.equal(TOTAL, 64);
+});
+
+await test('House 1 mode counts 33 House 1 finds and keeps gate -> alley closed until switching to Full house', () => {
+  assert.equal(HOUSE_ONE_TOTAL, 33);
+  assert.equal(isHouseOne('street'), true);
+  assert.equal(isHouseOne('gate'), true);
+  assert.equal(isHouseOne('loft'), true);
+  assert.equal(isHouseOne('brazieralcove'), true);
+  assert.equal(isHouseOne('alley'), false);
+  assert.equal(isHouseOne('altar'), false);
+  assert.equal(isHouseOne('tea'), false);
+
+  const world = createWorld(WORLD);
+  assert.ok(world.restore({ ...world.snapshot(), at: 'gate', facts: { 'gate-open': true } }));
+  const hasAlley = (): boolean =>
+    world.hotspots().some((h) => h.act.some((e) => 'go' in e && e.go === 'alley'));
+
+  assert.equal(hasAlley(), true, 'full mode shows alley crossing once gate-open is true');
+  world.set('scope-house1', true);
+  assert.equal(hasAlley(), false, 'House 1 mode hides alley crossing even when gate-open is true');
+  world.set('scope-house1', false);
+  assert.equal(hasAlley(), true, 'returning to Full house re-opens alley crossing immediately');
 });

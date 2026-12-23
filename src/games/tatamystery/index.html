@@ -828,6 +828,20 @@
             For the whole screen on an iPhone: Share, then Add to Home Screen, and open the arcade
             from there.
           </p>
+          <div class="map-tabs scope-tabs" role="group" aria-label="House">
+            <button
+              id="scope-full"
+              class="map-tab active"
+              type="button"
+              aria-pressed="true"
+              data-i18n
+            >
+              Full house
+            </button>
+            <button id="scope-one" class="map-tab" type="button" aria-pressed="false" data-i18n>
+              House 1 only
+            </button>
+          </div>
           <button class="btn" id="resume" type="button" hidden data-i18n>CARRY ON</button>
           <button class="btn" id="enter" type="button" data-replay-start data-i18n>
             STEP INSIDE
@@ -1032,6 +1046,9 @@
             <span id="best">0</span>
           </p>
           <div class="puzzle-actions">
+            <button class="btn" id="continue-house2" type="button" hidden data-i18n>
+              CROSS TO HOUSE 2
+            </button>
             <button class="btn" id="keep-exploring" type="button" hidden data-i18n>
               KEEP EXPLORING
             </button>
