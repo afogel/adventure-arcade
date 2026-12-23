@@ -184,8 +184,17 @@ export const NOTICED: Readonly<Record<string, string>> = {
   glow: 'One small lamp, far down the passage.',
 };
 
-/** How many small things there are to notice. */
+/** True when a stop belongs to the first merchant house (Lattice House, 1F or 2F). */
+export const isHouseOne = (stopId: string): boolean => planOf(stopId)?.startsWith('one') === true;
+
+/** How many small things there are to notice across both houses. */
 export const TOTAL = ROOMS_DATA.reduce((sum, room) => sum + room.finds.length, 0);
+
+/** How many small things there are to notice in House 1 (Lattice House). */
+export const HOUSE_ONE_TOTAL = ROOMS_DATA.reduce(
+  (sum, room) => sum + (isHouseOne(room.id) ? room.finds.length : 0),
+  0,
+);
 
 /** What moves a little in each room's picture. */
 export const ALIVE = new Map<string, readonly Alive[]>(
@@ -452,9 +461,16 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
     const storeLocked =
       (room.id === 'steps' || room.id === 'storelock' || room.id === 'garden') &&
       way.to === 'storehouse';
-    const lock = gateLocked ? 'gate-open' : storeLocked ? 'storehouse-unlocked' : undefined;
+    const lockParts: string[] = [];
+    if (gateLocked) lockParts.push('gate-open', '!scope-house1');
+    else if (storeLocked) lockParts.push('storehouse-unlocked');
+    if (door !== undefined) lockParts.unshift(door);
     const when =
-      lock !== undefined && door !== undefined ? { all: [door, lock] as const } : (lock ?? door);
+      lockParts.length === 0
+        ? undefined
+        : lockParts.length === 1
+          ? lockParts[0]
+          : { all: lockParts };
     const facing = 'facing' in way ? way.facing : isBack ? backFacing(room.id, way.to) : undefined;
     const useStep = isBack && (!('ring' in room) || way.v >= 0.85);
     return {

@@ -885,6 +885,14 @@ export const t = gameTranslator({
     Entry: '入口',
     Street: '表通り',
     Alley: '路地',
+    'Full house': '両方の家',
+    'House 1 only': '一軒目のみ',
+    'CROSS TO HOUSE 2': '二軒目へ進む',
+    'LATTICE HOUSE COMPLETE': '格子の家 踏破',
+    'The brass key turns and the garden gate opens onto the alley. Continue across to the lantern house whenever you are ready, or stay a while longer in the lattice house.':
+      '真鍮の鍵が回り、裏庭の戸が路地へ開いた。いつでも灯りの家へ渡れるし、もう少し格子の家に留まってもいい。',
+    'Every corner of the lattice house has been noticed in the winter light. Step across the alley into the second house whenever you are ready.':
+      '冬の光の中、格子の家の隅々まで気づくことができた。いつでも路地の向こうの二軒目へ進める。',
   },
   ko: {
     Letters: '편지',
@@ -1789,6 +1797,14 @@ export const t = gameTranslator({
     Entry: '입구',
     Street: '거리',
     Alley: '골목',
+    'Full house': '전체 저택',
+    'House 1 only': '첫째 집만',
+    'CROSS TO HOUSE 2': '둘째 집으로 이동',
+    'LATTICE HOUSE COMPLETE': '격자집 완료',
+    'The brass key turns and the garden gate opens onto the alley. Continue across to the lantern house whenever you are ready, or stay a while longer in the lattice house.':
+      '황동 열쇠가 돌아가며 정원 쪽문이 골목으로 열렸다. 준비되면 등불집으로 건너가거나, 격자집에 조금 더 머물러 보자.',
+    'Every corner of the lattice house has been noticed in the winter light. Step across the alley into the second house whenever you are ready.':
+      '겨울빛 아래 격자집의 모든 구석을 살펴보았다. 준비되면 골목 건너 둘째 집으로 들어서 보자.',
   },
   he: {
     Letters: 'מכתבים',
@@ -2684,5 +2700,13 @@ export const t = gameTranslator({
     Entry: 'כניסה',
     Street: 'רחוב',
     Alley: 'סמטה',
+    'Full house': 'שני הבתים',
+    'House 1 only': 'בית 1 בלבד',
+    'CROSS TO HOUSE 2': 'מעבר לבית 2',
+    'LATTICE HOUSE COMPLETE': 'בית הסורגים הושלם',
+    'The brass key turns and the garden gate opens onto the alley. Continue across to the lantern house whenever you are ready, or stay a while longer in the lattice house.':
+      'מפתח הפליז מסתובב ושער הגן נפתח אל הסמטה. אפשר לעבור אל בית הפנסים כשתהיו מוכנים, או להישאר עוד קצת בבית הסורגים.',
+    'Every corner of the lattice house has been noticed in the winter light. Step across the alley into the second house whenever you are ready.':
+      'כל פינה בבית הסורגים הובחנה באור החורף. אפשר לחצות את הסמטה אל הבית השני כשתהיו מוכנים.',
   },
 });
