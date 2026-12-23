@@ -1808,7 +1808,7 @@ export function getAdvisorTip(state: GameState): AdvisorTip {
   if (state.envoyOffers.length > 0) {
     return {
       badge: state.season === 1 ? 'STEP 2' : 'ENVOYS',
-      text: 'Warlord envoys await in Noshima Hall — tap BARGAIN to haggle or spark a Bidding War!',
+      text: 'Warlord envoys await in Noshima Hall — tap ENVOYS to pick a pact or stay independent!',
       focus: 'bargain',
       targetIslandId: null,
     };
