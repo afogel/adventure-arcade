@@ -18,6 +18,7 @@ import {
   FACTION_ORDER,
   FACTIONS,
   FLEET_ORDERS,
+  FORT_TIERS,
   ISLAND_TRAITS,
   ISLANDS,
   LEVELS,
@@ -60,8 +61,10 @@ import {
   getIslandAdjacency,
   getIslandDef,
   getIslandDefense,
+  getIslandTurf,
   getMaxShipyardLevel,
   getNavalCap,
+  getOverextensionUpkeep,
   getPlayerIslands,
   getRepairCost,
   getShipCost,
@@ -547,8 +550,27 @@ function renderIslandSheet(): void {
     add(chipsRow, chip(`Rival P${String(isl.rivalPower)}`, 'red'));
     if (state.tidePhase === 'ebb') add(chipsRow, chip('↩ +25%', 'cyan'));
     if (state.factions.kurushima.standing >= 20) add(chipsRow, chip('⚔ +20%', 'gold'));
+    const turf = getIslandTurf(isl.id);
+    if (turf) {
+      const fName = FACTIONS[turf.factionId].name;
+      const rName = FACTIONS[turf.rivalId].name;
+      const d1 = `${turf.delta >= 0 ? '+' : ''}${String(turf.delta)}`;
+      const d2 = `${turf.rivalDelta >= 0 ? '+' : ''}${String(turf.rivalDelta)}`;
+      add(chipsRow, chip(`${fName} ${d1} · ${rName} ${d2}`, turf.delta < 0 ? 'red' : 'green'));
+    }
   } else {
     add(chipsRow, chip(`+${String(def.baseYield)}文/turn`, 'gold'));
+    if (isl.id === state.rivalClaimTargetId) {
+      add(chipsRow, chip('⚠ RIVAL NEXT', 'red'));
+    }
+    const turf = getIslandTurf(isl.id);
+    if (turf) {
+      const fName = FACTIONS[turf.factionId].name;
+      const rName = FACTIONS[turf.rivalId].name;
+      const d1 = `${turf.delta >= 0 ? '+' : ''}${String(turf.delta)}`;
+      const d2 = `${turf.rivalDelta >= 0 ? '+' : ''}${String(turf.rivalDelta)}`;
+      add(chipsRow, chip(`${fName} ${d1} · ${rName} ${d2}`, turf.delta < 0 ? 'red' : 'green'));
+    }
   }
   add(titleWrap, el('div', 'sheet-title', `${def.name} ${def.kanji}`), chipsRow);
   add(nav, prevBtn, titleWrap, nextBtn);
@@ -567,14 +589,18 @@ function renderIslandSheet(): void {
   if (isl.owner === 'neutral') {
     const cost = getClaimCost(state, isl.id);
     const reachable = isIslandReachable(state, isl.id);
+    const curCount = getPlayerIslands(state).length;
+    const upkeepDelta = getOverextensionUpkeep(curCount + 1) - getOverextensionUpkeep(curCount);
+    const netGain = def.baseYield + FORT_TIERS[0].yieldBonus - upkeepDelta;
+    const labelText = reachable
+      ? upkeepDelta > 0
+        ? `⚑ Claim ${def.name} (+${String(netGain)}文 net · −${String(upkeepDelta)} upkeep)`
+        : `⚑ Claim ${def.name} (+${String(netGain)}文/turn)`
+      : 'Need adjacent island or fleet';
     const grid = el('div', 'sheet-actions single');
     const claimBtn = el('button', 'cta-btn primary');
     claimBtn.type = 'button';
-    add(
-      claimBtn,
-      el('span', '', reachable ? `⚑ Claim ${def.name}` : 'Need adjacent island or fleet'),
-      el('span', 'cta-price', `${String(cost)}文`),
-    );
+    add(claimBtn, el('span', '', labelText), el('span', 'cta-price', `${String(cost)}文`));
     claimBtn.disabled = !canClaimIsland(state, isl.id);
     claimBtn.addEventListener('click', () => {
       if (claimIsland(state, isl.id)) {

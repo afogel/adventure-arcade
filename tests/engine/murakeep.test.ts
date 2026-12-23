@@ -24,8 +24,10 @@ import {
   getIsland,
   getIslandAdjacency,
   getLaneDefense,
+  getIslandTurf,
   getMonopolyLinks,
   getNavalCap,
+  getOverextensionUpkeep,
   getPlayerIslands,
   getRepairCost,
   isCrisisSeason,
@@ -338,4 +340,40 @@ void test('fleet veteran stars reward surviving defenders and captors, and strat
   assert.equal(extort.wonEarly, false);
   assert.ok(fair.trust > extort.trust);
   assert.ok(extort.mon > 0);
+});
+
+void test('expansion twists: overextension upkeep, diplomatic turf, and rival neutral-island race', () => {
+  assert.equal(getOverextensionUpkeep(1), 0);
+  assert.equal(getOverextensionUpkeep(3), 0);
+  assert.equal(getOverextensionUpkeep(4), 8);
+  assert.equal(getOverextensionUpkeep(5), 16);
+
+  const s = createGame(LEVELS[0]);
+  const turf2 = getIslandTurf(2);
+  assert.ok(turf2);
+  const moriBefore = s.factions.mori.standing;
+  const odaBefore = s.factions.oda.standing;
+  assert.equal(claimIsland(s, 2), true);
+  assert.equal(s.factions.mori.standing, moriBefore + turf2.delta);
+  assert.equal(s.factions.oda.standing, odaBefore + turf2.rivalDelta);
+
+  // Overextension upkeep kicks in after 3 islands
+  const isl3 = getIsland(s, 3);
+  const isl4 = getIsland(s, 4);
+  if (isl3) isl3.owner = 'player';
+  if (isl4) isl4.owner = 'player';
+  assert.equal(projectSeason(s).overextensionUpkeep, 8);
+
+  // Rival telegraphs a neutral island bordering a rival after Season 1, then seizes it on Season 2 if unclaimed
+  assert.equal(createGame(LEVELS[0]).rivalClaimTargetId, null);
+  const race = createGame(LEVELS[0]);
+  assert.equal(startSeasonResolution(race), true);
+  for (let i = 0; i < 90; i++) stepGame(race, 0.05);
+  const warnedId = race.rivalClaimTargetId;
+  assert.ok(warnedId !== null);
+  assert.equal(getIsland(race, warnedId)?.owner, 'neutral');
+
+  assert.equal(startSeasonResolution(race), true);
+  for (let i = 0; i < 90; i++) stepGame(race, 0.05);
+  assert.equal(getIsland(race, warnedId)?.owner, 'rival');
 });

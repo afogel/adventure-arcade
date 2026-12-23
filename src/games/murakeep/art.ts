@@ -638,22 +638,38 @@ function drawRivalPresenceShips(ctx: CanvasRenderingContext2D, state: GameState)
 }
 
 function drawTimingBadges(ctx: CanvasRenderingContext2D, state: GameState): void {
-  if (state.phase === 'resolving' || state.tidePhase !== 'ebb') return;
+  if (state.phase === 'resolving') return;
   const pulse = 0.5 + 0.5 * Math.sin(state.elapsed * 4.5);
   ctx.save();
   ctx.font = 'bold 5.5px monospace';
   ctx.textAlign = 'center';
-  for (const def of ISLANDS) {
-    const isl = state.islands.find((i) => i.id === def.id);
-    if (isl?.owner !== 'rival') continue;
-    const by = def.y - 25 - pulse * 1.6;
-    ctx.fillStyle = 'rgba(13, 36, 48, 0.9)';
-    ctx.fillRect(def.x - 17, by - 5, 34, 9.5);
-    ctx.strokeStyle = '#5df2ff';
-    ctx.lineWidth = 0.9;
-    ctx.strokeRect(def.x - 17, by - 5, 34, 9.5);
-    ctx.fillStyle = '#5df2ff';
-    ctx.fillText('EBB +25%', def.x, by + 2);
+  if (state.rivalClaimTargetId !== null) {
+    const rDef = ISLANDS.find((i) => i.id === state.rivalClaimTargetId);
+    const rIsl = state.islands.find((i) => i.id === state.rivalClaimTargetId);
+    if (rDef && rIsl?.owner === 'neutral') {
+      const by = rDef.y - 26 - pulse * 1.8;
+      ctx.fillStyle = 'rgba(48, 12, 12, 0.92)';
+      ctx.fillRect(rDef.x - 20, by - 5, 40, 9.5);
+      ctx.strokeStyle = '#ff5f57';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(rDef.x - 20, by - 5, 40, 9.5);
+      ctx.fillStyle = '#ff9c94';
+      ctx.fillText('RIVAL NEXT', rDef.x, by + 2);
+    }
+  }
+  if (state.tidePhase === 'ebb') {
+    for (const def of ISLANDS) {
+      const isl = state.islands.find((i) => i.id === def.id);
+      if (isl?.owner !== 'rival') continue;
+      const by = def.y - 25 - pulse * 1.6;
+      ctx.fillStyle = 'rgba(13, 36, 48, 0.9)';
+      ctx.fillRect(def.x - 17, by - 5, 34, 9.5);
+      ctx.strokeStyle = '#5df2ff';
+      ctx.lineWidth = 0.9;
+      ctx.strokeRect(def.x - 17, by - 5, 34, 9.5);
+      ctx.fillStyle = '#5df2ff';
+      ctx.fillText('EBB +25%', def.x, by + 2);
+    }
   }
   ctx.restore();
 }
