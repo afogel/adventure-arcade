@@ -1082,7 +1082,7 @@ export function commissionShip(state: GameState, kind: ShipClass, islandId?: num
   const def = getIslandDef(targetId);
   if (def) {
     state.popups.push({
-      text: `+${spec.kanji} LAUNCHED`,
+      text: `+${spec.name.toUpperCase()} LAUNCHED`,
       x: def.x,
       y: def.y - 18,
       color: spec.color,
@@ -1269,7 +1269,7 @@ export function signPact(state: GameState, factionId: FactionId): boolean {
   state.envoyOffers = [];
   state.events.push('pact');
   state.popups.push({
-    text: `${spec.kanji} PACT SIGNED!`,
+    text: `${spec.name.toUpperCase()} PACT!`,
     x: 286,
     y: 144,
     color: '#ffd257',
@@ -1289,7 +1289,7 @@ export function stayIndependent(state: GameState): boolean {
   state.score += 90 * mult;
   state.events.push('toll');
   state.popups.push({
-    text: `INDEPENDENT +${String(25 * mult)}文`,
+    text: `INDEPENDENT +${String(25 * mult)} MON`,
     x: 286,
     y: 146,
     color: '#8fd14f',
@@ -1698,16 +1698,25 @@ function commitSeasonOutcome(state: GameState): void {
     }
   }
 
-  // Apply raid outcome & award Fleet Veteran Stars (★ +2P each, max 3)
+  // Apply raid outcome & award Fleet Veteran Stars (+2P each, max 3)
   const capSet = new Set(out.capturedIslands);
   if (out.raidRepelled) {
     state.raidsRepelled += 1;
     state.score += 120 + out.raidPower * 2;
+    const margin = Math.max(0, out.laneDefense - out.raidPower);
+    state.popups.push({
+      text: `HELD +${String(margin)}P!`,
+      x: 286,
+      y: 146,
+      color: '#a7ec6a',
+      age: 0,
+      duration: 1.6,
+    });
   } else {
     state.lives = Math.max(0, state.lives - out.castleDamage);
     state.events.push('breach');
     state.popups.push({
-      text: `CASTLE -${String(out.castleDamage)}♥`,
+      text: `CASTLE -${String(out.castleDamage)} HP`,
       x: 286,
       y: 146,
       color: '#ff5f57',
@@ -1726,7 +1735,7 @@ function commitSeasonOutcome(state: GameState): void {
       fl.veterancy += 1;
       if (flDef) {
         state.popups.push({
-          text: `${fl.name} ★ +2P!`,
+          text: `${fl.name} VET +2P!`,
           x: flDef.x,
           y: flDef.y - 24,
           color: '#ffd257',
@@ -1773,11 +1782,39 @@ function commitSeasonOutcome(state: GameState): void {
     return;
   }
 
-  // Record Season Ledger with itemized breakdown for the post-sail "Why It Happened" card
+  // Living rival move: reinforce the weakest rival stronghold each season
   const preProj = projectSeason(state);
   const rivalBeats: string[] = [];
-  if (preProj.odaBlockade) rivalBeats.push('☠ Oda Blockade (-18文)');
-  if (preProj.otomoGalleon) rivalBeats.push('★ Otomo Galleon (+20文)');
+  const rivalIslands = state.islands.filter((i) => i.owner === 'rival' && i.rivalPower < 28);
+  rivalIslands.sort((a, b) => a.rivalPower - b.rivalPower || a.id - b.id);
+  const reinforceTarget = rivalIslands[0];
+  if (reinforceTarget) {
+    const gain = preProj.crisisActive || preProj.odaBlockade ? 3 : 2;
+    reinforceTarget.rivalPower = Math.min(30, reinforceTarget.rivalPower + gain);
+    const rDef = getIslandDef(reinforceTarget.id);
+    if (rDef) {
+      state.fx.push({
+        kind: 'ring',
+        x: rDef.x,
+        y: rDef.y,
+        radius: 18,
+        color: '#ff6d62',
+        age: 0,
+        duration: 0.7,
+      });
+      state.popups.push({
+        text: `${rDef.name.toUpperCase()} +${String(gain)}P`,
+        x: rDef.x,
+        y: rDef.y - 16,
+        color: '#ff9c94',
+        age: 0,
+        duration: 1.5,
+      });
+      rivalBeats.push(`Rival reinforced ${rDef.name} (+${String(gain)}P)`);
+    }
+  }
+  if (preProj.odaBlockade) rivalBeats.push('☠ Oda Blockade (-18 Mon)');
+  if (preProj.otomoGalleon) rivalBeats.push('★ Otomo Galleon (+20 Mon)');
   if (preProj.kurushimaAid) rivalBeats.push('⚔ Kurushima Raid Aid (+20%)');
   if (preProj.crisisActive) rivalBeats.push('🔥 Hideyoshi Crisis!');
   const breakdown: { label: string; value: number }[] = [];
@@ -1904,7 +1941,7 @@ export function stepGame(state: GameState, rawDt: number): void {
       v.alive = false;
       state.events.push('toll');
       state.popups.push({
-        text: v.sprite === 'carrack' ? '+NANBAN!' : '+HOZEN文',
+        text: v.sprite === 'carrack' ? '+NANBAN!' : '+TOLL MON',
         x: 274,
         y: 158,
         color: '#ffd257',

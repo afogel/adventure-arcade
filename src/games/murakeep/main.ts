@@ -18,6 +18,7 @@ import {
   FACTION_ORDER,
   FACTIONS,
   FLEET_ORDERS,
+  FORT_TIERS,
   ISLAND_TRAITS,
   ISLANDS,
   LEVELS,
@@ -567,12 +568,19 @@ function renderIslandSheet(): void {
   if (isl.owner === 'neutral') {
     const cost = getClaimCost(state, isl.id);
     const reachable = isIslandReachable(state, isl.id);
+    const claimNet = def.baseYield + FORT_TIERS[0].yieldBonus;
     const grid = el('div', 'sheet-actions single');
     const claimBtn = el('button', 'cta-btn primary');
     claimBtn.type = 'button';
     add(
       claimBtn,
-      el('span', '', reachable ? `⚑ Claim ${def.name}` : 'Need adjacent island or fleet'),
+      el(
+        'span',
+        '',
+        reachable
+          ? `⚑ Claim ${def.name} (+${String(claimNet)}文/turn)`
+          : 'Need adjacent island or fleet',
+      ),
       el('span', 'cta-price', `${String(cost)}文`),
     );
     claimBtn.disabled = !canClaimIsland(state, isl.id);
@@ -621,11 +629,19 @@ function renderIslandSheet(): void {
     const grid = el('div', 'sheet-actions');
     const fortCost = getFortUpgradeCost(state, isl.id);
     if (fortCost !== null && isl.fortLevel !== 3) {
+      const curFt = isl.fortLevel === 1 ? FORT_TIERS[0] : FORT_TIERS[1];
+      const nextFt = isl.fortLevel === 1 ? FORT_TIERS[1] : FORT_TIERS[2];
+      const yDelta = nextFt.yieldBonus - curFt.yieldBonus;
+      const dDelta = nextFt.defense - curFt.defense;
       const fBtn = el('button', 'cta-btn primary');
       fBtn.type = 'button';
       add(
         fBtn,
-        el('span', '', `▲ Fort Lv${String(isl.fortLevel + 1)}`),
+        el(
+          'span',
+          '',
+          `▲ Fort Lv${String(isl.fortLevel + 1)} (+${String(yDelta)}文 · +${String(dDelta)}D)`,
+        ),
         el('span', 'cta-price', `${String(fortCost)}文`),
       );
       fBtn.disabled = state.mon < fortCost;
@@ -1450,12 +1466,22 @@ function syncHud(): void {
   advisorText.textContent = tip.text;
   advisorPill.classList.toggle('urgent', tip.focus === 'defend');
 
-  // Civ VI Single Smart Primary CTA!
+  // Civ VI Single Smart Primary CTA (aligned with Turn 1 onboarding prompt!)
+  const firstClaim =
+    state.season === 1 && getPlayerIslands(state).length <= 1
+      ? state.islands.find((i) => i.owner === 'neutral' && canClaimIsland(state, i.id))
+      : undefined;
+  const firstClaimDef = firstClaim ? getIslandDef(firstClaim.id) : undefined;
   if (state.phase === 'resolving') {
     smartCta.textContent = 'SAILING...';
     smartCta.className = '';
     smartCta.disabled = true;
     skipSailBtn.hidden = true;
+  } else if (firstClaim && firstClaimDef) {
+    smartCta.textContent = `⚑ CLAIM ${firstClaimDef.name.toUpperCase()}`;
+    smartCta.className = '';
+    smartCta.disabled = false;
+    skipSailBtn.hidden = false;
   } else if (!proj.raidSafe) {
     smartCta.textContent = `⚠ DEFEND ${proj.threatLane.toUpperCase()}`;
     smartCta.className = 'danger';
@@ -1637,8 +1663,16 @@ advisorPill.addEventListener('click', () => {
 smartCta.addEventListener('click', () => {
   if (!inRun || pause.paused || state.phase !== 'planning') return;
   unlockAudio();
+  const firstClaim =
+    state.season === 1 && getPlayerIslands(state).length <= 1
+      ? state.islands.find((i) => i.owner === 'neutral' && canClaimIsland(state, i.id))
+      : undefined;
   const proj = projectSeason(state);
-  if (!proj.raidSafe) {
+  if (firstClaim) {
+    state.selectedIslandId = firstClaim.id;
+    sheetOpen = true;
+    syncAll();
+  } else if (!proj.raidSafe) {
     navySubTab = 'squadrons';
     renderNavyModal();
     navyModal.hidden = false;
@@ -1831,12 +1865,17 @@ window.addEventListener('keydown', (ev) => {
 
 let lastPhase = state.phase;
 let lastSeason = state.season;
+let screenShake = 0;
 
 syncAll();
 startLoop(
   (dt) => {
+    if (screenShake > 0) screenShake = Math.max(0, screenShake - dt);
     if (inRun && !pause.paused) {
       stepGame(state, dt);
+      if (state.events.includes('breach')) {
+        screenShake = 0.28;
+      }
       flushEvents();
       if (state.phase !== lastPhase || state.season !== lastSeason) {
         const seasonChanged = state.season !== lastSeason;
@@ -1863,6 +1902,16 @@ startLoop(
     }
   },
   () => {
-    drawWorld(ctx, state, sheetOpen);
+    if (screenShake > 0) {
+      const mag = screenShake * 10;
+      const sx = Math.sin(state.elapsed * 75) * mag;
+      const sy = Math.cos(state.elapsed * 90) * mag * 0.7;
+      ctx.save();
+      ctx.translate(sx, sy);
+      drawWorld(ctx, state, sheetOpen);
+      ctx.restore();
+    } else {
+      drawWorld(ctx, state, sheetOpen);
+    }
   },
 );
