@@ -150,6 +150,32 @@ export interface SeasonBanner {
   timer: number;
 }
 
+export interface IslandAdjacency {
+  readonly tradeCorridor: boolean;
+  readonly armedYard: boolean;
+}
+
+export interface SeasonLedger {
+  readonly season: number;
+  readonly year: number;
+  readonly tide: TidePhase;
+  readonly crisisActive: boolean;
+  readonly grossIncome: number;
+  readonly upkeep: number;
+  readonly netMon: number;
+  readonly trustDelta: number;
+  readonly monopolyBonus: number;
+  readonly galleonEarned: number;
+  readonly odaBlockade: boolean;
+  readonly threatLane: LaneId;
+  readonly raidPower: number;
+  readonly laneDefense: number;
+  readonly raidRepelled: boolean;
+  readonly castleDamage: number;
+  readonly capturedCount: number;
+  readonly rivalBeat: string;
+}
+
 export interface SeasonProjection {
   readonly grossIncome: number;
   readonly upkeep: number;
@@ -161,6 +187,15 @@ export interface SeasonProjection {
   readonly raidSafe: boolean;
   readonly ironcladThreat: boolean;
   readonly boycottActive: boolean;
+  readonly monopolyBonus: number;
+  readonly crisisActive: boolean;
+  readonly odaBlockade: boolean;
+  readonly otomoGalleon: boolean;
+  readonly kurushimaAid: boolean;
+  readonly galleonBonus: number;
+  readonly tideTradeMult: number;
+  readonly tideRaidMult: number;
+  readonly assaultMult: number;
 }
 
 export interface SeasonResolutionOutcome {
@@ -200,6 +235,8 @@ export interface GameState {
   retaliationFaction: FactionId | null;
   selectedIslandId: number;
   tidePhase: TidePhase;
+  galleonGamble: boolean;
+  lastLedger: SeasonLedger | null;
   score: number;
   lifetimeTrade: number;
   islandsClaimed: number;
@@ -362,6 +399,83 @@ export function getNavalCap(state: Pick<GameState, 'level' | 'islands'>): number
   return cap;
 }
 
+export function isCrisisSeason(state: GameState): boolean {
+  return state.level.seasons >= 8 && (state.season === 6 || state.season === 7);
+}
+
+export function getAssaultPowerMult(state: GameState): number {
+  let mult = state.tidePhase === 'ebb' ? 1.25 : 1;
+  if (state.factions.kurushima.standing >= 20) mult *= 1.2;
+  return mult;
+}
+
+export function getIslandAdjacency(
+  state: GameState,
+  islandId: number,
+  hypotheticalDistrict?: DistrictKind,
+): IslandAdjacency {
+  const isl = getIsland(state, islandId);
+  const def = getIslandDef(islandId);
+  if (!isl || !def || isl.owner !== 'player') {
+    return { tradeCorridor: false, armedYard: false };
+  }
+  const kind = hypotheticalDistrict ?? isl.district;
+  let hasEntrepot = false;
+  let hasArsenal = false;
+  let hasSekisho = false;
+  let hasShipyard = false;
+  for (const nid of def.neighbors) {
+    const n = getIsland(state, nid);
+    if (n?.owner !== 'player') continue;
+    if (n.district === 'entrepot') hasEntrepot = true;
+    if (n.district === 'arsenal') hasArsenal = true;
+    if (n.district === 'sekisho') hasSekisho = true;
+    if (n.district === 'shipyard') hasShipyard = true;
+  }
+  return {
+    tradeCorridor: (kind === 'sekisho' && hasEntrepot) || (kind === 'entrepot' && hasSekisho),
+    armedYard: (kind === 'shipyard' && hasArsenal) || (kind === 'arsenal' && hasShipyard),
+  };
+}
+
+export function getMonopolyLinks(state: GameState): number {
+  const seen = new Set<string>();
+  let count = 0;
+  for (const isl of state.islands) {
+    if (isl.owner !== 'player') continue;
+    const def = getIslandDef(isl.id);
+    if (!def) continue;
+    for (const nid of def.neighbors) {
+      const n = getIsland(state, nid);
+      if (n?.owner !== 'player') continue;
+      const key =
+        isl.id < nid ? `${String(isl.id)}-${String(nid)}` : `${String(nid)}-${String(isl.id)}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        count += 1;
+      }
+    }
+  }
+  return count;
+}
+
+export function toggleGalleonGamble(state: GameState): boolean {
+  if (state.phase !== 'planning') return false;
+  state.galleonGamble = !state.galleonGamble;
+  state.events.push('upgrade');
+  return true;
+}
+
+export function getRepairCost(state: GameState, fleetId: number): number {
+  const fl = state.fleets.find((f) => f.id === fleetId);
+  if (!fl || fl.hp >= fl.maxHp) return 0;
+  const isl = getIsland(state, fl.islandId);
+  if (isl?.owner === 'player' && (isl.district === 'shipyard' || isl.trait === 'harbor')) {
+    return 0;
+  }
+  return state.tidePhase === 'slack' ? 9 : 18;
+}
+
 export function getFleetPower(state: GameState, fleet: FleetUnit, vsIronclad = false): number {
   const spec = SHIP_CLASSES[fleet.kind];
   const hpFactor = 0.45 + 0.55 * (fleet.hp / Math.max(1, fleet.maxHp));
@@ -381,6 +495,9 @@ export function getFleetPower(state: GameState, fleet: FleetUnit, vsIronclad = f
   }
   const isl = getIsland(state, fleet.islandId);
   if (isl?.owner === 'player' && isl.district === 'shipyard' && isl.districtLevel >= 2) {
+    power += 2;
+  }
+  if (getIslandAdjacency(state, fleet.islandId).armedYard) {
     power += 2;
   }
   return Math.round(power);
@@ -625,6 +742,11 @@ export function getBoardLeverageBreakdown(
     reason = 'Geiyo Islands Held';
   }
 
+  if (state.tidePhase === 'slack') {
+    score += 10;
+    reason += ' + Slack Tide';
+  }
+
   return { chance: clamp(Math.round(score), 18, 94), reason };
 }
 
@@ -748,6 +870,8 @@ export function createGame(level: MurakeepLevel): GameState {
     retaliationFaction: null,
     selectedIslandId: 0,
     tidePhase: OPENING_EVENT.tide,
+    galleonGamble: false,
+    lastLedger: null,
     score: 0,
     lifetimeTrade: 0,
     islandsClaimed: 0,
@@ -968,9 +1092,7 @@ export function repairFleet(state: GameState, fleetId: number): boolean {
   if (state.phase !== 'planning') return false;
   const fl = state.fleets.find((f) => f.id === fleetId);
   if (!fl || fl.hp >= fl.maxHp) return false;
-  const isl = getIsland(state, fl.islandId);
-  const free = isl?.owner === 'player' && (isl.district === 'shipyard' || isl.trait === 'harbor');
-  const cost = free ? 0 : 18;
+  const cost = getRepairCost(state, fleetId);
   if (state.mon < cost) return false;
   state.mon -= cost;
   fl.hp = fl.maxHp;
@@ -1187,6 +1309,15 @@ export function projectSeason(state: GameState): SeasonProjection {
 
   const kashokiMult = hasDoctrine(state, 'kashoki') ? 1.35 : 1;
   const trustTradeFactor = boycottActive ? 0.55 : 0.72 + state.trust * 0.0065;
+  const crisisActive = isCrisisSeason(state);
+  const tideTradeMult = state.tidePhase === 'flood' ? 1.25 : 1;
+  const tideTollMult = state.tidePhase === 'ebb' ? 0.9 : 1;
+  const tideRaidMult = state.tidePhase === 'flood' ? 1.15 : 1;
+  const crisisTradeMult = crisisActive ? 1.2 : 1;
+  const odaBlockade = state.factions.oda.standing <= -15;
+  const otomoGalleon = state.factions.otomo.standing >= 25;
+  const kurushimaAid = state.factions.kurushima.standing >= 20;
+  const monopolyBonus = Math.min(36, getMonopolyLinks(state) * 12);
 
   // Check which lanes have an Entrepot for Sekisho synergy (+50% tolls!)
   const entrepotLanes = new Set<LaneId>();
@@ -1199,7 +1330,11 @@ export function projectSeason(state: GameState): SeasonProjection {
     }
   }
 
-  let gross = ev.bonusMon;
+  let gross = ev.bonusMon + monopolyBonus;
+  if (otomoGalleon) gross += 20;
+  if (odaBlockade) gross -= 18;
+  const galleonBonus = state.galleonGamble ? (otomoGalleon ? 80 : 55) : 0;
+  gross += galleonBonus;
   let trustDelta = pol.trustDelta + ev.trustDelta;
   if (state.level.id === 'kurushima' && state.policy !== 'fair') {
     trustDelta = Math.round(trustDelta * 0.5);
@@ -1228,6 +1363,7 @@ export function projectSeason(state: GameState): SeasonProjection {
 
       if (baseToll > 0) {
         const hasSynergy = def.lanes.some((l) => entrepotLanes.has(l));
+        const hasCorridor = getIslandAdjacency(state, isl.id).tradeCorridor;
         const kurushimaMult = state.level.id === 'kurushima' && state.policy !== 'fair' ? 1.35 : 1;
         const tollVal =
           baseToll *
@@ -1235,13 +1371,21 @@ export function projectSeason(state: GameState): SeasonProjection {
           (1 + state.level.tollBonus + trait.tradeMult) *
           kashokiMult *
           kurushimaMult *
+          tideTollMult *
           (hasSynergy ? 1.5 : 1) *
+          (hasCorridor ? 1.25 : 1) *
           (boycottActive ? 0.55 : 1);
         islMon += Math.round(tollVal);
       }
       if (baseTrade > 0) {
         const tradeVal =
-          baseTrade * trustTradeFactor * (1 + trait.tradeMult) * ev.tradeMult * pactTradeMult;
+          baseTrade *
+          trustTradeFactor *
+          (1 + trait.tradeMult) *
+          ev.tradeMult *
+          pactTradeMult *
+          tideTradeMult *
+          crisisTradeMult;
         islMon += Math.round(tradeVal);
       }
     }
@@ -1274,17 +1418,20 @@ export function projectSeason(state: GameState): SeasonProjection {
   // Incoming Raid Power on threatLane
   const seasonScale = 1 + (state.season - 1) * 0.14;
   const odaHostility = state.factions.oda.standing < -20 ? 1.25 : 1;
+  const crisisRaidMult = crisisActive ? 1.3 : 1;
   const retaliationBonus = state.retaliationFaction !== null ? 8 : 0;
   const raidPower = Math.round(
-    (ev.raidBasePower * seasonScale * pactRaidMult * odaHostility + retaliationBonus) *
+    (ev.raidBasePower * seasonScale * pactRaidMult * odaHostility * tideRaidMult * crisisRaidMult +
+      retaliationBonus) *
       (state.level.id === 'noshima' ? 0.92 : state.level.id === 'kurushima' ? 1.12 : 1.0),
   );
-  const laneDefense = getLaneDefense(state, ev.threatLane, ev.ironcladRaid);
+  const rawLaneDef = getLaneDefense(state, ev.threatLane, ev.ironcladRaid);
+  const laneDefense = Math.max(0, rawLaneDef - (state.galleonGamble ? 8 : 0));
 
   return {
-    grossIncome: Math.round(gross),
+    grossIncome: Math.max(0, Math.round(gross)),
     upkeep,
-    netMon: Math.round(gross) - upkeep,
+    netMon: Math.max(0, Math.round(gross)) - upkeep,
     trustDelta,
     threatLane: ev.threatLane,
     raidPower,
@@ -1292,6 +1439,15 @@ export function projectSeason(state: GameState): SeasonProjection {
     raidSafe: laneDefense >= raidPower,
     ironcladThreat: ev.ironcladRaid,
     boycottActive,
+    monopolyBonus,
+    crisisActive,
+    odaBlockade,
+    otomoGalleon,
+    kurushimaAid,
+    galleonBonus,
+    tideTradeMult,
+    tideRaidMult,
+    assaultMult: getAssaultPowerMult(state),
   };
 }
 
@@ -1303,13 +1459,15 @@ function computeSeasonOutcome(state: GameState): SeasonResolutionOutcome {
 
   // 1. Resolve Fleet EXPAND / ASSAULT orders on non-player islands
   const assaultPowerByIsland = new Map<number, number>();
+  const assaultMult = getAssaultPowerMult(state);
   for (const fl of state.fleets) {
     if (fl.order !== 'claim') continue;
     const isl = getIsland(state, fl.islandId);
     if (!isl || isl.owner === 'player') continue;
     assaultPowerByIsland.set(
       fl.islandId,
-      (assaultPowerByIsland.get(fl.islandId) ?? 0) + getFleetPower(state, fl, false),
+      (assaultPowerByIsland.get(fl.islandId) ?? 0) +
+        Math.round(getFleetPower(state, fl, false) * assaultMult),
     );
   }
   for (const [islId, power] of assaultPowerByIsland.entries()) {
@@ -1581,8 +1739,37 @@ function commitSeasonOutcome(state: GameState): void {
     return;
   }
 
+  // Record Season Ledger for the post-sail "Why It Happened" card
+  const preProj = projectSeason(state);
+  const rivalBeats: string[] = [];
+  if (preProj.odaBlockade) rivalBeats.push('☠ Oda Blockade (-18文)');
+  if (preProj.otomoGalleon) rivalBeats.push('★ Otomo Galleon (+20文)');
+  if (preProj.kurushimaAid) rivalBeats.push('⚔ Kurushima Raid Aid (+20%)');
+  if (preProj.crisisActive) rivalBeats.push('🔥 Hideyoshi Crisis!');
+  state.lastLedger = {
+    season: state.season,
+    year: seasonYear(state),
+    tide: state.tidePhase,
+    crisisActive: preProj.crisisActive,
+    grossIncome: out.grossIncome,
+    upkeep: out.upkeep,
+    netMon: out.netMon,
+    trustDelta: out.trustDelta,
+    monopolyBonus: preProj.monopolyBonus,
+    galleonEarned: preProj.galleonBonus,
+    odaBlockade: preProj.odaBlockade,
+    threatLane: out.threatLane,
+    raidPower: out.raidPower,
+    laneDefense: out.laneDefense,
+    raidRepelled: out.raidRepelled,
+    castleDamage: out.castleDamage,
+    capturedCount: out.capturedIslands.length,
+    rivalBeat: rivalBeats.join(' · '),
+  };
+
   // Advance to next Season!
   state.season += 1;
+  state.galleonGamble = false;
   state.phase = 'planning';
   const nextEvent =
     state.season >= state.level.seasons

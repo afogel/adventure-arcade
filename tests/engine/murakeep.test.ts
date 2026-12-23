@@ -17,13 +17,18 @@ import {
   createGame,
   cycleFleetOrder,
   getAdvisorTip,
+  getAssaultPowerMult,
   getBoardLeverageBreakdown,
   getClaimCost,
   getFortUpgradeCost,
   getIsland,
+  getIslandAdjacency,
   getLaneDefense,
+  getMonopolyLinks,
   getNavalCap,
   getPlayerIslands,
+  getRepairCost,
+  isCrisisSeason,
   isTollLockedFair,
   projectSeason,
   setTollPolicy,
@@ -32,6 +37,7 @@ import {
   startSeasonResolution,
   stayIndependent,
   stepGame,
+  toggleGalleonGamble,
   upgradeFort,
 } from '../../src/games/murakeep/rules';
 
@@ -230,4 +236,60 @@ void test('season resolution advances turn, executes fleet assaults, and detects
   }
   assert.equal(state.phase, 'won');
   assert.equal(state.victoryKind, 'dominion');
+});
+
+void test('Sid Meier depth: adjacency, tides, crisis, rival memory, gamble, and Season Ledger', () => {
+  const state = createGame(LEVELS[0]);
+  state.mon = 500;
+
+  // 1. Adjacency & Monopoly: Noshima (0) already has Sekisho; claim neighbor (2) & build Entrepot
+  const linksBefore = getMonopolyLinks(state);
+  assert.equal(claimIsland(state, 2), true);
+  assert.equal(getMonopolyLinks(state), linksBefore + 1);
+  assert.equal(getIslandAdjacency(state, 0, 'sekisho').tradeCorridor, false);
+  assert.equal(buildOrUpgradeDistrict(state, 2, 'entrepot'), true);
+  assert.equal(getIslandAdjacency(state, 0).tradeCorridor, true);
+
+  // 2. Tide effects: EBB boosts assault, SLACK boosts leverage & halves repair cost
+  state.tidePhase = 'ebb';
+  assert.equal(getAssaultPowerMult(state), 1.25);
+  const fl = state.fleets[0];
+  assert.ok(fl);
+  fl.hp = 40;
+  fl.islandId = 4; // neutral/non-harbor so repair isn't free
+  state.tidePhase = 'flood';
+  assert.equal(getRepairCost(state, fl.id), 18);
+  const floodLev = getBoardLeverageBreakdown(state, 'mori').chance;
+  state.tidePhase = 'slack';
+  assert.equal(getRepairCost(state, fl.id), 9);
+  assert.ok(getBoardLeverageBreakdown(state, 'mori').chance > floodLev);
+
+  // 3. Crisis Season (Season 6–7)
+  assert.equal(isCrisisSeason(state), false);
+  state.season = 6;
+  assert.equal(isCrisisSeason(state), true);
+  assert.equal(projectSeason(state).crisisActive, true);
+
+  // 4. Living Rival Memory: Oda blockade, Otomo galleon, Kurushima aid
+  state.factions.oda.standing = -20;
+  state.factions.otomo.standing = 30;
+  state.factions.kurushima.standing = 25;
+  const rProj = projectSeason(state);
+  assert.equal(rProj.odaBlockade, true);
+  assert.equal(rProj.otomoGalleon, true);
+  assert.equal(rProj.kurushimaAid, true);
+
+  // 5. Risk/Reward Escort Galleon Gamble (+80 with happy Otomo, -8 laneDefense)
+  assert.equal(toggleGalleonGamble(state), true);
+  const gProj = projectSeason(state);
+  assert.equal(gProj.galleonBonus, 80);
+  assert.equal(gProj.laneDefense, Math.max(0, rProj.laneDefense - 8));
+
+  // 6. Post-sail Season Ledger is recorded and gamble resets on next season
+  assert.equal(startSeasonResolution(state), true);
+  for (let i = 0; i < 90; i++) stepGame(state, 0.05);
+  assert.ok(state.lastLedger !== null);
+  assert.equal(state.lastLedger.galleonEarned, 80);
+  assert.equal(state.lastLedger.odaBlockade, true);
+  assert.equal(state.galleonGamble, false);
 });
