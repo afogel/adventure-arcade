@@ -1596,13 +1596,14 @@
         background: #2b1a0e;
         border: 1.5px solid var(--yellow);
         padding: 7px 9px;
-        font-size: 12px;
-        font-weight: 800;
+        font-size: 11.5px;
+        line-height: 1.25;
+        font-weight: 700;
         color: var(--ink);
         display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 6px;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 3px;
       }
       .goal-pill span:first-child {
         font-family: var(--pixel);
@@ -1941,42 +1942,54 @@
         </div>
       </div>
 
-      <!-- First-Run Icon-Driven Goal & Levers Guide -->
+      <!-- First-Run Guide (Clear English + Icons) -->
       <div id="howto-modal" class="overlay" hidden>
         <div class="scroll-box" style="max-width: 620px">
           <div class="modal-head">
-            <div class="modal-title">HOW TO WIN</div>
+            <div class="modal-title">HOW TO PLAY</div>
             <button id="howto-close" class="ghost-btn primary" type="button">PLAY!</button>
           </div>
           <div class="howto-goals-grid">
-            <div class="goal-pill"><span>👑 DOMINION</span><span>6🏝 + 3🏰 · S6+</span></div>
-            <div class="goal-pill"><span>💰 WEALTH</span><span>1250文 + ★85%</span></div>
-            <div class="goal-pill"><span>🤝 KINGMAKER</span><span>75 + 4🏝 · S6+</span></div>
-            <div class="goal-pill"><span>⏳ 1588</span><span>♥ &gt; 0</span></div>
+            <div class="goal-pill">
+              <span>👑 DOMINION</span><span>6 islands &amp; 3 Lv2+ forts (Season 6+)</span>
+            </div>
+            <div class="goal-pill">
+              <span>💰 WEALTH</span><span>1,250 Mon &amp; 85% Trust</span>
+            </div>
+            <div class="goal-pill">
+              <span>🤝 KINGMAKER</span><span>75 Standing &amp; 4 islands (Season 6+)</span>
+            </div>
+            <div class="goal-pill">
+              <span>⏳ SURVIVE</span><span>Reach 1588 with castle HP left</span>
+            </div>
           </div>
           <div class="howto-levers">
             <div class="lever-card">
-              <strong>🏝 BUILD &amp; LINK</strong>
-              🔗 関所+交易 = <b>+25%</b><br />⚒ 造船+焙烙 = <b>+2P</b>
+              <strong>🏝 BUILD &amp; COMBO</strong>
+              Tap an island to claim, fortify, or build a district. Neighboring combos give bonuses:
+              <br />• <b>Toll Gate + Market</b>: +25% tolls <br />• <b>Shipyard + Arsenal</b>: +2
+              ship power
             </div>
             <div class="lever-card">
-              <strong>★ TOLLS</strong>
-              Tap <b>★%</b>: 💰↑ ↔ ★↓<br />Low ★ shrinks trade
+              <strong>★ TOLLS &amp; TRUST</strong>
+              Tap your <b>Trust %</b> in the top bar to set toll rates. Higher tolls earn more coins
+              now, but lower Trust shrinks merchant trade later.
             </div>
             <div class="lever-card">
-              <strong>📜 PACTS &amp; ⚓</strong>
-              1 Envoy/turn · Rival −<br />Patrol blocks ⚔ raids
+              <strong>📜 ENVOYS &amp; FLEETS</strong>
+              Meet <b>1 envoy</b> per turn for perks—most deals anger a rival house. Station fleets
+              on threatened lanes to block raids.
             </div>
           </div>
           <div class="howto-tides">
-            <div class="tide-pill"><strong>🌊 FLOOD</strong>💰+25% · ⚔+15%</div>
-            <div class="tide-pill"><strong>↩ EBB</strong>⚔+25% · Toll−10%</div>
-            <div class="tide-pill"><strong>◯ SLACK</strong>🤝+10% · 🔧½</div>
+            <div class="tide-pill"><strong>🌊 FLOOD</strong>+25% trade · +15% raids</div>
+            <div class="tide-pill"><strong>↩ EBB</strong>+25% attack · −10% tolls</div>
+            <div class="tide-pill"><strong>◯ SLACK</strong>+10% pact odds · ½ repair</div>
           </div>
           <div class="howto-loop">
-            <div class="loop-step"><span>1</span>🏝 Build</div>
-            <div class="loop-step"><span>2</span>📜 Envoy</div>
-            <div class="loop-step"><span>3</span>⛵ Sail!</div>
+            <div class="loop-step"><span>1</span>Build &amp; Position</div>
+            <div class="loop-step"><span>2</span>Pick an Envoy</div>
+            <div class="loop-step"><span>3</span>Sail!</div>
           </div>
         </div>
       </div>
@@ -1994,10 +2007,18 @@
           <div class="vig-body">
             <div id="vig-quote" class="vig-quote"></div>
             <div id="vig-extras" class="howto-goals-grid" hidden>
-              <div class="goal-pill"><span>👑 DOMINION</span><span>6🏝 + 3🏰 · S6+</span></div>
-              <div class="goal-pill"><span>💰 WEALTH</span><span>1250文 + ★85%</span></div>
-              <div class="goal-pill"><span>🤝 KINGMAKER</span><span>75 + 4🏝 · S6+</span></div>
-              <div class="goal-pill"><span>⏳ 1588</span><span>♥ &gt; 0</span></div>
+              <div class="goal-pill">
+                <span>👑 DOMINION</span><span>6 islands &amp; 3 Lv2+ forts (S6+)</span>
+              </div>
+              <div class="goal-pill">
+                <span>💰 WEALTH</span><span>1,250 Mon &amp; 85% Trust</span>
+              </div>
+              <div class="goal-pill">
+                <span>🤝 KINGMAKER</span><span>75 Standing &amp; 4 islands (S6+)</span>
+              </div>
+              <div class="goal-pill">
+                <span>⏳ SURVIVE</span><span>Reach 1588 with castle HP left</span>
+              </div>
             </div>
             <button id="vig-continue" class="ghost-btn primary" type="button">CONTINUE →</button>
           </div>
