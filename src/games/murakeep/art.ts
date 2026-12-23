@@ -410,6 +410,13 @@ function drawStationedFleets(ctx: CanvasRenderingContext2D, state: GameState): v
         ctx.fillStyle = '#ffd257';
         ctx.fillText('★'.repeat(fl.veterancy), fx, starsY);
       }
+      // Contextual SLACK tide half-cost repair badge
+      if (fl.hp < fl.maxHp && state.tidePhase === 'slack') {
+        ctx.font = 'bold 6.5px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#5df2ff';
+        ctx.fillText('🔧½', fx, fy + 10);
+      }
       ctx.restore();
     });
   }
@@ -505,28 +512,34 @@ function drawFxAndPopups(ctx: CanvasRenderingContext2D, state: GameState): void 
   ctx.restore();
 }
 
-function drawThreatHudAndCompass(ctx: CanvasRenderingContext2D, state: GameState): void {
+function drawThreatHudAndCompass(
+  ctx: CanvasRenderingContext2D,
+  state: GameState,
+  hideThreatBox: boolean,
+): void {
   const proj = projectSeason(state);
 
-  // Bottom-left Threat & Strait Forecast pill
-  ctx.save();
-  const px = 7;
-  const py = WORLD_H - 25;
-  const pw = 186;
-  const ph = 18;
-  ctx.fillStyle = 'rgba(22, 13, 8, 0.9)';
-  ctx.fillRect(px, py, pw, ph);
-  ctx.strokeStyle = proj.raidSafe ? '#8fd14f' : '#ff6d62';
-  ctx.lineWidth = 1.2;
-  ctx.strokeRect(px, py, pw, ph);
+  // Bottom-left Threat & Strait Forecast pill (hidden while #island-sheet is open!)
+  if (!hideThreatBox) {
+    ctx.save();
+    const px = 7;
+    const py = WORLD_H - 25;
+    const pw = 186;
+    const ph = 18;
+    ctx.fillStyle = 'rgba(22, 13, 8, 0.9)';
+    ctx.fillRect(px, py, pw, ph);
+    ctx.strokeStyle = proj.raidSafe ? '#8fd14f' : '#ff6d62';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(px, py, pw, ph);
 
-  ctx.font = 'bold 6.5px monospace';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  const threatLabel = `${proj.threatLane.toUpperCase()} ${proj.ironcladThreat ? 'IRONCLAD' : 'RAID'} ${String(proj.raidPower)} vs DEF ${String(proj.laneDefense)}`;
-  ctx.fillStyle = proj.raidSafe ? '#a7ec6a' : '#ff8c82';
-  ctx.fillText(threatLabel, px + 6, py + 9.5);
-  ctx.restore();
+    ctx.font = 'bold 6.5px monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const threatLabel = `${proj.threatLane.toUpperCase()} ${proj.ironcladThreat ? 'IRONCLAD' : 'RAID'} ${String(proj.raidPower)} vs DEF ${String(proj.laneDefense)}`;
+    ctx.fillStyle = proj.raidSafe ? '#a7ec6a' : '#ff8c82';
+    ctx.fillText(threatLabel, px + 6, py + 9.5);
+    ctx.restore();
+  }
 
   // Bottom-right Brass Tidal Compass
   const cx = WORLD_W - 22;
@@ -599,7 +612,32 @@ function drawRivalPresenceShips(ctx: CanvasRenderingContext2D, state: GameState)
   }
 }
 
-export function drawWorld(ctx: CanvasRenderingContext2D, state: GameState): void {
+function drawTimingBadges(ctx: CanvasRenderingContext2D, state: GameState): void {
+  if (state.phase === 'resolving' || state.tidePhase !== 'ebb') return;
+  const pulse = 0.5 + 0.5 * Math.sin(state.elapsed * 4.5);
+  ctx.save();
+  ctx.font = 'bold 6.5px sans-serif';
+  ctx.textAlign = 'center';
+  for (const def of ISLANDS) {
+    const isl = state.islands.find((i) => i.id === def.id);
+    if (isl?.owner !== 'rival') continue;
+    const by = def.y - 25 - pulse * 1.6;
+    ctx.fillStyle = 'rgba(13, 36, 48, 0.9)';
+    ctx.fillRect(def.x - 14, by - 5, 28, 9.5);
+    ctx.strokeStyle = '#5df2ff';
+    ctx.lineWidth = 0.9;
+    ctx.strokeRect(def.x - 14, by - 5, 28, 9.5);
+    ctx.fillStyle = '#5df2ff';
+    ctx.fillText('↩+25%', def.x, by + 2.2);
+  }
+  ctx.restore();
+}
+
+export function drawWorld(
+  ctx: CanvasRenderingContext2D,
+  state: GameState,
+  hideThreatBox = false,
+): void {
   if (chartImg.complete && chartImg.naturalWidth > 0) {
     ctx.drawImage(chartImg, 0, 0, WORLD_W, WORLD_H);
   } else {
@@ -610,9 +648,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, state: GameState): void
   drawSeaRoutes(ctx, state);
   drawTidalCurrents(ctx, state);
   drawIslands(ctx, state);
+  drawTimingBadges(ctx, state);
   drawStationedFleets(ctx, state);
   drawRivalPresenceShips(ctx, state);
   drawResolutionVessels(ctx, state);
   drawFxAndPopups(ctx, state);
-  drawThreatHudAndCompass(ctx, state);
+  drawThreatHudAndCompass(ctx, state, hideThreatBox);
 }

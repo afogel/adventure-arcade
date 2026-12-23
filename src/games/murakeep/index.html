@@ -190,8 +190,26 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        background: radial-gradient(circle at 50% 45%, #124866 0%, #071e2d 100%);
+        background:
+          repeating-linear-gradient(
+            180deg,
+            rgba(93, 242, 255, 0.045) 0px,
+            rgba(93, 242, 255, 0.045) 2px,
+            transparent 2px,
+            transparent 22px
+          ),
+          radial-gradient(circle at 50% 45%, #165578 0%, #09273a 70%, #051622 100%);
         overflow: hidden;
+      }
+      .mastery-badge {
+        display: inline-block;
+        margin-top: 4px;
+        font-family: var(--pixel);
+        font-size: 8px;
+        padding: 2px 6px;
+        border: 1.5px solid var(--yellow);
+        background: #2b1a09;
+        color: var(--yellow);
       }
       #game {
         width: auto;
