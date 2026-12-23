@@ -20,41 +20,41 @@ interface Room {
 }
 
 const ROOMS: Readonly<Record<string, Room>> = {
-  // house one, the lattice house
-  street: { plan: 'one', box: [0, -1.2, 6, 1.2], ground: 'earth' },
-  front: { plan: 'one', box: [0, 0, 4, 2], ground: 'mats' },
-  brazier: { plan: 'one', box: [0, 2, 4, 2], ground: 'mats' },
-  boxstairs: { plan: 'one', box: [0, 4, 4, 2], ground: 'mats' },
-  backroom: { plan: 'one', box: [0, 6, 4, 2], ground: 'mats' },
-  entrance: { plan: 'one', box: [4, 0, 2, 2], ground: 'earth' },
-  passage: { plan: 'one', box: [4, 2, 2, 2], ground: 'earth' },
-  kitchen: { plan: 'one', box: [4, 4, 2, 2], ground: 'earth' },
-  wellcourt: { plan: 'one', box: [4, 6, 2, 2], ground: 'earth' },
-  courtyard: { plan: 'one', box: [0, 8, 6, 2], ground: 'garden' },
-  detached: { plan: 'one', box: [0, 10, 3.5, 2], ground: 'mats' },
-  steps: { plan: 'one', box: [3.5, 10, 2.5, 1], ground: 'earth' },
-  storehouse: { plan: 'one', box: [3.5, 11, 2.5, 2], ground: 'boards' },
-  garden: { plan: 'one', box: [0, 12, 3.5, 2], ground: 'garden' },
-  gate: { plan: 'one', box: [2, 14, 2.5, 0.9], ground: 'earth' },
-  landing: { plan: 'one-up', box: [0, 4, 4, 2], ground: 'boards' },
-  upperhall: { plan: 'one-up', box: [0, 0, 4, 4], ground: 'mats' },
-  loft: { plan: 'one-up', box: [3.5, 11, 2.5, 2], ground: 'boards' },
-  // house two, the lively house
-  alley: { plan: 'two', box: [0, -1.2, 8, 1.2], ground: 'earth' },
-  altar: { plan: 'two', box: [0, 0, 3, 2], ground: 'mats' },
-  cabinet: { plan: 'two', box: [3, 0, 3, 2], ground: 'mats' },
-  entry: { plan: 'two', box: [6, 0, 2, 1.5], ground: 'earth' },
-  bkitchen: { plan: 'two', box: [6, 1.5, 2, 5.0], ground: 'earth' },
-  great: { plan: 'two', box: [0, 2, 3, 3], ground: 'mats' },
-  eightmat: { plan: 'two', box: [3, 2, 3, 2.5], ground: 'mats' },
-  darkpass: { plan: 'two', box: [3, 4.5, 0.8, 2], ground: 'boards' },
-  sixmat: { plan: 'two', box: [3.8, 4.5, 2.2, 2], ground: 'mats' },
-  flowerwin: { plan: 'two', box: [0, 5, 1.5, 1.5], ground: 'mats' },
-  bveranda: { plan: 'two', box: [1.5, 5, 1.5, 1.5], ground: 'boards' },
-  hanging: { plan: 'two', box: [0, 6.5, 3.8, 1.8], ground: 'garden' },
-  bcourt: { plan: 'two', box: [3.8, 6.5, 2.2, 1.8], ground: 'garden' },
-  tea: { plan: 'two', box: [6, 6.5, 2, 1.8], ground: 'mats' },
-  slant: { plan: 'two-up', box: [3, 0, 3, 2.5], ground: 'mats' },
+  // house one, the lattice house (varied doma passage width, larger formal back room, stout kura)
+  street: { plan: 'one', box: [0, -1.25, 6.4, 1.25], ground: 'earth' },
+  front: { plan: 'one', box: [0, 0, 3.8, 2.3], ground: 'mats' },
+  brazier: { plan: 'one', box: [0, 2.3, 4.4, 2.1], ground: 'mats' },
+  boxstairs: { plan: 'one', box: [0, 4.4, 3.8, 1.9], ground: 'mats' },
+  backroom: { plan: 'one', box: [0, 6.3, 4.2, 2.7], ground: 'mats' },
+  entrance: { plan: 'one', box: [3.8, 0, 2.6, 2.3], ground: 'earth' },
+  passage: { plan: 'one', box: [4.4, 2.3, 2.0, 2.1], ground: 'earth' },
+  kitchen: { plan: 'one', box: [3.8, 4.4, 2.6, 1.9], ground: 'earth' },
+  wellcourt: { plan: 'one', box: [4.2, 6.3, 2.2, 2.7], ground: 'earth' },
+  courtyard: { plan: 'one', box: [0, 9.0, 6.4, 2.1], ground: 'garden' },
+  detached: { plan: 'one', box: [0, 11.1, 3.5, 2.3], ground: 'mats' },
+  steps: { plan: 'one', box: [3.5, 11.1, 2.9, 1.0], ground: 'earth' },
+  storehouse: { plan: 'one', box: [3.5, 12.1, 2.9, 2.4], ground: 'boards' },
+  garden: { plan: 'one', box: [0, 13.4, 3.5, 2.1], ground: 'garden' },
+  gate: { plan: 'one', box: [1.8, 15.5, 2.4, 0.9], ground: 'earth' },
+  landing: { plan: 'one-up', box: [0, 4.4, 3.8, 1.9], ground: 'boards' },
+  upperhall: { plan: 'one-up', box: [0, 0, 3.8, 4.4], ground: 'mats' },
+  loft: { plan: 'one-up', box: [3.5, 12.1, 2.9, 2.4], ground: 'boards' },
+  // house two, the lively house (eightmat ≈ 8.3, sixmat ≈ 6.0, great ≈ 10.8, broad kitchen, narrow hall)
+  alley: { plan: 'two', box: [0, -1.2, 9.2, 1.2], ground: 'earth' },
+  altar: { plan: 'two', box: [0, 0, 3.0, 2.2], ground: 'mats' },
+  cabinet: { plan: 'two', box: [3.0, 0, 3.2, 2.2], ground: 'mats' },
+  entry: { plan: 'two', box: [6.2, 0, 3.0, 1.6], ground: 'earth' },
+  bkitchen: { plan: 'two', box: [6.2, 1.6, 3.0, 5.7], ground: 'earth' },
+  great: { plan: 'two', box: [0, 2.2, 3.0, 3.6], ground: 'mats' },
+  eightmat: { plan: 'two', box: [3.0, 2.2, 3.2, 2.6], ground: 'mats' },
+  darkpass: { plan: 'two', box: [3.0, 4.8, 0.8, 2.5], ground: 'boards' },
+  sixmat: { plan: 'two', box: [3.8, 4.8, 2.4, 2.5], ground: 'mats' },
+  flowerwin: { plan: 'two', box: [0, 5.8, 1.5, 1.5], ground: 'mats' },
+  bveranda: { plan: 'two', box: [1.5, 5.8, 1.5, 1.5], ground: 'boards' },
+  hanging: { plan: 'two', box: [0, 7.3, 3.8, 2.0], ground: 'garden' },
+  bcourt: { plan: 'two', box: [3.8, 7.3, 2.4, 2.0], ground: 'garden' },
+  tea: { plan: 'two', box: [6.2, 7.3, 3.0, 2.0], ground: 'mats' },
+  slant: { plan: 'two-up', box: [3.0, 0, 3.2, 2.5], ground: 'mats' },
 };
 
 /** Views that are another look at a room already on the plan. */
@@ -532,6 +532,8 @@ export interface DrawPlanOptions {
   selected?: string | null;
   /** Labels drawn beside cross-house threshold walls (gate -> H2, alley -> H1). */
   crossLabels?: Readonly<Record<string, string>>;
+  /** Optional street/alley edge label drawn next to the main entry arrow in detailed view. */
+  streetLabel?: string;
   /** Receives clickable stair and cross-house badge bounds in detailed view. */
   onShortcuts?: (shortcuts: readonly PlanShortcutRect[]) => void;
   /** Overall opacity applied to every plan element (0..1). */
@@ -616,10 +618,65 @@ function fitLabel(
   };
 }
 
+type Dir = 'N' | 'E' | 'S' | 'W';
+
+/** Elongated real stair runs inside rooms: [fx, fy, fw, fh, direction] in room-relative 0..1 coordinates. */
+const STAIR_RUNS: Readonly<Record<string, readonly [number, number, number, number, Dir]>> = {
+  front: [0.64, 0.72, 0.3, 0.22, 'E'],
+  upperhall: [0.64, 0.38, 0.3, 0.12, 'W'],
+  boxstairs: [0.06, 0.68, 0.42, 0.24, 'E'],
+  landing: [0.06, 0.68, 0.42, 0.24, 'W'],
+  storehouse: [0.08, 0.14, 0.18, 0.62, 'N'],
+  loft: [0.08, 0.14, 0.18, 0.62, 'S'],
+  cabinet: [0.08, 0.7, 0.4, 0.22, 'E'],
+  slant: [0.08, 0.64, 0.4, 0.19, 'W'],
+};
+
+/** Thick-walled fireproof storehouse rooms (kura). */
+const KURA = new Set(['storehouse', 'loft']);
+
+/** Street-facing rooms featuring latticework (koshi) or 2F plastered mushiko-mado windows on their south edge. */
+const LATTICE_SOUTH = new Set(['front', 'upperhall', 'altar', 'cabinet', 'slant']);
+
+/** Main street/alley entry edges: [roomId, x0Frac, fromNorth]. */
+const ENTRY_ARROWS: readonly (readonly [string, number, boolean])[] = [
+  ['entrance', 0.5, false],
+  ['entry', 0.5, false],
+  ['cabinet', 0.66, false],
+];
+
+/** Whether the room's south/north/east/west edge borders empty exterior space (no adjacent room on the same plan). */
+function exteriorEdges(
+  id: string,
+  room: Room,
+  samePlan: readonly (readonly [string, Room])[],
+): readonly [boolean, boolean, boolean, boolean] {
+  const [ax, ay, aw, ah] = room.box;
+  const eps = 0.02;
+  const hasNeighbor = (side: Dir): boolean =>
+    samePlan.some(([otherId, other]) => {
+      if (otherId === id) return false;
+      const [bx, by, bw, bh] = other.box;
+      if (side === 'N') {
+        return Math.abs(ay + ah - by) < eps && Math.min(ax + aw, bx + bw) - Math.max(ax, bx) > 0.2;
+      }
+      if (side === 'S') {
+        return (
+          Math.abs(ay - (by + bh)) < eps && Math.min(ax + aw, bx + bw) - Math.max(ax, bx) > 0.2
+        );
+      }
+      if (side === 'E') {
+        return Math.abs(ax + aw - bx) < eps && Math.min(ay + ah, by + bh) - Math.max(ay, by) > 0.2;
+      }
+      return Math.abs(ax - (bx + bw)) < eps && Math.min(ay + ah, by + bh) - Math.max(ay, by) > 0.2;
+    });
+  return [!hasNeighbor('N'), !hasNeighbor('E'), !hasNeighbor('S'), !hasNeighbor('W')];
+}
+
 /**
- * Draws a floor plan into the box (x, y, wide, high) of `ctx`. Rooms walked through are filled in,
- * reachable adjacent rooms are subtly highlighted, shared doorways break the wall cleanly, stairs
- * carry a step icon, and an arrow shows where the visitor stands and which way they face.
+ * Draws a floor plan into the box (x, y, wide, high) of `ctx`. Rooms walked through show subtle
+ * surface textures (tatami layouts, wood planks, earth grain, garden stones & trees), realistic
+ * thick exterior and kura walls, elongated stair flights, fixtures, entry arrows, and doorways.
  */
 export function drawPlan(
   ctx: CanvasRenderingContext2D,
@@ -651,7 +708,7 @@ export function drawPlan(
   const rotate = detailed && top - bottom > (right - left) * 1.4 && wide > high * 1.3;
   const spanW = rotate ? top - bottom : right - left;
   const spanH = rotate ? right - left : top - bottom;
-  const pad = detailed ? 0.8 : 0;
+  const pad = detailed ? (rotate ? 1.2 : 1.7) : 0;
   const mat = Math.min(wide / (spanW + pad), high / (spanH + pad));
   const drawW = spanW * mat;
   const drawH = spanH * mat;
@@ -670,7 +727,21 @@ export function drawPlan(
     rotate
       ? [px(rx, ry), py(rx, ry), rh * mat, rw * mat]
       : [px(rx, ry + rh), py(rx, ry + rh), rw * mat, rh * mat];
-  const line = Math.max(1, mat * 0.08);
+  const worldLine = (x0: number, y0: number, x1: number, y1: number): void => {
+    ctx.beginPath();
+    ctx.moveTo(px(x0, y0), py(x0, y0));
+    ctx.lineTo(px(x1, y1), py(x1, y1));
+    ctx.stroke();
+  };
+  const worldFill = (rx: number, ry: number, rw: number, rh: number): void => {
+    const [bx, by, bw, bh] = roomBox(rx, ry, rw, rh);
+    ctx.fillRect(bx, by, bw, bh);
+  };
+  const worldStroke = (rx: number, ry: number, rw: number, rh: number): void => {
+    const [bx, by, bw, bh] = roomBox(rx, ry, rw, rh);
+    ctx.strokeRect(bx, by, bw, bh);
+  };
+  const line = Math.max(1, mat * 0.075);
 
   const adjacent = new Set<string>();
   for (const id of seen) {
@@ -680,17 +751,283 @@ export function drawPlan(
   }
 
   ctx.save();
-  const topPad = detailed ? mat * 0.35 : mat * 0.55;
+  const topPad = detailed ? mat * 0.45 : mat * 0.55;
+  const sidePad = detailed ? (rotate ? mat * 0.55 : mat * 1.15) : mat * 0.35;
+  const botPad = detailed ? mat * 0.65 : mat * 0.35;
   ctx.globalAlpha = a;
-  ctx.fillStyle = detailed ? '#0d0a09e6' : '#0a0809ba';
-  ctx.fillRect(ox - mat * 0.4, oy - topPad, drawW + mat * 0.8, drawH + topPad + mat * 0.4);
-  ctx.strokeStyle = '#f3e7cf38';
-  ctx.lineWidth = Math.max(1, line * 0.8);
-  ctx.strokeRect(ox - mat * 0.4, oy - topPad, drawW + mat * 0.8, drawH + topPad + mat * 0.4);
+  ctx.fillStyle = detailed ? '#140f0ce8' : '#0a0809c2';
+  ctx.fillRect(ox - sidePad, oy - topPad, drawW + sidePad * 2, drawH + topPad + botPad);
+  ctx.strokeStyle = detailed ? '#f3e7cf52' : '#f3e7cf3c';
+  ctx.lineWidth = Math.max(1, line * 0.85);
+  ctx.strokeRect(ox - sidePad, oy - topPad, drawW + sidePad * 2, drawH + topPad + botPad);
+
+  // Subtle floor texture & surface fills for rooms
+  const drawFloorDetail = (id: string, room: Room): void => {
+    const [rx, ry, rw, rh] = room.box;
+    const [bx, by, bw, bh] = roomBox(rx, ry, rw, rh);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(bx + 1, by + 1, Math.max(0, bw - 2), Math.max(0, bh - 2));
+    ctx.clip();
+    if (room.ground === 'mats') {
+      ctx.strokeStyle = '#2d2011';
+      ctx.lineWidth = Math.max(0.6, line * 0.45);
+      ctx.globalAlpha = (detailed ? 0.36 : 0.25) * a;
+      if (id === 'eightmat') {
+        // Authentic 8-mat pinwheel arrangement (4 perimeter mats + 4 inner)
+        const mx = rw / 4;
+        const my = rh / 4;
+        worldStroke(rx + mx, ry + my, rw - mx * 2, rh - my * 2);
+        worldLine(rx + mx, ry, rx + mx, ry + my * 2);
+        worldLine(rx + rw - mx, ry + rh, rx + rw - mx, ry + rh - my * 2);
+        worldLine(rx, ry + rh - my, rx + mx * 2, ry + rh - my);
+        worldLine(rx + rw, ry + my, rx + rw - mx * 2, ry + my);
+        worldLine(rx + rw / 2, ry + my, rx + rw / 2, ry + rh - my);
+        worldLine(rx + mx, ry + rh / 2, rx + rw - mx, ry + rh / 2);
+      } else if (id === 'sixmat') {
+        const cols = 3;
+        const rows = 2;
+        for (let c = 1; c < cols; c++) {
+          worldLine(rx + (rw * c) / cols, ry, rx + (rw * c) / cols, ry + rh);
+        }
+        for (let r = 1; r < rows; r++) {
+          worldLine(rx, ry + (rh * r) / rows, rx + rw, ry + (rh * r) / rows);
+        }
+      } else {
+        const cols = Math.max(1, Math.round(rw / 1.15));
+        const rows = Math.max(1, Math.round(rh / 1.15));
+        for (let c = 1; c < cols; c++) {
+          worldLine(rx + (rw * c) / cols, ry, rx + (rw * c) / cols, ry + rh);
+        }
+        for (let r = 1; r < rows; r++) {
+          worldLine(rx, ry + (rh * r) / rows, rx + rw, ry + (rh * r) / rows);
+        }
+      }
+    } else if (room.ground === 'boards') {
+      // Parallel wood floorboards (matches the Yoshida 2F wooden floor drawing)
+      ctx.strokeStyle = '#24150a';
+      ctx.lineWidth = Math.max(0.55, line * 0.4);
+      ctx.globalAlpha = (detailed ? 0.4 : 0.28) * a;
+      const runAlongX = rw >= rh * 0.85;
+      const count = Math.max(3, Math.round((runAlongX ? rh : rw) / 0.36));
+      for (let i = 1; i < count; i++) {
+        if (runAlongX) {
+          const ly = ry + (rh * i) / count;
+          worldLine(rx, ly, rx + rw, ly);
+        } else {
+          const lx = rx + (rw * i) / count;
+          worldLine(lx, ry, lx, ry + rh);
+        }
+      }
+    } else if (room.ground === 'earth' && id !== 'street' && id !== 'alley') {
+      // Subtle swept doma earthen grain
+      ctx.fillStyle = '#241910';
+      ctx.globalAlpha = (detailed ? 0.16 : 0.12) * a;
+      const step = 0.55;
+      for (let gy = ry + 0.3; gy < ry + rh - 0.15; gy += step) {
+        for (let gx = rx + 0.3; gx < rx + rw - 0.15; gx += step) {
+          ctx.beginPath();
+          ctx.arc(px(gx, gy), py(gx, gy), Math.max(0.7, mat * 0.03), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else if (room.ground === 'garden') {
+      // Architectural stepping stones & dotted foliage canopies (inspired by the Yoshida site plan)
+      ctx.globalAlpha = (detailed ? 0.55 : 0.42) * a;
+      ctx.fillStyle = '#d4ccb8';
+      const stones: readonly (readonly [number, number, number])[] =
+        id === 'courtyard'
+          ? [
+              [0.24, 0.52, 0.16],
+              [0.37, 0.42, 0.14],
+              [0.52, 0.48, 0.15],
+              [0.64, 0.58, 0.14],
+              [0.74, 0.42, 0.13],
+            ]
+          : id === 'garden'
+            ? [
+                [0.28, 0.32, 0.14],
+                [0.44, 0.52, 0.15],
+                [0.56, 0.72, 0.14],
+              ]
+            : id === 'hanging'
+              ? [
+                  [0.22, 0.45, 0.14],
+                  [0.46, 0.52, 0.13],
+                  [0.72, 0.4, 0.14],
+                ]
+              : [
+                  [0.25, 0.35, 0.13],
+                  [0.52, 0.55, 0.12],
+                ];
+      for (const [fx, fy, sr] of stones) {
+        const sx = px(rx + rw * fx, ry + rh * fy);
+        const sy = py(rx + rw * fx, ry + rh * fy);
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, mat * sr, mat * sr * 0.72, 0.25, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const trees: readonly (readonly [number, number, number])[] =
+        id === 'courtyard'
+          ? [
+              [0.12, 0.72, 0.46],
+              [0.88, 0.26, 0.42],
+              [0.9, 0.76, 0.32],
+            ]
+          : id === 'garden'
+            ? [
+                [0.14, 0.74, 0.48],
+                [0.84, 0.76, 0.38],
+                [0.18, 0.2, 0.34],
+              ]
+            : id === 'hanging'
+              ? [
+                  [0.1, 0.8, 0.38],
+                  [0.86, 0.78, 0.34],
+                ]
+              : [[0.84, 0.78, 0.32]];
+      for (const [fx, fy, tr] of trees) {
+        const tx = px(rx + rw * fx, ry + rh * fy);
+        const ty = py(rx + rw * fx, ry + rh * fy);
+        ctx.fillStyle = '#36582c';
+        ctx.beginPath();
+        ctx.arc(tx, ty, mat * tr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#89b473';
+        ctx.lineWidth = Math.max(0.7, line * 0.5);
+        ctx.setLineDash([Math.max(1.5, mat * 0.1), Math.max(1, mat * 0.08)]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    ctx.restore();
+  };
+
+  // Architectural room fixtures matching actual sub-views and brochure motifs
+  const drawFixtures = (id: string, room: Room): void => {
+    const [rx, ry, rw, rh] = room.box;
+    ctx.save();
+    ctx.globalAlpha = (detailed ? 0.78 : 0.6) * a;
+    const strokeInk = '#2c1c10';
+    const warmWood = '#6f482a';
+    ctx.strokeStyle = strokeInk;
+    ctx.lineWidth = Math.max(0.75, line * 0.55);
+
+    if (id === 'brazier') {
+      // Gilded shrine alcove on west wall + iron-bound chest on east wall + brazier hearth
+      ctx.fillStyle = '#b48a3e';
+      worldFill(rx + 0.08, ry + rh * 0.28, 0.36, rh * 0.44);
+      worldStroke(rx + 0.08, ry + rh * 0.28, 0.36, rh * 0.44);
+      ctx.fillStyle = '#4e3322';
+      worldFill(rx + rw - 0.52, ry + rh * 0.25, 0.42, rh * 0.34);
+      worldStroke(rx + rw - 0.52, ry + rh * 0.25, 0.42, rh * 0.34);
+      const bx = px(rx + rw * 0.5, ry + rh * 0.5);
+      const by = py(rx + rw * 0.5, ry + rh * 0.5);
+      ctx.fillStyle = '#3b2b25';
+      ctx.beginPath();
+      ctx.arc(bx, by, mat * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (id === 'backroom') {
+      // Recessed tokonoma alcove along north edge with hanging scroll bar
+      ctx.fillStyle = warmWood;
+      worldFill(rx + rw * 0.16, ry + rh - 0.42, rw * 0.52, 0.36);
+      worldStroke(rx + rw * 0.16, ry + rh - 0.42, rw * 0.52, 0.36);
+      ctx.strokeStyle = '#efe2c8';
+      worldLine(rx + rw * 0.3, ry + rh - 0.12, rx + rw * 0.54, ry + rh - 0.12);
+    } else if (id === 'kitchen') {
+      // Kamado cooking stove counter & two cast-iron kettle rings
+      ctx.fillStyle = '#463830';
+      worldFill(rx + rw - 0.72, ry + 0.22, 0.64, rh - 0.44);
+      worldStroke(rx + rw - 0.72, ry + 0.22, 0.64, rh - 0.44);
+      for (const fy of [0.35, 0.65]) {
+        const kx = px(rx + rw - 0.4, ry + rh * fy);
+        const ky = py(rx + rw - 0.4, ry + rh * fy);
+        ctx.fillStyle = '#201816';
+        ctx.beginPath();
+        ctx.arc(kx, ky, mat * 0.16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#bfa684';
+        ctx.stroke();
+      }
+    } else if (id === 'wellcourt') {
+      // Circular stone well curb
+      const wx = px(rx + rw * 0.52, ry + rh * 0.48);
+      const wy = py(rx + rw * 0.52, ry + rh * 0.48);
+      ctx.fillStyle = '#9b968a';
+      ctx.beginPath();
+      ctx.arc(wx, wy, mat * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#233642';
+      ctx.beginPath();
+      ctx.arc(wx, wy, mat * 0.26, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (id === 'loft') {
+      // Storehouse trunk rectangle (echoes Yoshida 2F model/chest box)
+      ctx.fillStyle = '#5c3c24';
+      worldFill(rx + rw * 0.44, ry + rh * 0.28, rw * 0.42, rh * 0.44);
+      worldStroke(rx + rw * 0.44, ry + rh * 0.28, rw * 0.42, rh * 0.44);
+    } else if (id === 'altar') {
+      // Family altar niche along the west wall
+      ctx.fillStyle = '#3f291c';
+      worldFill(rx + 0.08, ry + rh * 0.24, 0.42, rh * 0.52);
+      ctx.strokeStyle = '#d4aa54';
+      worldStroke(rx + 0.08, ry + rh * 0.24, 0.42, rh * 0.52);
+    } else if (id === 'eightmat') {
+      // Household shrine (kamidana) shelf bar along the east-north edge
+      ctx.fillStyle = warmWood;
+      worldFill(rx + rw * 0.58, ry + rh - 0.36, rw * 0.34, 0.28);
+      worldStroke(rx + rw * 0.58, ry + rh - 0.36, rw * 0.34, 0.28);
+    } else if (id === 'great') {
+      // Recessed formal tokonoma alcove along the west wall
+      ctx.fillStyle = warmWood;
+      worldFill(rx + 0.08, ry + rh * 0.22, 0.44, rh * 0.56);
+      worldStroke(rx + 0.08, ry + rh * 0.22, 0.44, rh * 0.56);
+    } else if (id === 'bkitchen') {
+      // Long wall tansu cabinet + hearth counter along the east wall
+      ctx.fillStyle = '#523420';
+      worldFill(rx + rw - 0.62, ry + rh * 0.14, 0.52, rh * 0.34);
+      worldStroke(rx + rw - 0.62, ry + rh * 0.14, 0.52, rh * 0.34);
+      ctx.fillStyle = '#463830';
+      worldFill(rx + rw - 0.72, ry + rh * 0.56, 0.62, rh * 0.3);
+      worldStroke(rx + rw - 0.72, ry + rh * 0.56, 0.62, rh * 0.3);
+      for (const fy of [0.64, 0.78]) {
+        const kx = px(rx + rw - 0.42, ry + rh * fy);
+        const ky = py(rx + rw - 0.42, ry + rh * fy);
+        ctx.fillStyle = '#201816';
+        ctx.beginPath();
+        ctx.arc(kx, ky, mat * 0.16, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (id === 'bcourt') {
+      // Stone water basin (tsukubai)
+      const wx = px(rx + rw * 0.64, ry + rh * 0.34);
+      const wy = py(rx + rw * 0.64, ry + rh * 0.34);
+      ctx.fillStyle = '#90958b';
+      ctx.beginPath();
+      ctx.arc(wx, wy, mat * 0.26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#335966';
+      ctx.beginPath();
+      ctx.arc(wx, wy, mat * 0.14, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (id === 'tea') {
+      // Sunken square irori hearth
+      ctx.fillStyle = '#362620';
+      worldFill(rx + rw * 0.36, ry + rh * 0.34, 0.68, 0.68);
+      ctx.strokeStyle = '#d4b48a';
+      worldStroke(rx + rw * 0.36, ry + rh * 0.34, 0.68, 0.68);
+    }
+    ctx.restore();
+  };
 
   const rects: PlanRoomRect[] = [];
   const shortcuts: PlanShortcutRect[] = [];
   const currentRoom = roomOf(here);
+
+  // 1. Room fills, floor textures, and interior fixtures
   for (const [id, room] of rooms) {
     const [bx, by, bw, bh] = roomBox(...room.box);
     rects.push({ id, x: bx, y: by, w: bw, h: bh });
@@ -699,27 +1036,87 @@ export function drawPlan(
     const selected = detailed && walked && options.selected === id;
     const adj = !walked && adjacent.has(id);
     if (walked) {
-      ctx.globalAlpha = (current ? 1 : 0.68) * a;
+      ctx.globalAlpha = (current ? 1 : 0.72) * a;
       ctx.fillStyle = COLOURS[room.ground];
       ctx.fillRect(bx, by, bw, bh);
+      drawFloorDetail(id, room);
       if (selected) {
-        ctx.globalAlpha = 0.2 * a;
+        ctx.globalAlpha = 0.22 * a;
         ctx.fillStyle = '#ffe14d';
         ctx.fillRect(bx, by, bw, bh);
       }
+      if (detailed || room.ground === 'garden' || id === 'wellcourt' || id === 'tea') {
+        drawFixtures(id, room);
+      }
     } else if (adj) {
-      ctx.globalAlpha = 0.1 * a;
+      ctx.globalAlpha = 0.12 * a;
       ctx.fillStyle = '#f3e7cf';
       ctx.fillRect(bx, by, bw, bh);
     }
-    ctx.lineWidth = selected ? line * 1.9 : current ? line * 1.45 : line;
-    ctx.globalAlpha = (selected || current ? 1 : walked ? 0.88 : adj ? 0.55 : 0.22) * a;
-    ctx.strokeStyle = selected ? '#fff6e4' : current ? '#ffe14d' : '#f3e7cf';
-    const inset = ctx.lineWidth / 2;
-    ctx.strokeRect(bx + inset, by + inset, bw - ctx.lineWidth, bh - ctx.lineWidth);
   }
 
-  // doorway openings across shared walls
+  // 2. Thin interior partition walls, then bold exterior perimeter & fireproof kura walls
+  for (const [id, room] of rooms) {
+    const [rx, ry, rw, rh] = room.box;
+    const [bx, by, bw, bh] = roomBox(rx, ry, rw, rh);
+    const walked = seen.has(id);
+    const current = id === currentRoom;
+    const selected = detailed && walked && options.selected === id;
+    const adj = !walked && adjacent.has(id);
+    const [extN, extE, extS, extW] = exteriorEdges(id, room, rooms);
+
+    // Base thin partition outline
+    ctx.lineWidth = Math.max(0.9, line * 0.85);
+    ctx.globalAlpha = (walked ? 0.8 : adj ? 0.48 : 0.22) * a;
+    ctx.strokeStyle = '#efe2c8';
+    ctx.strokeRect(
+      bx + ctx.lineWidth / 2,
+      by + ctx.lineWidth / 2,
+      bw - ctx.lineWidth,
+      bh - ctx.lineWidth,
+    );
+
+    // Thick structural outer walls (and extra-thick kura walls)
+    if (walked || adj) {
+      const kura = KURA.has(id);
+      const extWLine = Math.max(1.8, line * (kura ? 2.6 : 1.75));
+      ctx.strokeStyle = kura ? '#f5e8cc' : '#fbf2de';
+      ctx.globalAlpha = (walked ? (kura ? 0.96 : 0.9) : 0.52) * a;
+      ctx.lineWidth = extWLine;
+      if (extN) worldLine(rx, ry + rh, rx + rw, ry + rh);
+      if (extE) worldLine(rx + rw, ry, rx + rw, ry + rh);
+      if (extS) worldLine(rx, ry, rx + rw, ry);
+      if (extW) worldLine(rx, ry, rx, ry + rh);
+    }
+
+    // Highlight current / selected room crisply inside its walls
+    if (selected || current) {
+      ctx.lineWidth = selected ? line * 1.9 : line * 1.5;
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = selected ? '#fff6e4' : '#ffe14d';
+      const inset = ctx.lineWidth / 2;
+      ctx.strokeRect(bx + inset, by + inset, bw - ctx.lineWidth, bh - ctx.lineWidth);
+    }
+
+    // Street-facing lattice / 2F mushiko-mado window bars on the south exterior wall
+    if (walked && LATTICE_SOUTH.has(id)) {
+      const winStart = rx + rw * (id === 'cabinet' ? 0.08 : 0.16);
+      const winEnd = rx + rw * (id === 'cabinet' ? 0.44 : 0.62);
+      ctx.globalAlpha = 0.95 * a;
+      ctx.strokeStyle = '#181210';
+      ctx.lineWidth = Math.max(2.2, line * 2.1);
+      worldLine(winStart, ry, winEnd, ry);
+      ctx.strokeStyle = '#d9c6a2';
+      ctx.lineWidth = Math.max(0.8, line * 0.7);
+      const ticks = 4;
+      for (let t = 0; t <= ticks; t++) {
+        const tx = winStart + ((winEnd - winStart) * t) / ticks;
+        worldLine(tx, ry - 0.08, tx, ry + 0.08);
+      }
+    }
+  }
+
+  // 3. Double-track fusuma/shoji doorway openings across shared walls
   for (const door of DOORS) {
     if (door.plan !== activePlan) continue;
     if (!seen.has(door.a) && !seen.has(door.b)) continue;
@@ -731,51 +1128,116 @@ export function drawPlan(
     if (len < 2) continue;
     const ux = (bx - ax) / len;
     const uy = (by - ay) / len;
+    const nx = -uy;
+    const ny = ux;
     const mx = (ax + bx) / 2;
     const my = (ay + by) / 2;
-    const half = Math.min(len * 0.28, mat * 0.34);
+    const half = Math.min(len * 0.3, mat * 0.38);
     ctx.globalAlpha = a;
-    ctx.strokeStyle = '#181210';
-    ctx.lineWidth = line * 2.5;
+    ctx.strokeStyle = '#140f0c';
+    ctx.lineWidth = Math.max(3, line * 2.8);
     ctx.beginPath();
     ctx.moveTo(mx - ux * half, my - uy * half);
     ctx.lineTo(mx + ux * half, my + uy * half);
     ctx.stroke();
     ctx.strokeStyle = '#ffe6a8';
-    ctx.lineWidth = Math.max(1, line * 1.15);
-    ctx.beginPath();
-    ctx.moveTo(mx - ux * half * 0.82, my - uy * half * 0.82);
-    ctx.lineTo(mx + ux * half * 0.82, my + uy * half * 0.82);
-    ctx.stroke();
+    ctx.lineWidth = Math.max(0.9, line * 0.85);
+    const track = Math.max(1.1, line * 0.65);
+    for (const sgn of [-1, 1] as const) {
+      ctx.beginPath();
+      ctx.moveTo(
+        mx - ux * half * 0.84 + nx * track * sgn,
+        my - uy * half * 0.84 + ny * track * sgn,
+      );
+      ctx.lineTo(
+        mx + ux * half * 0.84 + nx * track * sgn,
+        my + uy * half * 0.84 + ny * track * sgn,
+      );
+      ctx.stroke();
+    }
   }
 
-  // stairs, pending markers & cross-house gate markers
+  // 4. Vermilion street/alley entry arrows (directly echoes the Yoshida brochure)
+  for (const [entryId, frac, fromNorth] of ENTRY_ARROWS) {
+    const entryRoom = ROOMS[entryId];
+    if (entryRoom?.plan !== activePlan) continue;
+    const [rx, ry, rw, rh] = entryRoom.box;
+    const ex = rx + rw * frac;
+    const ey = fromNorth ? ry + rh : ry;
+    const tipX = px(ex, fromNorth ? ey - 0.36 : ey + 0.36);
+    const tipY = py(ex, fromNorth ? ey - 0.36 : ey + 0.36);
+    const tailX = px(ex, fromNorth ? ey + 0.42 : ey - 0.42);
+    const tailY = py(ex, fromNorth ? ey + 0.42 : ey - 0.42);
+    const ang = Math.atan2(tipY - tailY, tipX - tailX);
+    const head = Math.max(3.5, mat * (detailed ? 0.24 : 0.3));
+    ctx.save();
+    ctx.globalAlpha = 0.95 * a;
+    ctx.strokeStyle = '#d9503b';
+    ctx.fillStyle = '#d9503b';
+    ctx.lineWidth = Math.max(1.8, line * 1.45);
+    ctx.beginPath();
+    ctx.moveTo(tailX, tailY);
+    ctx.lineTo(tipX, tipY);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.lineTo(tipX - Math.cos(ang - 0.55) * head, tipY - Math.sin(ang - 0.55) * head);
+    ctx.lineTo(tipX - Math.cos(ang + 0.55) * head, tipY - Math.sin(ang + 0.55) * head);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 5. Elongated real staircases, pending markers & cross-house gate markers
   for (const [id, room] of rooms) {
     if (!seen.has(id)) continue;
-    const [bx, by, bw, bh] = roomBox(...room.box);
+    const [rx, ry, rw, rh] = room.box;
+    const [bx, by, bw, bh] = roomBox(rx, ry, rw, rh);
     const stair = STAIRS.get(id);
     if (stair !== undefined) {
-      const sw = Math.min(bw * 0.28, mat * 0.56);
-      const sh = Math.min(bh * 0.28, mat * 0.44);
-      const sx = bx + bw - sw - line * 1.8;
-      const sy = by + line * 1.8;
-      ctx.globalAlpha = 0.92 * a;
-      ctx.strokeStyle = '#fff4d6';
-      ctx.lineWidth = Math.max(1, line * 0.85);
-      for (let step = 0; step < 3; step++) {
-        const yStep = sy + ((step + 0.5) * sh) / 3;
-        ctx.beginPath();
-        ctx.moveTo(sx + (step * sw) / 6, yStep);
-        ctx.lineTo(sx + sw, yStep);
-        ctx.stroke();
+      const run = STAIR_RUNS[id] ?? [0.62, 0.72, 0.3, 0.2, 'E'];
+      const [fx, fy, fw, fh, dir] = run;
+      const sx0 = rx + rw * fx;
+      const sy0 = ry + rh * fy;
+      const sw = rw * fw;
+      const sh = rh * fh;
+      const [sbx, sby, sbw, sbh] = roomBox(sx0, sy0, sw, sh);
+      ctx.save();
+      ctx.globalAlpha = 0.94 * a;
+      ctx.fillStyle = '#2d1e12d8';
+      ctx.fillRect(sbx, sby, sbw, sbh);
+      ctx.strokeStyle = '#f5e6c4';
+      ctx.lineWidth = Math.max(0.9, line * 0.85);
+      ctx.strokeRect(sbx, sby, sbw, sbh);
+      const horizontal = dir === 'E' || dir === 'W';
+      const steps = 6;
+      ctx.lineWidth = Math.max(0.7, line * 0.65);
+      for (let s = 1; s < steps; s++) {
+        if (horizontal) {
+          const lx = sx0 + (sw * s) / steps;
+          worldLine(lx, sy0, lx, sy0 + sh);
+        } else {
+          const ly = sy0 + (sh * s) / steps;
+          worldLine(sx0, ly, sx0 + sw, ly);
+        }
       }
+      // Thin centerline arrow showing climb direction
+      ctx.strokeStyle = '#ffe14d';
+      const cx0 = horizontal ? (dir === 'E' ? sx0 + sw * 0.14 : sx0 + sw * 0.86) : sx0 + sw / 2;
+      const cy0 = horizontal ? sy0 + sh / 2 : dir === 'N' ? sy0 + sh * 0.14 : sy0 + sh * 0.86;
+      const cx1 = horizontal ? (dir === 'E' ? sx0 + sw * 0.86 : sx0 + sw * 0.14) : sx0 + sw / 2;
+      const cy1 = horizontal ? sy0 + sh / 2 : dir === 'N' ? sy0 + sh * 0.86 : sy0 + sh * 0.14;
+      worldLine(cx0, cy0, cx1, cy1);
+      ctx.restore();
+
       if (detailed) {
         const mark = stair === 'up' ? '▲' : stair === 'down' ? '▼' : '▲▼';
+        const tagPx = Math.max(7, Math.round(mat * 0.21));
         ctx.fillStyle = '#ffe14d';
-        ctx.font = `${String(Math.max(7, Math.round(mat * 0.2)))}px "DotGothic16", monospace`;
-        ctx.textAlign = 'right';
-        ctx.textBaseline = 'top';
-        ctx.fillText(mark, sx - line, sy);
+        ctx.font = `${String(tagPx)}px "DotGothic16", monospace`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(mark, sbx + 1, sby - 1);
         const targetPlan: PlanId =
           activePlan === 'one'
             ? 'one-up'
@@ -785,10 +1247,10 @@ export function drawPlan(
                 ? 'two-up'
                 : 'two';
         shortcuts.push({
-          x: sx - mat * 0.38,
-          y: sy - line,
-          w: sw + mat * 0.44,
-          h: sh + line * 2,
+          x: sbx - 4,
+          y: sby - tagPx - 4,
+          w: sbw + 8,
+          h: sbh + tagPx + 8,
           targetPlan,
           kind: 'stair',
           roomId: id,
@@ -796,7 +1258,7 @@ export function drawPlan(
       }
     }
     if (detailed && options.pendingRooms?.has(id) === true) {
-      const dotR = Math.max(2.2, mat * 0.1);
+      const dotR = Math.max(2.2, mat * 0.095);
       ctx.globalAlpha = 0.92 * a;
       ctx.fillStyle = '#ffe14d';
       ctx.beginPath();
@@ -804,15 +1266,11 @@ export function drawPlan(
       ctx.fill();
     }
     if (HOUSE_LINKS.has(id)) {
-      const [rx, ry, rw, rh] = room.box;
       const wy = id === 'alley' ? ry : ry + rh;
       ctx.globalAlpha = 0.95 * a;
       ctx.strokeStyle = '#ffe14d';
       ctx.lineWidth = line * 2;
-      ctx.beginPath();
-      ctx.moveTo(px(rx + rw / 2 - 0.35, wy), py(rx + rw / 2 - 0.35, wy));
-      ctx.lineTo(px(rx + rw / 2 + 0.35, wy), py(rx + rw / 2 + 0.35, wy));
-      ctx.stroke();
+      worldLine(rx + rw / 2 - 0.35, wy, rx + rw / 2 + 0.35, wy);
       const cross = detailed ? options.crossLabels?.[id] : undefined;
       if (cross !== undefined) {
         const barX = px(rx + rw / 2, wy);
@@ -849,15 +1307,15 @@ export function drawPlan(
     }
   }
 
-  // the visitor: an arrowhead pointing the way they look (drawn under labels in detailed view)
+  // The visitor: an arrowhead pointing the way they look (drawn under labels in detailed view)
   const drawVisitor = (): void => {
     if (currentPlan !== activePlan) return;
     const mine = ROOMS[currentRoom];
     if (!mine) return;
     const [cx, cy] = middle(mine);
-    const size = mat * (detailed ? 0.34 : 0.7);
+    const size = mat * (detailed ? 0.34 : 0.72);
     ctx.save();
-    ctx.globalAlpha = (detailed ? 0.85 : 1) * a;
+    ctx.globalAlpha = (detailed ? 0.88 : 1) * a;
     ctx.translate(px(cx, cy), py(cx, cy));
     ctx.rotate(heading + (rotate ? Math.PI / 2 : 0));
     ctx.beginPath();
@@ -874,7 +1332,7 @@ export function drawPlan(
     ctx.restore();
   };
 
-  // labels: room names in detailed view, or compact floor tag in mini-map
+  // Labels, street tag & subtle compass rose in detailed view; compact floor tag in mini-map
   if (detailed) {
     drawVisitor();
     ctx.textAlign = 'center';
@@ -894,15 +1352,65 @@ export function drawPlan(
       ctx.translate(bx + bw / 2, by + bh / 2);
       if (vertical) ctx.rotate(-Math.PI / 2);
       ctx.font = `${String(fontPx)}px "DotGothic16", monospace`;
-      ctx.globalAlpha = (walked ? 0.95 : 0.6) * a;
-      ctx.strokeStyle = '#0d0907e0';
-      ctx.lineWidth = Math.max(2, fontPx * 0.24);
+      ctx.globalAlpha = (walked ? 0.96 : 0.6) * a;
+      ctx.strokeStyle = '#0d0907e8';
+      ctx.lineJoin = 'round';
+      ctx.miterLimit = 2;
+      ctx.lineWidth = Math.max(2, fontPx * 0.25);
       ctx.fillStyle = walked ? '#fff6e4' : '#f3e7cf';
       for (const [i, one] of lines.entries()) {
         const ty = startY + i * gap;
         ctx.strokeText(one, 0, ty);
         ctx.fillText(one, 0, ty);
       }
+      ctx.restore();
+    }
+    // Compass rose in upper-right margin indicating true North on the plan
+    const r = Math.max(10, Math.min(15, mat * 0.36));
+    const cx = rotate ? ox + drawW + sidePad - r - 6 : ox + drawW + sidePad / 2;
+    const cy = rotate ? oy - topPad + r + 5 : oy + r + 4;
+    if (cx > ox + 20) {
+      const northAng = rotate ? Math.PI / 2 : 0;
+      ctx.save();
+      ctx.globalAlpha = 0.82 * a;
+      ctx.translate(cx, cy);
+      ctx.rotate(northAng);
+      ctx.strokeStyle = '#f3e7cf';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#d9503b';
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.68);
+      ctx.lineTo(r * 0.24, 0);
+      ctx.lineTo(-r * 0.24, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#f3e7cf';
+      ctx.beginPath();
+      ctx.moveTo(0, r * 0.68);
+      ctx.lineTo(r * 0.24, 0);
+      ctx.lineTo(-r * 0.24, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.rotate(-northAng);
+      ctx.font = `bold ${String(Math.max(8, Math.round(r * 0.68)))}px "DotGothic16", monospace`;
+      ctx.textAlign = rotate ? 'right' : 'center';
+      ctx.textBaseline = rotate ? 'middle' : 'top';
+      if (rotate) ctx.fillText('N', -r * 0.95, 0);
+      else ctx.fillText('N', 0, r * 0.92);
+      ctx.restore();
+    }
+    if (options.streetLabel !== undefined && options.streetLabel !== '') {
+      ctx.save();
+      ctx.globalAlpha = 0.76 * a;
+      ctx.font = `${String(Math.max(8, Math.round(mat * 0.2)))}px "DotGothic16", monospace`;
+      ctx.fillStyle = '#f3e7cf';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = rotate ? 'bottom' : 'top';
+      if (rotate) ctx.fillText(options.streetLabel, ox + 2, oy - 4);
+      else ctx.fillText(options.streetLabel, ox + 4, oy + drawH + 5);
       ctx.restore();
     }
   } else {
@@ -913,7 +1421,7 @@ export function drawPlan(
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillStyle = '#ffe14d';
-    ctx.fillText(tag, ox - mat * 0.25, oy - mat * 0.48);
+    ctx.fillText(tag, ox - mat * 0.2, oy - mat * 0.48);
     drawVisitor();
   }
   ctx.restore();

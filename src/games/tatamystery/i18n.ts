@@ -882,6 +882,9 @@ export const t = gameTranslator({
       '合わさった家印の傍らで温かく照り映える、真鍮の燭台。',
     'Candlelight dancing faintly across the right brass candlestick.':
       '右の真鍮の燭台の上で、蠟燭の光が微かに揺らめく。',
+    Entry: '入口',
+    Street: '表通り',
+    Alley: '路地',
   },
   ko: {
     Letters: '편지',
@@ -1783,6 +1786,9 @@ export const t = gameTranslator({
       '합쳐진 가문 인장 곁에서 따뜻하게 빛나는 놋쇠 촛대.',
     'Candlelight dancing faintly across the right brass candlestick.':
       '오른쪽 놋쇠 촛대 위로 촛불이 은은히 흔들린다.',
+    Entry: '입구',
+    Street: '거리',
+    Alley: '골목',
   },
   he: {
     Letters: 'מכתבים',
@@ -2675,5 +2681,8 @@ export const t = gameTranslator({
       'פמוט פליז חרוט הזוהר בחום לצד הסמל המאוחד.',
     'Candlelight dancing faintly across the right brass candlestick.':
       'אור נר רוקד בקלות על פני פמוט הפליז הימני.',
+    Entry: 'כניסה',
+    Street: 'רחוב',
+    Alley: 'סמטה',
   },
 });
