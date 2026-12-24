@@ -479,7 +479,9 @@ export function getRepairCost(state: GameState, fleetId: number): number {
   if (isl?.owner === 'player' && (isl.district === 'shipyard' || isl.trait === 'harbor')) {
     return 0;
   }
-  return state.tidePhase === 'slack' ? 9 : 18;
+  const base = state.tidePhase === 'slack' ? 9 : 18;
+  const hasAlly = Object.values(state.factions).some((f) => f.standing >= 30);
+  return hasAlly ? Math.max(1, Math.round(base * 0.9)) : base;
 }
 
 export function getFleetPower(state: GameState, fleet: FleetUnit, vsIronclad = false): number {
@@ -1257,13 +1259,17 @@ export function sendDiplomaticGift(state: GameState, factionId: FactionId): bool
   fState.standing = clamp(fState.standing + DIPLOMATIC_GIFT_STANDING, -100, 100);
   state.trust = clamp(state.trust + 2, 0, 100);
   state.events.push('toll');
+  const clearedTruce = state.rivalClaimTargetId !== null;
+  if (clearedTruce) state.rivalClaimTargetId = null;
   state.popups.push({
-    text: `${FACTIONS[factionId].name.split(' ')[0] ?? factionId.toUpperCase()} +${String(DIPLOMATIC_GIFT_STANDING)}`,
+    text: clearedTruce
+      ? 'BORDER TRUCE!'
+      : `${FACTIONS[factionId].name.split(' ')[0] ?? factionId.toUpperCase()} +${String(DIPLOMATIC_GIFT_STANDING)}`,
     x: 286,
     y: 136,
     color: '#8fd14f',
     age: 0,
-    duration: 1.4,
+    duration: 1.5,
   });
   return true;
 }
@@ -1292,7 +1298,7 @@ export function startBiddingWar(state: GameState, favoredId: FactionId): boolean
   state.biddingWars += 1;
   state.hagglesWon += 1;
   state.score += 110;
-  state.events.push('bargain_ok');
+  state.events.push('bargain_ok', 'conch');
   return true;
 }
 
@@ -1329,6 +1335,7 @@ export function signPact(state: GameState, factionId: FactionId): boolean {
     betrayed.standing = clamp(betrayed.standing - 12, -100, 100);
     betrayed.betrayals += 1;
     state.trust = clamp(state.trust - 6, 0, 100);
+    state.events.push('bargain_fail');
     state.popups.push({
       text: 'OATHBREAKER! -6 TRUST',
       x: 286,
