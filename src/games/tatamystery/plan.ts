@@ -528,6 +528,8 @@ export interface DrawPlanOptions {
   floorTag?: string;
   /** Rooms that still have an unfound item or unread note. */
   pendingRooms?: ReadonlySet<string>;
+  /** Rooms with an unsolved mechanism or key story lock (drawn as a vermilion diamond). */
+  puzzleRooms?: ReadonlySet<string>;
   /** Visited room selected for fast travel. */
   selected?: string | null;
   /** Labels drawn beside cross-house threshold walls (gate -> H2, alley -> H1). */
@@ -1257,7 +1259,25 @@ export function drawPlan(
         });
       }
     }
-    if (detailed && options.pendingRooms?.has(id) === true) {
+    if (detailed && options.puzzleRooms?.has(id) === true) {
+      const r = Math.max(3.2, mat * 0.13);
+      const cx = bx + bw - line * 2 - r;
+      const cy = by + bh - line * 2 - r;
+      ctx.save();
+      ctx.globalAlpha = 0.96 * a;
+      ctx.fillStyle = '#d9503b';
+      ctx.strokeStyle = '#fff6e4';
+      ctx.lineWidth = Math.max(0.85, line * 0.7);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - r);
+      ctx.lineTo(cx + r, cy);
+      ctx.lineTo(cx, cy + r);
+      ctx.lineTo(cx - r, cy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else if (detailed && options.pendingRooms?.has(id) === true) {
       const dotR = Math.max(2.2, mat * 0.095);
       ctx.globalAlpha = 0.92 * a;
       ctx.fillStyle = '#ffe14d';

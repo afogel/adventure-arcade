@@ -168,8 +168,9 @@ export function explore(options: ExploreOptions): Explore | null {
   /** 0 while moving, fading quickly up to 1 upon arriving so marks appear smoothly. */
   let settled = 1;
   /** The lines waiting to be said, and seconds the one showing has left. */
-  const lines: string[] = [];
+  const lines: { text: string; roomName: boolean }[] = [];
   let saying = 0;
+  let captionIsRoomName = false;
   /** Seconds the marks have left to show. */
   let hinting = 0;
   /** The item in hand, and the hotspot chosen with the keyboard or hovered with a mouse. */
@@ -269,15 +270,29 @@ export function explore(options: ExploreOptions): Explore | null {
     if (line === undefined) {
       options.say.classList.remove('on');
       saying = 0;
+      captionIsRoomName = false;
       return;
     }
-    options.say.textContent = line;
+    options.say.textContent = line.text;
     options.say.classList.add('on');
     saying = SAY;
+    captionIsRoomName = line.roomName;
   };
-  const say = (words: string): void => {
+  const say = (words: string, opts?: { roomName?: boolean }): void => {
     if (words === '') return;
-    lines.push(t(words));
+    const roomName = opts?.roomName === true;
+    const text = t(words);
+    if (!roomName && saying > 0 && captionIsRoomName) {
+      for (let i = lines.length - 1; i >= 0; i--) {
+        if (lines[i]?.roomName === true) lines.splice(i, 1);
+      }
+      options.say.textContent = text;
+      options.say.classList.add('on');
+      saying = SAY;
+      captionIsRoomName = false;
+      return;
+    }
+    lines.push({ text, roomName });
     if (saying <= 0) showLine();
   };
 
@@ -394,7 +409,7 @@ export function explore(options: ExploreOptions): Explore | null {
       hinting = HINT + seconds;
       const { place } = world;
       // a place is named the first time it is come to
-      if (place.name !== undefined && !named.has(place.id)) say(place.name);
+      if (place.name !== undefined && !named.has(place.id)) say(place.name, { roomName: true });
       named.add(place.id);
       warmNearby();
       reportProgress(world.state.seen.length, options.world.places.length);
@@ -1061,7 +1076,7 @@ export function explore(options: ExploreOptions): Explore | null {
       named.clear();
       for (const id of world.state.seen) named.add(id);
       const { name } = world.place;
-      if (name !== undefined) say(name);
+      if (name !== undefined) say(name, { roomName: true });
     },
     pause: () => {
       exploring = false;
@@ -1102,7 +1117,7 @@ export function explore(options: ExploreOptions): Explore | null {
       moveParts(0, true);
       save();
       const { name } = world.place;
-      if (name !== undefined) say(name);
+      if (name !== undefined) say(name, { roomName: true });
       options.onEvents?.([
         { type: 'moved', from: prevHere, to: placeId, how: 'dark', seconds: 0.75 },
       ]);

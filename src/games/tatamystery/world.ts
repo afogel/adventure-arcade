@@ -1205,7 +1205,7 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
           say: 'An iron-bound merchant ledger lies inside the open storehouse chest, its last winter page folded down.',
         },
         {
-          note: 'Storehouse ledger (House 1): "Stair box code 4-2-7 (brazier corners, two roofs, seven treads). Across the alley, the household shrine latch answers: one empty peg, three pine birds, one red maple leaf."',
+          note: 'Storehouse ledger (House 1): "The stair box opens to hearth corners, sister roofs, and the climbing oak treads. Across the alley, the shrine latch remembers what is missing on the tool wall, what crosses the alcove pine, and what drifts upon the garden basin."',
         },
       ],
     });
