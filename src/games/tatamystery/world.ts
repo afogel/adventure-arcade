@@ -445,11 +445,15 @@ const PLACE_VIEWS: Readonly<Record<string, readonly { when?: string; view: strin
 /** Puzzle rooms and the fact that marks each puzzle resolved. */
 export const PUZZLE_ROOMS: Readonly<Record<string, string>> = {
   boxstairs: 'box-solved',
+  boxdrawers: 'took-drawer-key',
+  kitchenjars: 'took-storehouse-key',
   steps: 'storehouse-unlocked',
   storehouse: 'read-storehouse-ledger',
+  loft: 'read-loft-tea-note',
+  wellclose: 'took-spring-water',
   gate: 'gate-open',
   eightmat: 'took-shrine-seal',
-  tea: 'tea-prepared',
+  tea: 'tea-completed',
   altar: 'seal-complete',
 };
 
@@ -753,7 +757,7 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
       locked: [
         { sound: 'wood' },
         {
-          say: 'An iron bolt holds the alley gate fast. A brass key from the stair drawers might fit it.',
+          say: 'An iron bolt holds the alley gate fast. A small brass key should turn it.',
         },
       ],
     });
@@ -788,7 +792,7 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
                 when: { has: 'seal-half' },
                 then: [
                   {
-                    say: 'The left cedar half fits the recess, but its twin from the household shrine is still missing.',
+                    say: 'The left cedar half fits the recess, yet its carved twin is still missing.',
                   },
                 ],
                 otherwise: [
@@ -796,7 +800,7 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
                     when: { has: 'seal-half-right' },
                     then: [
                       {
-                        say: 'The right cedar half fits the recess, but its twin from the lattice house across the alley is still missing.',
+                        say: 'The right cedar half fits the recess, yet its carved twin is still missing.',
                       },
                     ],
                     otherwise: [
@@ -1150,6 +1154,7 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
         when: '!tea-prepared',
         act: [
           { set: 'tea-prepared' },
+          { set: 'tea-completed' },
           { sound: 'water' },
           {
             when: { has: 'spring-water' },
@@ -1258,7 +1263,7 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
                 when: { has: 'seal-half' },
                 then: [
                   {
-                    say: 'The left cedar half fits the recess, but its twin from the household shrine is still missing.',
+                    say: 'The left cedar half fits the recess, yet its carved twin is still missing.',
                   },
                 ],
                 otherwise: [
@@ -1266,7 +1271,7 @@ const places: Place[] = ROOMS_DATA.filter((room) => !VIEW_ONLY.has(room.id)).map
                     when: { has: 'seal-half-right' },
                     then: [
                       {
-                        say: 'The right cedar half fits the recess, but its twin from the lattice house across the alley is still missing.',
+                        say: 'The right cedar half fits the recess, yet its carved twin is still missing.',
                       },
                     ],
                     otherwise: [

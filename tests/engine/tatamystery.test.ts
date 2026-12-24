@@ -1425,3 +1425,61 @@ await test('storehouse ledger avoids verbatim code spoilers and drawPlan accepts
   });
   assert.ok(calls.includes('closePath'), 'diamond marker draws a closed diamond path');
 });
+
+await test('clear-tea preserves tea-completed, locked hints avoid spoilers, and visitor arrow draws above labels', () => {
+  const world = createWorld(WORLD);
+  assert.ok(world.restore({ ...world.snapshot(), at: 'hearthclose', facts: {} }));
+  world.touch('claim-tea');
+  assert.equal(world.fact('tea-prepared'), true);
+  assert.equal(world.fact('tea-completed'), true);
+  world.touch('clear-tea');
+  assert.equal(world.fact('tea-prepared'), false);
+  assert.equal(
+    world.fact('tea-completed'),
+    true,
+    'tidying the tea set must keep tea-completed true',
+  );
+
+  const gate = WORLD.places.find((one) => one.id === 'gate');
+  const gateLatch = gate?.hotspots.find((one) => one.id === 'gate-latch');
+  const gateLocked = gateLatch?.locked?.find((e) => 'say' in e);
+  assert.ok(gateLocked && 'say' in gateLocked);
+  assert.equal(gateLocked.say.includes('stair drawers'), false);
+
+  const altar = WORLD.places.find((one) => one.id === 'altar');
+  const altarSeal = altar?.hotspots.find((one) => one.id === 'puzzle-seal');
+  const altarText = JSON.stringify(altarSeal?.act ?? []);
+  assert.equal(altarText.includes('household shrine'), false);
+  assert.equal(altarText.includes('lattice house across the alley'), false);
+
+  // ensure detailed drawPlan paints visitor arrowhead AFTER room text labels
+  const ops: string[] = [];
+  const fakeCtx = new Proxy(
+    {},
+    {
+      get(_target, prop) {
+        if (typeof prop === 'string') {
+          if (prop === 'measureText') return (text: string) => ({ width: text.length * 6 });
+          return (...args: unknown[]) => {
+            if (prop === 'fillText' && String(args[0]).includes('Box-')) ops.push('label');
+            if (prop === 'fillText' && args[0] === 'N') ops.push('compass');
+            if (prop === 'closePath') ops.push('closePath');
+          };
+        }
+        return undefined;
+      },
+      set() {
+        return true;
+      },
+    },
+  ) as unknown as CanvasRenderingContext2D;
+  drawPlan(fakeCtx, [0, 0, 560, 220], 'boxstairs', 0, new Set(['street', 'boxstairs']), {
+    plan: 'one',
+    detailed: true,
+    label: (id) => (id === 'boxstairs' ? 'Box-stair room' : id),
+  });
+  const labelIdx = ops.indexOf('label');
+  const compassIdx = ops.indexOf('compass');
+  const visitorBetween = ops.slice(labelIdx + 1, compassIdx).includes('closePath');
+  assert.ok(labelIdx >= 0 && compassIdx > labelIdx && visitorBetween);
+});
