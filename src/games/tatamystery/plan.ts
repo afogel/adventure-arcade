@@ -1354,7 +1354,6 @@ export function drawPlan(
 
   // Labels, street tag & subtle compass rose in detailed view; compact floor tag in mini-map
   if (detailed) {
-    drawVisitor();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const [id, room] of rooms) {
@@ -1372,19 +1371,27 @@ export function drawPlan(
       ctx.translate(bx + bw / 2, by + bh / 2);
       if (vertical) ctx.rotate(-Math.PI / 2);
       ctx.font = `${String(fontPx)}px "DotGothic16", monospace`;
-      ctx.globalAlpha = (walked ? 0.96 : 0.6) * a;
+      ctx.globalAlpha = (walked ? (id === currentRoom ? 0.86 : 0.96) : 0.6) * a;
       ctx.strokeStyle = '#0d0907e8';
       ctx.lineJoin = 'round';
       ctx.miterLimit = 2;
       ctx.lineWidth = Math.max(2, fontPx * 0.25);
       ctx.fillStyle = walked ? '#fff6e4' : '#f3e7cf';
+      const labelShiftY =
+        id === currentRoom && !vertical && bh > fontPx * (lines.length + 2.2)
+          ? -Math.min(bh * 0.26, mat * 0.34)
+          : id === currentRoom && vertical && bw > fontPx * (lines.length + 2.2)
+            ? -Math.min(bw * 0.24, mat * 0.3)
+            : 0;
       for (const [i, one] of lines.entries()) {
-        const ty = startY + i * gap;
+        const ty = startY + i * gap + labelShiftY;
         ctx.strokeText(one, 0, ty);
         ctx.fillText(one, 0, ty);
       }
       ctx.restore();
     }
+    // Draw the visitor arrowhead above labels so orientation is never hidden under room text
+    drawVisitor();
     // Compass rose in upper-right margin indicating true North on the plan
     const r = Math.max(10, Math.min(15, mat * 0.36));
     const cx = rotate ? ox + drawW + sidePad - r - 6 : ox + drawW + sidePad / 2;
@@ -1436,12 +1443,32 @@ export function drawPlan(
   } else {
     const tag = options.floorTag ?? (activePlan.endsWith('-up') ? '2F' : '1F');
     const tagPx = Math.max(8, Math.round(mat * 0.5));
+    const tagX = ox - mat * 0.2;
+    const tagY = oy - mat * 0.48;
     ctx.globalAlpha = 0.92 * a;
     ctx.font = `bold ${String(tagPx)}px "DotGothic16", monospace`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillStyle = '#ffe14d';
-    ctx.fillText(tag, ox - mat * 0.2, oy - mat * 0.48);
+    ctx.fillText(tag, tagX, tagY);
+    if (options.puzzleRooms?.has(currentRoom) === true) {
+      const r = Math.max(2.6, tagPx * 0.34);
+      const dx = tagX + ctx.measureText(tag).width + r + 4;
+      const dy = tagY + tagPx * 0.5;
+      ctx.save();
+      ctx.fillStyle = '#d9503b';
+      ctx.strokeStyle = '#fff6e4';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(dx, dy - r);
+      ctx.lineTo(dx + r, dy);
+      ctx.lineTo(dx, dy + r);
+      ctx.lineTo(dx - r, dy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
     drawVisitor();
   }
   ctx.restore();

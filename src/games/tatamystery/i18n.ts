@@ -304,8 +304,8 @@ export const t = gameTranslator({
       '真鍮の鍵がかんぬきを回し、裏路地への道が開いた。',
     'Back alley gate: unlocked the passage between the two houses. Beyond the alley waits the lantern house.':
       '裏口の木戸：二軒をつなぐ路地を開いた。その先には灯りの家が待っている。',
-    'An iron bolt holds the alley gate fast. A brass key from the stair drawers might fit it.':
-      '鉄のかんぬきが路地の門を閉ざしている。階段の引き出しの真鍮鍵が合いそうだ。',
+    'An iron bolt holds the alley gate fast. A small brass key should turn it.':
+      '鉄のかんぬきが路地の門を閉ざしている。小さな真鍮鍵で開きそうだ。',
     'Seal niche': '印のくぼみ',
     'The two cedar halves lock together into the family seal. Warm lantern light lingers through the houses.':
       '二つの杉片がひとつの家印にかみ合い、家々の奥に柔らかな灯りがともり続ける。',
@@ -529,10 +529,10 @@ export const t = gameTranslator({
       '清水を湛えた鉄瓶から湯を汲み、澄んだ翡翠色の一服を点て上げた。',
     'Both cedar halves wait in your hands, yet the brass burner beside them stands cold. Offer the winter incense first.':
       'ふたつの木印は手の中にあるが、真鍮の香炉はまだ冷たい。先に冬の線香を供えよう。',
-    'The left cedar half fits the recess, but its twin from the household shrine is still missing.':
-      '左の木印は窪みに合うが、神棚に納められた対になる片割れがまだ足りない。',
-    'The right cedar half fits the recess, but its twin from the lattice house across the alley is still missing.':
-      '右の木印は窪みに合うが、路地向かいの格子の家にある対の片割れがまだ見つかっていない。',
+    'The left cedar half fits the recess, yet its carved twin is still missing.':
+      '左の木印は窪みに合うが、対になるもう片割れがまだ足りない。',
+    'The right cedar half fits the recess, yet its carved twin is still missing.':
+      '右の木印は窪みに合うが、対になるもう片割れがまだ足りない。',
     'The iron-strapped lid creaks upward, revealing a folded merchant ledger tucked inside.':
       '鉄金具の蓋がきしみながら上へ開き、中に納められた折り畳まれた大福帳が現れた。',
     'The cedar cupboard glides open on lacquer trays, folded indigo cloth, and a dark tea caddy.':
@@ -904,6 +904,27 @@ export const t = gameTranslator({
       '窓辺の灯りが夕霧に浮かぶ。静かな軒の下で、二つの家がそっと息を合わせたようだった。',
     'The brazier lamp warms the alcove ivory slip. Evening settles gently over the lattice house.':
       '火鉢の灯りが床の間の象牙札を照らす。夕暮れが格子の家へ静かに満ちていく。',
+    House: '家',
+    'Two Edo-era merchant houses stand quiet at dusk in Naramachi. Reunite a split family seal hidden across both roofs.':
+      '夕暮れのならまちに佇む二軒の町家。ふたつの屋根に分かたれた家印を再びひとつに。',
+    'An Edo-era lattice house stands quiet at dusk in Naramachi. Uncover its hidden keys, stair chest, and garden gate.':
+      '夕暮れのならまちに佇む格子の家。隠された鍵と箱階段、裏庭の戸を紐解こう。',
+    'A worn brass key shaped for the garden gate bolt.': '裏庭の門のかんぬきに合う古びた真鍮鍵。',
+    'A heavy iron key with a gourd-shaped bow.': '瓢箪型の持ち手がついた重い鉄鍵。',
+    'A twine-tied bundle of winter cedar incense.': '麻紐で結ばれた冬の杉の線香。',
+    'Cold, clear spring water from the mossy stone well.': '苔むした石井戸から汲んだ冷たい湧き水。',
+    'Left half of a split cedar crest, cut cleanly along the grain.':
+      '木目に沿って綺麗に分けられた杉の家印の左片。',
+    'Right half of a split cedar crest, notched to meet its twin.':
+      'もう片方と噛み合う切り込みのある杉の家印の右片。',
+    'Both cedar halves locked cleanly into one complete family seal.':
+      '二つの杉片がひとつに噛み合った家印。',
+    'I. — Visit the hearth room to count its corners': '一、火鉢の間を訪れて隅を数えよ',
+    'II. — Look closely upstairs or at the roofs': '二、二階か屋根をよく眺めよ',
+    'III. — Count the stair treads beside the chest': '三、長持の脇の踏板を数えよ',
+    'I. — Undiscovered sign on the tool wall': '一、道具壁のまだ見ぬしるし',
+    'II. — Undiscovered sign on the alcove scroll': '二、床の間の掛軸のまだ見ぬしるし',
+    'III. — Undiscovered sign in the garden basin': '三、庭の蹲のまだ見ぬしるし',
   },
   ko: {
     Letters: '편지',
@@ -1223,8 +1244,8 @@ export const t = gameTranslator({
       '황동 열쇠가 쇠 빗장을 돌리자 뒷골목으로 가는 문이 열린다.',
     'Back alley gate: unlocked the passage between the two houses. Beyond the alley waits the lantern house.':
       '뒷골목 문: 두 집을 잇는 통로를 열었다. 골목 너머에는 등불의 집이 기다린다.',
-    'An iron bolt holds the alley gate fast. A brass key from the stair drawers might fit it.':
-      '쇠 빗장이 골목 문을 단단히 잠그고 있다. 계단 서랍의 황동 열쇠가 맞을지도 모른다.',
+    'An iron bolt holds the alley gate fast. A small brass key should turn it.':
+      '쇠 빗장이 골목 문을 단단히 잠그고 있다. 작은 황동 열쇠라면 돌아갈 듯하다.',
     'Seal niche': '인장 홈',
     'The two cedar halves lock together into the family seal. Warm lantern light lingers through the houses.':
       '두 삼나무 조각이 하나의 가문 인장으로 맞물리며 집 안 가득 따스한 등불 빛이 머문다.',
@@ -1451,10 +1472,10 @@ export const t = gameTranslator({
       '샘물을 담은 무쇠 주전자에서 뜨거운 물을 떠서 영롱한 옥빛 말차 한 사발을 격불했다.',
     'Both cedar halves wait in your hands, yet the brass burner beside them stands cold. Offer the winter incense first.':
       '두 삼나무 반쪽이 모두 손에 있지만 곁의 놋쇠 향로가 아직 식어 있다. 먼저 겨울 향을 피워 올리자.',
-    'The left cedar half fits the recess, but its twin from the household shrine is still missing.':
-      '왼쪽 삼나무 반쪽은 홈에 맞지만 가정 신단에 둔 짝이 아직 빠져 있다.',
-    'The right cedar half fits the recess, but its twin from the lattice house across the alley is still missing.':
-      '오른쪽 삼나무 반쪽은 홈에 맞지만 골목 건너 격자의 집에서 찾을 짝이 아직 빠져 있다.',
+    'The left cedar half fits the recess, yet its carved twin is still missing.':
+      '왼쪽 삼나무 반쪽은 홈에 맞지만 맞물릴 짝이 아직 빠져 있다.',
+    'The right cedar half fits the recess, yet its carved twin is still missing.':
+      '오른쪽 삼나무 반쪽은 홈에 맞지만 맞물릴 짝이 아직 빠져 있다.',
     'The iron-strapped lid creaks upward, revealing a folded merchant ledger tucked inside.':
       '무쇠 띠가 둘린 뚜껑이 삐걱이며 위로 열리고, 안에 접혀 놓인 상점 장부가 모습을 드러낸다.',
     'The cedar cupboard glides open on lacquer trays, folded indigo cloth, and a dark tea caddy.':
@@ -1827,6 +1848,28 @@ export const t = gameTranslator({
       '창가의 등불이 저녁 안개를 비춘다. 고요한 처마 아래 두 집이 함께 숨을 내쉬는 듯하다.',
     'The brazier lamp warms the alcove ivory slip. Evening settles gently over the lattice house.':
       '화로 등불이 도코노마의 상아 쪽지를 따뜻하게 비춘다. 격자집에 저녁이 고요히 내려앉는다.',
+    House: '집',
+    'Two Edo-era merchant houses stand quiet at dusk in Naramachi. Reunite a split family seal hidden across both roofs.':
+      '해 질 녘 나라마치에 고요히 자리한 두 상인의 집. 두 지붕에 나뉘어 숨은 가문의 인장을 하나로 잇자.',
+    'An Edo-era lattice house stands quiet at dusk in Naramachi. Uncover its hidden keys, stair chest, and garden gate.':
+      '해 질 녘 나라마치의 격자집. 숨겨진 열쇠와 계단 상자, 정원 문을 차례로 열어 보자.',
+    'A worn brass key shaped for the garden gate bolt.': '정원 문 빗장에 맞는 낡은 황동 열쇠.',
+    'A heavy iron key with a gourd-shaped bow.': '조롱박 모양 고리가 달린 묵직한 쇠 열쇠.',
+    'A twine-tied bundle of winter cedar incense.': '노끈으로 묶인 겨울 삼나무 향 다발.',
+    'Cold, clear spring water from the mossy stone well.':
+      '이끼 낀 돌 우물에서 길어 올린 차가운 샘물.',
+    'Left half of a split cedar crest, cut cleanly along the grain.':
+      '결을 따라 깔끔히 갈라진 삼나무 가문 인장의 왼쪽 반쪽.',
+    'Right half of a split cedar crest, notched to meet its twin.':
+      '짝과 맞물리도록 홈이 파인 삼나무 가문 인장의 오른쪽 반쪽.',
+    'Both cedar halves locked cleanly into one complete family seal.':
+      '두 삼나무 조각이 완벽히 맞물린 가문의 인장.',
+    'I. — Visit the hearth room to count its corners': 'I. — 화로 방을 찾아 모서리를 세어 보자',
+    'II. — Look closely upstairs or at the roofs': 'II. — 위층이나 지붕을 자세히 살펴보자',
+    'III. — Count the stair treads beside the chest': 'III. — 궤짝 곁의 계단 발판을 세어 보자',
+    'I. — Undiscovered sign on the tool wall': 'I. — 아직 살피지 못한 도구 벽의 흔적',
+    'II. — Undiscovered sign on the alcove scroll': 'II. — 아직 살피지 못한 도코노마 족자의 흔적',
+    'III. — Undiscovered sign in the garden basin': 'III. — 아직 살피지 못한 정원 물받이의 흔적',
   },
   he: {
     Letters: 'מכתבים',
@@ -2137,8 +2180,8 @@ export const t = gameTranslator({
       'מפתח הפליז מסובב את בריח הברזל, והסמטה האחורית נפתחת.',
     'Back alley gate: unlocked the passage between the two houses. Beyond the alley waits the lantern house.':
       'שער הסמטה האחורית: המעבר בין שני הבתים נפתח. מעבר לסמטה ממתין בית הפנסים.',
-    'An iron bolt holds the alley gate fast. A brass key from the stair drawers might fit it.':
-      'בריח ברזל נועל את שער הסמטה. מפתח פליז ממגירות המדרגות עשוי להתאים לו.',
+    'An iron bolt holds the alley gate fast. A small brass key should turn it.':
+      'בריח ברזל נועל את שער הסמטה. מפתח פליז קטן אמור לפתוח אותו.',
     'Seal niche': 'שקע החותם',
     'The two cedar halves lock together into the family seal. Warm lantern light lingers through the houses.':
       'שני חצאי הארז ננעלים יחד לחותם המשפחה. אור פנסים חמים נותר שרוי ברחבי הבתים.',
@@ -2364,10 +2407,10 @@ export const t = gameTranslator({
       'אתם יוצקים מים מקומקום הברזל שמולא במי המעיין ומקציפים קערת מאצ׳ה ירוקה וזוהרת.',
     'Both cedar halves wait in your hands, yet the brass burner beside them stands cold. Offer the winter incense first.':
       'שני חצאי הארז כבר בידיכם, אך מחתת הפליז שלצדם עודנה קרה. הדליקו תחילה את קטורת החורף.',
-    'The left cedar half fits the recess, but its twin from the household shrine is still missing.':
-      'חצי הארז השמאלי מתאים לשקע, אך תאומו ממקדש הבית עדיין חסר.',
-    'The right cedar half fits the recess, but its twin from the lattice house across the alley is still missing.':
-      'חצי הארז הימני מתאים לשקע, אך תאומו מבית הסבכה שמעבר לסמטה עדיין חסר.',
+    'The left cedar half fits the recess, yet its carved twin is still missing.':
+      'חצי הארז השמאלי מתאים לשקע, אך תאומו המגולף עדיין חסר.',
+    'The right cedar half fits the recess, yet its carved twin is still missing.':
+      'חצי הארז הימני מתאים לשקע, אך תאומו המגולף עדיין חסר.',
     'The iron-strapped lid creaks upward, revealing a folded merchant ledger tucked inside.':
       'המכסה המחוזק בברזל חורק ונפתח כלפי מעלה, וחושף פנקס סוחרים מקופל המונח בפנים.',
     'The cedar cupboard glides open on lacquer trays, folded indigo cloth, and a dark tea caddy.':
@@ -2741,5 +2784,27 @@ export const t = gameTranslator({
       'מנורת החלון לוכדת את ערפל הערב. תחת המרזבים השקטים, נראה ששני הבתים נושמים לרווחה יחד.',
     'The brazier lamp warms the alcove ivory slip. Evening settles gently over the lattice house.':
       'מנורת המחתה מחממת את פתק השנהב שבגומחה. הערב יורד בעדינות על בית הסורגים.',
+    House: 'בית',
+    'Two Edo-era merchant houses stand quiet at dusk in Naramachi. Reunite a split family seal hidden across both roofs.':
+      'שני בתי סוחרים מתקופת אדו שקטים עם דמדומים בנארמאצ׳י. אחדו חותם משפחתי חצוי החבוי תחת שני הגגות.',
+    'An Edo-era lattice house stands quiet at dusk in Naramachi. Uncover its hidden keys, stair chest, and garden gate.':
+      'בית סורגים מתקופת אדו שקט עם דמדומים בנארמאצ׳י. גלו את מפתחותיו החבויים, תיבת המדרגות ושער הגן.',
+    'A worn brass key shaped for the garden gate bolt.': 'מפתח פליז שחוק המותאם לבריח שער הגן.',
+    'A heavy iron key with a gourd-shaped bow.': 'מפתח ברזל כבד עם ידית בצורת דלעת.',
+    'A twine-tied bundle of winter cedar incense.': 'צרור קטורת ארז חורפית קשור בחבל.',
+    'Cold, clear spring water from the mossy stone well.':
+      'מי מעיין קרים וצלולים מבאר האבן המכוסה טחב.',
+    'Left half of a split cedar crest, cut cleanly along the grain.':
+      'החצי השמאלי של סמל הארז, חתוך נקי לאורך הסיבים.',
+    'Right half of a split cedar crest, notched to meet its twin.':
+      'החצי הימני של סמל הארז, חרוץ להתחבר לתאומו.',
+    'Both cedar halves locked cleanly into one complete family seal.':
+      'שני חצאי הארז נעולים יחד לחותם משפחתי שלם.',
+    'I. — Visit the hearth room to count its corners': 'I. — בקרו בחדר המחתה כדי לספור את פינותיו',
+    'II. — Look closely upstairs or at the roofs': 'II. — הביטו מקרוב בקומה העליונה או בגגות',
+    'III. — Count the stair treads beside the chest': 'III. — ספרו את המדרגות שלצד התיבה',
+    'I. — Undiscovered sign on the tool wall': 'I. — סימן שטרם התגלה על קיר הכלים',
+    'II. — Undiscovered sign on the alcove scroll': 'II. — סימן שטרם התגלה במגילת הגומחה',
+    'III. — Undiscovered sign in the garden basin': 'III. — סימן שטרם התגלה באגן הגן',
   },
 });

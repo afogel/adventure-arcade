@@ -79,6 +79,8 @@ export interface ExploreOptions {
   canTouch?: (at: { u: number; v: number }) => boolean;
   /** Plays when stepping or turning to another place; return true to replace default step sound. */
   onStep?: (info: { from: string; to: string; turn: boolean; seconds: number }) => boolean;
+  /** Called when a carried item in the bag is tapped to hold or inspect it. */
+  onInspectItem?: (itemId: string) => void;
   /** Called with everything that happens, after the engine has shown it. */
   onEvents?: (events: readonly WorldEvent[]) => void;
   /** Called when a save from another device has been taken up before the visit began. */
@@ -121,6 +123,8 @@ export interface Explore {
   travel: (placeId: string) => boolean;
   /** Triggers a hotspot of the current place by id (e.g. after solving a modal puzzle). */
   trigger: (hotspotId: string, inHand?: string | null) => boolean;
+  /** Persists the current world state immediately (e.g. after updating a flag inside onEvents). */
+  save: () => void;
   /** Shows a line of words. */
   say: (words: string) => void;
   update: (dt: number) => void;
@@ -314,6 +318,7 @@ export function explore(options: ExploreOptions): Explore | null {
           inside.stir();
           held = held === item ? null : item;
           beep(held === null ? 330 : 440, 0.08, 'triangle', 0.04);
+          if (held !== null) options.onInspectItem?.(item);
           showBag();
         });
         return button;
@@ -1052,6 +1057,7 @@ export function explore(options: ExploreOptions): Explore | null {
       return exploring;
     },
     say,
+    save,
     begin: (fresh = false) => {
       if (fresh || world.state.ended !== null) {
         world.reset();

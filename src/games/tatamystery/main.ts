@@ -159,6 +159,77 @@ const shrineDigits = [0, 0, 0];
 let teaStep = 0;
 let teaWhisks = 0;
 
+const ITEM_DESCRIPTIONS: Readonly<Record<string, string>> = {
+  'gate-key': 'A worn brass key shaped for the garden gate bolt.',
+  'storehouse-key': 'A heavy iron key with a gourd-shaped bow.',
+  incense: 'A twine-tied bundle of winter cedar incense.',
+  'spring-water': 'Cold, clear spring water from the mossy stone well.',
+  'seal-half': 'Left half of a split cedar crest, cut cleanly along the grain.',
+  'seal-half-right': 'Right half of a split cedar crest, notched to meet its twin.',
+  'family-seal': 'Both cedar halves locked cleanly into one complete family seal.',
+};
+
+function shakeDials(id: string): void {
+  const el = byId(id);
+  el.classList.remove('shake');
+  el.getBoundingClientRect();
+  el.classList.add('shake');
+}
+
+function renderPuzzleClues(): void {
+  const rows: readonly [string, boolean, string, string][] = [
+    [
+      'puzzle-clue-0',
+      world.state.seen.includes('brazier'),
+      'I. Four corners of the warm iron brazier',
+      'I. — Visit the hearth room to count its corners',
+    ],
+    [
+      'puzzle-clue-1',
+      world.fact('read-models') === true ||
+        world.state.seen.includes('upperhall') ||
+        world.state.seen.includes('alley'),
+      'II. Two merchant roofs linked by one alley',
+      'II. — Look closely upstairs or at the roofs',
+    ],
+    [
+      'puzzle-clue-2',
+      world.state.seen.includes('boxstairs'),
+      'III. Seven oak treads climbing beside the stair chest',
+      'III. — Count the stair treads beside the chest',
+    ],
+  ];
+  for (const [id, unlocked, foundText, hintText] of rows) {
+    byId(id).textContent = t(unlocked ? foundText : hintText);
+  }
+}
+
+function renderShrineClues(): void {
+  const rows: readonly [string, boolean, string, string][] = [
+    [
+      'shrine-clue-0',
+      world.fact('seen-empty-peg') === true,
+      'I. Empty pegs along the entrance tool wall',
+      'I. — Undiscovered sign on the tool wall',
+    ],
+    [
+      'shrine-clue-1',
+      world.fact('seen-scroll-birds') === true,
+      'II. Ink birds crossing the alcove pine',
+      'II. — Undiscovered sign on the alcove scroll',
+    ],
+    [
+      'shrine-clue-2',
+      world.fact('seen-maple-leaf') === true,
+      'III. Red maple leaves adrift in the brimming garden basin',
+      'III. — Undiscovered sign in the garden basin',
+    ],
+  ];
+  for (const [id, unlocked, foundText, hintText] of rows) {
+    byId(id).textContent = t(unlocked ? foundText : hintText);
+  }
+}
+
 function setCluesOpen(toggleId: string, listId: string, open: boolean): void {
   const btn = buttonById(toggleId);
   const list = byId(listId);
@@ -207,6 +278,7 @@ function openPuzzle(): void {
   puzzleDigits[1] = 0;
   puzzleDigits[2] = 0;
   renderPuzzleDials();
+  renderPuzzleClues();
   setCluesOpen('puzzle-clues-toggle', 'puzzle-clues-list', false);
   byId('mapbook').hidden = true;
   byId('letterbook').hidden = true;
@@ -222,6 +294,7 @@ function openShrineLock(): void {
   shrineDigits[1] = 0;
   shrineDigits[2] = 0;
   renderShrineDials();
+  renderShrineClues();
   setCluesOpen('shrine-clues-toggle', 'shrine-clues-list', false);
   byId('mapbook').hidden = true;
   byId('letterbook').hidden = true;
@@ -308,6 +381,7 @@ function currentDusk(): number {
 }
 
 const best = bestScore('tatamystery.best');
+const bestHouse1 = bestScore('tatamystery.best.house1');
 const game = need(
   explore({
     slug: 'tatamystery',
@@ -411,8 +485,13 @@ const game = need(
     onTouch: handleRoomTouch,
     canTouch: canTouchRoom,
     onStep: ({ from, to, turn, seconds }) => stepSound(from, to, turn, seconds),
+    onInspectItem: (itemId) => {
+      const desc = ITEM_DESCRIPTIONS[itemId];
+      if (desc !== undefined) game.say(desc);
+    },
     onEvents: (events) => {
       if (events.some((event) => event.type === 'noted')) unreadNotes = true;
+      let dirty = false;
       syncSeen();
       showFound();
       if (
@@ -424,6 +503,7 @@ const game = need(
         world.fact('story-shown') !== true
       ) {
         world.set('story-shown', true);
+        dirty = true;
         storySoon = 2.6;
       }
       if (isHouseOneMode()) {
@@ -434,10 +514,12 @@ const game = need(
           world.fact('house1-gate-shown') !== true
         ) {
           world.set('house1-gate-shown', true);
+          dirty = true;
           house1Reason = 'gate';
           house1Soon = 2.0;
         } else if (foundHouse1() >= HOUSE_ONE_TOTAL && world.fact('house1-seen-shown') !== true) {
           world.set('house1-seen-shown', true);
+          dirty = true;
           house1Reason = 'house1';
           house1Soon = 2.0;
         }
@@ -449,6 +531,7 @@ const game = need(
           world.fact('flowerwin-lamp-answered') !== true
         ) {
           world.set('flowerwin-lamp-answered', true);
+          dirty = true;
           haptic(14);
           beep(392, 0.85, 'sine', 0.04);
           beep(587.3, 1.0, 'sine', 0.032, 0, 0.14);
@@ -461,6 +544,7 @@ const game = need(
           world.fact('brazier-lamp-answered') !== true
         ) {
           world.set('brazier-lamp-answered', true);
+          dirty = true;
           haptic(12);
           beep(392, 0.75, 'sine', 0.036);
           beep(587.3, 0.9, 'sine', 0.028, 0, 0.14);
@@ -469,6 +553,7 @@ const game = need(
           );
         }
       }
+      if (dirty) game.save();
       if (!isHouseOneMode() && events.some((event) => event.type === 'ended')) finishSoon = 2.4;
     },
     onSaveFound: () => {
@@ -514,6 +599,11 @@ function syncScope(): void {
   oneBtn.classList.toggle('active', one);
   fullBtn.setAttribute('aria-pressed', String(!one));
   oneBtn.setAttribute('aria-pressed', String(one));
+  byId('title-tagline').textContent = t(
+    one
+      ? 'An Edo-era lattice house stands quiet at dusk in Naramachi. Uncover its hidden keys, stair chest, and garden gate.'
+      : 'Two Edo-era merchant houses stand quiet at dusk in Naramachi. Reunite a split family seal hidden across both roofs.',
+  );
   byId('of').textContent = String(activeTotal());
 }
 
@@ -827,14 +917,19 @@ function pause(): void {
 function finish(reason: 'seal' | 'seen' | 'gate' | 'house1' = 'seen'): void {
   if (reason === 'seen') storySoon = 0;
   const chapterOne = reason === 'gate' || reason === 'house1';
+  const teaDone =
+    world.fact('tea-completed') === true ||
+    world.fact('noted-tea-ceremony') === true ||
+    world.fact('tea-prepared') === true;
   const gateBonus = world.fact('gate-open') === true ? GATE_BONUS : 0;
   const sealBonus = !chapterOne && world.fact('seal-complete') === true ? SEAL_BONUS : 0;
   const teaBonus =
-    !chapterOne && world.fact('tea-prepared') === true
+    !chapterOne && teaDone
       ? TEA_BONUS + (world.fact('tea-spring-water') === true ? SPRING_TEA_BONUS : 0)
       : 0;
   const score = activeFound() * PER_FIND + gateBonus + sealBonus + teaBonus;
-  if (score > best.read()) best.save(score);
+  const scoreStore = chapterOne ? bestHouse1 : best;
+  if (score > scoreStore.read()) scoreStore.save(score);
   byId('done-title').textContent = t(
     chapterOne
       ? 'LATTICE HOUSE COMPLETE'
@@ -852,7 +947,7 @@ function finish(reason: 'seal' | 'seen' | 'gate' | 'house1' = 'seen'): void {
         : reason === 'seal'
           ? world.fact('tea-spring-water') === true
             ? 'Both cedar halves lock together over glowing embers and winter incense. A bowl of matcha whisked with spring water rests warm in memory across the houses.'
-            : world.fact('tea-prepared') === true
+            : teaDone
               ? 'Both cedar halves lock together over winter incense beside a freshly whisked bowl of matcha. Warm lantern light settles peacefully over Naramachi.'
               : 'Both cedar halves lock together into the family seal beneath the golden shrine. Every quiet lamp in Naramachi answers with a steady ember.'
           : world.fact('seal-complete') === true
@@ -860,9 +955,9 @@ function finish(reason: 'seal' | 'seen' | 'gate' | 'house1' = 'seen'): void {
             : 'Both merchant houses stand quiet in the falling dusk. Every corner has been noticed, though the cedar seal still waits by the altar.',
   );
   byId('final').textContent = String(score);
-  byId('best').textContent = String(best.read());
+  byId('best').textContent = String(scoreStore.read());
   byId('done').hidden = false;
-  reportScore(score);
+  if (!chapterOne) reportScore(score);
 }
 
 let panTimer = 0;
@@ -1150,8 +1245,15 @@ function showPlan(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
     unit * 20,
     tall,
   ];
+  const herePlan = planOf(walk.here);
+  const floorLabel = t(herePlan?.endsWith('-up') === true ? '2F' : '1F');
+  const floorTag = isHouseOneMode()
+    ? floorLabel
+    : `${herePlan?.startsWith('two') === true ? 'H2' : 'H1'} · ${floorLabel}`;
+  const pending = pendingRooms();
   drawPlan(marks, box, walk.here, facing(walk.here, looking?.u ?? 0.5), seen, {
-    floorTag: t(planOf(walk.here)?.endsWith('-up') === true ? '2F' : '1F'),
+    floorTag,
+    puzzleRooms: pending.puzzles,
     alpha: planAlpha,
   });
   const rectKey = `${String(Math.round(box[0]))},${String(Math.round(box[1]))},${String(Math.round(box[2]))},${String(Math.round(box[3]))}`;
@@ -1545,6 +1647,7 @@ buttonById('puzzle-try').addEventListener('click', () => {
     showFound();
   } else {
     detailSound('wood');
+    shakeDials('puzzle-dials');
     game.say('The brass wheels catch. Count the house clues again.');
   }
 });
@@ -1576,6 +1679,7 @@ buttonById('shrine-try').addEventListener('click', () => {
     showFound();
   } else {
     detailSound('wood');
+    shakeDials('shrine-dials');
     game.say('The tiny cedar latch holds fast. Count the signs across both houses again.');
   }
 });
@@ -1645,20 +1749,35 @@ byId('hud').addEventListener('pointerdown', () => {
   game.immersion.stir();
 });
 addEventListener('keydown', (event) => {
+  const onButton = event.target instanceof HTMLButtonElement;
   if (byId('optsbook').hidden === false) {
-    if (event.key === 'Escape') byId('optsbook').hidden = true;
+    if (event.key === 'Escape' || event.key === 'o' || event.key === 'O') {
+      byId('optsbook').hidden = true;
+    }
     return;
   }
   if (byId('teaceremony').hidden === false) {
     if (event.key === 'Escape') byId('teaceremony').hidden = true;
+    else if (!onButton && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault();
+      buttonById('tea-act').click();
+    }
     return;
   }
   if (byId('shrinelock').hidden === false) {
     if (event.key === 'Escape') byId('shrinelock').hidden = true;
+    else if (!onButton && event.key === 'Enter') {
+      event.preventDefault();
+      buttonById('shrine-try').click();
+    }
     return;
   }
   if (byId('puzzlebox').hidden === false) {
     if (event.key === 'Escape') byId('puzzlebox').hidden = true;
+    else if (!onButton && event.key === 'Enter') {
+      event.preventDefault();
+      buttonById('puzzle-try').click();
+    }
     return;
   }
   if (byId('mapbook').hidden === false) {
@@ -1668,7 +1787,9 @@ addEventListener('keydown', (event) => {
     return;
   }
   if (byId('letterbook').hidden === false) {
-    if (event.key === 'Escape') byId('letterbook').hidden = true;
+    if (event.key === 'Escape' || event.key === 'j' || event.key === 'J') {
+      byId('letterbook').hidden = true;
+    }
     return;
   }
   if (byId('done').hidden === false) {
@@ -1685,6 +1806,14 @@ addEventListener('keydown', (event) => {
   if (game.exploring) {
     if (event.key === 'm' || event.key === 'M') {
       openMap();
+      return;
+    }
+    if (event.key === 'j' || event.key === 'J') {
+      buttonById('letters').click();
+      return;
+    }
+    if (event.key === 'o' || event.key === 'O') {
+      openOptions();
       return;
     }
     if (event.key === 'Escape') pause();
