@@ -68,7 +68,7 @@ export const GAMES: readonly GameDef[] = [
     localTitle: 'オンセンセイ',
     tagline: 'Keep him perfectly relaxed: not too hot, not too cold, not too pruny.',
     country: 'japan',
-    stop: 'Onsen',
+    stop: 'Beppu',
     flag: '🇯🇵',
     emoji: '♨️',
     color: '#4fbf9f',
