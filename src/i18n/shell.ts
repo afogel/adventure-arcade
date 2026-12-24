@@ -67,7 +67,7 @@ const PAGES: Dicts = {
     // Stops on the trip
     Tokyo: '東京',
     Shibuya: '渋谷',
-    Onsen: '温泉',
+    Beppu: '別府',
     Kyoto: '京都',
     Nara: '奈良',
     Shinjuku: '新宿',
@@ -226,7 +226,7 @@ const PAGES: Dicts = {
     // Stops on the trip
     Tokyo: '도쿄',
     Shibuya: '시부야',
-    Onsen: '온천',
+    Beppu: '벳푸',
     Kyoto: '교토',
     Nara: '나라',
     Shinjuku: '신주쿠',
@@ -384,7 +384,7 @@ const PAGES: Dicts = {
     // Stops on the trip
     Tokyo: 'טוקיו',
     Shibuya: 'שיבויה',
-    Onsen: 'אונסן',
+    Beppu: 'בפו',
     Kyoto: 'קיוטו',
     Nara: 'נארה',
     Shinjuku: "שינג'וקו",
