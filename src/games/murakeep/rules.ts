@@ -1627,8 +1627,8 @@ function computeSeasonOutcome(state: GameState): SeasonResolutionOutcome {
   }
 
   let headline = raidRepelled
-    ? `Strait held! Net ${proj.netMon >= 0 ? '+' : ''}${String(proj.netMon)}文, Trust ${proj.trustDelta >= 0 ? '+' : ''}${String(proj.trustDelta)}★`
-    : `Breach on ${proj.threatLane.toUpperCase()} (-${String(castleDamage)}♥)! Net ${proj.netMon >= 0 ? '+' : ''}${String(proj.netMon)}文`;
+    ? `Strait held! Net ${proj.netMon >= 0 ? '+' : ''}${String(proj.netMon)} Mon, Trust ${proj.trustDelta >= 0 ? '+' : ''}${String(proj.trustDelta)}★`
+    : `Breach on ${proj.threatLane.toUpperCase()} (-${String(castleDamage)}♥)! Net ${proj.netMon >= 0 ? '+' : ''}${String(proj.netMon)} Mon`;
   if (capturedIslands.length > 0) {
     const first = getIslandDef(capturedIslands[0] ?? 0);
     headline = `${first?.name ?? 'Island'} seized! ${headline}`;
@@ -2203,9 +2203,23 @@ export function getAdvisorTip(state: GameState): AdvisorTip {
     const def = getIslandDef(claimable.id);
     return {
       badge: state.season === 1 ? 'STEP 1' : 'EXPAND',
-      text: `Tap glowing ${def?.name ?? 'island'} on the map to claim it for ${String(getClaimCost(state, claimable.id))}文!`,
+      text: `Tap glowing ${def?.name ?? 'island'} on the map to claim it for ${String(getClaimCost(state, claimable.id))} Mon!`,
       focus: 'claim',
       targetIslandId: claimable.id,
+    };
+  }
+
+  // 2b. Oda blockade nudge when a gift can lift it!
+  if (
+    state.factions.oda.standing <= -15 &&
+    !state.giftSentThisSeason &&
+    state.mon >= DIPLOMATIC_GIFT_COST
+  ) {
+    return {
+      badge: 'GIFT',
+      text: `Oda blockades trade (-18 Mon/turn) — open Noshima Hall to send a ${String(DIPLOMATIC_GIFT_COST)} Mon gift!`,
+      focus: 'bargain',
+      targetIslandId: null,
     };
   }
 
@@ -2232,7 +2246,7 @@ export function getAdvisorTip(state: GameState): AdvisorTip {
   // 5. Ready to roll the season!
   return {
     badge: state.season === 1 ? 'STEP 3' : 'READY',
-    text: `Ready! Tap SAIL S${String(state.season)} to collect ${proj.netMon >= 0 ? '+' : ''}${String(proj.netMon)}文 and advance the campaign.`,
+    text: `Ready! Tap SAIL S${String(state.season)} to collect ${proj.netMon >= 0 ? '+' : ''}${String(proj.netMon)} Mon and advance the campaign.`,
     focus: 'sail',
     targetIslandId: null,
   };
