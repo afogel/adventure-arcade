@@ -155,15 +155,19 @@
         }
       }
       /* the letters found so far, in the hand they were written in */
-      #notebook {
+      #journal-letters {
+        width: 100%;
+        max-height: 54cqh;
+        overflow-y: auto;
+        text-align: left;
+      }
+      #notebook,
+      #house-notes {
         margin: 0;
         padding: 0;
         list-style: none;
-        max-height: 50cqh;
-        overflow-y: auto;
-        text-align: left;
         font-family: 'DotGothic16', 'Press Start 2P', monospace;
-        font-size: calc(var(--u) * 3.2);
+        font-size: calc(var(--u) * 3.1);
         line-height: 1.5;
       }
       #notebook-empty {
@@ -250,11 +254,15 @@
         flex: none;
         opacity: 0.72;
       }
-      #notebook li {
-        margin: 0 0 1em;
-        padding: 0.8em 1em;
+      #notebook li,
+      #house-notes li {
+        margin: 0 0 0.9em;
+        padding: 0.75em 1em;
         background: #e9dcc0;
         color: #2a1c12;
+      }
+      #house-notes li {
+        background: #d9ccb0;
       }
       #letters svg,
       #opts-btn svg,
@@ -513,6 +521,11 @@
         margin: 0;
         font-size: calc(var(--u) * 3.8);
       }
+      .clue-toggle {
+        margin-top: 0;
+        font-size: calc(var(--u) * 2.1);
+        padding: calc(var(--u) * 0.65) calc(var(--u) * 1.8);
+      }
       .puzzle-clues {
         margin: 0;
         padding: 0;
@@ -523,6 +536,19 @@
         font-size: calc(var(--u) * 2.5);
         color: #e9dcc0;
         text-align: center;
+      }
+      .puzzle-clues[hidden] {
+        display: none;
+      }
+      .journal-section-title {
+        font-size: calc(var(--u) * 2.3);
+        letter-spacing: 0.08em;
+        color: #f2c879;
+        margin: 0.8em 0 0.4em;
+        text-transform: uppercase;
+      }
+      .journal-section-title:first-child {
+        margin-top: 0.2em;
       }
       .puzzle-dials {
         display: flex;
@@ -701,7 +727,10 @@
         border-radius: 50%;
         background: radial-gradient(circle at 40% 38%, #cde68d, #80b04e 70%, transparent);
         opacity: 0;
-        transition: opacity 0.18s ease;
+        transform: scale(0.72);
+        transition:
+          opacity 0.25s ease,
+          transform 0.28s ease;
       }
       .tea-steam {
         position: absolute;
@@ -726,41 +755,6 @@
         gap: calc(var(--u) * 1.1);
         flex: 1;
         min-width: calc(var(--u) * 34);
-      }
-      .tea-steps {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: calc(var(--u) * 0.8);
-      }
-      .tea-step-pill {
-        font-size: calc(var(--u) * 2.1);
-        padding: calc(var(--u) * 0.45) calc(var(--u) * 0.9);
-        background: #14100d;
-        border: 0.14em solid #f3e9d833;
-        color: #b7aa94;
-      }
-      .tea-step-pill.active {
-        color: #1a120c;
-        background: var(--yellow);
-        border-color: var(--yellow);
-      }
-      .tea-step-pill.done {
-        color: #cde68d;
-        border-color: #7da65088;
-      }
-      .tea-whisk-track {
-        width: min(100%, calc(var(--u) * 34));
-        height: calc(var(--u) * 1.5);
-        background: #0d0a08;
-        border: 0.14em solid #f3e9d844;
-        padding: 0.1em;
-      }
-      .tea-whisk-fill {
-        width: 0%;
-        height: 100%;
-        background: linear-gradient(90deg, #689448, #b7df72);
-        transition: width 0.15s ease;
       }
       .tea-note {
         margin: 0;
@@ -868,7 +862,12 @@
           </div>
           <div id="journal-letters">
             <p id="notebook-empty" class="dim" data-i18n>No letters tucked away yet.</p>
+            <h2 id="clues-heading" class="journal-section-title" hidden data-i18n>
+              Letters &amp; clues
+            </h2>
             <ol id="notebook"></ol>
+            <h2 id="notes-heading" class="journal-section-title" hidden data-i18n>House notes</h2>
+            <ol id="house-notes"></ol>
           </div>
           <div id="journal-observations" hidden>
             <p class="journal-count"><span id="found">0</span>/<span id="of">0</span></p>
@@ -899,6 +898,8 @@
             >
             <span>&#9650; <em data-i18n>Stairs</em></span>
             <span><em style="color: #d9503b">&#10148;</em> <em data-i18n>Entry</em></span>
+            <span><em style="color: #d9503b">&#9670;</em> <em data-i18n>Unsolved</em></span>
+            <span><em style="color: #ffe14d">&#9679;</em> <em data-i18n>Glint</em></span>
           </div>
           <div class="map-foot">
             <span id="map-info" class="dim"></span>
@@ -910,7 +911,17 @@
       <div class="overlay" id="puzzlebox" hidden>
         <div class="panel">
           <h1 data-i18n>CEDAR PUZZLE BOX</h1>
-          <ul class="puzzle-clues">
+          <button
+            class="btn ghost clue-toggle"
+            id="puzzle-clues-toggle"
+            type="button"
+            aria-expanded="false"
+            aria-controls="puzzle-clues-list"
+            data-i18n
+          >
+            Recall clues
+          </button>
+          <ul class="puzzle-clues" id="puzzle-clues-list" hidden>
             <li data-i18n>I. Four corners of the warm iron brazier</li>
             <li data-i18n>II. Two merchant roofs linked by one alley</li>
             <li data-i18n>III. Seven oak treads climbing beside the stair chest</li>
@@ -941,7 +952,17 @@
       <div class="overlay" id="shrinelock" hidden>
         <div class="panel">
           <h1 data-i18n>HOUSEHOLD SHRINE LATCH</h1>
-          <ul class="puzzle-clues">
+          <button
+            class="btn ghost clue-toggle"
+            id="shrine-clues-toggle"
+            type="button"
+            aria-expanded="false"
+            aria-controls="shrine-clues-list"
+            data-i18n
+          >
+            Recall clues
+          </button>
+          <ul class="puzzle-clues" id="shrine-clues-list" hidden>
             <li data-i18n>I. Empty pegs along the entrance tool wall</li>
             <li data-i18n>II. Ink birds crossing the alcove pine</li>
             <li data-i18n>III. Red maple leaves adrift in the brimming garden basin</li>
@@ -995,15 +1016,6 @@
             </div>
             <div class="tea-controls">
               <p class="tea-note" id="tea-water-note"></p>
-              <div class="tea-steps">
-                <span class="tea-step-pill" id="tea-step-0" data-i18n>1. Water</span>
-                <span class="tea-step-pill" id="tea-step-1" data-i18n>2. Matcha</span>
-                <span class="tea-step-pill" id="tea-step-2" data-i18n>3. Whisk</span>
-                <span class="tea-step-pill" id="tea-step-3" data-i18n>4. Serve</span>
-              </div>
-              <div class="tea-whisk-track">
-                <div class="tea-whisk-fill" id="tea-whisk-fill"></div>
-              </div>
               <div class="puzzle-actions">
                 <button class="btn" id="tea-act" type="button"></button>
                 <button class="btn ghost" id="tea-close" type="button" data-i18n>FOLD AWAY</button>

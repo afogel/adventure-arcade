@@ -505,8 +505,8 @@ export const t = gameTranslator({
     'Silky jade crema foams across the whisk.': '細やかな翡翠色の泡が茶筅の先にふわりと立った。',
     'An iron-bound merchant ledger rests atop the storehouse chest, its last winter page folded down.':
       '蔵の長持の上に鉄金具の大福帳が置かれ、最後の冬の頁が折られている。',
-    'Storehouse ledger (House 1): "Stair box code 4-2-7 (brazier corners, two roofs, seven treads). Across the alley, the household shrine latch answers: one empty peg, three pine birds, one red maple leaf."':
-      '蔵の大福帳（一の家）：「階段小箱は四・二・七（火鉢の角、ふたつの屋根、七段の踏板）。路地の向こうの神棚は、空の釘ひとつ、松の鳥三羽、もみじ一枚」',
+    'Storehouse ledger (House 1): "The stair box opens to hearth corners, sister roofs, and the climbing oak treads. Across the alley, the shrine latch remembers what is missing on the tool wall, what crosses the alcove pine, and what drifts upon the garden basin."':
+      '蔵の大福帳（一の家）：「階段小箱は火鉢の隅、向かい合う屋根、そして上る楢の踏板に開く。路地の向こうの神棚は、道具壁の欠けた釘、床の間の松を渡る鳥、そして蹲に浮かぶ葉を覚えている。」',
     'A faded tea-master note tucked beside the cedar loft trunk.':
       '蔵二階の杉長持の傍らに、色褪せた茶人の覚書が挟まれている。',
     'Storehouse loft (House 1): "Draw cold spring water from the stone well, stir the tea-room ash, and whisk a quiet bowl of matcha before lighting the altar."':
@@ -893,6 +893,17 @@ export const t = gameTranslator({
       '真鍮の鍵が回り、裏庭の戸が路地へ開いた。いつでも灯りの家へ渡れるし、もう少し格子の家に留まってもいい。',
     'Every corner of the lattice house has been noticed in the winter light. Step across the alley into the second house whenever you are ready.':
       '冬の光の中、格子の家の隅々まで気づくことができた。いつでも路地の向こうの二軒目へ進める。',
+    'Recall clues': '手がかりを思い出す',
+    'Hide clues': '手がかりをしまう',
+    'Letters & clues': '手紙と手がかり',
+    'House notes': '家の覚書',
+    Unsolved: '未解決',
+    Glint: 'ひかり',
+    'A mechanism here still waits.': 'ここにはまだ動く仕掛けがある。',
+    'The window lamp catches the evening mist. Beneath the quiet eaves, both houses seem to exhale together.':
+      '窓辺の灯りが夕霧に浮かぶ。静かな軒の下で、二つの家がそっと息を合わせたようだった。',
+    'The brazier lamp warms the alcove ivory slip. Evening settles gently over the lattice house.':
+      '火鉢の灯りが床の間の象牙札を照らす。夕暮れが格子の家へ静かに満ちていく。',
   },
   ko: {
     Letters: '편지',
@@ -1416,8 +1427,8 @@ export const t = gameTranslator({
     'Silky jade crema foams across the whisk.': '대나무 차선 끝을 따라 고운 옥빛 거품이 피어난다.',
     'An iron-bound merchant ledger rests atop the storehouse chest, its last winter page folded down.':
       '곳간 상자 위에 무쇠 장식 상점 장부가 놓여 있고 마지막 겨울 쪽이 접혀 있다.',
-    'Storehouse ledger (House 1): "Stair box code 4-2-7 (brazier corners, two roofs, seven treads). Across the alley, the household shrine latch answers: one empty peg, three pine birds, one red maple leaf."':
-      '곳간 장부 (집 1): "계단 상자 번호는 4-2-7(화로 네 모서리, 두 지붕, 일곱 계단). 골목 건너편 신단 걸쇠의 답은 빈 못 하나, 소나무 새 세 마리, 붉은 단풍잎 하나."',
+    'Storehouse ledger (House 1): "The stair box opens to hearth corners, sister roofs, and the climbing oak treads. Across the alley, the shrine latch remembers what is missing on the tool wall, what crosses the alcove pine, and what drifts upon the garden basin."':
+      '곳간 장부 (집 1): "계단 상자는 화로의 모서리, 마주 보는 지붕, 그리고 오르는 참나무 계단에 열린다. 골목 건너 신단 걸쇠는 도구 벽의 빈 자리, 도코노마 소나무를 건너는 것, 그리고 정원 물받이에 떠도는 것을 기억한다."',
     'A faded tea-master note tucked beside the cedar loft trunk.':
       '다락 삼나무 궤짝 곁에 빛바랜 다인의 쪽지가 끼워져 있다.',
     'Storehouse loft (House 1): "Draw cold spring water from the stone well, stir the tea-room ash, and whisk a quiet bowl of matcha before lighting the altar."':
@@ -1805,6 +1816,17 @@ export const t = gameTranslator({
       '황동 열쇠가 돌아가며 정원 쪽문이 골목으로 열렸다. 준비되면 등불집으로 건너가거나, 격자집에 조금 더 머물러 보자.',
     'Every corner of the lattice house has been noticed in the winter light. Step across the alley into the second house whenever you are ready.':
       '겨울빛 아래 격자집의 모든 구석을 살펴보았다. 준비되면 골목 건너 둘째 집으로 들어서 보자.',
+    'Recall clues': '단서 떠올리기',
+    'Hide clues': '단서 접어두기',
+    'Letters & clues': '편지와 단서',
+    'House notes': '집안 기록',
+    Unsolved: '미해결',
+    Glint: '반짝임',
+    'A mechanism here still waits.': '이곳에는 아직 풀지 않은 장치가 기다리고 있다.',
+    'The window lamp catches the evening mist. Beneath the quiet eaves, both houses seem to exhale together.':
+      '창가의 등불이 저녁 안개를 비춘다. 고요한 처마 아래 두 집이 함께 숨을 내쉬는 듯하다.',
+    'The brazier lamp warms the alcove ivory slip. Evening settles gently over the lattice house.':
+      '화로 등불이 도코노마의 상아 쪽지를 따뜻하게 비춘다. 격자집에 저녁이 고요히 내려앉는다.',
   },
   he: {
     Letters: 'מכתבים',
@@ -2318,8 +2340,8 @@ export const t = gameTranslator({
     'Silky jade crema foams across the whisk.': 'קצף ירקרק ועדין עולה על פני מברשת הבמבוק.',
     'An iron-bound merchant ledger rests atop the storehouse chest, its last winter page folded down.':
       'פנקס סוחרים מחוזק בברזל נח על גבי תיבת המחסן, ודף החורף האחרון שלו מקופל.',
-    'Storehouse ledger (House 1): "Stair box code 4-2-7 (brazier corners, two roofs, seven treads). Across the alley, the household shrine latch answers: one empty peg, three pine birds, one red maple leaf."':
-      'פנקס המחסן (בית 1): "קוד תיבת המדרגות הוא 4-2-7 (פינות המחתה, שני גגות, שבע מדרגות). מעבר לסמטה, מנעול מקדש הבית נפתח לפי: יתד ריקה אחת, שלוש ציפורי אורן, עלה אדר אדום אחד."',
+    'Storehouse ledger (House 1): "The stair box opens to hearth corners, sister roofs, and the climbing oak treads. Across the alley, the shrine latch remembers what is missing on the tool wall, what crosses the alcove pine, and what drifts upon the garden basin."':
+      'פנקס המחסן (בית 1): "תיבת המדרגות נפתחת לפינות המחתה, לגגות האחיות, ולמדרגות האלון העולות. מעבר לסמטה, מנעול המקדש זוכר מה חסר על קיר הכלים, מה חוצה את אורן הגומחה, ומה צף על אגן הגן."',
     'A faded tea-master note tucked beside the cedar loft trunk.':
       'פתק דהוי של אמן תה תחוב לצד ארגז הארז שבעליית המחסן.',
     'Storehouse loft (House 1): "Draw cold spring water from the stone well, stir the tea-room ash, and whisk a quiet bowl of matcha before lighting the altar."':
@@ -2708,5 +2730,16 @@ export const t = gameTranslator({
       'מפתח הפליז מסתובב ושער הגן נפתח אל הסמטה. אפשר לעבור אל בית הפנסים כשתהיו מוכנים, או להישאר עוד קצת בבית הסורגים.',
     'Every corner of the lattice house has been noticed in the winter light. Step across the alley into the second house whenever you are ready.':
       'כל פינה בבית הסורגים הובחנה באור החורף. אפשר לחצות את הסמטה אל הבית השני כשתהיו מוכנים.',
+    'Recall clues': 'היזכרות ברמזים',
+    'Hide clues': 'הסתרת הרמזים',
+    'Letters & clues': 'מכתבים ורמזים',
+    'House notes': 'רשימות הבית',
+    Unsolved: 'לא פתור',
+    Glint: 'נצנוץ',
+    'A mechanism here still waits.': 'מנגנון במקום הזה עדיין ממתין.',
+    'The window lamp catches the evening mist. Beneath the quiet eaves, both houses seem to exhale together.':
+      'מנורת החלון לוכדת את ערפל הערב. תחת המרזבים השקטים, נראה ששני הבתים נושמים לרווחה יחד.',
+    'The brazier lamp warms the alcove ivory slip. Evening settles gently over the lattice house.':
+      'מנורת המחתה מחממת את פתק השנהב שבגומחה. הערב יורד בעדינות על בית הסורגים.',
   },
 });

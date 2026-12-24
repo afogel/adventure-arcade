@@ -37,10 +37,12 @@ import type { Detail } from './world';
 import { discoveredPlans, drawPlan, facing, groundOf, planOf, roomOf } from './plan';
 import type { PlanId, PlanRoomRect, PlanShortcutRect } from './plan';
 
-/** Points for each thing noticed, and for doing it all without dawdling. */
-const PER_FIND = 20000;
-const QUICK = 100000;
-const QUICK_LOSS_PER_SECOND = 250;
+/** Points for each observation and milestone — unhurried, centering the mystery over speed. */
+const PER_FIND = 100;
+const GATE_BONUS = 1000;
+const SEAL_BONUS = 2500;
+const TEA_BONUS = 500;
+const SPRING_TEA_BONUS = 250;
 const PREFS_KEY = 'tatamystery.prefs';
 const SCOPE_KEY = 'tatamystery.scope';
 
@@ -148,7 +150,7 @@ const DUSK_OUTDOOR = new Set([
 
 const puffs: { u: number; v: number; age: number }[] = [];
 const splashes: { u: number; v: number; age: number }[] = [];
-const inspectRings: { u: number; v: number; age: number }[] = [];
+const inspectRings: { u: number; v: number; age: number; kind: 'flavor' | 'clue' }[] = [];
 let tapCycle = 0;
 const lampPowers = new Map<string, number>();
 for (const [id, spec] of Object.entries(LANTERNS)) lampPowers.set(id, spec.off);
@@ -156,6 +158,14 @@ const puzzleDigits = [0, 0, 0];
 const shrineDigits = [0, 0, 0];
 let teaStep = 0;
 let teaWhisks = 0;
+
+function setCluesOpen(toggleId: string, listId: string, open: boolean): void {
+  const btn = buttonById(toggleId);
+  const list = byId(listId);
+  list.hidden = !open;
+  btn.setAttribute('aria-expanded', String(open));
+  btn.textContent = t(open ? 'Hide clues' : 'Recall clues');
+}
 
 function renderPuzzleDials(): void {
   for (let i = 0; i < 3; i++) {
@@ -179,25 +189,16 @@ function renderTeaCeremony(): void {
   const liquid = byId('tea-liquid');
   liquid.classList.toggle('water', teaStep === 1);
   liquid.classList.toggle('matcha', teaStep >= 2);
-  byId('tea-foam').style.opacity =
-    teaStep < 2 ? '0' : String(teaStep === 2 ? teaWhisks * 0.16 : 0.92);
+  const foam = byId('tea-foam');
+  foam.style.opacity = teaStep < 2 ? '0' : String(teaStep === 2 ? teaWhisks * 0.17 : 0.94);
+  foam.style.transform =
+    teaStep < 2 ? 'scale(0.72)' : `scale(${String(teaStep === 2 ? 0.72 + teaWhisks * 0.056 : 1)})`;
   byId('tea-steam').classList.toggle('on', teaStep >= 1);
-  byId('tea-whisk-fill').style.width =
-    teaStep < 2 ? '0%' : teaStep >= 3 ? '100%' : `${String((teaWhisks / 5) * 100)}%`;
-  for (let i = 0; i < 4; i++) {
-    const pill = byId(`tea-step-${String(i)}`);
-    pill.classList.toggle('active', teaStep === i);
-    pill.classList.toggle('done', teaStep > i);
-  }
   const btn = buttonById('tea-act');
   if (teaStep === 0) btn.textContent = t('LADLE WATER');
   else if (teaStep === 1) btn.textContent = t('SCOOP MATCHA');
-  else if (teaStep === 2) {
-    btn.textContent =
-      teaWhisks === 0 ? t('WHISK BOWL') : `${t('WHISK BOWL')} (${String(teaWhisks)}/5)`;
-  } else {
-    btn.textContent = t('SERVE MATCHA');
-  }
+  else if (teaStep === 2) btn.textContent = t('WHISK BOWL');
+  else btn.textContent = t('SERVE MATCHA');
 }
 
 function openPuzzle(): void {
@@ -206,6 +207,7 @@ function openPuzzle(): void {
   puzzleDigits[1] = 0;
   puzzleDigits[2] = 0;
   renderPuzzleDials();
+  setCluesOpen('puzzle-clues-toggle', 'puzzle-clues-list', false);
   byId('mapbook').hidden = true;
   byId('letterbook').hidden = true;
   byId('optsbook').hidden = true;
@@ -220,6 +222,7 @@ function openShrineLock(): void {
   shrineDigits[1] = 0;
   shrineDigits[2] = 0;
   renderShrineDials();
+  setCluesOpen('shrine-clues-toggle', 'shrine-clues-list', false);
   byId('mapbook').hidden = true;
   byId('letterbook').hidden = true;
   byId('optsbook').hidden = true;
@@ -293,8 +296,15 @@ function detailSound(kind: Detail['sound']): void {
 function currentDusk(): number {
   const progress = Math.min(1, Math.max(0, (Number(world.fact('found')) || 0) / TOTAL));
   const sealBonus = world.fact('seal-complete') === true ? 0.2 : 0;
+  const lampAnswer = isHouseOneMode()
+    ? world.fact('brazier-lamp-answered') === true
+      ? 0.06
+      : 0
+    : world.fact('flowerwin-lamp-answered') === true
+      ? 0.08
+      : 0;
   const placeBonus = DUSK_OUTDOOR.has(roomOf(world.state.at)) ? 0.12 : 0;
-  return Math.min(0.92, Math.max(0, progress * 0.72 + sealBonus + placeBonus));
+  return Math.min(0.92, Math.max(0, progress * 0.72 + sealBonus + lampAnswer + placeBonus));
 }
 
 const best = bestScore('tatamystery.best');
@@ -308,7 +318,6 @@ const game = need(
     canvas: canvasById('game'),
     marks: canvasById('marks'),
     say: byId('say'),
-    notebook: byId('notebook'),
     bag: byId('bag'),
     t,
     // the ways on are always lit: the houses are a walk, not a maze
@@ -433,6 +442,33 @@ const game = need(
           house1Soon = 2.0;
         }
       }
+      if (world.fact('alcove-shrine') === true) {
+        if (
+          !isHouseOneMode() &&
+          world.fact('lit-flowerwin') === true &&
+          world.fact('flowerwin-lamp-answered') !== true
+        ) {
+          world.set('flowerwin-lamp-answered', true);
+          haptic(14);
+          beep(392, 0.85, 'sine', 0.04);
+          beep(587.3, 1.0, 'sine', 0.032, 0, 0.14);
+          game.say(
+            'The window lamp catches the evening mist. Beneath the quiet eaves, both houses seem to exhale together.',
+          );
+        } else if (
+          isHouseOneMode() &&
+          world.fact('lit-brazier') === true &&
+          world.fact('brazier-lamp-answered') !== true
+        ) {
+          world.set('brazier-lamp-answered', true);
+          haptic(12);
+          beep(392, 0.75, 'sine', 0.036);
+          beep(587.3, 0.9, 'sine', 0.028, 0, 0.14);
+          game.say(
+            'The brazier lamp warms the alcove ivory slip. Evening settles gently over the lattice house.',
+          );
+        }
+      }
       if (!isHouseOneMode() && events.some((event) => event.type === 'ended')) finishSoon = 2.4;
     },
     onSaveFound: () => {
@@ -454,8 +490,6 @@ let house1Soon = 0;
 let house1Reason: 'gate' | 'house1' = 'gate';
 /** Seconds until the family-seal finale panel opens (0 = not yet). */
 let storySoon = 0;
-/** Seconds this visit has taken: kept in the world, so a visit carried on keeps its time. */
-let spent = 0;
 
 const found = (): number => Number(world.fact('found')) || 0;
 const foundHouse1 = (): number => {
@@ -531,7 +565,7 @@ function handleRoomTouch(at: { u: number; v: number }): boolean {
   for (const find of FINDS.get(walk.here) ?? []) {
     if (world.fact(`found-${find.id}`) !== true) continue;
     if (dist(find.u, find.v) <= (ring ? 0.04 : 0.09)) {
-      inspectRings.push({ u: at.u, v: at.v, age: 0 });
+      inspectRings.push({ u: at.u, v: at.v, age: 0, kind: 'clue' });
       haptic(6);
       beep(660, 0.25, 'sine', 0.03);
       game.say(NOTICED[find.id] ?? '');
@@ -540,7 +574,7 @@ function handleRoomTouch(at: { u: number; v: number }): boolean {
   }
   for (const one of ALIVE.get(walk.here) ?? []) {
     if (one.kind === 'steam' && dist(one.u, one.v) <= Math.max(0.05, one.r)) {
-      inspectRings.push({ u: at.u, v: at.v, age: 0 });
+      inspectRings.push({ u: at.u, v: at.v, age: 0, kind: 'clue' });
       puffs.push({ u: one.u, v: one.v, age: 0 });
       haptic(6);
       beep(220, 0.35, 'triangle', 0.025, -40);
@@ -548,7 +582,7 @@ function handleRoomTouch(at: { u: number; v: number }): boolean {
       return true;
     }
     if (one.kind === 'ripple' && dist(one.u, one.v) <= Math.max(0.05, one.r)) {
-      inspectRings.push({ u: at.u, v: at.v, age: 0 });
+      inspectRings.push({ u: at.u, v: at.v, age: 0, kind: 'clue' });
       splashes.push({ u: one.u, v: one.v, age: 0 });
       haptic(6);
       beep(780, 0.2, 'sine', 0.035, -180);
@@ -562,7 +596,7 @@ function handleRoomTouch(at: { u: number; v: number }): boolean {
     for (const detail of details) {
       if (detail.when !== undefined && !world.holds(detail.when)) continue;
       if (dist(detail.u, detail.v) <= detail.reach) {
-        inspectRings.push({ u: at.u, v: at.v, age: 0 });
+        inspectRings.push({ u: at.u, v: at.v, age: 0, kind: 'flavor' });
         haptic(6);
         detailSound(detail.sound);
         game.say(detail.say);
@@ -646,12 +680,55 @@ function showJournalTab(tab: 'letters' | 'notes'): void {
   tabNotes.setAttribute('aria-pressed', String(!lettersActive));
 }
 
+function isHouseTwoNote(note: string): boolean {
+  return (
+    note.includes('(House 2)') ||
+    note.startsWith('Altar sanctuary') ||
+    note.startsWith('Household shrine') ||
+    note.startsWith('Garden water basin') ||
+    note.startsWith('Tea room hearth') ||
+    note.startsWith('Kitchen tansu') ||
+    note.startsWith('Note by the altar')
+  );
+}
+
+function isHouseNote(note: string): boolean {
+  return (
+    note.startsWith('Brazier room chest') ||
+    note.startsWith('Kitchen tansu') ||
+    note.startsWith('Storehouse loft trunk')
+  );
+}
+
+function renderJournalNotes(): void {
+  const unique = [...new Set(world.state.notes)].filter(
+    (note) => !isHouseOneMode() || !isHouseTwoNote(note),
+  );
+  const clues: string[] = [];
+  const houseNotes: string[] = [];
+  for (const note of unique) {
+    if (isHouseNote(note)) houseNotes.push(note);
+    else clues.push(note);
+  }
+  const toItems = (list: readonly string[]): HTMLLIElement[] =>
+    list.map((note) => {
+      const li = document.createElement('li');
+      li.textContent = t(note);
+      return li;
+    });
+  byId('notebook').replaceChildren(...toItems(clues));
+  byId('house-notes').replaceChildren(...toItems(houseNotes));
+  byId('clues-heading').hidden = clues.length === 0;
+  byId('notes-heading').hidden = houseNotes.length === 0;
+  byId('notebook-empty').hidden = unique.length > 0;
+}
+
 function showFound(): void {
   byId('found').textContent = String(activeFound());
   byId('of').textContent = String(activeTotal());
   byId('room-name').textContent = t(ROOMS[world.state.at] ?? '');
   byId('letters').classList.toggle('unread', unreadNotes);
-  byId('notebook-empty').hidden = world.state.notes.length > 0;
+  renderJournalNotes();
   renderObservations();
 }
 
@@ -731,7 +808,6 @@ function begin(fresh: boolean): void {
   syncSeen();
   syncLanternsNow();
   applyPrefs();
-  spent = Number(world.fact('spent')) || 0;
   showFound();
 }
 
@@ -751,14 +827,13 @@ function pause(): void {
 function finish(reason: 'seal' | 'seen' | 'gate' | 'house1' = 'seen'): void {
   if (reason === 'seen') storySoon = 0;
   const chapterOne = reason === 'gate' || reason === 'house1';
-  const sealBonus = world.fact('seal-complete') === true ? 500 : 0;
-  const teaBonus = world.fact('tea-prepared') === true ? 150 : 0;
-  const score = Math.round(
-    activeFound() * PER_FIND +
-      sealBonus +
-      teaBonus +
-      Math.max(0, QUICK - spent * QUICK_LOSS_PER_SECOND),
-  );
+  const gateBonus = world.fact('gate-open') === true ? GATE_BONUS : 0;
+  const sealBonus = !chapterOne && world.fact('seal-complete') === true ? SEAL_BONUS : 0;
+  const teaBonus =
+    !chapterOne && world.fact('tea-prepared') === true
+      ? TEA_BONUS + (world.fact('tea-spring-water') === true ? SPRING_TEA_BONUS : 0)
+      : 0;
+  const score = activeFound() * PER_FIND + gateBonus + sealBonus + teaBonus;
   if (score > best.read()) best.save(score);
   byId('done-title').textContent = t(
     chapterOne
@@ -845,10 +920,9 @@ function update(dt: number): void {
   for (const splash of splashes) splash.age += dt;
   while (splashes[0] && splashes[0].age > 1.0) splashes.shift();
   for (const ring of inspectRings) ring.age += dt;
-  while (inspectRings[0] && inspectRings[0].age > 0.55) inspectRings.shift();
-  if (game.exploring) {
-    spent += dt;
-    world.set('spent', Math.round(spent));
+  for (let i = inspectRings.length - 1; i >= 0; i--) {
+    const ring = inspectRings[i];
+    if (ring && ring.age > (ring.kind === 'flavor' ? 0.45 : 0.58)) inspectRings.splice(i, 1);
   }
   if (storySoon > 0 && finishSoon === 0) {
     storySoon -= dt;
@@ -913,21 +987,22 @@ function syncSeen(): void {
   }
 }
 
-function pendingRooms(): Set<string> {
-  const out = new Set<string>();
+function pendingRooms(): { glints: Set<string>; puzzles: Set<string> } {
+  const glints = new Set<string>();
+  const puzzles = new Set<string>();
   for (const stop of STOPS) {
+    if (isHouseOneMode() && !isHouseOne(stop.id)) continue;
     const room = roomOf(stop.id);
     if (!seen.has(room)) continue;
+    const puzzleFact = PUZZLE_ROOMS[stop.id];
+    if (puzzleFact !== undefined && world.fact(puzzleFact) !== true) {
+      puzzles.add(room);
+    }
     const hasFind = (FINDS.get(stop.id) ?? []).some(
       (item) => world.fact(`found-${item.id}`) !== true,
     );
     if (hasFind) {
-      out.add(room);
-      continue;
-    }
-    const puzzleFact = PUZZLE_ROOMS[stop.id];
-    if (puzzleFact !== undefined && world.fact(puzzleFact) !== true) {
-      out.add(room);
+      glints.add(room);
       continue;
     }
     const place = WORLD.places.find((one) => one.id === stop.id);
@@ -935,9 +1010,9 @@ function pendingRooms(): Set<string> {
       const hotspot = place?.hotspots.find((one) => one.id === entry.id);
       return hotspot !== undefined && world.holds(hotspot.when);
     });
-    if (hasNote) out.add(room);
+    if (hasNote) glints.add(room);
   }
-  return out;
+  return { glints, puzzles };
 }
 
 function resolveVisitedStop(roomId: string): string | null {
@@ -990,7 +1065,8 @@ function renderMap(): void {
     {
       plan: mapPlan,
       detailed: true,
-      pendingRooms: pending,
+      pendingRooms: pending.glints,
+      puzzleRooms: pending.puzzles,
       selected: selectedRoom,
       ...(isHouseOneMode() ? {} : { crossLabels: { gate: t('H2'), alley: t('H1') } }),
       streetLabel: t(mapPlan.startsWith('one') ? 'Street' : 'Alley'),
@@ -1011,9 +1087,11 @@ function renderMap(): void {
       /^The ([a-z])/u,
       (_m, ch: string) => ch.toUpperCase(),
     );
-    const status = pending.has(selectedRoom)
-      ? t('Something small is still waiting here.')
-      : t('Everything here noticed.');
+    const status = pending.puzzles.has(selectedRoom)
+      ? t('A mechanism here still waits.')
+      : pending.glints.has(selectedRoom)
+        ? t('Something small is still waiting here.')
+        : t('Everything here noticed.');
     mapInfo.textContent = `${label} · ${status}`;
     const dest = selectedRoom === roomOf(at) ? null : resolveVisitedStop(selectedRoom);
     mapGo.hidden = dest === null;
@@ -1293,13 +1371,23 @@ function drawLife(marks: CanvasRenderingContext2D, frame: MarksFrame): void {
   for (const ring of inspectRings) {
     const at = walk.onScreen(ring.u, ring.v);
     if (at?.seen !== true) continue;
-    const k = ring.age / 0.55;
-    const radius = unit * (1.2 + k * 4.8);
-    marks.strokeStyle = `rgba(255,222,148,${String(0.75 * (1 - k) * clear)})`;
-    marks.lineWidth = unit * (0.45 * (1 - k * 0.5));
-    marks.beginPath();
-    marks.arc(at.x * wide, at.y * high, radius, 0, Math.PI * 2);
-    marks.stroke();
+    if (ring.kind === 'flavor') {
+      const k = ring.age / 0.45;
+      const radius = unit * (0.9 + k * 2.8);
+      marks.strokeStyle = `rgba(244,238,224,${String(0.42 * (1 - k) * clear)})`;
+      marks.lineWidth = unit * (0.28 * (1 - k * 0.45));
+      marks.beginPath();
+      marks.arc(at.x * wide, at.y * high, radius, 0, Math.PI * 2);
+      marks.stroke();
+    } else {
+      const k = ring.age / 0.58;
+      const radius = unit * (1.2 + k * 4.8);
+      marks.strokeStyle = `rgba(255,222,148,${String(0.78 * (1 - k) * clear)})`;
+      marks.lineWidth = unit * (0.48 * (1 - k * 0.5));
+      marks.beginPath();
+      marks.arc(at.x * wide, at.y * high, radius, 0, Math.PI * 2);
+      marks.stroke();
+    }
   }
 }
 
@@ -1460,6 +1548,13 @@ buttonById('puzzle-try').addEventListener('click', () => {
     game.say('The brass wheels catch. Count the house clues again.');
   }
 });
+buttonById('puzzle-clues-toggle').addEventListener('click', () => {
+  setCluesOpen(
+    'puzzle-clues-toggle',
+    'puzzle-clues-list',
+    byId('puzzle-clues-list').hidden === true,
+  );
+});
 buttonById('puzzle-close').addEventListener('click', () => {
   byId('puzzlebox').hidden = true;
 });
@@ -1483,6 +1578,13 @@ buttonById('shrine-try').addEventListener('click', () => {
     detailSound('wood');
     game.say('The tiny cedar latch holds fast. Count the signs across both houses again.');
   }
+});
+buttonById('shrine-clues-toggle').addEventListener('click', () => {
+  setCluesOpen(
+    'shrine-clues-toggle',
+    'shrine-clues-list',
+    byId('shrine-clues-list').hidden === true,
+  );
 });
 buttonById('shrine-close').addEventListener('click', () => {
   byId('shrinelock').hidden = true;

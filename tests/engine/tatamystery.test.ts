@@ -1378,3 +1378,50 @@ await test('House 1 mode counts 33 House 1 finds and keeps gate -> alley closed 
   world.set('scope-house1', false);
   assert.equal(hasAlley(), true, 'returning to Full house re-opens alley crossing immediately');
 });
+
+await test('storehouse ledger avoids verbatim code spoilers and drawPlan accepts puzzleRooms', () => {
+  const storehouse = WORLD.places.find((one) => one.id === 'storehouse');
+  assert.ok(storehouse);
+  const ledger = storehouse.hotspots.find((one) => one.id === 'storehouse-ledger');
+  assert.ok(ledger);
+  const noteEffect = ledger.act.find((effect) => 'note' in effect);
+  assert.ok(noteEffect && 'note' in noteEffect);
+  assert.equal(noteEffect.note.includes('4-2-7'), false, 'ledger should not spoil box code digits');
+  assert.equal(
+    noteEffect.note.includes('three pine birds'),
+    false,
+    'ledger should not spoil literal shrine count',
+  );
+  assert.equal(
+    noteEffect.note.includes('one empty peg'),
+    false,
+    'ledger should not spoil literal empty peg count',
+  );
+
+  // verify drawPlan draws both puzzleRooms (diamond) and pendingRooms (dot) without throwing
+  const calls: string[] = [];
+  const fakeCtx = new Proxy(
+    {},
+    {
+      get(_target, prop) {
+        if (typeof prop === 'string') {
+          if (prop === 'measureText') return (text: string) => ({ width: text.length * 6 });
+          return () => {
+            calls.push(prop);
+          };
+        }
+        return undefined;
+      },
+      set() {
+        return true;
+      },
+    },
+  ) as unknown as CanvasRenderingContext2D;
+  drawPlan(fakeCtx, [0, 0, 560, 220], 'boxstairs', 0, new Set(['street', 'boxstairs', 'front']), {
+    plan: 'one',
+    detailed: true,
+    puzzleRooms: new Set(['boxstairs']),
+    pendingRooms: new Set(['front']),
+  });
+  assert.ok(calls.includes('closePath'), 'diamond marker draws a closed diamond path');
+});
