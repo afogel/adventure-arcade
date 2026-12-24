@@ -165,6 +165,7 @@ const overTitle = byId('over-title');
 const overSub = byId('over-sub');
 const overStats = byId('over-stats');
 const unlockToast = byId('unlock-toast');
+const desktopRail = byId('desktop-rail');
 const howtoModal = byId('howto-modal');
 const ledgerModal = byId('ledger-modal');
 const ledgerTitle = byId('ledger-title');
@@ -231,6 +232,16 @@ function showUnlockToast(id: string, msg: string): void {
     unlockToast.hidden = true;
     unlockToastTimer = 0;
   }, 4200);
+}
+
+function showNotice(msg: string): void {
+  unlockToast.textContent = msg;
+  unlockToast.hidden = false;
+  if (unlockToastTimer !== 0) window.clearTimeout(unlockToastTimer);
+  unlockToastTimer = window.setTimeout(() => {
+    unlockToast.hidden = true;
+    unlockToastTimer = 0;
+  }, 2600);
 }
 
 function makeHelpToggle(flavorText: string): { btn: HTMLButtonElement; note: HTMLDivElement } {
@@ -722,7 +733,14 @@ function renderIslandSheet(): void {
         el('span', 'cta-price', isl.owner === 'player' ? 'DEFEND' : 'EXPAND'),
       );
       moveBtn.addEventListener('click', () => {
+        const before = projectSeason(state);
         if (assignFleet(state, other.id, isl.id)) {
+          const after = projectSeason(state);
+          if (after.laneDefense !== before.laneDefense) {
+            showNotice(
+              `${after.threatLane.toUpperCase()} DEF ${String(before.laneDefense)} → ${String(after.laneDefense)}${after.raidSafe ? '' : ' (EXPOSED!)'}`,
+            );
+          }
           flushEvents();
           syncAll();
         }
@@ -1311,9 +1329,15 @@ function renderCouncil(): void {
     giftBtn.disabled = !canSendDiplomaticGift(state, fid);
     giftBtn.addEventListener('click', () => {
       if (sendDiplomaticGift(state, fid)) {
+        const giftQuotes = {
+          mori: '“Good silver, Sea-Lord. Aki remembers who keeps our flank steady.”',
+          oda: '“A wise tribute. Keep the northern strait open and Nobunaga listens.”',
+          otomo: '“How gracious! Our merchants will toast Noshima in Funai tonight.”',
+          kurushima: '“Ha! Now that is proper sea-kin generosity — drinks on us!”',
+        } as const;
         lastCouncilSpeech = {
           who: `${spec.name} • Gift Accepted (+${String(DIPLOMATIC_GIFT_STANDING)})`,
-          quote: '“Your gesture is remembered across the strait.”',
+          quote: giftQuotes[fid],
         };
         flushEvents();
         syncAll();
@@ -1540,9 +1564,62 @@ function syncHud(): void {
   }
 }
 
+function renderDesktopRail(): void {
+  desktopRail.replaceChildren();
+  const owned = getPlayerIslands(state);
+  const forts2 = owned.filter((i) => i.fortLevel >= 2).length;
+  const maxStand = Math.max(0, ...FACTION_ORDER.map((fid) => state.factions[fid].standing));
+
+  add(desktopRail, el('div', 'rail-head', 'VICTORY PATHS'));
+  const vRow = (lbl: string, val: string): HTMLElement => {
+    const r = el('div', 'rail-row');
+    add(r, el('span', '', lbl), el('span', '', val));
+    return r;
+  };
+  add(
+    desktopRail,
+    vRow('Dominion', `${String(owned.length)}/6 · ${String(forts2)}/3 F2`),
+    vRow('Wealth', `${String(state.mon)}/${String(WEALTH_TARGET_MON)}`),
+    vRow('Kingmaker', `${String(maxStand)}/75 · ${String(owned.length)}/4`),
+    vRow('Survive', `${String(seasonYear(state))}/1588`),
+  );
+
+  add(desktopRail, el('div', 'rail-head', 'ISLANDS'));
+  for (const def of ISLANDS) {
+    const isl = getIsland(state, def.id);
+    if (!isl) continue;
+    const tag =
+      isl.owner === 'player'
+        ? `F${String(isl.fortLevel)}`
+        : isl.owner === 'rival'
+          ? `P${String(isl.rivalPower)}`
+          : isl.id === state.rivalClaimTargetId
+            ? '!'
+            : 'Open';
+    const btn = el('button', 'rail-jump');
+    btn.type = 'button';
+    add(btn, el('span', '', def.name), el('span', '', tag));
+    btn.style.color =
+      isl.owner === 'player'
+        ? '#ffd257'
+        : isl.owner === 'rival'
+          ? '#ff9c94'
+          : isl.id === state.rivalClaimTargetId
+            ? '#ff9c94'
+            : '#dfd0b6';
+    btn.addEventListener('click', () => {
+      state.selectedIslandId = def.id;
+      sheetOpen = true;
+      syncAll();
+    });
+    add(desktopRail, btn);
+  }
+}
+
 function syncAll(): void {
   syncHud();
   renderIslandSheet();
+  renderDesktopRail();
 }
 
 function showEndScreen(): void {

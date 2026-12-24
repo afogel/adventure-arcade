@@ -215,13 +215,14 @@
         color: var(--yellow);
       }
       #game {
-        flex: 1;
+        flex: 0 1 auto;
         min-height: 0;
         width: auto;
         height: auto;
         max-width: 100%;
-        max-height: 100%;
+        max-height: calc(100% - 42px);
         aspect-ratio: 368 / 270;
+        object-fit: contain;
         cursor: pointer;
         box-shadow: 0 0 36px rgba(0, 0, 0, 0.55);
       }
@@ -312,6 +313,60 @@
           right: 14px;
           width: 284px;
         }
+      }
+      #desktop-rail {
+        display: none;
+        position: absolute;
+        top: 52px;
+        left: 14px;
+        width: 230px;
+        background: linear-gradient(180deg, rgba(36, 22, 12, 0.94) 0%, rgba(18, 11, 7, 0.96) 100%);
+        border: 2px solid var(--brass);
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6);
+        padding: 10px;
+        flex-direction: column;
+        gap: 8px;
+        z-index: 4;
+      }
+      @media (min-width: 1100px) {
+        #desktop-rail {
+          display: flex;
+        }
+      }
+      .rail-head {
+        font-family: var(--pixel);
+        font-size: 8px;
+        color: var(--yellow);
+        letter-spacing: 0.4px;
+        border-bottom: 1px solid #4f351e;
+        padding-bottom: 4px;
+      }
+      .rail-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--ink);
+        gap: 6px;
+      }
+      .rail-jump {
+        width: 100%;
+        text-align: left;
+        font-family: var(--sans);
+        font-size: 11px;
+        font-weight: 700;
+        padding: 4px 6px;
+        background: #1a1009;
+        color: var(--ink);
+        border: 1px solid #4f351e;
+        cursor: pointer;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .rail-jump:hover {
+        border-color: var(--yellow);
       }
       .sheet-head {
         display: flex;
@@ -1871,6 +1926,8 @@
 
         <!-- 1-Time Progressive Disclosure Unlock Badge -->
         <div id="unlock-toast" hidden></div>
+
+        <aside id="desktop-rail"></aside>
 
         <!-- Contextual Island Action Sheet (slides up only when an island is tapped!) -->
         <section id="island-sheet" hidden></section>
