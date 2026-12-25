@@ -3,6 +3,31 @@ import { gameTranslator } from '../engine/i18n';
 
 export const t = gameTranslator({
   ja: {
+    'WATCH INTRO': 'イントロを見る',
+    'Ariel and Arielle arriving at Yoyokaku ryokan': '洋々閣旅館に到着したアリエルとアリエル',
+    'The rabbi celebrating with Ariel and Arielle': 'アリエルとアリエルを祝福するラビ',
+    'Not a long time ago, in a ryokan far, far away...':
+      'それほど昔でもない頃、はるか彼方の旅館にて…',
+    'EPISODE VIII': 'エピソード VIII',
+    OMAKASHER: 'おまカシャー',
+    'It was a time of great adventure. Two weary travellers, having crossed the lands of Japan, found themselves at the mercy of mysterious customs and unfamiliar delicacies.':
+      '大いなる冒険の時代であった。日本各地を旅してきた二人の旅人は、不思議な作法と見慣れぬ珍味の世界へと足を踏み入れた。',
+    'Their mission: to explore the unknown, avoid the treif, and survive the ancient art of Japanese hospitality.':
+      '二人の使命は、未知を旅し、非コーシャを避け、古き日本のおもてなしを生き抜くこと。',
+    'Little did they know, their greatest adventures were yet to come...':
+      'このとき二人はまだ知らなかった。最大の冒険がこれから始まることを…',
+    'KARATSU · YOYOKAKU RYOKAN': '唐津・洋々閣旅館',
+    'THE RYOKAN AT DUSK': '夕暮れの旅館',
+    'Beneath the twilight pines of Yoyokaku, Ariel and Arielle follow the stepping stones toward the glowing shoji lanterns of the old ryokan.':
+      '夕暮れの松が囲む洋々閣の庭。アリエルとアリエルは飛び石をたどり、障子あかりの灯る老舗旅館へと向かう。',
+    'THE RYOKAN ENTRANCE': '旅館の玄関',
+    'STEPPING INSIDE': 'いざ中へ',
+    'Across the warm stone threshold they step inside. Beyond the paper screens awaits an eight-course kaiseki feast—avoid the treif and fill your belly before the night runs out.':
+      'あたたかな石畳の玄関をくぐり抜ける。障子の先には全八品の懐石料理—非コーシャをよけて、夜が更ける前にお腹を満たそう。',
+    'THE KAISEKI ROOM': '懐石の間',
+    '"YATZATA TZADIK!"': '「ヤツァタ・ツァディク！」',
+    'The rabbi walks over to the table with a golden seal, beaming from ear to ear. "Yatzata tzadik! You kept it strictly kosher and passed the ryokan feast test!"':
+      'ラビが黄金の印を手に、満面の笑みで食卓へ歩み寄る。「ヤツァタ・ツァディク！完璧なコーシャだ、見事合格！」',
     'THE RABBI!': 'ラビが来た！',
     'THE RABBI CHECKS!': 'ラビがチェック！',
     'EVERY LID OFF, EVERY NAME ON': 'ふたは全部オープン、名前も全部表示',
@@ -178,6 +203,31 @@ export const t = gameTranslator({
     'pork omelette': '豚肉の卵焼き',
   },
   ko: {
+    'WATCH INTRO': '인트로 보기',
+    'Ariel and Arielle arriving at Yoyokaku ryokan': '요요카쿠 료칸에 도착한 아리엘과 아리엘',
+    'The rabbi celebrating with Ariel and Arielle': '아리엘과 아리엘을 축하하는 랍비',
+    'Not a long time ago, in a ryokan far, far away...':
+      '그리 오래되지 않은 옛날, 아주 멀고 먼 료칸에서…',
+    'EPISODE VIII': '에피소드 VIII',
+    OMAKASHER: '오마카셔',
+    'It was a time of great adventure. Two weary travellers, having crossed the lands of Japan, found themselves at the mercy of mysterious customs and unfamiliar delicacies.':
+      '위대한 모험의 시대였다. 일본 전역을 누빈 두 지친 여행자는 신비로운 예법과 낯선 진미들 앞에 서게 되었다.',
+    'Their mission: to explore the unknown, avoid the treif, and survive the ancient art of Japanese hospitality.':
+      '그들의 임무는 미지의 세계를 탐험하고, 비코셔를 피하며, 유서 깊은 일본의 환대 속에서 살아남는 것.',
+    'Little did they know, their greatest adventures were yet to come...':
+      '그들은 아직 몰랐다. 가장 위대한 모험이 이제 막 시작되려 한다는 것을…',
+    'KARATSU · YOYOKAKU RYOKAN': '가라쓰 · 요요카쿠 료칸',
+    'THE RYOKAN AT DUSK': '황혼의 료칸',
+    'Beneath the twilight pines of Yoyokaku, Ariel and Arielle follow the stepping stones toward the glowing shoji lanterns of the old ryokan.':
+      '황혼빛 소나무 아래, 아리엘과 아리엘은 징검다리를 따라 따뜻한 장지문 불빛이 반기는 요요카쿠 료칸으로 걸어간다.',
+    'THE RYOKAN ENTRANCE': '료칸 현관',
+    'STEPPING INSIDE': '안으로 들어서며',
+    'Across the warm stone threshold they step inside. Beyond the paper screens awaits an eight-course kaiseki feast—avoid the treif and fill your belly before the night runs out.':
+      '따뜻한 돌계단을 넘어 안으로 들어선다. 미닫이문 너머에는 8코스 가이세키 만찬이 기다린다—비코셔를 피하고 밤이 끝나기 전에 배를 채워라.',
+    'THE KAISEKI ROOM': '가이세키 방',
+    '"YATZATA TZADIK!"': '“야차타 차디크!”',
+    'The rabbi walks over to the table with a golden seal, beaming from ear to ear. "Yatzata tzadik! You kept it strictly kosher and passed the ryokan feast test!"':
+      '랍비가 황금 인장을 들고 환하게 웃으며 식탁으로 다가온다. “야차타 차디크! 완벽한 코셔예요, 료칸 만찬 시험 통과!”',
     'THE RABBI!': '랍비 등장!',
     'THE RABBI CHECKS!': '랍비가 확인 중!',
     'EVERY LID OFF, EVERY NAME ON': '뚜껑은 전부 열고, 이름은 전부 보이게',
@@ -353,6 +403,31 @@ export const t = gameTranslator({
     'pork omelette': '돼지고기 오믈렛',
   },
   he: {
+    'WATCH INTRO': 'צפו בפתיח',
+    'Ariel and Arielle arriving at Yoyokaku ryokan': 'אריאל ואריאל מגיעים לריוקאן יויוקאקו',
+    'The rabbi celebrating with Ariel and Arielle': 'הרב חוגג עם אריאל ואריאל',
+    'Not a long time ago, in a ryokan far, far away...':
+      'לא לפני זמן רב, בריוקאן רחוק, רחוק מאוד...',
+    'EPISODE VIII': 'פרק VIII',
+    OMAKASHER: 'אומכשר',
+    'It was a time of great adventure. Two weary travellers, having crossed the lands of Japan, found themselves at the mercy of mysterious customs and unfamiliar delicacies.':
+      'זאת הייתה תקופה של הרפתקאות גדולות. שני מטיילים עייפים שחצו את מרחבי יפן מצאו את עצמם מול מנהגים מסתוריים ומטעמים לא מוכרים.',
+    'Their mission: to explore the unknown, avoid the treif, and survive the ancient art of Japanese hospitality.':
+      'המשימה שלהם: לחקור את הלא נודע, להימנע מהטרף ולשרוד את אמנות האירוח היפנית העתיקה.',
+    'Little did they know, their greatest adventures were yet to come...':
+      'הם עוד לא ידעו שההרפתקאות הגדולות ביותר שלהם עוד לפניהם...',
+    'KARATSU · YOYOKAKU RYOKAN': 'קראצו · ריוקאן יויוקאקו',
+    'THE RYOKAN AT DUSK': 'הריוקאן בין הערביים',
+    'Beneath the twilight pines of Yoyokaku, Ariel and Arielle follow the stepping stones toward the glowing shoji lanterns of the old ryokan.':
+      'תחת עצי האורן של יויוקאקו בשעת דמדומים, אריאל ואריאל צועדים על אבני המדרך אל עבר אורות השוג׳י החמימים של הריוקאן העתיק.',
+    'THE RYOKAN ENTRANCE': 'הכניסה לריוקאן',
+    'STEPPING INSIDE': 'נכנסים פנימה',
+    'Across the warm stone threshold they step inside. Beyond the paper screens awaits an eight-course kaiseki feast—avoid the treif and fill your belly before the night runs out.':
+      'על מפתן האבן החמים הם נכנסים פנימה. מאחורי מחיצות הנייר מחכה סעודת קאיסקי של שמונה מנות—התרחקו מהטרף ושבעו לפני שנגמר הערב.',
+    'THE KAISEKI ROOM': 'חדר הקאיסקי',
+    '"YATZATA TZADIK!"': '"יצאת צדיק!"',
+    'The rabbi walks over to the table with a golden seal, beaming from ear to ear. "Yatzata tzadik! You kept it strictly kosher and passed the ryokan feast test!"':
+      'הרב ניגש אל השולחן עם חותמת זהב ומחייך מאוזן לאוזן. "יצאת צדיק! שמרת על כשרות למהדרין ועברת את מבחן הריוקאן!"',
     'THE RABBI!': 'הרב!',
     'THE RABBI CHECKS!': 'הרב בודק!',
     'EVERY LID OFF, EVERY NAME ON': 'כל המכסים יורדים, כל השמות מופיעים',
