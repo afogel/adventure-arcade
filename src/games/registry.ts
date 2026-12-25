@@ -80,7 +80,7 @@ export const GAMES: readonly GameDef[] = [
     localTitle: 'おまカシャー',
     tagline: 'A kaiseki dinner: swipe away the treif, eat until you are full.',
     country: 'japan',
-    stop: 'Kyoto',
+    stop: 'Karatsu',
     flag: '🇯🇵',
     emoji: '🥢',
     color: '#c98a2b',
