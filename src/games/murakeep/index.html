@@ -204,6 +204,69 @@
           radial-gradient(circle at 50% 45%, #165578 0%, #09273a 70%, #051622 100%);
         overflow: hidden;
       }
+      @media (max-width: 720px) {
+        #map-wrap {
+          justify-content: flex-start;
+          padding-top: 8px;
+          gap: 10px;
+        }
+      }
+      #mobile-deck {
+        display: none;
+        width: calc(100% - 16px);
+        flex-direction: column;
+        gap: 8px;
+      }
+      @media (max-width: 720px) {
+        #mobile-deck:not([hidden]) {
+          display: flex;
+        }
+      }
+      .mob-vic-row {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 5px;
+      }
+      .mob-vic-pill {
+        background: rgba(24, 14, 8, 0.92);
+        border: 1.5px solid var(--brass);
+        padding: 5px 4px;
+        text-align: center;
+        font-size: 10px;
+        font-weight: 800;
+        color: var(--ink);
+        line-height: 1.2;
+      }
+      .mob-vic-pill span {
+        display: block;
+        font-family: var(--pixel);
+        font-size: 6.5px;
+        color: var(--yellow);
+        margin-bottom: 2px;
+      }
+      .mob-isl-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 5px;
+      }
+      .mob-isl-btn {
+        background: rgba(22, 13, 8, 0.9);
+        border: 1.5px solid #4f351e;
+        padding: 7px 8px;
+        font-family: var(--sans);
+        font-size: 11px;
+        font-weight: 800;
+        color: var(--ink);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+        cursor: pointer;
+      }
+      .mob-isl-btn.race {
+        border-color: #ff5f57;
+        background: rgba(58, 16, 16, 0.92);
+      }
       .mastery-badge {
         display: inline-block;
         margin-top: 4px;
@@ -1935,7 +1998,7 @@
             <span id="year-lbl" class="d hide-xs" style="color: var(--muted)">1555</span>
           </button>
           <div class="stat-chip">
-            <span id="mon-val" class="v gold">190 Mon</span>
+            <span id="mon-val" class="v gold">190🪙</span>
             <span id="mon-delta" class="d hide-xs">+105</span>
           </div>
           <button id="trust-chip" class="stat-chip" type="button" title="Change Toll Policy">
@@ -1968,6 +2031,8 @@
         <div id="unlock-toast" hidden></div>
 
         <aside id="desktop-rail"></aside>
+
+        <section id="mobile-deck"></section>
 
         <!-- Contextual Island Action Sheet (slides up only when an island is tapped!) -->
         <section id="island-sheet" hidden></section>
@@ -2056,7 +2121,7 @@
           <div id="brief-card" class="brief-card"></div>
           <button id="brief-gamble" class="gamble-btn" type="button">
             <span>⛵ ESCORT GALLEON</span>
-            <span id="brief-gamble-val">+55 Mon · 🛡-12</span>
+            <span id="brief-gamble-val">+55🪙 · 🛡-12</span>
           </button>
           <div class="vic-kicker">WIN ANY 1 PATH · ⏳ 1588</div>
           <div id="brief-vic" class="vic-grid"></div>
@@ -2091,9 +2156,7 @@
             <div class="goal-pill">
               <span>👑 DOMINION</span><span>6 islands &amp; 3 Lv2+ forts (Season 6+)</span>
             </div>
-            <div class="goal-pill">
-              <span>💰 WEALTH</span><span>1,250 Mon &amp; 85% Trust</span>
-            </div>
+            <div class="goal-pill"><span>💰 WEALTH</span><span>1,250🪙 &amp; 85% Trust</span></div>
             <div class="goal-pill">
               <span>🤝 KINGMAKER</span><span>75 Standing &amp; 4 islands (Season 6+)</span>
             </div>
@@ -2149,7 +2212,7 @@
                 <span>👑 DOMINION</span><span>6 islands &amp; 3 Lv2+ forts (S6+)</span>
               </div>
               <div class="goal-pill">
-                <span>💰 WEALTH</span><span>1,250 Mon &amp; 85% Trust</span>
+                <span>💰 WEALTH</span><span>1,250🪙 &amp; 85% Trust</span>
               </div>
               <div class="goal-pill">
                 <span>🤝 KINGMAKER</span><span>75 Standing &amp; 4 islands (S6+)</span>
@@ -2185,7 +2248,7 @@
             <div id="council-grid" class="council-grid"></div>
             <div class="hall-foot">
               <button id="indep-btn" class="ghost-btn" type="button">
-                STAY INDEPENDENT (+50 Mon • +12★)
+                STAY INDEPENDENT (+50🪙 • +12★)
               </button>
             </div>
           </div>

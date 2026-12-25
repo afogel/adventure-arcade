@@ -166,6 +166,7 @@ const overSub = byId('over-sub');
 const overStats = byId('over-stats');
 const unlockToast = byId('unlock-toast');
 const desktopRail = byId('desktop-rail');
+const mobileDeck = byId('mobile-deck');
 const howtoModal = byId('howto-modal');
 const ledgerModal = byId('ledger-modal');
 const ledgerTitle = byId('ledger-title');
@@ -507,8 +508,8 @@ function districtChips(kind: Exclude<DistrictKind, 'none'>, levelIdx: 0 | 1): HT
   const def = spec.defenseBonus[levelIdx];
   const lev = spec.leverageBonus[levelIdx];
   const trust = spec.trustBonus[levelIdx];
-  if (toll > 0) out.push(chip(`+${String(toll)} Mon toll`, 'gold'));
-  if (trade > 0) out.push(chip(`+${String(trade)} Mon trade`, 'gold'));
+  if (toll > 0) out.push(chip(`+${String(toll)}🪙 toll`, 'gold'));
+  if (trade > 0) out.push(chip(`+${String(trade)}🪙 trade`, 'gold'));
   if (cap > 0) out.push(chip(`+${String(cap)} Cap`, 'cyan'));
   if (def > 0) out.push(chip(`DEF +${String(def)}`, 'green'));
   if (lev > 0) out.push(chip(`Bargain +${String(lev)}%`, 'cyan'));
@@ -574,7 +575,7 @@ function renderIslandSheet(): void {
       add(chipsRow, chip(`${fName} ${d1} · ${rName} ${d2}`, turf.delta < 0 ? 'red' : 'green'));
     }
   } else {
-    add(chipsRow, chip(`+${String(def.baseYield)} Mon/turn`, 'gold'));
+    add(chipsRow, chip(`+${String(def.baseYield)}🪙/turn`, 'gold'));
     if (isl.id === state.rivalClaimTargetId) {
       add(chipsRow, chip('⚠ RIVAL NEXT', 'red'));
     }
@@ -615,7 +616,7 @@ function renderIslandSheet(): void {
     const grid = el('div', 'sheet-actions single');
     const claimBtn = el('button', 'cta-btn primary');
     claimBtn.type = 'button';
-    add(claimBtn, el('span', '', labelText), el('span', 'cta-price', `${String(cost)} Mon`));
+    add(claimBtn, el('span', '', labelText), el('span', 'cta-price', `${String(cost)}🪙`));
     claimBtn.disabled = !canClaimIsland(state, isl.id);
     claimBtn.addEventListener('click', () => {
       if (claimIsland(state, isl.id)) {
@@ -633,7 +634,7 @@ function renderIslandSheet(): void {
     const grid = el('div', 'sheet-actions');
     const bribeBtn = el('button', 'cta-btn diplo');
     bribeBtn.type = 'button';
-    add(bribeBtn, el('span', '', '💰 Bribe'), el('span', 'cta-price', `${String(bribeCost)} Mon`));
+    add(bribeBtn, el('span', '', '💰 Bribe'), el('span', 'cta-price', `${String(bribeCost)}🪙`));
     bribeBtn.disabled = !canBribeRivalIsland(state, isl.id);
     bribeBtn.addEventListener('click', () => {
       if (bribeRivalIsland(state, isl.id)) {
@@ -667,7 +668,7 @@ function renderIslandSheet(): void {
       add(
         fBtn,
         el('span', '', `▲ Fort Lv${String(isl.fortLevel + 1)}`),
-        el('span', 'cta-price', `${String(fortCost)} Mon`),
+        el('span', 'cta-price', `${String(fortCost)}🪙`),
       );
       fBtn.disabled = state.mon < fortCost;
       fBtn.addEventListener('click', () => {
@@ -790,8 +791,8 @@ function renderDistrictModal(): void {
       maxed
         ? 'MAXED'
         : isBuilt
-          ? `▲ UPGRADE ${String(cost ?? 0)} Mon`
-          : `BUILD ${String(cost ?? 0)} Mon`,
+          ? `▲ UPGRADE ${String(cost ?? 0)}🪙`
+          : `BUILD ${String(cost ?? 0)}🪙`,
     );
     btn.type = 'button';
     btn.disabled = maxed || cost === null || state.mon < cost;
@@ -839,7 +840,7 @@ function renderTollModal(): void {
     add(
       chipsRow,
       chip(
-        `${sim.netMon >= 0 ? '+' : ''}${String(sim.netMon)} Mon/turn`,
+        `${sim.netMon >= 0 ? '+' : ''}${String(sim.netMon)}🪙/turn`,
         sim.netMon >= 0 ? 'gold' : 'red',
       ),
       chip(
@@ -922,7 +923,7 @@ function renderNavyModal(): void {
         const rBtn = el(
           'button',
           'pill-btn gold',
-          rCost === 0 ? '🔧 FREE' : `🔧 ${String(rCost)} Mon`,
+          rCost === 0 ? '🔧 FREE' : `🔧 ${String(rCost)}🪙`,
         );
         rBtn.type = 'button';
         rBtn.addEventListener('click', () => {
@@ -966,11 +967,11 @@ function renderNavyModal(): void {
       add(
         chipsRow,
         chip(`${String(spec.power)}P`, 'gold'),
-        chip(`-${String(spec.upkeep)} Mon/t`, 'red'),
-        chip(`+${String(spec.escortBonus)} Mon escort`, 'green'),
+        chip(`-${String(spec.upkeep)}🪙/t`, 'red'),
+        chip(`+${String(spec.escortBonus)}🪙 escort`, 'green'),
       );
       add(meta, el('div', 'fleet-title', spec.name), chipsRow);
-      const btn = el('button', 'pill-btn gold', `${String(cost)} Mon`);
+      const btn = el('button', 'pill-btn gold', `${String(cost)}🪙`);
       btn.type = 'button';
       btn.disabled = !canCommissionShip(state, kind);
       btn.addEventListener('click', () => {
@@ -1024,7 +1025,7 @@ function renderNavyModal(): void {
       const btn = el(
         'button',
         owned ? 'ghost-btn' : 'ghost-btn primary',
-        owned ? 'RESEARCHED' : `UNLOCK ${String(cost)} Mon`,
+        owned ? 'RESEARCHED' : `UNLOCK ${String(cost)}🪙`,
       );
       btn.type = 'button';
       btn.disabled = owned || state.mon < cost;
@@ -1074,7 +1075,7 @@ function renderLedgerModal(): void {
     ledgerGrid,
     row(
       '💰 NET',
-      `${led.netMon >= 0 ? '+' : ''}${String(led.netMon)} Mon`,
+      `${led.netMon >= 0 ? '+' : ''}${String(led.netMon)}🪙`,
       led.netMon >= 0 ? 'gold' : 'bad',
     ),
     row(
@@ -1091,10 +1092,10 @@ function renderLedgerModal(): void {
     ),
   );
   if (led.monopolyBonus > 0) {
-    add(ledgerGrid, row('🔗 MONOPOLY', `+${String(led.monopolyBonus)} Mon`, 'gold'));
+    add(ledgerGrid, row('🔗 MONOPOLY', `+${String(led.monopolyBonus)}🪙`, 'gold'));
   }
   if (led.galleonEarned > 0) {
-    add(ledgerGrid, row('⛵ GALLEON', `+${String(led.galleonEarned)} Mon`, 'gold'));
+    add(ledgerGrid, row('⛵ GALLEON', `+${String(led.galleonEarned)}🪙`, 'gold'));
   }
   if (led.capturedCount > 0) {
     add(ledgerGrid, row('⚑ CAPTURED', `+${String(led.capturedCount)}🏝`, 'good'));
@@ -1105,7 +1106,7 @@ function renderLedgerModal(): void {
   ledgerBreakdown.hidden = true;
   ledgerHelp.classList.remove('open');
   ledgerBreakdown.textContent = led.breakdown
-    .map((b) => `${b.label}: ${b.value >= 0 ? '+' : ''}${String(b.value)} Mon`)
+    .map((b) => `${b.label}: ${b.value >= 0 ? '+' : ''}${String(b.value)}🪙`)
     .join('  •  ');
 }
 
@@ -1117,8 +1118,8 @@ function renderBriefModal(): void {
   const gamblePay = proj.otomoGalleon ? 80 : 55;
   briefGamble.classList.toggle('active', state.galleonGamble);
   briefGambleVal.textContent = state.galleonGamble
-    ? `✓ +${String(gamblePay)} Mon · 🛡-12`
-    : `+${String(gamblePay)} Mon · 🛡-12`;
+    ? `✓ +${String(gamblePay)}🪙 · 🛡-12`
+    : `+${String(gamblePay)}🪙 · 🛡-12`;
 
   briefCard.replaceChildren();
   const head = el('div', 'draft-top');
@@ -1133,13 +1134,13 @@ function renderBriefModal(): void {
       proj.raidSafe ? 'green' : 'red',
     ),
     chip(
-      `💰 ${proj.netMon >= 0 ? '+' : ''}${String(proj.netMon)} Mon`,
+      `💰 ${proj.netMon >= 0 ? '+' : ''}${String(proj.netMon)}🪙`,
       proj.netMon >= 0 ? 'gold' : 'red',
     ),
   );
-  if (proj.monopolyBonus > 0) add(chipsRow, chip(`🔗 +${String(proj.monopolyBonus)} Mon`, 'gold'));
-  if (proj.odaBlockade) add(chipsRow, chip('☠ Oda −18 Mon', 'red'));
-  if (proj.otomoGalleon) add(chipsRow, chip('★ Otomo +20 Mon', 'green'));
+  if (proj.monopolyBonus > 0) add(chipsRow, chip(`🔗 +${String(proj.monopolyBonus)}🪙`, 'gold'));
+  if (proj.odaBlockade) add(chipsRow, chip('☠ Oda −18🪙', 'red'));
+  if (proj.otomoGalleon) add(chipsRow, chip('★ Otomo +20🪙', 'green'));
   if (proj.kurushimaAid) add(chipsRow, chip('⚔ Kurushima +20%', 'cyan'));
   add(briefCard, head, chipsRow, help.note);
 
@@ -1156,7 +1157,7 @@ function renderBriefModal(): void {
     ],
     [
       '💰 WEALTH',
-      `${String(state.mon)}/${String(WEALTH_TARGET_MON)} Mon · ★${String(Math.round(state.trust))}%/${String(WEALTH_TARGET_TRUST)}%`,
+      `${String(state.mon)}/${String(WEALTH_TARGET_MON)}🪙 · ★${String(Math.round(state.trust))}%/${String(WEALTH_TARGET_TRUST)}%`,
       (Math.min(1, state.mon / WEALTH_TARGET_MON) +
         Math.min(1, state.trust / WEALTH_TARGET_TRUST)) /
         2,
@@ -1207,51 +1208,51 @@ function pactTradeoffChips(offer: GameState['envoyOffers'][number]): {
 } {
   if (offer.isCapstone) {
     if (offer.factionId === 'mori')
-      return { get: [chip('+180 Mon', 'gold'), chip('Free Sekibune', 'cyan')], cost: [] };
+      return { get: [chip('+180🪙', 'gold'), chip('Free Sekibune', 'cyan')], cost: [] };
     if (offer.factionId === 'oda')
       return { get: [chip('Free Atakebune', 'cyan'), chip('Oda Truce', 'green')], cost: [] };
     if (offer.factionId === 'otomo')
-      return { get: [chip('+160 Mon', 'gold'), chip('★+20 Trust', 'green')], cost: [] };
+      return { get: [chip('+160🪙', 'gold'), chip('★+20 Trust', 'green')], cost: [] };
     return { get: [chip('Free Sekibune+Kohaya', 'cyan'), chip('+12% yields', 'gold')], cost: [] };
   }
   if (offer.sweetened) {
     if (offer.factionId === 'mori')
       return {
-        get: [chip('+125 Mon', 'gold'), chip('+38% Fleet', 'cyan'), chip('-10% builds', 'green')],
+        get: [chip('+125🪙', 'gold'), chip('+38% Fleet', 'cyan'), chip('-10% builds', 'green')],
         cost: [chip('ODA -16', 'red')],
       };
     if (offer.factionId === 'oda')
       return {
-        get: [chip('+25 Mon', 'gold'), chip('-36% costs', 'green'), chip('+12% Power', 'cyan')],
+        get: [chip('+25🪙', 'gold'), chip('-36% costs', 'green'), chip('+12% Power', 'cyan')],
         cost: [chip('★-8 Trust', 'red'), chip('MORI -16', 'red')],
       };
     if (offer.factionId === 'otomo')
       return {
-        get: [chip('+75 Mon', 'gold'), chip('★+22 Trust', 'green'), chip('+80% Trade', 'cyan')],
+        get: [chip('+75🪙', 'gold'), chip('★+22 Trust', 'green'), chip('+80% Trade', 'cyan')],
         cost: [chip('FAIR lock 3t', 'red'), chip('KURUSHIMA -14', 'red')],
       };
     return {
-      get: [chip('+85 Mon', 'gold'), chip('Free Sekibune', 'cyan'), chip('+24% Power', 'green')],
+      get: [chip('+85🪙', 'gold'), chip('Free Sekibune', 'cyan'), chip('+24% Power', 'green')],
       cost: [chip('OTOMO -10', 'red')],
     };
   }
   if (offer.factionId === 'mori')
     return {
-      get: [chip('+75 Mon', 'gold'), chip('+22% Fleet', 'cyan'), chip('3 turns')],
+      get: [chip('+75🪙', 'gold'), chip('+22% Fleet', 'cyan'), chip('3 turns')],
       cost: [chip('ODA -16', 'red'), chip('Raid +', 'red')],
     };
   if (offer.factionId === 'oda')
     return {
       get: [chip('Oda raids -35%', 'green'), chip('-25% Forts/Tech', 'cyan')],
-      cost: [chip('-25 Mon gift', 'red'), chip('★-8 Trust', 'red'), chip('MORI -16', 'red')],
+      cost: [chip('-25🪙 gift', 'red'), chip('★-8 Trust', 'red'), chip('MORI -16', 'red')],
     };
   if (offer.factionId === 'otomo')
     return {
-      get: [chip('+35 Mon', 'gold'), chip('★+14 Trust', 'green'), chip('+45% Trade', 'cyan')],
+      get: [chip('+35🪙', 'gold'), chip('★+14 Trust', 'green'), chip('+45% Trade', 'cyan')],
       cost: [chip('FAIR lock 3t', 'red'), chip('KURUSHIMA -14', 'red')],
     };
   return {
-    get: [chip('+45 Mon', 'gold'), chip('Free Kohaya', 'cyan'), chip('-15% ships', 'green')],
+    get: [chip('+45🪙', 'gold'), chip('Free Kohaya', 'cyan'), chip('-15% ships', 'green')],
     cost: [chip('OTOMO -10', 'red')],
   };
 }
@@ -1313,7 +1314,8 @@ function renderCouncil(): void {
     const dot = el('span', 'st-dot');
     dot.style.background = spec.color;
     const shortName = spec.name.split(' ')[0] ?? spec.name;
-    add(mon, dot, el('span', '', shortName));
+    const statusTag = fst.standing >= 30 ? ' ★' : fid === 'oda' && fst.standing <= -15 ? ' !' : '';
+    add(mon, dot, el('span', '', `${shortName}${statusTag}`));
     const val = el(
       'span',
       fst.standing < 0 ? 'st-val neg' : 'st-val',
@@ -1325,7 +1327,7 @@ function renderCouncil(): void {
       state.giftSentThisSeason ? 'SENT' : `GIFT ${String(DIPLOMATIC_GIFT_COST)}`,
     );
     giftBtn.type = 'button';
-    giftBtn.title = `Send ${String(DIPLOMATIC_GIFT_COST)} Mon gift (+${String(DIPLOMATIC_GIFT_STANDING)} standing, 1/season)`;
+    giftBtn.title = `Send ${String(DIPLOMATIC_GIFT_COST)}🪙 gift (+${String(DIPLOMATIC_GIFT_STANDING)} standing, 1/season)`;
     giftBtn.disabled = !canSendDiplomaticGift(state, fid);
     giftBtn.addEventListener('click', () => {
       if (sendDiplomaticGift(state, fid)) {
@@ -1369,7 +1371,7 @@ function renderCouncil(): void {
   councilGrid.replaceChildren();
   const canBid = canStartBiddingWar(state);
   const mult = state.level.id === 'noshima' ? 2 : 1;
-  indepBtn.textContent = `${t('STAY INDEPENDENT')} (+${String(25 * mult)} Mon · Trust +${String(6 * mult)}%)`;
+  indepBtn.textContent = `${t('STAY INDEPENDENT')} (+${String(25 * mult)}🪙 · Trust +${String(6 * mult)}%)`;
   indepBtn.disabled = state.phase !== 'planning' || state.envoyOffers.length === 0;
 
   state.envoyOffers.forEach((offer, idx) => {
@@ -1430,7 +1432,7 @@ function renderCouncil(): void {
     add(signBtn, el('span', '', offer.isCapstone ? t('CLAIM CHARTER') : t('SIGN PACT')));
     const cost = offer.isCapstone ? 0 : offer.sweetened ? spec.sweetMon : spec.baseMon;
     const cantAfford = cost < 0 && state.mon < -cost;
-    if (cantAfford) add(signBtn, el('span', 'btn-sub', `Need ${String(-cost)} Mon`));
+    if (cantAfford) add(signBtn, el('span', 'btn-sub', `Need ${String(-cost)}🪙`));
     signBtn.disabled = state.phase !== 'planning' || offer.walkedOut || cantAfford;
     signBtn.addEventListener('click', () => {
       if (signPact(state, offer.factionId)) {
@@ -1523,7 +1525,7 @@ function syncHud(): void {
 
   seasonLbl.textContent = `S${String(state.season)}/${String(state.level.seasons)}`;
   yearLbl.textContent = String(seasonYear(state));
-  monVal.textContent = `${String(state.mon)} Mon`;
+  monVal.textContent = `${String(state.mon)}🪙`;
   monDelta.textContent = `${proj.netMon >= 0 ? '+' : ''}${String(proj.netMon)}`;
   monDelta.className = proj.netMon < 0 ? 'd neg hide-xs' : 'd hide-xs';
   trustVal.textContent = `★${String(Math.round(state.trust))}%`;
@@ -1569,6 +1571,7 @@ function renderDesktopRail(): void {
   const owned = getPlayerIslands(state);
   const forts2 = owned.filter((i) => i.fortLevel >= 2).length;
   const maxStand = Math.max(0, ...FACTION_ORDER.map((fid) => state.factions[fid].standing));
+  const proj = projectSeason(state);
 
   add(desktopRail, el('div', 'rail-head', 'VICTORY PATHS'));
   const vRow = (lbl: string, val: string): HTMLElement => {
@@ -1583,6 +1586,9 @@ function renderDesktopRail(): void {
     vRow('Kingmaker', `${String(maxStand)}/75 · ${String(owned.length)}/4`),
     vRow('Survive', `${String(seasonYear(state))}/1588`),
   );
+  if (proj.monopolyBonus > 0) {
+    add(desktopRail, vRow('Monopoly Link', `+${String(proj.monopolyBonus)}🪙`));
+  }
 
   add(desktopRail, el('div', 'rail-head', 'ISLANDS'));
   for (const def of ISLANDS) {
@@ -1594,7 +1600,7 @@ function renderDesktopRail(): void {
         : isl.owner === 'rival'
           ? `P${String(isl.rivalPower)}`
           : isl.id === state.rivalClaimTargetId
-            ? '!'
+            ? 'RACE!'
             : 'Open';
     const btn = el('button', 'rail-jump');
     btn.type = 'button';
@@ -1616,10 +1622,65 @@ function renderDesktopRail(): void {
   }
 }
 
+function renderMobileDeck(): void {
+  if (sheetOpen || state.phase !== 'planning') {
+    mobileDeck.hidden = true;
+    return;
+  }
+  mobileDeck.hidden = false;
+  mobileDeck.replaceChildren();
+  const owned = getPlayerIslands(state);
+  const forts2 = owned.filter((i) => i.fortLevel >= 2).length;
+  const maxStand = Math.max(0, ...FACTION_ORDER.map((fid) => state.factions[fid].standing));
+
+  const vicRow = el('div', 'mob-vic-row');
+  const vp = (title: string, val: string): HTMLElement => {
+    const d = el('div', 'mob-vic-pill');
+    add(d, el('span', '', title), document.createTextNode(val));
+    return d;
+  };
+  add(
+    vicRow,
+    vp('DOMINION', `${String(owned.length)}/6 · ${String(forts2)}F`),
+    vp('WEALTH', `${String(state.mon)}/${String(WEALTH_TARGET_MON)}`),
+    vp('KING', `${String(maxStand)}/75`),
+    vp('YEAR', String(seasonYear(state))),
+  );
+  add(mobileDeck, vicRow);
+
+  const islGrid = el('div', 'mob-isl-grid');
+  for (const def of ISLANDS) {
+    const isl = getIsland(state, def.id);
+    if (!isl) continue;
+    const isRace = isl.owner === 'neutral' && isl.id === state.rivalClaimTargetId;
+    const tag =
+      isl.owner === 'player'
+        ? `F${String(isl.fortLevel)}`
+        : isl.owner === 'rival'
+          ? `P${String(isl.rivalPower)}`
+          : isRace
+            ? 'RACE!'
+            : 'Open';
+    const btn = el('button', isRace ? 'mob-isl-btn race' : 'mob-isl-btn');
+    btn.type = 'button';
+    add(btn, el('span', '', def.name.split(' ')[0] ?? def.name), el('span', '', tag));
+    btn.style.color =
+      isl.owner === 'player' ? '#ffd257' : isl.owner === 'rival' || isRace ? '#ff9c94' : '#dfd0b6';
+    btn.addEventListener('click', () => {
+      state.selectedIslandId = def.id;
+      sheetOpen = true;
+      syncAll();
+    });
+    add(islGrid, btn);
+  }
+  add(mobileDeck, islGrid);
+}
+
 function syncAll(): void {
   syncHud();
   renderIslandSheet();
   renderDesktopRail();
+  renderMobileDeck();
 }
 
 function showEndScreen(): void {
@@ -1677,7 +1738,7 @@ function showEndScreen(): void {
   const stats: readonly [string, string][] = [
     [t('FINAL SCORE'), String(state.score)],
     [t('ISLANDS HELD'), `${String(getPlayerIslands(state).length)}/8`],
-    [t('LIFETIME TRADE'), `${String(state.lifetimeTrade)} Mon`],
+    [t('LIFETIME TRADE'), `${String(state.lifetimeTrade)}🪙`],
     [t('RAIDS REPELLED'), String(state.raidsRepelled)],
     [t('PACTS / BID WARS'), `${String(state.pactsSigned)} / ${String(state.biddingWars)}`],
     [t('SEA TRUST'), `${String(Math.round(state.trust))}%`],
