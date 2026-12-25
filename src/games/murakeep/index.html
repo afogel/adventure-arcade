@@ -275,6 +275,21 @@
         overflow: hidden;
         text-overflow: ellipsis;
       }
+      @media (max-width: 720px) {
+        #advisor-pill {
+          width: calc(100% - 16px);
+          border-radius: 14px;
+          padding: 6px 12px 6px 6px;
+        }
+        .adv-text {
+          white-space: normal;
+          overflow: visible;
+          text-overflow: clip;
+          text-align: left;
+          line-height: 1.28;
+          font-size: 12px;
+        }
+      }
 
       /* 3. Contextual Island Action Sheet (hidden until an island is tapped!) */
       #island-sheet {
@@ -1710,6 +1725,31 @@
         display: grid;
         grid-template-columns: repeat(3, 1fr);
         gap: 6px;
+      }
+      @media (max-height: 700px), (max-width: 420px) {
+        #howto-modal .scroll-box {
+          padding: 12px 12px;
+          gap: 7px;
+        }
+        #howto-modal .goal-pill {
+          padding: 5px 7px;
+          font-size: 10.5px;
+          line-height: 1.2;
+        }
+        #howto-modal .lever-card {
+          padding: 6px 8px;
+          font-size: 11px;
+          line-height: 1.25;
+        }
+        #howto-modal .tide-pill {
+          padding: 4px 4px;
+          font-size: 9.5px;
+          line-height: 1.2;
+        }
+        #howto-modal .loop-step {
+          padding: 5px 4px;
+          font-size: 10px;
+        }
       }
       .tide-pill {
         background: #132230;
