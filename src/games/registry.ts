@@ -356,6 +356,19 @@ export const GAMES: readonly GameDef[] = [
     landscape: true,
   },
   {
+    slug: 'hanoitori',
+    title: 'Hanoitori!',
+    localTitle: 'ハノイトリ！',
+    tagline:
+      'Omoide Yokocho yakitori counter. Stack cuts by size like Towers of Hanoi, spark binchotan cascades, and combine grill specials with Ariel & Arielle.',
+    country: 'japan',
+    stop: 'Shinjuku',
+    flag: '🇯🇵',
+    emoji: '🍢',
+    color: '#d9532f',
+    maxScore: 200_000,
+  },
+  {
     slug: 'shokkenki',
     title: 'Shokkenki!',
     localTitle: 'ショッケンキ！',

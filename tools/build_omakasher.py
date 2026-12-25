@@ -372,6 +372,24 @@ def rabbi() -> Image.Image:
     return reduced
 
 
+# --- cutscene scenes -------------------------------------------------------------------------
+# Generated in Google Flow (sheets 950-952): Yoyokaku ryokan exterior at dusk, walking into the
+# genkan entrance, and the Chabad rabbi's "Yatzata Tzadik!" victory celebration in the kaiseki room.
+CUT_HEIGHT = 560
+CUT_QUALITY = 84
+CUT_SCENES = {
+    "RYOKAN_EXTERIOR_IMG": "950-omakasher-ryokan-exterior.jpg",
+    "RYOKAN_ENTRANCE_IMG": "951-omakasher-ryokan-entrance.jpg",
+    "WIN_RABBI_IMG": "952-omakasher-win-rabbi.jpg",
+}
+
+
+def cutscene_panel(name: str) -> Image.Image:
+    sheet = load(name)
+    width = round(CUT_HEIGHT * sheet.width / sheet.height)
+    return sheet.resize((width, CUT_HEIGHT), Image.Resampling.LANCZOS)
+
+
 # --- output ---------------------------------------------------------------------------------
 
 
@@ -404,18 +422,24 @@ def main() -> None:
         "HANDS_IMG": hand_image,
         "RABBI_IMG": rabbi(),
     }
+    cutscenes = {name: cutscene_panel(sheet) for name, sheet in CUT_SCENES.items()}
     PREVIEW.mkdir(parents=True, exist_ok=True)
     for name, image in images.items():
         image.save(PREVIEW / f"omakasher-{name.removesuffix('_IMG').lower()}.png", optimize=True)
+    for name, image in cutscenes.items():
+        image.save(PREVIEW / f"omakasher-{name.removesuffix('_IMG').lower().replace('_', '-')}.jpg", quality=CUT_QUALITY, optimize=True)
 
     cover = cover_of(frames)
     COVER.parent.mkdir(parents=True, exist_ok=True)
     cover.convert("RGB").save(COVER, optimize=True)
 
     uris = {name: data_uri(image) for name, image in images.items()}
+    for name, image in cutscenes.items():
+        uris[name] = data_uri(image, "JPEG", CUT_QUALITY)
+    all_images = {**images, **cutscenes}
     for name, uri in uris.items():
-        print(f"{name:12} {images[name].size[0]:4}x{images[name].size[1]:<4} {len(uri) // 1024:4} KB data URI")
-    print(f"{'total':12} {sum(len(u) for u in uris.values()) // 1024:14} KB")
+        print(f"{name:22} {all_images[name].size[0]:4}x{all_images[name].size[1]:<4} {len(uri) // 1024:4} KB data URI")
+    print(f"{'total':22} {sum(len(u) for u in uris.values()) // 1024:14} KB")
     print(f"dish atlas: {COLUMNS} columns x {-(-len(frames) // COLUMNS)} rows of {CELL[0]}x{CELL[1]}")
     print(f"hands top row = {hands_top} (in {ROOM_OUT[0]}x{ROOM_OUT[1]}): HANDS_Y in main.ts")
 

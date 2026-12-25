@@ -12,9 +12,9 @@ cabinet boots the game. No login. Save a name and your scores go on the leaderbo
 ## Run it locally
 
 ```bash
-npm install
+bun install
 cp .dev.vars.example .dev.vars   # sets the backoffice passcode for local use
-npm run dev                      # applies migrations to a local D1, then starts Astro
+bun run dev                      # applies migrations to a local D1, then starts Astro
 ```
 
 Open http://localhost:4321. The backoffice is at `/backoffice`.
@@ -205,6 +205,7 @@ python3 tools/build_seoulingo.py      # sheets 910-922 (plus Ariel & Arielle fro
 python3 tools/build_uzumaze.py        # sheets 910-913: Naruto Strait, boats & icons, couple portraits, cover
 python3 tools/build_aizomatch.py      # sheets 930-933: Bando Shoten workshop, shibori tools & folds, Master Bando & couple portraits, cover
 python3 tools/build_murakeep.py       # sheets 940-945: Geiyo Islands chart, towers/ships/keeps/entrepot/sekibune/carrack, cast portraits, candlelit council hall, cover
+python3 tools/build_hanoitori.py      # sheets 950-953: Omoide Yokocho yakitori grill backdrop, 4 Hanoi cuts + 4 specials/VIP, Ariel/Arielle/Chef portraits, cover
 python3 tools/build_shokkenki.py      # sheets 950-954: Ariel, Arielle, Ramen Chef & Tama-chan lucky cat portraits, 12 ramen/slot icons, Tokyo ramen alley backdrop, cover
 ```
 
@@ -216,9 +217,9 @@ sheets; the net, pond, wind pillars, rain and haze are still drawn in code.
 ## Checks
 
 ```bash
-npm run check        # binding types, Prettier, ESLint, astro check
-npm run test:engine  # unit tests for the engine and the language helpers (tests/engine/)
-npm run test:games   # replays every game and compares it with its recording (tests/games/)
+bun run check        # binding types, Prettier, ESLint, astro check
+bun run test:engine  # unit tests for the engine and the language helpers (tests/engine/)
+bun run test:games   # replays every game and compares it with its recording (tests/games/)
 ```
 
 CI runs all three, and the build, on every pull request and before every deploy.
@@ -227,15 +228,15 @@ CI runs all three, and the build, on every pull request and before every deploy.
 and seeded taps, swipes and key presses, and compares the canvas pixels, the page text and the
 scores reported with the recordings. CSS animations are held still for the run. A pure refactor
 must pass it unchanged; after an intended gameplay change, re-record with
-`npm run test:games:record`.
+`bun run test:games:record`.
 
 Pixels depend on the machine's text rendering and Chromium, so each recording notes the renderer
 it was made with. `--pixels auto` (what CI uses) compares pixels only on a matching machine and
-always checks the scores and page text; `node tools/game-replay.mjs stamp` notes this machine's
+always checks the scores and page text; `bun tools/game-replay.mjs stamp` notes this machine's
 renderer in the recordings that pass here. `--jobs 4` plays four games at once.
 
 The replay can't see the page's styles. After moving a game's CSS, run
-`node tools/style-check.mjs --base <git ref> <slug>`, which compares every element's computed
+`bun tools/style-check.mjs --base <git ref> <slug>`, which compares every element's computed
 style with the page at that ref.
 
 ## Build

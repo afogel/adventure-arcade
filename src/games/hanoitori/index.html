@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Hanoitori!</title>
+    <link rel="stylesheet" href="../engine/font.css" />
+    <link rel="stylesheet" href="../engine/base.css" />
+    <style>
+      /* Omoide Yokocho at night: charcoal dark, cedar brown, lantern red, tare gold. */
+      :root {
+        --bg: #140c0a;
+        --ink: #fff4df;
+        --red: #d9412e;
+        --yellow: #ffd257;
+        --panel: #261612;
+      }
+
+      #game {
+        background: #1a0f0c;
+      }
+      #hud {
+        z-index: 2;
+        padding: 1.4cqw 2.4cqw;
+        font-size: 4cqw;
+        background: linear-gradient(180deg, #1b0e0ae8 0%, #2a150ed4 85%, #12080600 100%);
+      }
+      #hud .hud-right {
+        display: flex;
+        align-items: center;
+        gap: 1.4cqw;
+      }
+      #hud small {
+        font-size: 2.1cqw;
+        color: #ffb88c;
+        margin-right: 1.2cqw;
+      }
+      #mute,
+      #pause {
+        pointer-events: auto;
+        font: inherit;
+        font-size: 3cqw;
+        padding: 0.35em 0.55em;
+        background: #3b1e14;
+        border: 0.25em solid var(--ink);
+        color: var(--ink);
+        box-shadow: 0.35cqw 0.35cqw 0 #000;
+        cursor: pointer;
+      }
+      #pause[hidden] {
+        display: none;
+      }
+
+      #coach {
+        position: absolute;
+        left: 2.5cqw;
+        right: 2.5cqw;
+        top: 125cqw;
+        height: 10.6cqw;
+        display: grid;
+        align-content: center;
+        text-align: center;
+        font-size: 2.05cqw;
+        line-height: 1.42;
+        color: var(--ink);
+        background: #140b09e8;
+        border: 0.55cqw solid #ffd25788;
+        padding: 0.4cqw 1.6cqw;
+        pointer-events: none;
+      }
+      #coach[hidden],
+      #kanpai[hidden] {
+        display: none;
+      }
+
+      #kanpai {
+        position: absolute;
+        left: 2.5cqw;
+        right: 2.5cqw;
+        bottom: 1.8cqw;
+        height: 10.4cqw;
+        font: inherit;
+        font-size: 3.8cqw;
+        line-height: 1;
+        color: #1f0e06;
+        background: var(--yellow);
+        border: 0.9cqw solid var(--ink);
+        box-shadow: 0.9cqw 0.9cqw 0 #000;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      #kanpai small {
+        display: block;
+        font-size: 2.1cqw;
+        margin-top: 0.35em;
+      }
+      #kanpai:disabled {
+        color: #fff4df99;
+        background: #361f18;
+        border-color: #fff4df55;
+        box-shadow: none;
+        cursor: default;
+      }
+      #kanpai.ready {
+        animation: kanpaiPulse 0.65s steps(2) infinite;
+      }
+      @keyframes kanpaiPulse {
+        50% {
+          background: #fff2aa;
+        }
+      }
+      #kanpai:not(:disabled):active {
+        transform: translate(0.5cqw, 0.5cqw);
+        box-shadow: 0.4cqw 0.4cqw 0 #000;
+      }
+
+      .overlay {
+        position: fixed;
+        z-index: 3;
+        padding: 2.4cqw;
+        background: #120907bf;
+      }
+      .panel {
+        padding: 2.1cqw 2.6cqw;
+        max-height: 96vh;
+        overflow-y: auto;
+      }
+      .panel h1 {
+        font-size: 5.6cqw;
+        margin: 0 0 0.25em;
+      }
+      .panel .amber {
+        color: #ffb88c;
+        font-size: 2.35cqw;
+        line-height: 1.45;
+        margin: 0 0 0.55em;
+      }
+      .panel .goal {
+        font-size: 2.45cqw;
+        line-height: 1.5;
+        color: var(--ink);
+        border: 0.5cqw dashed var(--yellow);
+        padding: 0.45em 0.4em;
+        margin: 0 0 0.55em;
+      }
+      .panel .story {
+        font-size: 2.35cqw;
+        line-height: 1.55;
+        color: var(--ink);
+        border: 0.5cqw dashed #fff4df66;
+        padding: 0.5em 0.45em;
+      }
+      .panel .rules {
+        font-size: 2.15cqw;
+        line-height: 1.45;
+        text-align: start;
+        margin: 0 0 0.45em;
+      }
+      .panel .specials {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.7cqw 1.6cqw;
+        margin-bottom: 0.55em;
+      }
+      .panel .specials div {
+        display: flex;
+        align-items: center;
+      }
+      .panel .rules .ico {
+        width: 7cqw;
+        height: 7cqw;
+        flex: none;
+        image-rendering: pixelated;
+        margin-right: 0.9cqw;
+      }
+      .panel .pick {
+        font-size: 2.35cqw;
+        margin: 0.2em 0 0.45em;
+      }
+      .btn {
+        color: #1f0e06;
+      }
+      .btn.ghost {
+        background: #47281e;
+        color: var(--ink);
+      }
+      .lvl {
+        font-size: 2.4cqw;
+        line-height: 1.4;
+        padding: 0.6em 0.1em;
+        border-width: 0.55cqw;
+      }
+      .lvl.l2 {
+        background: #ff5b3e;
+      }
+      .lvl small {
+        display: block;
+        font-size: 1.85cqw;
+        margin-top: 0.25em;
+        opacity: 0.85;
+      }
+      .panel .step {
+        font-size: 2.5cqw;
+        color: #ffb88c;
+        margin: 0 0 0.55em;
+      }
+      .panel .tale {
+        font-size: 2.55cqw;
+        line-height: 1.65;
+      }
+      #banner {
+        display: block;
+        width: 100%;
+        aspect-ratio: 640/196;
+        object-fit: cover;
+        object-position: center 26%;
+        border: 0.5cqw solid var(--ink);
+        margin: 0 0 0.9cqw;
+        image-rendering: pixelated;
+      }
+      .stage-head {
+        display: flex;
+        align-items: center;
+        gap: 2.4cqw;
+        margin: 0 0 1cqw;
+        text-align: start;
+      }
+      #stage-portrait {
+        width: 19cqw;
+        height: 19cqw;
+        flex: none;
+        background: #1a0f0c;
+        border: 0.55cqw solid var(--yellow);
+        image-rendering: pixelated;
+      }
+      .stage-head h1 {
+        font-size: 5cqw;
+        margin: 0;
+      }
+      .stage-head .step {
+        margin: 0 0 0.4em;
+      }
+      #stage-progress {
+        display: flex;
+        justify-content: center;
+        gap: 1.4cqw;
+        margin: 0 0 1.2cqw;
+      }
+      .pip {
+        width: 5cqw;
+        height: 2.2cqw;
+        background: #3d241c;
+        border: 0.4cqw solid #fff4df66;
+      }
+      .pip.done {
+        background: var(--yellow);
+        border-color: var(--ink);
+      }
+      .pip.now {
+        background: var(--red);
+        border-color: var(--yellow);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <canvas
+        id="game"
+        width="640"
+        height="960"
+        aria-label="Hanoitori! yakitori skewer cascade board"
+      ></canvas>
+      <div id="hud">
+        <div class="row">
+          <div><small data-i18n>SCORE</small><span id="score">0</span></div>
+          <div class="hud-right">
+            <button id="pause" type="button" hidden aria-label="Pause" data-i18n-attr="aria-label">
+              II
+            </button>
+            <button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+              SFX
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="coach" hidden></div>
+      <button id="kanpai" type="button" hidden disabled>
+        <span data-i18n>KANPAI!</span>
+        <small id="kanpai-note" data-i18n>towers and chains fill the mug</small>
+      </button>
+
+      <!-- Title screen -->
+      <div id="title" class="overlay">
+        <div class="panel">
+          <img
+            id="banner"
+            alt="Ariel and Arielle at an Omoide Yokocho yakitori counter"
+            data-i18n-attr="alt"
+          />
+          <h1 data-i18n>Hanoitori!</h1>
+          <p class="amber" data-i18n>
+            Omoide Yokocho, Shinjuku. Stack skewers by size and spark binchotan cascades!
+          </p>
+          <p class="goal" data-i18n="goal">
+            <span class="y">GOAL</span> Grill all <span class="r">7 ROUNDS</span> before moves run
+            out
+          </p>
+          <p class="rules" data-i18n="rules">
+            1. Move top cut onto a <span class="y">bigger or equal</span> cut.<br />
+            2. Stack <span class="y">4→3→2→1</span> (FAN) or
+            <span class="y">3 alike</span> (TARE).<br />
+            3. Specials move <span class="y">anywhere</span>—pair two for MEGA COMBOS!
+          </p>
+          <div class="rules specials">
+            <div><img class="ico" id="ico-fan" alt="" /><span data-i18n>4-3-2-1 tower</span></div>
+            <div><img class="ico" id="ico-tare" alt="" /><span data-i18n>3 of a kind</span></div>
+            <div><img class="ico" id="ico-yuzu" alt="" /><span data-i18n>4-stack / x2</span></div>
+            <div><img class="ico" id="ico-gold" alt="" /><span data-i18n>Chain x3+</span></div>
+          </div>
+          <p class="pick" data-i18n>PICK A HEAT</p>
+          <div class="levels">
+            <button class="lvl l0" data-level="0" data-i18n>
+              SHIO<small>x1</small><small data-i18n>generous moves</small>
+            </button>
+            <button class="lvl l1" data-level="1" data-i18n>
+              TARE<small>x1.5</small><small data-i18n>classic rush</small>
+            </button>
+            <button class="lvl l2" data-level="2" data-i18n>
+              BINCHOTAN<small>x2</small><small data-i18n>hot charcoal</small>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stage intro card -->
+      <div id="stage-card" class="overlay" hidden>
+        <div class="panel">
+          <div id="stage-progress"></div>
+          <div class="stage-head">
+            <img id="stage-portrait" alt="" />
+            <div>
+              <p class="step" id="stage-step"></p>
+              <h1 id="stage-name"></h1>
+            </div>
+          </div>
+          <p class="tale" id="stage-story"></p>
+          <p class="goal" id="stage-goal"></p>
+          <button class="btn" id="stage-go" type="button" data-i18n>GRILL!</button>
+        </div>
+      </div>
+
+      <!-- Pause menu -->
+      <div id="pause-overlay" class="overlay" hidden>
+        <div class="panel">
+          <h1 data-i18n>PAUSED</h1>
+          <div class="actions">
+            <button class="btn" id="resume-btn" type="button" data-i18n>RESUME</button>
+            <button class="btn ghost" id="leave-btn" type="button" data-i18n>LIBRARY</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game over / victory card -->
+      <div id="over" class="overlay" hidden>
+        <div class="panel">
+          <h1 id="over-title"></h1>
+          <p class="rank" id="rank"></p>
+          <div class="big" id="final">0</div>
+          <p class="sub" id="bestline"></p>
+          <p class="sub" id="breakdown"></p>
+          <p class="story" id="story"></p>
+          <div class="actions">
+            <button class="btn" id="again" type="button" data-i18n>AGAIN</button>
+            <button class="btn ghost" id="menu" type="button" data-i18n>LEVELS</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -1,11 +1,55 @@
 /** Keeping a long game on the device and with the arcade (engine/save.ts, lib/game-save.ts). */
 import assert from 'node:assert/strict';
-import { beforeEach, mock, test } from 'node:test';
+import { beforeEach, test } from 'node:test';
 
 import { cleanSave, MAX_SAVE_SIZE as SERVER_MAX } from '../../src/lib/game-save';
 import { FakeStorage, setGlobal } from './fakes';
 
 type Listener = (event: unknown) => void;
+
+interface PendingTimer {
+  id: number;
+  at: number;
+  fn: () => void;
+}
+
+const fakeTimers = {
+  now: 0,
+  nextId: 1,
+  queue: [] as PendingTimer[],
+  reset(): void {
+    this.now = 0;
+    this.nextId = 1;
+    this.queue = [];
+  },
+  tick(ms: number): void {
+    const target = this.now + ms;
+    while (this.queue.length > 0) {
+      this.queue.sort((a, b) => a.at - b.at || a.id - b.id);
+      const next = this.queue[0];
+      if (!next || next.at > target) break;
+      this.queue.shift();
+      this.now = next.at;
+      next.fn();
+    }
+    this.now = target;
+  },
+};
+
+setGlobal('setTimeout', (fn: (...args: unknown[]) => void, ms = 0, ...args: unknown[]): number => {
+  const id = fakeTimers.nextId++;
+  fakeTimers.queue.push({
+    id,
+    at: fakeTimers.now + Math.max(0, ms),
+    fn: () => {
+      fn(...args);
+    },
+  });
+  return id;
+});
+setGlobal('clearTimeout', (id: number): void => {
+  fakeTimers.queue = fakeTimers.queue.filter((t) => t.id !== id);
+});
 
 /** What the game told the arcade, and what the arcade says back. */
 let told: Record<string, unknown>[] = [];
@@ -53,8 +97,7 @@ beforeEach(() => {
   page.hidden = false;
   storage = new FakeStorage();
   setGlobal('localStorage', storage);
-  mock.timers.reset();
-  mock.timers.enable({ apis: ['setTimeout'] });
+  fakeTimers.reset();
 });
 
 const at = (seconds: number): string => new Date(1_800_000_000_000 + seconds * 1000).toISOString();
@@ -100,11 +143,11 @@ await test('save keeps it on the device at once and tells the arcade a moment la
   assert.equal(told.length, 0);
   now += 1000;
   slot.save({ at: 'hall' }, 0.5);
-  mock.timers.tick(2000);
+  fakeTimers.tick(2000);
   assert.deepEqual(told, [
     { type: 'arcade:save', save: { v: 3, at: at(1), progress: 0.5, data: { at: 'hall' } } },
   ]);
-  mock.timers.tick(5000);
+  fakeTimers.tick(5000);
   assert.equal(told.length, 1);
 });
 
@@ -152,7 +195,7 @@ await test('sync keeps the device’s save when that is the later one, or nothin
   assert.equal(await asked, null);
   assert.equal(slot.load()?.data, 'here');
   const silent = slot.sync();
-  mock.timers.tick(2000);
+  fakeTimers.tick(2000);
   assert.equal(await silent, null);
   const none = slot.sync();
   const second = told.filter((message) => message['type'] === 'arcade:load').at(-1)?.['ask'];
@@ -165,13 +208,13 @@ await test('sync asks again until the arcade is listening, and stops once it has
   const asked = slot.sync();
   const asks = (): number => told.filter((message) => message['type'] === 'arcade:load').length;
   assert.equal(asks(), 1);
-  mock.timers.tick(600);
-  mock.timers.tick(600);
+  fakeTimers.tick(600);
+  fakeTimers.tick(600);
   assert.equal(asks(), 3);
   const ask = told[0]?.['ask'];
   answer({ type: 'arcade:saved', ask, save: { v: 1, at: at(0), progress: 0, data: 'there' } });
   assert.equal((await asked)?.data, 'there');
-  mock.timers.tick(5000);
+  fakeTimers.tick(5000);
   assert.equal(asks(), 3);
 });
 

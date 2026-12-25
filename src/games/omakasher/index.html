@@ -9,6 +9,7 @@
     <title>Omakasher</title>
     <link rel="stylesheet" href="../engine/font.css" />
     <link rel="stylesheet" href="../engine/base.css" />
+    <link rel="stylesheet" href="../engine/cutscene.css" />
     <style>
       /* Lantern-lit private room at night: lacquer red, gold, tatami green. One fixed dark theme (it's a game screen). */
       :root {
@@ -16,6 +17,7 @@
         --ink: #fff3dc;
         --red: #c8322f;
         --yellow: #ffd257;
+        --gold: #ffd257;
         --panel: #24140e;
       }
       #game {
@@ -76,6 +78,267 @@
       .btn.ghost {
         background: #4a2c1f;
       }
+      #watch-intro {
+        margin-top: 0.9em;
+        font-size: 2.5cqw;
+        padding: 0.7em 1.2em;
+        color: #ffe9c9;
+      }
+      /* Win cutscene overrides on engine/cutscene.css */
+      #cut {
+        background: #120b08;
+      }
+      #cut-art {
+        image-rendering: pixelated;
+      }
+      #cut-words {
+        background: linear-gradient(#120b08eb 52%, #120b0800);
+      }
+      #cut-place {
+        color: #ffcf87;
+        padding-inline-end: 22cqw;
+      }
+      #cut-name {
+        color: #ffd257;
+        font-size: 4cqw;
+        padding-inline-end: 22cqw;
+      }
+      /* Star Wars-style opening crawl & ryokan entrance cutscene */
+      #sw-cut {
+        position: fixed;
+        inset: 0;
+        z-index: 4;
+        background: #04060f;
+        cursor: pointer;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+      #sw-cut[hidden] {
+        display: none;
+      }
+      #sw-stars {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(ellipse at 50% 30%, #0d1329 0%, #04060f 75%);
+        pointer-events: none;
+      }
+      .sw-star {
+        position: absolute;
+        width: 0.45cqw;
+        height: 0.45cqw;
+        background: #fff7e6;
+      }
+      .sw-star.big {
+        width: 0.7cqw;
+        height: 0.7cqw;
+        background: #b9dcff;
+      }
+      #sw-art {
+        position: absolute;
+        inset: 0;
+        background-size: cover;
+        background-repeat: no-repeat;
+        background-position: 50% 50%;
+        image-rendering: pixelated;
+      }
+      #sw-teaser-wrap {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 8cqw;
+        text-align: center;
+      }
+      #sw-teaser-wrap[hidden] {
+        display: none;
+      }
+      #sw-teaser {
+        margin: 0;
+        font-size: 4cqw;
+        line-height: 1.9;
+        color: #4bd5ee;
+        text-shadow:
+          0 0 1.8cqw #4bd5ee66,
+          0.4cqw 0.4cqw 0 #000;
+      }
+      #sw-crawl-stage {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        perspective: 52cqw;
+        perspective-origin: 50% 18%;
+        -webkit-mask-image: linear-gradient(
+          to bottom,
+          transparent 0%,
+          #000 22%,
+          #000 90%,
+          transparent 100%
+        );
+        mask-image: linear-gradient(
+          to bottom,
+          transparent 0%,
+          #000 22%,
+          #000 90%,
+          transparent 100%
+        );
+      }
+      #sw-crawl-stage[hidden] {
+        display: none;
+      }
+      #sw-crawl-body {
+        position: absolute;
+        left: 7%;
+        right: 7%;
+        top: 22%;
+        transform-origin: 50% 100%;
+        text-align: center;
+        color: #ffd257;
+        text-shadow:
+          0.45cqw 0.45cqw 0 #000,
+          0 0 1.8cqw #ffb02044;
+      }
+      #sw-episode {
+        margin: 0 0 0.9em;
+        font-size: 3.1cqw;
+        letter-spacing: 0.14em;
+        color: #ffe38f;
+      }
+      #sw-heading {
+        margin: 0 0 1.1em;
+        font-size: 6.4cqw;
+        letter-spacing: 0.08em;
+        color: #ffd257;
+      }
+      #sw-paragraphs p {
+        margin: 0 0 1.6em;
+        font-size: 3.3cqw;
+        line-height: 2;
+        color: #ffd257;
+      }
+      #sw-scene-stage {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 45%;
+        overflow: hidden;
+        background: linear-gradient(to bottom, #070914f0 0%, #070914cc 58%, #07091400 100%);
+        perspective: 68cqw;
+        perspective-origin: 50% 14%;
+        -webkit-mask-image: linear-gradient(
+          to bottom,
+          transparent 0%,
+          #000 16%,
+          #000 84%,
+          transparent 100%
+        );
+        mask-image: linear-gradient(
+          to bottom,
+          transparent 0%,
+          #000 16%,
+          #000 84%,
+          transparent 100%
+        );
+        transition: opacity 0.55s ease;
+      }
+      #sw-scene-stage[hidden] {
+        display: none;
+      }
+      #sw-cut.clear #sw-scene-stage {
+        opacity: 0;
+      }
+      #sw-scene-crawl {
+        position: absolute;
+        left: 6%;
+        right: 6%;
+        top: 20%;
+        transform-origin: 50% 100%;
+        text-align: center;
+        color: #ffd257;
+        text-shadow: 0.4cqw 0.4cqw 0 #000;
+      }
+      #sw-place {
+        margin: 0 0 0.7em;
+        font-size: 2.3cqw;
+        letter-spacing: 0.1em;
+        color: #ffcf87;
+      }
+      #sw-name {
+        margin: 0 0 0.7em;
+        font-size: 4.4cqw;
+        color: #ffd257;
+      }
+      #sw-story {
+        margin: 0;
+        font-size: 2.8cqw;
+        line-height: 1.9;
+        color: #ffe9a8;
+      }
+      #sw-next {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        display: flex;
+        justify-content: space-between;
+        margin: 0;
+        padding: 3cqw 5cqw;
+        font-size: 2.3cqw;
+        color: #ffe9c9;
+        text-shadow: 0.4cqw 0.4cqw 0 #000;
+        background: linear-gradient(to top, #04060fcc, #04060f00);
+      }
+      #sw-dots .on {
+        color: #ffd257;
+      }
+      #sw-cut .blink {
+        animation: cut-blink 1.4s steps(1) infinite;
+      }
+      #sw-skip {
+        position: absolute;
+        top: 2.5cqw;
+        right: 2.5cqw;
+        z-index: 2;
+        font: inherit;
+        font-size: 2.3cqw;
+        color: #ffe9c9;
+        background: #0d1020cc;
+        border: 0.4cqw solid #ffe9c999;
+        border-radius: 0.8cqw;
+        padding: 0.9em 1em;
+        cursor: pointer;
+      }
+      :lang(he) #sw-skip {
+        right: auto;
+        left: 2.5cqw;
+      }
+      #sw-skip:hover,
+      #sw-skip:focus-visible {
+        color: #0d1020;
+        background: #ffd257;
+        border-color: #ffd257;
+        outline: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #sw-crawl-stage,
+        #sw-scene-stage {
+          perspective: none;
+          -webkit-mask-image: none;
+          mask-image: none;
+          transition: none;
+        }
+        #sw-crawl-body {
+          top: 12%;
+        }
+        #sw-scene-crawl {
+          top: 12%;
+        }
+        #sw-cut .blink {
+          animation: none;
+        }
+      }
     </style>
   </head>
   <body>
@@ -95,6 +358,8 @@
           </button>
         </div>
       </div>
+      <div id="sw-cut" hidden></div>
+      <div id="cut" hidden></div>
       <div class="overlay" id="title">
         <div class="panel">
           <h1>OMAKASHER</h1>
@@ -125,6 +390,7 @@
               OMAKASE <span>x2</span><small data-i18n>no names</small>
             </button>
           </div>
+          <button class="btn ghost" id="watch-intro" type="button" data-i18n>WATCH INTRO</button>
         </div>
       </div>
       <div class="overlay" id="over" hidden>
