@@ -368,6 +368,19 @@ export const GAMES: readonly GameDef[] = [
     color: '#d9532f',
     maxScore: 200_000,
   },
+  {
+    slug: 'shokkenki',
+    title: 'Shokkenki!',
+    localTitle: 'ショッケンキ！',
+    tagline:
+      "Ariel & Arielle's Tokyo ramen ticket vending machine slot adventure with lucky cat mascot Tama-chan. Hold reels, cascade bowls, and pop 3 pots into Broth Link!",
+    country: 'japan',
+    stop: 'Shinjuku',
+    flag: '🇯🇵',
+    emoji: '🍜',
+    color: '#d92b2b',
+    maxScore: 200_000,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {

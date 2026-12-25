@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Shokkenki!</title>
+    <link rel="stylesheet" href="../engine/font.css" />
+    <link rel="stylesheet" href="../engine/base.css" />
+    <style>
+      :root {
+        --bg: #120916;
+        --ink: #fff4de;
+        --red: #d92b2b;
+        --yellow: #ffd84d;
+        --panel: #201226;
+      }
+
+      #game {
+        background: #140a18;
+      }
+
+      #hud {
+        z-index: 2;
+        padding: 1.4cqw 2cqw;
+        font-size: 2.9cqw;
+        white-space: nowrap;
+        background: linear-gradient(180deg, rgba(16, 7, 20, 0.92), rgba(16, 7, 20, 0.45));
+      }
+
+      #hud .row {
+        gap: 1.2cqw;
+      }
+
+      .hud-pill {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 1.2cqw;
+        white-space: nowrap;
+      }
+
+      .hud-pill small {
+        font-size: 2cqw;
+        color: #ffbd8f;
+      }
+
+      #pulls-val {
+        color: var(--yellow);
+      }
+
+      #pulls-val.low {
+        color: #ff6b6b;
+        animation: lowpulse 0.55s steps(2) infinite;
+      }
+
+      @keyframes lowpulse {
+        50% {
+          opacity: 0.45;
+        }
+      }
+
+      .hud-btns {
+        display: inline-flex;
+        gap: 1cqw;
+        pointer-events: auto;
+      }
+
+      #mute,
+      #pause-btn {
+        pointer-events: auto;
+        font: inherit;
+        font-size: 2.7cqw;
+        color: var(--ink);
+        background: #000a;
+        border: 0.25em solid var(--ink);
+        padding: 0.3em 0.5em;
+        cursor: pointer;
+      }
+
+      #pause-btn[hidden] {
+        display: none;
+      }
+
+      /* Bottom tactile arcade shokkenki deck */
+      #deck {
+        position: absolute;
+        left: 2.8cqw;
+        right: 2.8cqw;
+        bottom: 2.2cqw;
+        height: 26cqw;
+        display: grid;
+        grid-template-columns: 1.85fr 1fr;
+        gap: 2.4cqw;
+        z-index: 2;
+      }
+
+      #deck[hidden] {
+        display: none;
+      }
+
+      .deck-btn {
+        position: relative;
+        font: inherit;
+        border: 0.9cqw solid var(--ink);
+        border-radius: 2cqw;
+        box-shadow: 0 1.2cqw 0 #000;
+        cursor: pointer;
+        touch-action: manipulation;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1.4cqw;
+        padding: 1.5cqw 1cqw;
+        overflow: hidden;
+        transition: transform 0.06s ease;
+      }
+
+      .deck-btn:not(:disabled):active {
+        transform: translateY(0.8cqw);
+        box-shadow: 0 0.4cqw 0 #000;
+      }
+
+      #pull {
+        color: #fff8e6;
+        background: linear-gradient(180deg, #ff4747 0%, #c81d25 60%, #8f1118 100%);
+        border-color: #ffe27a;
+        text-shadow: 0.25cqw 0.35cqw 0 #4a0808;
+      }
+
+      #pull.bonus-mode {
+        background: linear-gradient(180deg, #ffe066 0%, #f59e0b 65%, #b45309 100%);
+        color: #241004;
+        text-shadow: none;
+        border-color: #ffffff;
+        animation: readyglow 0.7s steps(2) infinite;
+      }
+
+      #pull.collect-mode {
+        background: linear-gradient(180deg, #6ee7b7 0%, #10b981 65%, #047857 100%);
+        color: #06281c;
+        text-shadow: none;
+        border-color: #ffffff;
+      }
+
+      #pull:disabled {
+        filter: grayscale(0.45) brightness(0.75);
+        cursor: default;
+      }
+
+      #pull-main {
+        font-size: 4.8cqw;
+        line-height: 1.1;
+      }
+
+      #pull-sub {
+        font-size: 2.3cqw;
+        opacity: 0.92;
+      }
+
+      #tama-btn {
+        color: #fff5e0;
+        background: #3c1c28;
+        border-color: #ffb870;
+      }
+
+      #tama-fill {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 0%;
+        background: linear-gradient(180deg, #ffd84d 0%, #e85d2a 100%);
+        opacity: 0.55;
+        pointer-events: none;
+        transition: height 0.2s ease;
+      }
+
+      #tama-btn.ready {
+        background: linear-gradient(180deg, #ffe066 0%, #f59e0b 100%);
+        color: #2c1004;
+        border-color: #ffffff;
+        animation: readyglow 0.65s steps(2) infinite;
+      }
+
+      #tama-btn.ready #tama-fill {
+        opacity: 0;
+      }
+
+      #tama-btn:disabled {
+        opacity: 0.78;
+        cursor: default;
+      }
+
+      #tama-label {
+        position: relative;
+        z-index: 1;
+        font-size: 2.9cqw;
+        line-height: 1.3;
+        text-align: center;
+      }
+
+      #tama-sub {
+        position: relative;
+        z-index: 1;
+        font-size: 2.1cqw;
+        opacity: 0.9;
+      }
+
+      @keyframes readyglow {
+        50% {
+          filter: brightness(1.18);
+        }
+      }
+
+      .overlay {
+        position: fixed;
+        z-index: 4;
+        padding: 2.5cqw;
+        background: rgba(14, 6, 20, 0.84);
+      }
+
+      .panel {
+        padding: 2.4cqw 2.6cqw;
+        border-color: #ffd84d;
+      }
+
+      .panel h1 {
+        font-size: 5.4cqw;
+        margin-bottom: 0.2em;
+      }
+
+      #banner {
+        display: block;
+        width: 100%;
+        aspect-ratio: 16 / 8;
+        object-fit: cover;
+        object-position: center 36%;
+        border: 0.6cqw solid #ffd84d;
+        margin: 0 0 1.4cqw;
+        background: #140a18;
+      }
+
+      .panel .pink {
+        color: #ffb8a8;
+        font-size: 2.2cqw;
+        line-height: 1.5;
+        margin-bottom: 0.55em;
+      }
+
+      .panel .goal {
+        font-size: 2.25cqw;
+        line-height: 1.5;
+        color: var(--ink);
+        border: 0.5cqw dashed var(--yellow);
+        padding: 0.45em 0.4em;
+        margin: 0 0 0.6em;
+      }
+
+      .panel .rules {
+        font-size: 2.05cqw;
+        line-height: 1.55;
+        text-align: start;
+        margin: 0 0 0.5em;
+      }
+
+      .panel .keys {
+        font-size: 1.8cqw;
+        color: #c8b8d8;
+        margin: 0 0 0.55em;
+      }
+
+      .pick {
+        font-size: 2.5cqw;
+        margin: 0.15em 0 0.4em;
+      }
+
+      .btn {
+        color: #201006;
+      }
+
+      .lvl {
+        font-size: 2.4cqw;
+        line-height: 1.35;
+        padding: 0.6em 0.15em;
+        border-width: 0.6cqw;
+      }
+
+      .lvl.l2 {
+        background: #ff5c5c;
+      }
+
+      .lvl small {
+        display: block;
+        font-size: 2cqw;
+        margin-top: 0.35em;
+        opacity: 0.82;
+      }
+
+      .btn.ghost {
+        background: #352748;
+      }
+
+      .panel .step {
+        font-size: 2.5cqw;
+        color: #ffb8a8;
+        margin: 0 0 0.5em;
+      }
+
+      .panel .tale {
+        font-size: 2.6cqw;
+        line-height: 1.7;
+      }
+
+      #card .panel h1 {
+        font-size: 5.2cqw;
+      }
+
+      #card .btn {
+        font-size: 4.2cqw;
+        padding: 0.55em 1.1em;
+      }
+
+      #over .panel h1 {
+        font-size: 5.6cqw;
+      }
+
+      #over .big {
+        font-size: 6.2cqw;
+      }
+
+      #over .btn {
+        font-size: 4.2cqw;
+        padding: 0.5em 0.9em;
+      }
+
+      #over .btn.ghost {
+        font-size: 3cqw;
+      }
+
+      #pause .panel h1 {
+        font-size: 5.5cqw;
+      }
+
+      #pause .btn {
+        font-size: 3.8cqw;
+        padding: 0.55em 0.95em;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <canvas
+        id="game"
+        width="640"
+        height="960"
+        aria-label="Tokyo Ramen Ticket Slot Adventure"
+        data-i18n-attr="aria-label"
+      ></canvas>
+
+      <div id="hud">
+        <div class="row">
+          <span class="hud-pill"
+            ><small id="shop-hud">SHOP 1/6</small><span id="score">000000</span></span
+          >
+          <span class="hud-pill"><span id="pulls-val">PULLS 13</span></span>
+          <span class="hud-btns">
+            <button
+              id="pause-btn"
+              type="button"
+              hidden
+              aria-label="Pause"
+              data-i18n-attr="aria-label"
+            >
+              II
+            </button>
+            <button id="mute" type="button" aria-label="Toggle sound" data-i18n-attr="aria-label">
+              SND
+            </button>
+          </span>
+        </div>
+      </div>
+
+      <div id="deck" hidden>
+        <button id="pull" class="deck-btn" type="button">
+          <span id="pull-main">PULL!</span>
+          <span id="pull-sub">HOLD 0/2</span>
+        </button>
+        <button id="tama-btn" class="deck-btn" type="button" disabled>
+          <div id="tama-fill"></div>
+          <span id="tama-label">TAMA-CHAN</span>
+          <span id="tama-sub">TAMA 0%</span>
+        </button>
+      </div>
+
+      <div class="overlay" id="title">
+        <div class="panel">
+          <img
+            id="banner"
+            alt="Ariel, Arielle, the Ramen Chef, and Tokyo lucky cat mascot Tama-chan around a glowing Japanese ramen ticket vending machine"
+            data-i18n-attr="alt"
+          />
+          <h1 data-i18n>Shokkenki!</h1>
+          <p class="pink" data-i18n="pink">
+            Tokyo's neon ramen alleys.<br />Ariel &amp; Arielle spin the shokkenki ticket machine
+            with lucky cat Tama-chan!
+          </p>
+          <p class="goal" data-i18n="goal">
+            <span class="y">GOAL</span> fill every <span class="g">RAMEN ORDER SLIP</span> across
+            all <span class="r">6 SHOPS</span> before your coins run out!
+          </p>
+          <p class="rules" data-i18n="rules">
+            · Tap reels to <span class="y">HOLD (up to 2)</span> and line up combos.<br />
+            · 3+ in a line <span class="g">CASCADE</span> &amp; forge Golden Wild Tickets!<br />
+            · Pop the <span class="r">3 TOP BOWLS</span> for expanding
+            <span class="y">BROTH LINK</span> respins!<br />
+            · Fill the meter to unleash <span class="b">TAMA TOSS!</span>
+          </p>
+          <p class="keys" data-i18n="keys">Keys: SPACE pull, 1-5 hold reel, T Tama Toss, P pause</p>
+          <p class="pick" data-i18n>PICK A LEVEL</p>
+          <div class="lvls">
+            <button class="btn lvl l0" id="start" data-level="0" type="button" data-i18n>
+              MILD <span>x1</span><small data-i18n>+3 pulls</small>
+            </button>
+            <button class="btn lvl l1" data-level="1" type="button" data-i18n>
+              UMAMI <span>x1.5</span><small data-i18n>standard</small>
+            </button>
+            <button class="btn lvl l2" data-level="2" type="button" data-i18n>
+              KAIJU <span>x2</span><small data-i18n>-2 pulls</small>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="overlay" id="card" hidden>
+        <div class="panel">
+          <p class="step" id="card-step"></p>
+          <h1 id="card-name"></h1>
+          <p class="tale" id="card-blurb"></p>
+          <p class="goal" id="card-goal"></p>
+          <button class="btn" id="go" type="button" data-i18n>ITADAKIMASU!</button>
+        </div>
+      </div>
+
+      <div class="overlay" id="pause" hidden>
+        <div class="panel">
+          <h1 data-i18n>PAUSED</h1>
+          <p>
+            <button class="btn" id="resume" type="button" data-i18n>RESUME</button>
+            <button class="btn ghost" id="leave" type="button" data-i18n>LIBRARY</button>
+          </p>
+        </div>
+      </div>
+
+      <div class="overlay" id="over" hidden>
+        <div class="panel">
+          <h1 id="verdict" data-i18n>GRAND FEAST!</h1>
+          <p data-i18n>
+            SCORE<br /><span class="big" id="final">0</span><br /><span
+              class="pink"
+              id="rank"
+            ></span>
+          </p>
+          <p class="tale" id="over-story"></p>
+          <p class="dim" id="over-stats"></p>
+          <p class="dim" id="over-mode"></p>
+          <button class="btn" id="again" type="button" data-i18n>AGAIN</button>
+          <button class="btn ghost" id="levels" type="button" data-i18n>LEVELS</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

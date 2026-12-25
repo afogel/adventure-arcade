@@ -206,6 +206,7 @@ python3 tools/build_uzumaze.py        # sheets 910-913: Naruto Strait, boats & i
 python3 tools/build_aizomatch.py      # sheets 930-933: Bando Shoten workshop, shibori tools & folds, Master Bando & couple portraits, cover
 python3 tools/build_murakeep.py       # sheets 940-945: Geiyo Islands chart, towers/ships/keeps/entrepot/sekibune/carrack, cast portraits, candlelit council hall, cover
 python3 tools/build_hanoitori.py      # sheets 950-953: Omoide Yokocho yakitori grill backdrop, 4 Hanoi cuts + 4 specials/VIP, Ariel/Arielle/Chef portraits, cover
+python3 tools/build_shokkenki.py      # sheets 950-954: Ariel, Arielle, Ramen Chef & Tama-chan lucky cat portraits, 12 ramen/slot icons, Tokyo ramen alley backdrop, cover
 ```
 
 Hikarikyu's backgrounds, big eggs, glass eggs, trees, flowers and story pictures come from the
