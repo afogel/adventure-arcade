@@ -18,23 +18,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
+          bun-version: latest
+      - name: Cache Bun packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
       - name: Generate Cloudflare binding types
-        run: npm run types
+        run: bun run --bun types
       - name: Prettier
-        run: npm run format:check
+        run: bun run --bun format:check
       - name: ESLint (strict, type-checked, zero warnings)
-        run: npm run lint
+        run: bun run --bun lint
       - name: Astro check (strictest tsconfig, fails on hints)
-        run: npm run typecheck
+        run: bun run --bun typecheck
       - name: Engine unit tests
-        run: npm run test:engine
+        run: bun run --bun test:engine
       - name: Build
-        run: npm run build
+        run: bun run --bun build
 
   # One job per game, so the replays run side by side. The list is read from src/games, so a
   # new game gets its own job without a change here.
@@ -65,16 +71,22 @@ jobs:
         game: ${{ fromJSON(needs.list-games.outputs.slugs) }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
+          bun-version: latest
+      - name: Cache Bun packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
       # Chromium is downloaded once per Playwright version; the system libraries and fonts it
       # needs are not in the cache, so those are installed every time.
       - name: Find the Playwright version
         id: playwright
-        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(bun -e "console.log(require('./node_modules/playwright/package.json').version)")" >> "$GITHUB_OUTPUT"
       - name: Cache Chromium
         id: chromium
         uses: actions/cache@v4
@@ -83,17 +95,17 @@ jobs:
           key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - name: Install Chromium and its system dependencies
         if: steps.chromium.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps --only-shell chromium
+        run: bun x --bun playwright install --with-deps --only-shell chromium
       - name: Install Chromium's system dependencies
         if: steps.chromium.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
+        run: bun x --bun playwright install-deps chromium
       # Scores and page text are checked always. Pixels only for recordings made with this
       # runner's renderer (same Chromium, same fonts), which the tool works out by itself:
       # they differ from machine to machine, and would fail here for no fault of the change.
       - name: Replay the game
         env:
           GAME: ${{ matrix.game }}
-        run: npm run test:games -- --pixels auto "$GAME"
+        run: bun run --bun test:games -- --pixels auto "$GAME"
 
   # One check that stands for all the replays, under the name the single job used to have, so
   # a branch rule (and the deploy) can wait on it without naming every game. It fails unless

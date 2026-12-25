@@ -32,26 +32,40 @@ if (files.length === 0) {
   process.exit(1);
 }
 
-const out = await mkdtemp(join(tmpdir(), 'arcade-engine-tests-'));
-/** Bundles the test files into `out` and runs them; gives the runner's exit status. */
+const isBun = typeof globalThis.Bun !== 'undefined';
+
+/** Runs each test file in its own process so fake globals stay isolated. */
 async function run() {
-  await build({
-    entryPoints: files.map((name) => join(TESTS, name)),
-    outdir: out,
-    bundle: true,
-    platform: 'node',
-    format: 'esm',
-    target: 'node22',
-    outExtension: { '.js': '.mjs' },
-    sourcemap: 'inline',
-    logLevel: 'warning',
-  });
-  const built = files.map((name) => join(out, name.replace(/\.ts$/u, '.mjs')));
-  const ran = spawnSync(
-    process.execPath,
-    ['--enable-source-maps', '--test', '--test-reporter=spec', ...built],
-    { stdio: 'inherit' },
-  );
-  return ran.status ?? 1;
+  if (isBun) {
+    let status = 0;
+    for (const name of files) {
+      const ran = spawnSync(process.execPath, ['test', join(TESTS, name)], { stdio: 'inherit' });
+      if ((ran.status ?? 1) !== 0) status = ran.status ?? 1;
+    }
+    return status;
+  }
+  const out = await mkdtemp(join(tmpdir(), 'arcade-engine-tests-'));
+  try {
+    await build({
+      entryPoints: files.map((name) => join(TESTS, name)),
+      outdir: out,
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      target: 'node22',
+      outExtension: { '.js': '.mjs' },
+      sourcemap: 'inline',
+      logLevel: 'warning',
+    });
+    const built = files.map((name) => join(out, name.replace(/\.ts$/u, '.mjs')));
+    const ran = spawnSync(
+      process.execPath,
+      ['--enable-source-maps', '--test', '--test-reporter=spec', ...built],
+      { stdio: 'inherit' },
+    );
+    return ran.status ?? 1;
+  } finally {
+    await rm(out, { recursive: true, force: true });
+  }
 }
-process.exitCode = await run().finally(() => rm(out, { recursive: true, force: true }));
+process.exitCode = await run();
