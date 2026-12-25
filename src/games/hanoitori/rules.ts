@@ -197,8 +197,7 @@ export class GrillBoard {
         } else if (ch === 'T' || ch === 'F' || ch === 'Y' || ch === 'G') {
           const special: Special =
             ch === 'T' ? 'tare' : ch === 'F' ? 'fan' : ch === 'Y' ? 'yuzu' : 'gold';
-          const size = special === 'gold' ? 0 : 2;
-          cell.piece = this.newPiece('cut', size, x, y, special, 1);
+          cell.piece = this.newPiece('cut', 0, x, y, special, 1);
         } else {
           continue;
         }
@@ -215,11 +214,11 @@ export class GrillBoard {
   /* ---------- Hanoi movement rules ---------- */
 
   /**
-   * True when the top cut of skewer `from` can legally move onto skewer `to`.
-   * - Special onto Special: always allowed (combo!).
-   * - Golden Kushi onto any cut: always allowed (global cut blast!).
-   * - Normal Hanoi transfer: `to` must have room, not topped by a burning flare or VIP dish,
-   *   and either empty, topped by a clamp shelf, or `fromTop.size <= toTop.size`.
+   * True when the top cut/special of skewer `from` can legally move onto skewer `to`.
+   * - Any Special (tare, fan, yuzu, gold) is WILD: drops onto any other special for a mega combo,
+   *   or onto any skewer with space (not topped by a burning flare or VIP dish).
+   * - Normal cuts follow Towers of Hanoi: empty skewer, clamp shelf, special shelf,
+   *   or `fromTop.size <= toTop.size`.
    */
   canMove(from: number, to: number): boolean {
     if (from === to || from < 0 || to < 0 || from >= SKEWERS || to >= SKEWERS) return false;
@@ -234,8 +233,8 @@ export class GrillBoard {
     if (!dst) return true;
     if (dst.kind === 'clamp') return true;
     if (dst.kind !== 'cut') return false; // cannot stack on top of flare or VIP
-    if (src.special === 'gold') return true;
-    if (dst.special === 'gold') return true;
+    // Specials are wild-size tools: freely move onto any cut, and cuts can sit on a special
+    if (src.special !== 'none' || dst.special !== 'none') return true;
     return src.size <= dst.size;
   }
 
@@ -257,6 +256,71 @@ export class GrillBoard {
       return 'gold';
     }
     return 'move';
+  }
+
+  /**
+   * Live preview of what happens if the player drops skewer `from` onto skewer `to`:
+   * distinguishes immediate Hanoi (`4-3-2-1`) and Triple (`3 alike`) blasts from plain setup shifts.
+   */
+  previewDrop(
+    from: number,
+    to: number,
+  ): 'invalid' | 'combo' | 'gold' | 'hanoi' | 'triple' | 'move' {
+    const kind = this.moveKind(from, to);
+    if (kind !== 'move') return kind;
+    const srcIdx = this.topIndex(from);
+    const dstY = this.height(to);
+    if (srcIdx < 0 || dstY >= SLOTS) return 'invalid';
+    const dstIdx = cellIndex(to, dstY);
+    const moving = this.at(srcIdx).piece;
+    this.at(srcIdx).piece = null;
+    this.at(dstIdx).piece = moving;
+    const groups = this.findClears();
+    this.at(dstIdx).piece = null;
+    this.at(srcIdx).piece = moving;
+    if (groups.some((g) => g.kind === 'hanoi')) return 'hanoi';
+    if (groups.length > 0) return 'triple';
+    return 'move';
+  }
+
+  /**
+   * If skewer `x` is 1 piece away from completing a Hanoi Tower (`4-3-2`) or a Triple (`s-s`),
+   * returns the needed cut size so the UI can show a subtle `+1` / `+2` ghost slot!
+   */
+  neededNext(x: number): { kind: 'hanoi' | 'triple'; size: number } | null {
+    const h = this.height(x);
+    if (h < 2 || h >= SLOTS) return null;
+    if (h >= 3) {
+      const p0 = this.at(cellIndex(x, h - 3)).piece;
+      const p1 = this.at(cellIndex(x, h - 2)).piece;
+      const p2 = this.at(cellIndex(x, h - 1)).piece;
+      if (
+        p0?.kind === 'cut' &&
+        p1?.kind === 'cut' &&
+        p2?.kind === 'cut' &&
+        p0.special === 'none' &&
+        p1.special === 'none' &&
+        p2.special === 'none' &&
+        p0.size === 4 &&
+        p1.size === 3 &&
+        p2.size === 2
+      ) {
+        return { kind: 'hanoi', size: 1 };
+      }
+    }
+    const a = this.at(cellIndex(x, h - 2)).piece;
+    const b = this.at(cellIndex(x, h - 1)).piece;
+    if (
+      a?.kind === 'cut' &&
+      b?.kind === 'cut' &&
+      a.special === 'none' &&
+      b.special === 'none' &&
+      a.size > 0 &&
+      a.size === b.size
+    ) {
+      return { kind: 'triple', size: a.size };
+    }
+    return null;
   }
 
   /** Performs a normal Hanoi piece transfer from skewer `from` to skewer `to`. Returns destination index. */
@@ -537,7 +601,7 @@ export class GrillBoard {
       const becomes = kept.get(next.index);
       if (becomes !== undefined && piece.special === 'none') {
         piece.special = becomes.special;
-        piece.size = becomes.special === 'gold' ? 0 : becomes.size;
+        piece.size = 0;
         piece.born = 0;
         result.made.push({ index: next.index, special: becomes.special });
         if (ash) {
@@ -811,23 +875,24 @@ export class GrillBoard {
       }
     }
 
-    // Balance cut distribution so 4-3-2-1 towers stay richly solvable
-    const pickBalancedCut = (): CutSize => {
+    // Balance cut distribution while keeping newly dropped cuts in tidy Hanoi order (<= top cut)
+    const pickBalancedCut = (maxSize: number): CutSize => {
       const counts = [0, 0, 0, 0, 0];
       for (const c of this.cells) {
         if (c.piece?.kind === 'cut' && c.piece.size >= 1 && c.piece.size <= 4) {
           counts[c.piece.size] = (counts[c.piece.size] ?? 0) + 1;
         }
       }
-      // Slightly favor whichever cut size is scarcest on the grill
-      const weights = [1, 2, 3, 4].map((s) => Math.max(1, 7 - (counts[s] ?? 0)));
+      const cap = Math.max(1, Math.min(4, maxSize));
+      const allowed = Array.from({ length: cap }, (_, i) => (i + 1) as CutSize);
+      const weights = allowed.map((s) => Math.max(1, 7 - (counts[s] ?? 0)));
       const total = weights.reduce((a, b) => a + b, 0);
       let roll = this.rng() * total;
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < allowed.length; i++) {
         roll -= weights[i] ?? 1;
-        if (roll <= 0) return (i + 1) as CutSize;
+        if (roll <= 0) return allowed[i] ?? 1;
       }
-      return 4;
+      return allowed[allowed.length - 1] ?? 1;
     };
 
     let guard = 0;
@@ -844,7 +909,9 @@ export class GrillBoard {
       const x = pool[0];
       if (x === undefined) break;
       const y = this.height(x);
-      const size = pickBalancedCut();
+      const top = this.topPiece(x);
+      const maxSize = top?.kind === 'cut' && top.size > 0 ? top.size : 4;
+      const size = pickBalancedCut(maxSize);
       this.at(cellIndex(x, y)).piece = this.newPiece('cut', size, x, SLOTS + 1 + guard * 0.2);
     }
 
@@ -894,7 +961,7 @@ export class GrillBoard {
       if (!p) continue;
       const special: Special = forceGold ? 'gold' : (kinds[this.pick(kinds.length)] ?? 'tare');
       p.special = special;
-      if (special === 'gold') p.size = 0;
+      p.size = 0;
       p.born = 0;
       out.push(idx);
     }

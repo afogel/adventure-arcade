@@ -10,7 +10,13 @@ export const t = gameTranslator({
       '思い出横丁の焼き鳥カウンターのアリエルとアリエル',
     goal: '<span class="y">目標</span> 手数が尽きる前に<span class="r">7つのラウンド</span>を焼き切れ',
     rules:
-      '串をタップ（またはドラッグ）で上の具材を移動。<span class="y">同じか大きい具材</span>の上だけに積める。下から<span class="y">4→3→2→1</span>で完璧なハノイ串！同じ具材3つでもジュッと消える。特別な具材同士を重ねると大爆発！',
+      '1. 上の具材を<span class="y">同じか大きい具材</span>へ移動。<br />2. 下から<span class="y">4→3→2→1</span>（うちわ）か<span class="y">同じ3つ</span>（タレ）で消える。<br />3. 特別な具材は<span class="y">どこでも</span>置けて、2つ重ねると大爆発！',
+    'Tap skewer 2 (1), then skewer 1 (4-3-2) to sear your first Hanoi skewer!':
+      '2番の串（1）をタップして、1番の串（4-3-2）へ乗せよう！',
+    'Drop on skewer 1 to finish 4-3-2-1 PERFECT KUSHI!':
+      '1番の串へ落として 4-3-2-1 完璧な一串を決めよう！',
+    'Tap again to fire, or drop on another SPECIAL for a combo!':
+      'もう一度タップで発動！別の特別な具材へ重ねるとメガコンボ！',
     '4-3-2-1 tower': '4→3→2→1 串',
     '3 of a kind': '同じ具材3つ',
     '4-stack / x2': '4連 / 同時消し',
@@ -92,6 +98,23 @@ export const t = gameTranslator({
     VIP: 'VIP',
     MOVES: '手数',
     GOAL: '目標',
+    'BUILD 4-3-2-1': '4-3-2-1串を完成',
+    'SCRUB ASH': '炭灰をすべて消す',
+    'PUT OUT FLARE': '炎をすべて消す',
+    'FIRE SPECIALS': '特別な具材を発動',
+    'BREAK CLAMPS': '留め具をすべて割る',
+    'DROP VIP DISH': 'VIP皿を一番下へ',
+    'GOAL: Build 3 full 4-3-2-1 Skewers (bottom to top)!':
+      '目標：下から4-3-2-1のハノイ串を3本完成させよう！',
+    'GOAL: Scrub all Charcoal Ash off the skewers!': '目標：串の炭灰をすべて落とそう！',
+    'GOAL: Extinguish all Grease Flares!': '目標：脂の炎をすべて消火しよう！',
+    'GOAL: Fire 5 Specials (or pair two for a combo)!':
+      '目標：特別な具材を5回発動しよう（重ねてコンボもOK）！',
+    'GOAL: Break every Bamboo Clamp!': '目標：竹の留め具をすべて割ろう！',
+    'GOAL: Drop 3 Golden VIP Dishes to the bottom plate!':
+      '目標：黄金VIP皿を3つ一番下の受け皿へ落とそう！',
+    'GOAL: Drop 2 VIP Dishes, put out Flares, and build 2 full Skewers!':
+      '目標：VIP皿2つ、全消火、ハノイ串2本を決めよう！',
     'Omoide Yokocho at dusk. Ariel and Arielle grab two warm cedar stools as the charcoal glows awake.':
       '夕暮れの思い出横丁。炭火が赤く目覚めるなか、アリエルとアリエルは木の丸椅子に腰かけた。',
     'Stack 3 HANOI SKEWERS (4-3-2-1 bottom to top) and sear 8 MOMO.':
@@ -161,7 +184,13 @@ export const t = gameTranslator({
       '오모이데 요코초 야키토리 카운터의 아리엘과 아리엘',
     goal: '<span class="y">목표</span> 횟수가 끝나기 전에 <span class="r">7개 라운드</span>를 구워 내자',
     rules:
-      '꼬치를 탭(또는 드래그)해 맨 위 재료를 옮겨요. <span class="y">같거나 더 큰 재료</span> 위에만 올릴 수 있어요. 아래부터 <span class="y">4→3→2→1</span>이면 완벽한 하노이 꼬치! 같은 재료 3개도 굽혀 터져요. 특수 재료끼리 겹치면 대폭발!',
+      '1. 맨 위 재료를 <span class="y">같거나 큰 재료</span> 위에 올려요.<br />2. <span class="y">4→3→2→1</span>(부채) 또는 <span class="y">같은 3개</span>(타레)로 구워 터뜨려요.<br />3. 특수 재료는 <span class="y">어디든</span> 이동, 둘을 겹치면 메가 콤보!',
+    'Tap skewer 2 (1), then skewer 1 (4-3-2) to sear your first Hanoi skewer!':
+      '2번 꼬치(1)를 탭한 뒤 1번 꼬치(4-3-2)에 올려 첫 하노이 꼬치를 완성해요!',
+    'Drop on skewer 1 to finish 4-3-2-1 PERFECT KUSHI!':
+      '1번 꼬치에 올려 4-3-2-1 완벽한 꼬치를 터뜨리세요!',
+    'Tap again to fire, or drop on another SPECIAL for a combo!':
+      '한 번 더 탭하면 발동! 다른 특수 재료에 올리면 메가 콤보!',
     '4-3-2-1 tower': '4→3→2→1 탑',
     '3 of a kind': '같은 재료 3개',
     '4-stack / x2': '4연속 / 동시',
@@ -243,6 +272,23 @@ export const t = gameTranslator({
     VIP: 'VIP',
     MOVES: '횟수',
     GOAL: '목표',
+    'BUILD 4-3-2-1': '4-3-2-1 꼬치 완성',
+    'SCRUB ASH': '숯재 모두 닦기',
+    'PUT OUT FLARE': '불꽃 모두 끄기',
+    'FIRE SPECIALS': '특수 재료 발동',
+    'BREAK CLAMPS': '집게 모두 깨기',
+    'DROP VIP DISH': 'VIP 접시 내리기',
+    'GOAL: Build 3 full 4-3-2-1 Skewers (bottom to top)!':
+      '목표: 아래부터 4-3-2-1 하노이 꼬치 3개 완성!',
+    'GOAL: Scrub all Charcoal Ash off the skewers!': '목표: 꼬치의 숯재를 모두 닦아 내세요!',
+    'GOAL: Extinguish all Grease Flares!': '목표: 기름 불꽃을 모두 끄세요!',
+    'GOAL: Fire 5 Specials (or pair two for a combo)!':
+      '목표: 특수 재료를 5번 발동하세요 (둘을 겹쳐 콤보도 가능)!',
+    'GOAL: Break every Bamboo Clamp!': '목표: 대나무 집게를 모두 깨뜨리세요!',
+    'GOAL: Drop 3 Golden VIP Dishes to the bottom plate!':
+      '목표: 황금 VIP 접시 3개를 맨 아래 접시로 내리세요!',
+    'GOAL: Drop 2 VIP Dishes, put out Flares, and build 2 full Skewers!':
+      '목표: VIP 접시 2개, 불꽃 진화, 하노이 꼬치 2개 완성!',
     'Omoide Yokocho at dusk. Ariel and Arielle grab two warm cedar stools as the charcoal glows awake.':
       '해질녘 오모이데 요코초. 숯불이 붉게 살아나는 사이 아리엘과 아리엘이 나무 의자에 앉았어요.',
     'Stack 3 HANOI SKEWERS (4-3-2-1 bottom to top) and sear 8 MOMO.':
@@ -309,7 +355,13 @@ export const t = gameTranslator({
       'אריאל ואריאל בדוכן יקיטורי באומוידה יוקוצ׳ו',
     goal: '<span class="y">מטרה</span> צלו את <span class="r">7 הסיבובים</span> לפני שיגמרו המהלכים',
     rules:
-      'הקישו או גררו שיפוד כדי להעביר את הנתח העליון. מותר להניח רק על <span class="y">נתח זהה או גדול יותר</span>. מלמטה למעלה <span class="y">4→3→2→1</span> יוצר שיפוד האנוי מושלם! גם 3 זהים מתפוצצים. שילוב שני מיוחדים יוצר פיצוץ ענק!',
+      '1. העבירו נתח עליון על <span class="y">נתח זהה או גדול יותר</span>.<br />2. בנו <span class="y">4→3→2→1</span> (מניפה) או <span class="y">3 זהים</span> (טארה).<br />3. מיוחדים זזים <span class="y">לכל מקום</span> — שלבו שניים למגה קומבו!',
+    'Tap skewer 2 (1), then skewer 1 (4-3-2) to sear your first Hanoi skewer!':
+      'הקישו על שיפוד 2 (1), ואז על שיפוד 1 (4-3-2) לשיפוד האנוי ראשון!',
+    'Drop on skewer 1 to finish 4-3-2-1 PERFECT KUSHI!':
+      'הפילו על שיפוד 1 להשלמת 4-3-2-1 שיפוד מושלם!',
+    'Tap again to fire, or drop on another SPECIAL for a combo!':
+      'הקישו שוב להפעלה, או הפילו על מיוחד אחר למגה קומבו!',
     '4-3-2-1 tower': 'מגדל 4-3-2-1',
     '3 of a kind': 'שלישייה זהה',
     '4-stack / x2': 'רביעייה / כפול',
@@ -390,6 +442,23 @@ export const t = gameTranslator({
     VIP: 'VIP',
     MOVES: 'מהלכים',
     GOAL: 'מטרה',
+    'BUILD 4-3-2-1': 'בנו 4-3-2-1',
+    'SCRUB ASH': 'נקו את האפר',
+    'PUT OUT FLARE': 'כבו להבות',
+    'FIRE SPECIALS': 'הפעילו מיוחדים',
+    'BREAK CLAMPS': 'שברו מהדקים',
+    'DROP VIP DISH': 'הורידו VIP',
+    'GOAL: Build 3 full 4-3-2-1 Skewers (bottom to top)!':
+      'מטרה: בנו 3 שיפודי 4-3-2-1 מלאים (מלמטה למעלה)!',
+    'GOAL: Scrub all Charcoal Ash off the skewers!': 'מטרה: נקו את כל אפר הגחלים מהשיפודים!',
+    'GOAL: Extinguish all Grease Flares!': 'מטרה: כבו את כל להבות השומן!',
+    'GOAL: Fire 5 Specials (or pair two for a combo)!':
+      'מטרה: הפעילו 5 מיוחדים (או שלבו שניים לקומבו)!',
+    'GOAL: Break every Bamboo Clamp!': 'מטרה: שברו את כל מהדקי הבמבוק!',
+    'GOAL: Drop 3 Golden VIP Dishes to the bottom plate!':
+      'מטרה: הורידו 3 מנות VIP מוזהבות לצלחת התחתונה!',
+    'GOAL: Drop 2 VIP Dishes, put out Flares, and build 2 full Skewers!':
+      'מטרה: הורידו 2 מנות VIP, כבו להבות ובנו 2 שיפודים מלאים!',
     'Omoide Yokocho at dusk. Ariel and Arielle grab two warm cedar stools as the charcoal glows awake.':
       'אומוידה יוקוצ׳ו בדמדומים. אריאל ואריאל תופסים שני שרפרפי ארז כשהגחלים מתעוררות.',
     'Stack 3 HANOI SKEWERS (4-3-2-1 bottom to top) and sear 8 MOMO.':
