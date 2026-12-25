@@ -30,7 +30,9 @@ jobs:
             bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
       - name: Generate Cloudflare binding types
-        run: bun run --bun types
+        run: |
+          bun x wrangler types
+          bun x --bun astro sync
       - name: Prettier
         run: bun run --bun format:check
       - name: ESLint (strict, type-checked, zero warnings)

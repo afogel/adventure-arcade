@@ -41,7 +41,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run --bun build
       - name: Apply database migrations
-        run: bun x --bun wrangler d1 migrations apply DB --remote
+        run: bun x wrangler d1 migrations apply DB --remote
       # The backoffice passcode lives in GitHub secrets and is uploaded as a Worker secret
       # with every deploy, so the first deploy works and rotating it is just a secret change.
       - name: Deploy Worker
@@ -53,5 +53,5 @@ jobs:
             exit 1
           fi
           jq -n --arg passcode "$ADMIN_PASSCODE" '{ADMIN_PASSCODE: $passcode}' > "$RUNNER_TEMP/secrets.json"
-          bun x --bun wrangler deploy --secrets-file "$RUNNER_TEMP/secrets.json"
+          bun x wrangler deploy --secrets-file "$RUNNER_TEMP/secrets.json"
           rm -f "$RUNNER_TEMP/secrets.json"
