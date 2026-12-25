@@ -10,6 +10,7 @@
 import { reportProgress, reportScore, bestScore, onLevelPick, levelLabel } from '../engine/arcade';
 import { t } from './i18n';
 import { beep, unlockAudio, muteButton } from '../engine/audio';
+import { cutscene } from '../engine/cutscene';
 import {
   clamp,
   img,
@@ -26,6 +27,7 @@ import { startLoop } from '../engine/loop';
 import { BG_IMG, DISH_IMG, HANDS_IMG, RABBI_IMG } from './assets.js';
 import { COURSES, COURSE_LEN, DISHES, GOAL, LEVELS, SAKES, STRIKES, TEAS } from './menu';
 import type { Course, Dish, Level } from './menu';
+import { INTRO_SLIDES, WIN_PAGE, starWarsIntro } from './scenes';
 
 /* ---------- the world and the table ---------- */
 
@@ -129,7 +131,11 @@ const best = bestScore('omakasher.best');
 
 /* ---------- state ---------- */
 
-type Mode = 'title' | 'play' | 'over';
+type Mode = 'title' | 'intro' | 'play' | 'over';
+
+let introSeen = false;
+let introStartsGame = true;
+let winSceneShown = false;
 
 /** A dish travelling down the table. */
 interface TableDish {
@@ -394,6 +400,9 @@ function burst(x: number, y: number, count: number, colours: readonly string[]):
 
 function startGame(): void {
   unlockAudio();
+  intro.close();
+  winScene.close();
+  winSceneShown = false;
   const freshMeal: Partial<GameState> = {
     mode: 'play',
     won: false,
@@ -702,9 +711,24 @@ function updateEffects(deltaSeconds: number): void {
 function update(deltaSeconds: number): void {
   game.clock += deltaSeconds;
   updateEffects(deltaSeconds);
+  if (game.mode === 'intro') {
+    intro.update(deltaSeconds);
+    return;
+  }
+  if (winScene.showing) {
+    winScene.update(deltaSeconds);
+    return;
+  }
   if (game.mode === 'over') {
     game.overDelay -= deltaSeconds;
-    if (game.overDelay <= 0 && overElement.hidden !== false) overElement.hidden = false;
+    if (game.overDelay <= 0) {
+      if (game.won && !winSceneShown) {
+        winSceneShown = true;
+        winScene.start();
+      } else if (!game.won && overElement.hidden !== false) {
+        overElement.hidden = false;
+      }
+    }
     return;
   }
   if (game.mode !== 'play') return;
@@ -853,12 +877,33 @@ const toggleMute = muteButton(byId('mute'));
 
 window.addEventListener('keydown', (event) => {
   const key = event.key;
+  if ((key === 'Enter' || key === ' ') && event.target instanceof HTMLButtonElement) return;
+  if (key === 'm' || key === 'M') {
+    toggleMute();
+    return;
+  }
+  if (intro.showing) {
+    if (key === 'Escape') intro.skip();
+    else if (key === 'Enter' || key === ' ') {
+      event.preventDefault();
+      intro.tap();
+    }
+    return;
+  }
+  if (winScene.showing) {
+    if (key === 'Escape') winScene.skip();
+    else if (key === 'Enter' || key === ' ') {
+      event.preventDefault();
+      winScene.tap();
+    }
+    return;
+  }
   if (key === ' ' || key === 'Enter') {
-    if (game.mode === 'title' || (game.mode === 'over' && game.overDelay <= 0)) {
+    if (game.mode === 'title' || (game.mode === 'over' && overElement.hidden === false)) {
       event.preventDefault();
       startGame();
     }
-  } else if (key === 'm' || key === 'M') toggleMute();
+  }
 });
 
 /* ---------- drawing (reads the state, never changes it) ---------- */
@@ -1253,6 +1298,26 @@ const sfx = {
     beep(523, 0.12, 'triangle', 0.05);
     beep(784, 0.2, 'triangle', 0.05, 0, 0.12);
   },
+  /** soft page turn for cutscenes */
+  page(): void {
+    beep(523, 0.06, 'triangle', 0.035);
+    beep(659, 0.08, 'triangle', 0.03, 0, 0.05);
+  },
+  /** Star Wars-inspired brassy arcade crawl fanfare */
+  fanfare(): void {
+    beep(293.66, 0.18, 'square', 0.04, 0, 0);
+    beep(440, 0.36, 'square', 0.05, 0, 0.2);
+    beep(392, 0.12, 'triangle', 0.045, 0, 0.62);
+    beep(349.23, 0.12, 'triangle', 0.045, 0, 0.76);
+    beep(329.63, 0.12, 'triangle', 0.045, 0, 0.9);
+    beep(587.33, 0.42, 'square', 0.05, 0, 1.04);
+    beep(440, 0.3, 'triangle', 0.045, 0, 1.5);
+  },
+  /** celebratory klezmer flourish for the rabbi's "Yatzata Tzadik!" */
+  tzadik(): void {
+    arpeggio([440, 466.16, 554.37, 587.33, 659.25, 587.33, 880], 0.13, 'triangle', 0.055, 0.09);
+    beep(880, 0.35, 'square', 0.04, 0, 0.65);
+  },
   win(): void {
     arpeggio([523, 659, 784, 1047, 784, 1047, 1319], 0.14, 'square', 0.05, 0.09);
   },
@@ -1339,11 +1404,62 @@ function showResults(base: number, bonus: string): void {
   }
 }
 
+/* ---------- cutscenes: Star Wars ryokan intro & "Yatzata Tzadik!" win ---------- */
+
+const intro = starWarsIntro({
+  slides: INTRO_SLIDES,
+  onSlide: (_index, slide) => {
+    if (slide.kind === 'crawl') sfx.fanfare();
+    else if (slide.kind === 'scene') sfx.page();
+  },
+  onTap: () => {
+    sfx.page();
+  },
+  onEnd: () => {
+    introSeen = true;
+    if (introStartsGame) startGame();
+    else {
+      game.mode = 'title';
+      titleElement.hidden = false;
+    }
+  },
+});
+
+const winScene = cutscene({
+  pages: [WIN_PAGE],
+  label: t('The rabbi celebrating with Ariel and Arielle'),
+  onPage: () => {
+    sfx.tzadik();
+  },
+  onTap: () => {
+    sfx.page();
+  },
+  onEnd: () => {
+    if (game.mode === 'over') overElement.hidden = false;
+  },
+});
+
+function startIntro(launchGameAfter: boolean): void {
+  unlockAudio();
+  winScene.close();
+  introStartsGame = launchGameAfter;
+  game.mode = 'intro';
+  titleElement.hidden = true;
+  overElement.hidden = true;
+  intro.start();
+}
+
 onLevelPick(LEVELS, (level) => {
   game.level = level;
-  startGame();
+  if (introSeen) startGame();
+  else startIntro(true);
+});
+byId('watch-intro').addEventListener('click', () => {
+  startIntro(false);
 });
 byId('levels').addEventListener('click', () => {
+  intro.close();
+  winScene.close();
   game.mode = 'title';
   overElement.hidden = true;
   titleElement.hidden = false;
