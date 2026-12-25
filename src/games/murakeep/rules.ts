@@ -1634,8 +1634,8 @@ function computeSeasonOutcome(state: GameState): SeasonResolutionOutcome {
   }
 
   let headline = raidRepelled
-    ? `Strait held! Net ${proj.netMon >= 0 ? '+' : ''}${String(proj.netMon)} Mon, Trust ${proj.trustDelta >= 0 ? '+' : ''}${String(proj.trustDelta)}★`
-    : `Breach on ${proj.threatLane.toUpperCase()} (-${String(castleDamage)}♥)! Net ${proj.netMon >= 0 ? '+' : ''}${String(proj.netMon)} Mon`;
+    ? `Strait held! Net ${proj.netMon >= 0 ? '+' : ''}${String(proj.netMon)}🪙, Trust ${proj.trustDelta >= 0 ? '+' : ''}${String(proj.trustDelta)}★`
+    : `Breach on ${proj.threatLane.toUpperCase()} (-${String(castleDamage)}♥)! Net ${proj.netMon >= 0 ? '+' : ''}${String(proj.netMon)}🪙`;
   if (capturedIslands.length > 0) {
     const first = getIslandDef(capturedIslands[0] ?? 0);
     headline = `${first?.name ?? 'Island'} seized! ${headline}`;
@@ -1944,9 +1944,41 @@ function commitSeasonOutcome(state: GameState): void {
       if (ntDef) rivalBeats.push(`Rival eyes ${ntDef.name}`);
     }
   }
+  if (state.season >= 4) {
+    const rivalStrongholds = state.islands.filter((i) => i.owner === 'rival' && i.rivalPower < 28);
+    if (rivalStrongholds.length >= 2) {
+      rivalStrongholds.sort((a, b) => a.rivalPower - b.rivalPower || a.id - b.id);
+      const rTarget = rivalStrongholds[0];
+      if (rTarget) {
+        const gain = preProj.crisisActive || preProj.odaBlockade ? 3 : 2;
+        rTarget.rivalPower = Math.min(30, rTarget.rivalPower + gain);
+        const rDef = getIslandDef(rTarget.id);
+        if (rDef) {
+          state.fx.push({
+            kind: 'ring',
+            x: rDef.x,
+            y: rDef.y,
+            radius: 18,
+            color: '#ff6d62',
+            age: 0,
+            duration: 0.7,
+          });
+          state.popups.push({
+            text: `${rDef.name.toUpperCase()} +${String(gain)}P`,
+            x: rDef.x,
+            y: rDef.y - 16,
+            color: '#ff9c94',
+            age: 0,
+            duration: 1.4,
+          });
+          rivalBeats.push(`Rival fortified ${rDef.name} (+${String(gain)}P)`);
+        }
+      }
+    }
+  }
 
-  if (preProj.odaBlockade) rivalBeats.push('Oda Blockade (-18 Mon)');
-  if (preProj.otomoGalleon) rivalBeats.push('Otomo Galleon (+20 Mon)');
+  if (preProj.odaBlockade) rivalBeats.push('Oda Blockade (-18🪙)');
+  if (preProj.otomoGalleon) rivalBeats.push('Otomo Galleon (+20🪙)');
   if (preProj.kurushimaAid) rivalBeats.push('Kurushima Raid Aid (+20%)');
   if (preProj.crisisActive) rivalBeats.push('Hideyoshi Crisis!');
   const breakdown: { label: string; value: number }[] = [];
@@ -2210,7 +2242,7 @@ export function getAdvisorTip(state: GameState): AdvisorTip {
     const def = getIslandDef(claimable.id);
     return {
       badge: state.season === 1 ? 'STEP 1' : 'EXPAND',
-      text: `Tap glowing ${def?.name ?? 'island'} on the map to claim it for ${String(getClaimCost(state, claimable.id))} Mon!`,
+      text: `Tap glowing ${def?.name ?? 'island'} on the map to claim it for ${String(getClaimCost(state, claimable.id))}🪙!`,
       focus: 'claim',
       targetIslandId: claimable.id,
     };
@@ -2224,7 +2256,7 @@ export function getAdvisorTip(state: GameState): AdvisorTip {
   ) {
     return {
       badge: 'GIFT',
-      text: `Oda blockades trade (-18 Mon/turn) — open Noshima Hall to send a ${String(DIPLOMATIC_GIFT_COST)} Mon gift!`,
+      text: `Oda blockades trade (-18🪙/turn) — open Noshima Hall to send a ${String(DIPLOMATIC_GIFT_COST)}🪙 gift!`,
       focus: 'bargain',
       targetIslandId: null,
     };
@@ -2253,7 +2285,7 @@ export function getAdvisorTip(state: GameState): AdvisorTip {
   // 5. Ready to roll the season!
   return {
     badge: state.season === 1 ? 'STEP 3' : 'READY',
-    text: `Ready! Tap SAIL S${String(state.season)} to collect ${proj.netMon >= 0 ? '+' : ''}${String(proj.netMon)} Mon and advance the campaign.`,
+    text: `Ready! Tap SAIL S${String(state.season)} to collect ${proj.netMon >= 0 ? '+' : ''}${String(proj.netMon)}🪙 and advance the campaign.`,
     focus: 'sail',
     targetIslandId: null,
   };
