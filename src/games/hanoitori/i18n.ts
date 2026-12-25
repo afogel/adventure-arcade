@@ -98,6 +98,23 @@ export const t = gameTranslator({
     VIP: 'VIP',
     MOVES: '手数',
     GOAL: '目標',
+    'BUILD 4-3-2-1': '4-3-2-1串を完成',
+    'SCRUB ASH': '炭灰をすべて消す',
+    'PUT OUT FLARE': '炎をすべて消す',
+    'FIRE SPECIALS': '特別な具材を発動',
+    'BREAK CLAMPS': '留め具をすべて割る',
+    'DROP VIP DISH': 'VIP皿を一番下へ',
+    'GOAL: Build 3 full 4-3-2-1 Skewers (bottom to top)!':
+      '目標：下から4-3-2-1のハノイ串を3本完成させよう！',
+    'GOAL: Scrub all Charcoal Ash off the skewers!': '目標：串の炭灰をすべて落とそう！',
+    'GOAL: Extinguish all Grease Flares!': '目標：脂の炎をすべて消火しよう！',
+    'GOAL: Fire 5 Specials (or pair two for a combo)!':
+      '目標：特別な具材を5回発動しよう（重ねてコンボもOK）！',
+    'GOAL: Break every Bamboo Clamp!': '目標：竹の留め具をすべて割ろう！',
+    'GOAL: Drop 3 Golden VIP Dishes to the bottom plate!':
+      '目標：黄金VIP皿を3つ一番下の受け皿へ落とそう！',
+    'GOAL: Drop 2 VIP Dishes, put out Flares, and build 2 full Skewers!':
+      '目標：VIP皿2つ、全消火、ハノイ串2本を決めよう！',
     'Omoide Yokocho at dusk. Ariel and Arielle grab two warm cedar stools as the charcoal glows awake.':
       '夕暮れの思い出横丁。炭火が赤く目覚めるなか、アリエルとアリエルは木の丸椅子に腰かけた。',
     'Stack 3 HANOI SKEWERS (4-3-2-1 bottom to top) and sear 8 MOMO.':
@@ -255,6 +272,23 @@ export const t = gameTranslator({
     VIP: 'VIP',
     MOVES: '횟수',
     GOAL: '목표',
+    'BUILD 4-3-2-1': '4-3-2-1 꼬치 완성',
+    'SCRUB ASH': '숯재 모두 닦기',
+    'PUT OUT FLARE': '불꽃 모두 끄기',
+    'FIRE SPECIALS': '특수 재료 발동',
+    'BREAK CLAMPS': '집게 모두 깨기',
+    'DROP VIP DISH': 'VIP 접시 내리기',
+    'GOAL: Build 3 full 4-3-2-1 Skewers (bottom to top)!':
+      '목표: 아래부터 4-3-2-1 하노이 꼬치 3개 완성!',
+    'GOAL: Scrub all Charcoal Ash off the skewers!': '목표: 꼬치의 숯재를 모두 닦아 내세요!',
+    'GOAL: Extinguish all Grease Flares!': '목표: 기름 불꽃을 모두 끄세요!',
+    'GOAL: Fire 5 Specials (or pair two for a combo)!':
+      '목표: 특수 재료를 5번 발동하세요 (둘을 겹쳐 콤보도 가능)!',
+    'GOAL: Break every Bamboo Clamp!': '목표: 대나무 집게를 모두 깨뜨리세요!',
+    'GOAL: Drop 3 Golden VIP Dishes to the bottom plate!':
+      '목표: 황금 VIP 접시 3개를 맨 아래 접시로 내리세요!',
+    'GOAL: Drop 2 VIP Dishes, put out Flares, and build 2 full Skewers!':
+      '목표: VIP 접시 2개, 불꽃 진화, 하노이 꼬치 2개 완성!',
     'Omoide Yokocho at dusk. Ariel and Arielle grab two warm cedar stools as the charcoal glows awake.':
       '해질녘 오모이데 요코초. 숯불이 붉게 살아나는 사이 아리엘과 아리엘이 나무 의자에 앉았어요.',
     'Stack 3 HANOI SKEWERS (4-3-2-1 bottom to top) and sear 8 MOMO.':
@@ -408,6 +442,23 @@ export const t = gameTranslator({
     VIP: 'VIP',
     MOVES: 'מהלכים',
     GOAL: 'מטרה',
+    'BUILD 4-3-2-1': 'בנו 4-3-2-1',
+    'SCRUB ASH': 'נקו את האפר',
+    'PUT OUT FLARE': 'כבו להבות',
+    'FIRE SPECIALS': 'הפעילו מיוחדים',
+    'BREAK CLAMPS': 'שברו מהדקים',
+    'DROP VIP DISH': 'הורידו VIP',
+    'GOAL: Build 3 full 4-3-2-1 Skewers (bottom to top)!':
+      'מטרה: בנו 3 שיפודי 4-3-2-1 מלאים (מלמטה למעלה)!',
+    'GOAL: Scrub all Charcoal Ash off the skewers!': 'מטרה: נקו את כל אפר הגחלים מהשיפודים!',
+    'GOAL: Extinguish all Grease Flares!': 'מטרה: כבו את כל להבות השומן!',
+    'GOAL: Fire 5 Specials (or pair two for a combo)!':
+      'מטרה: הפעילו 5 מיוחדים (או שלבו שניים לקומבו)!',
+    'GOAL: Break every Bamboo Clamp!': 'מטרה: שברו את כל מהדקי הבמבוק!',
+    'GOAL: Drop 3 Golden VIP Dishes to the bottom plate!':
+      'מטרה: הורידו 3 מנות VIP מוזהבות לצלחת התחתונה!',
+    'GOAL: Drop 2 VIP Dishes, put out Flares, and build 2 full Skewers!':
+      'מטרה: הורידו 2 מנות VIP, כבו להבות ובנו 2 שיפודים מלאים!',
     'Omoide Yokocho at dusk. Ariel and Arielle grab two warm cedar stools as the charcoal glows awake.':
       'אומוידה יוקוצ׳ו בדמדומים. אריאל ואריאל תופסים שני שרפרפי ארז כשהגחלים מתעוררות.',
     'Stack 3 HANOI SKEWERS (4-3-2-1 bottom to top) and sear 8 MOMO.':

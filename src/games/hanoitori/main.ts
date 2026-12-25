@@ -168,7 +168,9 @@ type Step = 'idle' | 'burst' | 'fall' | 'wait';
 
 interface GoalState {
   spec: GoalSpec;
+  total: number;
   left: number;
+  pulse: number;
 }
 
 interface BurstAnim extends Burst {
@@ -393,23 +395,34 @@ function comboName(a: Special, b: Special): string {
 function syncBoardGoals(): void {
   const wanted: number[] = [];
   for (const g of goals) {
+    const prev = g.left;
     if (g.spec.type === 'ash') g.left = board.count('ash');
     else if (g.spec.type === 'flare') g.left = board.count('flare');
     else if (g.spec.type === 'clamp') g.left = board.count('clamp');
     else if (g.spec.type === 'cut' && g.left > 0) wanted.push(g.spec.size);
+    if (g.left > g.total) g.total = g.left;
+    if (g.left < prev) g.pulse = 1;
   }
   board.wantedCuts = wanted;
 }
 
 function decrementGoal(type: 'hanoi' | 'specials' | 'vip'): void {
   for (const g of goals) {
-    if (g.spec.type === type && g.left > 0) g.left--;
+    if (g.spec.type === type && g.left > 0) {
+      g.left--;
+      g.pulse = 1;
+      const done = g.total - g.left;
+      addPopup(`${t('GOAL')} ${String(done)}/${String(g.total)}`, WIDTH / 2, 182, '#b8ff85', 6);
+    }
   }
 }
 
 function decrementCutGoal(size: number): void {
   for (const g of goals) {
-    if (g.spec.type === 'cut' && g.spec.size === size && g.left > 0) g.left--;
+    if (g.spec.type === 'cut' && g.spec.size === size && g.left > 0) {
+      g.left--;
+      g.pulse = 1;
+    }
   }
 }
 
@@ -424,13 +437,20 @@ function buildGoals(stage: Stage): GoalState[] {
   let vipsNeeded = 0;
   const list = stage.goals.map((spec): GoalState => {
     if (spec.type === 'hanoi' || spec.type === 'cut' || spec.type === 'specials') {
-      return { spec, left: Math.max(1, Math.round(spec.need * level.goals)) };
+      const need = Math.max(1, Math.round(spec.need * level.goals));
+      return { spec, total: need, left: need, pulse: 0 };
     }
     if (spec.type === 'vip') {
       vipsNeeded = spec.need;
-      return { spec, left: spec.need };
+      return { spec, total: spec.need, left: spec.need, pulse: 0 };
     }
-    return { spec, left: 0 };
+    const init =
+      spec.type === 'ash'
+        ? board.count('ash')
+        : spec.type === 'flare'
+          ? board.count('flare')
+          : board.count('clamp');
+    return { spec, total: Math.max(1, init), left: init, pulse: 0 };
   });
   const existingVips = board.count('vip');
   board.vipsToCome = Math.max(0, vipsNeeded - existingVips);
@@ -1053,6 +1073,9 @@ function update(dt: number): void {
     if (castReactTimer <= 0 && phase === 'play') activeCast = currentStage().speaker;
   }
   if (castBounce > 0) castBounce = Math.max(0, castBounce - dt * 4);
+  for (const g of goals) {
+    if (g.pulse > 0) g.pulse = Math.max(0, g.pulse - dt * 2.2);
+  }
 
   if (coachTimer > 0) {
     coachTimer -= dt;
@@ -1264,6 +1287,16 @@ function drawPiece(p: Piece, cx: number, cy: number, lifted = false, scaleBoost 
   txt(String(p.size), cx, cy + 7.5 * sc, '#fff8e6', 5, 'center');
 }
 
+function goalActionLabel(spec: GoalSpec, full: boolean): string {
+  if (spec.type === 'hanoi') return full ? t('BUILD 4-3-2-1') : '4-3-2-1';
+  if (spec.type === 'cut') return CUT_NAMES[spec.size];
+  if (spec.type === 'ash') return full ? t('SCRUB ASH') : t('ASH');
+  if (spec.type === 'flare') return full ? t('PUT OUT FLARE') : t('FLARE');
+  if (spec.type === 'clamp') return full ? t('BREAK CLAMPS') : t('CLAMP');
+  if (spec.type === 'specials') return full ? t('FIRE SPECIALS') : t('SPECIALS');
+  return full ? t('DROP VIP DISH') : t('VIP');
+}
+
 function drawStageStrip(): void {
   const stage = currentStage();
   px('#1b0d08ee', 6, STRIP_Y, WIDTH - 12, 42);
@@ -1275,32 +1308,47 @@ function drawStageStrip(): void {
 
   const movesUrgent = moves <= 4 && phase === 'play' && !finale;
   const moveColor = movesUrgent && Math.floor(clock * 5) % 2 === 0 ? '#ff5b45' : '#fff4df';
-  txt(`${t('MOVES')}:${String(moves)}`, 216, STRIP_Y + 4, moveColor, 6, 'right');
+  txt(`${t('MOVES')}:${String(moves)}`, 264, STRIP_Y + 4, moveColor, 6, 'right');
 
-  // Goal chips along second line of stage strip
-  let gx = 12;
-  for (const g of goals) {
+  // Explicit GOAL badge + progress bar(s) on second row of strip
+  const goalRowY = STRIP_Y + 18;
+  px('#ffd257', 12, goalRowY, 32, 17);
+  txt(t('GOAL'), 28, goalRowY + 6, '#1a0b05', 5, 'center');
+
+  if (goals.length === 1 && goals[0]) {
+    const g = goals[0];
+    const doneCount = Math.max(0, g.total - g.left);
     const done = g.left <= 0;
-    const label =
-      g.spec.type === 'hanoi'
-        ? '4-3-2-1'
-        : g.spec.type === 'cut'
-          ? CUT_NAMES[g.spec.size]
-          : g.spec.type === 'ash'
-            ? t('ASH')
-            : g.spec.type === 'flare'
-              ? t('FLARE')
-              : g.spec.type === 'clamp'
-                ? t('CLAMP')
-                : g.spec.type === 'specials'
-                  ? t('SPECIALS')
-                  : t('VIP');
-    const text = done ? `${label} ✓` : `${label} ×${String(g.left)}`;
-    const chipW = Math.max(48, text.length * 5.2 + 10);
-    px(done ? '#234a26' : '#381d14', gx, STRIP_Y + 19, chipW, 16);
-    px(done ? '#8fd14f' : '#ffb88c88', gx, STRIP_Y + 19, chipW, 1);
-    txt(text, gx + 5, STRIP_Y + 24, done ? '#b8ff85' : '#fff4df', 5, 'left');
-    gx += chipW + 6;
+    const pct = clamp(doneCount / Math.max(1, g.total), 0, 1);
+    const barX = 48;
+    const barW = 216;
+    const flash = g.pulse > 0;
+    px(done ? '#234a26' : flash ? '#594218' : '#331a12', barX, goalRowY, barW, 17);
+    if (pct > 0) {
+      px(done ? '#63b845' : '#d98a2b', barX + 1, goalRowY + 1, Math.round((barW - 2) * pct), 15);
+    }
+    px(done ? '#b8ff85' : flash ? '#ffe866' : '#ffd25799', barX, goalRowY, barW, 1);
+    px(done ? '#b8ff85' : '#ffd25766', barX, goalRowY + 16, barW, 1);
+
+    const label = goalActionLabel(g.spec, true);
+    const countText = done
+      ? `${String(g.total)}/${String(g.total)} ✓`
+      : `${String(doneCount)}/${String(g.total)}`;
+    txt(label, barX + 6, goalRowY + 6, '#fff8e6', 5, 'left');
+    txt(countText, barX + barW - 6, goalRowY + 6, done ? '#d8ffad' : '#ffd257', 5.5, 'right');
+  } else {
+    let gx = 48;
+    for (const g of goals) {
+      const doneCount = Math.max(0, g.total - g.left);
+      const done = g.left <= 0;
+      const label = goalActionLabel(g.spec, false);
+      const text = done ? `${label} ✓` : `${label} ${String(doneCount)}/${String(g.total)}`;
+      const chipW = Math.max(54, text.length * 4.8 + 8);
+      px(done ? '#234a26' : g.pulse > 0 ? '#594218' : '#381d14', gx, goalRowY, chipW, 17);
+      px(done ? '#8fd14f' : '#ffb88c88', gx, goalRowY, chipW, 1);
+      txt(text, gx + 4, goalRowY + 6, done ? '#b8ff85' : '#fff4df', 4.5, 'left');
+      gx += chipW + 4;
+    }
   }
 
   // Live reactive Ariel / Arielle / Chef portrait on the right of the strip!
