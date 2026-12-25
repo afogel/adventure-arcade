@@ -28,7 +28,14 @@ function detect(): Lang {
   } catch {
     /* cookies blocked: go by the browser */
   }
-  return matchLang(navigator.languages.length > 0 ? navigator.languages : [navigator.language]);
+  const nav = navigator as { languages?: readonly string[]; language?: string };
+  const langs =
+    Array.isArray(nav.languages) && nav.languages.length > 0
+      ? nav.languages
+      : typeof nav.language === 'string'
+        ? [nav.language]
+        : [];
+  return matchLang(langs);
 }
 
 /** The language the games speak on this device. */

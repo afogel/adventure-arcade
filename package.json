@@ -8,16 +8,16 @@
     "preview": "astro preview",
     "types": "wrangler types && astro sync",
     "typecheck": "astro check --minimumFailingSeverity hint",
-    "lint": "node --max-old-space-size=4096 node_modules/eslint/bin/eslint.js . --max-warnings 0",
+    "lint": "bun node_modules/eslint/bin/eslint.js . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run types && npm run format:check && npm run lint && npm run typecheck",
+    "check": "bun run types && bun run format:check && bun run lint && bun run typecheck",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate": "wrangler d1 migrations apply DB --remote",
-    "deploy": "astro build && wrangler deploy",
-    "test:engine": "node tools/test-engine.mjs",
-    "test:games": "node tools/game-replay.mjs check",
-    "test:games:record": "node tools/game-replay.mjs record"
+    "deploy": "bun run build && wrangler deploy",
+    "test:engine": "bun tools/test-engine.mjs",
+    "test:games": "bun tools/game-replay.mjs check",
+    "test:games:record": "bun tools/game-replay.mjs record"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.10",
@@ -29,6 +29,7 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
     "astro-eslint-parser": "^3.2.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
@@ -45,6 +46,6 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "bun": ">=1.2"
   }
 }

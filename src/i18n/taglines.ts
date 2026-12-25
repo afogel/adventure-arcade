@@ -53,6 +53,8 @@ export const TAGLINES: Dicts = {
       '徳島の坂東商店で、フィルム筒・リボン・輪ゴム・たこ糸を使って阿波藍のしぼり模様を再現しよう。',
     'Command the Murakami suigun across the Geiyo Islands (1555–1588). Claim islands, build forts & shipyards, direct naval fleets, and pit rival warlords in bargaining wars.':
       '1555〜1588年の芸予諸島で村上水軍を指揮！島を占領して城砦や造船所を築き、艦隊を率いて戦国大名たちと外交交渉しよう。',
+    'Omoide Yokocho yakitori counter. Stack cuts by size like Towers of Hanoi, spark binchotan cascades, and combine grill specials with Ariel & Arielle.':
+      '新宿・思い出横丁の焼き鳥カウンター。ハノイの塔のように大きさ順に串を積み、備長炭カスケードと特別コンボをアリエル＆アリエルと決めよう！',
   },
   ko: {
     'Conveyor-belt sushi. She eats one bite at a time. Choose!':
@@ -105,6 +107,8 @@ export const TAGLINES: Dicts = {
       '도쿠시마 반도 쇼텐에서 필름통·리본·고무줄·무명실로 아와 쪽염 시보리 무늬를 완성하자.',
     'Command the Murakami suigun across the Geiyo Islands (1555–1588). Claim islands, build forts & shipyards, direct naval fleets, and pit rival warlords in bargaining wars.':
       '1555~1588년 게요 제도에서 무라카미 수군을 지휘하라! 섬을 점령해 요새와 조선소를 짓고, 함대를 운영하며 전국 다이묘들과 협상 전쟁을 벌이자.',
+    'Omoide Yokocho yakitori counter. Stack cuts by size like Towers of Hanoi, spark binchotan cascades, and combine grill specials with Ariel & Arielle.':
+      '신주쿠 오모이데 요코초 야키토리 카운터. 하노이의 탑처럼 크기 순서로 꼬치를 쌓고 비장탄 연쇄와 특수 콤보를 아리엘&아리엘과 터뜨리자!',
   },
   he: {
     'Conveyor-belt sushi. She eats one bite at a time. Choose!':
@@ -157,5 +161,7 @@ export const TAGLINES: Dicts = {
       'התאימו דוגמאות אינדיגו שיבורי בבנדו שוטן בטוקושימה בעזרת מיכלי פילם, סרט, גומייה וחוט.',
     'Command the Murakami suigun across the Geiyo Islands (1555–1588). Claim islands, build forts & shipyards, direct naval fleets, and pit rival warlords in bargaining wars.':
       'פקדו על צי מורקאמי באיי גייו (1555–1588). כבשו איים, בנו מבצרים ומספנות, נהלו שייטות ושסו מצביאים יריבים במלחמות מיקוח.',
+    'Omoide Yokocho yakitori counter. Stack cuts by size like Towers of Hanoi, spark binchotan cascades, and combine grill specials with Ariel & Arielle.':
+      'דוכן יקיטורי באומוידה יוקוצ׳ו. ערמו נתחים לפי גודל כמו מגדלי האנוי, הציתו שרשראות גחלים ושלבו מיוחדים עם אריאל ואריאל.',
   },
 };
