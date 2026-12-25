@@ -619,7 +619,28 @@ function renderIslandSheet(): void {
     add(claimBtn, el('span', '', labelText), el('span', 'cta-price', `${String(cost)}🪙`));
     claimBtn.disabled = !canClaimIsland(state, isl.id);
     claimBtn.addEventListener('click', () => {
+      const prevNet = projectSeason(state).netMon;
+      const prevOwned = getPlayerIslands(state).length;
+      const turf = getIslandTurf(isl.id);
+      const fBefore = turf ? state.factions[turf.factionId].standing : 0;
+      const rBefore = turf ? state.factions[turf.rivalId].standing : 0;
       if (claimIsland(state, isl.id)) {
+        const nextNet = projectSeason(state).netMon;
+        const nextOwned = getPlayerIslands(state).length;
+        const parts = [
+          `${def.name} claimed`,
+          `Net ${String(prevNet)}→${String(nextNet)}🪙/t`,
+          `Dom ${String(prevOwned)}→${String(nextOwned)}/6`,
+        ];
+        if (turf) {
+          const fn = FACTIONS[turf.factionId].name.split(' ')[0] ?? turf.factionId;
+          const rn = FACTIONS[turf.rivalId].name.split(' ')[0] ?? turf.rivalId;
+          parts.push(
+            `${fn} ${String(fBefore)}→${String(state.factions[turf.factionId].standing)}`,
+            `${rn} ${String(rBefore)}→${String(state.factions[turf.rivalId].standing)}`,
+          );
+        }
+        showNotice(parts.join(' · '));
         flushEvents();
         syncAll();
       }
@@ -637,7 +658,12 @@ function renderIslandSheet(): void {
     add(bribeBtn, el('span', '', '💰 Bribe'), el('span', 'cta-price', `${String(bribeCost)}🪙`));
     bribeBtn.disabled = !canBribeRivalIsland(state, isl.id);
     bribeBtn.addEventListener('click', () => {
+      const prevNet = projectSeason(state).netMon;
+      const prevOwned = getPlayerIslands(state).length;
       if (bribeRivalIsland(state, isl.id)) {
+        showNotice(
+          `${def.name} won over · Net ${String(prevNet)}→${String(projectSeason(state).netMon)}🪙/t · Dom ${String(prevOwned)}→${String(getPlayerIslands(state).length)}/6`,
+        );
         flushEvents();
         syncAll();
       }
@@ -663,16 +689,28 @@ function renderIslandSheet(): void {
     const grid = el('div', 'sheet-actions');
     const fortCost = getFortUpgradeCost(state, isl.id);
     if (fortCost !== null && isl.fortLevel !== 3) {
+      const curFt = isl.fortLevel === 1 ? FORT_TIERS[0] : FORT_TIERS[1];
+      const nextFt = isl.fortLevel === 1 ? FORT_TIERS[1] : FORT_TIERS[2];
+      const yDelta = nextFt.yieldBonus - curFt.yieldBonus;
+      const dDelta = nextFt.defense - curFt.defense;
       const fBtn = el('button', 'cta-btn primary');
       fBtn.type = 'button';
       add(
         fBtn,
-        el('span', '', `▲ Fort Lv${String(isl.fortLevel + 1)}`),
+        el(
+          'span',
+          '',
+          `▲ Fort Lv${String(isl.fortLevel + 1)} · +${String(yDelta)}/t +${String(dDelta)}D`,
+        ),
         el('span', 'cta-price', `${String(fortCost)}🪙`),
       );
       fBtn.disabled = state.mon < fortCost;
       fBtn.addEventListener('click', () => {
+        const prevNet = projectSeason(state).netMon;
         if (upgradeFort(state, isl.id)) {
+          showNotice(
+            `${def.name} Fort Lv${String(isl.fortLevel)} · Net ${String(prevNet)}→${String(projectSeason(state).netMon)}🪙/t · +${String(dDelta)} DEF`,
+          );
           flushEvents();
           syncAll();
         }
@@ -1059,6 +1097,41 @@ function tideEffectLabel(tide: GameState['tidePhase']): string {
   return '◯ SLACK: 🤝+10% 🔧½';
 }
 
+function getLeadingPath(): { label: string; gap: string; pct: number } {
+  const owned = getPlayerIslands(state).length;
+  const forts2 = getPlayerIslands(state).filter((i) => i.fortLevel >= 2).length;
+  const maxStand = Math.max(0, ...FACTION_ORDER.map((fid) => state.factions[fid].standing));
+
+  const domPct = Math.round(((Math.min(6, owned) / 6 + Math.min(3, forts2) / 3) / 2) * 100);
+  const wPct = Math.round(
+    ((Math.min(WEALTH_TARGET_MON, state.mon) / WEALTH_TARGET_MON +
+      Math.min(WEALTH_TARGET_TRUST, state.trust) / WEALTH_TARGET_TRUST) /
+      2) *
+      100,
+  );
+  const kPct = Math.round(((Math.min(75, maxStand) / 75 + Math.min(4, owned) / 4) / 2) * 100);
+
+  const candidates: { label: string; gap: string; pct: number }[] = [
+    {
+      label: 'Dominion',
+      gap: `need ${String(Math.max(0, 6 - owned))} isl & ${String(Math.max(0, 3 - forts2))} F2`,
+      pct: domPct,
+    },
+    {
+      label: 'Wealth',
+      gap: `need ${String(Math.max(0, WEALTH_TARGET_MON - state.mon))}🪙 & ${String(Math.max(0, WEALTH_TARGET_TRUST - Math.round(state.trust)))}%★`,
+      pct: wPct,
+    },
+    {
+      label: 'Kingmaker',
+      gap: `need ${String(Math.max(0, 75 - maxStand))} std & ${String(Math.max(0, 4 - owned))} isl`,
+      pct: kPct,
+    },
+  ];
+  candidates.sort((a, b) => b.pct - a.pct);
+  return candidates[0] ?? { label: 'Survive', gap: 'reach 1588', pct: 0 };
+}
+
 function renderLedgerModal(): void {
   const led = state.lastLedger;
   if (!led) return;
@@ -1100,6 +1173,11 @@ function renderLedgerModal(): void {
   if (led.capturedCount > 0) {
     add(ledgerGrid, row('⚑ CAPTURED', `+${String(led.capturedCount)}🏝`, 'good'));
   }
+  const lead = getLeadingPath();
+  add(
+    ledgerGrid,
+    row(`★ ${lead.label.toUpperCase()}`, `${String(lead.pct)}% · ${lead.gap}`, 'gold'),
+  );
   if (led.rivalBeat.length > 0) {
     add(ledgerGrid, row('📜 WORLD', led.rivalBeat, led.odaBlockade ? 'bad' : 'gold'));
   }
@@ -1435,7 +1513,15 @@ function renderCouncil(): void {
     if (cantAfford) add(signBtn, el('span', 'btn-sub', `Need ${String(-cost)}🪙`));
     signBtn.disabled = state.phase !== 'planning' || offer.walkedOut || cantAfford;
     signBtn.addEventListener('click', () => {
+      const prevTrust = Math.round(state.trust);
+      const prevStand = fst.standing;
+      const prevNet = projectSeason(state).netMon;
       if (signPact(state, offer.factionId)) {
+        const nextNet = projectSeason(state).netMon;
+        const shortName = spec.name.split(' ')[0] ?? spec.name;
+        showNotice(
+          `${shortName} pact · Trust ${String(prevTrust)}→${String(Math.round(state.trust))}% · ${shortName} ${String(prevStand)}→${String(state.factions[offer.factionId].standing)} · Net ${String(prevNet)}→${String(nextNet)}🪙/t`,
+        );
         lastCouncilSpeech = null;
         flushEvents();
         councilOverlay.hidden = true;
@@ -1573,6 +1659,12 @@ function renderDesktopRail(): void {
   const maxStand = Math.max(0, ...FACTION_ORDER.map((fid) => state.factions[fid].standing));
   const proj = projectSeason(state);
 
+  const lead = getLeadingPath();
+  add(desktopRail, el('div', 'rail-head', `★ ${lead.label.toUpperCase()} ${String(lead.pct)}%`));
+  const leadGap = el('div', 'rail-row');
+  leadGap.style.color = '#ffd257';
+  add(leadGap, el('span', '', lead.gap));
+  add(desktopRail, leadGap);
   add(desktopRail, el('div', 'rail-head', 'VICTORY PATHS'));
   const vRow = (lbl: string, val: string): HTMLElement => {
     const r = el('div', 'rail-row');
@@ -1633,10 +1725,15 @@ function renderMobileDeck(): void {
   const forts2 = owned.filter((i) => i.fortLevel >= 2).length;
   const maxStand = Math.max(0, ...FACTION_ORDER.map((fid) => state.factions[fid].standing));
 
+  const lead = getLeadingPath();
   const vicRow = el('div', 'mob-vic-row');
   const vp = (title: string, val: string): HTMLElement => {
+    const isLead =
+      title.toLowerCase() === lead.label.toLowerCase() ||
+      (title === 'KING' && lead.label === 'Kingmaker');
     const d = el('div', 'mob-vic-pill');
-    add(d, el('span', '', title), document.createTextNode(val));
+    if (isLead) d.style.borderColor = '#ffd257';
+    add(d, el('span', '', isLead ? `★ ${title}` : title), document.createTextNode(val));
     return d;
   };
   add(
@@ -1729,9 +1826,18 @@ function showEndScreen(): void {
           : state.victoryKind === 'diplomacy'
             ? '“Rival warlords kneel to your charters — peace bought by clever bargaining.”'
             : '“Neither Mori nor Oda broke your independence. Noshima stands free into history.”';
+  const sortedFactions = [...FACTION_ORDER].sort(
+    (a, b) => state.factions[b].standing - state.factions[a].standing,
+  );
+  const topFid = sortedFactions[0] ?? 'mori';
+  const botFid = sortedFactions[sortedFactions.length - 1] ?? 'oda';
+  const topName = FACTIONS[topFid].name.split(' ')[0] ?? topFid;
+  const botName = FACTIONS[botFid].name.split(' ')[0] ?? botFid;
+  const totalBetrayals = FACTION_ORDER.reduce((acc, f) => acc + state.factions[f].betrayals, 0);
+  const recapText = `Top ally: ${topName} (${state.factions[topFid].standing >= 0 ? '+' : ''}${String(state.factions[topFid].standing)}) · Rival: ${botName} (${String(state.factions[botFid].standing)}) · Toll: ${TOLL_POLICIES[state.policy].label} · Betrayals: ${String(totalBetrayals)}`;
   overEpilogue.replaceChildren(
     renderCastPortrait(epilogueSpeaker, 'vig-pic'),
-    el('div', 'vig-quote', epilogueQuote),
+    el('div', 'vig-quote', `${epilogueQuote}  [${recapText}]`),
   );
 
   overStats.replaceChildren();
