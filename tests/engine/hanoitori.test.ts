@@ -132,3 +132,22 @@ await test('every authored stage loads cleanly with at least one legal move and 
     );
   }
 });
+
+await test('specials are wild-size and previewDrop / neededNext report exact outcomes', () => {
+  const b = seededBoard();
+  b.setup(['432', '431', '22', '4T', '']);
+
+  // Ready-to-finish hints
+  assert.deepEqual(b.neededNext(0), { kind: 'hanoi', size: 1 });
+  assert.deepEqual(b.neededNext(2), { kind: 'triple', size: 2 });
+  assert.equal(b.neededNext(4), null);
+
+  // Live drop outcome previews
+  assert.equal(b.previewDrop(1, 0), 'hanoi');
+  assert.equal(b.previewDrop(1, 2), 'move');
+  assert.equal(b.previewDrop(2, 1), 'invalid'); // size 2 cannot land on size 1
+
+  // Wild special (Tare Brush on skewer 3) can land freely onto size 1 on skewer 1!
+  assert.equal(b.canMove(3, 1), true);
+  assert.equal(b.previewDrop(3, 1), 'move');
+});

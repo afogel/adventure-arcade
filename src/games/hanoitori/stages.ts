@@ -61,7 +61,7 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
   {
     name: t('FIRST SKEWERS'),
     mood: 'DUSK',
-    skewers: ['432', '413', '221', '431', ''],
+    skewers: ['432', '431', '22', '42', ''],
     moves: 18,
     goals: [
       { type: 'hanoi', need: 3 },
@@ -71,7 +71,7 @@ export const STAGES: readonly [Stage, ...Stage[]] = [
       'Omoide Yokocho at dusk. Ariel and Arielle grab two warm cedar stools as the charcoal glows awake.',
     ),
     goalText: t('Stack 3 HANOI SKEWERS (4-3-2-1 bottom to top) and sear 8 MOMO.'),
-    tip: t('Only smaller or equal cuts land on top. 4-3-2-1 makes a FAN; 3 alike makes TARE!'),
+    tip: t('Tap skewer 2 (1), then skewer 1 (4-3-2) to sear your first Hanoi skewer!'),
     lost: t('The first round cooled before the skewers lined up.'),
     speaker: 'couple',
   },

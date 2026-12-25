@@ -10,7 +10,13 @@ export const t = gameTranslator({
       '思い出横丁の焼き鳥カウンターのアリエルとアリエル',
     goal: '<span class="y">目標</span> 手数が尽きる前に<span class="r">7つのラウンド</span>を焼き切れ',
     rules:
-      '串をタップ（またはドラッグ）で上の具材を移動。<span class="y">同じか大きい具材</span>の上だけに積める。下から<span class="y">4→3→2→1</span>で完璧なハノイ串！同じ具材3つでもジュッと消える。特別な具材同士を重ねると大爆発！',
+      '1. 上の具材を<span class="y">同じか大きい具材</span>へ移動。<br />2. 下から<span class="y">4→3→2→1</span>（うちわ）か<span class="y">同じ3つ</span>（タレ）で消える。<br />3. 特別な具材は<span class="y">どこでも</span>置けて、2つ重ねると大爆発！',
+    'Tap skewer 2 (1), then skewer 1 (4-3-2) to sear your first Hanoi skewer!':
+      '2番の串（1）をタップして、1番の串（4-3-2）へ乗せよう！',
+    'Drop on skewer 1 to finish 4-3-2-1 PERFECT KUSHI!':
+      '1番の串へ落として 4-3-2-1 完璧な一串を決めよう！',
+    'Tap again to fire, or drop on another SPECIAL for a combo!':
+      'もう一度タップで発動！別の特別な具材へ重ねるとメガコンボ！',
     '4-3-2-1 tower': '4→3→2→1 串',
     '3 of a kind': '同じ具材3つ',
     '4-stack / x2': '4連 / 同時消し',
@@ -161,7 +167,13 @@ export const t = gameTranslator({
       '오모이데 요코초 야키토리 카운터의 아리엘과 아리엘',
     goal: '<span class="y">목표</span> 횟수가 끝나기 전에 <span class="r">7개 라운드</span>를 구워 내자',
     rules:
-      '꼬치를 탭(또는 드래그)해 맨 위 재료를 옮겨요. <span class="y">같거나 더 큰 재료</span> 위에만 올릴 수 있어요. 아래부터 <span class="y">4→3→2→1</span>이면 완벽한 하노이 꼬치! 같은 재료 3개도 굽혀 터져요. 특수 재료끼리 겹치면 대폭발!',
+      '1. 맨 위 재료를 <span class="y">같거나 큰 재료</span> 위에 올려요.<br />2. <span class="y">4→3→2→1</span>(부채) 또는 <span class="y">같은 3개</span>(타레)로 구워 터뜨려요.<br />3. 특수 재료는 <span class="y">어디든</span> 이동, 둘을 겹치면 메가 콤보!',
+    'Tap skewer 2 (1), then skewer 1 (4-3-2) to sear your first Hanoi skewer!':
+      '2번 꼬치(1)를 탭한 뒤 1번 꼬치(4-3-2)에 올려 첫 하노이 꼬치를 완성해요!',
+    'Drop on skewer 1 to finish 4-3-2-1 PERFECT KUSHI!':
+      '1번 꼬치에 올려 4-3-2-1 완벽한 꼬치를 터뜨리세요!',
+    'Tap again to fire, or drop on another SPECIAL for a combo!':
+      '한 번 더 탭하면 발동! 다른 특수 재료에 올리면 메가 콤보!',
     '4-3-2-1 tower': '4→3→2→1 탑',
     '3 of a kind': '같은 재료 3개',
     '4-stack / x2': '4연속 / 동시',
@@ -309,7 +321,13 @@ export const t = gameTranslator({
       'אריאל ואריאל בדוכן יקיטורי באומוידה יוקוצ׳ו',
     goal: '<span class="y">מטרה</span> צלו את <span class="r">7 הסיבובים</span> לפני שיגמרו המהלכים',
     rules:
-      'הקישו או גררו שיפוד כדי להעביר את הנתח העליון. מותר להניח רק על <span class="y">נתח זהה או גדול יותר</span>. מלמטה למעלה <span class="y">4→3→2→1</span> יוצר שיפוד האנוי מושלם! גם 3 זהים מתפוצצים. שילוב שני מיוחדים יוצר פיצוץ ענק!',
+      '1. העבירו נתח עליון על <span class="y">נתח זהה או גדול יותר</span>.<br />2. בנו <span class="y">4→3→2→1</span> (מניפה) או <span class="y">3 זהים</span> (טארה).<br />3. מיוחדים זזים <span class="y">לכל מקום</span> — שלבו שניים למגה קומבו!',
+    'Tap skewer 2 (1), then skewer 1 (4-3-2) to sear your first Hanoi skewer!':
+      'הקישו על שיפוד 2 (1), ואז על שיפוד 1 (4-3-2) לשיפוד האנוי ראשון!',
+    'Drop on skewer 1 to finish 4-3-2-1 PERFECT KUSHI!':
+      'הפילו על שיפוד 1 להשלמת 4-3-2-1 שיפוד מושלם!',
+    'Tap again to fire, or drop on another SPECIAL for a combo!':
+      'הקישו שוב להפעלה, או הפילו על מיוחד אחר למגה קומבו!',
     '4-3-2-1 tower': 'מגדל 4-3-2-1',
     '3 of a kind': 'שלישייה זהה',
     '4-stack / x2': 'רביעייה / כפול',
