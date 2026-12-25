@@ -916,13 +916,35 @@ export function drawPlan(
     ctx.lineWidth = Math.max(0.75, line * 0.55);
 
     if (id === 'brazier') {
-      // Gilded shrine alcove on west wall + iron-bound chest on east wall + brazier hearth
+      // Match 404.png / 405.png wall order clockwise from boxstairs (N):
+      // NE storage alcove (mats/baskets), ENE gilded alcove, SE broom niche, W tokonoma, NW chest
+      ctx.fillStyle = warmWood;
+      // NE storage alcove between boxstairs and passage
+      worldFill(rx + rw - 1.38, ry + rh - 0.44, 0.9, 0.38);
+      worldStroke(rx + rw - 1.38, ry + rh - 0.44, 0.9, 0.38);
+      ctx.strokeStyle = '#efe2c8';
+      worldLine(rx + rw - 1.24, ry + rh - 0.25, rx + rw - 0.62, ry + rh - 0.25);
+      // ENE gilded shrine alcove north of the passage doorway opening
+      ctx.strokeStyle = strokeInk;
       ctx.fillStyle = '#b48a3e';
-      worldFill(rx + 0.08, ry + rh * 0.28, 0.36, rh * 0.44);
-      worldStroke(rx + 0.08, ry + rh * 0.28, 0.36, rh * 0.44);
+      worldFill(rx + rw - 0.42, ry + rh - 0.62, 0.36, 0.54);
+      worldStroke(rx + rw - 0.42, ry + rh - 0.62, 0.36, 0.54);
+      // SE broom & basket niche just south of the passage doorway
+      ctx.fillStyle = '#5a3d24';
+      worldFill(rx + rw - 0.4, ry + 0.08, 0.34, 0.44);
+      worldStroke(rx + rw - 0.4, ry + 0.08, 0.34, 0.44);
+      // W shallow tokonoma scroll ledge
+      ctx.fillStyle = warmWood;
+      worldFill(rx + 0.06, ry + rh * 0.26, 0.28, rh * 0.44);
+      worldStroke(rx + 0.06, ry + rh * 0.26, 0.28, rh * 0.44);
+      ctx.strokeStyle = '#efe2c8';
+      worldLine(rx + 0.14, ry + rh * 0.34, rx + 0.14, ry + rh * 0.62);
+      // NW iron-bound chest just west of the boxstairs doorway
+      ctx.strokeStyle = strokeInk;
       ctx.fillStyle = '#4e3322';
-      worldFill(rx + rw - 0.52, ry + rh * 0.25, 0.42, rh * 0.34);
-      worldStroke(rx + rw - 0.52, ry + rh * 0.25, 0.42, rh * 0.34);
+      worldFill(rx + 0.36, ry + rh - 0.44, 0.52, 0.36);
+      worldStroke(rx + 0.36, ry + rh - 0.44, 0.52, 0.36);
+      // Center brazier hearth
       const bx = px(rx + rw * 0.5, ry + rh * 0.5);
       const by = py(rx + rw * 0.5, ry + rh * 0.5);
       ctx.fillStyle = '#3b2b25';
