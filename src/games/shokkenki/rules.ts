@@ -1,10 +1,10 @@
 /**
  * Pure, deterministic game rules for Shokkenki! (Tokyo Ramen Ticket Vending Slot Machine).
  *
- * Keeps all state transitions, payline & cascade evaluation, obstacle clearing,
- * 3-pot metamorphic Broth Link (Hold & Spin + expanding 5x6 grid + Tama-chan Dashi Orbs +
- * Oomori 2x splits + Kaedama extra spins), and bankable Tama Toss logic
- * completely independent of DOM/Canvas so unit tests and seeded replays verify every rule.
+ * Distinct from gravity match-3: ZERO drop-down! Every cell is a fixed mechanical backlit
+ * vending button that spins in place. Winning paylines LOCK IN PLACE and automatically
+ * trigger STICKY-WIN FREE RESPINS of the remaining unlocked buttons, growing 3-of-a-kind
+ * into 4-of-a-kind, 5-of-a-kind, multi-line combos, and forged 2X/3X Golden Tickets!
  */
 import {
   BASE_ROWS,
@@ -12,7 +12,6 @@ import {
   JACKPOTS,
   MAX_HOLDS,
   MAX_ROWS,
-  PAYLINES,
   POT_HOT,
   POT_MAX,
   REGULAR_SYMBOLS,
@@ -24,20 +23,20 @@ import {
   type ShokkenkiLevel,
   type SymbolId,
 } from './config';
-import { STAGES, type ObstacleKind, type StageDef, type StageGoal } from './stages';
+import { STAGES, type ObstacleKind, type OrderTarget, type StageDef } from './stages';
 
 export interface Cell {
   symbol: SymbolId;
-  /** Multiplier badge on this tile (1 normally; 2 or 3 on forged Golden Tickets). */
+  /** Multiplier badge on this button (1 normally; 2 or 3 on stamped Golden Tickets). */
   mult: number;
-  /** True when split into an Oomori double-topping tile (counts 2x toward orders & pays). */
+  /** True when split into an Oomori double-topping button (counts 2x toward orders & pays). */
   double: boolean;
-  /** Active vending-machine blocker on this slot, if any. */
+  /** Active vending-machine blocker on this glass slot, if any. */
   obstacle: ObstacleKind | null;
 }
 
-export interface GoalProgress {
-  goal: StageGoal;
+export interface OrderProgress {
+  order: OrderTarget;
   current: number;
 }
 
@@ -56,23 +55,10 @@ export interface ClearedObstacle {
   kind: ObstacleKind;
 }
 
-export interface ForgedWild {
+export interface StampedWild {
   row: number;
   col: number;
   mult: number;
-}
-
-export interface CascadeStep {
-  chain: number;
-  /** Board snapshot right before clearing this cascade step. */
-  before: Cell[][];
-  hits: LineHit[];
-  clearedCells: (readonly [number, number])[];
-  clearedObstacles: ClearedObstacle[];
-  forgedWilds: ForgedWild[];
-  points: number;
-  /** Board snapshot after gravity refill for this step. */
-  after: Cell[][];
 }
 
 export interface PotFeed {
@@ -82,24 +68,52 @@ export interface PotFeed {
   amount: number;
 }
 
-export interface SpinOutcome {
-  /** Columns that actually spun (not held). */
-  spunCols: number[];
-  /** Board right when all 5 reels finish landing (before cascades). */
-  landedGrid: Cell[][];
-  /** Bonus symbols that arc up into the 3 pots on landing. */
+/**
+ * One beat of a Sticky-Win Respin chain!
+ * Step 1 = initial landing lock; Step 2+ = unlocked cells spun IN PLACE and locked more tiles!
+ */
+export interface RespinStep {
+  step: number;
+  /** Board snapshot right as this respin lands. */
+  grid: Cell[][];
+  /** Which cell coordinates were locked as part of active winning paylines on this step. */
+  lockedCells: (readonly [number, number])[];
+  /** Newly locked coordinates added on this specific step (for crisp lock-in chime & pop). */
+  newlyLocked: (readonly [number, number])[];
+  /** Which cells spun in place to produce this step (empty on step 1 since columns spun). */
+  spunCells: (readonly [number, number])[];
+  /** Active payline wins on this step. */
+  hits: LineHit[];
+  /** Obstacles cracked adjacent to newly locked buttons. */
+  clearedObstacles: ClearedObstacle[];
+  /** Bonus symbols that zipped into the 3 top pots on this step. */
   potFeeds: PotFeed[];
-  /** Sequence of cascade clears (0 if dry pull). */
-  cascades: CascadeStep[];
-  /** Points earned across cascades + scatter feeds. */
+  /** Golden Wild multiplier stamped in place when extending to 4+ or chain >= 2. */
+  stampedWild: StampedWild | null;
+  /** Cumulative payout value of the locked board at this beat. */
+  stepPoints: number;
+}
+
+export interface SpinOutcome {
+  /** Columns that spun on the initial pull (not held). */
+  spunCols: number[];
+  /** Board right when the initial 5 columns stop (before any sticky respins). */
+  landedGrid: Cell[][];
+  /** Initial pot feeds from bonus icons on the landing pull. */
+  potFeeds: PotFeed[];
+  /** Sequence of Sticky-Win Respin steps (empty if dry pull, 1+ if winning lines locked!). */
+  respins: RespinStep[];
+  /** Total points earned on this pull (final locked payout + scatter + obstacle bonuses). */
   totalPoints: number;
+  /** Order progress added by this pull [arielAdded, arielleAdded]. */
+  servedDelta: readonly [number, number];
   /** Steam obstacle spawned on a dry pull (stages 4 & 6). */
   steamSpawned: readonly [number, number] | null;
   /** Which pots popped into Broth Link (empty if bonus did not trigger). */
   triggeredPots: PotColor[];
-  /** True if stage goals became fully complete on this pull. */
+  /** True if both Ariel & Arielle's orders are now complete. */
   stageCleared: boolean;
-  /** True if pulls reached 0 without clearing the stage and no bonus triggered. */
+  /** True if pulls reached 0 without clearing the shop and no bonus triggered. */
   outOfPulls: boolean;
 }
 
@@ -113,7 +127,7 @@ export interface TamaTossTarget {
 export interface TamaTossOutcome {
   targets: TamaTossTarget[];
   gridAfterThrow: Cell[][];
-  cascades: CascadeStep[];
+  respins: RespinStep[];
   totalPoints: number;
   triggeredPots: PotColor[];
   stageCleared: boolean;
@@ -172,10 +186,9 @@ export class Cabinet {
   stageIndex = 0;
   pullsLeft = 0;
   score = 0;
-  stagePoints = 0;
   bestChain = 0;
   totalBonuses = 0;
-  goals: GoalProgress[] = [];
+  orders: OrderProgress[] = [];
   grid: Cell[][] = [];
   holds: boolean[] = Array.from({ length: COLS }, () => false);
   pots: Record<PotColor, number> = { red: 0, blue: 0, gold: 0 };
@@ -222,10 +235,9 @@ export class Cabinet {
     this.stageIndex = safeIndex;
     const def = this.stage;
     this.pullsLeft = Math.max(8, def.pulls + this.level.pullBonus);
-    this.stagePoints = 0;
     this.bonus = null;
     this.holds = Array.from({ length: COLS }, () => false);
-    this.goals = def.goals.map((goal) => ({ goal, current: 0 }));
+    this.orders = def.orders.map((order) => ({ order, current: 0 }));
     this.pots = {
       red: def.startPots[0],
       blue: def.startPots[1],
@@ -235,7 +247,7 @@ export class Cabinet {
     this.grid = this.makeInitialGrid(def);
   }
 
-  /** Build a lively opening shokkenki board with stage obstacles and clear HOLD synergy. */
+  /** Build a lively opening shokkenki board with stage obstacles and an obvious HOLD pair. */
   private makeInitialGrid(def: StageDef): Cell[][] {
     const obsMap = new Map<string, ObstacleKind>();
     for (const [r, c, kind] of def.obstacles) {
@@ -257,41 +269,49 @@ export class Cabinet {
       g.push(row);
     }
 
-    // Ensure at least one exciting pair on columns 0-1 so the player immediately sees HOLD synergy.
-    const featuredSym: SymbolId = def.featured[0] ?? 'shoyu';
+    // Seed an inviting pair of Ariel's craving on row 1 cols 0-1 so HOLD is immediately rewarding.
+    const arielSym: SymbolId = def.orders[0].symbol;
     const midRow = g[1];
     const c0 = midRow?.[0];
     const c1 = midRow?.[1];
     if (c0?.obstacle === null && c1?.obstacle === null) {
-      c0.symbol = featuredSym;
-      c1.symbol = featuredSym;
+      c0.symbol = arielSym;
+      c1.symbol = arielSym;
       const c2 = midRow?.[2];
-      if (c2?.symbol === featuredSym) {
-        c2.symbol = def.featured[1] ?? 'egg';
+      if (c2?.symbol === arielSym) {
+        c2.symbol = def.orders[1].symbol;
       }
     }
     return g;
   }
 
-  /** Weighted symbol roller tuned for crisp payline hits, cascades, and frequent pot teases. */
+  /** Weighted symbol roller using a tight 5-symbol shop menu so matches & Sticky-Win locks pop often! */
   rollSymbol(col: number, avoidSpecials = false): SymbolId {
     const def = this.stage;
     const needed = this.neededSymbols();
 
     if (!avoidSpecials) {
       const specialRoll = this.rng();
-      const wildChance = col >= 1 && col <= 3 ? 0.055 : 0.025;
+      const wildChance = col >= 1 && col <= 3 ? 0.075 : 0.035;
       if (specialRoll < wildChance) return 'ticket';
       if (specialRoll < wildChance + 0.05) return 'orb';
       if (specialRoll < wildChance + 0.095) return 'gem';
       if (specialRoll < wildChance + 0.14) return 'coin';
     }
 
+    // Tight 5-item menu per ramen shop: always includes Ariel's + Arielle's orders + 3 sides
+    const menu: RegularSymbol[] = [def.orders[0].symbol, def.orders[1].symbol];
+    for (const sym of def.featured) {
+      if (!menu.includes(sym) && menu.length < 5) menu.push(sym);
+    }
+    for (const sym of REGULAR_SYMBOLS) {
+      if (!menu.includes(sym) && menu.length < 5) menu.push(sym);
+    }
+
     const weights: { sym: RegularSymbol; w: number }[] = [];
     let total = 0;
-    for (const sym of REGULAR_SYMBOLS) {
+    for (const sym of menu) {
       let w = 10;
-      if (def.featured.includes(sym)) w += 7;
       if (needed.includes(sym)) w += 6;
       weights.push({ sym, w });
       total += w;
@@ -302,7 +322,7 @@ export class Cabinet {
       pick -= entry.w;
       if (pick <= 0) return entry.sym;
     }
-    return REGULAR_SYMBOLS[0] ?? 'shoyu';
+    return menu[0] ?? 'shoyu';
   }
 
   /** Toggle HOLD on a reel column (0..COLS-1). Up to MAX_HOLDS columns can be held at once. */
@@ -324,50 +344,66 @@ export class Cabinet {
     }
   }
 
-  /** Returns regular symbols still needed for incomplete stage order goals. */
+  /** Returns symbols still needed by Ariel or Arielle on the current order ticket. */
   neededSymbols(): RegularSymbol[] {
     const out: RegularSymbol[] = [];
-    for (const g of this.goals) {
-      if (g.goal.kind === 'symbol' && g.goal.symbol !== undefined && g.current < g.goal.target) {
-        out.push(g.goal.symbol);
+    for (const op of this.orders) {
+      if (op.current < op.order.target) {
+        out.push(op.order.symbol);
       }
     }
     return out;
   }
 
   isStageCleared(): boolean {
-    return this.goals.every((g) => g.current >= g.goal.target);
+    return this.orders.every((op) => op.current >= op.order.target);
   }
 
-  private addPoints(pts: number): void {
-    if (pts <= 0) return;
-    this.score += pts;
-    this.stagePoints += pts;
-    for (const gp of this.goals) {
-      if (gp.goal.kind === 'points') {
-        gp.current = Math.min(gp.goal.target, this.stagePoints);
+  private recordSymbolServed(sym: SymbolId, count: number): [number, number] {
+    let d0 = 0;
+    let d1 = 0;
+    if (count <= 0) return [0, 0];
+    const o0 = this.orders[0];
+    const o1 = this.orders[1];
+    if (o0?.order.symbol === sym && o0.current < o0.order.target) {
+      const next = Math.min(o0.order.target, o0.current + count);
+      d0 = next - o0.current;
+      o0.current = next;
+    }
+    if (o1?.order.symbol === sym && o1.current < o1.order.target) {
+      const next = Math.min(o1.order.target, o1.current + count);
+      d1 = next - o1.current;
+      o1.current = next;
+    }
+    return [d0, d1];
+  }
+
+  /** Collect pot feeds from bonus symbols on a given set of cells (or full board). */
+  private collectPotFeeds(cellsToScan: readonly (readonly [number, number])[]): {
+    feeds: PotFeed[];
+    points: number;
+  } {
+    const feeds: PotFeed[] = [];
+    let points = 0;
+    for (const [r, c] of cellsToScan) {
+      const cell = this.grid[r]?.[c];
+      if (!cell || cell.obstacle === 'soldout') continue;
+      const meta = SYMBOL_MAP[cell.symbol];
+      if (meta.pot !== undefined) {
+        const gain = Math.round((20 + Math.floor(this.rng() * 10)) * this.level.potRate);
+        this.pots[meta.pot] = Math.min(POT_MAX, this.pots[meta.pot] + gain);
+        feeds.push({ row: r, col: c, pot: meta.pot, amount: gain });
+        points += 45;
+        this.tamaMeter = Math.min(TAMA_METER_MAX, this.tamaMeter + 7);
       }
     }
-  }
-
-  private recordSymbolServed(sym: SymbolId, count: number): void {
-    if (count <= 0) return;
-    for (const gp of this.goals) {
-      if (gp.goal.kind === 'symbol' && gp.goal.symbol === sym) {
-        gp.current = Math.min(gp.goal.target, gp.current + count);
-      }
+    if (feeds.length >= 3) {
+      points += feeds.length * 70;
     }
+    return { feeds, points };
   }
 
-  private recordObstacleCleared(kind: ObstacleKind): void {
-    for (const gp of this.goals) {
-      if (gp.goal.kind === 'obstacle' && gp.goal.obstacle === kind) {
-        gp.current = Math.min(gp.goal.target, gp.current + 1);
-      }
-    }
-  }
-
-  /** Execute one base-game Shokkenki pull (consumes 1 pull, evaluates cascades & pot pops). */
+  /** Execute one base-game Shokkenki pull with Sticky-Win Free Respins (ZERO gravity drops!). */
   spin(): SpinOutcome | null {
     if (this.bonus !== null || this.pullsLeft <= 0 || this.isStageCleared()) {
       return null;
@@ -382,8 +418,7 @@ export class Cabinet {
       for (let r = 0; r < BASE_ROWS; r += 1) {
         const cell = this.grid[r]?.[c];
         if (!cell) continue;
-        const newSym = this.rollSymbol(c, false);
-        cell.symbol = newSym;
+        cell.symbol = this.rollSymbol(c, false);
         cell.mult = 1;
         cell.double = false;
       }
@@ -391,15 +426,15 @@ export class Cabinet {
 
     this.clearHolds();
 
-    // Gentle pity nudge on final 2 pulls so late-stage clutch moments stay exciting.
+    // Gentle clutch assist on final 2 pulls so late turns stay dramatic and fair.
     if (this.pullsLeft <= 2 && this.findPaylineHits(this.grid).length === 0) {
-      const targetSym = this.neededSymbols()[0] ?? this.stage.featured[0] ?? 'shoyu';
+      const targetSym = this.neededSymbols()[0] ?? this.stage.orders[0].symbol;
       let canNudge = true;
       for (let c = 0; c < 3; c += 1) {
         const cell = this.grid[1]?.[c];
         if (!cell || cell.obstacle === 'soldout') canNudge = false;
       }
-      if (canNudge && this.rng() < 0.55) {
+      if (canNudge && this.rng() < 0.6) {
         for (let c = 0; c < 3; c += 1) {
           const cell = this.grid[1]?.[c];
           if (cell) cell.symbol = targetSym;
@@ -409,46 +444,31 @@ export class Cabinet {
 
     const landedGrid = cloneGrid(this.grid);
 
-    // 1) Collect pot feeds from bonus symbols that landed on the reels
-    const potFeeds: PotFeed[] = [];
-    let totalPoints = 0;
-    let bonusSymbolsLanded = 0;
+    // 1) Initial pot feeds from the landing board
+    const allCoords: [number, number][] = [];
     for (let r = 0; r < BASE_ROWS; r += 1) {
-      for (let c = 0; c < COLS; c += 1) {
-        const cell = this.grid[r]?.[c];
-        if (!cell || cell.obstacle === 'soldout') continue;
-        const meta = SYMBOL_MAP[cell.symbol];
-        if (meta.pot !== undefined) {
-          bonusSymbolsLanded += 1;
-          const gain = Math.round((20 + Math.floor(this.rng() * 10)) * this.level.potRate);
-          this.pots[meta.pot] = Math.min(POT_MAX, this.pots[meta.pot] + gain);
-          potFeeds.push({ row: r, col: c, pot: meta.pot, amount: gain });
-          totalPoints += 45;
-          this.tamaMeter = Math.min(TAMA_METER_MAX, this.tamaMeter + 7);
-        }
-      }
+      for (let c = 0; c < COLS; c += 1) allCoords.push([r, c]);
     }
-    if (bonusSymbolsLanded >= 3) {
-      totalPoints += bonusSymbolsLanded * 70;
-    }
-    this.addPoints(totalPoints);
+    const initialPots = this.collectPotFeeds(allCoords);
+    let totalPoints = initialPots.points;
+    const allPotFeeds: PotFeed[] = [...initialPots.feeds];
 
-    // 2) Resolve payline wins + cascading gravity refills
-    const cascades = this.resolveCascades(true);
-    for (const step of cascades) {
-      totalPoints += step.points;
-    }
+    // 2) Sticky-Win Lock & Respin chain (NO falling/gravity!)
+    const sticky = this.resolveStickyRespins(true);
+    totalPoints += sticky.points;
+    allPotFeeds.push(...sticky.potFeeds);
+    this.score += totalPoints;
 
     // 3) Dry pull steam spread on steamSpreads stages
     let steamSpawned: readonly [number, number] | null = null;
-    if (cascades.length === 0 && bonusSymbolsLanded === 0 && this.stage.steamSpreads) {
+    if (sticky.steps.length === 0 && initialPots.feeds.length === 0 && this.stage.steamSpreads) {
       steamSpawned = this.spreadSteam();
     }
 
     // 4) Check for 3-Pot Metamorphic BROTH LINK trigger!
     const triggeredPots = this.isStageCleared()
       ? []
-      : this.checkPotTrigger(potFeeds, bonusSymbolsLanded);
+      : this.checkPotTrigger(allPotFeeds, allPotFeeds.length);
     if (triggeredPots.length > 0) {
       this.startBrothLink(triggeredPots);
     }
@@ -459,9 +479,10 @@ export class Cabinet {
     return {
       spunCols,
       landedGrid,
-      potFeeds,
-      cascades,
+      potFeeds: initialPots.feeds,
+      respins: sticky.steps,
       totalPoints,
+      servedDelta: sticky.servedDelta,
       steamSpawned,
       triggeredPots,
       stageCleared,
@@ -471,9 +492,9 @@ export class Cabinet {
 
   /**
    * Bankable power-up: TAMA TOSS!
-   * Consumes the full Tama-chan Meter, tosses 3-4 glowing Golden Dashi Orbs onto the cabinet
-   * to smash obstacles, plant Golden Wild Tickets & needed bowls, charge Red Pot,
-   * and trigger a free cascade!
+   * Consumes the full Tama-chan Meter, tosses 3-4 glowing Golden Dashi Orbs onto the panel
+   * to smash obstacles, stamp 2X Golden Wilds & needed order bowls, charge Red Pot,
+   * and trigger a free Sticky-Win Respin chain!
    */
   fireTamaToss(): TamaTossOutcome | null {
     if (!this.tamaReady || this.isStageCleared()) return null;
@@ -481,9 +502,8 @@ export class Cabinet {
 
     const targets: TamaTossTarget[] = [];
     const chosen = new Set<string>();
-    const needed = this.neededSymbols()[0] ?? this.stage.featured[0] ?? 'shoyu';
+    const needed = this.neededSymbols()[0] ?? this.stage.orders[0].symbol;
 
-    // 1) First prioritize smashing up to 2 obstacles (soldout / frost / steam)
     const obstacleCoords: [number, number][] = [];
     for (let r = 0; r < BASE_ROWS; r += 1) {
       for (let c = 0; c < COLS; c += 1) {
@@ -501,14 +521,12 @@ export class Cabinet {
       const obs = cell?.obstacle ?? null;
       if (!cell || obs === null) continue;
       cell.obstacle = null;
-      this.recordObstacleCleared(obs);
       cell.symbol = 'ticket';
       cell.mult = 2;
       chosen.add(keyOf(r, c));
       targets.push({ row: r, col: c, action: 'smash', newSymbol: 'ticket' });
     }
 
-    // 2) Guarantee a spicy center-row synergy (up to 4 total Dashi Orbs)
     const desiredSpots: [number, number, 'wild' | 'order'][] = [
       [1, 1, 'wild'],
       [1, 2, 'wild'],
@@ -520,10 +538,7 @@ export class Cabinet {
       if (chosen.has(keyOf(r, c))) continue;
       const cell = this.grid[r]?.[c];
       if (!cell) continue;
-      if (cell.obstacle !== null) {
-        this.recordObstacleCleared(cell.obstacle);
-        cell.obstacle = null;
-      }
+      if (cell.obstacle !== null) cell.obstacle = null;
       if (action === 'wild') {
         cell.symbol = 'ticket';
         cell.mult = 2;
@@ -538,16 +553,14 @@ export class Cabinet {
     this.pots.red = Math.min(POT_MAX, this.pots.red + 28);
 
     const gridAfterThrow = cloneGrid(this.grid);
-    const cascades = this.resolveCascades(false);
-    let totalPoints = 150;
-    this.addPoints(150);
-    for (const step of cascades) {
-      totalPoints += step.points;
-    }
+    const sticky = this.resolveStickyRespins(false);
+    const totalPoints = 150 + sticky.points;
+    this.score += totalPoints;
 
+    const allFeeds: PotFeed[] = [{ row: 1, col: 2, pot: 'red', amount: 28 }, ...sticky.potFeeds];
     const triggeredPots = this.isStageCleared()
       ? []
-      : this.checkPotTrigger([{ row: 1, col: 2, pot: 'red', amount: 28 }], 1);
+      : this.checkPotTrigger(allFeeds, allFeeds.length);
     if (triggeredPots.length > 0) {
       this.startBrothLink(triggeredPots);
     }
@@ -555,67 +568,66 @@ export class Cabinet {
     return {
       targets,
       gridAfterThrow,
-      cascades,
+      respins: sticky.steps,
       totalPoints,
       triggeredPots,
       stageCleared: this.isStageCleared(),
     };
   }
 
-  /** Evaluate all 9 paylines on a 5x3 grid. */
+  /**
+   * Evaluate All-Ways Left-to-Right wins (Aristocrat Reel Power style):
+   * Any regular symbol appearing in 3+ consecutive columns starting at Col 0
+   * (with Golden Wild Tickets substituting in any column, skipping SOLD OUT flaps) wins!
+   */
   findPaylineHits(grid: Cell[][]): LineHit[] {
     const hits: LineHit[] = [];
 
-    for (let li = 0; li < PAYLINES.length; li += 1) {
-      const line = PAYLINES[li];
-      if (!line) continue;
+    for (let sIdx = 0; sIdx < REGULAR_SYMBOLS.length; sIdx += 1) {
+      const sym = REGULAR_SYMBOLS[sIdx];
+      if (!sym) continue;
 
-      let baseSym: RegularSymbol | null = null;
-      const matched: [number, number][] = [];
+      const matchedCells: [number, number][] = [];
+      let colsMatched = 0;
+      let ways = 1;
       let multProduct = 1;
       let doubleBonus = 0;
+      let hasNonWild = false;
 
       for (let c = 0; c < COLS; c += 1) {
-        const r = line[c] ?? 0;
-        const cell = grid[r]?.[c];
-        if (!cell || cell.obstacle === 'soldout') break;
-
-        const meta = SYMBOL_MAP[cell.symbol];
-        if (meta.isWild) {
-          matched.push([r, c]);
-          multProduct *= Math.max(1, cell.mult);
-          if (cell.double) doubleBonus += 1;
-          continue;
+        const colMatches: [number, number, Cell][] = [];
+        for (let r = 0; r < BASE_ROWS; r += 1) {
+          const cell = grid[r]?.[c];
+          if (!cell || cell.obstacle === 'soldout') continue;
+          if (cell.symbol === sym || SYMBOL_MAP[cell.symbol].isWild) {
+            colMatches.push([r, c, cell]);
+            if (cell.symbol === sym) hasNonWild = true;
+          }
         }
-        if (meta.pot !== undefined) break;
+        if (colMatches.length === 0) break;
 
-        const reg = cell.symbol as RegularSymbol;
-        if (baseSym === null) {
-          baseSym = reg;
-          matched.push([r, c]);
+        colsMatched += 1;
+        ways *= colMatches.length;
+        for (const [r, col, cell] of colMatches) {
+          matchedCells.push([r, col]);
           multProduct *= Math.max(1, cell.mult);
           if (cell.double) doubleBonus += 1;
-        } else if (reg === baseSym) {
-          matched.push([r, c]);
-          multProduct *= Math.max(1, cell.mult);
-          if (cell.double) doubleBonus += 1;
-        } else {
-          break;
         }
       }
 
-      if (matched.length >= 3) {
-        const sym: RegularSymbol = baseSym ?? this.stage.featured[0] ?? 'tantan';
+      if (colsMatched >= 3 && hasNonWild) {
         const meta = SYMBOL_MAP[sym];
-        const countFactor = matched.length === 3 ? 1 : matched.length === 4 ? 2.4 : 5.5;
+        const cappedMult = Math.min(16, multProduct);
+        const countFactor = colsMatched === 3 ? 1 : colsMatched === 4 ? 2.4 : 5.5;
+        const waysFactor = 1 + Math.min(8, ways - 1) * 0.2;
         const doubleFactor = 1 + doubleBonus * 0.5;
-        const pts = Math.round(meta.pay3 * countFactor * multProduct * doubleFactor);
+        const pts = Math.round(meta.pay3 * countFactor * waysFactor * cappedMult * doubleFactor);
         hits.push({
-          lineIndex: li,
+          lineIndex: sIdx,
           symbol: sym,
-          count: matched.length,
-          cells: matched,
-          multiplier: multProduct,
+          count: colsMatched,
+          cells: matchedCells,
+          multiplier: cappedMult,
           points: pts,
         });
       }
@@ -624,133 +636,186 @@ export class Cabinet {
     return hits;
   }
 
-  /** Run cascading clears + gravity refills until no more paylines hit. */
-  private resolveCascades(chargeMeter = true): CascadeStep[] {
-    const steps: CascadeStep[] = [];
-    const maxCascades = 6;
+  /**
+   * STICKY-WIN LOCK & RESPIN ENGINE (zero drop-down!).
+   * 1. Find all cells currently in winning paylines -> LOCK them in place.
+   * 2. Spin ONLY the unlocked buttons IN PLACE on a free respin.
+   * 3. If the new spin adds ANY new cell to a winning payline, lock it too & repeat (up to 4 respins)!
+   * 4. Once no new winning cells attach, pay out the full grown board & serve Ariel/Arielle's bowls!
+   */
+  private resolveStickyRespins(chargeMeter: boolean): {
+    steps: RespinStep[];
+    points: number;
+    potFeeds: PotFeed[];
+    servedDelta: readonly [number, number];
+  } {
+    const initialHits = this.findPaylineHits(this.grid);
+    if (initialHits.length === 0) {
+      return { steps: [], points: 0, potFeeds: [], servedDelta: [0, 0] };
+    }
 
-    for (let chain = 1; chain <= maxCascades; chain += 1) {
-      const hits = this.findPaylineHits(this.grid);
-      if (hits.length === 0) break;
+    const steps: RespinStep[] = [];
+    const lockedSet = new Set<string>();
+    const extraPotFeeds: PotFeed[] = [];
+    let obstaclePoints = 0;
+    let potPoints = 0;
+    let lastHits = initialHits;
 
-      const before = cloneGrid(this.grid);
-      const chainMult = 1 + (chain - 1) * 0.5;
-      if (chain > this.bestChain) this.bestChain = chain;
+    const dirs: readonly [number, number][] = [
+      [0, 0],
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+    ];
 
-      const poppedMap = new Map<string, [number, number]>();
-      const servedCounts = new Map<SymbolId, number>();
-      let stepPoints = 0;
-
-      for (const hit of hits) {
-        stepPoints += Math.round(hit.points * chainMult);
-        for (const [r, c] of hit.cells) {
-          const k = keyOf(r, c);
-          if (!poppedMap.has(k)) {
-            poppedMap.set(k, [r, c]);
-            const cell = this.grid[r]?.[c];
-            if (cell) {
-              const qty = cell.double ? 2 : 1;
-              const targetSym = cell.symbol === 'ticket' ? hit.symbol : cell.symbol;
-              servedCounts.set(targetSym, (servedCounts.get(targetSym) ?? 0) + qty);
-            }
-          }
-        }
-      }
-
-      for (const [sym, qty] of servedCounts.entries()) {
-        this.recordSymbolServed(sym, qty);
-      }
-
-      const clearedObstacles: ClearedObstacle[] = [];
-      const crackedKeys = new Set<string>();
-      const dirs: readonly [number, number][] = [
-        [0, 0],
-        [-1, 0],
-        [1, 0],
-        [0, -1],
-        [0, 1],
-      ];
-      for (const [r, c] of poppedMap.values()) {
+    const crackAround = (coords: readonly (readonly [number, number])[]): ClearedObstacle[] => {
+      const cracked: ClearedObstacle[] = [];
+      const seen = new Set<string>();
+      for (const [r, c] of coords) {
         for (const [dr, dc] of dirs) {
           const nr = r + dr;
           const nc = c + dc;
           if (nr < 0 || nr >= BASE_ROWS || nc < 0 || nc >= COLS) continue;
           const nk = keyOf(nr, nc);
-          if (crackedKeys.has(nk)) continue;
+          if (seen.has(nk)) continue;
           const target = this.grid[nr]?.[nc];
           if (target && target.obstacle !== null) {
             const obs = target.obstacle;
             target.obstacle = null;
-            crackedKeys.add(nk);
-            clearedObstacles.push({ row: nr, col: nc, kind: obs });
-            this.recordObstacleCleared(obs);
-            stepPoints += 80;
+            seen.add(nk);
+            cracked.push({ row: nr, col: nc, kind: obs });
+            obstaclePoints += 80;
             if (obs === 'frost') {
-              this.pots.red = Math.min(POT_MAX, this.pots.red + 16);
+              this.pots.red = Math.min(POT_MAX, this.pots.red + 18);
             }
           }
         }
       }
+      return cracked;
+    };
 
-      const forgedWilds: ForgedWild[] = [];
-      const forgedSet = new Set<string>();
+    const maxSteps = 4;
+    for (let stepNum = 1; stepNum <= maxSteps; stepNum += 1) {
+      const spunCells: [number, number][] = [];
+      let stepPotFeeds: PotFeed[] = [];
+
+      if (stepNum > 1) {
+        // Spin ONLY unlocked cells IN PLACE (no falling!)
+        for (let r = 0; r < BASE_ROWS; r += 1) {
+          for (let c = 0; c < COLS; c += 1) {
+            if (lockedSet.has(keyOf(r, c))) continue;
+            const cell = this.grid[r]?.[c];
+            if (!cell) continue;
+            cell.symbol = this.rollSymbol(c, false);
+            cell.mult = 1;
+            cell.double = false;
+            spunCells.push([r, c]);
+          }
+        }
+        const potRes = this.collectPotFeeds(spunCells);
+        stepPotFeeds = potRes.feeds;
+        potPoints += potRes.points;
+        extraPotFeeds.push(...stepPotFeeds);
+      }
+
+      const hits = this.findPaylineHits(this.grid);
+      const newlyLocked: [number, number][] = [];
+      for (const hit of hits) {
+        for (const [r, c] of hit.cells) {
+          const k = keyOf(r, c);
+          if (!lockedSet.has(k)) {
+            lockedSet.add(k);
+            newlyLocked.push([r, c]);
+          }
+        }
+      }
+
+      // If respin 2+ attached zero new winning buttons, the sticky chain ends!
+      if (stepNum > 1 && newlyLocked.length === 0) {
+        break;
+      }
+
+      lastHits = hits;
+      if (stepNum > this.bestChain) this.bestChain = stepNum;
+
+      const clearedObstacles = crackAround(newlyLocked);
+
+      // Stamp a 2X/3X Golden Ticket badge on 4+/5-of-a-kind or Respin x2+ (stays on board!)
+      let stampedWild: StampedWild | null = null;
       const bestHit = hits.reduce((a, b) => (b.count > a.count ? b : a));
-      if (bestHit.count >= 4 || chain >= 2) {
-        const anchor = bestHit.cells[Math.floor(bestHit.cells.length / 2)];
+      if (stepNum >= 2 || bestHit.count >= 4) {
+        const anchor = newlyLocked[0] ?? bestHit.cells[bestHit.cells.length - 1];
         if (anchor) {
-          const [fr, fc] = anchor;
-          const mult = bestHit.count >= 5 || chain >= 3 ? 3 : 2;
-          forgedSet.add(keyOf(fr, fc));
-          forgedWilds.push({ row: fr, col: fc, mult });
+          const [wr, wc] = anchor;
+          const cell = this.grid[wr]?.[wc];
+          if (cell && cell.mult < 3) {
+            const mult = bestHit.count >= 5 || stepNum >= 3 ? 3 : 2;
+            cell.symbol = 'ticket';
+            cell.mult = mult;
+            stampedWild = { row: wr, col: wc, mult };
+          }
         }
       }
 
       if (chargeMeter) {
-        this.tamaMeter = Math.min(TAMA_METER_MAX, this.tamaMeter + 18 + (chain - 1) * 14);
+        this.tamaMeter = Math.min(TAMA_METER_MAX, this.tamaMeter + 18 + (stepNum - 1) * 14);
       }
-      this.addPoints(stepPoints);
 
-      for (let c = 0; c < COLS; c += 1) {
-        const kept: { symbol: SymbolId; mult: number; double: boolean }[] = [];
-        for (let r = BASE_ROWS - 1; r >= 0; r -= 1) {
-          const k = keyOf(r, c);
-          const cell = this.grid[r]?.[c];
-          if (!cell) continue;
-          if (forgedSet.has(k)) {
-            const fw = forgedWilds.find((w) => w.row === r && w.col === c);
-            kept.push({ symbol: 'ticket', mult: fw?.mult ?? 2, double: false });
-          } else if (!poppedMap.has(k)) {
-            kept.push({ symbol: cell.symbol, mult: cell.mult, double: cell.double });
-          }
-        }
-        while (kept.length < BASE_ROWS) {
-          const sym = this.rollSymbol(c, chain >= 3);
-          kept.push({ symbol: sym, mult: 1, double: false });
-        }
-        for (let r = BASE_ROWS - 1; r >= 0; r -= 1) {
-          const item = kept[BASE_ROWS - 1 - r];
-          const cell = this.grid[r]?.[c];
-          if (item && cell) {
-            cell.symbol = item.symbol;
-            cell.mult = item.mult;
-            cell.double = item.double;
-          }
-        }
-      }
+      const chainMult = 1 + (stepNum - 1) * 0.4;
+      const stepPoints = Math.round(hits.reduce((sum, h) => sum + h.points, 0) * chainMult);
 
       steps.push({
-        chain,
-        before,
+        step: stepNum,
+        grid: cloneGrid(this.grid),
+        lockedCells: Array.from(lockedSet).map((k) => {
+          const [rStr, cStr] = k.split(',');
+          return [Number(rStr), Number(cStr)] as const;
+        }),
+        newlyLocked,
+        spunCells,
         hits,
-        clearedCells: Array.from(poppedMap.values()),
         clearedObstacles,
-        forgedWilds,
-        points: stepPoints,
-        after: cloneGrid(this.grid),
+        potFeeds: stepPotFeeds,
+        stampedWild,
+        stepPoints,
       });
+
+      // If every single cell on the 5x3 board is already locked, full-house payout!
+      if (lockedSet.size >= BASE_ROWS * COLS) break;
     }
 
-    return steps;
+    // Tally final grown winning lines toward Ariel & Arielle's orders!
+    const servedCounts = new Map<SymbolId, number>();
+    const countedKeys = new Set<string>();
+    for (const hit of lastHits) {
+      for (const [r, c] of hit.cells) {
+        const k = keyOf(r, c);
+        if (countedKeys.has(k)) continue;
+        countedKeys.add(k);
+        const cell = this.grid[r]?.[c];
+        if (!cell) continue;
+        const qty = cell.double ? 2 : 1;
+        const targetSym = cell.symbol === 'ticket' ? hit.symbol : cell.symbol;
+        servedCounts.set(targetSym, (servedCounts.get(targetSym) ?? 0) + qty);
+      }
+    }
+
+    let d0 = 0;
+    let d1 = 0;
+    for (const [sym, qty] of servedCounts.entries()) {
+      const [a, b] = this.recordSymbolServed(sym, qty);
+      d0 += a;
+      d1 += b;
+    }
+
+    const finalStepPoints = steps[steps.length - 1]?.stepPoints ?? 0;
+    return {
+      steps,
+      points: finalStepPoints + obstaclePoints + potPoints,
+      potFeeds: extraPotFeeds,
+      servedDelta: [d0, d1],
+    };
   }
 
   private spreadSteam(): readonly [number, number] | null {
@@ -770,11 +835,6 @@ export class Cabinet {
     return [r, c];
   }
 
-  /**
-   * 3-Pot metamorphic trigger logic!
-   * Any pot at 100% ALWAYS pops; pots >= POT_HOT (65%) can pop early ("LUCK HAS ARRIVED!").
-   * When any pot pops, other hot pots can join in for DOUBLE / TRIPLE BROTH LINK!
-   */
   private checkPotTrigger(feeds: PotFeed[], bonusSymbolsLanded: number): PotColor[] {
     const fedPots = new Set<PotColor>(feeds.map((f) => f.pot));
     const popped = new Set<PotColor>();
@@ -783,15 +843,16 @@ export class Cabinet {
     for (const color of allColors) {
       if (this.pots[color] >= POT_MAX) {
         popped.add(color);
-      } else if (fedPots.has(color) && this.pots[color] >= POT_HOT) {
-        const earlyChance = ((this.pots[color] - POT_HOT) / (POT_MAX - POT_HOT)) * 0.45 + 0.14;
+      } else if (fedPots.has(color) && this.pots[color] >= POT_HOT + 10) {
+        const earlyChance =
+          ((this.pots[color] - (POT_HOT + 10)) / (POT_MAX - (POT_HOT + 10))) * 0.4 + 0.14;
         if (this.rng() < earlyChance) {
           popped.add(color);
         }
       }
     }
 
-    if (bonusSymbolsLanded >= 4 && popped.size === 0) {
+    if (bonusSymbolsLanded >= 5 && popped.size === 0) {
       for (const color of fedPots) popped.add(color);
     }
 
@@ -799,7 +860,7 @@ export class Cabinet {
 
     for (const color of allColors) {
       if (popped.has(color)) continue;
-      if (this.pots[color] >= 85 || (this.pots[color] >= POT_HOT && this.rng() < 0.55)) {
+      if (this.pots[color] >= 88 || (this.pots[color] >= POT_HOT + 10 && this.rng() < 0.5)) {
         popped.add(color);
       }
     }
@@ -910,7 +971,6 @@ export class Cabinet {
       }
     }
 
-    // TAMA-CHAN FEATURE (Red Pot): Tokyo's lucky mascot tosses 1-2 Golden Dashi Orbs onto the board!
     if (hasRed && (this.rng() < 0.72 || lockedNew.length === 0)) {
       const throwCount = b.activePots.length >= 2 ? 2 : 1;
       for (let t = 0; t < throwCount; t += 1) {
@@ -1034,7 +1094,7 @@ export class Cabinet {
       };
     }
 
-    if (needed.length > 0 && roll < 0.68) {
+    if (needed.length > 0 && roll < 0.72) {
       const sym = needed[Math.floor(this.rng() * needed.length)] ?? 'shoyu';
       return {
         kind: 'order',
@@ -1077,14 +1137,13 @@ export class Cabinet {
       for (let c = 0; c < COLS && cleared < 2; c += 1) {
         const cell = this.grid[r]?.[c];
         if (cell && cell.obstacle !== null) {
-          this.recordObstacleCleared(cell.obstacle);
           cell.obstacle = null;
           cleared += 1;
         }
       }
     }
 
-    this.addPoints(b.totalWon);
+    this.score += b.totalWon;
     this.tamaMeter = Math.min(TAMA_METER_MAX, this.tamaMeter + 25);
   }
 

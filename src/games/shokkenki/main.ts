@@ -1,7 +1,9 @@
 /**
- * Shokkenki! — Main interactive game loop, animation sequencer, and input handler.
- * Wires the pure Cabinet rules engine to the 640x960 canvas, synthesized audio,
- * touch/click HOLD & PULL controls, keyboard shortcuts, and arcade leaderboard hooks.
+ * Shokkenki! — Zero-friction interactive game loop & animation sequencer.
+ * - Drops straight into gameplay from the title screen (no extra stage modal!)
+ * - Tap PULL! (or Space) mid-spin to instant SLAM-STOP reels like a real cabinet
+ * - Sticky-Win Free Respins lock winning buttons IN PLACE and whirl unlocked buttons in place
+ * - Auto-advances smoothly between Tokyo ramen shops after Kaedama spare-pull fireworks
  */
 import {
   bestScore,
@@ -47,8 +49,9 @@ import {
 import {
   Cabinet,
   type BonusSpinOutcome,
-  type CascadeStep,
   type Cell,
+  type PotFeed,
+  type RespinStep,
   type SpinOutcome,
   type TamaTossOutcome,
 } from './rules';
@@ -74,13 +77,6 @@ const bannerNode = byId('banner');
 if (!(bannerNode instanceof HTMLImageElement)) throw new Error('missing #banner image');
 const bannerEl = bannerNode;
 
-const cardEl = byId('card');
-const cardStepEl = byId('card-step');
-const cardNameEl = byId('card-name');
-const cardBlurbEl = byId('card-blurb');
-const cardGoalEl = byId('card-goal');
-const goBtn = buttonById('go');
-
 const overEl = byId('over');
 const verdictEl = byId('verdict');
 const finalEl = byId('final');
@@ -104,10 +100,9 @@ const best = bestScore('shokkenki.best');
 
 type Mode =
   | 'title'
-  | 'card'
   | 'idle'
   | 'spinning'
-  | 'cascading'
+  | 'respinning'
   | 'tama_toss'
   | 'bonus_intro'
   | 'bonus_idle'
@@ -125,7 +120,7 @@ const pause = createPause({
   overlay: pauseEl,
   resume: resumeBtn,
   leave: leaveBtn,
-  canPause: () => mode !== 'title' && mode !== 'over' && mode !== 'card',
+  canPause: () => mode !== 'title' && mode !== 'over',
 });
 
 let spinTimers = [0, 0, 0, 0, 0];
@@ -136,8 +131,8 @@ let teaseTickTimer = 0;
 let pendingSpin: SpinOutcome | null = null;
 let pendingTama: TamaTossOutcome | null = null;
 let pendingBonusSpin: BonusSpinOutcome | null = null;
-let cascadeQueue: CascadeStep[] = [];
-let cascadePhase: 'highlight' | 'drop' = 'highlight';
+let respinQueue: RespinStep[] = [];
+let respinSubPhase: 'whirl' | 'lock' = 'lock';
 let phaseTimer = 0;
 let spareCount = 0;
 
@@ -150,10 +145,10 @@ const rs: RenderState = {
   shake: 0,
   displayGrid: cloneDisplayGrid(cab.grid),
   spinTimers,
+  respinningKeys: new Set<string>(),
+  lockedKeys: new Set<string>(),
   teaseCol: -1,
   activeHits: [],
-  hitPulse: 0,
-  poppingKeys: new Set<string>(),
   bannerText: '',
   bannerColor: '#ffd84d',
   bannerTimer: 0,
@@ -165,13 +160,14 @@ const rs: RenderState = {
   particles,
   floaters,
   bonusSpinning: false,
+  showingBonus: false,
 };
 
 function cloneDisplayGrid(grid: Cell[][]): Cell[][] {
   return grid.map((row) => row.map((c) => ({ ...c })));
 }
 
-function showBanner(text: string, color = '#ffd84d', duration = 1.25): void {
+function showBanner(text: string, color = '#ffd84d', duration = 1.0): void {
   rs.bannerText = text;
   rs.bannerColor = color;
   rs.bannerTimer = duration;
@@ -180,14 +176,14 @@ function showBanner(text: string, color = '#ffd84d', duration = 1.25): void {
 function setSpeech(speaker: CastId, text: string): void {
   rs.speechSpeaker = speaker;
   rs.speechText = text;
-  rs.castBounce[speaker] = 0.65;
+  rs.castBounce[speaker] = 0.6;
 }
 
 function addFloater(x: number, y: number, text: string, color = '#ffd84d', size = 7): void {
-  floaters.push({ x, y, text, color, size, life: 1.05, maxLife: 1.05 });
+  floaters.push({ x, y, text, color, size, life: 0.9, maxLife: 0.9 });
 }
 
-function spawnSparks(x: number, y: number, color: string, count = 10): void {
+function spawnSparks(x: number, y: number, color: string, count = 8): void {
   if (prefersReducedMotion()) return;
   for (let i = 0; i < count; i += 1) {
     const ang = (Math.PI * 2 * i) / count + Math.random() * 0.5;
@@ -199,8 +195,8 @@ function spawnSparks(x: number, y: number, color: string, count = 10): void {
       vy: Math.sin(ang) * spd - 16,
       size: 2.5 + Math.random() * 2.5,
       color,
-      life: 0.55 + Math.random() * 0.3,
-      maxLife: 0.85,
+      life: 0.45 + Math.random() * 0.25,
+      maxLife: 0.7,
       kind: 'spark',
       rot: 0,
       vrot: 0,
@@ -218,8 +214,8 @@ function spawnTickets(count = 6): void {
       vy: 28 + Math.random() * 55,
       size: 5 + Math.random() * 2,
       color: '#ffd84d',
-      life: 0.9 + Math.random() * 0.4,
-      maxLife: 1.3,
+      life: 0.75 + Math.random() * 0.35,
+      maxLife: 1.1,
       kind: 'ticket',
       rot: (Math.random() - 0.5) * 0.8,
       vrot: (Math.random() - 0.5) * 7,
@@ -227,7 +223,7 @@ function spawnTickets(count = 6): void {
   }
 }
 
-function spawnFrostBurst(x: number, y: number, count = 12): void {
+function spawnFrostBurst(x: number, y: number, count = 10): void {
   if (prefersReducedMotion()) return;
   for (let i = 0; i < count; i += 1) {
     const ang = Math.random() * Math.PI * 2;
@@ -239,11 +235,32 @@ function spawnFrostBurst(x: number, y: number, count = 12): void {
       vy: Math.sin(ang) * spd - 12,
       size: 2 + Math.random() * 2.4,
       color: '#d8f6ff',
-      life: 0.6 + Math.random() * 0.3,
-      maxLife: 0.9,
+      life: 0.5 + Math.random() * 0.25,
+      maxLife: 0.75,
       kind: 'frost',
       rot: 0,
       vrot: 0,
+    });
+  }
+}
+
+function firePotFeeds(feeds: readonly PotFeed[]): void {
+  for (const feed of feeds) {
+    const rect = cellRect(feed.row, feed.col, BASE_ROWS);
+    const dst = potCenter(feed.pot);
+    const potIdx = feed.pot === 'red' ? 0 : feed.pot === 'blue' ? 1 : 2;
+    sfx.potFeed(potIdx);
+    rs.potPulse[feed.pot] = 0.9;
+    projectiles.push({
+      fromX: rect.x + rect.w / 2,
+      fromY: rect.y + rect.h / 2,
+      toX: dst.x,
+      toY: dst.y,
+      t: 0,
+      duration: 0.3,
+      kind: 'pot',
+      color: feed.pot === 'red' ? '#ff6b6b' : feed.pot === 'blue' ? '#6dc4ff' : '#ffd84d',
+      symbol: feed.pot === 'red' ? 'orb' : feed.pot === 'blue' ? 'gem' : 'coin',
     });
   }
 }
@@ -254,15 +271,20 @@ function bumpShake(amount: number): void {
 }
 
 function syncHudAndDeck(): void {
+  rs.showingBonus =
+    mode === 'bonus_intro' ||
+    mode === 'bonus_idle' ||
+    mode === 'bonus_spin' ||
+    mode === 'bonus_done';
   scoreEl.textContent = String(cab.score).padStart(6, '0');
   shopHudEl.textContent = t('SHOP {n}/{of}', {
     n: cab.stageIndex + 1,
     of: cab.totalStages,
   });
   pullsValEl.textContent = t('PULLS {n}', { n: cab.pullsLeft });
-  pullsValEl.classList.toggle('low', cab.pullsLeft <= 3 && cab.bonus === null);
+  pullsValEl.classList.toggle('low', cab.pullsLeft <= 3 && !rs.showingBonus);
 
-  const showDeck = mode !== 'title' && mode !== 'card' && mode !== 'over';
+  const showDeck = mode !== 'title' && mode !== 'over';
   deckEl.hidden = !showDeck;
   pause.setAvailable(showDeck);
 
@@ -285,56 +307,40 @@ function syncHudAndDeck(): void {
     pullBtn.classList.add('collect-mode');
     pullMainEl.textContent = t('COLLECT!');
     pullSubEl.textContent = t('COLLECT +{n}', { n: cab.bonus.totalWon });
+  } else if (mode === 'spinning') {
+    pullBtn.disabled = false;
+    pullMainEl.textContent = t('STOP!');
+    pullSubEl.textContent = t('SLAM STOP');
   } else if (mode === 'idle') {
     pullBtn.disabled = cab.pullsLeft <= 0;
     pullMainEl.textContent = t('PULL!');
     const holds = cab.holdCount;
     pullSubEl.textContent =
-      holds >= MAX_HOLDS ? t('HOLD MAX 2') : `${t('HOLD')} ${String(holds)}/${String(MAX_HOLDS)}`;
+      holds > 0 ? `${t('HELD')} ${String(holds)}/${String(MAX_HOLDS)}` : t('TAP REELS TO HOLD');
   } else {
     pullBtn.disabled = true;
-    pullMainEl.textContent = cab.bonus !== null ? t('BROTH LINK!') : t('PULL');
+    pullMainEl.textContent = rs.showingBonus ? t('BROTH LINK!') : t('LOCK & RESPIN!');
     pullSubEl.textContent = '';
   }
 }
 
-function describeGoalList(): string {
-  return cab.stage.goals
-    .map((g) => {
-      if (g.kind === 'symbol' && g.symbol !== undefined) {
-        return `${String(g.target)}x ${t(SYMBOL_MAP[g.symbol].label)}`;
-      }
-      if (g.kind === 'obstacle') {
-        return g.obstacle === 'soldout'
-          ? `${String(g.target)}x ${t('CLEAR SOLD OUT')}`
-          : `${String(g.target)}x ${t('CRACK FROST')}`;
-      }
-      return t('SCORE {n}', { n: g.target });
-    })
-    .join(' · ');
-}
-
-function showStageCard(): void {
-  mode = 'card';
+function enterCurrentShop(announce: boolean): void {
+  mode = 'idle';
   titleEl.hidden = true;
   overEl.hidden = true;
-  cardEl.hidden = false;
-
-  const def = cab.stage;
-  cardStepEl.textContent = `${t('SHOP {n}/{of}', {
-    n: cab.stageIndex + 1,
-    of: cab.totalStages,
-  })} · ${def.district}`;
-  cardNameEl.textContent = t(def.shop);
-  cardBlurbEl.textContent = t(def.blurb);
-  cardGoalEl.textContent = `${describeGoalList()} (${t('PULLS {n}', { n: cab.pullsLeft })})`;
-  goBtn.textContent = cab.stageIndex === 0 ? t('ITADAKIMASU!') : t('NEXT SHOP');
-
   rs.displayGrid = cloneDisplayGrid(cab.grid);
   rs.activeHits = [];
-  rs.poppingKeys = new Set();
+  rs.lockedKeys = new Set();
+  rs.respinningKeys = new Set();
   rs.bonusSpinning = false;
-  setSpeech(def.speaker, t(def.quote));
+  setSpeech(cab.stage.speaker, t(cab.stage.quote));
+  if (announce) {
+    showBanner(
+      `${t('SHOP {n}/{of}', { n: cab.stageIndex + 1, of: cab.totalStages })} · ${t(cab.stage.shop)}`,
+      '#ffd84d',
+      1.05,
+    );
+  }
   syncHudAndDeck();
 }
 
@@ -347,24 +353,32 @@ function startRun(level: ShokkenkiLevel): void {
   floaters.length = 0;
   sfx.start();
   reportPlaying(true);
-  showStageCard();
+  enterCurrentShop(true);
 }
 
-function beginStagePlay(): void {
-  unlockAudio();
-  cardEl.hidden = true;
-  mode = 'idle';
-  sfx.clack(true);
-  setSpeech(cab.stage.speaker, t(cab.stage.quote));
-  syncHudAndDeck();
+/** Instant slam-stop when the player taps PULL! / Space mid-spin! */
+function slamStopSpin(): void {
+  if (mode !== 'spinning' || pendingSpin === null) return;
+  for (let c = 0; c < COLS; c += 1) {
+    if (spinStoppedFlags[c] === false) {
+      spinStoppedFlags[c] = true;
+      spinTimers[c] = 0;
+      const colFeeds = pendingSpin.potFeeds.filter((f) => f.col === c);
+      if (colFeeds.length > 0) firePotFeeds(colFeeds);
+    }
+  }
+  sfx.reelStop(COLS - 1, pendingSpin.potFeeds.length > 0);
+  rs.teaseCol = -1;
+  rs.displayGrid = cloneDisplayGrid(pendingSpin.landedGrid);
+  startStickyRespinPlayback(pendingSpin.respins);
 }
 
 function handlePullAction(): void {
   unlockAudio();
   if (pause.paused) return;
 
-  if (mode === 'card') {
-    beginStagePlay();
+  if (mode === 'spinning') {
+    slamStopSpin();
     return;
   }
 
@@ -389,7 +403,8 @@ function handlePullAction(): void {
   pendingSpin = outcome;
   mode = 'spinning';
   rs.activeHits = [];
-  rs.poppingKeys = new Set();
+  rs.lockedKeys = new Set();
+  rs.respinningKeys = new Set();
   sfx.spin();
 
   const potIconCount = outcome.potFeeds.length;
@@ -397,14 +412,15 @@ function handlePullAction(): void {
   teaseCol = shouldTease ? COLS - 1 : -1;
   teaseTickTimer = 0;
 
+  // Snappy cabinet cadence (~0.36s total; slam-stoppable at any millisecond!)
   let spinSeq = 0;
   spinTimers = [0, 0, 0, 0, 0];
   spinStoppedFlags = [true, true, true, true, true];
   for (let c = 0; c < COLS; c += 1) {
     if (outcome.spunCols.includes(c)) {
       spinSeq += 1;
-      const extra = c === teaseCol ? 0.32 : 0;
-      spinTimers[c] = 0.22 + spinSeq * 0.1 + extra;
+      const extra = c === teaseCol ? 0.22 : 0;
+      spinTimers[c] = 0.14 + spinSeq * 0.065 + extra;
       spinStoppedFlags[c] = false;
     }
   }
@@ -422,10 +438,10 @@ function handleTamaToss(): void {
 
   pendingTama = outcome;
   mode = 'tama_toss';
-  phaseTimer = 0.48;
+  phaseTimer = 0.38;
   sfx.orbThrow();
-  bumpShake(0.65);
-  showBanner(t('DASHI BLAST!'), '#ffd84d', 1.1);
+  bumpShake(0.6);
+  showBanner(t('DASHI BLAST!'), '#ffd84d', 0.95);
   setSpeech('tama', t('DASHI BLAST!'));
 
   for (const tgt of outcome.targets) {
@@ -436,7 +452,7 @@ function handleTamaToss(): void {
       toX: r.x + r.w / 2,
       toY: r.y + r.h / 2,
       t: 0,
-      duration: 0.42,
+      duration: 0.34,
       kind: 'orb',
       color: '#ffd84d',
       symbol: 'orb',
@@ -445,45 +461,45 @@ function handleTamaToss(): void {
   syncHudAndDeck();
 }
 
-function startCascadePlayback(steps: CascadeStep[]): void {
-  cascadeQueue = [...steps];
-  if (cascadeQueue.length === 0) {
-    afterCascadesFinished();
+function startStickyRespinPlayback(steps: RespinStep[]): void {
+  respinQueue = [...steps];
+  const first = respinQueue[0];
+  if (!first) {
+    afterRespinsFinished();
     return;
   }
-  mode = 'cascading';
-  beginNextCascadeHighlight();
+  mode = 'respinning';
+  showRespinStepLock(first);
 }
 
-function beginNextCascadeHighlight(): void {
-  const step = cascadeQueue[0];
-  if (!step) {
-    afterCascadesFinished();
-    return;
-  }
-  cascadePhase = 'highlight';
-  phaseTimer = 0.46;
-  rs.displayGrid = cloneDisplayGrid(step.before);
+function showRespinStepLock(step: RespinStep): void {
+  respinSubPhase = 'lock';
+  phaseTimer = step.step === 1 ? 0.36 : 0.42;
+
+  rs.displayGrid = cloneDisplayGrid(step.grid);
+  rs.respinningKeys = new Set();
+  rs.lockedKeys = new Set(step.lockedCells.map(([r, c]) => `${String(r)},${String(c)}`));
   rs.activeHits = step.hits;
-  rs.poppingKeys = new Set(step.clearedCells.map(([r, c]) => `${String(r)},${String(c)}`));
 
-  sfx.win(step.chain);
+  sfx.win(step.step);
   sfx.ticketPrint();
-  spawnTickets(4 + step.chain * 2);
-  bumpShake(0.22 + step.chain * 0.14);
+  spawnTickets(3 + step.step * 2);
+  bumpShake(0.18 + step.step * 0.12);
 
-  if (step.chain >= 2) {
-    showBanner(t('CASCADE x{n}!', { n: step.chain }), '#ffd84d', 0.95);
-    setSpeech(step.chain % 2 === 0 ? 'arielle' : 'ariel', t('CASCADE x{n}!', { n: step.chain }));
+  if (step.potFeeds.length > 0) firePotFeeds(step.potFeeds);
+
+  if (step.step >= 2) {
+    showBanner(t('RESPIN x{n}!', { n: step.step }), '#ffd84d', 0.85);
+    setSpeech(step.step % 2 === 0 ? 'arielle' : 'ariel', t('RESPIN x{n}!', { n: step.step }));
   } else if (step.hits[0]) {
     const sym = SYMBOL_MAP[step.hits[0].symbol];
     setSpeech(
       step.hits[0].count >= 4 ? 'arielle' : 'ariel',
-      `${t(sym.label)} +${String(step.points)}!`,
+      `${t(sym.label)} ${t('LOCKED!')} +${String(step.stepPoints)}`,
     );
   }
 
-  for (const [r, c] of step.clearedCells) {
+  for (const [r, c] of step.newlyLocked) {
     const rect = cellRect(r, c, BASE_ROWS);
     spawnSparks(rect.x + rect.w / 2, rect.y + rect.h / 2, '#ffd84d', 6);
   }
@@ -496,26 +512,44 @@ function beginNextCascadeHighlight(): void {
     addFloater(rect.x + rect.w / 2, rect.y + 8, '+80', '#7ef0ff', 6);
   }
 
-  if (step.forgedWilds.length > 0) {
-    addFloater(160, 215, t('WILD FORGED!'), '#ffe878', 7);
+  if (step.stampedWild !== null) {
+    const rect = cellRect(step.stampedWild.row, step.stampedWild.col, BASE_ROWS);
+    addFloater(
+      rect.x + rect.w / 2,
+      rect.y,
+      `${String(step.stampedWild.mult)}X WILD!`,
+      '#ffe878',
+      7,
+    );
   }
 
-  addFloater(160, 244, `+${String(step.points)}`, '#ffd84d', step.chain >= 2 ? 10 : 8);
-  rs.castBounce.ariel = 0.55;
-  rs.castBounce.arielle = 0.55;
+  addFloater(160, 244, `+${String(step.stepPoints)}`, '#ffd84d', step.step >= 2 ? 10 : 8);
+  rs.castBounce.ariel = 0.5;
+  rs.castBounce.arielle = 0.5;
   syncHudAndDeck();
 }
 
-function afterCascadesFinished(): void {
+function afterRespinsFinished(): void {
   rs.activeHits = [];
-  rs.poppingKeys = new Set();
+  rs.lockedKeys = new Set();
+  rs.respinningKeys = new Set();
   rs.displayGrid = cloneDisplayGrid(cab.grid);
 
   const triggeredPots = pendingSpin?.triggeredPots ?? pendingTama?.triggeredPots ?? [];
   const steamSpawned = pendingSpin?.steamSpawned ?? null;
+  const served = pendingSpin?.servedDelta ?? [0, 0];
 
   pendingSpin = null;
   pendingTama = null;
+
+  if (served[0] > 0) {
+    addFloater(115, 118, `+${String(served[0])}`, '#6ee7b7', 7);
+    rs.castBounce.ariel = 0.7;
+  }
+  if (served[1] > 0) {
+    addFloater(205, 118, `+${String(served[1])}`, '#6ee7b7', 7);
+    rs.castBounce.arielle = 0.7;
+  }
 
   if (steamSpawned !== null) {
     const [sr, sc] = steamSpawned;
@@ -545,9 +579,9 @@ function afterCascadesFinished(): void {
 
 function enterBrothLink(pots: readonly PotColor[]): void {
   mode = 'bonus_intro';
-  phaseTimer = 1.15;
+  phaseTimer = 0.85;
   sfx.potPop(pots.length);
-  bumpShake(0.85);
+  bumpShake(0.8);
   for (const p of pots) {
     rs.potPulse[p] = 1;
     const ctr = potCenter(p);
@@ -559,7 +593,7 @@ function enterBrothLink(pots: readonly PotColor[]): void {
       : pots.length === 2
         ? t('DOUBLE LINK!')
         : t('LUCK HAS ARRIVED!');
-  showBanner(headline, pots.length >= 3 ? '#ffe878' : '#ffd84d', 1.45);
+  showBanner(headline, pots.length >= 3 ? '#ffe878' : '#ffd84d', 1.15);
   setSpeech('tama', headline);
   spawnTickets(12);
   syncHudAndDeck();
@@ -572,7 +606,7 @@ function triggerBonusSpin(): void {
   pendingBonusSpin = outcome;
   mode = 'bonus_spin';
   rs.bonusSpinning = true;
-  phaseTimer = 0.52;
+  phaseTimer = 0.36;
   sfx.spin();
 
   if (outcome.tamaOrbs.length > 0 && cab.bonus !== null) {
@@ -586,7 +620,7 @@ function triggerBonusSpin(): void {
         toX: rect.x + rect.w / 2,
         toY: rect.y + rect.h / 2,
         t: 0,
-        duration: 0.45,
+        duration: 0.32,
         kind: 'orb',
         color: '#ffd84d',
         symbol: 'orb',
@@ -615,9 +649,9 @@ function resolveBonusSpinLanding(): void {
     spawnSparks(rect.x + rect.w / 2, rect.y + rect.h / 2, '#ffd84d', 8);
     if (item.tile.tier !== undefined) {
       sfx.jackpot();
-      bumpShake(0.75);
+      bumpShake(0.7);
       const jp = JACKPOTS[item.tile.tier];
-      showBanner(`${jp.label} +${String(jp.value)}!`, jp.color, 1.25);
+      showBanner(`${jp.label} +${String(jp.value)}!`, jp.color, 1.0);
     }
   }
 
@@ -642,14 +676,14 @@ function resolveBonusSpinLanding(): void {
   if (out.grandAwarded) {
     sfx.jackpot();
     bumpShake(1);
-    showBanner(`GRAND +${String(JACKPOTS.grand.value)}!`, '#ffd84d', 1.8);
+    showBanner(`GRAND +${String(JACKPOTS.grand.value)}!`, '#ffd84d', 1.4);
     spawnTickets(18);
   }
 
   if (out.finished) {
     mode = 'bonus_done';
     sfx.orderTick();
-    showBanner(t('COLLECT +{n}', { n: out.payoutTotal }), '#6ee7b7', 1.6);
+    showBanner(t('COLLECT +{n}', { n: out.payoutTotal }), '#6ee7b7', 1.2);
     setSpeech('arielle', t('COLLECT +{n}', { n: out.payoutTotal }));
   } else {
     mode = 'bonus_idle';
@@ -679,10 +713,10 @@ function finishBonusCollect(): void {
 function enterVictoryLap(): void {
   mode = 'victory_lap';
   spareCount = 0;
-  phaseTimer = 0.55;
+  phaseTimer = 0.45;
   sfx.stageClear();
   reportProgress(cab.stageIndex + 1, cab.totalStages);
-  showBanner(t('ORDER COMPLETE!'), '#6ee7b7', 1.3);
+  showBanner(t('ORDER COMPLETE!'), '#6ee7b7', 1.1);
   setSpeech('arielle', t('ORDER COMPLETE!'));
   spawnTickets(14);
   rs.castBounce.ariel = 0.8;
@@ -697,7 +731,7 @@ function advanceAfterStageClear(): void {
     return;
   }
   cab.loadStage(cab.stageIndex + 1);
-  showStageCard();
+  enterCurrentShop(true);
 }
 
 function endRun(won: boolean): void {
@@ -738,7 +772,7 @@ function update(dt: number): void {
   if (pause.paused) return;
 
   rs.time += dt;
-  rs.shake = Math.max(0, rs.shake - dt * 2.6);
+  rs.shake = Math.max(0, rs.shake - dt * 2.8);
   rs.bannerTimer = Math.max(0, rs.bannerTimer - dt);
 
   for (const id of ['ariel', 'arielle', 'chef', 'tama'] as const) {
@@ -785,11 +819,11 @@ function update(dt: number): void {
         spinTimers[c] = next;
         if (next > 0) {
           anySpinning = true;
-          if (c === teaseCol && next < 0.36) {
+          if (c === teaseCol && next < 0.28) {
             teaseTickTimer -= dt;
             if (teaseTickTimer <= 0) {
-              teaseTickTimer = 0.085;
-              sfx.teaseTick(Math.round((0.36 - next) * 20));
+              teaseTickTimer = 0.075;
+              sfx.teaseTick(Math.round((0.28 - next) * 24));
             }
           }
         } else if (spinStoppedFlags[c] === false) {
@@ -804,29 +838,9 @@ function update(dt: number): void {
               dst.obstacle = src.obstacle;
             }
           }
-          const colHasBonus = pendingSpin.potFeeds.some((f) => f.col === c);
-          sfx.reelStop(c, colHasBonus);
-          if (colHasBonus) {
-            for (const feed of pendingSpin.potFeeds) {
-              if (feed.col !== c) continue;
-              const rect = cellRect(feed.row, feed.col, BASE_ROWS);
-              const dst = potCenter(feed.pot);
-              const potIdx = feed.pot === 'red' ? 0 : feed.pot === 'blue' ? 1 : 2;
-              sfx.potFeed(potIdx);
-              rs.potPulse[feed.pot] = 0.9;
-              projectiles.push({
-                fromX: rect.x + rect.w / 2,
-                fromY: rect.y + rect.h / 2,
-                toX: dst.x,
-                toY: dst.y,
-                t: 0,
-                duration: 0.36,
-                kind: 'pot',
-                color: feed.pot === 'red' ? '#ff6b6b' : feed.pot === 'blue' ? '#6dc4ff' : '#ffd84d',
-                symbol: feed.pot === 'red' ? 'orb' : feed.pot === 'blue' ? 'gem' : 'coin',
-              });
-            }
-          }
+          const colFeeds = pendingSpin.potFeeds.filter((f) => f.col === c);
+          sfx.reelStop(c, colFeeds.length > 0);
+          if (colFeeds.length > 0) firePotFeeds(colFeeds);
         }
       }
     }
@@ -834,7 +848,7 @@ function update(dt: number): void {
     if (!anySpinning) {
       rs.teaseCol = -1;
       rs.displayGrid = cloneDisplayGrid(pendingSpin.landedGrid);
-      startCascadePlayback(pendingSpin.cascades);
+      startStickyRespinPlayback(pendingSpin.respins);
     }
     return;
   }
@@ -844,28 +858,35 @@ function update(dt: number): void {
     if (phaseTimer <= 0) {
       sfx.orbHit();
       rs.displayGrid = cloneDisplayGrid(pendingTama.gridAfterThrow);
-      startCascadePlayback(pendingTama.cascades);
+      startStickyRespinPlayback(pendingTama.respins);
     }
     return;
   }
 
-  if (mode === 'cascading') {
+  if (mode === 'respinning') {
     phaseTimer -= dt;
     if (phaseTimer <= 0) {
-      const step = cascadeQueue[0];
-      if (!step) {
-        afterCascadesFinished();
-        return;
-      }
-      if (cascadePhase === 'highlight') {
-        cascadePhase = 'drop';
-        phaseTimer = 0.24;
-        rs.activeHits = [];
-        rs.poppingKeys = new Set();
-        rs.displayGrid = cloneDisplayGrid(step.after);
+      if (respinSubPhase === 'lock') {
+        respinQueue.shift();
+        const nextStep = respinQueue[0];
+        if (!nextStep) {
+          afterRespinsFinished();
+          return;
+        }
+        // Whirl ONLY the unlocked cells IN PLACE (zero drop-down!) before locking nextStep
+        respinSubPhase = 'whirl';
+        phaseTimer = 0.28;
+        rs.respinningKeys = new Set(
+          nextStep.spunCells.map(([r, c]) => `${String(r)},${String(c)}`),
+        );
+        sfx.spin();
       } else {
-        cascadeQueue.shift();
-        beginNextCascadeHighlight();
+        const nextStep = respinQueue[0];
+        if (!nextStep) {
+          afterRespinsFinished();
+          return;
+        }
+        showRespinStepLock(nextStep);
       }
     }
     return;
@@ -901,7 +922,7 @@ function update(dt: number): void {
         spawnSparks(rx, ry, '#ffd84d', 10);
         addFloater(rx, ry, `${t('KAEDAMA BONUS!')} +${String(pts)}`, '#ffe878', 6);
         syncHudAndDeck();
-        phaseTimer = 0.24;
+        phaseTimer = 0.18;
       } else {
         advanceAfterStageClear();
       }
@@ -920,6 +941,10 @@ canvas.addEventListener('pointerdown', (ev) => {
   unlockAudio();
   if (pause.paused) return;
 
+  if (mode === 'spinning') {
+    slamStopSpin();
+    return;
+  }
   if (mode === 'bonus_idle') {
     triggerBonusSpin();
     return;
@@ -944,15 +969,15 @@ canvas.addEventListener('pointerdown', (ev) => {
         sfx.clack(nowHeld);
         addFloater(
           hr.x + hr.w / 2,
-          hr.y - 4,
+          topCell.y - 4,
           nowHeld ? t('HELD') : t('HOLD'),
           nowHeld ? '#ffd84d' : '#c8b8d8',
-          6,
+          5.5,
         );
         syncHudAndDeck();
       } else {
         sfx.nope();
-        addFloater(hr.x + hr.w / 2, hr.y - 4, t('HOLD MAX 2'), '#ff7a7a', 5.5);
+        addFloater(hr.x + hr.w / 2, topCell.y - 4, t('HOLD MAX 2'), '#ff7a7a', 5.5);
       }
       return;
     }
@@ -961,10 +986,6 @@ canvas.addEventListener('pointerdown', (ev) => {
 
 pullBtn.addEventListener('click', handlePullAction);
 tamaBtn.addEventListener('click', handleTamaToss);
-goBtn.addEventListener('click', beginStagePlay);
-cardEl.addEventListener('click', (ev) => {
-  if (ev.target === cardEl) beginStagePlay();
-});
 againBtn.addEventListener('click', () => {
   startRun(currentLevel);
 });
@@ -998,8 +1019,8 @@ addEventListener('keydown', (ev) => {
       ev.preventDefault();
       startRun(LEVELS[0]);
     } else if (
-      mode === 'card' ||
       mode === 'idle' ||
+      mode === 'spinning' ||
       mode === 'bonus_idle' ||
       mode === 'bonus_done'
     ) {

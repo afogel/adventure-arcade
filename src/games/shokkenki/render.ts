@@ -1,8 +1,8 @@
 /**
  * Canvas renderer for Shokkenki! (320x480 logical world scaled 2x to 640x960).
- * Draws the Tokyo night ramen alley, 3 metamorphic ramen pots (Tama-chan, Oomori 2X, Kaedama),
- * Ariel & Arielle's live order slip, the glowing 5x3 (expanding to 5x6) Shokkenki ticket cabinet,
- * HOLD buttons, flying golden Dashi Orbs, spitting meal tickets, and popups.
+ * Distinct from gravity match-3: every cell is a fixed mechanical shokkenki vending button.
+ * Winning buttons STAMP & LOCK in place with glowing gold bezels while unlocked cells whirl
+ * in place during Sticky-Win Free Respins!
  */
 import { clamp, lerp } from '../engine/draw';
 import { drawBackdrop, drawCast, drawSymbol } from './art';
@@ -11,7 +11,6 @@ import {
   COLS,
   H,
   JACKPOTS,
-  PAYLINES,
   POT_HOT,
   POT_MAX,
   REGULAR_SYMBOLS,
@@ -23,7 +22,6 @@ import {
 } from './config';
 import { t } from './i18n';
 import type { BonusTile, Cabinet, Cell, LineHit } from './rules';
-import type { ObstacleKind } from './stages';
 
 export interface Rect {
   x: number;
@@ -91,11 +89,14 @@ export interface RenderState {
   time: number;
   shake: number;
   displayGrid: Cell[][];
+  /** Per-column spin timer remaining (>0 means column is spinning on initial pull). */
   spinTimers: readonly number[];
+  /** Cell coordinates ("r,c") currently spinning IN PLACE during a Sticky-Win Free Respin. */
+  respinningKeys: ReadonlySet<string>;
+  /** Cell coordinates ("r,c") STAMPED & LOCKED in place during a Sticky-Win Respin chain. */
+  lockedKeys: ReadonlySet<string>;
   teaseCol: number;
   activeHits: readonly LineHit[];
-  hitPulse: number;
-  poppingKeys: ReadonlySet<string>;
   bannerText: string;
   bannerColor: string;
   bannerTimer: number;
@@ -107,6 +108,8 @@ export interface RenderState {
   particles: readonly Particle[];
   floaters: readonly Floater[];
   bonusSpinning: boolean;
+  /** True only once the cabinet has entered Broth Link bonus mode (not during base spin/respin). */
+  showingBonus: boolean;
 }
 
 export function cellRect(row: number, col: number, rows: number): Rect {
@@ -226,7 +229,7 @@ export function renderFrame(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: Ren
   drawOrderBar(ctx, cab, rs);
   drawCabinetFrame(ctx, cab, rs);
 
-  if (cab.bonus !== null) {
+  if (rs.showingBonus && cab.bonus !== null) {
     drawBrothLinkBoard(ctx, cab, rs);
   } else {
     drawBaseReels(ctx, cab, rs);
@@ -290,7 +293,7 @@ function drawPots(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderState):
     const val = cab.pots[sp.pot];
     const ratio = clamp(val / POT_MAX, 0, 1);
     const hot = val >= POT_HOT;
-    const active = cab.bonus?.activePots.includes(sp.pot) ?? false;
+    const active = rs.showingBonus && (cab.bonus?.activePots.includes(sp.pot) ?? false);
     const pulse = rs.potPulse[sp.pot];
 
     ctx.save();
@@ -362,7 +365,7 @@ function drawPots(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderState):
   ];
   for (const item of tiers) {
     const jp = JACKPOTS[item.key];
-    const hit = cab.bonus?.jackpotHit === item.key;
+    const hit = rs.showingBonus && cab.bonus?.jackpotHit === item.key;
     drawFittedText(
       ctx,
       `${jp.label} ${String(jp.value)}`,
@@ -380,9 +383,10 @@ function drawOrderBar(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderSta
   const y = LAYOUT.orderY;
   const h = LAYOUT.orderH;
 
-  // Ariel & Arielle flank the order slip; Tama-chan leaps in during Red Pot Broth Link or Tama Toss!
+  // Ariel (left) & Arielle (right) flank their personal Ramen Order Ticket.
+  // Tama-chan pops in on the left during Red Pot Broth Link or Tama Toss!
   const leftCast: CastId =
-    cab.bonus?.activePots.includes('red') === true ||
+    (rs.showingBonus && cab.bonus?.activePots.includes('red') === true) ||
     (rs.speechSpeaker === 'tama' && rs.castBounce.tama > 0)
       ? 'tama'
       : 'ariel';
@@ -419,11 +423,12 @@ function drawOrderBar(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderSta
   drawPortrait(leftCast, 10, y + 4, pSize, leftCast === 'tama' ? 'TAMA' : 'ARIEL');
   drawPortrait(rightCast, W - 10 - pSize, y + 4, pSize, rightCast === 'chef' ? 'CHEF' : 'ARIELLE');
 
+  // Crystal-clear 2-slot ORDER TICKET (Ariel's Craving | Arielle's Craving)
   const slipX = 72;
   const slipW = W - 144;
   const slipH = h - 2;
   roundRect(ctx, slipX, y + 1, slipW, slipH, 6);
-  ctx.fillStyle = '#fff5e0';
+  ctx.fillStyle = '#fff6e4';
   ctx.fill();
   ctx.lineWidth = 1.6;
   ctx.strokeStyle = '#c8342b';
@@ -434,55 +439,79 @@ function drawOrderBar(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderSta
   ctx.fill();
   drawFittedText(
     ctx,
-    t(cab.stage.shop),
+    `${t('ORDER')}: ${t(cab.stage.shop)}`,
     slipX + slipW / 2,
     y + 9.2,
     slipW - 10,
     '#fff4d2',
-    5.2,
+    4.8,
     'center',
     '#4d0d0c',
   );
 
-  const goals = cab.goals;
-  const colW = (slipW - 10) / Math.max(1, goals.length);
-  const gy = y + 18;
-  for (let i = 0; i < goals.length; i += 1) {
-    const gp = goals[i];
-    if (!gp) continue;
-    const gx = slipX + 5 + i * colW;
-    const done = gp.current >= gp.goal.target;
+  // Two side-by-side craving cards (Ariel on left, Arielle on right)
+  const cardGap = 4;
+  const cardW = (slipW - 10 - cardGap) / 2;
+  const gy = y + 17;
+  const cardH = 34;
 
-    roundRect(ctx, gx + 1, gy, colW - 2, 31, 4);
-    ctx.fillStyle = done ? '#dff5d0' : '#f5e5c4';
+  for (let i = 0; i < 2; i += 1) {
+    const op = cab.orders[i];
+    if (!op) continue;
+    const gx = slipX + 5 + i * (cardW + cardGap);
+    const done = op.current >= op.order.target;
+    const ratio = clamp(op.current / op.order.target, 0, 1);
+
+    roundRect(ctx, gx, gy, cardW, cardH, 4);
+    ctx.fillStyle = done ? '#d9f5c8' : '#f4e2be';
     ctx.fill();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = done ? '#3e9a3e' : '#c9aa76';
+    ctx.lineWidth = done ? 1.5 : 1;
+    ctx.strokeStyle = done ? '#2e8b38' : '#c7a46b';
     ctx.stroke();
 
-    const cx = gx + colW / 2;
-    if (gp.goal.kind === 'symbol' && gp.goal.symbol !== undefined) {
-      drawSymbol(ctx, gp.goal.symbol, cx - 10, gy + 1, 20);
-    } else if (gp.goal.kind === 'obstacle' && gp.goal.obstacle !== undefined) {
-      drawObstacleBadge(ctx, gp.goal.obstacle, cx - 9, gy + 2, 18);
-    } else {
-      drawSymbol(ctx, 'coin', cx - 10, gy + 1, 20);
-    }
+    // Big unmistakable craving icon on left of card
+    drawSymbol(ctx, op.order.symbol, gx + 2, gy + 4, 24);
 
-    const label = done ? 'OK!' : `${String(gp.current)}/${String(gp.goal.target)}`;
+    // Craving name & bold counter on right of card
+    const tx = gx + 28 + (cardW - 30) / 2;
     drawFittedText(
       ctx,
-      label,
-      cx,
-      gy + 25,
-      colW - 6,
-      done ? '#1c6b24' : '#3a2216',
-      gp.goal.kind === 'points' ? 4.4 : 5.5,
+      SYMBOL_MAP[op.order.symbol].shortLabel,
+      tx,
+      gy + 9,
+      cardW - 30,
+      '#4d1f14',
+      4.6,
       'center',
       '',
     );
+    drawFittedText(
+      ctx,
+      done ? t('SERVED!') : `${String(op.current)}/${String(op.order.target)}`,
+      tx,
+      gy + 20,
+      cardW - 30,
+      done ? '#1c6b24' : '#a81e1c',
+      5.8,
+      'center',
+      '',
+    );
+
+    // Progress bar along bottom of each craving card
+    const barX = gx + 4;
+    const barY = gy + cardH - 5.5;
+    const barW = cardW - 8;
+    roundRect(ctx, barX, barY, barW, 3.5, 1.5);
+    ctx.fillStyle = '#d8c29a';
+    ctx.fill();
+    if (ratio > 0) {
+      roundRect(ctx, barX, barY, Math.max(4, barW * ratio), 3.5, 1.5);
+      ctx.fillStyle = done ? '#2e8b38' : '#d93829';
+      ctx.fill();
+    }
   }
 
+  // Bottom live callout line inside the order ticket
   drawFittedText(
     ctx,
     rs.speechText,
@@ -496,38 +525,10 @@ function drawOrderBar(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderSta
   );
 }
 
-function drawObstacleBadge(
-  ctx: CanvasRenderingContext2D,
-  kind: ObstacleKind,
-  x: number,
-  y: number,
-  size: number,
-): void {
-  roundRect(ctx, x, y, size, size, 3);
-  if (kind === 'soldout') {
-    ctx.fillStyle = '#c8232c';
-    ctx.fill();
-    ctx.strokeStyle = '#ffd84d';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    drawText(ctx, 'X', x + size / 2, y + size / 2 + 0.5, '#fff6dc', 8, 'center', '#5a0c10');
-  } else if (kind === 'frost') {
-    ctx.fillStyle = '#5bb8f5';
-    ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    drawText(ctx, '*', x + size / 2, y + size / 2 + 1, '#ffffff', 10, 'center', '#1c5a8a');
-  } else {
-    ctx.fillStyle = '#b9c4d0';
-    ctx.fill();
-    drawText(ctx, '~', x + size / 2, y + size / 2 + 0.5, '#2b3442', 9, 'center', '');
-  }
-}
-
 function drawCabinetFrame(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderState): void {
   const { cabinetX: x, cabinetY: y, cabinetW: w, cabinetH: h } = LAYOUT;
-  const isBonus = cab.bonus !== null;
+  const isBonus = rs.showingBonus && cab.bonus !== null;
+  const isRespin = rs.lockedKeys.size > 0;
 
   roundRect(ctx, x, y, w, h, 10);
   const grad = ctx.createLinearGradient(x, y, x, y + h);
@@ -543,23 +544,23 @@ function drawCabinetFrame(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: Rende
   ctx.fillStyle = grad;
   ctx.fill();
   ctx.lineWidth = 2.4;
-  ctx.strokeStyle = isBonus ? '#ffd84d' : '#e6aa42';
+  ctx.strokeStyle = isBonus || isRespin ? '#ffd84d' : '#e6aa42';
   ctx.stroke();
 
   roundRect(ctx, x + 6, y + 10, w - 12, h - 18, 6);
   ctx.fillStyle = isBonus ? '#0e0a24' : '#140f1f';
   ctx.fill();
   ctx.lineWidth = 1.4;
-  ctx.strokeStyle = isBonus ? '#ffe066' : '#ffd84d88';
+  ctx.strokeStyle = isBonus || isRespin ? '#ffe066' : '#ffd84d88';
   ctx.stroke();
 
-  const speed = isBonus || rs.activeHits.length > 0 ? 12 : 3.5;
+  const speed = isBonus || isRespin || rs.activeHits.length > 0 ? 14 : 3.5;
   const phase = Math.floor(rs.time * speed);
   const bulbCount = 15;
   for (let i = 0; i < bulbCount; i += 1) {
     const bx = x + 16 + (i * (w - 32)) / (bulbCount - 1);
     const lit = (i + phase) % 3 === 0;
-    const color = isBonus ? (lit ? '#ffffff' : '#ffd84d') : lit ? '#ffe57a' : '#ff7052';
+    const color = isBonus || isRespin ? (lit ? '#ffffff' : '#ffd84d') : lit ? '#ffe57a' : '#ff7052';
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(bx, y + 5, lit ? 2.1 : 1.4, 0, Math.PI * 2);
@@ -569,26 +570,27 @@ function drawCabinetFrame(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: Rende
 
 function drawBaseReels(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderState): void {
   const grid = rs.displayGrid;
+  const needed = new Set<SymbolId>(cab.neededSymbols());
 
   if (rs.activeHits.length > 0) {
     const colors = ['#ffd84d', '#6ee7b7', '#ff7a90', '#7dd3fc'];
     ctx.save();
     for (let i = 0; i < rs.activeHits.length; i += 1) {
       const hit = rs.activeHits[i];
-      if (!hit) continue;
-      const line = PAYLINES[hit.lineIndex];
-      if (!line) continue;
+      if (!hit || hit.cells.length < 2) continue;
       ctx.beginPath();
-      for (let c = 0; c < hit.count; c += 1) {
-        const r = line[c] ?? 0;
+      for (let idx = 0; idx < hit.cells.length; idx += 1) {
+        const pair = hit.cells[idx];
+        if (!pair) continue;
+        const [r, c] = pair;
         const rect = cellRect(r, c, BASE_ROWS);
         const cx = rect.x + rect.w / 2;
         const cy = rect.y + rect.h / 2;
-        if (c === 0) ctx.moveTo(cx, cy);
+        if (idx === 0) ctx.moveTo(cx, cy);
         else ctx.lineTo(cx, cy);
       }
       ctx.strokeStyle = colors[i % colors.length] ?? '#ffd84d';
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 3.5;
       ctx.globalAlpha = 0.55 + 0.35 * Math.sin(rs.time * 18);
       ctx.stroke();
     }
@@ -597,8 +599,8 @@ function drawBaseReels(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderSt
 
   for (let c = 0; c < COLS; c += 1) {
     const held = cab.holds[c] === true;
-    const spinning = (rs.spinTimers[c] ?? 0) > 0;
-    const teasing = rs.teaseCol === c && spinning;
+    const colSpinning = (rs.spinTimers[c] ?? 0) > 0;
+    const teasing = rs.teaseCol === c && colSpinning;
 
     if (held || teasing) {
       const topR = cellRect(0, c, BASE_ROWS);
@@ -616,9 +618,11 @@ function drawBaseReels(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderSt
       if (!cell) continue;
       const rect = cellRect(r, c, BASE_ROWS);
       const key = `${String(r)},${String(c)}`;
-      const isPop = rs.poppingKeys.has(key);
+      const isLocked = rs.lockedKeys.has(key);
+      const isCellSpinning = colSpinning || rs.respinningKeys.has(key);
+      const isWanted = needed.has(cell.symbol);
 
-      drawShokkenkiButton(ctx, rect, cell, spinning, isPop, rs.time, r, c);
+      drawShokkenkiButton(ctx, rect, cell, isCellSpinning, isLocked, isWanted, rs.time, r, c);
     }
   }
 }
@@ -628,53 +632,76 @@ function drawShokkenkiButton(
   rect: Rect,
   cell: Cell,
   spinning: boolean,
-  isPop: boolean,
+  isLocked: boolean,
+  isWanted: boolean,
   time: number,
   row: number,
   col: number,
 ): void {
   let sym: SymbolId = cell.symbol;
-  let scrollY = 0;
+  let flipScaleY = 1;
   if (spinning) {
-    const speed = 22 + col * 3;
-    const phase = time * speed + col * 1.7 + row * 1.1;
+    // Mechanical flip-drum whirl IN PLACE (no falling tiles!)
+    const speed = 24 + col * 3 + row * 2;
+    const phase = time * speed + col * 1.7 + row * 1.3;
     const idx = Math.floor(phase) % REGULAR_SYMBOLS.length;
     sym = REGULAR_SYMBOLS[idx] ?? 'shoyu';
-    scrollY = ((phase % 1) - 0.5) * 14;
+    flipScaleY = 0.55 + 0.45 * Math.abs(Math.cos(phase * Math.PI));
   }
 
   const meta = SYMBOL_MAP[sym];
 
   ctx.save();
   roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 5);
-  ctx.fillStyle = isPop ? '#5c4114' : meta.tint;
+  ctx.fillStyle = isLocked ? '#5a3b0f' : meta.tint;
   ctx.fill();
 
+  // Backlit glossy button bevel
   roundRect(ctx, rect.x + 2, rect.y + 2, rect.w - 4, rect.h * 0.42, 3);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
+  ctx.fillStyle = isLocked ? 'rgba(255, 240, 160, 0.24)' : 'rgba(255, 255, 255, 0.09)';
   ctx.fill();
 
   roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 5);
-  ctx.lineWidth = isPop ? 2.2 : meta.isWild || meta.pot !== undefined ? 1.8 : 1.1;
-  ctx.strokeStyle = isPop ? '#fff3a1' : meta.accent;
+  ctx.lineWidth = isLocked ? 2.4 : meta.isWild || meta.pot !== undefined ? 1.8 : 1.1;
+  ctx.strokeStyle = isLocked ? '#ffe878' : meta.accent;
   ctx.stroke();
 
+  // Clipped symbol icon flipping in place
   ctx.save();
   roundRect(ctx, rect.x + 2, rect.y + 2, rect.w - 4, rect.h - 4, 4);
   ctx.clip();
 
   const iconSize = 38;
-  const popScale = isPop ? 1 + 0.14 * Math.sin(time * 24) : 1;
+  const lockPulse = isLocked ? 1 + 0.08 * Math.sin(time * 20) : 1;
   const cx = rect.x + rect.w / 2;
-  const cy = rect.y + rect.h / 2 - 2 + scrollY;
+  const cy = rect.y + rect.h / 2 - 2;
   ctx.translate(cx, cy);
-  ctx.scale(popScale, popScale);
-  if (spinning) ctx.globalAlpha = 0.78;
+  ctx.scale(lockPulse, spinning ? flipScaleY : lockPulse);
+  if (spinning) ctx.globalAlpha = 0.72;
   drawSymbol(ctx, sym, -iconSize / 2, -iconSize / 2, iconSize);
   ctx.restore();
 
   if (!spinning) {
     const tagY = rect.y + rect.h - 6.5;
+
+    // Tiny bright star dot on buttons that match Ariel or Arielle's active order!
+    if (isWanted && cell.obstacle === null && !isLocked) {
+      ctx.fillStyle = '#ffd84d';
+      ctx.beginPath();
+      ctx.arc(rect.x + 6, rect.y + 6, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#5c2604';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+
+    if (isLocked) {
+      roundRect(ctx, rect.x + 2, rect.y + 2, 24, 9, 2.5);
+      ctx.fillStyle = '#ffe066';
+      ctx.fill();
+      drawText(ctx, 'LOCK', rect.x + 14, rect.y + 6.7, '#381604', 4.2, 'center', '');
+    }
+
     if (cell.mult > 1) {
       roundRect(ctx, rect.x + rect.w - 20, rect.y + 2, 18, 10, 3);
       ctx.fillStyle = '#ffd84d';
@@ -690,7 +717,7 @@ function drawShokkenkiButton(
         '',
       );
     }
-    if (cell.double) {
+    if (cell.double && !isLocked) {
       roundRect(ctx, rect.x + 2, rect.y + 2, 18, 10, 3);
       ctx.fillStyle = '#38a6ff';
       ctx.fill();
@@ -703,7 +730,7 @@ function drawShokkenkiButton(
       rect.x + rect.w / 2,
       tagY,
       rect.w - 6,
-      meta.isWild ? '#ffe878' : meta.pot !== undefined ? '#ffd6a5' : '#fff3dc',
+      isLocked || meta.isWild ? '#ffe878' : meta.pot !== undefined ? '#ffd6a5' : '#fff3dc',
       4.3,
       'center',
     );
@@ -766,17 +793,17 @@ function drawShokkenkiButton(
 }
 
 function drawHoldButtons(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderState): void {
-  const locked = rs.spinTimers.some((v) => v > 0) || rs.activeHits.length > 0;
+  const busy = rs.spinTimers.some((v) => v > 0) || rs.lockedKeys.size > 0;
   for (let c = 0; c < COLS; c += 1) {
     const r = holdRect(c);
     const held = cab.holds[c] === true;
     const atCap = !held && cab.holdCount >= 2;
 
     roundRect(ctx, r.x, r.y, r.w, r.h, 5);
-    ctx.fillStyle = held ? '#ffd84d' : atCap || locked ? '#251c2e' : '#3a2234';
+    ctx.fillStyle = held ? '#ffd84d' : atCap || busy ? '#251c2e' : '#3a2234';
     ctx.fill();
     ctx.lineWidth = held ? 1.8 : 1.1;
-    ctx.strokeStyle = held ? '#fff7d6' : atCap || locked ? '#5a4866' : '#f29e4c';
+    ctx.strokeStyle = held ? '#fff7d6' : atCap || busy ? '#5a4866' : '#f29e4c';
     ctx.stroke();
 
     ctx.fillStyle = held ? '#d62828' : '#55445c';
@@ -790,7 +817,7 @@ function drawHoldButtons(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: Render
       r.x + r.w / 2 + 3,
       r.y + r.h / 2 + 0.5,
       r.w - 14,
-      held ? '#281006' : atCap || locked ? '#7b6c88' : '#ffe9c6',
+      held ? '#281006' : atCap || busy ? '#7b6c88' : '#ffe9c6',
       5,
       'center',
       held ? '' : '#000',
@@ -957,21 +984,21 @@ function drawParticles(ctx: CanvasRenderingContext2D, rs: RenderState): void {
 function drawBanner(ctx: CanvasRenderingContext2D, rs: RenderState): void {
   if (rs.bannerTimer <= 0 || rs.bannerText === '') return;
   const alpha = clamp(rs.bannerTimer * 3, 0, 1);
-  const scale = 1 + 0.06 * Math.sin(rs.time * 18);
+  const scale = 1 + 0.05 * Math.sin(rs.time * 18);
 
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(W / 2, 246);
   ctx.scale(scale, scale);
 
-  roundRect(ctx, -132, -20, 264, 40, 8);
+  roundRect(ctx, -132, -19, 264, 38, 8);
   ctx.fillStyle = 'rgba(20, 8, 28, 0.92)';
   ctx.fill();
   ctx.lineWidth = 2.6;
   ctx.strokeStyle = rs.bannerColor;
   ctx.stroke();
 
-  drawFittedText(ctx, rs.bannerText, 0, 1, 246, rs.bannerColor, 10, 'center');
+  drawFittedText(ctx, rs.bannerText, 0, 1, 246, rs.bannerColor, 9.5, 'center');
   ctx.restore();
 }
 

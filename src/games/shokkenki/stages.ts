@@ -1,19 +1,15 @@
 /**
  * The 6 ramen-ya stops on Ariel & Arielle's Japan Shokkenki tour.
- * Each stop introduces one fresh vending-machine twist while keeping
- * the exact same one-tap controls.
+ * Every shop has ONE crystal-clear goal: serve Ariel's order and Arielle's order
+ * before your yen-coin pulls run out.
  */
 import type { CastId, RegularSymbol } from './config';
 
 export type ObstacleKind = 'soldout' | 'frost' | 'steam';
 
-export interface StageGoal {
-  kind: 'symbol' | 'obstacle' | 'points';
-  /** For 'symbol' goals: which ramen bowl or topping to serve. */
-  symbol?: RegularSymbol;
-  /** For 'obstacle' goals: which vending-machine blocker to clear. */
-  obstacle?: ObstacleKind;
-  /** Number required to complete this goal item. */
+export interface OrderTarget {
+  who: 'ariel' | 'arielle';
+  symbol: RegularSymbol;
   target: number;
 }
 
@@ -21,23 +17,23 @@ export interface StageDef {
   id: number;
   shop: string;
   district: string;
-  /** Subtitle / order flavor line shown on the stage card. */
+  /** Short one-line shop twist shown in the live ticker. */
   blurb: string;
   /** Base number of yen-coin pulls before difficulty modifier. */
   pulls: number;
-  /** Goals that must ALL be completed to clear the shop. */
-  goals: readonly StageGoal[];
-  /** Initial obstacles placed on the 5x3 grid as [row, col, kind]. */
+  /** Exactly 2 unmistakable cravings: Ariel's bowl/topping and Arielle's bowl/topping. */
+  orders: readonly [OrderTarget, OrderTarget];
+  /** Initial obstacles placed on the 5x3 vending glass as [row, col, kind]. */
   obstacles: readonly (readonly [number, number, ObstacleKind])[];
-  /** If true, dry pulls (no win) creep steam onto 1 open cell. */
+  /** If true, dry pulls (no win) fog 1 open button with kitchen steam. */
   steamSpreads: boolean;
-  /** Featured symbols boosted slightly in the reel strip so orders feel fair and snappy. */
+  /** Featured symbols boosted in the reel strip so orders feel fair and snappy. */
   featured: readonly RegularSymbol[];
   /** Starting pot charges [red, blue, gold] so every shop feels lively immediately. */
   startPots: readonly [number, number, number];
-  /** Who speaks on stage intro ('ariel' | 'arielle' | 'chef' | 'tama'). */
+  /** Who speaks on shop arrival. */
   speaker: CastId;
-  /** Intro speech line from that character. */
+  /** Short arrival callout. */
   quote: string;
 }
 
@@ -46,30 +42,28 @@ export const STAGES: readonly [StageDef, ...StageDef[]] = [
     id: 1,
     shop: 'SHINJUKU ALLEY',
     district: 'Omoide Yokocho',
-    blurb: 'Classic Shoyu & Ajitama! Tap reels to HOLD, pull to cascade!',
-    pulls: 13,
-    goals: [
-      { kind: 'symbol', symbol: 'shoyu', target: 5 },
-      { kind: 'symbol', symbol: 'egg', target: 5 },
-      { kind: 'points', target: 1200 },
+    blurb: 'Match 3+ to LOCK & FREE-RESPIN!',
+    pulls: 12,
+    orders: [
+      { who: 'ariel', symbol: 'shoyu', target: 4 },
+      { who: 'arielle', symbol: 'egg', target: 4 },
     ],
     obstacles: [],
     steamSpreads: false,
     featured: ['shoyu', 'egg', 'nori'],
-    startPots: [35, 25, 25],
+    startPots: [40, 30, 30],
     speaker: 'arielle',
-    quote: 'Two Shoyu bowls & extra jammy eggs! Hit the glowing ticket button!',
+    quote: 'Serve my Ajitama Eggs & Ariel’s Shoyu!',
   },
   {
     id: 2,
     shop: 'IKEBUKURO RUSH',
     district: 'Ramen Row',
-    blurb: 'SOLD OUT shutters jam the slots! Win beside them or fire Tama Toss!',
-    pulls: 14,
-    goals: [
-      { kind: 'symbol', symbol: 'miso', target: 6 },
-      { kind: 'obstacle', obstacle: 'soldout', target: 4 },
-      { kind: 'points', target: 2000 },
+    blurb: 'SOLD OUT shutters crack on nearby locks!',
+    pulls: 13,
+    orders: [
+      { who: 'ariel', symbol: 'miso', target: 5 },
+      { who: 'arielle', symbol: 'gyoza', target: 4 },
     ],
     obstacles: [
       [0, 1, 'soldout'],
@@ -78,21 +72,20 @@ export const STAGES: readonly [StageDef, ...StageDef[]] = [
       [2, 3, 'soldout'],
     ],
     steamSpreads: false,
-    featured: ['miso', 'menma', 'gyoza'],
-    startPots: [40, 30, 30],
+    featured: ['miso', 'gyoza', 'menma'],
+    startPots: [45, 35, 30],
     speaker: 'ariel',
-    quote: 'Four buttons say SOLD OUT! Crack the shutters for Miso Butter Corn!',
+    quote: 'Crack those SOLD OUT flaps for Miso Corn!',
   },
   {
     id: 3,
     shop: 'SAPPORO WINTER STALL',
     district: 'Susukino Alley',
-    blurb: 'Winter frost chills the vending glass — crack it to heat up Tama-chan!',
-    pulls: 14,
-    goals: [
-      { kind: 'symbol', symbol: 'yuzu', target: 6 },
-      { kind: 'obstacle', obstacle: 'frost', target: 5 },
-      { kind: 'points', target: 2600 },
+    blurb: 'Crack frosty buttons to heat up Tama-chan!',
+    pulls: 13,
+    orders: [
+      { who: 'ariel', symbol: 'yuzu', target: 5 },
+      { who: 'arielle', symbol: 'nori', target: 5 },
     ],
     obstacles: [
       [0, 0, 'frost'],
@@ -103,20 +96,19 @@ export const STAGES: readonly [StageDef, ...StageDef[]] = [
     ],
     steamSpreads: false,
     featured: ['yuzu', 'nori', 'egg'],
-    startPots: [50, 30, 35],
+    startPots: [55, 35, 35],
     speaker: 'tama',
-    quote: 'Nyaa! Crack the frosty buttons and I will toss golden Dashi Orbs!',
+    quote: 'Nyaa! Crack frost to fire Golden Dashi Orbs!',
   },
   {
     id: 4,
     shop: 'SHIBUYA MIDNIGHT',
     district: 'Center Gai',
-    blurb: 'Kitchen steam fogs missed pulls! Chain cascades & Blue Oomori Gems!',
-    pulls: 15,
-    goals: [
-      { kind: 'symbol', symbol: 'tantan', target: 7 },
-      { kind: 'symbol', symbol: 'gyoza', target: 6 },
-      { kind: 'points', target: 3200 },
+    blurb: 'Dry pulls fog buttons with steam!',
+    pulls: 14,
+    orders: [
+      { who: 'ariel', symbol: 'tantan', target: 6 },
+      { who: 'arielle', symbol: 'gyoza', target: 5 },
     ],
     obstacles: [
       [1, 0, 'steam'],
@@ -124,20 +116,19 @@ export const STAGES: readonly [StageDef, ...StageDef[]] = [
     ],
     steamSpreads: true,
     featured: ['tantan', 'gyoza', 'egg'],
-    startPots: [35, 55, 35],
+    startPots: [40, 60, 40],
     speaker: 'arielle',
-    quote: 'Spicy Tantan + crispy gyoza! Keep the combos hot to clear the steam!',
+    quote: 'Spicy Tantan & Gyoza — clear the steam!',
   },
   {
     id: 5,
     shop: 'ASAKUSA LANTERN BAR',
     district: 'Nakamise Street',
-    blurb: 'Shutters + frost lock the cabinet! Pop 2+ pots for MEGA BROTH LINK!',
-    pulls: 15,
-    goals: [
-      { kind: 'symbol', symbol: 'yuzu', target: 7 },
-      { kind: 'obstacle', obstacle: 'soldout', target: 3 },
-      { kind: 'obstacle', obstacle: 'frost', target: 3 },
+    blurb: 'Pop 2+ bowls for expanded 5x6 BROTH LINK!',
+    pulls: 14,
+    orders: [
+      { who: 'ariel', symbol: 'yuzu', target: 6 },
+      { who: 'arielle', symbol: 'menma', target: 6 },
     ],
     obstacles: [
       [0, 1, 'soldout'],
@@ -148,21 +139,20 @@ export const STAGES: readonly [StageDef, ...StageDef[]] = [
       [2, 1, 'frost'],
     ],
     steamSpreads: false,
-    featured: ['yuzu', 'miso', 'menma'],
-    startPots: [50, 50, 45],
+    featured: ['yuzu', 'menma', 'miso'],
+    startPots: [55, 55, 50],
     speaker: 'chef',
-    quote: 'Pop two or three bowls at once for an expanded 5x6 Grand Broth Link!',
+    quote: 'Pop 2 or 3 pots at once for Mega Broth Link!',
   },
   {
     id: 6,
     shop: 'TOKYO RAMEN STREET',
     district: 'Grand Finale',
-    blurb: 'All 3 pots boiling hot! Land the Grand Ramen Feast for Ariel & Arielle!',
-    pulls: 16,
-    goals: [
-      { kind: 'symbol', symbol: 'tantan', target: 8 },
-      { kind: 'symbol', symbol: 'miso', target: 8 },
-      { kind: 'points', target: 4800 },
+    blurb: 'All 3 pots boiling hot — Grand Ramen Feast!',
+    pulls: 15,
+    orders: [
+      { who: 'ariel', symbol: 'tantan', target: 7 },
+      { who: 'arielle', symbol: 'miso', target: 7 },
     ],
     obstacles: [
       [0, 0, 'frost'],
@@ -173,8 +163,8 @@ export const STAGES: readonly [StageDef, ...StageDef[]] = [
     ],
     steamSpreads: true,
     featured: ['tantan', 'miso', 'shoyu', 'yuzu'],
-    startPots: [60, 55, 55],
+    startPots: [65, 60, 60],
     speaker: 'ariel',
-    quote: 'Final stop on Ramen Street! Trigger Triple Broth Link and feast!',
+    quote: 'Final shop! Serve our feast & hit Grand Link!',
   },
 ];
