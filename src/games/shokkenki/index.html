@@ -156,7 +156,7 @@
       }
 
       #pull-sub {
-        font-size: 2.3cqw;
+        font-size: 2.2cqw;
         opacity: 0.92;
       }
 
@@ -303,24 +303,9 @@
         background: #352748;
       }
 
-      .panel .step {
-        font-size: 2.5cqw;
-        color: #ffb8a8;
-        margin: 0 0 0.5em;
-      }
-
       .panel .tale {
         font-size: 2.6cqw;
         line-height: 1.7;
-      }
-
-      #card .panel h1 {
-        font-size: 5.2cqw;
-      }
-
-      #card .btn {
-        font-size: 4.2cqw;
-        padding: 0.55em 1.1em;
       }
 
       #over .panel h1 {
@@ -365,7 +350,7 @@
           <span class="hud-pill"
             ><small id="shop-hud">SHOP 1/6</small><span id="score">000000</span></span
           >
-          <span class="hud-pill"><span id="pulls-val">PULLS 13</span></span>
+          <span class="hud-pill"><span id="pulls-val">PULLS 12</span></span>
           <span class="hud-btns">
             <button
               id="pause-btn"
@@ -386,7 +371,7 @@
       <div id="deck" hidden>
         <button id="pull" class="deck-btn" type="button">
           <span id="pull-main">PULL!</span>
-          <span id="pull-sub">HOLD 0/2</span>
+          <span id="pull-sub">TAP REELS TO HOLD</span>
         </button>
         <button id="tama-btn" class="deck-btn" type="button" disabled>
           <div id="tama-fill"></div>
@@ -404,21 +389,25 @@
           />
           <h1 data-i18n>Shokkenki!</h1>
           <p class="pink" data-i18n="pink">
-            Tokyo's neon ramen alleys.<br />Ariel &amp; Arielle spin the shokkenki ticket machine
-            with lucky cat Tama-chan!
+            Tokyo's neon ramen alleys.<br />Serve Ariel &amp; Arielle's cravings at the glowing
+            shokkenki machine!
           </p>
           <p class="goal" data-i18n="goal">
-            <span class="y">GOAL</span> fill every <span class="g">RAMEN ORDER SLIP</span> across
-            all <span class="r">6 SHOPS</span> before your coins run out!
+            <span class="y">GOAL</span> fill <span class="g">ARIEL'S &amp; ARIELLE'S ORDER</span> at
+            all <span class="r">6 RAMEN SHOPS</span> before your pulls run out!
           </p>
           <p class="rules" data-i18n="rules">
-            · Tap reels to <span class="y">HOLD (up to 2)</span> and line up combos.<br />
-            · 3+ in a line <span class="g">CASCADE</span> &amp; forge Golden Wild Tickets!<br />
+            · Hit <span class="y">PULL!</span> (tap again to slam-stop). Tap reels to
+            <span class="y">HOLD</span>.<br />
+            · 3+ reels left-to-right <span class="g">LOCK IN PLACE</span> &amp; free-respin the
+            rest!<br />
             · Pop the <span class="r">3 TOP BOWLS</span> for expanding
-            <span class="y">BROTH LINK</span> respins!<br />
-            · Fill the meter to unleash <span class="b">TAMA TOSS!</span>
+            <span class="y">BROTH LINK</span> jackpots!<br />
+            · Fill Tama-chan's meter to fire <span class="b">TAMA TOSS!</span>
           </p>
-          <p class="keys" data-i18n="keys">Keys: SPACE pull, 1-5 hold reel, T Tama Toss, P pause</p>
+          <p class="keys" data-i18n="keys">
+            Keys: SPACE pull/stop, 1-5 hold reel, T Tama Toss, P pause
+          </p>
           <p class="pick" data-i18n>PICK A LEVEL</p>
           <div class="lvls">
             <button class="btn lvl l0" id="start" data-level="0" type="button" data-i18n>
@@ -431,16 +420,6 @@
               KAIJU <span>x2</span><small data-i18n>-2 pulls</small>
             </button>
           </div>
-        </div>
-      </div>
-
-      <div class="overlay" id="card" hidden>
-        <div class="panel">
-          <p class="step" id="card-step"></p>
-          <h1 id="card-name"></h1>
-          <p class="tale" id="card-blurb"></p>
-          <p class="goal" id="card-goal"></p>
-          <button class="btn" id="go" type="button" data-i18n>ITADAKIMASU!</button>
         </div>
       </div>
 

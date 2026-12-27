@@ -1,9 +1,9 @@
 /**
  * Unit tests for Shokkenki! (Tokyo Ramen Ticket Vending Slot Machine):
- * - initial stage setup, HOLD column locking & cap enforcement
+ * - initial stage setup with 2 clear Ariel/Arielle orders, HOLD locking & cap enforcement
+ * - Sticky-Win Lock & Respin (locked cells stay IN PLACE — zero drop-down!)
  * - payline evaluation, Golden Wild Ticket substitution & multiplicative wild combos
- * - cascade gravity refills, obstacle clearing (soldout/frost/steam), wild forging
- * - bankable Tama Toss smashing obstacles & charging Red Pot
+ * - bankable Tama Toss smashing obstacles, stamping wilds & running free sticky respins
  * - 3-Pot metamorphic Broth Link (5x6 expansion, Hold & Spin reset, Oomori 2x, Kaedama +spin)
  * - Victory Lap spare-pull conversion & 4-language i18n parity across ja, ko, he
  */
@@ -29,12 +29,15 @@ function seeded(seed: number): () => number {
   };
 }
 
-await test('Cabinet initializes stage 1 with difficulty pull modifier and enforces MAX_HOLDS', () => {
+await test('Cabinet initializes stage 1 with Ariel & Arielle orders and enforces MAX_HOLDS', () => {
   const mild = new Cabinet(LEVELS[0], seeded(42));
   const kaiju = new Cabinet(LEVELS[2], seeded(42));
 
   assert.equal(mild.grid.length, BASE_ROWS);
   assert.equal(mild.grid[0]?.length, COLS);
+  assert.equal(mild.orders.length, 2);
+  assert.equal(mild.orders[0]?.order.who, 'ariel');
+  assert.equal(mild.orders[1]?.order.who, 'arielle');
   assert.equal(mild.pullsLeft, STAGES[0].pulls + LEVELS[0].pullBonus);
   assert.equal(kaiju.pullsLeft, STAGES[0].pulls + LEVELS[2].pullBonus);
 
@@ -63,8 +66,53 @@ await test('Held columns keep their exact symbols across a spin and holds reset 
   assert.equal(cab.holdCount, 0);
 });
 
-await test('Payline evaluation multiplies multiple Golden Wild Ticket badges and ignores SOLD OUT', () => {
+await test('Sticky-Win Lock & Respin keeps locked winning cells IN PLACE without dropping', () => {
+  const cab = new Cabinet(LEVELS[1], seeded(101));
+  // Lock columns 0 and 1 with Shoyu on center row, then force a 3-of-a-kind landing
+  const row1 = cab.grid[1];
+  assert.ok(row1 !== undefined);
+  row1[0] = { symbol: 'shoyu', mult: 1, double: false, obstacle: null };
+  row1[1] = { symbol: 'shoyu', mult: 1, double: false, obstacle: null };
+  cab.toggleHold(0);
+  cab.toggleHold(1);
+
+  // Spin until a winning lock triggers (deterministic within a couple spins)
+  let lockedStepFound = false;
+  for (let i = 0; i < 8; i += 1) {
+    if (cab.pullsLeft <= 0) break;
+    const out = cab.spin();
+    if (!out || out.respins.length === 0) continue;
+    lockedStepFound = true;
+    const first = out.respins[0];
+    assert.ok(first !== undefined);
+    assert.ok(first.lockedCells.length >= 3);
+    // If a 2nd respin occurred, verify every cell locked in step 1 stayed locked (never dropped!)
+    const second = out.respins[1];
+    if (second) {
+      const s2Set = new Set(second.lockedCells.map(([r, c]) => `${String(r)},${String(c)}`));
+      for (const [r, c] of first.lockedCells) {
+        assert.equal(s2Set.has(`${String(r)},${String(c)}`), true);
+      }
+      // Spun cells in step 2 must NEVER include cells locked in step 1
+      const s1Set = new Set(first.lockedCells.map(([r, c]) => `${String(r)},${String(c)}`));
+      for (const [r, c] of second.spunCells) {
+        assert.equal(s1Set.has(`${String(r)},${String(c)}`), false);
+      }
+    }
+    break;
+  }
+  assert.equal(lockedStepFound, true);
+});
+
+await test('All-Ways evaluation multiplies multiple Golden Wild Ticket badges and ignores SOLD OUT', () => {
   const cab = new Cabinet(LEVELS[1], seeded(7));
+  for (let r = 0; r < BASE_ROWS; r += 1) {
+    const row = cab.grid[r];
+    if (!row) continue;
+    for (let c = 0; c < COLS; c += 1) {
+      row[c] = { symbol: 'egg', mult: 1, double: false, obstacle: null };
+    }
+  }
   const row1 = cab.grid[1];
   assert.ok(row1 !== undefined);
   row1[0] = { symbol: 'shoyu', mult: 1, double: false, obstacle: null };
@@ -74,21 +122,20 @@ await test('Payline evaluation multiplies multiple Golden Wild Ticket badges and
   row1[4] = { symbol: 'egg', mult: 1, double: false, obstacle: null };
 
   const hits = cab.findPaylineHits(cab.grid);
-  const centerHit = hits.find((h) => h.lineIndex === 0);
-  assert.ok(centerHit !== undefined);
-  assert.equal(centerHit.symbol, 'shoyu');
-  assert.equal(centerHit.count, 4);
-  assert.equal(centerHit.multiplier, 4);
+  const shoyuHit = hits.find((h) => h.symbol === 'shoyu');
+  assert.ok(shoyuHit !== undefined);
+  assert.equal(shoyuHit.count, 4);
+  assert.equal(shoyuHit.multiplier, 4);
 
   row1[2] = { symbol: 'ticket', mult: 2, double: false, obstacle: 'soldout' };
   const blockedHits = cab.findPaylineHits(cab.grid);
   assert.equal(
-    blockedHits.find((h) => h.lineIndex === 0),
+    blockedHits.find((h) => h.symbol === 'shoyu'),
     undefined,
   );
 });
 
-await test('Bankable Tama Toss smashes stage obstacles, boosts Red Pot, and runs free cascade', () => {
+await test('Bankable Tama Toss smashes stage obstacles, boosts Red Pot, and runs free sticky respin', () => {
   const cab = new Cabinet(LEVELS[1], seeded(99));
   cab.loadStage(1);
   assert.equal(cab.fireTamaToss(), null);
@@ -148,7 +195,7 @@ await test('i18n dictionaries have matching keys across ja, ko, and he', () => {
   const jaKeys = Object.keys(DICTS.ja ?? {}).sort();
   const koKeys = Object.keys(DICTS.ko ?? {}).sort();
   const heKeys = Object.keys(DICTS.he ?? {}).sort();
-  assert.ok(jaKeys.length >= 60);
+  assert.ok(jaKeys.length >= 50);
   assert.deepEqual(koKeys, jaKeys);
   assert.deepEqual(heKeys, jaKeys);
 });

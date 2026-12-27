@@ -218,19 +218,6 @@ export const REGULAR_SYMBOLS: readonly RegularSymbol[] = [
   'gyoza',
 ];
 
-/** 9 crisp paylines over the 5x3 base shokkenki cabinet (row index per column 0..4). */
-export const PAYLINES: readonly (readonly [number, number, number, number, number])[] = [
-  [1, 1, 1, 1, 1], // 0: Center line
-  [0, 0, 0, 0, 0], // 1: Top shelf
-  [2, 2, 2, 2, 2], // 2: Bottom shelf
-  [0, 1, 2, 1, 0], // 3: V-bowl
-  [2, 1, 0, 1, 2], // 4: Inverted-V
-  [0, 0, 1, 2, 2], // 5: Descending slide
-  [2, 2, 1, 0, 0], // 6: Ascending slide
-  [1, 0, 1, 2, 1], // 7: Wave up
-  [1, 2, 1, 0, 1], // 8: Wave down
-];
-
 /** Jackpot awards (in score points; multiplied by difficulty at final tally). */
 export const JACKPOTS: Readonly<
   Record<JackpotTier, { label: string; value: number; color: string }>
