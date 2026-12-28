@@ -22,6 +22,7 @@ import {
 } from './config';
 import { t } from './i18n';
 import type { BonusTile, Cabinet, Cell, LineHit } from './rules';
+import { UPGRADE_MAP, type UpgradeId } from './upgrades';
 
 export interface Rect {
   x: number;
@@ -104,6 +105,8 @@ export interface RenderState {
   speechText: string;
   castBounce: Record<CastId, number>;
   potPulse: Record<PotColor, number>;
+  /** Pulse timer per installed upgrade ID when its synergy fires on the cabinet! */
+  upgradePulse: Partial<Record<UpgradeId, number>>;
   projectiles: readonly Projectile[];
   particles: readonly Particle[];
   floaters: readonly Floater[];
@@ -423,7 +426,7 @@ function drawOrderBar(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderSta
   drawPortrait(leftCast, 10, y + 4, pSize, leftCast === 'tama' ? 'TAMA' : 'ARIEL');
   drawPortrait(rightCast, W - 10 - pSize, y + 4, pSize, rightCast === 'chef' ? 'CHEF' : 'ARIELLE');
 
-  // Crystal-clear 2-slot ORDER TICKET (Ariel's Craving | Arielle's Craving)
+  // Crystal-clear SHOP TAB & INSTALLED MACHINE UPGRADES ticket
   const slipX = 72;
   const slipW = W - 144;
   const slipH = h - 2;
@@ -439,87 +442,114 @@ function drawOrderBar(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderSta
   ctx.fill();
   drawFittedText(
     ctx,
-    `${t('ORDER')}: ${t(cab.stage.shop)}`,
+    `${t(cab.stage.shop)} · ${SYMBOL_MAP[cab.stage.special].shortLabel} +50%`,
     slipX + slipW / 2,
     y + 9.2,
     slipW - 10,
     '#fff4d2',
-    4.8,
+    4.5,
     'center',
     '#4d0d0c',
   );
 
-  // Two side-by-side craving cards (Ariel on left, Arielle on right)
-  const cardGap = 4;
-  const cardW = (slipW - 10 - cardGap) / 2;
-  const gy = y + 17;
-  const cardH = 34;
+  // Big unmistakable YEN TAB progress bar
+  const barX = slipX + 5;
+  const barY = y + 17;
+  const barW = slipW - 10;
+  const barH = 16;
+  const paid = cab.isStageCleared();
+  const ratio = clamp(cab.shopYen / cab.stage.tab, 0, 1);
 
-  for (let i = 0; i < 2; i += 1) {
-    const op = cab.orders[i];
-    if (!op) continue;
-    const gx = slipX + 5 + i * (cardW + cardGap);
-    const done = op.current >= op.order.target;
-    const ratio = clamp(op.current / op.order.target, 0, 1);
+  roundRect(ctx, barX, barY, barW, barH, 4);
+  ctx.fillStyle = '#2a1622';
+  ctx.fill();
+  if (ratio > 0) {
+    ctx.save();
+    roundRect(ctx, barX + 1, barY + 1, barW - 2, barH - 2, 3);
+    ctx.clip();
+    const fillW = Math.max(6, (barW - 2) * ratio);
+    const fillGrad = ctx.createLinearGradient(barX, barY, barX + barW, barY);
+    if (paid) {
+      fillGrad.addColorStop(0, '#22c55e');
+      fillGrad.addColorStop(1, '#6ee7b7');
+    } else {
+      fillGrad.addColorStop(0, '#d97706');
+      fillGrad.addColorStop(1, '#ffd84d');
+    }
+    ctx.fillStyle = fillGrad;
+    ctx.fillRect(barX + 1, barY + 1, fillW, barH - 2);
+    ctx.restore();
+  }
+  roundRect(ctx, barX, barY, barW, barH, 4);
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = paid ? '#16a34a' : '#8c4a1c';
+  ctx.stroke();
 
-    roundRect(ctx, gx, gy, cardW, cardH, 4);
-    ctx.fillStyle = done ? '#d9f5c8' : '#f4e2be';
-    ctx.fill();
-    ctx.lineWidth = done ? 1.5 : 1;
-    ctx.strokeStyle = done ? '#2e8b38' : '#c7a46b';
-    ctx.stroke();
+  const tabText = paid
+    ? `${t('TAB PAID!')} ¥${cab.shopYen.toLocaleString()}`
+    : `${t('TAB')} ¥${cab.shopYen.toLocaleString()} / ¥${cab.stage.tab.toLocaleString()}`;
+  drawFittedText(
+    ctx,
+    tabText,
+    barX + barW / 2,
+    barY + barH / 2 + 0.5,
+    barW - 8,
+    paid ? '#062814' : '#ffffff',
+    5.4,
+    'center',
+    paid ? '' : '#240b0e',
+  );
 
-    // Big unmistakable craving icon on left of card
-    drawSymbol(ctx, op.order.symbol, gx + 2, gy + 4, 24);
+  // 5-Slot INSTALLED MACHINE UPGRADES shelf (pulses gold whenever an upgrade procs!)
+  const slotCount = 5;
+  const slotGap = 3;
+  const slotW = (barW - slotGap * (slotCount - 1)) / slotCount;
+  const slotY = y + 36;
+  const slotH = 16;
 
-    // Craving name & bold counter on right of card
-    const tx = gx + 28 + (cardW - 30) / 2;
-    drawFittedText(
-      ctx,
-      SYMBOL_MAP[op.order.symbol].shortLabel,
-      tx,
-      gy + 9,
-      cardW - 30,
-      '#4d1f14',
-      4.6,
-      'center',
-      '',
-    );
-    drawFittedText(
-      ctx,
-      done ? t('SERVED!') : `${String(op.current)}/${String(op.order.target)}`,
-      tx,
-      gy + 20,
-      cardW - 30,
-      done ? '#1c6b24' : '#a81e1c',
-      5.8,
-      'center',
-      '',
-    );
-
-    // Progress bar along bottom of each craving card
-    const barX = gx + 4;
-    const barY = gy + cardH - 5.5;
-    const barW = cardW - 8;
-    roundRect(ctx, barX, barY, barW, 3.5, 1.5);
-    ctx.fillStyle = '#d8c29a';
-    ctx.fill();
-    if (ratio > 0) {
-      roundRect(ctx, barX, barY, Math.max(4, barW * ratio), 3.5, 1.5);
-      ctx.fillStyle = done ? '#2e8b38' : '#d93829';
+  for (let i = 0; i < slotCount; i += 1) {
+    const sx = barX + i * (slotW + slotGap);
+    const upId = cab.upgrades[i];
+    if (upId !== undefined) {
+      const def = UPGRADE_MAP[upId];
+      const pulse = rs.upgradePulse[upId] ?? 0;
+      ctx.save();
+      if (pulse > 0) {
+        const sc = 1 + pulse * 0.14;
+        const cx = sx + slotW / 2;
+        const cy = slotY + slotH / 2;
+        ctx.translate(cx, cy);
+        ctx.scale(sc, sc);
+        ctx.translate(-cx, -cy);
+      }
+      roundRect(ctx, sx, slotY, slotW, slotH, 3);
+      ctx.fillStyle = pulse > 0 ? '#5a3a0e' : '#241428';
       ctx.fill();
+      ctx.lineWidth = pulse > 0 ? 1.6 : 1;
+      ctx.strokeStyle = pulse > 0 ? '#ffffff' : def.accent;
+      ctx.stroke();
+      drawSymbol(ctx, def.icon, sx + (slotW - 14) / 2, slotY + 1, 14);
+      ctx.restore();
+    } else {
+      roundRect(ctx, sx, slotY, slotW, slotH, 3);
+      ctx.fillStyle = '#ead8b8';
+      ctx.fill();
+      ctx.lineWidth = 0.8;
+      ctx.strokeStyle = '#c4a678';
+      ctx.stroke();
+      drawText(ctx, '+', sx + slotW / 2, slotY + slotH / 2 + 0.5, '#a88a5e', 5, 'center', '');
     }
   }
 
-  // Bottom live callout line inside the order ticket
+  // Bottom live callout line inside the ticket
   drawFittedText(
     ctx,
     rs.speechText,
     slipX + slipW / 2,
-    y + slipH - 7,
+    y + slipH - 6.5,
     slipW - 10,
     '#5e2418',
-    4.6,
+    4.5,
     'center',
     '',
   );
@@ -570,7 +600,7 @@ function drawCabinetFrame(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: Rende
 
 function drawBaseReels(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderState): void {
   const grid = rs.displayGrid;
-  const needed = new Set<SymbolId>(cab.neededSymbols());
+  const specialSym = cab.stage.special;
 
   if (rs.activeHits.length > 0) {
     const colors = ['#ffd84d', '#6ee7b7', '#ff7a90', '#7dd3fc'];
@@ -620,7 +650,7 @@ function drawBaseReels(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderSt
       const key = `${String(r)},${String(c)}`;
       const isLocked = rs.lockedKeys.has(key);
       const isCellSpinning = colSpinning || rs.respinningKeys.has(key);
-      const isWanted = needed.has(cell.symbol);
+      const isWanted = cell.symbol === specialSym;
 
       drawShokkenkiButton(ctx, rect, cell, isCellSpinning, isLocked, isWanted, rs.time, r, c);
     }
@@ -797,7 +827,7 @@ function drawHoldButtons(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: Render
   for (let c = 0; c < COLS; c += 1) {
     const r = holdRect(c);
     const held = cab.holds[c] === true;
-    const atCap = !held && cab.holdCount >= 2;
+    const atCap = !held && cab.holdCount >= cab.maxHolds;
 
     roundRect(ctx, r.x, r.y, r.w, r.h, 5);
     ctx.fillStyle = held ? '#ffd84d' : atCap || busy ? '#251c2e' : '#3a2234';
@@ -829,7 +859,7 @@ function drawBrothLinkBoard(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: Ren
   const b = cab.bonus;
   if (!b) return;
 
-  // Unmistakable FREE BONUS pill + Broth Link title + live respin/payout readout
+  // Unmistakable FREE BONUS pill + Broth Link title + live respin/Yen readout
   roundRect(ctx, LAYOUT.gridX, 162, 60, 11, 3);
   ctx.fillStyle = '#ffd84d';
   ctx.fill();
@@ -845,7 +875,7 @@ function drawBrothLinkBoard(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: Ren
 
   drawFittedText(
     ctx,
-    `${t('RESPINS {n}', { n: b.respinsLeft })} · +${String(b.totalWon)}`,
+    `${t('RESPINS {n}', { n: b.respinsLeft })} · +¥${b.totalWon.toLocaleString()}`,
     256,
     167.7,
     88,
@@ -864,8 +894,8 @@ function drawBrothLinkBoard(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: Ren
   drawFittedText(
     ctx,
     b.finished
-      ? t('BONUS COMPLETE! Tap COLLECT to return to slot!')
-      : t('HOLD & SPIN! Prizes stick & reset spins — fill all for GRAND!'),
+      ? t('BONUS COMPLETE! Tap COLLECT to add ¥ to your Tab!')
+      : t('HOLD & SPIN! Prizes stick & pay ¥ into your Shop Tab!'),
     LAYOUT.gridX + LAYOUT.gridW / 2,
     180.7,
     LAYOUT.gridW - 8,
@@ -937,7 +967,7 @@ function drawBrothLinkBoard(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: Ren
           ? JACKPOTS[tile.tier].label
           : isExtra
             ? '+SPIN'
-            : `+${String(tile.double ? tile.value * 2 : tile.value)}`;
+            : `+¥${String(tile.double ? tile.value * 2 : tile.value)}`;
       drawFittedText(
         ctx,
         valText,

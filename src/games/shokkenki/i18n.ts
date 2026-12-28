@@ -1,5 +1,5 @@
 /**
- * Shokkenki! in Japanese, Korean and Hebrew (see engine/i18n.ts).
+ * Shokkenki! (Ramen Machine-Builder) in Japanese, Korean and Hebrew (see engine/i18n.ts).
  */
 import type { Dicts } from '../../i18n/lang';
 import { gameTranslator } from '../engine/i18n';
@@ -7,30 +7,31 @@ import { gameTranslator } from '../engine/i18n';
 export const DICTS: Dicts = {
   ja: {
     'Shokkenki!': 'ショッケンキ！',
-    'Tokyo Ramen Ticket Slot Adventure': '東京ラーメン食券機スロット',
-    pink: '東京ラーメン横丁。<br />光る食券機でアリエル＆アリエルの注文をそろえよう！',
-    goal: '<span class="y">目標</span> コインが尽きる前に全<span class="r">6店</span>で<br /><span class="g">アリエル＆アリエルの注文</span>を完成させよう！',
+    'Tokyo Ramen Ticket Slot Adventure': '東京ラーメン食券機ビルド・スロット',
+    pink: '東京ラーメン横丁。<br />アリエル＆アリエルと最強のラーメン食券機をビルドしよう！',
+    goal: '<span class="y">目標</span> 全<span class="r">6店の会計(¥)</span>をクリア！<br />店ごとに<span class="g">マシン強化</span>を選んでコンボを爆発させよう！',
     rules:
-      '・<span class="y">回す！</span>でスロット開始（途中で即ストップ可）。列タップで<span class="y">固定</span>。<br />' +
-      '・3つそろうと<span class="g">その場でロック＆無料リスピン</span>！<br />' +
-      '・上の<span class="r">3つのどんぶり</span>が弾けると<span class="y">BROTH LINK</span>突入！<br />' +
+      '・列タップで<span class="y">固定</span>して<span class="y">回す！</span>（再タップで即停止）。<br />' +
+      '・3列そろうと<span class="g">その場でロック＆シナジー発動</span>！<br />' +
+      '・上の<span class="r">3つのどんぶり</span>で<span class="y">無料5x6ボーナス</span>突入（そのまま会計に加算）！<br />' +
       '・ゲージ満タンで<span class="b">タマ出汁玉</span>発動！',
-    keys: 'キー: SPACE回す/止める, 1-5固定, Tタマ投げ, P一時停止',
+    keys: 'キー: SPACE回す/止める, 1-5固定(強化は1-3), Tタマ投げ, P一時停止',
     MILD: 'あっさり',
     UMAMI: 'うま味',
     KAIJU: '激辛怪獣',
-    '+3 pulls': '+3コイン',
+    '+2 pulls': '+2回',
     standard: '標準',
-    '-2 pulls': '-2コイン',
+    '-1 pull': '-1回',
     'SHOP {n}/{of}': '{n}/{of}店目',
     'PULLS {n}': '残り{n}',
-    ORDER: '注文',
-    'SERVED!': '完了！',
+    TAB: '目標',
+    'TAB PAID!': 'クリア！',
     'PULL!': '回す！',
     'STOP!': 'ストップ！',
     'SLAM STOP': '即停止',
     'TAP REELS TO HOLD': '列タップで固定',
     'LOCK & RESPIN!': 'ロック＆再回転！',
+    'SYNERGY!': 'シナジー発動！',
     'LOCKED!': 'ロック！',
     'RESPIN x{n}!': '再回転 x{n}！',
     'SPIN BONUS': 'ボーナス回転！',
@@ -38,22 +39,86 @@ export const DICTS: Dicts = {
     'TAMA {n}%': 'タマ {n}%',
     HOLD: '固定',
     HELD: '固定中',
-    'HOLD MAX 2': '固定は2列まで',
+    'HOLD MAX {n}': '固定は{n}列まで',
     'TAMA-CHAN': 'タマちゃん',
     'OOMORI 2X': '大盛り2倍',
     KAEDAMA: '替え玉回転',
     'BROTH LINK!': 'ブロスリンク！',
     'DOUBLE LINK!': 'ダブルリンク！',
     'TRIPLE MEGA LINK!': 'トリプルメガリンク！',
-    'LUCK HAS ARRIVED!': '招福大当たり！',
     'RESPINS {n}': '残り{n}回',
     'COLLECT!': '回収！',
     'COLLECT +{n}': '+{n} 回収！',
+    'RETURN TO SLOT +¥{n}': 'スロットへ戻る +¥{n}',
+    'FREE BONUS': '無料ボーナス',
+    'HOLD & SPIN! Prizes stick & pay ¥ into your Shop Tab!':
+      'ホールド＆スピン！景品固定でそのまま店の会計(¥)に加算！',
+    'BONUS COMPLETE! Tap COLLECT to add ¥ to your Tab!': 'ボーナス終了！回収で店の会計(¥)に加算！',
+    'TOP BOWLS POPPED! Free bonus — pulls paused!':
+      '上のどんぶり発動！無料ボーナス中（残り回数消費なし）',
     'DASHI BLAST!': '出汁玉スマッシュ！',
     'SOLD OUT!': '売切',
     STEAM: '湯気',
-    'ORDER COMPLETE!': '注文コンプリート！',
-    'KAEDAMA BONUS!': '替え玉ボーナス！',
+    'KAEDAMA BONUS!': '替え玉チップ！',
+    'UPGRADE YOUR MACHINE!': '食券機をアップグレード！',
+    'NEXT: {shop} · TAB ¥{tab}': '次: {shop} · 目標 ¥{tab}',
+    'SKIP (+¥500)': 'スキップ (+¥500)',
+    BROTH: 'スープ',
+    TOPPING: '具材',
+    MACHINE: 'マシン',
+    'DOUBLE SHOYU': 'W醤油ストック',
+    'BUTTER CORN': '北海道バターコーン',
+    'YUZU ZEST': 'ゆず香り増し',
+    'CHILI OIL 2X': '激辛ラー油2倍',
+    'SOFT AJITAMA': 'とろとろ味玉',
+    'GYOZA FEAST': '鉄板ぎょうざ盛',
+    'NORI WRAP': '極上のり巻き',
+    'MENMA RUSH': '極太メンマ連打',
+    'GOLD PRINTER': '黄金券プリンター',
+    '3-REEL HOLD': '3列ホールド',
+    'KAEDAMA +2': '替え玉+2回',
+    'TAMA BELL': 'タマの招福鈴',
+    'BROTH TURBO': '出汁ターボ1.6倍',
+    'OMAKASE x2': '大将のおまかせ',
+    'SHOYU STACK': '醤油コンボ',
+    'BUTTER MELT': 'バター増し',
+    'CHILI BLAST': 'ラー油爆発',
+    'EGG 2X!': '味玉2倍！',
+    'NORI 2X!': 'のり再発動！',
+    'GOLD PRINT': '黄金券ボーナス',
+    '3-REEL LOCK': '3列ロック',
+    'KAEDAMA TIP': '替え玉チップ',
+    'TAMA BONUS': 'タマボーナス',
+    'BROTH 1.6X': '出汁1.6倍',
+    'OMAKASE!': 'おまかせ倍率！',
+    'Stock extra Shoyu; each Shoyu pays +¥120 per other Shoyu on board.':
+      '醤油を追加！盤面の他の醤油1つにつき+¥120！',
+    'Stock extra Miso; Miso wins pay 1.6x & boost nearby bowls +¥180.':
+      '味噌を追加！味噌1.6倍＆隣接ラーメン+¥180！',
+    'Stock extra Yuzu; Yuzu wins charge all 3 bowls +12% & pay +¥220/bowl.':
+      'ゆず追加！全どんぶり+12%＆熱いどんぶり毎に+¥220！',
+    'Stock extra Tantan; Tantan pays 2x and blasts +¥300 per cleared block.':
+      '担々麺追加！担々麺2倍＆障害破壊ごとに+¥300！',
+    'Stock extra Eggs; every Egg DOUBLES (2X) adjacent Ramen bowls!':
+      '味玉追加！味玉に隣接するラーメンを2倍ブースト！',
+    'Stock extra Gyoza; each Gyoza pays +¥110 per unique symbol on board!':
+      '餃子追加！盤面の絵柄の種類数×+¥110！',
+    'Stock extra Nori; Nori wins RETRIGGER (2X) & boost chain +¥350!':
+      '海苔追加！海苔の当たりが2回発動＆+¥350！',
+    'Stock extra Menma; every Menma pays +¥160 per locked winning tile!':
+      'メンマ追加！ロック中タイル1つにつき+¥160！',
+    'More Golden Wilds! Every Wild pays +¥250 & stamps 3X instead of 2X.':
+      '黄金券増加！ワイルド毎に+¥250＆3Xスタンプ！',
+    'Upgrade cabinet to HOLD up to 3 reels at once! (+¥250 on 3-reel hold)':
+      '最大3列まで固定可能！3列固定スピンで+¥250！',
+    '+2 extra PULLS at every shop & +¥450 tip per leftover pull!':
+      '毎店+2回追加＆余り回数チップが¥450に増額！',
+    'Tama-chan charges 2X faster & Tama Toss pays +¥500 bonus Yen!':
+      'タマちゃんチャージ2倍＆出汁玉発動で+¥500！',
+    'Top bowls start at 55% each shop & Broth Link prizes pay 1.6X Yen!':
+      '上のどんぶり55%開始＆ブロスリンク報酬1.6倍！',
+    'Sticky-Win Respins gain +0.6x EXTRA multiplier per respin step!':
+      'ロック再回転ごとに倍率がさらに+0.6倍アップ！',
     'GRAND FEAST!': '全店制覇！',
     'SHOP CLOSED!': '閉店時間！',
     'SHINJUKU ALLEY': '新宿・思い出横丁',
@@ -62,12 +127,12 @@ export const DICTS: Dicts = {
     'SHIBUYA MIDNIGHT': '渋谷・深夜の一杯',
     'ASAKUSA LANTERN BAR': '浅草・提灯ラーメン',
     'TOKYO RAMEN STREET': '東京ラーメンストリート',
-    'Serve my Ajitama Eggs & Ariel’s Shoyu!': '私の味玉とアリエルの醤油をそろえて！',
-    'Crack those SOLD OUT flaps for Miso Corn!': '売切シャッターを割って味噌コーンを出そう！',
-    'Nyaa! Crack frost to fire Golden Dashi Orbs!': 'ニャー！氷を割って黄金の出汁玉を飛ばすニャ！',
-    'Spicy Tantan & Gyoza — clear the steam!': '担々麺と餃子！湯気を吹き飛ばそう！',
-    'Pop 2 or 3 pots at once for Mega Broth Link!': '鍋を2〜3個同時に割ってメガリンクだ！',
-    'Final shop! Serve our feast & hit Grand Link!': '最終店！注文をそろえて大当たりを狙おう！',
+    'Hit ¥1,200 to draft your first machine upgrade!': '¥1,200達成で最初のマシン強化を選べるよ！',
+    'Crack SOLD OUT flaps! Miso pays +50% here!': '売切を割ろう！ここは味噌が+50%！',
+    'Nyaa! Crack frost for Red Pot charge & Yuzu +50%!': 'ニャー！氷割りで赤鍋＆ゆず+50%！',
+    'Dry pulls spread steam! Stack your synergies!': 'ハズレで湯気発生！シナジーを重ねよう！',
+    'Pop Broth Link for huge ¥ payouts into the tab!': 'ブロスリンクで一気に会計を稼ごう！',
+    'Final tab ¥16,000! Unleash your full ramen machine!': '最終目標¥16,000！最強の食券機を解放！',
     'Shoyu Ramen': '醤油ラーメン',
     'Miso Corn': '味噌コーン',
     'Yuzu Shio': 'ゆず塩',
@@ -76,44 +141,38 @@ export const DICTS: Dicts = {
     'Nori & Naruto': '海苔なると',
     'Menma & Negi': 'メンマネギ',
     'Crispy Gyoza': '焼き餃子',
-    'Ariel & Arielle slurped every last bowl across Tokyo!':
-      'アリエル＆アリエルは東京中のラーメンを完食！',
-    'Out of yen coins before the last ticket printed!': '最後の食券が出る前にコイン切れ！',
-    'BEST CHAIN x{n} · {b} BONUSES': '最大{n}連リスピン · ボーナス{b}回',
-    'FREE BONUS': '無料ボーナス',
-    'HOLD & SPIN! Prizes stick & reset spins — fill all for GRAND!':
-      'ホールド＆スピン！景品固定で回数回復・全埋めでGRAND！',
-    'BONUS COMPLETE! Tap COLLECT to return to slot!': 'ボーナス終了！回収でスロットに戻ります！',
-    'TOP BOWLS POPPED! Free bonus — pulls paused!':
-      '上のどんぶり発動！無料ボーナス中（残り回数消費なし）',
-    'RETURN TO SLOT +{n}': 'スロットへ戻る +{n}',
+    'Ariel & Arielle crushed all 6 Tokyo ramen shop tabs!':
+      'アリエル＆アリエルは東京全6店の目標を制覇！',
+    'Ran out of pulls before paying the shop tab!': '目標金額に届く前にコインが尽きた！',
+    '{u} UPGRADES · CHAIN x{n} · {b} BONUSES': '強化{u}個 · 最大{n}連 · ボーナス{b}回',
   },
   ko: {
     'Shokkenki!': '쇼켄키!',
-    'Tokyo Ramen Ticket Slot Adventure': '도쿄 라멘 식권 자판기 슬롯',
-    pink: '도쿄 라멘 골목.<br />빛나는 식권기에서 아리엘 & 아리엘의 주문을 완성하세요!',
-    goal: '<span class="y">목표</span> 코인이 끝나기 전에 <span class="r">6개 가게</span>의<br /><span class="g">아리엘 & 아리엘 주문</span>을 모두 완성하세요!',
+    'Tokyo Ramen Ticket Slot Adventure': '도쿄 라멘 식권기 빌더 슬롯',
+    pink: '도쿄 라멘 골목.<br />아리엘 & 아리엘과 최강의 라멘 식권기를 빌드하세요!',
+    goal: '<span class="y">목표</span> <span class="r">6개 가게 목표액(¥)</span> 달성!<br />매 가게마다 <span class="g">머신 업그레이드</span>를 골라 콤보를 키우세요!',
     rules:
-      '・<span class="y">스핀!</span>을 눌러 회전 (다시 누르면 즉시 정지). 릴 탭으로 <span class="y">고정</span>.<br />' +
-      '・3개 이상 맞으면 <span class="g">제자리 잠금 & 무료 리스핀</span>!<br />' +
-      '・위쪽 <span class="r">3개 그릇</span>이 터지면 <span class="y">BROTH LINK</span> 발동!<br />' +
-      '・게이지가 차면 <span class="b">타마 구슬</span> 투척!',
-    keys: '키: SPACE 스핀/정지, 1-5 고정, T 타마 투척, P 일시정지',
+      '・릴 탭으로 <span class="y">고정</span> 후 <span class="y">스핀!</span> (다시 누르면 즉시 정지).<br />' +
+      '・3열 이상 맞으면 <span class="g">제자리 잠금 & 시너지 발동</span>!<br />' +
+      '・상단 <span class="r">3개 그릇</span>으로 <span class="y">무료 5x6 보너스</span> (목표액에 바로 합산)!<br />' +
+      '・게이지 만땅 시 <span class="b">타마 구슬</span> 투척!',
+    keys: '키: SPACE 스핀/정지, 1-5 고정(업그레이드 1-3), T 타마 투척, P 일시정지',
     MILD: '순한맛',
     UMAMI: '감칠맛',
     KAIJU: '괴수매운맛',
-    '+3 pulls': '+3코인',
+    '+2 pulls': '+2회',
     standard: '기본',
-    '-2 pulls': '-2코인',
+    '-1 pull': '-1회',
     'SHOP {n}/{of}': '{n}/{of}호점',
     'PULLS {n}': '남은 {n}',
-    ORDER: '주문',
-    'SERVED!': '완료!',
+    TAB: '목표',
+    'TAB PAID!': '달성!',
     'PULL!': '스핀!',
     'STOP!': '정지!',
     'SLAM STOP': '즉시 멈춤',
     'TAP REELS TO HOLD': '릴 탭으로 고정',
     'LOCK & RESPIN!': '잠금 & 리스핀!',
+    'SYNERGY!': '시너지 발동!',
     'LOCKED!': '잠금!',
     'RESPIN x{n}!': '리스핀 x{n}!',
     'SPIN BONUS': '보너스 스핀!',
@@ -121,22 +180,87 @@ export const DICTS: Dicts = {
     'TAMA {n}%': '타마 {n}%',
     HOLD: '고정',
     HELD: '고정됨',
-    'HOLD MAX 2': '최대 2열 고정',
+    'HOLD MAX {n}': '최대 {n}열 고정',
     'TAMA-CHAN': '타마짱',
     'OOMORI 2X': '곱빼기 2X',
     KAEDAMA: '면추가 스핀',
     'BROTH LINK!': '브로스 링크!',
     'DOUBLE LINK!': '더블 링크!',
     'TRIPLE MEGA LINK!': '트리플 메가 링크!',
-    'LUCK HAS ARRIVED!': '복고양이 행운 도착!',
     'RESPINS {n}': '리스핀 {n}',
     'COLLECT!': '획득!',
     'COLLECT +{n}': '+{n} 획득!',
+    'RETURN TO SLOT +¥{n}': '슬롯 복귀 +¥{n}',
+    'FREE BONUS': '무료 보너스',
+    'HOLD & SPIN! Prizes stick & pay ¥ into your Shop Tab!':
+      '홀드&스핀! 보상이 고정되어 가게 목표액(¥)에 바로 합산!',
+    'BONUS COMPLETE! Tap COLLECT to add ¥ to your Tab!':
+      '보너스 완료! 획득을 눌러 목표액(¥)에 더하세요!',
+    'TOP BOWLS POPPED! Free bonus — pulls paused!':
+      '상단 그릇 발동! 무료 보너스 진행 중 (슬롯 횟수 유지)',
     'DASHI BLAST!': '황금 육수 폭발!',
     'SOLD OUT!': '매진',
     STEAM: '김서림',
-    'ORDER COMPLETE!': '주문 완료!',
-    'KAEDAMA BONUS!': '면추가 보너스!',
+    'KAEDAMA BONUS!': '면추가 팁!',
+    'UPGRADE YOUR MACHINE!': '식권기 업그레이드!',
+    'NEXT: {shop} · TAB ¥{tab}': '다음: {shop} · 목표 ¥{tab}',
+    'SKIP (+¥500)': '건너뛰기 (+¥500)',
+    BROTH: '국물',
+    TOPPING: '토핑',
+    MACHINE: '머신',
+    'DOUBLE SHOYU': '더블 소유',
+    'BUTTER CORN': '버터 콘',
+    'YUZU ZEST': '유자 제스트',
+    'CHILI OIL 2X': '고추기름 2X',
+    'SOFT AJITAMA': '반숙 계란',
+    'GYOZA FEAST': '교자 파티',
+    'NORI WRAP': '김말이 2X',
+    'MENMA RUSH': '멘마 러시',
+    'GOLD PRINTER': '골드 프린터',
+    '3-REEL HOLD': '3열 고정',
+    'KAEDAMA +2': '면추가 +2',
+    'TAMA BELL': '타마 행운방울',
+    'BROTH TURBO': '육수 터보 1.6X',
+    'OMAKASE x2': '오마카세 x2',
+    'SHOYU STACK': '소유 스택',
+    'BUTTER MELT': '버터 부스트',
+    'CHILI BLAST': '매운 폭발',
+    'EGG 2X!': '계란 2X!',
+    'NORI 2X!': '김 재발동!',
+    'GOLD PRINT': '골드 보너스',
+    '3-REEL LOCK': '3열 잠금',
+    'KAEDAMA TIP': '면추가 팁',
+    'TAMA BONUS': '타마 보너스',
+    'BROTH 1.6X': '육수 1.6X',
+    'OMAKASE!': '오마카세!',
+    'Stock extra Shoyu; each Shoyu pays +¥120 per other Shoyu on board.':
+      '소유 추가! 보드의 다른 소유마다 +¥120!',
+    'Stock extra Miso; Miso wins pay 1.6x & boost nearby bowls +¥180.':
+      '미소 추가! 미소 1.6배 & 인접 라멘 +¥180!',
+    'Stock extra Yuzu; Yuzu wins charge all 3 bowls +12% & pay +¥220/bowl.':
+      '유자 추가! 3개 그릇 +12% & 충전된 그릇당 +¥220!',
+    'Stock extra Tantan; Tantan pays 2x and blasts +¥300 per cleared block.':
+      '탄탄멘 추가! 탄탄멘 2배 & 장애물 파괴당 +¥300!',
+    'Stock extra Eggs; every Egg DOUBLES (2X) adjacent Ramen bowls!':
+      '계란 추가! 인접한 모든 라멘 그릇을 2배로 강화!',
+    'Stock extra Gyoza; each Gyoza pays +¥110 per unique symbol on board!':
+      '교자 추가! 보드의 서로 다른 심볼 수 × +¥110!',
+    'Stock extra Nori; Nori wins RETRIGGER (2X) & boost chain +¥350!':
+      '김 추가! 김 당첨이 2번 발동 & 연쇄 +¥350!',
+    'Stock extra Menma; every Menma pays +¥160 per locked winning tile!':
+      '멘마 추가! 잠긴 당첨 타일당 +¥160!',
+    'More Golden Wilds! Every Wild pays +¥250 & stamps 3X instead of 2X.':
+      '골든 와일드 증가! 와일드당 +¥250 & 3X 스탬프!',
+    'Upgrade cabinet to HOLD up to 3 reels at once! (+¥250 on 3-reel hold)':
+      '최대 3열 동시 고정! 3열 고정 스핀 시 +¥250!',
+    '+2 extra PULLS at every shop & +¥450 tip per leftover pull!':
+      '매 가게 +2회 추가 & 남은 횟수당 ¥450 팁!',
+    'Tama-chan charges 2X faster & Tama Toss pays +¥500 bonus Yen!':
+      '타마짱 충전 2배 & 타마 투척 시 +¥500 보너스!',
+    'Top bowls start at 55% each shop & Broth Link prizes pay 1.6X Yen!':
+      '상단 그릇 55% 시작 & 브로스 링크 보상 1.6배!',
+    'Sticky-Win Respins gain +0.6x EXTRA multiplier per respin step!':
+      '잠금 리스핀마다 추가 +0.6배 배율 증가!',
     'GRAND FEAST!': '전 지점 정복!',
     'SHOP CLOSED!': '영업 종료!',
     'SHINJUKU ALLEY': '신주쿠 추억의 골목',
@@ -145,12 +269,13 @@ export const DICTS: Dicts = {
     'SHIBUYA MIDNIGHT': '시부야 심야 라멘',
     'ASAKUSA LANTERN BAR': '아사쿠사 등불 라멘',
     'TOKYO RAMEN STREET': '도쿄 라멘 스트리트',
-    'Serve my Ajitama Eggs & Ariel’s Shoyu!': '내 반숙 계란이랑 아리엘 소유 라멘 뽑아줘!',
-    'Crack those SOLD OUT flaps for Miso Corn!': '매진 셔터를 깨고 미소 콘을 뽑자!',
-    'Nyaa! Crack frost to fire Golden Dashi Orbs!': '냐앙! 성에를 깨면 황금 육수 구슬을 던질게!',
-    'Spicy Tantan & Gyoza — clear the steam!': '탄탄멘과 군만두! 김을 날려버려요!',
-    'Pop 2 or 3 pots at once for Mega Broth Link!': '그릇 2~3개를 동시에 터뜨려 메가 링크!',
-    'Final shop! Serve our feast & hit Grand Link!': '마지막 가게! 주문 완성하고 그랜드 링크!',
+    'Hit ¥1,200 to draft your first machine upgrade!': '¥1,200 달성하면 첫 머신 업그레이드 획득!',
+    'Crack SOLD OUT flaps! Miso pays +50% here!': '매진 셔터를 깨세요! 미소 +50%!',
+    'Nyaa! Crack frost for Red Pot charge & Yuzu +50%!': '냐앙! 성에 파괴로 빨간 그릇 & 유자 +50%!',
+    'Dry pulls spread steam! Stack your synergies!': '실패 시 김서림! 시너지를 쌓으세요!',
+    'Pop Broth Link for huge ¥ payouts into the tab!': '브로스 링크로 목표액을 한 번에 채우세요!',
+    'Final tab ¥16,000! Unleash your full ramen machine!':
+      '마지막 목표 ¥16,000! 풀 빌드 라멘 머신 발동!',
     'Shoyu Ramen': '소유 라멘',
     'Miso Corn': '미소 콘',
     'Yuzu Shio': '유자 시오',
@@ -159,45 +284,38 @@ export const DICTS: Dicts = {
     'Nori & Naruto': '김 & 나루토',
     'Menma & Negi': '멘마 & 파',
     'Crispy Gyoza': '군만두',
-    'Ariel & Arielle slurped every last bowl across Tokyo!':
-      '아리엘과 아리엘이 도쿄의 모든 라멘을 완식했습니다!',
-    'Out of yen coins before the last ticket printed!': '마지막 식권 전에 코인이 떨어졌어요!',
-    'BEST CHAIN x{n} · {b} BONUSES': '최고 x{n} 리스핀 · 보너스 {b}회',
-    'FREE BONUS': '무료 보너스',
-    'HOLD & SPIN! Prizes stick & reset spins — fill all for GRAND!':
-      '홀드&스핀! 보상이 고정되고 스핀 초기화 — 가득 채우면 GRAND!',
-    'BONUS COMPLETE! Tap COLLECT to return to slot!':
-      '보너스 완료! 획득을 눌러 슬롯으로 돌아가세요!',
-    'TOP BOWLS POPPED! Free bonus — pulls paused!':
-      '상단 그릇 발동! 무료 보너스 진행 중 (슬롯 횟수 유지)',
-    'RETURN TO SLOT +{n}': '슬롯으로 복귀 +{n}',
+    'Ariel & Arielle crushed all 6 Tokyo ramen shop tabs!':
+      '아리엘과 아리엘이 도쿄 6개 가게 목표를 모두 달성했습니다!',
+    'Ran out of pulls before paying the shop tab!': '목표액을 채우기 전에 횟수가 끝났어요!',
+    '{u} UPGRADES · CHAIN x{n} · {b} BONUSES': '업그레이드 {u} · 최고 x{n} · 보너스 {b}회',
   },
   he: {
     'Shokkenki!': 'שוקנקי!',
-    'Tokyo Ramen Ticket Slot Adventure': 'מכונת מזל של כרטיסי ראמן בטוקיו',
-    pink: 'סמטאות הראמן של טוקיו.<br />השלימו את ההזמנה של אריאל ואריאל במכונת הכרטיסים!',
-    goal: '<span class="y">מטרה</span> מלאו את <span class="g">ההזמנה של אריאל ואריאל</span><br />בכל <span class="r">6 הדוכנים</span> לפני שייגמרו המשיכות!',
+    'Tokyo Ramen Ticket Slot Adventure': 'בונה מכונת כרטיסי ראמן בטוקיו',
+    pink: 'סמטאות הראמן של טוקיו.<br />בנו מכונת קומבואים מטורפת עם אריאל ואריאל!',
+    goal: '<span class="y">מטרה</span> כסו את <span class="r">חשבונות 6 הדוכנים (¥)</span> —<br />בחרו <span class="g">שדרוגי מכונה</span> אחרי כל דוכן!',
     rules:
-      '・לחצו <span class="y">סובבו!</span> (לחיצה נוספת עוצרת מיד). הקישו על עמודה ל-<span class="y">נעילה</span>.<br />' +
-      '・שלישייה <span class="g">ננעלת במקום</span> ומסובבת את השאר בחינם!<br />' +
-      '・פוצצו את <span class="r">3 הקערות</span> למעלה ל-<span class="y">BROTH LINK</span> ענק!<br />' +
+      '・הקישו על עמודה ל-<span class="y">נעילה</span> ולחצו <span class="y">סובבו!</span> (לחיצה נוספת עוצרת מיד).<br />' +
+      '・3+ עמודות משמאל לימין <span class="g">ננעלות במקום</span> ומפעילות <span class="g">סינרגיות</span>!<br />' +
+      '・פוצצו את <span class="r">3 הקערות</span> ל-<span class="y">בונוס 5x6 חינם</span> שמשלם ¥ ישר לחשבון!<br />' +
       '・מד מלא משחרר <span class="b">זריקת טאמה!</span>',
-    keys: 'מקשים: רווח סיבוב/עצירה, 1-5 נעילה, T זריקת טאמה, P הפסקה',
+    keys: 'מקשים: רווח סיבוב/עצירה, 1-5 נעילה (1-3 שדרוג), T זריקת טאמה, P הפסקה',
     MILD: 'עדין',
     UMAMI: 'אומאמי',
     KAIJU: 'חריף אש',
-    '+3 pulls': '+3 משיכות',
+    '+2 pulls': '+2 משיכות',
     standard: 'רגיל',
-    '-2 pulls': '-2 משיכות',
+    '-1 pull': '-1 משיכה',
     'SHOP {n}/{of}': 'דוכן {n}/{of}',
     'PULLS {n}': 'נותרו {n}',
-    ORDER: 'הזמנה',
-    'SERVED!': 'הוגש!',
+    TAB: 'יעד',
+    'TAB PAID!': 'שולם!',
     'PULL!': 'סובבו!',
     'STOP!': 'עצרו!',
     'SLAM STOP': 'עצירה מיידית',
     'TAP REELS TO HOLD': 'הקישו לנעילת עמודה',
     'LOCK & RESPIN!': 'נעילה וסיבוב חינם!',
+    'SYNERGY!': 'סינרגיה!',
     'LOCKED!': 'ננעל!',
     'RESPIN x{n}!': 'סיבוב חינם x{n}!',
     'SPIN BONUS': 'סובבו בונוס!',
@@ -205,22 +323,86 @@ export const DICTS: Dicts = {
     'TAMA {n}%': 'טאמה {n}%',
     HOLD: 'נעילה',
     HELD: 'נעול',
-    'HOLD MAX 2': 'עד 2 נעילות',
+    'HOLD MAX {n}': 'עד {n} נעילות',
     'TAMA-CHAN': 'טאמה-צ׳אן',
     'OOMORI 2X': 'כפול אומורי',
     KAEDAMA: 'עוד סיבובים',
     'BROTH LINK!': 'לינק מרק!',
     'DOUBLE LINK!': 'דאבל לינק!',
     'TRIPLE MEGA LINK!': 'טריפל מגה לינק!',
-    'LUCK HAS ARRIVED!': 'מזל טוב הגיע!',
     'RESPINS {n}': '{n} סיבובים',
     'COLLECT!': 'אספו!',
     'COLLECT +{n}': 'איסוף +{n}!',
+    'RETURN TO SLOT +¥{n}': 'חזרה למכונה +¥{n}',
+    'FREE BONUS': 'בונוס חינם',
+    'HOLD & SPIN! Prizes stick & pay ¥ into your Shop Tab!':
+      'נעילה וסיבוב! פרסים נשארים ומשלמים ¥ ישירות ליעד הדוכן!',
+    'BONUS COMPLETE! Tap COLLECT to add ¥ to your Tab!': 'הבונוס הסתיים! לחצו איסוף להוספת ¥ ליעד!',
+    'TOP BOWLS POPPED! Free bonus — pulls paused!':
+      'קערה התפוצצה! סבב בונוס חינם — המשיכות מושהות!',
     'DASHI BLAST!': 'פיצוץ דאשי!',
     'SOLD OUT!': 'אזל',
     STEAM: 'אדים',
-    'ORDER COMPLETE!': 'ההזמנה הוגשה!',
-    'KAEDAMA BONUS!': 'בונוס קאדאמה!',
+    'KAEDAMA BONUS!': 'טיפ קאדאמה!',
+    'UPGRADE YOUR MACHINE!': 'שדרגו את המכונה!',
+    'NEXT: {shop} · TAB ¥{tab}': 'הבא: {shop} · יעד ¥{tab}',
+    'SKIP (+¥500)': 'דלגו (+¥500)',
+    BROTH: 'מרק',
+    TOPPING: 'תוספת',
+    MACHINE: 'מכונה',
+    'DOUBLE SHOYU': 'שויו כפול',
+    'BUTTER CORN': 'חמאה ותירס',
+    'YUZU ZEST': 'זסט יוזו',
+    'CHILI OIL 2X': 'שמן צ׳ילי 2X',
+    'SOFT AJITAMA': 'ביצת אג׳יטאמה',
+    'GYOZA FEAST': 'חגיגת גיוזה',
+    'NORI WRAP': 'עטיפת נורי',
+    'MENMA RUSH': 'מנמה ראש',
+    'GOLD PRINTER': 'מדפסת זהב',
+    '3-REEL HOLD': 'נעילת 3 עמודות',
+    'KAEDAMA +2': 'קאדאמה +2',
+    'TAMA BELL': 'פעמון טאמה',
+    'BROTH TURBO': 'טורבו מרק 1.6X',
+    'OMAKASE x2': 'אומאקאסה x2',
+    'SHOYU STACK': 'ערימת שויו',
+    'BUTTER MELT': 'בוסט חמאה',
+    'CHILI BLAST': 'פיצוץ צ׳ילי',
+    'EGG 2X!': 'ביצה 2X!',
+    'NORI 2X!': 'נורי כפול!',
+    'GOLD PRINT': 'בונוס זהב',
+    '3-REEL LOCK': 'נעילת 3',
+    'KAEDAMA TIP': 'טיפ קאדאמה',
+    'TAMA BONUS': 'בונוס טאמה',
+    'BROTH 1.6X': 'מרק 1.6X',
+    'OMAKASE!': 'אומאקאסה!',
+    'Stock extra Shoyu; each Shoyu pays +¥120 per other Shoyu on board.':
+      'עוד שויו במכונה! +¥120 לכל שויו נוסף על הלוח!',
+    'Stock extra Miso; Miso wins pay 1.6x & boost nearby bowls +¥180.':
+      'עוד מיסו! זכיות מיסו 1.6x ו-+¥180 לקערות סמוכות!',
+    'Stock extra Yuzu; Yuzu wins charge all 3 bowls +12% & pay +¥220/bowl.':
+      'עוד יוזו! טוען 3 קערות +12% ומשלם +¥220 לכל קערה!',
+    'Stock extra Tantan; Tantan pays 2x and blasts +¥300 per cleared block.':
+      'עוד טנטאן! משלם 2x ו-+¥300 לכל מחסום שנוקה!',
+    'Stock extra Eggs; every Egg DOUBLES (2X) adjacent Ramen bowls!':
+      'עוד ביצים! כל ביצה מכפילה (2X) קערות ראמן סמוכות!',
+    'Stock extra Gyoza; each Gyoza pays +¥110 per unique symbol on board!':
+      'עוד גיוזה! +¥110 לכל סמל שונה על הלוח!',
+    'Stock extra Nori; Nori wins RETRIGGER (2X) & boost chain +¥350!':
+      'עוד נורי! זכיות נורי פועלות פעמיים +¥350!',
+    'Stock extra Menma; every Menma pays +¥160 per locked winning tile!':
+      'עוד מנמה! +¥160 לכל אריח זוכה נעול!',
+    'More Golden Wilds! Every Wild pays +¥250 & stamps 3X instead of 2X.':
+      'עוד כרטיסי זהב! +¥250 לויילד וחותמת 3X!',
+    'Upgrade cabinet to HOLD up to 3 reels at once! (+¥250 on 3-reel hold)':
+      'נעילה של עד 3 עמודות יחד! +¥250 בנעילת 3!',
+    '+2 extra PULLS at every shop & +¥450 tip per leftover pull!':
+      '+2 משיכות בכל דוכן וטיפ ¥450 לכל משיכה עודפת!',
+    'Tama-chan charges 2X faster & Tama Toss pays +¥500 bonus Yen!':
+      'טעינת טאמה פי 2 מהר יותר ו-+¥500 בזריקה!',
+    'Top bowls start at 55% each shop & Broth Link prizes pay 1.6X Yen!':
+      'הקערות מתחילות ב-55% ופרסי הבונוס שווים 1.6X!',
+    'Sticky-Win Respins gain +0.6x EXTRA multiplier per respin step!':
+      'כל סיבוב נעילה חינם מוסיף עוד +0.6x למכפיל!',
     'GRAND FEAST!': 'סעודת ענק!',
     'SHOP CLOSED!': 'הדוכן נסגר!',
     'SHINJUKU ALLEY': 'סמטת שינג׳וקו',
@@ -229,13 +411,13 @@ export const DICTS: Dicts = {
     'SHIBUYA MIDNIGHT': 'חצות בשיבויה',
     'ASAKUSA LANTERN BAR': 'בר הפנסים באסאקוסה',
     'TOKYO RAMEN STREET': 'רחוב הראמן בטוקיו',
-    'Serve my Ajitama Eggs & Ariel’s Shoyu!': 'הגישו את הביצים שלי ואת השויו של אריאל!',
-    'Crack those SOLD OUT flaps for Miso Corn!': 'שברו את תריסי אזל בשביל מיסו תירס!',
-    'Nyaa! Crack frost to fire Golden Dashi Orbs!': 'מיאו! שברו את הכפור לכדורי דאשי מוזהבים!',
-    'Spicy Tantan & Gyoza — clear the steam!': 'טנטאן חריף וגיוזה — נקו את האדים!',
-    'Pop 2 or 3 pots at once for Mega Broth Link!': 'פוצצו 2 או 3 קערות יחד למגה לינק!',
-    'Final shop! Serve our feast & hit Grand Link!':
-      'דוכן אחרון! הגישו את הסעודה ופתחו גראנד לינק!',
+    'Hit ¥1,200 to draft your first machine upgrade!': 'הגיעו ל-¥1,200 לבחירת השדרוג הראשון!',
+    'Crack SOLD OUT flaps! Miso pays +50% here!': 'שברו את תריסי אזל! מיסו +50% כאן!',
+    'Nyaa! Crack frost for Red Pot charge & Yuzu +50%!': 'מיאו! שברו כפור לקערה אדומה ויוזו +50%!',
+    'Dry pulls spread steam! Stack your synergies!': 'פספוסים מפזרים אדים! צברו סינרגיות!',
+    'Pop Broth Link for huge ¥ payouts into the tab!': 'פוצצו לינק מרק ל-¥ ענק לתוך היעד!',
+    'Final tab ¥16,000! Unleash your full ramen machine!':
+      'יעד אחרון ¥16,000! שחררו את המכונה המלאה!',
     'Shoyu Ramen': 'ראמן שויו',
     'Miso Corn': 'מיסו תירס',
     'Yuzu Shio': 'יוזו שיו',
@@ -244,17 +426,10 @@ export const DICTS: Dicts = {
     'Nori & Naruto': 'נורי ונארוטו',
     'Menma & Negi': 'מנמה ובצל ירוק',
     'Crispy Gyoza': 'גיוזה פריכה',
-    'Ariel & Arielle slurped every last bowl across Tokyo!':
-      'אריאל ואריאל סיימו כל קערת ראמן בטוקיו!',
-    'Out of yen coins before the last ticket printed!': 'נגמרו המטבעות לפני הכרטיס האחרון!',
-    'BEST CHAIN x{n} · {b} BONUSES': 'שיא x{n} סיבובי נעילה · {b} בונוסים',
-    'FREE BONUS': 'בונוס חינם',
-    'HOLD & SPIN! Prizes stick & reset spins — fill all for GRAND!':
-      'נעילה וסיבוב! פרסים נשארים ומאפסים סיבובים — מלאו הכל ל-GRAND!',
-    'BONUS COMPLETE! Tap COLLECT to return to slot!': 'הבונוס הסתיים! לחצו איסוף כדי לחזור למכונה!',
-    'TOP BOWLS POPPED! Free bonus — pulls paused!':
-      'קערה התפוצצה! סבב בונוס חינם — המשיכות מושהות!',
-    'RETURN TO SLOT +{n}': 'חזרה למכונה +{n}',
+    'Ariel & Arielle crushed all 6 Tokyo ramen shop tabs!':
+      'אריאל ואריאל פיצחו את כל 6 הדוכנים בטוקיו!',
+    'Ran out of pulls before paying the shop tab!': 'נגמרו המשיכות לפני כיסוי יעד הדוכן!',
+    '{u} UPGRADES · CHAIN x{n} · {b} BONUSES': '{u} שדרוגים · רצף x{n} · {b} בונוסים',
   },
 };
 

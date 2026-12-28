@@ -19,14 +19,13 @@ import { clamp, prefersReducedMotion } from '../engine/draw';
 import { worldPoint } from '../engine/input';
 import { startLoop } from '../engine/loop';
 import { createPause } from '../engine/pause';
-import { BANNER_IMG } from './art';
+import { BANNER_IMG, drawSymbol } from './art';
 import {
   BASE_ROWS,
   COLS,
   H,
   JACKPOTS,
   LEVELS,
-  MAX_HOLDS,
   SCALE,
   SYMBOL_MAP,
   TAMA_METER_MAX,
@@ -53,9 +52,12 @@ import {
   type PotFeed,
   type RespinStep,
   type SpinOutcome,
+  type SynergyProc,
   type TamaTossOutcome,
 } from './rules';
 import { sfx } from './sfx';
+import { STAGES } from './stages';
+import { UPGRADE_MAP, type UpgradeId } from './upgrades';
 
 const canvas = canvasById('game');
 const ctx = context2d(canvas);
@@ -76,6 +78,11 @@ const titleEl = byId('title');
 const bannerNode = byId('banner');
 if (!(bannerNode instanceof HTMLImageElement)) throw new Error('missing #banner image');
 const bannerEl = bannerNode;
+
+const draftEl = byId('draft');
+const draftSubEl = byId('draft-sub');
+const draftCardsEl = byId('draft-cards');
+const draftSkipBtn = buttonById('draft-skip');
 
 const overEl = byId('over');
 const verdictEl = byId('verdict');
@@ -103,12 +110,14 @@ type Mode =
   | 'idle'
   | 'spinning'
   | 'respinning'
+  | 'synergy'
   | 'tama_toss'
   | 'bonus_intro'
   | 'bonus_idle'
   | 'bonus_spin'
   | 'bonus_done'
   | 'victory_lap'
+  | 'draft'
   | 'over';
 
 let mode: Mode = 'title';
@@ -120,7 +129,7 @@ const pause = createPause({
   overlay: pauseEl,
   resume: resumeBtn,
   leave: leaveBtn,
-  canPause: () => mode !== 'title' && mode !== 'over',
+  canPause: () => mode !== 'title' && mode !== 'over' && mode !== 'draft',
 });
 
 let spinTimers = [0, 0, 0, 0, 0];
@@ -132,6 +141,8 @@ let pendingSpin: SpinOutcome | null = null;
 let pendingTama: TamaTossOutcome | null = null;
 let pendingBonusSpin: BonusSpinOutcome | null = null;
 let respinQueue: RespinStep[] = [];
+let synergyQueue: SynergyProc[] = [];
+let synergyIndex = 0;
 let respinSubPhase: 'whirl' | 'lock' = 'lock';
 let phaseTimer = 0;
 let spareCount = 0;
@@ -156,6 +167,7 @@ const rs: RenderState = {
   speechText: t(cab.stage.quote),
   castBounce: { ariel: 0, arielle: 0, chef: 0, tama: 0 },
   potPulse: { red: 0, blue: 0, gold: 0 },
+  upgradePulse: {},
   projectiles,
   particles,
   floaters,
@@ -276,15 +288,15 @@ function syncHudAndDeck(): void {
     mode === 'bonus_idle' ||
     mode === 'bonus_spin' ||
     mode === 'bonus_done';
-  scoreEl.textContent = String(cab.score).padStart(6, '0');
+  scoreEl.textContent = `¥${cab.score.toLocaleString()}`;
   shopHudEl.textContent = t('SHOP {n}/{of}', {
     n: cab.stageIndex + 1,
     of: cab.totalStages,
   });
   pullsValEl.textContent = rs.showingBonus ? t('FREE BONUS') : t('PULLS {n}', { n: cab.pullsLeft });
-  pullsValEl.classList.toggle('low', cab.pullsLeft <= 3 && !rs.showingBonus);
+  pullsValEl.classList.toggle('low', cab.pullsLeft <= 2 && !rs.showingBonus);
 
-  const showDeck = mode !== 'title' && mode !== 'over';
+  const showDeck = mode !== 'title' && mode !== 'over' && mode !== 'draft';
   deckEl.hidden = !showDeck;
   pause.setAvailable(showDeck);
 
@@ -306,7 +318,7 @@ function syncHudAndDeck(): void {
     pullBtn.disabled = false;
     pullBtn.classList.add('collect-mode');
     pullMainEl.textContent = t('COLLECT!');
-    pullSubEl.textContent = t('RETURN TO SLOT +{n}', { n: cab.bonus.totalWon });
+    pullSubEl.textContent = t('RETURN TO SLOT +¥{n}', { n: cab.bonus.totalWon.toLocaleString() });
   } else if (mode === 'spinning') {
     pullBtn.disabled = false;
     pullMainEl.textContent = t('STOP!');
@@ -316,10 +328,14 @@ function syncHudAndDeck(): void {
     pullMainEl.textContent = t('PULL!');
     const holds = cab.holdCount;
     pullSubEl.textContent =
-      holds > 0 ? `${t('HELD')} ${String(holds)}/${String(MAX_HOLDS)}` : t('TAP REELS TO HOLD');
+      holds > 0 ? `${t('HELD')} ${String(holds)}/${String(cab.maxHolds)}` : t('TAP REELS TO HOLD');
   } else {
     pullBtn.disabled = true;
-    pullMainEl.textContent = rs.showingBonus ? t('BROTH LINK!') : t('LOCK & RESPIN!');
+    pullMainEl.textContent = rs.showingBonus
+      ? t('BROTH LINK!')
+      : mode === 'synergy'
+        ? t('SYNERGY!')
+        : t('LOCK & RESPIN!');
     pullSubEl.textContent = '';
   }
 }
@@ -327,6 +343,7 @@ function syncHudAndDeck(): void {
 function enterCurrentShop(announce: boolean): void {
   mode = 'idle';
   titleEl.hidden = true;
+  draftEl.hidden = true;
   overEl.hidden = true;
   rs.displayGrid = cloneDisplayGrid(cab.grid);
   rs.activeHits = [];
@@ -336,9 +353,9 @@ function enterCurrentShop(announce: boolean): void {
   setSpeech(cab.stage.speaker, t(cab.stage.quote));
   if (announce) {
     showBanner(
-      `${t('SHOP {n}/{of}', { n: cab.stageIndex + 1, of: cab.totalStages })} · ${t(cab.stage.shop)}`,
+      `${t('SHOP {n}/{of}', { n: cab.stageIndex + 1, of: cab.totalStages })} · ¥${cab.stage.tab.toLocaleString()}`,
       '#ffd84d',
-      1.05,
+      1.15,
     );
   }
   syncHudAndDeck();
@@ -348,6 +365,7 @@ function startRun(level: ShokkenkiLevel): void {
   unlockAudio();
   currentLevel = level;
   cab = new Cabinet(level);
+  rs.upgradePulse = {};
   projectiles.length = 0;
   particles.length = 0;
   floaters.length = 0;
@@ -496,7 +514,7 @@ function showRespinStepLock(step: RespinStep): void {
     const sym = SYMBOL_MAP[step.hits[0].symbol];
     setSpeech(
       step.hits[0].count >= 4 ? 'arielle' : 'ariel',
-      `${t(sym.label)} ${t('LOCKED!')} +${String(step.stepPoints)}`,
+      `${t(sym.label)} ${t('LOCKED!')} +¥${step.stepPoints.toLocaleString()}`,
     );
   }
 
@@ -510,7 +528,7 @@ function showRespinStepLock(step: RespinStep): void {
     sfx.crack();
     if (obs.kind === 'frost') spawnFrostBurst(rect.x + rect.w / 2, rect.y + rect.h / 2, 10);
     else spawnSparks(rect.x + rect.w / 2, rect.y + rect.h / 2, '#ff6b6b', 10);
-    addFloater(rect.x + rect.w / 2, rect.y + 8, '+80', '#7ef0ff', 6);
+    addFloater(rect.x + rect.w / 2, rect.y + 8, '+¥100', '#7ef0ff', 6);
   }
 
   if (step.stampedWild !== null) {
@@ -524,7 +542,36 @@ function showRespinStepLock(step: RespinStep): void {
     );
   }
 
-  addFloater(160, 244, `+${String(step.stepPoints)}`, '#ffd84d', step.step >= 2 ? 10 : 8);
+  addFloater(160, 244, `+¥${step.stepPoints.toLocaleString()}`, '#ffd84d', step.step >= 2 ? 10 : 8);
+  rs.castBounce.ariel = 0.5;
+  rs.castBounce.arielle = 0.5;
+  syncHudAndDeck();
+}
+
+function playNextSynergyProc(): void {
+  const proc = synergyQueue[synergyIndex];
+  if (!proc) {
+    finishTurnPostSynergy();
+    return;
+  }
+  synergyIndex += 1;
+  mode = 'synergy';
+  phaseTimer = 0.44;
+  rs.upgradePulse[proc.upgradeId] = 1;
+
+  sfx.win(Math.min(5, synergyIndex + 1));
+  bumpShake(0.26);
+  spawnTickets(4);
+
+  const anchor = proc.cells[0] ?? [1, 2];
+  const rect = cellRect(anchor[0], anchor[1], BASE_ROWS);
+  for (const [r, c] of proc.cells) {
+    const cr = cellRect(r, c, BASE_ROWS);
+    spawnSparks(cr.x + cr.w / 2, cr.y + cr.h / 2, '#6ee7b7', 5);
+  }
+  const msg = `${t(proc.tag)} +¥${proc.bonusYen.toLocaleString()}`;
+  addFloater(rect.x + rect.w / 2, rect.y + rect.h / 2 - 4, msg, '#6ee7b7', 7);
+  setSpeech(synergyIndex % 2 === 1 ? 'ariel' : 'arielle', msg);
   rs.castBounce.ariel = 0.5;
   rs.castBounce.arielle = 0.5;
   syncHudAndDeck();
@@ -536,21 +583,24 @@ function afterRespinsFinished(): void {
   rs.respinningKeys = new Set();
   rs.displayGrid = cloneDisplayGrid(cab.grid);
 
+  const synergies = pendingSpin?.synergies ?? pendingTama?.synergies ?? [];
+  if (synergies.length > 0) {
+    synergyQueue = [...synergies];
+    synergyIndex = 0;
+    playNextSynergyProc();
+    return;
+  }
+  finishTurnPostSynergy();
+}
+
+function finishTurnPostSynergy(): void {
+  synergyQueue = [];
+  synergyIndex = 0;
   const triggeredPots = pendingSpin?.triggeredPots ?? pendingTama?.triggeredPots ?? [];
   const steamSpawned = pendingSpin?.steamSpawned ?? null;
-  const served = pendingSpin?.servedDelta ?? [0, 0];
 
   pendingSpin = null;
   pendingTama = null;
-
-  if (served[0] > 0) {
-    addFloater(115, 118, `+${String(served[0])}`, '#6ee7b7', 7);
-    rs.castBounce.ariel = 0.7;
-  }
-  if (served[1] > 0) {
-    addFloater(205, 118, `+${String(served[1])}`, '#6ee7b7', 7);
-    rs.castBounce.arielle = 0.7;
-  }
 
   if (steamSpawned !== null) {
     const [sr, sc] = steamSpawned;
@@ -717,8 +767,8 @@ function enterVictoryLap(): void {
   phaseTimer = 0.45;
   sfx.stageClear();
   reportProgress(cab.stageIndex + 1, cab.totalStages);
-  showBanner(t('ORDER COMPLETE!'), '#6ee7b7', 1.1);
-  setSpeech('arielle', t('ORDER COMPLETE!'));
+  showBanner(t('TAB PAID!'), '#6ee7b7', 1.1);
+  setSpeech('arielle', t('TAB PAID!'));
   spawnTickets(14);
   rs.castBounce.ariel = 0.8;
   rs.castBounce.arielle = 0.8;
@@ -726,13 +776,98 @@ function enterVictoryLap(): void {
   syncHudAndDeck();
 }
 
+function openUpgradeDraft(): void {
+  const choices = cab.prepareDraft();
+  if (choices.length === 0) {
+    cab.loadStage(cab.stageIndex + 1);
+    enterCurrentShop(true);
+    return;
+  }
+  mode = 'draft';
+  const nextStage = STAGES[cab.stageIndex + 1];
+  draftSubEl.textContent = nextStage
+    ? t('NEXT: {shop} · TAB ¥{tab}', {
+        shop: t(nextStage.shop),
+        tab: nextStage.tab.toLocaleString(),
+      })
+    : '';
+  draftCardsEl.replaceChildren();
+
+  choices.forEach((upId, idx) => {
+    const def = UPGRADE_MAP[upId];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'draft-card';
+    btn.style.borderColor = def.accent;
+
+    const iconCanvas = document.createElement('canvas');
+    iconCanvas.width = 44;
+    iconCanvas.height = 44;
+    iconCanvas.className = 'draft-icon';
+    const iconCtx = iconCanvas.getContext('2d');
+    if (iconCtx) {
+      drawSymbol(iconCtx, def.icon, 3, 3, 38);
+    }
+
+    const body = document.createElement('span');
+    body.className = 'draft-body';
+
+    const head = document.createElement('span');
+    head.className = 'draft-head';
+
+    const cat = document.createElement('span');
+    cat.className = `draft-cat cat-${def.category.toLowerCase()}`;
+    cat.textContent = `${String(idx + 1)} · ${t(def.category)}`;
+
+    const name = document.createElement('span');
+    name.className = 'draft-name';
+    name.textContent = t(def.name);
+
+    const desc = document.createElement('span');
+    desc.className = 'draft-desc';
+    desc.textContent = t(def.desc);
+
+    head.appendChild(cat);
+    head.appendChild(name);
+    body.appendChild(head);
+    body.appendChild(desc);
+    btn.appendChild(iconCanvas);
+    btn.appendChild(body);
+    btn.addEventListener('click', () => {
+      pickDraftChoice(upId);
+    });
+    draftCardsEl.appendChild(btn);
+  });
+
+  draftEl.hidden = false;
+  syncHudAndDeck();
+}
+
+function pickDraftChoice(id: UpgradeId): void {
+  if (mode !== 'draft') return;
+  unlockAudio();
+  sfx.jackpot();
+  cab.installUpgrade(id);
+  rs.upgradePulse[id] = 1;
+  draftEl.hidden = true;
+  enterCurrentShop(true);
+}
+
+function skipDraftChoice(): void {
+  if (mode !== 'draft') return;
+  unlockAudio();
+  sfx.orderTick();
+  cab.skipDraft();
+  draftEl.hidden = true;
+  enterCurrentShop(true);
+}
+
 function advanceAfterStageClear(): void {
   if (cab.isLastStage) {
     endRun(true);
     return;
   }
-  cab.loadStage(cab.stageIndex + 1);
-  enterCurrentShop(true);
+  openUpgradeDraft();
 }
 
 function endRun(won: boolean): void {
@@ -747,24 +882,26 @@ function endRun(won: boolean): void {
   if (won) {
     sfx.grandWin();
     verdictEl.textContent = t('GRAND FEAST!');
-    overStoryEl.textContent = t('Ariel & Arielle slurped every last bowl across Tokyo!');
+    overStoryEl.textContent = t('Ariel & Arielle crushed all 6 Tokyo ramen shop tabs!');
   } else {
     sfx.over();
     verdictEl.textContent = t('SHOP CLOSED!');
-    overStoryEl.textContent = t('Out of yen coins before the last ticket printed!');
+    overStoryEl.textContent = t('Ran out of pulls before paying the shop tab!');
   }
 
-  finalEl.textContent = String(final);
+  finalEl.textContent = `¥${final.toLocaleString()}`;
   rankEl.textContent = isNewBest
     ? t('NEW BEST!')
-    : `${t('BEST')}: ${String(Math.max(final, prevBest))}`;
-  overStatsEl.textContent = t('BEST CHAIN x{n} · {b} BONUSES', {
+    : `${t('BEST')}: ¥${Math.max(final, prevBest).toLocaleString()}`;
+  overStatsEl.textContent = t('{u} UPGRADES · CHAIN x{n} · {b} BONUSES', {
+    u: cab.upgrades.length,
     n: Math.max(1, cab.bestChain),
     b: cab.totalBonuses,
   });
   overModeEl.textContent = levelLabel(currentLevel, cab.score);
 
   deckEl.hidden = true;
+  draftEl.hidden = true;
   pause.setAvailable(false);
   overEl.hidden = false;
 }
@@ -781,6 +918,12 @@ function update(dt: number): void {
   }
   for (const p of ['red', 'blue', 'gold'] as const) {
     rs.potPulse[p] = Math.max(0, rs.potPulse[p] - dt * 2.4);
+  }
+  for (const upId of cab.upgrades) {
+    const cur = rs.upgradePulse[upId];
+    if (cur !== undefined && cur > 0) {
+      rs.upgradePulse[upId] = Math.max(0, cur - dt * 2.2);
+    }
   }
 
   for (let i = projectiles.length - 1; i >= 0; i -= 1) {
@@ -893,6 +1036,14 @@ function update(dt: number): void {
     return;
   }
 
+  if (mode === 'synergy') {
+    phaseTimer -= dt;
+    if (phaseTimer <= 0) {
+      playNextSynergyProc();
+    }
+    return;
+  }
+
   if (mode === 'bonus_intro') {
     phaseTimer -= dt;
     if (phaseTimer <= 0) {
@@ -921,7 +1072,7 @@ function update(dt: number): void {
         const rx = 50 + ((spareCount * 53) % 220);
         const ry = 185 + ((spareCount * 37) % 120);
         spawnSparks(rx, ry, '#ffd84d', 10);
-        addFloater(rx, ry, `${t('KAEDAMA BONUS!')} +${String(pts)}`, '#ffe878', 6);
+        addFloater(rx, ry, `${t('KAEDAMA BONUS!')} +¥${String(pts)}`, '#ffe878', 6);
         syncHudAndDeck();
         phaseTimer = 0.18;
       } else {
@@ -941,7 +1092,6 @@ function draw(): void {
 canvas.addEventListener('pointerdown', (ev) => {
   unlockAudio();
   if (pause.paused) return;
-
   if (mode === 'spinning') {
     slamStopSpin();
     return;
@@ -978,7 +1128,13 @@ canvas.addEventListener('pointerdown', (ev) => {
         syncHudAndDeck();
       } else {
         sfx.nope();
-        addFloater(hr.x + hr.w / 2, topCell.y - 4, t('HOLD MAX 2'), '#ff7a7a', 5.5);
+        addFloater(
+          hr.x + hr.w / 2,
+          topCell.y - 4,
+          t('HOLD MAX {n}', { n: cab.maxHolds }),
+          '#ff7a7a',
+          5.5,
+        );
       }
       return;
     }
@@ -987,11 +1143,13 @@ canvas.addEventListener('pointerdown', (ev) => {
 
 pullBtn.addEventListener('click', handlePullAction);
 tamaBtn.addEventListener('click', handleTamaToss);
+draftSkipBtn.addEventListener('click', skipDraftChoice);
 againBtn.addEventListener('click', () => {
   startRun(currentLevel);
 });
 levelsBtn.addEventListener('click', () => {
   overEl.hidden = true;
+  draftEl.hidden = true;
   titleEl.hidden = false;
   mode = 'title';
   syncHudAndDeck();
@@ -1014,6 +1172,23 @@ addEventListener('keydown', (ev) => {
     return;
   }
   if (pause.paused) return;
+
+  if (mode === 'draft') {
+    if (k === '1' || k === '2' || k === '3') {
+      const pick = cab.draftChoices[Number(k) - 1];
+      if (pick !== undefined) {
+        ev.preventDefault();
+        pickDraftChoice(pick);
+      }
+    } else if (k === ' ' || k === 'enter') {
+      const first = cab.draftChoices[0];
+      if (first !== undefined) {
+        ev.preventDefault();
+        pickDraftChoice(first);
+      }
+    }
+    return;
+  }
 
   if (k === ' ' || k === 'enter') {
     if (mode === 'title') {

@@ -374,7 +374,7 @@ export const GAMES: readonly GameDef[] = [
     title: 'Shokkenki!',
     localTitle: 'ショッケンキ！',
     tagline:
-      "Serve Ariel & Arielle's ramen order at Tokyo's glowing shokkenki ticket machine with lucky cat Tama-chan. Lock winning lines in place for free respins and pop 3 bowls into Broth Link!",
+      'Build a combo-cranking Tokyo ramen vending machine with Ariel, Arielle & lucky cat Tama-chan! Beat 6 rising Yen tabs, draft permanent upgrades after every shop, and pop 3 bowls into Broth Link.',
     country: 'japan',
     stop: 'Shinjuku',
     flag: '🇯🇵',
