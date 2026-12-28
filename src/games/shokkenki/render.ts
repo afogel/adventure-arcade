@@ -115,8 +115,8 @@ export interface RenderState {
 export function cellRect(row: number, col: number, rows: number): Rect {
   const padX = 3;
   const padY = rows > 4 ? 2 : 3;
-  const areaY = rows > BASE_ROWS ? LAYOUT.gridY + 14 : LAYOUT.gridY;
-  const areaH = rows > BASE_ROWS ? 186 : LAYOUT.gridH;
+  const areaY = rows > BASE_ROWS ? LAYOUT.gridY + 25 : LAYOUT.gridY;
+  const areaH = rows > BASE_ROWS ? 174 : LAYOUT.gridH;
   const cellW = (LAYOUT.gridW - padX * (COLS - 1)) / COLS;
   const cellH = (areaH - padY * (rows - 1)) / rows;
   return {
@@ -641,12 +641,12 @@ function drawShokkenkiButton(
   let sym: SymbolId = cell.symbol;
   let flipScaleY = 1;
   if (spinning) {
-    // Mechanical flip-drum whirl IN PLACE (no falling tiles!)
-    const speed = 24 + col * 3 + row * 2;
+    // Mechanical flip-drum whirl IN PLACE (readable cadence, no falling tiles!)
+    const speed = 13 + col * 1.4 + row * 1.1;
     const phase = time * speed + col * 1.7 + row * 1.3;
     const idx = Math.floor(phase) % REGULAR_SYMBOLS.length;
     sym = REGULAR_SYMBOLS[idx] ?? 'shoyu';
-    flipScaleY = 0.55 + 0.45 * Math.abs(Math.cos(phase * Math.PI));
+    flipScaleY = 0.58 + 0.42 * Math.abs(Math.cos(phase * Math.PI));
   }
 
   const meta = SYMBOL_MAP[sym];
@@ -829,23 +829,50 @@ function drawBrothLinkBoard(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: Ren
   const b = cab.bonus;
   if (!b) return;
 
+  // Unmistakable FREE BONUS pill + Broth Link title + live respin/payout readout
+  roundRect(ctx, LAYOUT.gridX, 162, 60, 11, 3);
+  ctx.fillStyle = '#ffd84d';
+  ctx.fill();
+  drawFittedText(ctx, t('FREE BONUS'), LAYOUT.gridX + 30, 167.7, 56, '#2c1004', 4.4, 'center', '');
+
   const title =
     b.activePots.length >= 3
       ? t('TRIPLE MEGA LINK!')
       : b.activePots.length === 2
         ? t('DOUBLE LINK!')
         : t('BROTH LINK!');
-  drawFittedText(ctx, title, 94, 170, 150, '#ffd84d', 5.8, 'center');
+  drawFittedText(ctx, title, 146, 167.7, 124, '#ffe878', 5.2, 'center');
 
   drawFittedText(
     ctx,
-    `${t('RESPINS {n}', { n: b.respinsLeft })}  +${String(b.totalWon)}`,
-    236,
-    170,
-    130,
-    '#ffe082',
-    5.2,
+    `${t('RESPINS {n}', { n: b.respinsLeft })} · +${String(b.totalWon)}`,
+    256,
+    167.7,
+    88,
+    '#6ee7b7',
+    4.6,
     'center',
+  );
+
+  // Plain-English 1-line rule strip right inside the bonus board so players instantly know what this grid is!
+  roundRect(ctx, LAYOUT.gridX, 175, LAYOUT.gridW, 11, 3);
+  ctx.fillStyle = b.finished ? '#143828' : '#261438';
+  ctx.fill();
+  ctx.lineWidth = 0.8;
+  ctx.strokeStyle = b.finished ? '#6ee7b7' : '#ffd84d88';
+  ctx.stroke();
+  drawFittedText(
+    ctx,
+    b.finished
+      ? t('BONUS COMPLETE! Tap COLLECT to return to slot!')
+      : t('HOLD & SPIN! Prizes stick & reset spins — fill all for GRAND!'),
+    LAYOUT.gridX + LAYOUT.gridW / 2,
+    180.7,
+    LAYOUT.gridW - 8,
+    b.finished ? '#a7f3d0' : '#fff0c8',
+    4.3,
+    'center',
+    '',
   );
 
   for (let r = 0; r < b.rows; r += 1) {
@@ -855,22 +882,34 @@ function drawBrothLinkBoard(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: Ren
 
       roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 4);
       if (tile === null) {
-        const shimmer = rs.bonusSpinning ? 0.25 + 0.2 * Math.sin(rs.time * 28 + r + c) : 0.08;
+        const shimmer = rs.bonusSpinning ? 0.22 + 0.18 * Math.sin(rs.time * 13 + r + c) : 0.08;
         ctx.fillStyle = `rgba(255, 190, 80, ${String(shimmer)})`;
         ctx.fill();
         ctx.lineWidth = 1;
-        ctx.strokeStyle = rs.bonusSpinning ? '#ffe066' : '#523b5e';
+        ctx.strokeStyle = rs.bonusSpinning ? '#ffe066' : '#5e4570';
         ctx.stroke();
 
         if (rs.bonusSpinning) {
           const fakeSym: SymbolId =
-            (['ticket', 'orb', 'gem', 'coin'] as const)[Math.floor(rs.time * 20 + r * 3 + c) % 4] ??
+            (['ticket', 'orb', 'gem', 'coin'] as const)[Math.floor(rs.time * 9 + r * 3 + c) % 4] ??
             'ticket';
           ctx.save();
-          ctx.globalAlpha = 0.5;
+          ctx.globalAlpha = 0.55;
           const s = Math.min(rect.w, rect.h) - 6;
           drawSymbol(ctx, fakeSym, rect.x + (rect.w - s) / 2, rect.y + (rect.h - s) / 2, s);
           ctx.restore();
+        } else {
+          // Subtle '+' slot mark so empty squares read as open prize vaults to fill
+          drawText(
+            ctx,
+            '+',
+            rect.x + rect.w / 2,
+            rect.y + rect.h / 2 + 0.5,
+            'rgba(255, 216, 77, 0.22)',
+            5.5,
+            'center',
+            '',
+          );
         }
         continue;
       }
