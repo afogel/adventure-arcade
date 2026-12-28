@@ -238,9 +238,9 @@ export interface ShokkenkiLevel extends Level {
 }
 
 export const LEVELS: readonly [ShokkenkiLevel, ShokkenkiLevel, ShokkenkiLevel] = [
-  { n: 'MILD', m: 1, pullBonus: 3, potRate: 1.25, sub: '+3 pulls' },
+  { n: 'MILD', m: 1, pullBonus: 2, potRate: 1.25, sub: '+2 pulls' },
   { n: 'UMAMI', m: 1.5, pullBonus: 0, potRate: 1.0, sub: 'standard' },
-  { n: 'KAIJU', m: 2, pullBonus: -2, potRate: 0.9, sub: '-2 pulls' },
+  { n: 'KAIJU', m: 2, pullBonus: -1, potRate: 0.9, sub: '-1 pull' },
 ];
 
 /** Sprite indices in CAST_IMG (4 portraits in a horizontal strip). */

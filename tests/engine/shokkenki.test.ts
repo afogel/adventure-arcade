@@ -1,11 +1,11 @@
 /**
- * Unit tests for Shokkenki! (Tokyo Ramen Ticket Vending Slot Machine):
- * - initial stage setup with 2 clear Ariel/Arielle orders, HOLD locking & cap enforcement
- * - Sticky-Win Lock & Respin (locked cells stay IN PLACE — zero drop-down!)
- * - payline evaluation, Golden Wild Ticket substitution & multiplicative wild combos
- * - bankable Tama Toss smashing obstacles, stamping wilds & running free sticky respins
- * - 3-Pot metamorphic Broth Link (5x6 expansion, Hold & Spin reset, Oomori 2x, Kaedama +spin)
- * - Victory Lap spare-pull conversion & 4-language i18n parity across ja, ko, he
+ * Unit tests for Shokkenki! (Ramen Machine-Builder):
+ * - Yen Tab initialization, +50% Shop Special, HOLD cap (2 base -> 3 with 3-REEL HOLD)
+ * - Sticky-Win Lock & Respin keeping locked winning cells IN PLACE (zero drop-down!)
+ * - All-Ways evaluation, Golden Wild Ticket multipliers & SOLD OUT blocking
+ * - Machine-Builder 3-card upgrade draft, installUpgrade, skipDraft & synergy procs
+ * - Bankable Tama Toss & 3-Pot Broth Link feeding real ¥ straight into the shop tab
+ * - Spare-pull Kaedama tips (¥350 base, ¥450 with KAEDAMA +2) & 4-language i18n parity
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -20,6 +20,7 @@ const { BASE_ROWS, COLS, LEVELS, MAX_HOLDS, MAX_ROWS, POT_MAX, TAMA_METER_MAX } 
   await import('../../src/games/shokkenki/config');
 const { Cabinet } = await import('../../src/games/shokkenki/rules');
 const { STAGES } = await import('../../src/games/shokkenki/stages');
+const { UPGRADES } = await import('../../src/games/shokkenki/upgrades');
 
 function seeded(seed: number): () => number {
   let state = seed >>> 0;
@@ -29,24 +30,28 @@ function seeded(seed: number): () => number {
   };
 }
 
-await test('Cabinet initializes stage 1 with Ariel & Arielle orders and enforces MAX_HOLDS', () => {
+await test('Cabinet initializes stage 1 with Yen Tab and enforces dynamic maxHolds', () => {
   const mild = new Cabinet(LEVELS[0], seeded(42));
   const kaiju = new Cabinet(LEVELS[2], seeded(42));
 
   assert.equal(mild.grid.length, BASE_ROWS);
   assert.equal(mild.grid[0]?.length, COLS);
-  assert.equal(mild.orders.length, 2);
-  assert.equal(mild.orders[0]?.order.who, 'ariel');
-  assert.equal(mild.orders[1]?.order.who, 'arielle');
+  assert.equal(mild.shopYen, 0);
+  assert.equal(mild.stage.tab, STAGES[0].tab);
   assert.equal(mild.pullsLeft, STAGES[0].pulls + LEVELS[0].pullBonus);
   assert.equal(kaiju.pullsLeft, STAGES[0].pulls + LEVELS[2].pullBonus);
 
+  assert.equal(mild.maxHolds, MAX_HOLDS);
   assert.equal(mild.toggleHold(0), true);
   assert.equal(mild.toggleHold(2), true);
-  assert.equal(mild.holdCount, MAX_HOLDS);
+  assert.equal(mild.holdCount, 2);
   assert.equal(mild.toggleHold(4), false);
-  assert.equal(mild.toggleHold(0), true);
-  assert.equal(mild.holdCount, 1);
+
+  // Installing 3-REEL HOLD upgrades cabinet capacity to 3 simultaneous holds!
+  mild.upgrades.push('clutch_hold');
+  assert.equal(mild.maxHolds, 3);
+  assert.equal(mild.toggleHold(4), true);
+  assert.equal(mild.holdCount, 3);
 });
 
 await test('Held columns keep their exact symbols across a spin and holds reset afterward', () => {
@@ -68,7 +73,6 @@ await test('Held columns keep their exact symbols across a spin and holds reset 
 
 await test('Sticky-Win Lock & Respin keeps locked winning cells IN PLACE without dropping', () => {
   const cab = new Cabinet(LEVELS[1], seeded(101));
-  // Lock columns 0 and 1 with Shoyu on center row, then force a 3-of-a-kind landing
   const row1 = cab.grid[1];
   assert.ok(row1 !== undefined);
   row1[0] = { symbol: 'shoyu', mult: 1, double: false, obstacle: null };
@@ -76,24 +80,22 @@ await test('Sticky-Win Lock & Respin keeps locked winning cells IN PLACE without
   cab.toggleHold(0);
   cab.toggleHold(1);
 
-  // Spin until a winning lock triggers (deterministic within a couple spins)
   let lockedStepFound = false;
-  for (let i = 0; i < 8; i += 1) {
-    if (cab.pullsLeft <= 0) break;
+  for (let i = 0; i < 6; i += 1) {
+    if (cab.pullsLeft <= 0 || cab.isStageCleared()) break;
     const out = cab.spin();
     if (!out || out.respins.length === 0) continue;
     lockedStepFound = true;
     const first = out.respins[0];
     assert.ok(first !== undefined);
     assert.ok(first.lockedCells.length >= 3);
-    // If a 2nd respin occurred, verify every cell locked in step 1 stayed locked (never dropped!)
+    assert.ok(cab.shopYen > 0);
     const second = out.respins[1];
     if (second) {
       const s2Set = new Set(second.lockedCells.map(([r, c]) => `${String(r)},${String(c)}`));
       for (const [r, c] of first.lockedCells) {
         assert.equal(s2Set.has(`${String(r)},${String(c)}`), true);
       }
-      // Spun cells in step 2 must NEVER include cells locked in step 1
       const s1Set = new Set(first.lockedCells.map(([r, c]) => `${String(r)},${String(c)}`));
       for (const [r, c] of second.spunCells) {
         assert.equal(s1Set.has(`${String(r)},${String(c)}`), false);
@@ -104,7 +106,7 @@ await test('Sticky-Win Lock & Respin keeps locked winning cells IN PLACE without
   assert.equal(lockedStepFound, true);
 });
 
-await test('All-Ways evaluation multiplies multiple Golden Wild Ticket badges and ignores SOLD OUT', () => {
+await test('All-Ways evaluation applies +50% Shop Special, Wild multipliers, and SOLD OUT blocking', () => {
   const cab = new Cabinet(LEVELS[1], seeded(7));
   for (let r = 0; r < BASE_ROWS; r += 1) {
     const row = cab.grid[r];
@@ -126,6 +128,7 @@ await test('All-Ways evaluation multiplies multiple Golden Wild Ticket badges an
   assert.ok(shoyuHit !== undefined);
   assert.equal(shoyuHit.count, 4);
   assert.equal(shoyuHit.multiplier, 4);
+  assert.equal(shoyuHit.isSpecial, true);
 
   row1[2] = { symbol: 'ticket', mult: 2, double: false, obstacle: 'soldout' };
   const blockedHits = cab.findPaylineHits(cab.grid);
@@ -135,25 +138,62 @@ await test('All-Ways evaluation multiplies multiple Golden Wild Ticket badges an
   );
 });
 
-await test('Bankable Tama Toss smashes stage obstacles, boosts Red Pot, and runs free sticky respin', () => {
+await test('Machine-Builder draft offers 3 distinct upgrades and installed synergies fire on wins', () => {
+  const cab = new Cabinet(LEVELS[1], seeded(77));
+  const choices = cab.prepareDraft();
+  assert.equal(choices.length, 3);
+  assert.equal(new Set(choices).size, 3);
+
+  const pick = choices[0];
+  assert.ok(pick !== undefined);
+  assert.equal(cab.installUpgrade(pick), true);
+  assert.equal(cab.hasUpgrade(pick), true);
+  assert.equal(cab.stageIndex, 1);
+
+  // Install SOFT AJITAMA + DOUBLE SHOYU and set up adjacent Eggs & Shoyu
+  if (!cab.hasUpgrade('soft_ajitama')) cab.upgrades.push('soft_ajitama');
+  if (!cab.hasUpgrade('double_shoyu')) cab.upgrades.push('double_shoyu');
+  cab.loadStage(0);
+  const r0 = cab.grid[0];
+  const r1 = cab.grid[1];
+  assert.ok(r0 && r1);
+  r0[0] = { symbol: 'egg', mult: 1, double: false, obstacle: null };
+  r1[0] = { symbol: 'shoyu', mult: 1, double: false, obstacle: null };
+  r1[1] = { symbol: 'shoyu', mult: 1, double: false, obstacle: null };
+  cab.toggleHold(0);
+  cab.toggleHold(1);
+
+  // Force Shoyu in col 2 by holding 0,1 and verifying synergies fire on a Shoyu win
+  let fired = false;
+  for (let i = 0; i < 6; i += 1) {
+    if (cab.pullsLeft <= 0 || cab.isStageCleared()) break;
+    const out = cab.spin();
+    if (out && out.synergies.length > 0) {
+      fired = true;
+      assert.ok(out.synergies.every((s) => s.bonusYen > 0));
+      break;
+    }
+  }
+  assert.equal(fired, true);
+});
+
+await test('Bankable Tama Toss smashes obstacles and pays real Yen into shopYen', () => {
   const cab = new Cabinet(LEVELS[1], seeded(99));
   cab.loadStage(1);
   assert.equal(cab.fireTamaToss(), null);
 
   cab.tamaMeter = TAMA_METER_MAX;
   const pullsBefore = cab.pullsLeft;
-  const redBefore = cab.pots.red;
-
   const out = cab.fireTamaToss();
   assert.ok(out !== null);
   assert.equal(cab.pullsLeft, pullsBefore);
   assert.equal(cab.tamaMeter, 0);
   assert.ok(out.targets.some((tgt) => tgt.action === 'smash'));
-  assert.ok(out.totalPoints >= 150);
-  assert.ok(cab.pots.red >= redBefore || cab.bonus !== null);
+  assert.ok(out.totalPoints >= 180);
+  assert.equal(cab.shopYen, out.totalPoints);
 });
 
-await test('Triple-Pot Broth Link expands to 5x6, plays Hold & Spin, and awards points on finish', () => {
+await test('Triple-Pot Broth Link expands to 5x6 and adds real Yen directly into shopYen on finish', () => {
   const cab = new Cabinet(LEVELS[0], seeded(2026));
   cab.pots.red = POT_MAX;
   cab.pots.blue = POT_MAX;
@@ -165,7 +205,7 @@ await test('Triple-Pot Broth Link expands to 5x6, plays Hold & Spin, and awards 
   assert.equal(cab.bonus.activePots.length, 3);
   assert.equal(cab.bonus.respinsLeft, 4);
 
-  const scoreBefore = cab.score;
+  const tabBefore = cab.shopYen;
   let guard = 0;
   let lastOut: BonusSpinOutcome | null = null;
   while (!cab.bonus.finished && guard < 30) {
@@ -175,27 +215,34 @@ await test('Triple-Pot Broth Link expands to 5x6, plays Hold & Spin, and awards 
 
   assert.ok(lastOut !== null);
   assert.equal(lastOut.finished, true);
-  assert.ok(cab.score > scoreBefore);
+  assert.ok(cab.shopYen > tabBefore);
+  assert.equal(cab.shopYen - tabBefore, lastOut.payoutTotal);
 
   cab.closeBrothLink();
   assert.equal(cab.bonus, null);
 });
 
-await test('Spare-pull victory lap awards 350 pts per remaining pull', () => {
+await test('Spare-pull Kaedama tip pays ¥350 base and ¥450 with KAEDAMA +2 upgrade', () => {
   const cab = new Cabinet(LEVELS[0], seeded(5));
   cab.pullsLeft = 3;
   const start = cab.score;
   assert.equal(cab.consumeSparePull(), 350);
-  assert.equal(cab.consumeSparePull(), 350);
-  assert.equal(cab.pullsLeft, 1);
-  assert.equal(cab.score, start + 700);
+  cab.upgrades.push('kaedama_refill');
+  assert.equal(cab.consumeSparePull(), 450);
+  assert.equal(cab.score, start + 800);
 });
 
-await test('i18n dictionaries have matching keys across ja, ko, and he', () => {
+await test('i18n dictionaries cover all upgrades and have matching keys across ja, ko, and he', () => {
   const jaKeys = Object.keys(DICTS.ja ?? {}).sort();
   const koKeys = Object.keys(DICTS.ko ?? {}).sort();
   const heKeys = Object.keys(DICTS.he ?? {}).sort();
-  assert.ok(jaKeys.length >= 50);
+  assert.ok(jaKeys.length >= 100);
   assert.deepEqual(koKeys, jaKeys);
   assert.deepEqual(heKeys, jaKeys);
+  const jaDict = DICTS.ja;
+  assert.ok(jaDict !== undefined);
+  for (const up of UPGRADES) {
+    assert.ok((jaDict[up.name] ?? '').length > 0, `missing ja upgrade name: ${up.name}`);
+    assert.ok((jaDict[up.desc] ?? '').length > 0, `missing ja upgrade desc: ${up.desc}`);
+  }
 });

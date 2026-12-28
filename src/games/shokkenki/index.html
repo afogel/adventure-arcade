@@ -333,6 +333,120 @@
         font-size: 3.8cqw;
         padding: 0.55em 0.95em;
       }
+
+      #draft .panel {
+        width: 94%;
+        max-width: 94%;
+        padding: 2.6cqw 2.4cqw;
+      }
+
+      #draft .panel h1 {
+        font-size: 4.5cqw;
+        color: #ffd84d;
+        margin-bottom: 0.25em;
+      }
+
+      #draft-sub {
+        font-size: 2.15cqw;
+        color: #9ef0c0;
+        margin: 0 0 1.8cqw;
+        line-height: 1.4;
+      }
+
+      #draft-cards {
+        display: flex;
+        flex-direction: column;
+        gap: 1.6cqw;
+        margin-bottom: 1.8cqw;
+      }
+
+      .draft-card {
+        display: flex;
+        align-items: center;
+        gap: 2.4cqw;
+        width: 100%;
+        padding: 2cqw 2.2cqw;
+        text-align: start;
+        background: linear-gradient(180deg, #2e1836 0%, #1d1026 100%);
+        border: 0.55cqw solid #ffd84d;
+        border-radius: 1.8cqw;
+        color: #fff6e4;
+        font-family: inherit;
+        cursor: pointer;
+        box-shadow: 0 0.7cqw 0 rgba(0, 0, 0, 0.55);
+      }
+
+      .draft-card:hover,
+      .draft-card:focus-visible {
+        filter: brightness(1.14);
+        border-color: #ffffff;
+      }
+
+      .draft-card:active {
+        transform: translateY(0.5cqw);
+      }
+
+      .draft-icon {
+        width: 11cqw;
+        height: 11cqw;
+        flex: 0 0 auto;
+        image-rendering: pixelated;
+        background: #140a1c;
+        border: 0.4cqw solid #e6aa42;
+        border-radius: 1.2cqw;
+      }
+
+      .draft-body {
+        display: flex;
+        flex-direction: column;
+        gap: 0.7cqw;
+        min-width: 0;
+        flex: 1;
+      }
+
+      .draft-head {
+        display: flex;
+        align-items: center;
+        gap: 1.4cqw;
+        flex-wrap: wrap;
+      }
+
+      .draft-cat {
+        font-size: 1.8cqw;
+        padding: 0.3em 0.55em;
+        border-radius: 0.8cqw;
+        background: #ffd84d;
+        color: #240e06;
+      }
+
+      .draft-cat.cat-broth {
+        background: #f59e0b;
+      }
+
+      .draft-cat.cat-topping {
+        background: #4ade80;
+      }
+
+      .draft-cat.cat-machine {
+        background: #60a5fa;
+      }
+
+      .draft-name {
+        font-size: 2.6cqw;
+        color: #ffe878;
+      }
+
+      .draft-desc {
+        font-size: 2cqw;
+        line-height: 1.45;
+        color: #f8e8d8;
+      }
+
+      #draft-skip {
+        font-size: 2.3cqw;
+        padding: 0.55em 1.1em;
+        color: #e4d4f4;
+      }
     </style>
   </head>
   <body>
@@ -348,9 +462,9 @@
       <div id="hud">
         <div class="row">
           <span class="hud-pill"
-            ><small id="shop-hud">SHOP 1/6</small><span id="score">000000</span></span
+            ><small id="shop-hud">SHOP 1/6</small><span id="score">¥0</span></span
           >
-          <span class="hud-pill"><span id="pulls-val">PULLS 12</span></span>
+          <span class="hud-pill"><span id="pulls-val">PULLS 7</span></span>
           <span class="hud-btns">
             <button
               id="pause-btn"
@@ -389,37 +503,46 @@
           />
           <h1 data-i18n>Shokkenki!</h1>
           <p class="pink" data-i18n="pink">
-            Tokyo's neon ramen alleys.<br />Serve Ariel &amp; Arielle's cravings at the glowing
-            shokkenki machine!
+            Tokyo's neon ramen alleys.<br />Build a combo-cranking ramen vending machine with Ariel
+            &amp; Arielle!
           </p>
           <p class="goal" data-i18n="goal">
-            <span class="y">GOAL</span> fill <span class="g">ARIEL'S &amp; ARIELLE'S ORDER</span> at
-            all <span class="r">6 RAMEN SHOPS</span> before your pulls run out!
+            <span class="y">GOAL</span> beat all <span class="r">6 RAMEN SHOP TABS (¥)</span> —
+            draft <span class="g">MACHINE UPGRADES</span> after every shop to snowball huge combos!
           </p>
           <p class="rules" data-i18n="rules">
-            · Hit <span class="y">PULL!</span> (tap again to slam-stop). Tap reels to
-            <span class="y">HOLD</span>.<br />
-            · 3+ reels left-to-right <span class="g">LOCK IN PLACE</span> &amp; free-respin the
-            rest!<br />
+            · Tap reels to <span class="y">HOLD</span>, then <span class="y">PULL!</span> (tap again
+            to slam-stop).<br />
+            · 3+ reels left-to-right <span class="g">LOCK IN PLACE</span> &amp; fire your installed
+            <span class="g">SYNERGIES</span>!<br />
             · Pop the <span class="r">3 TOP BOWLS</span> for the
-            <span class="y">FREE 5x6 BONUS</span> (Broth Link)!<br />
-            · Fill Tama-chan's meter to fire <span class="b">TAMA TOSS!</span>
+            <span class="y">FREE 5x6 BONUS</span> — pays ¥ straight into your tab!<br />
+            · Fill Tama-chan's meter to blast obstacles with <span class="b">TAMA TOSS!</span>
           </p>
           <p class="keys" data-i18n="keys">
-            Keys: SPACE pull/stop, 1-5 hold reel, T Tama Toss, P pause
+            Keys: SPACE pull/stop, 1-5 hold reel (or 1-3 draft), T Tama Toss, P pause
           </p>
           <p class="pick" data-i18n>PICK A LEVEL</p>
           <div class="lvls">
             <button class="btn lvl l0" id="start" data-level="0" type="button" data-i18n>
-              MILD <span>x1</span><small data-i18n>+3 pulls</small>
+              MILD <span>x1</span><small data-i18n>+2 pulls</small>
             </button>
             <button class="btn lvl l1" data-level="1" type="button" data-i18n>
               UMAMI <span>x1.5</span><small data-i18n>standard</small>
             </button>
             <button class="btn lvl l2" data-level="2" type="button" data-i18n>
-              KAIJU <span>x2</span><small data-i18n>-2 pulls</small>
+              KAIJU <span>x2</span><small data-i18n>-1 pull</small>
             </button>
           </div>
+        </div>
+      </div>
+
+      <div class="overlay" id="draft" hidden>
+        <div class="panel">
+          <h1 data-i18n>UPGRADE YOUR MACHINE!</h1>
+          <p id="draft-sub"></p>
+          <div id="draft-cards"></div>
+          <button class="btn ghost" id="draft-skip" type="button" data-i18n>SKIP (+¥500)</button>
         </div>
       </div>
 
