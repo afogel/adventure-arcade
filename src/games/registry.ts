@@ -382,6 +382,20 @@ export const GAMES: readonly GameDef[] = [
     color: '#d92b2b',
     maxScore: 200_000,
   },
+  {
+    slug: 'pineandco',
+    title: 'Pine & Co!',
+    localTitle: '파인앤코',
+    tagline:
+      'Head-to-head Gangnam bartender race! Pour real Pine & Co drinks, introduce bar games, take a Geonbae shot, flip the 6x22 split-flap achievement board, and welcome Ariel & Arielle from the airport.',
+    country: 'korea',
+    stop: 'Gangnam',
+    flag: '🇰🇷',
+    emoji: '🍍',
+    color: '#d97706',
+    maxScore: 200_000,
+    landscape: true,
+  },
 ];
 
 export function findGame(slug: string | undefined): GameDef | undefined {
