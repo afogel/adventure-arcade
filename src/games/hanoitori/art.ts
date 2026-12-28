@@ -1,9 +1,9 @@
-// hanoitori: loads the pre-cut 16-bit SNES sprite atlases and helpers to paint cuts, specials, and portraits.
+// hanoitori: 16-bit SNES sprite atlas, cast portraits, and widescreen counter backdrop helpers.
 import { img } from '../engine/draw';
 import { BACKDROP_IMG, CAST_IMG, COVER_IMG, SPRITES_IMG } from './assets.js';
-import type { Special } from './rules';
+import type { CutId } from './config';
 
-export const SPRITE_CELL = 72; // 4x2 atlas => 288x144 (each cell is 72x72)
+export const SPRITE_CELL = 72; // 4x3 atlas => 288x216 (each cell is 72x72)
 export const CAST_CELL = 96; // 4x1 atlas => 384x96 (each portrait is 96x96)
 
 export const backdropImg = img(BACKDROP_IMG);
@@ -12,25 +12,30 @@ export const castImg = img(CAST_IMG);
 export const coverUri: string = COVER_IMG;
 
 /**
- * Column/row in SPRITES_IMG (4 cols x 2 rows):
- * Row 0: 0=momo (size 4), 1=tsukune (size 3), 2=negi (size 2), 3=shishito (size 1)
- * Row 1: 0=tare, 1=fan, 2=yuzu, 3=vip
+ * Atlas layout (4 cols x 3 rows):
+ * Row 0: 0=momo, 1=tsukune, 2=negi, 3=shishito
+ * Row 1: 0=tare brush, 1=bamboo uchiwa fan, 2=yuzu, 3=vip egg
+ * Row 2: 0=kawa (skin), 1=hatsu (heart), 2=tebasaki (wing), 3=ceramic tare pot
  */
-export function cutAtlasCol(size: number): number {
-  if (size === 4) return 0;
-  if (size === 3) return 1;
-  if (size === 2) return 2;
-  return 3;
+export function cutAtlasPos(cut: CutId): readonly [number, number] {
+  if (cut === 'momo') return [0, 0];
+  if (cut === 'tsukune') return [1, 0];
+  if (cut === 'shishito') return [3, 0];
+  if (cut === 'kawa') return [0, 2];
+  if (cut === 'hatsu') return [1, 2];
+  return [2, 2]; // tebasaki
 }
 
-export function specialAtlasCol(special: Exclude<Special, 'none'>): number {
-  if (special === 'tare') return 0;
-  if (special === 'fan') return 1;
-  if (special === 'yuzu') return 2;
-  return 3;
-}
+export const ICON_POS = {
+  negi: [2, 0] as const,
+  tareBrush: [0, 1] as const,
+  fan: [1, 1] as const,
+  yuzu: [2, 1] as const,
+  egg: [3, 1] as const,
+  tarePot: [3, 2] as const,
+};
 
-/** Draw sprite cell (col, row) from SPRITES_IMG centered at (cx, cy) with display size (dw, dh). */
+/** Draws sprite cell (col, row) centered at (cx, cy) with display dimensions (dw, dh). */
 export function drawSprite(
   ctx: CanvasRenderingContext2D,
   col: number,
@@ -52,6 +57,19 @@ export function drawSprite(
     dw,
     dh,
   );
+}
+
+/** Draws a yakitori cut icon centered at (cx, cy). */
+export function drawCut(
+  ctx: CanvasRenderingContext2D,
+  cut: CutId,
+  cx: number,
+  cy: number,
+  dw: number,
+  dh: number,
+): void {
+  const [col, row] = cutAtlasPos(cut);
+  drawSprite(ctx, col, row, cx, cy, dw, dh);
 }
 
 /** Portrait indices in CAST_IMG (4x1): 0=ariel, 1=arielle, 2=couple, 3=chef. */
@@ -78,7 +96,7 @@ export function drawCast(
   ctx.drawImage(castImg, col * CAST_CELL, 0, CAST_CELL, CAST_CELL, x, y, w, h);
 }
 
-/** Returns a PNG data URL of a single sprite cell (used for the title screen legend icons). */
+/** Returns a PNG data URL of a single sprite cell (used for title screen legend icons). */
 export function spriteIconUri(col: number, row: number): string {
   if (!spritesImg.complete || spritesImg.naturalWidth === 0) return '';
   const c = document.createElement('canvas');
@@ -97,18 +115,5 @@ export function spriteIconUri(col: number, row: number): string {
     SPRITE_CELL,
     SPRITE_CELL,
   );
-  return c.toDataURL('image/png');
-}
-
-/** Returns a PNG data URL of a single cast portrait (used in stage story cards). */
-export function castIconUri(who: CastKey): string {
-  if (!castImg.complete || castImg.naturalWidth === 0) return '';
-  const c = document.createElement('canvas');
-  c.width = CAST_CELL;
-  c.height = CAST_CELL;
-  const g = c.getContext('2d');
-  if (!g) return '';
-  const col = castIndex(who);
-  g.drawImage(castImg, col * CAST_CELL, 0, CAST_CELL, CAST_CELL, 0, 0, CAST_CELL, CAST_CELL);
   return c.toDataURL('image/png');
 }
