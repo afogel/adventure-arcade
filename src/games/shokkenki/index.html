@@ -25,25 +25,29 @@
       #hud {
         z-index: 2;
         padding: 1.4cqw 2cqw;
-        font-size: 2.9cqw;
+        font-size: 2.55cqw;
         white-space: nowrap;
         background: linear-gradient(180deg, rgba(16, 7, 20, 0.92), rgba(16, 7, 20, 0.45));
       }
 
       #hud .row {
-        gap: 1.2cqw;
+        gap: 1.4cqw;
       }
 
       .hud-pill {
         display: inline-flex;
         align-items: baseline;
-        gap: 1.2cqw;
+        gap: 1.1cqw;
         white-space: nowrap;
       }
 
       .hud-pill small {
-        font-size: 2cqw;
+        font-size: 1.9cqw;
         color: #ffbd8f;
+      }
+
+      #score {
+        color: #ffe878;
       }
 
       #pulls-val {
@@ -71,7 +75,7 @@
       #pause-btn {
         pointer-events: auto;
         font: inherit;
-        font-size: 2.7cqw;
+        font-size: 2.5cqw;
         color: var(--ink);
         background: #000a;
         border: 0.25em solid var(--ink);
@@ -156,8 +160,11 @@
       }
 
       #pull-sub {
-        font-size: 2.2cqw;
-        opacity: 0.92;
+        font-size: 1.85cqw;
+        line-height: 1.45;
+        text-align: center;
+        padding: 0 1cqw;
+        opacity: 0.94;
       }
 
       #tama-btn {
@@ -347,10 +354,10 @@
       }
 
       #draft-sub {
-        font-size: 2.15cqw;
+        font-size: 1.85cqw;
         color: #9ef0c0;
         margin: 0 0 1.8cqw;
-        line-height: 1.4;
+        line-height: 1.5;
       }
 
       #draft-cards {
@@ -363,7 +370,7 @@
       .draft-card {
         display: flex;
         align-items: center;
-        gap: 2.4cqw;
+        gap: 2.2cqw;
         width: 100%;
         padding: 2cqw 2.2cqw;
         text-align: start;
@@ -387,8 +394,8 @@
       }
 
       .draft-icon {
-        width: 11cqw;
-        height: 11cqw;
+        width: 10.5cqw;
+        height: 10.5cqw;
         flex: 0 0 auto;
         image-rendering: pixelated;
         background: #140a1c;
@@ -399,7 +406,7 @@
       .draft-body {
         display: flex;
         flex-direction: column;
-        gap: 0.7cqw;
+        gap: 0.75cqw;
         min-width: 0;
         flex: 1;
       }
@@ -407,16 +414,18 @@
       .draft-head {
         display: flex;
         align-items: center;
-        gap: 1.4cqw;
-        flex-wrap: wrap;
+        gap: 1cqw;
+        flex-wrap: nowrap;
       }
 
       .draft-cat {
-        font-size: 1.8cqw;
-        padding: 0.3em 0.55em;
+        font-size: 1.55cqw;
+        padding: 0.3em 0.5em;
         border-radius: 0.8cqw;
         background: #ffd84d;
         color: #240e06;
+        flex: 0 0 auto;
+        white-space: nowrap;
       }
 
       .draft-cat.cat-broth {
@@ -432,20 +441,67 @@
       }
 
       .draft-name {
-        font-size: 2.6cqw;
+        font-size: 2.2cqw;
         color: #ffe878;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
       }
 
       .draft-desc {
-        font-size: 2cqw;
+        font-size: 1.95cqw;
         line-height: 1.45;
         color: #f8e8d8;
       }
 
+      .draft-price {
+        margin-inline-start: auto;
+        font-size: 1.7cqw;
+        padding: 0.25em 0.5em;
+        border-radius: 0.8cqw;
+        background: #22c55e;
+        color: #052612;
+        flex: 0 0 auto;
+        white-space: nowrap;
+      }
+
+      .draft-price.paid {
+        background: #ffd84d;
+        color: #2b1204;
+      }
+
+      .draft-card:disabled {
+        opacity: 0.48;
+        cursor: default;
+        filter: grayscale(0.5);
+      }
+
+      #draft-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1.4cqw;
+        justify-content: center;
+      }
+
+      #draft-actions .btn {
+        font-size: 2.15cqw;
+        padding: 0.55em 0.85em;
+      }
+
+      #draft-actions .btn:disabled {
+        opacity: 0.42;
+        cursor: default;
+      }
+
       #draft-skip {
-        font-size: 2.3cqw;
-        padding: 0.55em 1.1em;
         color: #e4d4f4;
+      }
+
+      #draft-skip.next-ready {
+        background: linear-gradient(180deg, #6ee7b7 0%, #10b981 100%);
+        color: #052614;
+        border-color: #ffffff;
       }
     </style>
   </head>
@@ -507,17 +563,19 @@
             &amp; Arielle!
           </p>
           <p class="goal" data-i18n="goal">
-            <span class="y">GOAL</span> beat all <span class="r">6 RAMEN SHOP TABS (¥)</span> —
-            draft <span class="g">MACHINE UPGRADES</span> after every shop to snowball huge combos!
+            <span class="y">GOAL</span> beat all <span class="r">6 RAMEN SHOP TABS (¥)</span>!
+            Surplus ¥ fills your <span class="g">WALLET</span> to buy &amp; reroll
+            <span class="g">UPGRADES</span>!
           </p>
           <p class="rules" data-i18n="rules">
-            · Tap reels to <span class="y">HOLD</span>, then <span class="y">PULL!</span> (tap again
-            to slam-stop).<br />
-            · 3+ reels left-to-right <span class="g">LOCK IN PLACE</span> &amp; fire your installed
+            · <span class="y">HOLD</span> reels to aim <span class="y">1.5X</span> specials through
+            <span class="b">HOT 2X</span> slots!<br />
+            · 3+ reels left-to-right <span class="g">LOCK IN PLACE</span> &amp; fire your
             <span class="g">SYNERGIES</span>!<br />
             · Pop the <span class="r">3 TOP BOWLS</span> for the
-            <span class="y">FREE 5x6 BONUS</span> — pays ¥ straight into your tab!<br />
-            · Fill Tama-chan's meter to blast obstacles with <span class="b">TAMA TOSS!</span>
+            <span class="y">FREE 5x6 BONUS</span> — pays ¥ straight into your goal!<br />
+            · Tap <span class="y">PULL!</span> again to slam-stop, or fire
+            <span class="b">TAMA TOSS!</span>
           </p>
           <p class="keys" data-i18n="keys">
             Keys: SPACE pull/stop, 1-5 hold reel (or 1-3 draft), T Tama Toss, P pause
@@ -539,10 +597,14 @@
 
       <div class="overlay" id="draft" hidden>
         <div class="panel">
-          <h1 data-i18n>UPGRADE YOUR MACHINE!</h1>
+          <h1 data-i18n>UPGRADE SHOP</h1>
           <p id="draft-sub"></p>
           <div id="draft-cards"></div>
-          <button class="btn ghost" id="draft-skip" type="button" data-i18n>SKIP (+¥500)</button>
+          <div id="draft-actions">
+            <button class="btn ghost" id="draft-reroll" type="button">REROLL ¥300</button>
+            <button class="btn ghost" id="draft-pulls" type="button">+2 PULLS ¥450</button>
+            <button class="btn ghost" id="draft-skip" type="button" data-i18n>SKIP (+¥500)</button>
+          </div>
         </div>
       </div>
 
