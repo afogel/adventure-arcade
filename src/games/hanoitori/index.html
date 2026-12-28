@@ -17,6 +17,7 @@
         --red: #d9412e;
         --yellow: #ffd257;
         --panel: #22130e;
+        --ui: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
       }
 
       #stage {
@@ -29,18 +30,28 @@
         background: #140b08;
       }
 
+      /* Turn widescreen cabinet sideways on an upright phone so it fills the whole screen cleanly. */
+      @media (orientation: portrait) {
+        #stage {
+          width: min(100dvh, calc(100vw * 16 / 9));
+          height: min(100vw, calc(100dvh * 9 / 16));
+          transform: rotate(90deg);
+        }
+      }
+
       #game {
         display: block;
         width: 100%;
         height: 100%;
         background: #140b08;
+        image-rendering: auto;
       }
 
       #hud {
         z-index: 2;
         padding: calc(var(--u) * 1.1) calc(var(--u) * 2.2);
-        font-size: calc(var(--u) * 2.7);
-        background: linear-gradient(180deg, #120806e0 0%, #12080600 100%);
+        font-size: calc(var(--u) * 3);
+        background: linear-gradient(180deg, #120806e8 0%, #12080600 100%);
       }
       #hud .hud-right {
         display: flex;
@@ -48,15 +59,15 @@
         gap: calc(var(--u) * 1.4);
       }
       #hud small {
-        font-size: calc(var(--u) * 1.8);
+        font-size: calc(var(--u) * 2.1);
         color: #ffb88c;
-        margin-right: calc(var(--u) * 1);
+        margin-right: calc(var(--u) * 1.1);
       }
       #mute,
       #pause {
         pointer-events: auto;
         font: inherit;
-        font-size: calc(var(--u) * 2.1);
+        font-size: calc(var(--u) * 2.3);
         padding: 0.25em 0.55em;
         background: #331911e6;
         border: 0.2em solid var(--ink);
@@ -72,24 +83,24 @@
         position: absolute;
         inset: 0;
         z-index: 3;
-        padding: calc(var(--u) * 2.2);
-        background: #0d0604cc;
+        padding: calc(var(--u) * 2);
+        background: #0d0604d4;
       }
       .panel {
-        width: min(92%, calc(var(--u) * 140));
-        max-height: 95%;
-        padding: calc(var(--u) * 2.4) calc(var(--u) * 3.2);
-        border: calc(var(--u) * 0.7) solid var(--ink);
+        width: min(94%, calc(var(--u) * 146));
+        max-height: 96%;
+        padding: calc(var(--u) * 2.4) calc(var(--u) * 3);
+        border: calc(var(--u) * 0.65) solid var(--ink);
         box-shadow: calc(var(--u) * 0.9) calc(var(--u) * 0.9) 0 #000;
-        font-size: calc(var(--u) * 2.2);
-        line-height: 1.55;
+        font-size: calc(var(--u) * 2.4);
+        line-height: 1.5;
       }
 
-      /* Widescreen two-column title layout (nothing like Sakescade's tall stack!) */
+      /* Widescreen two-column title layout with crisp readable sans-serif rules */
       .title-grid {
         display: grid;
-        grid-template-columns: 0.92fr 1.28fr;
-        gap: calc(var(--u) * 3);
+        grid-template-columns: 0.88fr 1.32fr;
+        gap: calc(var(--u) * 2.8);
         align-items: center;
         text-align: start;
       }
@@ -115,49 +126,57 @@
         margin: 0 0 0.2em;
       }
       .panel .amber {
-        color: #ffb88c;
-        font-size: calc(var(--u) * 1.85);
-        line-height: 1.45;
+        font-family: var(--ui);
+        font-weight: 700;
+        color: #ffc59e;
+        font-size: calc(var(--u) * 2.55);
+        line-height: 1.35;
         margin: 0;
       }
       .panel .goal {
-        font-size: calc(var(--u) * 2.05);
-        line-height: 1.5;
+        font-family: var(--ui);
+        font-weight: 800;
+        font-size: calc(var(--u) * 2.85);
+        line-height: 1.35;
         color: var(--ink);
         border: calc(var(--u) * 0.4) dashed var(--yellow);
         background: #170b08;
-        padding: 0.5em 0.7em;
-        margin: 0 0 calc(var(--u) * 1.5);
+        padding: 0.45em 0.7em;
+        margin: 0 0 calc(var(--u) * 1.4);
       }
       .panel .rules {
-        font-size: calc(var(--u) * 1.82);
-        line-height: 1.55;
-        margin: 0 0 calc(var(--u) * 1.4);
+        font-family: var(--ui);
+        font-weight: 600;
+        font-size: calc(var(--u) * 2.55);
+        line-height: 1.42;
+        margin: 0 0 calc(var(--u) * 1.3);
       }
       .cut-strip {
         display: flex;
         justify-content: space-between;
         gap: calc(var(--u) * 0.8);
-        margin: 0 0 calc(var(--u) * 1.6);
-        padding: calc(var(--u) * 0.8) calc(var(--u) * 1);
+        margin: 0 0 calc(var(--u) * 1.5);
+        padding: calc(var(--u) * 0.7) calc(var(--u) * 1.2);
         background: #170b08;
-        border: calc(var(--u) * 0.25) solid #fff4df33;
+        border: calc(var(--u) * 0.25) solid #fff4df38;
       }
       .cut-chip {
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: calc(var(--u) * 0.35);
-        font-size: calc(var(--u) * 1.35);
-        color: #ffb88c;
+        gap: calc(var(--u) * 0.3);
+        font-family: var(--ui);
+        font-weight: 800;
+        font-size: calc(var(--u) * 2.2);
+        color: #ffd257;
       }
       .cut-chip img {
-        width: calc(var(--u) * 5.2);
-        height: calc(var(--u) * 5.2);
+        width: calc(var(--u) * 5.6);
+        height: calc(var(--u) * 5.6);
         image-rendering: pixelated;
       }
       .panel .pick {
-        font-size: calc(var(--u) * 2.1);
+        font-size: calc(var(--u) * 2.3);
         margin: 0 0 calc(var(--u) * 1);
         text-align: center;
       }
@@ -165,9 +184,9 @@
         gap: calc(var(--u) * 1.5);
       }
       .btn.lvl {
-        font-size: calc(var(--u) * 1.75);
-        line-height: 1.35;
-        padding: 0.7em 0.15em;
+        font-size: calc(var(--u) * 2);
+        line-height: 1.3;
+        padding: 0.65em 0.2em;
         border-width: calc(var(--u) * 0.45);
         box-shadow: calc(var(--u) * 0.5) calc(var(--u) * 0.5) 0 #000;
         color: #1f0e06;
@@ -177,37 +196,45 @@
       }
       .lvl small {
         display: block;
-        font-size: calc(var(--u) * 1.45);
-        margin-top: 0.3em;
-        opacity: 0.9;
+        font-family: var(--ui);
+        font-weight: 800;
+        font-size: calc(var(--u) * 2.15);
+        margin-top: 0.25em;
+        opacity: 0.95;
       }
 
       /* Pause & Over panels */
       .panel.compact {
-        width: min(82%, calc(var(--u) * 102));
+        width: min(84%, calc(var(--u) * 108));
       }
       .panel.compact h1 {
-        font-size: calc(var(--u) * 4.4);
+        font-size: calc(var(--u) * 4.5);
       }
       .panel .big {
-        font-size: calc(var(--u) * 6.2);
+        font-size: calc(var(--u) * 6.5);
         margin: 0.15em 0;
       }
       .panel .rank {
-        color: #ffb88c;
-        font-size: calc(var(--u) * 2.4);
+        font-family: var(--ui);
+        font-weight: 800;
+        color: #ffc59e;
+        font-size: calc(var(--u) * 3.1);
         margin: 0 0 0.25em;
       }
       .panel .sub {
-        font-size: calc(var(--u) * 1.9);
+        font-family: var(--ui);
+        font-weight: 700;
+        font-size: calc(var(--u) * 2.65);
         color: #f5dec2;
-        margin: 0 0 0.5em;
+        margin: 0 0 0.45em;
       }
       .panel .story {
-        font-size: calc(var(--u) * 1.95);
-        line-height: 1.55;
+        font-family: var(--ui);
+        font-weight: 600;
+        font-size: calc(var(--u) * 2.6);
+        line-height: 1.45;
         border: calc(var(--u) * 0.35) dashed #fff4df66;
-        padding: 0.55em 0.75em;
+        padding: 0.55em 0.8em;
         margin: 0 0 calc(var(--u) * 1.8);
       }
       .actions {
@@ -223,7 +250,7 @@
         color: #1f0e06;
       }
       .btn.ghost {
-        font-size: calc(var(--u) * 2.4);
+        font-size: calc(var(--u) * 2.5);
         background: #47281e;
         color: var(--ink);
         margin-left: 0;
