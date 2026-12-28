@@ -14,7 +14,6 @@ import {
 import { muteButton, unlockAudio } from '../engine/audio';
 import { buttonById, byId, canvasById, context2d } from '../engine/dom';
 import { clamp, lerp, pixelPainter, prefersReducedMotion, textPainter } from '../engine/draw';
-import { worldPoint } from '../engine/input';
 import { startLoop } from '../engine/loop';
 import { createPause } from '../engine/pause';
 import {
@@ -68,6 +67,47 @@ ctx.imageSmoothingEnabled = false;
 const px = pixelPainter(ctx);
 const txt = textPainter(ctx);
 const reduceMotion = prefersReducedMotion();
+
+const UI_FONT = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
+/**
+ * Crisp high-contrast bold sans-serif UI text (renders at native 1280x720 canvas resolution
+ * so every cut name, cook time, order ticket, and action pill is effortlessly legible even on phones).
+ */
+function uiTxt(
+  s: string,
+  x: number,
+  y: number,
+  color: string,
+  size = 9,
+  align: CanvasTextAlign = 'left',
+  shadow = true,
+): void {
+  ctx.font = `800 ${String(size)}px ${UI_FONT}`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'top';
+  if (shadow) {
+    ctx.fillStyle = '#000000cc';
+    ctx.fillText(s, x + 0.7, y + 0.9);
+  }
+  ctx.fillStyle = color;
+  ctx.fillText(s, x, y);
+}
+
+/** Maps a pointer client coordinate into 640x360 world pixels, accounting for 90° portrait turn. */
+function canvasPoint(e: { readonly clientX: number; readonly clientY: number }): {
+  x: number;
+  y: number;
+} {
+  const box = canvas.getBoundingClientRect();
+  if (box.width <= 0 || box.height <= 0) return { x: WIDTH / 2, y: HEIGHT / 2 };
+  const rx = (e.clientX - box.left) / box.width;
+  const ry = (e.clientY - box.top) / box.height;
+  const turned = canvas.clientWidth > canvas.clientHeight !== box.width > box.height;
+  const u = turned ? ry : rx;
+  const v = turned ? 1 - rx : ry;
+  return { x: u * WIDTH, y: v * HEIGHT };
+}
 
 function imgById(id: string): HTMLImageElement {
   const el = byId(id);
@@ -146,11 +186,11 @@ function slotCenter(slot: number): { x: number; y: number } {
 }
 
 function guestPlateCenter(guest: GuestId): { x: number; y: number } {
-  return guest === 'ariel' ? { x: 182, y: 66 } : { x: 458, y: 66 };
+  return guest === 'ariel' ? { x: 183, y: 61 } : { x: 457, y: 61 };
 }
 
 function stickCupCenter(): { x: number; y: number } {
-  return { x: 390, y: 80 };
+  return { x: 392, y: 81 };
 }
 
 /* ---------- game & VFX state ---------- */
@@ -275,7 +315,7 @@ function setToast(text: string, seconds = 2.0): void {
   toastTimer = seconds;
 }
 
-function addPopup(text: string, x: number, y: number, color = '#fff4df', size = 6): void {
+function addPopup(text: string, x: number, y: number, color = '#fff4df', size = 10): void {
   popups.push({ text, x, y, color, size, age: 0, life: 0.95 });
 }
 
@@ -327,7 +367,7 @@ function handleEvents(events: readonly GrillEvent[]): void {
           c.x,
           c.y - 16,
           ev.perfect ? '#b8ff85' : '#ffd257',
-          5.5,
+          10,
         );
         spawnParticles(c.x, c.y, '#ffe066', ev.perfect ? 12 : 6, 90);
         break;
@@ -340,7 +380,7 @@ function handleEvents(events: readonly GrillEvent[]): void {
           c.x,
           c.y - 18,
           ev.glazed ? '#ffae33' : '#ffd257',
-          6,
+          10.5,
         );
         spawnParticles(c.x, c.y, ev.glazed ? '#ff922b' : '#ffd257', 12, 50);
         break;
@@ -349,7 +389,7 @@ function handleEvents(events: readonly GrillEvent[]): void {
         sfx.dip();
         tareBounce = 1;
         const c = slotCenter(ev.slot);
-        addPopup('TARE DIP!', c.x, c.y - 16, '#ffb84d', 6);
+        addPopup('TARE DIP!', c.x, c.y - 16, '#ffb84d', 10.5);
         spawnParticles(
           RECT.tarePot.x + RECT.tarePot.w / 2,
           RECT.tarePot.y + 42,
@@ -362,7 +402,7 @@ function handleEvents(events: readonly GrillEvent[]): void {
       case 'charred': {
         sfx.char();
         const c = slotCenter(ev.slot);
-        addPopup('CHARRED!', c.x, c.y - 14, '#ff6b57', 6);
+        addPopup('CHARRED!', c.x, c.y - 14, '#ff6b57', 10.5);
         spawnParticles(c.x, c.y, '#6e655f', 14, -20);
         if (!reduceMotion) shake = Math.max(shake, 3.5);
         break;
@@ -392,7 +432,7 @@ function handleEvents(events: readonly GrillEvent[]): void {
           : ev.perfectRhythm
             ? `RHYTHM! +${String(ev.points)}`
             : `+${String(ev.points)}`;
-        addPopup(label, to.x, to.y - 16, ev.perfectRhythm ? '#b8ff85' : '#ffd257', 6);
+        addPopup(label, to.x, to.y - 16, ev.perfectRhythm ? '#b8ff85' : '#ffd257', 10.5);
         spawnParticles(
           to.x,
           to.y,
@@ -438,7 +478,7 @@ function handleEvents(events: readonly GrillEvent[]): void {
       }
       case 'fan_ready': {
         sfx.fanReady();
-        setToast('UCHIWA FAN READY! Tap fan or press SPACE for a Coal Surge!', 3.2);
+        setToast('UCHIWA FAN READY! Tap the Fan or press SPACE for Coal Surge!', 3.2);
         break;
       }
       case 'fan_surge': {
@@ -478,7 +518,7 @@ function handleEvents(events: readonly GrillEvent[]): void {
       case 'order_expired': {
         sfx.nope();
         const c = guestPlateCenter(ev.guest);
-        addPopup('SWITCHED ORDER', c.x, c.y - 12, '#ff8e7a', 5);
+        addPopup('NEW ORDER', c.x, c.y - 12, '#ff8e7a', 9.5);
         break;
       }
       case 'shift_end': {
@@ -664,7 +704,7 @@ function cutIndexAt(wx: number, wy: number): number {
 canvas.addEventListener('pointerdown', (e) => {
   if (phase !== 'play' || pause.paused) return;
   unlockAudio();
-  const pt = worldPoint(canvas, e, WIDTH, HEIGHT);
+  const pt = canvasPoint(e);
 
   // 1. Bamboo Fan Overdrive button
   if (hitRect(pt.x, pt.y, RECT.fanBtn)) {
@@ -758,7 +798,7 @@ canvas.addEventListener('pointerdown', (e) => {
 
 canvas.addEventListener('pointermove', (e) => {
   if (!drag || phase !== 'play' || pause.paused) return;
-  const pt = worldPoint(canvas, e, WIDTH, HEIGHT);
+  const pt = canvasPoint(e);
   drag.x = pt.x;
   drag.y = pt.y;
   if (Math.hypot(pt.x - drag.startX, pt.y - drag.startY) > 10) {
@@ -772,7 +812,7 @@ canvas.addEventListener('pointerup', (e) => {
   drag = null;
   if (phase !== 'play' || pause.paused) return;
 
-  const pt = worldPoint(canvas, e, WIDTH, HEIGHT);
+  const pt = canvasPoint(e);
 
   if (current.kind === 'cut') {
     if (current.moved) {
@@ -972,13 +1012,11 @@ function drawHorizontalSkewer(
   // Draw the cut pieces along the horizontal bamboo shaft
   const preSkewered = cut === 'kawa' || cut === 'hatsu' || cut === 'tebasaki';
   if (preSkewered) {
-    // Rotate the diagonal Flow skewer sprite ~38 deg clockwise so it lies horizontally along the shaft
     ctx.save();
     ctx.rotate(0.68);
     drawCut(ctx, cut, 2, 0, 56, 56);
     ctx.restore();
   } else {
-    // Thread 3 plump pieces of momo / tsukune / shishito along the horizontal bamboo stick
     const offsets = [-19, 3, 25];
     for (const ox of offsets) {
       drawCut(ctx, cut, ox, -1, 28, 28);
@@ -996,7 +1034,6 @@ function drawHorizontalSkewer(
     ctx.globalAlpha = state === 'glazed_golden' ? 0.34 : 0.24;
     px('#d9680c', -34, -13, 70, 26);
     ctx.restore();
-    // Specular tare shine highlights
     px('#fff4c4cc', -16, -8, 9, 2);
     px('#fff4c4cc', 8, -7, 10, 2);
   } else if (state === 'charred') {
@@ -1014,75 +1051,73 @@ function drawGuestSeat(g: Guest, box: RectBox, portraitOnLeft: boolean): void {
   const urgent = g.eating <= 0 && g.order.wait >= g.order.maxWait * 0.7;
 
   // Cedar counter card
-  px('#1c0e09e8', box.x, box.y, box.w, box.h);
-  px(ready ? '#8fd14f' : urgent ? '#ff5c42' : '#d9a45baa', box.x, box.y, box.w, 1.5);
+  px('#1c0e09f0', box.x, box.y, box.w, box.h);
+  px(ready ? '#8fd14f' : urgent ? '#ff5c42' : '#d9a45baa', box.x, box.y, box.w, 2);
   px('#6e4427aa', box.x, box.y + box.h - 1.5, box.w, 1.5);
 
   const portX = portraitOnLeft ? box.x + 5 : box.x + box.w - 57;
-  const portY = box.y + 18;
+  const portY = box.y + 20;
   const bounce =
     g.moodTimer > 0 && (g.mood === 'happy' || g.mood === 'excited')
       ? Math.abs(Math.sin(clock * 10)) * 2.5
       : 0;
   const castKey: CastKey = grill.streak >= 4 && g.mood === 'excited' ? 'couple' : g.id;
 
-  // Portrait frame
+  // Portrait frame + crisp bold name
   px('#2e1810', portX - 1, portY - 1 - bounce, 54, 54);
   px(ready ? '#b8ff85' : '#ffd257', portX - 1, portY - 1 - bounce, 54, 1.5);
   drawCast(ctx, castKey, portX, portY - bounce, 52, 52);
-  txt(g.name, portX + 26, box.y + 5, '#ffd257', 5, 'center');
+  uiTxt(g.name, portX + 26, box.y + 5, '#ffd257', 9.5, 'center');
 
   // Wooden hanging fuda order ticket
-  const fudaX = portraitOnLeft ? box.x + 65 : box.x + 68;
-  const fudaY = box.y + 6;
-  const fudaW = 72;
-  const fudaH = 72;
+  const fudaX = portraitOnLeft ? box.x + 64 : box.x + 66;
+  const fudaY = box.y + 5;
+  const fudaW = 74;
+  const fudaH = 74;
   const def = CUT_MAP[g.order.cut];
 
   px('#382012', fudaX, fudaY, fudaW, fudaH);
   px('#e6bf83', fudaX + 1.5, fudaY + 1.5, fudaW - 3, fudaH - 3);
-  px('#2b170e', fudaX + 3, fudaY + 3, fudaW - 6, fudaH - 6);
+  px('#26140c', fudaX + 3, fudaY + 3, fudaW - 6, fudaH - 6);
 
   // Order style ribbon at top of fuda (TARE 2x vs SHIO)
   const isTare = g.order.style === 'tare';
-  px(isTare ? '#c95c14' : '#355c78', fudaX + 4, fudaY + 4, fudaW - 8, 12);
-  txt(isTare ? 'TARE 2x' : 'SHIO', fudaX + fudaW / 2, fudaY + 8, '#fff8e6', 4.5, 'center');
+  px(isTare ? '#c95c14' : '#2d5c7a', fudaX + 4, fudaY + 4, fudaW - 8, 14);
+  uiTxt(isTare ? 'TARE 2x' : 'SHIO', fudaX + fudaW / 2, fudaY + 6, '#fff8e6', 9, 'center');
 
-  // Requested cut sprite + name + cook time
-  drawCut(ctx, g.order.cut, fudaX + fudaW / 2, fudaY + 31, 28, 28);
-  txt(def.name, fudaX + fudaW / 2, fudaY + 48, '#fff4df', 4.5, 'center');
-  txt(def.speedTag, fudaX + fudaW / 2, fudaY + 56, def.accent, 4, 'center');
+  // Requested cut sprite + big crisp cut name & cook time
+  drawCut(ctx, g.order.cut, fudaX + fudaW / 2, fudaY + 31, 26, 26);
+  uiTxt(def.name, fudaX + fudaW / 2, fudaY + 44, '#fff8e6', 9.5, 'center');
+  uiTxt(def.speedTag, fudaX + fudaW / 2, fudaY + 54.5, def.accent, 8.5, 'center');
 
   // Patience bar along bottom of fuda
   const patPct = clamp(1 - g.order.wait / Math.max(1, g.order.maxWait), 0, 1);
-  px('#170b08', fudaX + 5, fudaY + 64, fudaW - 10, 4);
+  px('#120705', fudaX + 5, fudaY + 65, fudaW - 10, 5);
   px(
     patPct > 0.45 ? '#8fd14f' : patPct > 0.22 ? '#ffd257' : '#ff4d38',
     fudaX + 5,
-    fudaY + 64,
+    fudaY + 65,
     Math.round((fudaW - 10) * patPct),
-    4,
+    5,
   );
 
   // Ceramic eating plate + Rhythm Cadence ring!
   const plateC = guestPlateCenter(g.id);
   ctx.save();
-  // Outer ceramic plate
   ctx.fillStyle = '#332520';
   ctx.beginPath();
-  ctx.arc(plateC.x, plateC.y, 24, 0, Math.PI * 2);
+  ctx.arc(plateC.x, plateC.y, 23, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#f2e8d5';
+  ctx.fillStyle = '#f5ecd9';
   ctx.beginPath();
-  ctx.arc(plateC.x, plateC.y, 21, 0, Math.PI * 2);
+  ctx.arc(plateC.x, plateC.y, 20, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#d9ccb2';
+  ctx.fillStyle = '#dfd2b8';
   ctx.beginPath();
-  ctx.arc(plateC.x, plateC.y, 16, 0, Math.PI * 2);
+  ctx.arc(plateC.x, plateC.y, 15, 0, Math.PI * 2);
   ctx.fill();
 
   if (g.eating > 0 && g.eatingCut !== null) {
-    // Bite-down progress ring + skewer shrinking on plate
     const remain = clamp(g.eating / Math.max(0.1, g.eatTotal), 0, 1);
     drawCut(
       ctx,
@@ -1093,92 +1128,91 @@ function drawGuestSeat(g: Guest, box: RectBox, portraitOnLeft: boolean): void {
       22 * (0.55 + remain * 0.45),
     );
     ctx.strokeStyle = '#ff9a3c';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.5;
     ctx.beginPath();
-    ctx.arc(plateC.x, plateC.y, 22, -Math.PI / 2, -Math.PI / 2 + remain * Math.PI * 2);
+    ctx.arc(plateC.x, plateC.y, 21.5, -Math.PI / 2, -Math.PI / 2 + remain * Math.PI * 2);
     ctx.stroke();
-    txt('EATING', plateC.x, plateC.y + 27, '#ffb88c', 4, 'center');
+    uiTxt('EATING', plateC.x, plateC.y + 26, '#ffc59e', 8.5, 'center');
   } else if (ready) {
-    // Golden-green PERFECT RHYTHM cadence window!
     const frac = clamp(g.cadenceWindow / Math.max(0.1, g.cadenceMax), 0, 1);
     const pulse = 0.65 + Math.sin(clock * 12) * 0.35;
     ctx.strokeStyle = `rgba(143, 209, 79, ${String(pulse)})`;
-    ctx.lineWidth = 3.5;
+    ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.arc(plateC.x, plateC.y, 22, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+    ctx.arc(plateC.x, plateC.y, 21.5, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
     ctx.stroke();
-    txt('READY!', plateC.x, plateC.y - 3, '#1e4214', 4.5, 'center');
-    txt('RHYTHM!', plateC.x, plateC.y + 27, '#b8ff85', 4, 'center');
+    uiTxt('READY!', plateC.x, plateC.y - 5, '#193b10', 9, 'center', false);
+    uiTxt('RHYTHM!', plateC.x, plateC.y + 26, '#b8ff85', 8.5, 'center');
   } else {
-    txt('WAITING', plateC.x, plateC.y + 27, urgent ? '#ff6b57' : '#d9c5a8', 4, 'center');
+    uiTxt('WAITING', plateC.x, plateC.y + 26, urgent ? '#ff6b57' : '#e0ccb0', 8.5, 'center');
   }
   ctx.restore();
 
-  // Speech reaction bubble
+  // Crisp speech reaction bubble
   if (g.bubbleTimer > 0 && g.bubble) {
     const bx = portX + 26;
-    const by = box.y + 71;
-    px('#fff8e6', bx - 34, by - 5, 68, 11);
-    px('#1b0d08', bx - 33, by - 4, 66, 9);
-    txt(g.bubble, bx, by - 2, '#ffd257', 3.8, 'center');
+    const by = box.y + 72;
+    px('#fff8e6', bx - 36, by - 7, 72, 14);
+    px('#1b0d08', bx - 35, by - 6, 70, 12);
+    uiTxt(g.bubble, bx, by - 4.5, '#ffd257', 8, 'center', false);
   }
 }
 
 function drawCenterBoard(): void {
   const b = RECT.centerBoard;
-  px('#1b0d08ee', b.x, b.y, b.w, b.h);
-  px('#ffd257aa', b.x, b.y, b.w, 1.5);
+  px('#1b0d08f2', b.x, b.y, b.w, b.h);
+  px('#ffd257cc', b.x, b.y, b.w, 2);
   px('#ffd25766', b.x, b.y + b.h - 1.5, b.w, 1.5);
 
-  // Top row: Wave name + Shift Countdown Clock
+  // Top row: Wave name + big crisp Shift Countdown Clock
   const waveDef = WAVES[grill.wave - 1] ?? WAVES[0];
-  txt(waveDef.name, b.x + 8, b.y + 6, '#ffb88c', 5, 'left');
+  uiTxt(waveDef.name, b.x + 8, b.y + 6, '#ffc59e', 9.5, 'left');
   const timeUrgent = grill.timeLeft <= 20;
   const clockCol = timeUrgent && Math.floor(clock * 5) % 2 === 0 ? '#ff553d' : '#fff8e6';
-  txt(formatClock(grill.timeLeft), b.x + b.w - 8, b.y + 5, clockCol, 6.5, 'right');
+  uiTxt(formatClock(grill.timeLeft), b.x + b.w - 8, b.y + 4, clockCol, 12, 'right');
 
-  // Middle row: Bright explicit GOAL stick cup progress bar
+  // Middle row: Tall high-contrast GOAL stick cup progress bar
   const barX = b.x + 8;
-  const barY = b.y + 21;
+  const barY = b.y + 22;
   const barW = b.w - 16;
   const pct = clamp(grill.sticksServed / Math.max(1, level.goalSticks), 0, 1);
-  px('#331a12', barX, barY, barW, 16);
+  px('#331a12', barX, barY, barW, 19);
   if (pct > 0) {
-    px(grill.goalMet ? '#5fb842' : '#d98926', barX + 1, barY + 1, Math.round((barW - 2) * pct), 14);
+    px(grill.goalMet ? '#4ba836' : '#cc7b1d', barX + 1, barY + 1, Math.round((barW - 2) * pct), 17);
   }
-  px(grill.goalMet ? '#b8ff85' : '#ffd257', barX, barY, barW, 1);
-  px(grill.goalMet ? '#b8ff85' : '#ffd25788', barX, barY + 15, barW, 1);
+  px(grill.goalMet ? '#b8ff85' : '#ffd257', barX, barY, barW, 1.5);
+  px(grill.goalMet ? '#b8ff85' : '#ffd25788', barX, barY + 17.5, barW, 1.5);
 
-  txt(grill.goalMet ? 'ENCORE BONUS!' : t('GOAL'), barX + 5, barY + 5, '#fff8e6', 5, 'left');
-  txt(
+  uiTxt(grill.goalMet ? 'ENCORE!' : t('GOAL'), barX + 6, barY + 4.5, '#fff8e6', 9.5, 'left');
+  uiTxt(
     `${String(grill.sticksServed)}/${String(level.goalSticks)} STICKS`,
-    barX + barW - 5,
-    barY + 5,
+    barX + barW - 6,
+    barY + 4.5,
     grill.goalMet ? '#d8ffad' : '#ffd257',
-    5,
+    9.5,
     'right',
   );
 
-  // Bottom-left: Rhythm Streak & Fever meter
+  // Bottom-left: Rhythm Streak & Multiplier
   const fever = grill.streak >= 4;
-  px(fever ? '#592012' : '#2a150e', b.x + 8, b.y + 43, 126, 34);
-  px(fever ? '#ffd257' : '#ffffff33', b.x + 8, b.y + 43, 126, 1);
-  txt('RHYTHM STREAK', b.x + 14, b.y + 48, '#ffb88c', 4, 'left');
+  px(fever ? '#592012' : '#2a150e', b.x + 8, b.y + 46, 126, 32);
+  px(fever ? '#ffd257' : '#ffffff38', b.x + 8, b.y + 46, 126, 1);
+  uiTxt('RHYTHM STREAK', b.x + 14, b.y + 49, '#ffc59e', 8, 'left');
   const multStr = `${grill.streakMultiplier().toFixed(1)}x`;
-  txt(
+  uiTxt(
     grill.streak > 0
       ? fever
         ? `FEVER! ${multStr}`
         : `x${String(grill.streak)} (${multStr})`
       : 'SERVE ON READY!',
     b.x + 14,
-    b.y + 60,
-    fever ? '#ffe854' : grill.streak > 0 ? '#b8ff85' : '#d9c5a8',
-    5,
+    b.y + 61,
+    fever ? '#ffe854' : grill.streak > 0 ? '#b8ff85' : '#e6d3b8',
+    9.5,
     'left',
   );
 
-  // Bottom-right: Ceramic Kushi-ire (Bamboo Stick Cup) physically filling up with eaten sticks!
+  // Bottom-right: Ceramic Kushi-ire (Bamboo Stick Cup) filling up with eaten sticks!
   const cup = stickCupCenter();
   const bounce = Math.sin(cupBounce * Math.PI) * 3;
   const visibleSticks = Math.min(28, grill.sticksServed);
@@ -1188,38 +1222,35 @@ function drawCenterBoard(): void {
     const stickH = 18 + (i % 4) * 3;
     ctx.save();
     ctx.strokeStyle = i % 2 === 0 ? '#f0cf92' : '#d6ae6c';
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.7;
     ctx.beginPath();
     ctx.moveTo(cup.x + spread * 1.4, cup.y - bounce);
     ctx.lineTo(cup.x + spread * 2.1 + tilt, cup.y - stickH - bounce);
     ctx.stroke();
     ctx.restore();
   }
-  // Ceramic cup body
-  px('#1f120c', cup.x - 16, cup.y - 6 - bounce, 32, 24);
-  px('#7a3e24', cup.x - 14, cup.y - 4 - bounce, 28, 20);
-  px('#a85b35', cup.x - 12, cup.y - 2 - bounce, 8, 16);
-  px('#d9a45b', cup.x - 16, cup.y - 6 - bounce, 32, 3);
-  txt(String(grill.sticksServed), cup.x, cup.y + 4 - bounce, '#fff8e6', 5.5, 'center');
+  px('#1f120c', cup.x - 18, cup.y - 7 - bounce, 36, 25);
+  px('#7a3e24', cup.x - 16, cup.y - 5 - bounce, 32, 21);
+  px('#a85b35', cup.x - 14, cup.y - 3 - bounce, 9, 17);
+  px('#d9a45b', cup.x - 18, cup.y - 7 - bounce, 36, 3);
+  uiTxt(String(grill.sticksServed), cup.x, cup.y + 1 - bounce, '#fff8e6', 11, 'center');
 }
 
 function drawMarudoriBoard(): void {
   const b = RECT.prepBoard;
-  // Warm hinoki cutting board panel
-  px('#22130ce8', b.x, b.y, b.w, b.h);
-  px('#e5ba7d99', b.x, b.y, b.w, 2);
+  px('#22130cf0', b.x, b.y, b.w, b.h);
+  px('#e5ba7daa', b.x, b.y, b.w, 2);
   px('#754a29', b.x, b.y + b.h - 2, b.w, 2);
 
-  // Whole-bird Marudori progress header
+  // Clean bold Whole-bird Marudori progress header
   const totalBird = CUTS.length * BIRD_STOCK_PER_CUT;
   const left = grill.birdRemaining();
   const used = totalBird - left;
-  txt(`BIRD #${String(grill.birdNumber)}`, b.x + 7, b.y + 6, '#ffd257', 5, 'left');
-  txt(`${String(used)}/${String(totalBird)}`, b.x + b.w - 7, b.y + 6, '#b8ff85', 4.5, 'right');
+  uiTxt(`BIRD #${String(grill.birdNumber)}`, b.x + 7, b.y + 5, '#ffd257', 10, 'left');
+  uiTxt(`${String(used)}/${String(totalBird)}`, b.x + b.w - 7, b.y + 5, '#b8ff85', 10, 'right');
 
-  px('#140a07', b.x + 6, b.y + 18, b.w - 12, 9);
-  px('#4b8c32', b.x + 7, b.y + 19, Math.round((b.w - 14) * (used / totalBird)), 7);
-  txt('MARUDORI', b.x + b.w / 2, b.y + 20.5, '#fff4df', 3.8, 'center');
+  px('#120806', b.x + 6, b.y + 20, b.w - 12, 7);
+  px('#6bc447', b.x + 7, b.y + 21, Math.round((b.w - 14) * (used / totalBird)), 5);
 
   const arielWant = grill.guests.ariel.order.cut;
   const arielleWant = grill.guests.arielle.order.cut;
@@ -1236,44 +1267,48 @@ function drawMarudoriBoard(): void {
     const empty = stock <= 0 && !wanted;
 
     // Card surface
-    px(empty ? '#170d0a' : wanted ? '#3d2114' : '#2a1811', r.x, r.y, r.w, r.h);
+    px(empty ? '#160c09' : wanted ? '#3f2214' : '#2a1710', r.x, r.y, r.w, r.h);
     if (wanted) {
-      const glow = 0.55 + Math.sin(clock * 7 + i) * 0.35;
+      const glow = 0.65 + Math.sin(clock * 7 + i) * 0.35;
       ctx.save();
       ctx.strokeStyle = `rgba(255, 210, 87, ${String(glow)})`;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 2;
       ctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
       ctx.restore();
     } else {
-      px('#ffffff24', r.x, r.y, r.w, 1);
+      px('#ffffff28', r.x, r.y, r.w, 1);
     }
 
-    // Key number + Stock badge
-    txt(String(i + 1), r.x + 5, r.y + 4, '#ffffff66', 4, 'left');
-    txt(`x${String(stock)}`, r.x + r.w - 4, r.y + 4, stock > 0 ? '#fff4df' : '#ff6b57', 4, 'right');
+    // Requested guest tag (top-left) + bold Stock count (top-right)
+    if (wanted) {
+      const tag = wantedByAriel && wantedByArielle ? 'BOTH' : wantedByAriel ? 'ARIEL' : 'ARIELLE';
+      px('#ffd257', r.x + 2, r.y + 2, 42, 12);
+      uiTxt(tag, r.x + 23, r.y + 3.5, '#1a0b05', 8, 'center', false);
+    }
+    uiTxt(
+      `x${String(stock)}`,
+      r.x + r.w - 4,
+      r.y + 3,
+      stock > 0 ? '#fff4df' : '#ff6b57',
+      8.5,
+      'right',
+    );
 
     // Cut sprite
     ctx.save();
     if (empty) ctx.globalAlpha = 0.35;
-    drawCut(ctx, c.id, r.x + r.w / 2, r.y + 26, 28, 28);
+    drawCut(ctx, c.id, r.x + r.w / 2, r.y + 27, 26, 26);
     ctx.restore();
 
-    // Name + cook time
-    txt(c.name, r.x + r.w / 2, r.y + 44, empty ? '#9c8b7a' : '#fff8e6', 4, 'center');
-    txt(c.speedTag, r.x + r.w / 2, r.y + 53, c.accent, 4, 'center');
+    // Big crisp Name + Cook Time
+    uiTxt(c.name, r.x + r.w / 2, r.y + 40, empty ? '#9c8b7a' : '#fff8e6', 8.5, 'center');
+    uiTxt(c.speedTag, r.x + r.w / 2, r.y + 50, c.accent, 8.5, 'center');
 
-    // Who ordered this cut?
-    if (wanted) {
-      const tag = wantedByAriel && wantedByArielle ? 'A+AE' : wantedByAriel ? 'ARIEL' : 'ARIELLE';
-      px('#ffd257', r.x + 14, r.y + 2, 40, 8);
-      txt(tag, r.x + 34, r.y + 4, '#1a0b05', 3.6, 'center');
-    }
-
-    // Gentle guided Turn-1 spotlight on Shishito!
+    // Guided Turn-1 spotlight on Shishito!
     if (firstGuide && c.id === 'shishito') {
       const bob = Math.sin(clock * 8) * 2;
-      px('#b8ff85', r.x + 6, r.y + r.h - 11 + bob, r.w - 12, 9);
-      txt('TAP FIRE!', r.x + r.w / 2, r.y + r.h - 9 + bob, '#13260b', 4, 'center');
+      px('#8fd14f', r.x + 3, r.y + r.h - 14 + bob, r.w - 6, 13);
+      uiTxt('TAP FIRE!', r.x + r.w / 2, r.y + r.h - 12 + bob, '#112408', 8.5, 'center', false);
     }
   }
 }
@@ -1289,18 +1324,18 @@ function drawGrillSlot(sl: SlotLayout): void {
     sl.zone === 'hot'
       ? surge
         ? '#54210c'
-        : '#3d150ae8'
+        : '#3d150aec'
       : sl.zone === 'medium'
-        ? '#29120ce8'
-        : '#1e242be6';
+        ? '#29120cec'
+        : '#1e252dec';
   px(bg, sl.x, sl.y, sl.w, sl.h);
 
   // Glowing binchotan coals underneath Medium & White-Hot; brushed steel rails on Rest Rail
   if (sl.zone === 'warm') {
-    px('#495663', sl.x + 5, sl.y + 24, sl.w - 10, 3);
-    px('#8ea0b2', sl.x + 5, sl.y + 24, sl.w - 10, 1);
+    px('#495663', sl.x + 5, sl.y + 25, sl.w - 10, 3);
+    px('#9db0c4', sl.x + 5, sl.y + 25, sl.w - 10, 1);
     px('#495663', sl.x + 5, sl.y + 54, sl.w - 10, 3);
-    px('#8ea0b2', sl.x + 5, sl.y + 54, sl.w - 10, 1);
+    px('#9db0c4', sl.x + 5, sl.y + 54, sl.w - 10, 1);
   } else {
     const glow =
       (sl.zone === 'hot' ? 0.55 : 0.32) +
@@ -1314,7 +1349,6 @@ function drawGrillSlot(sl: SlotLayout): void {
       px('#ffe07d', sl.x + 16, sl.y + 26, sl.w - 32, 24);
     }
     ctx.restore();
-    // Dark iron grill grate bars over coals
     for (let gy = sl.y + 20; gy <= sl.y + 58; gy += 9) {
       px('#221816cc', sl.x + 4, gy, sl.w - 8, 2);
     }
@@ -1330,37 +1364,23 @@ function drawGrillSlot(sl: SlotLayout): void {
     : highlightDrop
       ? '#b8ff85'
       : sl.zone === 'hot'
-        ? '#ffaa4499'
+        ? '#ffaa44aa'
         : sl.zone === 'warm'
-          ? '#8ca0b588'
-          : '#d96b3d66';
+          ? '#8ca0b599'
+          : '#d96b3d77';
   ctx.save();
   ctx.strokeStyle = borderCol;
-  ctx.lineWidth = isSelected || highlightDrop ? 2 : 1;
+  ctx.lineWidth = isSelected || highlightDrop ? 2.2 : 1.2;
   ctx.strokeRect(sl.x + 0.5, sl.y + 0.5, sl.w - 1, sl.h - 1);
   ctx.restore();
 
-  // Keyboard shortcut tag in corner
-  const keyTag = ['Q', 'A', 'W', 'S', 'E', 'D'][sl.index] ?? '';
-  txt(keyTag, sl.x + 6, sl.y + 5, '#ffffff44', 4, 'left');
-
-  if (!sk) {
-    txt(
-      sl.zone === 'warm' ? 'PARK HOT' : sl.zone === 'hot' ? 'FAST SEAR' : 'STEADY',
-      sl.x + sl.w / 2,
-      sl.y + sl.h / 2 - 3,
-      sl.zone === 'warm' ? '#a6b8ca77' : '#ffd25755',
-      4.5,
-      'center',
-    );
-    return;
-  }
+  if (!sk) return;
 
   // Hide seated skewer slightly while dragging it
   const beingDragged =
     drag !== null && drag.kind === 'slot' && drag.moved && drag.fromSlot === sl.index;
   const cx = sl.x + sl.w / 2;
-  const cy = sl.y + 39;
+  const cy = sl.y + 42;
   const bornScale = sk.born > 0 ? 1 + Math.sin(sk.born * Math.PI) * 0.16 : 1;
 
   ctx.save();
@@ -1368,89 +1388,88 @@ function drawGrillSlot(sl: SlotLayout): void {
   drawHorizontalSkewer(sk.cut, cx, cy, sk.state, sk.cook, sk.glazed, sk.flipAnim, bornScale);
   ctx.restore();
 
-  // Cut name top-right of slot
+  // Crisp cut name top-left of slot
   const def = CUT_MAP[sk.cut];
-  txt(def.name, sl.x + sl.w - 5, sl.y + 5, '#fff4dfcc', 4, 'right');
+  uiTxt(def.name, sl.x + 6, sl.y + 4, '#fff8e6', 8.5, 'left');
 
-  // Action pill / status prompt above skewer
+  // High-contrast action pill above/right of skewer
   const wanted = grill.bestGuestFor(sk.cut, sk.glazed) !== null;
   if (sk.state === 'charred') {
-    px('#4a1410', cx - 30, sl.y + 13, 60, 11);
-    txt('X TAP TOSS', cx, sl.y + 16, '#ff7d6b', 4.5, 'center');
+    px('#701a14', cx - 32, sl.y + 15, 64, 15);
+    uiTxt('TAP TOSS', cx, sl.y + 17.5, '#ffd4cc', 9.5, 'center');
   } else if (grill.canFlip(sk)) {
     const bob = Math.sin(clock * 11) * 1.8;
-    px('#ffd257', cx - 24, sl.y + 11 + bob, 48, 12);
-    txt('FLIP!', cx, sl.y + 14.5 + bob, '#1a0b05', 5, 'center');
+    px('#ffd257', cx - 28, sl.y + 14 + bob, 56, 16);
+    uiTxt('FLIP!', cx, sl.y + 16.5 + bob, '#1a0b05', 10.5, 'center', false);
   } else if (sk.state === 'golden' || sk.state === 'glazed_golden') {
     const bob = Math.sin(clock * 10) * 1.5;
     if (wanted) {
-      px(sk.state === 'glazed_golden' ? '#ff9a2e' : '#7ad64b', cx - 30, sl.y + 11 + bob, 60, 12);
-      txt(
+      px(sk.state === 'glazed_golden' ? '#ff9a2e' : '#7ad64b', cx - 35, sl.y + 14 + bob, 70, 16);
+      uiTxt(
         sk.state === 'glazed_golden' ? 'SERVE 2x!' : 'SERVE!',
         cx,
-        sl.y + 14.5 + bob,
+        sl.y + 16.5 + bob,
         '#141008',
-        4.8,
+        10,
         'center',
+        false,
       );
     } else if (sl.zone === 'warm') {
-      px('#3b5166', cx - 34, sl.y + 12, 68, 11);
-      txt('SAFE HOLD', cx, sl.y + 15, '#d6ebff', 4.2, 'center');
+      px('#3b556e', cx - 35, sl.y + 15, 70, 14);
+      uiTxt('SAFE HOLD', cx, sl.y + 17, '#e6f3ff', 8.5, 'center');
     } else {
-      px('#d98a26', cx - 34, sl.y + 12, 68, 11);
-      txt('MOVE TO RAIL', cx, sl.y + 15, '#1a0b05', 4.2, 'center');
+      px('#e89426', cx - 36, sl.y + 15, 72, 14);
+      uiTxt('TO RAIL', cx, sl.y + 17, '#1a0b05', 9, 'center', false);
     }
   } else if (sk.state === 'glazing') {
-    px('#9e430b', cx - 34, sl.y + 12, 68, 11);
-    txt('GLAZING 2x...', cx, sl.y + 15, '#ffe599', 4.2, 'center');
+    px('#b54b0c', cx - 36, sl.y + 15, 72, 14);
+    uiTxt('GLAZING 2x', cx, sl.y + 17, '#fff2bd', 8.5, 'center');
   } else if (sk.flipped) {
-    txt('FLIPPED', cx, sl.y + 15, '#b8ff85cc', 4, 'center');
+    uiTxt('FLIPPED', sl.x + sl.w - 6, sl.y + 4, '#b8ff85', 8, 'right');
   }
 
-  // Live Cooking / Burn Progress Bar at bottom of slot!
-  const barX = sl.x + 8;
-  const barY = sl.y + sl.h - 18;
-  const barW = sl.w - 16;
-  const barH = 11;
-  px('#120806', barX, barY, barW, barH);
+  // Tall, ultra-readable Cooking / Burn Progress Bar at bottom of slot
+  const barX = sl.x + 6;
+  const barY = sl.y + sl.h - 19;
+  const barW = sl.w - 12;
+  const barH = 14;
+  px('#100705', barX, barY, barW, barH);
 
   if (sk.state === 'cooking') {
     const fw = Math.round((barW - 2) * clamp(sk.cook, 0, 1));
-    const fillCol = sk.cook < 0.45 ? '#d98a5b' : sk.flipped ? '#f2b838' : '#e87d35';
+    const fillCol = sk.cook < 0.45 ? '#c46c3b' : sk.flipped ? '#d99b1e' : '#cc6424';
     px(fillCol, barX + 1, barY + 1, fw, barH - 2);
-    // Flip marker at 50%
     if (!sk.flipped) {
       px('#fff8e6', barX + Math.round(barW * 0.5), barY - 1, 2, barH + 2);
     }
-    txt(`${String(Math.round(sk.cook * 100))}%`, cx, barY + 3, '#fff8e6', 4.2, 'center');
+    uiTxt(`${String(Math.round(sk.cook * 100))}%`, cx, barY + 2, '#fff8e6', 9.5, 'center');
   } else if (sk.state === 'glazing') {
     const fw = Math.round((barW - 2) * clamp(sk.glazeCook, 0, 1));
     px('#d9680c', barX + 1, barY + 1, fw, barH - 2);
-    txt('TARE SEAR', cx, barY + 3, '#fff8e6', 4.2, 'center');
+    uiTxt('TARE SEAR', cx, barY + 2, '#fff8e6', 9, 'center');
   } else if (sk.state === 'golden' || sk.state === 'glazed_golden') {
     if (zone.burnMult === 0 || surge) {
-      px('#4f7a9c', barX + 1, barY + 1, barW - 2, barH - 2);
-      txt(surge ? 'NO BURN!' : 'HOLDING HOT', cx, barY + 3, '#fff8e6', 4.2, 'center');
+      px('#3f6b8f', barX + 1, barY + 1, barW - 2, barH - 2);
+      uiTxt(surge ? 'NO BURN!' : 'HOLDING HOT', cx, barY + 2, '#fff8e6', 9, 'center');
     } else {
       const safeLeft = clamp(1 - sk.burn / Math.max(0.1, sk.burnLimit), 0, 1);
-      const col = safeLeft > 0.4 ? '#ffd257' : safeLeft > 0.2 ? '#ff7d2e' : '#ff3b28';
+      const col = safeLeft > 0.4 ? '#d99e1e' : safeLeft > 0.2 ? '#d95a1e' : '#c92a1e';
       px(col, barX + 1, barY + 1, Math.round((barW - 2) * safeLeft), barH - 2);
-      txt(safeLeft < 0.3 ? 'BURNING!' : 'GOLDEN!', cx, barY + 3, '#1a0b05', 4.2, 'center');
+      uiTxt(safeLeft < 0.3 ? 'BURNING!' : 'GOLDEN!', cx, barY + 2, '#fff8e6', 9.5, 'center');
     }
   } else {
     px('#423834', barX + 1, barY + 1, barW - 2, barH - 2);
-    txt('BURNT', cx, barY + 3, '#ff8d7a', 4.2, 'center');
+    uiTxt('BURNT', cx, barY + 2, '#ffb5a8', 9.5, 'center');
   }
 }
 
 function drawGrillAndTools(): void {
-  // Main grill frame
   const g = RECT.grill;
-  px('#160a07dc', g.x, g.y, g.w, g.h);
-  px('#d97a3a99', g.x, g.y, g.w, 2);
+  px('#160a07e6', g.x, g.y, g.w, g.h);
+  px('#d97a3aaa', g.x, g.y, g.w, 2);
   px('#522c1b', g.x, g.y + g.h - 2, g.w, 2);
 
-  // Thermal column headers (MEDIUM 1.0x | WHITE-HOT 1.7x | REST RAIL SAFE)
+  // Crisp bold thermal column headers (MEDIUM 1x | WHITE-HOT 1.7x | REST RAIL SAFE)
   const headers: readonly { col: number; zone: 'medium' | 'hot' | 'warm' }[] = [
     { col: 0, zone: 'medium' },
     { col: 1, zone: 'hot' },
@@ -1461,28 +1480,27 @@ function drawGrillAndTools(): void {
     if (!sl) continue;
     const z = ZONES[h.zone];
     px(
-      h.zone === 'hot' ? '#5e210a' : h.zone === 'warm' ? '#263340' : '#3a1a0e',
+      h.zone === 'hot' ? '#63220a' : h.zone === 'warm' ? '#273747' : '#3d1b0e',
       sl.x,
-      g.y + 5,
+      g.y + 4,
       sl.w,
-      24,
+      26,
     );
-    px(z.border, sl.x, g.y + 5, sl.w, 1.5);
-    txt(z.label, sl.x + sl.w / 2, g.y + 9, '#fff8e6', 4.8, 'center');
-    txt(
-      h.zone === 'warm' ? 'NO BURN HOLD' : `${z.rateLabel} HEAT`,
+    px(z.border, sl.x, g.y + 4, sl.w, 2);
+    uiTxt(z.label, sl.x + sl.w / 2, g.y + 7, '#fff8e6', 9.5, 'center');
+    uiTxt(
+      h.zone === 'warm' ? 'SAFE • NO BURN' : `${z.rateLabel} HEAT`,
       sl.x + sl.w / 2,
-      g.y + 19,
+      g.y + 18.5,
       z.border,
-      4,
+      8,
       'center',
     );
   }
 
-  // Draw all 6 grill slots
   for (const sl of SLOTS) drawGrillSlot(sl);
 
-  // Rising binchotan embers across Medium + White-Hot columns
+  // Rising binchotan embers
   for (const em of embers) {
     ctx.save();
     ctx.globalAlpha = clamp((em.y - 148) / 180, 0, 0.72);
@@ -1508,84 +1526,86 @@ function drawGrillAndTools(): void {
   const tp = RECT.tarePot;
   const hasGolden = findGoldenToDip() >= 0;
   const tBounce = Math.sin(tareBounce * Math.PI) * 3;
-  px(hasGolden ? '#3d1e0ce8' : '#20110ce8', tp.x, tp.y, tp.w, tp.h);
-  px(hasGolden ? '#ffb84d' : '#85533088', tp.x, tp.y, tp.w, 2);
+  px(hasGolden ? '#40200cf0' : '#20110cf0', tp.x, tp.y, tp.w, tp.h);
+  px(hasGolden ? '#ffb84d' : '#85533099', tp.x, tp.y, tp.w, 2);
   if (hasGolden) {
-    const glow = 0.5 + Math.sin(clock * 8) * 0.35;
+    const glow = 0.55 + Math.sin(clock * 8) * 0.35;
     ctx.save();
     ctx.strokeStyle = `rgba(255, 190, 70, ${String(glow)})`;
-    ctx.lineWidth = 1.8;
+    ctx.lineWidth = 2;
     ctx.strokeRect(tp.x + 1, tp.y + 1, tp.w - 2, tp.h - 2);
     ctx.restore();
   }
-  txt('TARE POT', tp.x + tp.w / 2, tp.y + 7, '#ffd257', 5, 'center');
+  uiTxt('TARE POT', tp.x + tp.w / 2, tp.y + 6, '#ffd257', 10, 'center');
   drawSprite(
     ctx,
     ICON_POS.tarePot[0],
     ICON_POS.tarePot[1],
     tp.x + tp.w / 2,
-    tp.y + 49 - tBounce,
-    52,
-    52,
+    tp.y + 47 - tBounce,
+    50,
+    50,
   );
-  txt('2x RE-SEAR', tp.x + tp.w / 2, tp.y + 82, '#ffb88c', 4.2, 'center');
-  px(hasGolden ? '#ff9f2e' : '#361f16', tp.x + 8, tp.y + 92, tp.w - 16, 13);
-  txt(
-    hasGolden ? 'DIP GOLDEN!' : 'NEED GOLD',
+  uiTxt('2x RE-SEAR', tp.x + tp.w / 2, tp.y + 75, '#ffc59e', 8.5, 'center');
+  px(hasGolden ? '#ff9f2e' : '#361f16', tp.x + 6, tp.y + 89, tp.w - 12, 17);
+  uiTxt(
+    hasGolden ? 'DIP NOW!' : 'NEED GOLD',
     tp.x + tp.w / 2,
-    tp.y + 96,
-    hasGolden ? '#1a0b05' : '#b89a82',
-    4.2,
+    tp.y + 92,
+    hasGolden ? '#1a0b05' : '#d4b89e',
+    9,
     'center',
+    !hasGolden,
   );
 
   // Right Tool 2: BAMBOO UCHIWA FAN (Coal Surge Overdrive!)
   const fb = RECT.fanBtn;
   const fanReady = grill.fanCharge >= FAN_FULL;
   const surge = grill.fanSurge > 0;
-  px(fanReady || surge ? '#4a1b0de8' : '#20110ce8', fb.x, fb.y, fb.w, fb.h);
-  px(fanReady || surge ? '#ffe066' : '#85533088', fb.x, fb.y, fb.w, 2);
+  px(fanReady || surge ? '#4d1c0df0' : '#20110cf0', fb.x, fb.y, fb.w, fb.h);
+  px(fanReady || surge ? '#ffe066' : '#85533099', fb.x, fb.y, fb.w, 2);
   if (fanReady) {
     const glow = 0.55 + Math.sin(clock * 10) * 0.4;
     ctx.save();
     ctx.strokeStyle = `rgba(255, 224, 102, ${String(glow)})`;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     ctx.strokeRect(fb.x + 1, fb.y + 1, fb.w - 2, fb.h - 2);
     ctx.restore();
   }
-  txt('UCHIWA FAN', fb.x + fb.w / 2, fb.y + 7, '#ffd257', 4.6, 'center');
+  uiTxt('UCHIWA FAN', fb.x + fb.w / 2, fb.y + 6, '#ffd257', 9.5, 'center');
   ctx.save();
-  ctx.translate(fb.x + fb.w / 2, fb.y + 48);
+  ctx.translate(fb.x + fb.w / 2, fb.y + 45);
   if (surge || fanReady) ctx.rotate(Math.sin(clock * (surge ? 20 : 8)) * 0.22);
-  drawSprite(ctx, ICON_POS.fan[0], ICON_POS.fan[1], 0, 0, 48, 48);
+  drawSprite(ctx, ICON_POS.fan[0], ICON_POS.fan[1], 0, 0, 46, 46);
   ctx.restore();
 
   // Fan charge bar
-  const fBarX = fb.x + 8;
-  const fBarY = fb.y + 78;
-  const fBarW = fb.w - 16;
-  px('#120806', fBarX, fBarY, fBarW, 10);
+  const fBarX = fb.x + 6;
+  const fBarY = fb.y + 73;
+  const fBarW = fb.w - 12;
+  px('#100705', fBarX, fBarY, fBarW, 11);
   const fPct = surge ? clamp(grill.fanSurge / 4, 0, 1) : clamp(grill.fanCharge / FAN_FULL, 0, 1);
   px(
     surge ? '#ff6a2b' : fanReady ? '#ffe854' : '#e0862b',
     fBarX + 1,
     fBarY + 1,
     Math.round((fBarW - 2) * fPct),
-    8,
+    9,
   );
 
-  px(fanReady ? '#ffd257' : surge ? '#ff5e2b' : '#361f16', fb.x + 8, fb.y + 93, fb.w - 16, 14);
-  txt(
+  px(fanReady ? '#ffd257' : surge ? '#ff5e2b' : '#361f16', fb.x + 6, fb.y + 89, fb.w - 12, 18);
+  uiTxt(
     surge
       ? `SURGE ${grill.fanSurge.toFixed(1)}s`
       : fanReady
-        ? 'FAN! [SPC]'
+        ? 'FAN NOW!'
         : `${String(Math.round(grill.fanCharge))}%`,
     fb.x + fb.w / 2,
-    fb.y + 97.5,
+    fb.y + 92.5,
     fanReady ? '#1a0b05' : '#fff8e6',
-    4.2,
+    9.5,
     'center',
+    !fanReady,
   );
 }
 
@@ -1630,13 +1650,13 @@ function drawFxAndOverlay(): void {
     ctx.restore();
   }
 
-  // Floating popups
+  // Floating popups with crisp dark pill backing
   for (const p of popups) {
     ctx.save();
     ctx.globalAlpha = clamp(1 - p.age / p.life, 0, 1);
-    const pw = Math.max(40, p.text.length * p.size * 0.96 + 8);
-    px('#120806cc', p.x - pw / 2, p.y - 3, pw, p.size + 6);
-    txt(p.text, p.x, p.y, p.color, p.size, 'center');
+    const pw = Math.max(52, p.text.length * p.size * 0.65 + 14);
+    px('#120806dd', p.x - pw / 2, p.y - 3, pw, p.size + 6);
+    uiTxt(p.text, p.x, p.y, p.color, p.size, 'center');
     ctx.restore();
   }
 
@@ -1644,9 +1664,9 @@ function drawFxAndOverlay(): void {
   if (toastTimer > 0 && toastText) {
     ctx.save();
     ctx.globalAlpha = clamp(toastTimer * 1.4, 0, 1);
-    px('#140806e8', 178, 332, 340, 18);
-    px('#ffd257aa', 178, 332, 340, 1);
-    txt(toastText, 348, 338, '#fff4df', 4.6, 'center');
+    px('#140806f0', 170, 326, 356, 22);
+    px('#ffd257cc', 170, 326, 356, 1.5);
+    uiTxt(toastText, 348, 331, '#fff8e6', 9.5, 'center');
     ctx.restore();
   }
 
@@ -1656,11 +1676,11 @@ function drawFxAndOverlay(): void {
     const alpha = p < 0.14 ? p / 0.14 : p > 0.75 ? (1 - p) / 0.25 : 1;
     ctx.save();
     ctx.globalAlpha = clamp(alpha, 0, 1);
-    px('#160906dd', 150, 152, 340, 44);
-    px(banner.color, 150, 152, 340, 2);
-    px(banner.color, 150, 194, 340, 2);
-    txt(banner.text, WIDTH / 2, 162, banner.color, 10, 'center');
-    if (banner.sub) txt(banner.sub, WIDTH / 2, 180, '#fff4df', 5, 'center');
+    px('#160906e8', 135, 146, 370, 52);
+    px(banner.color, 135, 146, 370, 2);
+    px(banner.color, 135, 196, 370, 2);
+    txt(banner.text, WIDTH / 2, 156, banner.color, 11, 'center');
+    if (banner.sub) uiTxt(banner.sub, WIDTH / 2, 177, '#fff8e6', 10, 'center');
     ctx.restore();
   }
 }
