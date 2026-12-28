@@ -176,6 +176,20 @@ const BASE_WEIGHTS: Readonly<Record<SymbolId, number>> = {
   coin: 4,
 };
 
+export const MAX_UPGRADES = 5;
+export const UPGRADE_COST = 700;
+export const REROLL_COST = 300;
+export const EXTRA_PULLS_COST = 450;
+
+export interface HoldAnalysis {
+  /** Concise tactical hint / live payout readout for the PULL! button & ticket. */
+  hint: string;
+  /** Highlighted cell badges ("EGG 2X") currently active on the board before pulling. */
+  boostedCells: ReadonlyMap<string, string>;
+  /** Columns recommended to HOLD when the player hasn't held anything yet. */
+  suggestedCols: readonly number[];
+}
+
 export class Cabinet {
   readonly level: ShokkenkiLevel;
   private readonly rng: () => number;
@@ -185,15 +199,21 @@ export class Cabinet {
   score = 0;
   /** Yen earned inside the current shop toward `stage.tab`. */
   shopYen = 0;
+  /** Spendable surplus Yen (overflow past tabs + spare-pull tips) for the Upgrade Shop! */
+  wallet = 0;
   pullsLeft = 0;
   bestChain = 0;
   totalBonuses = 0;
   tamaMeter = 0;
 
-  /** Permanently installed Ramen Machine Upgrades (drafted 1 per cleared shop). */
+  /** Permanently installed Ramen Machine Upgrades (max 5). */
   upgrades: UpgradeId[] = [];
-  /** Current 3-card Draft choices offered between shops (empty during play). */
+  /** Current 3-card Upgrade Shop choices offered between shops (empty during play). */
   draftChoices: UpgradeId[] = [];
+  draftFreePicked = false;
+  draftPullsBought = false;
+  private nextShopExtraPulls = 0;
+  private surplusBanked = false;
 
   pots: Record<PotColor, number> = { red: 35, blue: 25, gold: 25 };
   holds: boolean[] = Array.from({ length: COLS }, () => false);
@@ -240,15 +260,29 @@ export class Cabinet {
     return this.upgrades.includes(id);
   }
 
+  isHotSlot(r: number, c: number): boolean {
+    for (const [hr, hc] of this.stage.hotSlots) {
+      if (hr === r && hc === c) return true;
+    }
+    return false;
+  }
+
   loadStage(index: number): void {
     this.stageIndex = Math.max(0, Math.min(STAGES.length - 1, index));
     const st = this.stage;
     const kaedamaBonus = this.hasUpgrade('kaedama_refill') ? 2 : 0;
     this.shopYen = 0;
-    this.pullsLeft = Math.max(5, st.pulls + this.level.pullBonus + kaedamaBonus);
+    this.surplusBanked = false;
+    this.pullsLeft = Math.max(
+      5,
+      st.pulls + this.level.pullBonus + kaedamaBonus + this.nextShopExtraPulls,
+    );
+    this.nextShopExtraPulls = 0;
     this.holds = Array.from({ length: COLS }, () => false);
     this.bonus = null;
     this.draftChoices = [];
+    this.draftFreePicked = false;
+    this.draftPullsBought = false;
 
     if (this.hasUpgrade('broth_turbo')) {
       this.pots.red = Math.max(this.pots.red, 55);
@@ -346,8 +380,34 @@ export class Cabinet {
     return this.shopYen >= this.stage.tab;
   }
 
-  /** Build 3 distinct unowned upgrade choices for the between-shop Draft screen. */
+  /** Bank surplus Yen earned above this shop's tab into the spendable Upgrade Wallet (once per shop). */
+  bankSurplusYen(): number {
+    if (this.surplusBanked || !this.isStageCleared()) return 0;
+    this.surplusBanked = true;
+    const surplus = Math.max(0, this.shopYen - this.stage.tab);
+    this.wallet += surplus;
+    return surplus;
+  }
+
+  /** True if the player can still afford a reroll, extra upgrade, or +2 pulls in the Upgrade Shop. */
+  canAffordAnyShopAction(): boolean {
+    const canMoreUpgrades = this.upgrades.length < MAX_UPGRADES;
+    const canBuyUpgrade =
+      canMoreUpgrades && this.draftChoices.length > 0 && this.wallet >= UPGRADE_COST;
+    const canReroll = canMoreUpgrades && this.wallet >= REROLL_COST;
+    const canBuyPulls = !this.draftPullsBought && this.wallet >= EXTRA_PULLS_COST;
+    return canBuyUpgrade || canReroll || canBuyPulls;
+  }
+
+  /** Build 3 distinct unowned upgrade choices for the between-shop Upgrade Shop. */
   prepareDraft(): readonly UpgradeId[] {
+    this.bankSurplusYen();
+    this.draftFreePicked = false;
+    this.draftPullsBought = false;
+    return this.rollDraftChoices();
+  }
+
+  private rollDraftChoices(): readonly UpgradeId[] {
     const unowned = UPGRADES.filter((u) => !this.hasUpgrade(u.id));
     if (unowned.length <= 3) {
       this.draftChoices = unowned.map((u) => u.id);
@@ -384,26 +444,218 @@ export class Cabinet {
     return this.draftChoices;
   }
 
-  /** Permanently install a drafted upgrade into the shokkenki and advance to the next shop! */
-  installUpgrade(id: UpgradeId): boolean {
-    if (this.hasUpgrade(id)) return false;
-    this.upgrades.push(id);
-    this.draftChoices = [];
-    if (!this.isLastStage) {
-      this.loadStage(this.stageIndex + 1);
-    }
+  /** Spend ¥300 from Wallet to reroll 3 fresh upgrade choices in the Upgrade Shop! */
+  rerollDraft(): boolean {
+    if (this.wallet < REROLL_COST || this.upgrades.length >= MAX_UPGRADES) return false;
+    this.wallet -= REROLL_COST;
+    this.rollDraftChoices();
     return true;
   }
 
-  /** Skip drafting to collect a +¥500 cash tip and advance to the next shop. */
-  skipDraft(): number {
-    const tip = 500;
-    this.score += tip;
+  /** Spend ¥450 from Wallet to start the next shop with +2 extra pulls! */
+  buyExtraPulls(): boolean {
+    if (this.draftPullsBought || this.wallet < EXTRA_PULLS_COST) return false;
+    this.wallet -= EXTRA_PULLS_COST;
+    this.draftPullsBought = true;
+    this.nextShopExtraPulls += 2;
+    return true;
+  }
+
+  /**
+   * Take an upgrade in the Upgrade Shop:
+   * - First pick per shop is FREE (`draftFreePicked = true`).
+   * - Additional picks cost `UPGRADE_COST` (¥700) from `wallet` if you have open slots (< 5).
+   * Does NOT advance the stage; call `finishDraftAndAdvance()` when leaving the shop.
+   */
+  buyOrDraftUpgrade(id: UpgradeId): 'free' | 'bought' | null {
+    if (this.hasUpgrade(id) || this.upgrades.length >= MAX_UPGRADES) return null;
+    if (!this.draftFreePicked) {
+      this.draftFreePicked = true;
+      this.upgrades.push(id);
+      this.draftChoices = this.draftChoices.filter((c) => c !== id);
+      return 'free';
+    }
+    if (this.wallet < UPGRADE_COST) return null;
+    this.wallet -= UPGRADE_COST;
+    this.upgrades.push(id);
+    this.draftChoices = this.draftChoices.filter((c) => c !== id);
+    return 'bought';
+  }
+
+  /** Leave the Upgrade Shop and start the next Tokyo ramen shop! */
+  finishDraftAndAdvance(): void {
     this.draftChoices = [];
     if (!this.isLastStage) {
       this.loadStage(this.stageIndex + 1);
     }
+  }
+
+  /** Convenience helper: install an upgrade and immediately advance to the next shop. */
+  installUpgrade(id: UpgradeId): boolean {
+    if (this.hasUpgrade(id) || this.upgrades.length >= MAX_UPGRADES) return false;
+    this.upgrades.push(id);
+    this.finishDraftAndAdvance();
+    return true;
+  }
+
+  /** Skip the free upgrade to collect +¥500 straight into Wallet & Score, then advance. */
+  skipDraft(): number {
+    const tip = 500;
+    this.score += tip;
+    this.wallet += tip;
+    this.finishDraftAndAdvance();
     return tip;
+  }
+
+  /**
+   * Real-time tactical board analyzer for player clarity & HOLD strategy!
+   * Inspects live board, HOT 2X slots, active synergies (e.g. SOFT AJITAMA), and held columns.
+   */
+  analyzeHolds(): HoldAnalysis {
+    const boostedCells = new Map<string, string>();
+    const special = this.stage.special;
+
+    // Highlight live SOFT AJITAMA adjacency boosts right on the board before pulling!
+    if (this.hasUpgrade('soft_ajitama')) {
+      const dirs: readonly [number, number][] = [
+        [-1, 0],
+        [1, 0],
+        [0, -1],
+        [0, 1],
+      ];
+      for (let r = 0; r < BASE_ROWS; r += 1) {
+        for (let c = 0; c < COLS; c += 1) {
+          const cell = this.grid[r]?.[c];
+          if (!cell || cell.obstacle === 'soldout' || !SYMBOL_MAP[cell.symbol].isBowl) continue;
+          for (const [dr, dc] of dirs) {
+            const nb = this.grid[r + dr]?.[c + dc];
+            if (nb && nb.obstacle !== 'soldout' && nb.symbol === 'egg') {
+              boostedCells.set(keyOf(r, c), 'EGG 2X');
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    const colHasSym = (c: number, sym: SymbolId): boolean => {
+      for (let r = 0; r < BASE_ROWS; r += 1) {
+        const cell = this.grid[r]?.[c];
+        if (!cell || cell.obstacle === 'soldout') continue;
+        if (cell.symbol === sym || SYMBOL_MAP[cell.symbol].isWild) return true;
+      }
+      return false;
+    };
+
+    const colHasHot = (c: number, sym: SymbolId): boolean => {
+      for (let r = 0; r < BASE_ROWS; r += 1) {
+        const cell = this.grid[r]?.[c];
+        if (!cell || cell.obstacle === 'soldout') continue;
+        if ((cell.symbol === sym || SYMBOL_MAP[cell.symbol].isWild) && this.isHotSlot(r, c)) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const colFullyBlocked = (c: number): boolean => {
+      for (let r = 0; r < BASE_ROWS; r += 1) {
+        if (this.grid[r]?.[c]?.obstacle !== 'soldout') return false;
+      }
+      return true;
+    };
+
+    // Find best 2-col or 3-col left-to-right setup currently on the board
+    let bestSym: SymbolId | null = null;
+    let bestScore = -1;
+    let bestPrefix = 0;
+
+    for (const sym of REGULAR_SYMBOLS) {
+      if (!colHasSym(0, sym)) continue;
+      let prefix = 1;
+      for (let c = 1; c < COLS; c += 1) {
+        if (colHasSym(c, sym)) prefix += 1;
+        else break;
+      }
+      if (prefix < 2) continue;
+      const specMult = sym === special ? 1.5 : 1;
+      const hotMult = colHasHot(0, sym) || colHasHot(1, sym) ? 2 : 1;
+      const sc = SYMBOL_MAP[sym].pay3 * prefix * specMult * hotMult;
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestSym = sym;
+        bestPrefix = prefix;
+      }
+    }
+
+    const heldCols: number[] = [];
+    for (let c = 0; c < COLS; c += 1) {
+      if (this.holds[c] === true) heldCols.push(c);
+    }
+
+    if (heldCols.length === 0) {
+      if (bestSym !== null && bestPrefix >= 2) {
+        const lbl = SYMBOL_MAP[bestSym].shortLabel;
+        const suffix = bestSym === special ? ' 1.5X' : '';
+        return {
+          hint: `TIP: HOLD 1+2 (${lbl}${suffix})`,
+          boostedCells,
+          suggestedCols: [0, 1],
+        };
+      }
+      // Otherwise suggest holding whichever column has a HOT 2X slot or Shop Special
+      const firstHot = this.stage.hotSlots[0];
+      if (firstHot) {
+        const hc = firstHot[1];
+        return {
+          hint: `TIP: HOLD COL ${String(hc + 1)} (HOT 2X)`,
+          boostedCells,
+          suggestedCols: [hc],
+        };
+      }
+      return {
+        hint: 'TAP REELS TO HOLD',
+        boostedCells,
+        suggestedCols: [],
+      };
+    }
+
+    // Check if held columns alone already guarantee a 3+ reel All-Ways match!
+    const heldPrefix = heldCols.includes(0) && heldCols.includes(1);
+    if (heldPrefix && heldCols.includes(2)) {
+      const hits = this.findPaylineHits(this.grid);
+      const top = hits[0];
+      if (top) {
+        return {
+          hint: `LOCKED ${SYMBOL_MAP[top.symbol].shortLabel} · EST +¥${top.points.toLocaleString()}!`,
+          boostedCells,
+          suggestedCols: [],
+        };
+      }
+    }
+
+    if (heldPrefix && bestSym !== null) {
+      if (colFullyBlocked(2)) {
+        return {
+          hint: 'COL 3 SOLD OUT · USE TAMA!',
+          boostedCells,
+          suggestedCols: [],
+        };
+      }
+      const lbl = SYMBOL_MAP[bestSym].shortLabel;
+      const hotBonus = colHasHot(0, bestSym) || colHasHot(1, bestSym) ? ' (HOT 2X!)' : '!';
+      return {
+        hint: `${lbl} x2 HELD · HIT COL 3${hotBonus}`,
+        boostedCells,
+        suggestedCols: [],
+      };
+    }
+
+    return {
+      hint: `HELD ${String(heldCols.length)}/${String(this.maxHolds)} · MATCH LEFT->RIGHT`,
+      boostedCells,
+      suggestedCols: [],
+    };
   }
 
   /** Collect pot feeds from bonus symbols on a given set of cells (or full board). */
@@ -655,6 +907,7 @@ export class Cabinet {
         for (const [r, col, cell] of colMatches) {
           matchedCells.push([r, col]);
           multProduct *= Math.max(1, cell.mult);
+          if (this.isHotSlot(r, col)) multProduct *= 2;
           if (cell.double) doubleBonus += 1;
         }
       }
@@ -662,7 +915,7 @@ export class Cabinet {
       if (colsMatched >= 3 && hasNonWild) {
         const meta = SYMBOL_MAP[sym];
         const isSpecial = sym === special;
-        const maxMult = this.hasUpgrade('golden_printer') ? 6 : 4;
+        const maxMult = this.hasUpgrade('golden_printer') ? 8 : 6;
         const cappedMult = Math.min(maxMult, multProduct);
         const countFactor = colsMatched === 3 ? 1 : colsMatched === 4 ? 1.8 : 3.0;
         const waysFactor = 1 + Math.min(4, ways - 1) * 0.15;
@@ -1330,12 +1583,13 @@ export class Cabinet {
     this.bonus = null;
   }
 
-  /** Victory Lap: convert one leftover pull into Kaedama Bonus Yen Tip! */
+  /** Victory Lap: convert one leftover pull into Kaedama Bonus Yen Tip (straight to Wallet & Score)! */
   consumeSparePull(): number {
     if (this.pullsLeft <= 0) return 0;
     this.pullsLeft -= 1;
     const bonus = this.hasUpgrade('kaedama_refill') ? 450 : 350;
     this.score += bonus;
+    this.wallet += bonus;
     return bonus;
   }
 }

@@ -22,6 +22,8 @@ export interface StageDef {
   pulls: number;
   /** Ariel & Arielle's Shop Special bowl/topping — worth +50% Bonus Yen in this shop! */
   special: RegularSymbol;
+  /** Two glowing 2X HOT SLOTS on the 5x3 panel; matching through them doubles the hit! */
+  hotSlots: readonly (readonly [number, number])[];
   /** Initial mechanical blockers placed on the 5x3 shokkenki panel. */
   obstacles: readonly ObstaclePlacement[];
   /** If true, dry pulls (no win) drift a puff of steam onto one open button. */
@@ -38,10 +40,14 @@ export const STAGES: readonly [StageDef, ...StageDef[]] = [
     tab: 1200,
     pulls: 7,
     special: 'shoyu',
+    hotSlots: [
+      [1, 1],
+      [1, 3],
+    ],
     obstacles: [],
     steamSpreads: false,
     speaker: 'ariel',
-    quote: 'Hit ¥1,200 to draft your first machine upgrade!',
+    quote: 'HOLD Cols 1+2 to lock Shoyu (1.5X) through the HOT 2X slot!',
   },
   {
     id: 2,
@@ -49,6 +55,10 @@ export const STAGES: readonly [StageDef, ...StageDef[]] = [
     tab: 2400,
     pulls: 7,
     special: 'miso',
+    hotSlots: [
+      [1, 1],
+      [1, 2],
+    ],
     obstacles: [
       { row: 0, col: 1, kind: 'soldout' },
       { row: 2, col: 1, kind: 'soldout' },
@@ -57,7 +67,7 @@ export const STAGES: readonly [StageDef, ...StageDef[]] = [
     ],
     steamSpreads: false,
     speaker: 'arielle',
-    quote: 'Crack SOLD OUT flaps! Miso pays +50% here!',
+    quote: 'Crack SOLD OUT flaps! Miso pays 1.5X — aim for HOT 2X!',
   },
   {
     id: 3,
@@ -65,6 +75,10 @@ export const STAGES: readonly [StageDef, ...StageDef[]] = [
     tab: 4200,
     pulls: 7,
     special: 'yuzu',
+    hotSlots: [
+      [0, 1],
+      [2, 3],
+    ],
     obstacles: [
       { row: 0, col: 2, kind: 'frost' },
       { row: 1, col: 2, kind: 'frost' },
@@ -73,7 +87,7 @@ export const STAGES: readonly [StageDef, ...StageDef[]] = [
     ],
     steamSpreads: false,
     speaker: 'tama',
-    quote: 'Nyaa! Crack frost for Red Pot charge & Yuzu +50%!',
+    quote: 'Nyaa! Crack frost for Red Pot charge & Yuzu 1.5X!',
   },
   {
     id: 4,
@@ -81,13 +95,17 @@ export const STAGES: readonly [StageDef, ...StageDef[]] = [
     tab: 6800,
     pulls: 7,
     special: 'tantan',
+    hotSlots: [
+      [1, 0],
+      [1, 3],
+    ],
     obstacles: [
       { row: 0, col: 1, kind: 'steam' },
       { row: 2, col: 3, kind: 'steam' },
     ],
     steamSpreads: true,
     speaker: 'arielle',
-    quote: 'Dry pulls spread steam! Stack your synergies!',
+    quote: 'Dry pulls spread steam! Hold combos to keep chains alive!',
   },
   {
     id: 5,
@@ -95,6 +113,10 @@ export const STAGES: readonly [StageDef, ...StageDef[]] = [
     tab: 10500,
     pulls: 8,
     special: 'gyoza',
+    hotSlots: [
+      [0, 2],
+      [2, 2],
+    ],
     obstacles: [
       { row: 0, col: 2, kind: 'soldout' },
       { row: 2, col: 2, kind: 'soldout' },
@@ -103,7 +125,7 @@ export const STAGES: readonly [StageDef, ...StageDef[]] = [
     ],
     steamSpreads: false,
     speaker: 'chef',
-    quote: 'Pop Broth Link for huge ¥ payouts into the tab!',
+    quote: 'Crack Col 3 SOLD OUT to unlock BOTH HOT 2X slots!',
   },
   {
     id: 6,
@@ -111,6 +133,10 @@ export const STAGES: readonly [StageDef, ...StageDef[]] = [
     tab: 16000,
     pulls: 8,
     special: 'egg',
+    hotSlots: [
+      [1, 1],
+      [1, 4],
+    ],
     obstacles: [
       { row: 0, col: 1, kind: 'soldout' },
       { row: 2, col: 3, kind: 'soldout' },
@@ -119,6 +145,6 @@ export const STAGES: readonly [StageDef, ...StageDef[]] = [
     ],
     steamSpreads: true,
     speaker: 'ariel',
-    quote: 'Final tab ¥16,000! Unleash your full ramen machine!',
+    quote: 'Final goal ¥16,000! Unleash your full ramen machine!',
   },
 ];

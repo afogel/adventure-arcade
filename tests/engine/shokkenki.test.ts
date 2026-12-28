@@ -18,7 +18,8 @@ setGlobal('document', new FakeDocument());
 const { DICTS } = await import('../../src/games/shokkenki/i18n');
 const { BASE_ROWS, COLS, LEVELS, MAX_HOLDS, MAX_ROWS, POT_MAX, TAMA_METER_MAX } =
   await import('../../src/games/shokkenki/config');
-const { Cabinet } = await import('../../src/games/shokkenki/rules');
+const { Cabinet, EXTRA_PULLS_COST, REROLL_COST, UPGRADE_COST } =
+  await import('../../src/games/shokkenki/rules');
 const { STAGES } = await import('../../src/games/shokkenki/stages');
 const { UPGRADES } = await import('../../src/games/shokkenki/upgrades');
 
@@ -127,7 +128,7 @@ await test('All-Ways evaluation applies +50% Shop Special, Wild multipliers, and
   const shoyuHit = hits.find((h) => h.symbol === 'shoyu');
   assert.ok(shoyuHit !== undefined);
   assert.equal(shoyuHit.count, 4);
-  assert.equal(shoyuHit.multiplier, 4);
+  assert.equal(shoyuHit.multiplier, 6);
   assert.equal(shoyuHit.isSpecial, true);
 
   row1[2] = { symbol: 'ticket', mult: 2, double: false, obstacle: 'soldout' };
@@ -136,6 +137,52 @@ await test('All-Ways evaluation applies +50% Shop Special, Wild multipliers, and
     blockedHits.find((h) => h.symbol === 'shoyu'),
     undefined,
   );
+});
+
+await test('analyzeHolds suggests Cols 1+2 and flags live SOFT AJITAMA EGG 2X boosts', () => {
+  const cab = new Cabinet(LEVELS[1], seeded(33));
+  const initial = cab.analyzeHolds();
+  assert.deepEqual(initial.suggestedCols, [0, 1]);
+  assert.ok(initial.hint.includes('SHOYU'));
+
+  cab.upgrades.push('soft_ajitama');
+  const r0 = cab.grid[0];
+  const r1 = cab.grid[1];
+  assert.ok(r0 && r1);
+  r0[0] = { symbol: 'egg', mult: 1, double: false, obstacle: null };
+  r1[0] = { symbol: 'shoyu', mult: 1, double: false, obstacle: null };
+  const boosted = cab.analyzeHolds();
+  assert.equal(boosted.boostedCells.get('1,0'), 'EGG 2X');
+});
+
+await test('Wallet Upgrade Shop banks surplus Yen and supports free pick, reroll, paid 2nd upgrade, and +2 pulls', () => {
+  const cab = new Cabinet(LEVELS[1], seeded(55));
+  cab.shopYen = cab.stage.tab + UPGRADE_COST + REROLL_COST + EXTRA_PULLS_COST;
+  const choices = cab.prepareDraft();
+  assert.equal(cab.wallet, UPGRADE_COST + REROLL_COST + EXTRA_PULLS_COST);
+  assert.equal(choices.length, 3);
+
+  const first = choices[0];
+  assert.ok(first !== undefined);
+  assert.equal(cab.buyOrDraftUpgrade(first), 'free');
+  assert.equal(cab.draftFreePicked, true);
+  assert.equal(cab.wallet, UPGRADE_COST + REROLL_COST + EXTRA_PULLS_COST);
+
+  assert.equal(cab.rerollDraft(), true);
+  assert.equal(cab.wallet, UPGRADE_COST + EXTRA_PULLS_COST);
+
+  const second = cab.draftChoices[0];
+  assert.ok(second !== undefined);
+  assert.equal(cab.buyOrDraftUpgrade(second), 'bought');
+  assert.equal(cab.upgrades.length, 2);
+  assert.equal(cab.wallet, EXTRA_PULLS_COST);
+
+  assert.equal(cab.buyExtraPulls(), true);
+  assert.equal(cab.wallet, 0);
+
+  cab.finishDraftAndAdvance();
+  assert.equal(cab.stageIndex, 1);
+  assert.equal(cab.pullsLeft, cab.stage.pulls + LEVELS[1].pullBonus + 2);
 });
 
 await test('Machine-Builder draft offers 3 distinct upgrades and installed synergies fire on wins', () => {

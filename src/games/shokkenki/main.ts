@@ -40,6 +40,7 @@ import {
   holdRect,
   potCenter,
   renderFrame,
+  upgradeSlotRect,
   type Floater,
   type Particle,
   type Projectile,
@@ -47,6 +48,10 @@ import {
 } from './render';
 import {
   Cabinet,
+  EXTRA_PULLS_COST,
+  MAX_UPGRADES,
+  REROLL_COST,
+  UPGRADE_COST,
   type BonusSpinOutcome,
   type Cell,
   type PotFeed,
@@ -82,6 +87,8 @@ const bannerEl = bannerNode;
 const draftEl = byId('draft');
 const draftSubEl = byId('draft-sub');
 const draftCardsEl = byId('draft-cards');
+const draftRerollBtn = buttonById('draft-reroll');
+const draftPullsBtn = buttonById('draft-pulls');
 const draftSkipBtn = buttonById('draft-skip');
 
 const overEl = byId('over');
@@ -288,7 +295,10 @@ function syncHudAndDeck(): void {
     mode === 'bonus_idle' ||
     mode === 'bonus_spin' ||
     mode === 'bonus_done';
-  scoreEl.textContent = `¥${cab.score.toLocaleString()}`;
+  scoreEl.textContent =
+    cab.wallet > 0
+      ? `${t('WALLET')} ¥${cab.wallet.toLocaleString()}`
+      : `¥${cab.score.toLocaleString()}`;
   shopHudEl.textContent = t('SHOP {n}/{of}', {
     n: cab.stageIndex + 1,
     of: cab.totalStages,
@@ -326,9 +336,7 @@ function syncHudAndDeck(): void {
   } else if (mode === 'idle') {
     pullBtn.disabled = cab.pullsLeft <= 0;
     pullMainEl.textContent = t('PULL!');
-    const holds = cab.holdCount;
-    pullSubEl.textContent =
-      holds > 0 ? `${t('HELD')} ${String(holds)}/${String(cab.maxHolds)}` : t('TAP REELS TO HOLD');
+    pullSubEl.textContent = cab.analyzeHolds().hint;
   } else {
     pullBtn.disabled = true;
     pullMainEl.textContent = rs.showingBonus
@@ -765,10 +773,17 @@ function enterVictoryLap(): void {
   mode = 'victory_lap';
   spareCount = 0;
   phaseTimer = 0.45;
+  const surplus = cab.bankSurplusYen();
   sfx.stageClear();
   reportProgress(cab.stageIndex + 1, cab.totalStages);
-  showBanner(t('TAB PAID!'), '#6ee7b7', 1.1);
-  setSpeech('arielle', t('TAB PAID!'));
+  showBanner(
+    surplus > 0
+      ? `${t('GOAL PAID!')} +¥${surplus.toLocaleString()} ${t('WALLET')}`
+      : t('GOAL PAID!'),
+    '#6ee7b7',
+    1.15,
+  );
+  setSpeech('arielle', t('GOAL PAID!'));
   spawnTickets(14);
   rs.castBounce.ariel = 0.8;
   rs.castBounce.arielle = 0.8;
@@ -776,28 +791,24 @@ function enterVictoryLap(): void {
   syncHudAndDeck();
 }
 
-function openUpgradeDraft(): void {
-  const choices = cab.prepareDraft();
-  if (choices.length === 0) {
-    cab.loadStage(cab.stageIndex + 1);
-    enterCurrentShop(true);
-    return;
-  }
-  mode = 'draft';
+function renderUpgradeShop(): void {
   const nextStage = STAGES[cab.stageIndex + 1];
+  const slotsText = `${String(cab.upgrades.length)}/${String(MAX_UPGRADES)}`;
   draftSubEl.textContent = nextStage
-    ? t('NEXT: {shop} · TAB ¥{tab}', {
-        shop: t(nextStage.shop),
-        tab: nextStage.tab.toLocaleString(),
-      })
-    : '';
-  draftCardsEl.replaceChildren();
+    ? `${t('WALLET')} ¥${cab.wallet.toLocaleString()} · ${t('SLOTS')} ${slotsText} · ${t('NEXT GOAL')} ¥${nextStage.tab.toLocaleString()}`
+    : `${t('WALLET')} ¥${cab.wallet.toLocaleString()} · ${t('SLOTS')} ${slotsText}`;
 
-  choices.forEach((upId, idx) => {
+  draftCardsEl.replaceChildren();
+  const isFree = !cab.draftFreePicked;
+  const slotsFull = cab.upgrades.length >= MAX_UPGRADES;
+
+  cab.draftChoices.forEach((upId, idx) => {
     const def = UPGRADE_MAP[upId];
+    const canPick = !slotsFull && (isFree || cab.wallet >= UPGRADE_COST);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'draft-card';
+    btn.disabled = !canPick;
     btn.style.borderColor = def.accent;
 
     const iconCanvas = document.createElement('canvas');
@@ -823,12 +834,17 @@ function openUpgradeDraft(): void {
     name.className = 'draft-name';
     name.textContent = t(def.name);
 
+    const price = document.createElement('span');
+    price.className = isFree ? 'draft-price' : 'draft-price paid';
+    price.textContent = isFree ? t('FREE') : `¥${String(UPGRADE_COST)}`;
+
     const desc = document.createElement('span');
     desc.className = 'draft-desc';
     desc.textContent = t(def.desc);
 
     head.appendChild(cat);
     head.appendChild(name);
+    head.appendChild(price);
     body.appendChild(head);
     body.appendChild(desc);
     btn.appendChild(iconCanvas);
@@ -839,27 +855,99 @@ function openUpgradeDraft(): void {
     draftCardsEl.appendChild(btn);
   });
 
+  draftRerollBtn.textContent = `${t('REROLL')} ¥${String(REROLL_COST)}`;
+  draftRerollBtn.disabled = slotsFull || cab.wallet < REROLL_COST;
+
+  draftPullsBtn.textContent = cab.draftPullsBought
+    ? t('+2 PULLS READY!')
+    : `${t('+2 PULLS')} ¥${String(EXTRA_PULLS_COST)}`;
+  draftPullsBtn.disabled = cab.draftPullsBought || cab.wallet < EXTRA_PULLS_COST;
+
+  if (cab.draftFreePicked) {
+    draftSkipBtn.textContent = t('NEXT SHOP →');
+    draftSkipBtn.classList.add('next-ready');
+  } else {
+    draftSkipBtn.textContent = t('SKIP (+¥500)');
+    draftSkipBtn.classList.remove('next-ready');
+  }
+}
+
+function openUpgradeDraft(): void {
+  const choices = cab.prepareDraft();
+  if (choices.length === 0 && !cab.canAffordAnyShopAction()) {
+    cab.finishDraftAndAdvance();
+    enterCurrentShop(true);
+    return;
+  }
+  mode = 'draft';
+  renderUpgradeShop();
   draftEl.hidden = false;
   syncHudAndDeck();
+}
+
+function leaveUpgradeShop(): void {
+  cab.finishDraftAndAdvance();
+  draftEl.hidden = true;
+  enterCurrentShop(true);
 }
 
 function pickDraftChoice(id: UpgradeId): void {
   if (mode !== 'draft') return;
   unlockAudio();
+  const res = cab.buyOrDraftUpgrade(id);
+  if (res === null) {
+    sfx.nope();
+    return;
+  }
   sfx.jackpot();
-  cab.installUpgrade(id);
   rs.upgradePulse[id] = 1;
-  draftEl.hidden = true;
-  enterCurrentShop(true);
+  if (cab.draftFreePicked && !cab.canAffordAnyShopAction()) {
+    leaveUpgradeShop();
+    return;
+  }
+  renderUpgradeShop();
+  syncHudAndDeck();
 }
 
-function skipDraftChoice(): void {
+function rerollDraftChoice(): void {
+  if (mode !== 'draft') return;
+  unlockAudio();
+  if (!cab.rerollDraft()) {
+    sfx.nope();
+    return;
+  }
+  sfx.spin();
+  renderUpgradeShop();
+  syncHudAndDeck();
+}
+
+function buyExtraPullsChoice(): void {
+  if (mode !== 'draft') return;
+  unlockAudio();
+  if (!cab.buyExtraPulls()) {
+    sfx.nope();
+    return;
+  }
+  sfx.orderTick();
+  if (cab.draftFreePicked && !cab.canAffordAnyShopAction()) {
+    leaveUpgradeShop();
+    return;
+  }
+  renderUpgradeShop();
+  syncHudAndDeck();
+}
+
+function skipOrContinueDraft(): void {
   if (mode !== 'draft') return;
   unlockAudio();
   sfx.orderTick();
-  cab.skipDraft();
-  draftEl.hidden = true;
-  enterCurrentShop(true);
+  if (cab.draftFreePicked) {
+    leaveUpgradeShop();
+  } else {
+    cab.skipDraft();
+    draftEl.hidden = true;
+    enterCurrentShop(true);
+  }
 }
 
 function advanceAfterStageClear(): void {
@@ -1108,6 +1196,26 @@ canvas.addEventListener('pointerdown', (ev) => {
 
   const pt = worldPoint(canvas, ev, W, H);
 
+  // Tap any installed upgrade in the 5-slot shelf to read its full rule!
+  for (let i = 0; i < cab.upgrades.length; i += 1) {
+    const slot = upgradeSlotRect(i);
+    if (
+      pt.x >= slot.x - 1 &&
+      pt.x <= slot.x + slot.w + 1 &&
+      pt.y >= slot.y - 1 &&
+      pt.y <= slot.y + slot.h + 1
+    ) {
+      const upId = cab.upgrades[i];
+      if (upId !== undefined) {
+        const def = UPGRADE_MAP[upId];
+        rs.upgradePulse[upId] = 1;
+        sfx.clack(true);
+        setSpeech('chef', `${t(def.name)}: ${t(def.desc)}`);
+      }
+      return;
+    }
+  }
+
   for (let c = 0; c < COLS; c += 1) {
     const hr = holdRect(c);
     const topCell = cellRect(0, c, BASE_ROWS);
@@ -1143,7 +1251,9 @@ canvas.addEventListener('pointerdown', (ev) => {
 
 pullBtn.addEventListener('click', handlePullAction);
 tamaBtn.addEventListener('click', handleTamaToss);
-draftSkipBtn.addEventListener('click', skipDraftChoice);
+draftRerollBtn.addEventListener('click', rerollDraftChoice);
+draftPullsBtn.addEventListener('click', buyExtraPullsChoice);
+draftSkipBtn.addEventListener('click', skipOrContinueDraft);
 againBtn.addEventListener('click', () => {
   startRun(currentLevel);
 });
@@ -1180,11 +1290,16 @@ addEventListener('keydown', (ev) => {
         ev.preventDefault();
         pickDraftChoice(pick);
       }
+    } else if (k === 'r') {
+      ev.preventDefault();
+      rerollDraftChoice();
     } else if (k === ' ' || k === 'enter') {
-      const first = cab.draftChoices[0];
-      if (first !== undefined) {
-        ev.preventDefault();
-        pickDraftChoice(first);
+      ev.preventDefault();
+      if (cab.draftFreePicked) {
+        leaveUpgradeShop();
+      } else {
+        const first = cab.draftChoices[0];
+        if (first !== undefined) pickDraftChoice(first);
       }
     }
     return;

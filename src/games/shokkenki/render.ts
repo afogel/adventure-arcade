@@ -141,6 +141,21 @@ export function holdRect(col: number): Rect {
   };
 }
 
+export function upgradeSlotRect(index: number): Rect {
+  const slipX = 72;
+  const slipW = W - 144;
+  const barX = slipX + 5;
+  const barW = slipW - 10;
+  const slotGap = 3;
+  const slotW = (barW - slotGap * 4) / 5;
+  return {
+    x: barX + index * (slotW + slotGap),
+    y: LAYOUT.orderY + 36,
+    w: slotW,
+    h: 16,
+  };
+}
+
 export function potCenter(pot: PotColor): { x: number; y: number } {
   const idx = pot === 'red' ? 0 : pot === 'blue' ? 1 : 2;
   const span = 94;
@@ -442,23 +457,24 @@ function drawOrderBar(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderSta
   ctx.fill();
   drawFittedText(
     ctx,
-    `${t(cab.stage.shop)} · ${SYMBOL_MAP[cab.stage.special].shortLabel} +50%`,
+    `${t('GOAL')}: ¥${cab.stage.tab.toLocaleString()} · ${SYMBOL_MAP[cab.stage.special].shortLabel} 1.5X`,
     slipX + slipW / 2,
     y + 9.2,
-    slipW - 10,
+    slipW - 8,
     '#fff4d2',
-    4.5,
+    4.6,
     'center',
     '#4d0d0c',
   );
 
-  // Big unmistakable YEN TAB progress bar
+  // Big unmistakable GOAL PROGRESS BAR
   const barX = slipX + 5;
   const barY = y + 17;
   const barW = slipW - 10;
   const barH = 16;
   const paid = cab.isStageCleared();
   const ratio = clamp(cab.shopYen / cab.stage.tab, 0, 1);
+  const remaining = Math.max(0, cab.stage.tab - cab.shopYen);
 
   roundRect(ctx, barX, barY, barW, barH, 4);
   ctx.fillStyle = '#2a1622';
@@ -486,8 +502,8 @@ function drawOrderBar(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderSta
   ctx.stroke();
 
   const tabText = paid
-    ? `${t('TAB PAID!')} ¥${cab.shopYen.toLocaleString()}`
-    : `${t('TAB')} ¥${cab.shopYen.toLocaleString()} / ¥${cab.stage.tab.toLocaleString()}`;
+    ? `${t('GOAL PAID!')} ¥${cab.shopYen.toLocaleString()}`
+    : `¥${cab.shopYen.toLocaleString()} / ¥${cab.stage.tab.toLocaleString()} (¥${remaining.toLocaleString()} ${t('LEFT')})`;
   drawFittedText(
     ctx,
     tabText,
@@ -495,20 +511,14 @@ function drawOrderBar(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderSta
     barY + barH / 2 + 0.5,
     barW - 8,
     paid ? '#062814' : '#ffffff',
-    5.4,
+    4.9,
     'center',
     paid ? '' : '#240b0e',
   );
 
-  // 5-Slot INSTALLED MACHINE UPGRADES shelf (pulses gold whenever an upgrade procs!)
-  const slotCount = 5;
-  const slotGap = 3;
-  const slotW = (barW - slotGap * (slotCount - 1)) / slotCount;
-  const slotY = y + 36;
-  const slotH = 16;
-
-  for (let i = 0; i < slotCount; i += 1) {
-    const sx = barX + i * (slotW + slotGap);
+  // 5-Slot INSTALLED MACHINE UPGRADES shelf (icon + compact label; tap any slot to read its rule!)
+  for (let i = 0; i < 5; i += 1) {
+    const slot = upgradeSlotRect(i);
     const upId = cab.upgrades[i];
     if (upId !== undefined) {
       const def = UPGRADE_MAP[upId];
@@ -516,28 +526,48 @@ function drawOrderBar(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderSta
       ctx.save();
       if (pulse > 0) {
         const sc = 1 + pulse * 0.14;
-        const cx = sx + slotW / 2;
-        const cy = slotY + slotH / 2;
+        const cx = slot.x + slot.w / 2;
+        const cy = slot.y + slot.h / 2;
         ctx.translate(cx, cy);
         ctx.scale(sc, sc);
         ctx.translate(-cx, -cy);
       }
-      roundRect(ctx, sx, slotY, slotW, slotH, 3);
+      roundRect(ctx, slot.x, slot.y, slot.w, slot.h, 3);
       ctx.fillStyle = pulse > 0 ? '#5a3a0e' : '#241428';
       ctx.fill();
       ctx.lineWidth = pulse > 0 ? 1.6 : 1;
       ctx.strokeStyle = pulse > 0 ? '#ffffff' : def.accent;
       ctx.stroke();
-      drawSymbol(ctx, def.icon, sx + (slotW - 14) / 2, slotY + 1, 14);
+      drawSymbol(ctx, def.icon, slot.x + 1, slot.y + 3, 10);
+      drawFittedText(
+        ctx,
+        def.shortTag,
+        slot.x + 11 + (slot.w - 12) / 2,
+        slot.y + slot.h / 2 + 0.5,
+        slot.w - 12,
+        '#ffe878',
+        3.4,
+        'center',
+        '',
+      );
       ctx.restore();
     } else {
-      roundRect(ctx, sx, slotY, slotW, slotH, 3);
+      roundRect(ctx, slot.x, slot.y, slot.w, slot.h, 3);
       ctx.fillStyle = '#ead8b8';
       ctx.fill();
       ctx.lineWidth = 0.8;
       ctx.strokeStyle = '#c4a678';
       ctx.stroke();
-      drawText(ctx, '+', sx + slotW / 2, slotY + slotH / 2 + 0.5, '#a88a5e', 5, 'center', '');
+      drawText(
+        ctx,
+        '+',
+        slot.x + slot.w / 2,
+        slot.y + slot.h / 2 + 0.5,
+        '#a88a5e',
+        5,
+        'center',
+        '',
+      );
     }
   }
 
@@ -627,6 +657,8 @@ function drawBaseReels(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderSt
     ctx.restore();
   }
 
+  const analysis = cab.analyzeHolds();
+
   for (let c = 0; c < COLS; c += 1) {
     const held = cab.holds[c] === true;
     const colSpinning = (rs.spinTimers[c] ?? 0) > 0;
@@ -650,9 +682,23 @@ function drawBaseReels(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderSt
       const key = `${String(r)},${String(c)}`;
       const isLocked = rs.lockedKeys.has(key);
       const isCellSpinning = colSpinning || rs.respinningKeys.has(key);
-      const isWanted = cell.symbol === specialSym;
+      const isSpecial = cell.symbol === specialSym;
+      const isHot = cab.isHotSlot(r, c);
+      const synergyTag = analysis.boostedCells.get(key);
 
-      drawShokkenkiButton(ctx, rect, cell, isCellSpinning, isLocked, isWanted, rs.time, r, c);
+      drawShokkenkiButton(
+        ctx,
+        rect,
+        cell,
+        isCellSpinning,
+        isLocked,
+        isSpecial,
+        isHot,
+        synergyTag,
+        rs.time,
+        r,
+        c,
+      );
     }
   }
 }
@@ -663,7 +709,9 @@ function drawShokkenkiButton(
   cell: Cell,
   spinning: boolean,
   isLocked: boolean,
-  isWanted: boolean,
+  isSpecial: boolean,
+  isHot: boolean,
+  synergyTag: string | undefined,
   time: number,
   row: number,
   col: number,
@@ -683,17 +731,21 @@ function drawShokkenkiButton(
 
   ctx.save();
   roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 5);
-  ctx.fillStyle = isLocked ? '#5a3b0f' : meta.tint;
+  ctx.fillStyle = isLocked ? '#5a3b0f' : isHot ? '#1d2d44' : meta.tint;
   ctx.fill();
 
   // Backlit glossy button bevel
   roundRect(ctx, rect.x + 2, rect.y + 2, rect.w - 4, rect.h * 0.42, 3);
-  ctx.fillStyle = isLocked ? 'rgba(255, 240, 160, 0.24)' : 'rgba(255, 255, 255, 0.09)';
+  ctx.fillStyle = isLocked
+    ? 'rgba(255, 240, 160, 0.24)'
+    : isHot
+      ? 'rgba(110, 231, 255, 0.16)'
+      : 'rgba(255, 255, 255, 0.09)';
   ctx.fill();
 
   roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 5);
-  ctx.lineWidth = isLocked ? 2.4 : meta.isWild || meta.pot !== undefined ? 1.8 : 1.1;
-  ctx.strokeStyle = isLocked ? '#ffe878' : meta.accent;
+  ctx.lineWidth = isLocked ? 2.4 : isHot ? 2 : meta.isWild || meta.pot !== undefined ? 1.8 : 1.1;
+  ctx.strokeStyle = isLocked ? '#ffe878' : isHot ? '#5ce1ff' : meta.accent;
   ctx.stroke();
 
   // Clipped symbol icon flipping in place
@@ -714,24 +766,25 @@ function drawShokkenkiButton(
   if (!spinning) {
     const tagY = rect.y + rect.h - 6.5;
 
-    // Tiny bright star dot on buttons that match Ariel or Arielle's active order!
-    if (isWanted && cell.obstacle === null && !isLocked) {
-      ctx.fillStyle = '#ffd84d';
-      ctx.beginPath();
-      ctx.arc(rect.x + 6, rect.y + 6, 2.6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#5c2604';
-      ctx.lineWidth = 0.8;
-      ctx.stroke();
-    }
-
+    // Explicit top-left badge: LOCK > EGG 2X synergy > 1.5X Shop Special!
     if (isLocked) {
       roundRect(ctx, rect.x + 2, rect.y + 2, 24, 9, 2.5);
       ctx.fillStyle = '#ffe066';
       ctx.fill();
       drawText(ctx, 'LOCK', rect.x + 14, rect.y + 6.7, '#381604', 4.2, 'center', '');
+    } else if (synergyTag !== undefined && cell.obstacle === null) {
+      roundRect(ctx, rect.x + 2, rect.y + 2, 28, 9, 2.5);
+      ctx.fillStyle = '#34d399';
+      ctx.fill();
+      drawFittedText(ctx, synergyTag, rect.x + 16, rect.y + 6.7, 26, '#052814', 3.8, 'center', '');
+    } else if (isSpecial && cell.obstacle === null) {
+      roundRect(ctx, rect.x + 2, rect.y + 2, 21, 8.5, 2.5);
+      ctx.fillStyle = '#ffd84d';
+      ctx.fill();
+      drawText(ctx, '1.5X', rect.x + 12.5, rect.y + 6.5, '#3b1804', 3.9, 'center', '');
     }
 
+    // Top-right badge: Wild multiplier > HOT 2X slot!
     if (cell.mult > 1) {
       roundRect(ctx, rect.x + rect.w - 20, rect.y + 2, 18, 10, 3);
       ctx.fillStyle = '#ffd84d';
@@ -746,8 +799,14 @@ function drawShokkenkiButton(
         'center',
         '',
       );
+    } else if (isHot) {
+      roundRect(ctx, rect.x + rect.w - 27, rect.y + 2, 25, 8.5, 2.5);
+      ctx.fillStyle = '#38d9ff';
+      ctx.fill();
+      drawText(ctx, 'HOT2X', rect.x + rect.w - 14.5, rect.y + 6.5, '#072236', 3.7, 'center', '');
     }
-    if (cell.double && !isLocked) {
+
+    if (cell.double && !isLocked && synergyTag === undefined) {
       roundRect(ctx, rect.x + 2, rect.y + 2, 18, 10, 3);
       ctx.fillStyle = '#38a6ff';
       ctx.fill();
@@ -824,31 +883,49 @@ function drawShokkenkiButton(
 
 function drawHoldButtons(ctx: CanvasRenderingContext2D, cab: Cabinet, rs: RenderState): void {
   const busy = rs.spinTimers.some((v) => v > 0) || rs.lockedKeys.size > 0;
+  const suggested = !busy ? cab.analyzeHolds().suggestedCols : [];
+  const pulse = 0.5 + 0.5 * Math.sin(rs.time * 7);
+
   for (let c = 0; c < COLS; c += 1) {
     const r = holdRect(c);
     const held = cab.holds[c] === true;
+    const isSuggested = !held && suggested.includes(c);
     const atCap = !held && cab.holdCount >= cab.maxHolds;
 
     roundRect(ctx, r.x, r.y, r.w, r.h, 5);
-    ctx.fillStyle = held ? '#ffd84d' : atCap || busy ? '#251c2e' : '#3a2234';
+    ctx.fillStyle = held
+      ? '#ffd84d'
+      : isSuggested
+        ? '#4c2d1e'
+        : atCap || busy
+          ? '#251c2e'
+          : '#3a2234';
     ctx.fill();
-    ctx.lineWidth = held ? 1.8 : 1.1;
-    ctx.strokeStyle = held ? '#fff7d6' : atCap || busy ? '#5a4866' : '#f29e4c';
+    ctx.lineWidth = held ? 1.8 : isSuggested ? 1.6 : 1.1;
+    ctx.strokeStyle = held
+      ? '#fff7d6'
+      : isSuggested
+        ? pulse > 0.5
+          ? '#ffd84d'
+          : '#ff9f43'
+        : atCap || busy
+          ? '#5a4866'
+          : '#f29e4c';
     ctx.stroke();
 
-    ctx.fillStyle = held ? '#d62828' : '#55445c';
+    ctx.fillStyle = held ? '#d62828' : isSuggested ? '#ffd84d' : '#55445c';
     ctx.beginPath();
     ctx.arc(r.x + 7, r.y + r.h / 2, 2.2, 0, Math.PI * 2);
     ctx.fill();
 
     drawFittedText(
       ctx,
-      held ? t('HELD') : t('HOLD'),
+      `${String(c + 1)} ${held ? t('HELD') : t('HOLD')}`,
       r.x + r.w / 2 + 3,
       r.y + r.h / 2 + 0.5,
-      r.w - 14,
+      r.w - 13,
       held ? '#281006' : atCap || busy ? '#7b6c88' : '#ffe9c6',
-      5,
+      4.7,
       'center',
       held ? '' : '#000',
     );

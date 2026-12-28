@@ -26,6 +26,8 @@ export type UpgradeCategory = 'BROTH' | 'TOPPING' | 'MACHINE';
 export interface UpgradeDef {
   id: UpgradeId;
   name: string;
+  /** Compact 4-6 char label shown on the 5-slot Installed Upgrades shelf. */
+  shortTag: string;
   category: UpgradeCategory;
   icon: SymbolId;
   accent: string;
@@ -42,6 +44,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   {
     id: 'double_shoyu',
     name: 'DOUBLE SHOYU',
+    shortTag: 'SHOYU+',
     category: 'BROTH',
     icon: 'shoyu',
     accent: '#e08b3e',
@@ -52,6 +55,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   {
     id: 'hokkaido_butter',
     name: 'BUTTER CORN',
+    shortTag: 'MISO+',
     category: 'BROTH',
     icon: 'miso',
     accent: '#f4c042',
@@ -62,6 +66,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   {
     id: 'yuzu_zest',
     name: 'YUZU ZEST',
+    shortTag: 'YUZU+',
     category: 'BROTH',
     icon: 'yuzu',
     accent: '#e8e05a',
@@ -72,6 +77,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   {
     id: 'chili_overdrive',
     name: 'CHILI OIL 2X',
+    shortTag: 'CHILI',
     category: 'BROTH',
     icon: 'tantan',
     accent: '#f05044',
@@ -84,6 +90,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   {
     id: 'soft_ajitama',
     name: 'SOFT AJITAMA',
+    shortTag: 'EGG 2X',
     category: 'TOPPING',
     icon: 'egg',
     accent: '#f5a33b',
@@ -94,6 +101,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   {
     id: 'gyoza_platter',
     name: 'GYOZA FEAST',
+    shortTag: 'GYOZA+',
     category: 'TOPPING',
     icon: 'gyoza',
     accent: '#e8a25e',
@@ -104,6 +112,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   {
     id: 'nori_wrap',
     name: 'NORI WRAP',
+    shortTag: 'NORI2X',
     category: 'TOPPING',
     icon: 'nori',
     accent: '#48c882',
@@ -114,6 +123,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   {
     id: 'menma_rush',
     name: 'MENMA RUSH',
+    shortTag: 'MENMA+',
     category: 'TOPPING',
     icon: 'menma',
     accent: '#a2dc52',
@@ -126,6 +136,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   {
     id: 'golden_printer',
     name: 'GOLD PRINTER',
+    shortTag: 'WILD3X',
     category: 'MACHINE',
     icon: 'ticket',
     accent: '#ffd84d',
@@ -136,6 +147,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   {
     id: 'clutch_hold',
     name: '3-REEL HOLD',
+    shortTag: '3 HOLD',
     category: 'MACHINE',
     icon: 'ticket',
     accent: '#7dd3fc',
@@ -145,6 +157,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   {
     id: 'kaedama_refill',
     name: 'KAEDAMA +2',
+    shortTag: '+2PULL',
     category: 'MACHINE',
     icon: 'coin',
     accent: '#ffcf48',
@@ -154,6 +167,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   {
     id: 'tama_bell',
     name: 'TAMA BELL',
+    shortTag: 'TAMA2X',
     category: 'MACHINE',
     icon: 'orb',
     accent: '#ff6678',
@@ -164,6 +178,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   {
     id: 'broth_turbo',
     name: 'BROTH TURBO',
+    shortTag: 'LINK+',
     category: 'MACHINE',
     icon: 'gem',
     accent: '#58b4ff',
@@ -177,6 +192,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   {
     id: 'chef_omakase',
     name: 'OMAKASE x2',
+    shortTag: 'CHAIN+',
     category: 'MACHINE',
     icon: 'shoyu',
     accent: '#f472b6',
