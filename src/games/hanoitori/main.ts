@@ -1,4 +1,8 @@
-// hanoitori: Towers-of-Hanoi yakitori cascade puzzle in Omoide Yokocho with Ariel & Arielle.
+// hanoitori: Omoide Yokocho live widescreen binchotan yakitori counter orchestrator.
+//
+// Stand behind the charcoal grill facing Ariel & Arielle. Break down the bird on the Marudori
+// cutting board, fire cuts with distinct cook times across Medium, White-Hot, and safe Rest Rail
+// thermal zones, flip halfway, risk a 2x Tare Pot re-sear, and serve in rhythm as plates clear!
 import {
   bestScore,
   levelLabel,
@@ -15,64 +19,44 @@ import { startLoop } from '../engine/loop';
 import { createPause } from '../engine/pause';
 import {
   backdropImg,
-  castIconUri,
   coverUri,
-  cutAtlasCol,
+  cutAtlasPos,
   drawCast,
+  drawCut,
   drawSprite,
-  specialAtlasCol,
+  ICON_POS,
   spriteIconUri,
   type CastKey,
 } from './art';
 import {
-  BIG_MOVE,
-  BURST_TIME,
-  CHAIN_GIFT,
-  CHAIN_GOLD,
-  CHAIN_NAMES,
-  GRILL_BOTTOM,
+  CUT_MAP,
+  CUTS,
+  FAN_FULL,
   HEIGHT,
-  HINT_AFTER,
-  KANPAI_FULL,
-  KANPAI_GIFTS,
+  LEVELS,
   MAX_SCORE,
-  METER_Y,
-  MOODS,
-  POINTS,
   RANKS,
+  RECT,
   SCALE,
-  SKEWER_STEP,
-  SKEWER_X0,
-  SLOT_H,
-  SPARE_TRAYS,
-  STRIP_Y,
+  SLOTS,
+  WAVES,
   WIDTH,
+  ZONES,
+  type CutId,
+  type Level,
+  type SlotLayout,
 } from './config';
 import { t } from './i18n';
 import {
-  cellIndex,
-  cellX,
-  cellY,
-  GrillBoard,
-  SKEWERS,
-  SLOTS,
-  type Burst,
-  type ClearResult,
-  type MoveHint,
-  type Piece,
-  type Special,
+  BIRD_STOCK_PER_CUT,
+  YakitoriGrill,
+  type ActionResult,
+  type GrillEvent,
+  type Guest,
+  type GuestId,
+  type Skewer,
 } from './rules';
 import { sfx } from './sfx';
-import {
-  CUT_NAMES,
-  LEVELS,
-  RETELL,
-  STAGES,
-  WON,
-  type GoalSpec,
-  type Level,
-  type Stage,
-} from './stages';
 
 /* ---------- DOM & canvas setup ---------- */
 
@@ -92,19 +76,8 @@ function imgById(id: string): HTMLImageElement {
 }
 
 const elScore = byId('score');
-const elCoach = byId('coach');
-const elKanpai = buttonById('kanpai');
-const elKanpaiNote = byId('kanpai-note');
 const elTitle = byId('title');
 const elBanner = imgById('banner');
-const elStageCard = byId('stage-card');
-const elStageProgress = byId('stage-progress');
-const elStagePortrait = imgById('stage-portrait');
-const elStageStep = byId('stage-step');
-const elStageName = byId('stage-name');
-const elStageStory = byId('stage-story');
-const elStageGoal = byId('stage-goal');
-const elStageGo = buttonById('stage-go');
 const elOver = byId('over');
 const elOverTitle = byId('over-title');
 const elRank = byId('rank');
@@ -122,70 +95,67 @@ const elLeave = buttonById('leave-btn');
 
 const best = bestScore('hanoitori.best');
 muteButton(elMute);
-
-/* ---------- title banner & legend icons ---------- */
-
 elBanner.src = coverUri;
-function wireLegendIcons(): void {
-  const map: readonly [string, number, number][] = [
-    ['ico-fan', 1, 1],
-    ['ico-tare', 0, 1],
-    ['ico-yuzu', 2, 1],
-    ['ico-gold', 3, 1],
+
+function wireTitleIcons(): void {
+  const pairs: readonly [string, CutId][] = [
+    ['ico-shishito', 'shishito'],
+    ['ico-hatsu', 'hatsu'],
+    ['ico-momo', 'momo'],
+    ['ico-tsukune', 'tsukune'],
+    ['ico-tebasaki', 'tebasaki'],
+    ['ico-kawa', 'kawa'],
   ];
-  for (const [id, col, row] of map) {
-    const el = imgById(id);
+  for (const [id, cut] of pairs) {
+    const [col, row] = cutAtlasPos(cut);
     const uri = spriteIconUri(col, row);
-    if (uri) el.src = uri;
+    if (uri) imgById(id).src = uri;
   }
 }
-if (document.readyState === 'complete') wireLegendIcons();
-window.addEventListener('load', wireLegendIcons);
+if (document.readyState === 'complete') wireTitleIcons();
+window.addEventListener('load', wireTitleIcons);
 
-/* ---------- coordinate helpers ---------- */
+/* ---------- layout helpers ---------- */
 
-function skewerX(x: number): number {
-  return SKEWER_X0 + x * SKEWER_STEP;
-}
-
-function slotY(y: number): number {
-  return GRILL_BOTTOM - y * SLOT_H - SLOT_H / 2;
-}
-
-function cellCenter(index: number): { x: number; y: number } {
-  return { x: skewerX(cellX(index)), y: slotY(cellY(index)) };
-}
-
-function skewerFromWorldX(wx: number): number {
-  const x = Math.round((wx - SKEWER_X0) / SKEWER_STEP);
-  return x >= 0 && x < SKEWERS ? x : -1;
-}
-
-/* ---------- game state ---------- */
-
-type Phase = 'title' | 'intro' | 'play' | 'over';
-type Step = 'idle' | 'burst' | 'fall' | 'wait';
-
-interface GoalState {
-  spec: GoalSpec;
-  total: number;
-  left: number;
-  pulse: number;
-}
-
-interface BurstAnim extends Burst {
-  age: number;
-  scored: boolean;
-}
-
-interface ShotFx {
-  special: Special;
+interface RectBox {
   x: number;
   y: number;
-  targets: { x: number; y: number }[];
-  delay: number;
-  age: number;
+  w: number;
+  h: number;
 }
+
+function hitRect(wx: number, wy: number, r: RectBox): boolean {
+  return wx >= r.x && wx <= r.x + r.w && wy >= r.y && wy <= r.y + r.h;
+}
+
+/** Hitbox for each of the 6 cuts on the left Marudori cutting board (2 cols x 3 rows). */
+function prepCardRect(index: number): RectBox {
+  const col = index % 2;
+  const row = Math.floor(index / 2);
+  const w = 68;
+  const h = 62;
+  const x = RECT.prepBoard.x + 5 + col * (w + 4);
+  const y = RECT.prepBoard.y + 32 + row * (h + 4);
+  return { x, y, w, h };
+}
+
+function slotCenter(slot: number): { x: number; y: number } {
+  const s = SLOTS[slot] ?? SLOTS[0];
+  if (!s) return { x: RECT.grill.x + RECT.grill.w / 2, y: RECT.grill.y + RECT.grill.h / 2 };
+  return { x: s.x + s.w / 2, y: s.y + s.h / 2 };
+}
+
+function guestPlateCenter(guest: GuestId): { x: number; y: number } {
+  return guest === 'ariel' ? { x: 182, y: 66 } : { x: 458, y: 66 };
+}
+
+function stickCupCenter(): { x: number; y: number } {
+  return { x: 390, y: 80 };
+}
+
+/* ---------- game & VFX state ---------- */
+
+type Phase = 'title' | 'play' | 'over';
 
 interface Particle {
   x: number;
@@ -196,6 +166,7 @@ interface Particle {
   size: number;
   age: number;
   life: number;
+  gravity: number;
 }
 
 interface Popup {
@@ -210,8 +181,28 @@ interface Popup {
 
 interface Banner {
   text: string;
+  sub: string;
   color: string;
-  size: number;
+  age: number;
+  life: number;
+}
+
+interface FlyingSkewer {
+  cut: CutId;
+  glazed: boolean;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  age: number;
+  life: number;
+}
+
+interface FlyingStick {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
   age: number;
   life: number;
 }
@@ -222,71 +213,52 @@ interface Ember {
   vy: number;
   phase: number;
   size: number;
+  hot: boolean;
 }
 
-const board = new GrillBoard(() => Math.random());
+interface DragState {
+  kind: 'cut' | 'slot';
+  cut: CutId;
+  fromSlot: number;
+  startX: number;
+  startY: number;
+  x: number;
+  y: number;
+  moved: boolean;
+}
+
+const grill = new YakitoriGrill(() => Math.random());
 
 let phase: Phase = 'title';
-let step: Step = 'idle';
 let level: Level = LEVELS[0];
-let stageIndex = 0;
-let score = 0;
-let moves = 0;
-let trays = SPARE_TRAYS;
-let kanpai = 0;
-let goals: GoalState[] = [];
-
-// Run stats
-let clearedStages = 0;
-let totalHanoi = 0;
-let bestChain = 0;
-
-// Turn & chain state
-let chain = 0;
-let stageTurns = 0;
-let playerMove = false;
-let moveBurst = 0;
-let flareClearedThisTurn = false;
-let clearedSkewers = new Set<number>();
-let preferSpots: number[] = [];
-let finale = false;
-let spareLeft = 0;
-let waitTimer = 0;
-
-// Input state
-let selected = -1;
-let dragging = false;
-let dragWorldX = 0;
-let dragWorldY = 0;
-let pointerStartX = 0;
-let pointerStartY = 0;
-let pointerDownSkewer = -1;
-
-// Feedback & animation
 let clock = 0;
-let idleTime = 0;
-let hint: MoveHint | null = null;
 let shake = 0;
 let flashLeft = 0;
-let freezeLeft = 0;
-let coachTimer = 0;
-let activeCast: CastKey = 'couple';
-let castReactTimer = 0;
-let castBounce = 0;
+let selectedSlot = -1;
+let drag: DragState | null = null;
+let toastText = '';
+let toastTimer = 0;
+let cupBounce = 0;
+let tareBounce = 0;
+let fanWaveX = -100;
 
-let bursts: BurstAnim[] = [];
-let shots: ShotFx[] = [];
 const particles: Particle[] = [];
-let popups: Popup[] = [];
+const popups: Popup[] = [];
+const flyingSkewers: FlyingSkewer[] = [];
+const flyingSticks: FlyingStick[] = [];
 let banner: Banner | null = null;
 
-const embers: Ember[] = Array.from({ length: 24 }, (_, i) => ({
-  x: 18 + ((i * 37) % (WIDTH - 36)),
-  y: 356 + ((i * 19) % 24),
-  vy: 14 + (i % 5) * 6,
-  phase: i * 0.7,
-  size: i % 3 === 0 ? 2 : 1.5,
-}));
+const embers: Ember[] = Array.from({ length: 28 }, (_, i) => {
+  const hot = i % 2 === 0;
+  return {
+    x: (hot ? 294 : 172) + ((i * 29) % 108),
+    y: 162 + ((i * 31) % 175),
+    vy: (hot ? 22 : 12) + (i % 4) * 5,
+    phase: i * 0.85,
+    size: hot ? 2 : 1.5,
+    hot,
+  };
+});
 
 const pause = createPause({
   button: elPause,
@@ -296,760 +268,601 @@ const pause = createPause({
   canPause: () => phase === 'play',
 });
 
-/* ---------- HUD & helper utilities ---------- */
+/* ---------- VFX & event handling ---------- */
 
-function currentStage(): Stage {
-  return STAGES[stageIndex] ?? STAGES[0];
+function setToast(text: string, seconds = 2.0): void {
+  toastText = text;
+  toastTimer = seconds;
 }
 
-function addScore(pts: number): void {
-  score = Math.min(MAX_SCORE, score + Math.round(pts));
-  elScore.textContent = String(score);
+function addPopup(text: string, x: number, y: number, color = '#fff4df', size = 6): void {
+  popups.push({ text, x, y, color, size, age: 0, life: 0.95 });
 }
 
-function setCoach(text: string, seconds = 2.6): void {
-  elCoach.textContent = text;
-  elCoach.hidden = false;
-  coachTimer = seconds;
+function announce(text: string, sub = '', color = '#ffd257', life = 1.65): void {
+  banner = { text, sub, color, age: 0, life };
 }
 
-function updateKanpaiButton(): void {
-  const ready = kanpai >= KANPAI_FULL && phase === 'play' && !finale;
-  elKanpai.disabled = !ready;
-  elKanpai.classList.toggle('ready', ready);
-  elKanpaiNote.textContent = ready
-    ? t('tap: {n} free specials', { n: KANPAI_GIFTS })
-    : t('towers and chains fill the mug');
-}
-
-function chargeKanpai(by: number): void {
-  const was = kanpai;
-  kanpai = Math.min(KANPAI_FULL, kanpai + by);
-  if (was < KANPAI_FULL && kanpai >= KANPAI_FULL) {
-    sfx.cupFull();
-    setCoach(t('The mug is full! Tap KANPAI! for free specials.'), 3.6);
-  }
-  updateKanpaiButton();
-}
-
-function triggerCast(who: CastKey, seconds = 1.6): void {
-  activeCast = who;
-  castReactTimer = seconds;
-  castBounce = 1;
-}
-
-function announce(text: string, size = 13, color = '#ffd257', life = 0.95): void {
-  banner = { text, color, size, age: 0, life };
-}
-
-function jolt(strength: number, pauseSec = 0.08): void {
-  if (!reduceMotion) {
-    shake = Math.max(shake, strength);
-    flashLeft = Math.max(flashLeft, 0.16);
-    freezeLeft = Math.max(freezeLeft, pauseSec);
-  }
-}
-
-function spawnParticles(x: number, y: number, color: string, count: number): void {
+function spawnParticles(x: number, y: number, color: string, count: number, gravity = 110): void {
   if (reduceMotion) return;
   for (let i = 0; i < count; i++) {
     const ang = Math.random() * Math.PI * 2;
-    const spd = 28 + Math.random() * 82;
+    const spd = 22 + Math.random() * 72;
     particles.push({
       x,
       y,
       vx: Math.cos(ang) * spd,
-      vy: Math.sin(ang) * spd - 24,
+      vy: Math.sin(ang) * spd - 20,
       color,
       size: 1.5 + Math.random() * 2,
       age: 0,
       life: 0.32 + Math.random() * 0.28,
+      gravity,
     });
   }
 }
 
-function addPopup(text: string, x: number, y: number, color = '#fff4df', size = 6): void {
-  popups.push({ text, x, y, color, size, age: 0, life: 0.9 });
-}
+function handleEvents(events: readonly GrillEvent[]): void {
+  elScore.textContent = String(grill.score);
 
-function specialName(s: Special): string {
-  if (s === 'tare') return t('TARE BRUSH');
-  if (s === 'fan') return t('BAMBOO FAN');
-  if (s === 'yuzu') return t('YUZU BOMB');
-  if (s === 'gold') return t('GOLDEN KUSHI');
-  return '';
-}
-
-function comboName(a: Special, b: Special): string {
-  if (a === 'gold' && b === 'gold') return t('OMOIDE SUPERNOVA!');
-  if (a === 'gold' || b === 'gold') return t('GOLDEN BLAZE!');
-  if (a === 'tare' && b === 'tare') return t('TRIPLE GLAZE!');
-  if (a === 'fan' && b === 'fan') return t('TWIN TYPHOON!');
-  if ((a === 'tare' && b === 'fan') || (a === 'fan' && b === 'tare')) return t('GRAND CROSS-SEAR!');
-  if (a === 'yuzu' && b === 'yuzu') return t('MEGA YUZU!');
-  return t('CITRUS INFERNO!');
-}
-
-/* ---------- goals tracking ---------- */
-
-function syncBoardGoals(): void {
-  const wanted: number[] = [];
-  for (const g of goals) {
-    const prev = g.left;
-    if (g.spec.type === 'ash') g.left = board.count('ash');
-    else if (g.spec.type === 'flare') g.left = board.count('flare');
-    else if (g.spec.type === 'clamp') g.left = board.count('clamp');
-    else if (g.spec.type === 'cut' && g.left > 0) wanted.push(g.spec.size);
-    if (g.left > g.total) g.total = g.left;
-    if (g.left < prev) g.pulse = 1;
-  }
-  board.wantedCuts = wanted;
-}
-
-function decrementGoal(type: 'hanoi' | 'specials' | 'vip'): void {
-  for (const g of goals) {
-    if (g.spec.type === type && g.left > 0) {
-      g.left--;
-      g.pulse = 1;
-      const done = g.total - g.left;
-      addPopup(`${t('GOAL')} ${String(done)}/${String(g.total)}`, WIDTH / 2, 182, '#b8ff85', 6);
+  for (const ev of events) {
+    switch (ev.type) {
+      case 'fired': {
+        sfx.fire();
+        const c = slotCenter(ev.slot);
+        spawnParticles(c.x, c.y + 8, '#ff9a3c', 8, 60);
+        break;
+      }
+      case 'moved': {
+        sfx.move();
+        const c = slotCenter(ev.to);
+        spawnParticles(c.x, c.y, '#ffd257', 5, 40);
+        break;
+      }
+      case 'flipped': {
+        sfx.flip(ev.perfect);
+        const c = slotCenter(ev.slot);
+        addPopup(
+          ev.perfect ? `PERFECT FLIP +${String(ev.points)}` : `FLIP +${String(ev.points)}`,
+          c.x,
+          c.y - 16,
+          ev.perfect ? '#b8ff85' : '#ffd257',
+          5.5,
+        );
+        spawnParticles(c.x, c.y, '#ffe066', ev.perfect ? 12 : 6, 90);
+        break;
+      }
+      case 'golden': {
+        sfx.golden(ev.glazed);
+        const c = slotCenter(ev.slot);
+        addPopup(
+          ev.glazed ? 'DOUBLE GLAZED 2x!' : 'GOLDEN!',
+          c.x,
+          c.y - 18,
+          ev.glazed ? '#ffae33' : '#ffd257',
+          6,
+        );
+        spawnParticles(c.x, c.y, ev.glazed ? '#ff922b' : '#ffd257', 12, 50);
+        break;
+      }
+      case 'dipped': {
+        sfx.dip();
+        tareBounce = 1;
+        const c = slotCenter(ev.slot);
+        addPopup('TARE DIP!', c.x, c.y - 16, '#ffb84d', 6);
+        spawnParticles(
+          RECT.tarePot.x + RECT.tarePot.w / 2,
+          RECT.tarePot.y + 42,
+          '#c86a1b',
+          14,
+          140,
+        );
+        break;
+      }
+      case 'charred': {
+        sfx.char();
+        const c = slotCenter(ev.slot);
+        addPopup('CHARRED!', c.x, c.y - 14, '#ff6b57', 6);
+        spawnParticles(c.x, c.y, '#6e655f', 14, -20);
+        if (!reduceMotion) shake = Math.max(shake, 3.5);
+        break;
+      }
+      case 'tossed': {
+        sfx.toss();
+        const c = slotCenter(ev.slot);
+        spawnParticles(c.x, c.y, '#8a817c', 8, 80);
+        break;
+      }
+      case 'served': {
+        sfx.serve(ev.streak, ev.perfectRhythm, ev.glazed);
+        const from = slotCenter(ev.slot);
+        const to = guestPlateCenter(ev.guest);
+        flyingSkewers.push({
+          cut: ev.cut,
+          glazed: ev.glazed,
+          fromX: from.x,
+          fromY: from.y,
+          toX: to.x,
+          toY: to.y,
+          age: 0,
+          life: 0.28,
+        });
+        const label = ev.tareMatch
+          ? `TARE 2x! +${String(ev.points)}`
+          : ev.perfectRhythm
+            ? `RHYTHM! +${String(ev.points)}`
+            : `+${String(ev.points)}`;
+        addPopup(label, to.x, to.y - 16, ev.perfectRhythm ? '#b8ff85' : '#ffd257', 6);
+        spawnParticles(
+          to.x,
+          to.y,
+          ev.glazed ? '#ffae33' : '#ffd257',
+          ev.perfectRhythm ? 14 : 8,
+          90,
+        );
+        if (ev.perfectRhythm && ev.streak >= 3 && !reduceMotion) {
+          shake = Math.max(shake, 3);
+        }
+        break;
+      }
+      case 'stick_added': {
+        sfx.stick();
+        const from = guestPlateCenter(ev.guest);
+        const to = stickCupCenter();
+        flyingSticks.push({
+          fromX: from.x,
+          fromY: from.y,
+          toX: to.x,
+          toY: to.y,
+          age: 0,
+          life: 0.34,
+        });
+        cupBounce = 1;
+        reportProgress(Math.min(ev.total, level.goalSticks), level.goalSticks);
+        break;
+      }
+      case 'marudori': {
+        sfx.marudori();
+        announce(
+          `${t('MARUDORI!')} +${String(ev.bonus)}`,
+          `WHOLE BIRD #${String(ev.birdNumber)} ZERO WASTE!`,
+          '#b8ff85',
+          2.0,
+        );
+        if (!reduceMotion) {
+          shake = Math.max(shake, 4.5);
+          flashLeft = Math.max(flashLeft, 0.16);
+        }
+        spawnParticles(RECT.prepBoard.x + 75, RECT.prepBoard.y + 110, '#ffd257', 22, 80);
+        break;
+      }
+      case 'fan_ready': {
+        sfx.fanReady();
+        setToast('UCHIWA FAN READY! Tap fan or press SPACE for a Coal Surge!', 3.2);
+        break;
+      }
+      case 'fan_surge': {
+        sfx.fanSurge();
+        fanWaveX = RECT.grill.x + RECT.grill.w;
+        announce(t('FAN SURGE!'), 'COALS ROARING • NO BURN 4s!', '#ff9a3c', 1.5);
+        if (!reduceMotion) {
+          shake = Math.max(shake, 4);
+          flashLeft = Math.max(flashLeft, 0.14);
+        }
+        for (const sl of SLOTS) {
+          spawnParticles(sl.x + sl.w / 2, sl.y + sl.h / 2, '#ffd257', 7, -30);
+        }
+        break;
+      }
+      case 'wave': {
+        sfx.wave();
+        announce(
+          ev.name,
+          ev.wave === 2 ? 'KAWA & TEBASAKI UNLOCKED!' : 'FINAL RUSH BEFORE LAST TRAIN!',
+          '#ffd257',
+          2.0,
+        );
+        break;
+      }
+      case 'goal_met': {
+        sfx.marudori();
+        announce(
+          `${t('GOAL MET!')} +${String(ev.bonus)}`,
+          'LAST ORDER ENCORE — KEEP SERVING FOR BONUS!',
+          '#b8ff85',
+          2.2,
+        );
+        if (!reduceMotion) flashLeft = Math.max(flashLeft, 0.2);
+        break;
+      }
+      case 'order_expired': {
+        sfx.nope();
+        const c = guestPlateCenter(ev.guest);
+        addPopup('SWITCHED ORDER', c.x, c.y - 12, '#ff8e7a', 5);
+        break;
+      }
+      case 'shift_end': {
+        finishShift(ev.won);
+        break;
+      }
     }
   }
 }
 
-function decrementCutGoal(size: number): void {
-  for (const g of goals) {
-    if (g.spec.type === 'cut' && g.spec.size === size && g.left > 0) {
-      g.left--;
-      g.pulse = 1;
-    }
+function applyAction(res: ActionResult): void {
+  if (res.events.length > 0) handleEvents(res.events);
+  if (!res.ok && res.reason !== undefined) {
+    sfx.nope();
+    setToast(res.reason, 1.8);
   }
 }
 
-function stageCleared(): boolean {
-  syncBoardGoals();
-  return goals.every((g) => g.left <= 0);
-}
+/* ---------- game lifecycle ---------- */
 
-/* ---------- stage lifecycle ---------- */
-
-function buildGoals(stage: Stage): GoalState[] {
-  let vipsNeeded = 0;
-  const list = stage.goals.map((spec): GoalState => {
-    if (spec.type === 'hanoi' || spec.type === 'cut' || spec.type === 'specials') {
-      const need = Math.max(1, Math.round(spec.need * level.goals));
-      return { spec, total: need, left: need, pulse: 0 };
-    }
-    if (spec.type === 'vip') {
-      vipsNeeded = spec.need;
-      return { spec, total: spec.need, left: spec.need, pulse: 0 };
-    }
-    const init =
-      spec.type === 'ash'
-        ? board.count('ash')
-        : spec.type === 'flare'
-          ? board.count('flare')
-          : board.count('clamp');
-    return { spec, total: Math.max(1, init), left: init, pulse: 0 };
-  });
-  const existingVips = board.count('vip');
-  board.vipsToCome = Math.max(0, vipsNeeded - existingVips);
-  return list;
-}
-
-function loadStage(index: number): void {
-  stageIndex = index;
-  const stage = currentStage();
-  board.setup(stage.skewers, stage.ash);
-  goals = buildGoals(stage);
-  syncBoardGoals();
-  moves = Math.max(8, Math.round(stage.moves * level.moves));
-  step = 'idle';
-  chain = 0;
-  stageTurns = 0;
-  selected = -1;
-  dragging = false;
-  finale = false;
-  spareLeft = 0;
-  idleTime = 0;
-  hint = null;
-  bursts = [];
-  shots = [];
-  popups = [];
-  banner = null;
-  activeCast = stage.speaker;
-  castReactTimer = 0;
-  updateKanpaiButton();
-}
-
-function showStageCard(index: number, retell = false): void {
-  loadStage(index);
-  phase = 'intro';
-  pause.setAvailable(false);
-  elCoach.hidden = true;
-  elKanpai.hidden = true;
-  elTitle.hidden = true;
-  elOver.hidden = true;
-
-  const stage = currentStage();
-  elStageProgress.innerHTML = STAGES.map((_, i) => {
-    const cls = i < stageIndex ? 'pip done' : i === stageIndex ? 'pip now' : 'pip';
-    return `<span class="${cls}"></span>`;
-  }).join('');
-
-  const pUri = castIconUri(stage.speaker);
-  if (pUri) elStagePortrait.src = pUri;
-
-  elStageStep.textContent = retell
-    ? t('ROUND COOLED - {n} SPARE LEFT', { n: trays })
-    : t('STAGE {n} OF {all} - {mood}', {
-        n: stageIndex + 1,
-        all: STAGES.length,
-        mood: t(stage.mood),
-      });
-  elStageName.textContent = stage.name;
-  elStageStory.textContent = retell ? stage.lost + RETELL : stage.story;
-  elStageGoal.textContent = stage.goalText;
-  elStageCard.hidden = false;
-}
-
-function beginPlay(): void {
-  elStageCard.hidden = true;
-  phase = 'play';
-  pause.setAvailable(true);
-  reportPlaying(true);
-  elKanpai.hidden = false;
-  updateKanpaiButton();
-  setCoach(currentStage().tip, 4.5);
-  sfx.start();
-}
-
-function startRun(picked: Level): void {
+function startShift(picked: Level): void {
   unlockAudio();
   level = picked;
-  score = 0;
+  grill.reset(picked);
+  phase = 'play';
+  selectedSlot = -1;
+  drag = null;
+  toastText = '';
+  toastTimer = 0;
+  banner = null;
+  particles.length = 0;
+  popups.length = 0;
+  flyingSkewers.length = 0;
+  flyingSticks.length = 0;
   elScore.textContent = '0';
-  trays = SPARE_TRAYS;
-  kanpai = 0;
-  clearedStages = 0;
-  totalHanoi = 0;
-  bestChain = 0;
-  wireLegendIcons();
-  showStageCard(0, false);
+  elTitle.hidden = true;
+  elOver.hidden = true;
+  pause.setAvailable(true);
+  reportPlaying(true);
+  reportProgress(0, level.goalSticks);
+  wireTitleIcons();
+  sfx.start();
+  announce(
+    WAVES[0].name,
+    `GOAL: FILL CUP WITH ${String(level.goalSticks)} SKEWERS`,
+    '#ffd257',
+    1.9,
+  );
 }
 
-function finishGame(won: boolean): void {
+function finishShift(won: boolean): void {
   phase = 'over';
   pause.setAvailable(false);
   reportPlaying(false);
-  elCoach.hidden = true;
-  elKanpai.hidden = true;
-  if (won) {
-    addScore(trays * POINTS.batch);
-    sfx.win();
-  } else {
-    sfx.over();
-  }
+  selectedSlot = -1;
+  drag = null;
 
-  const finalScore = Math.min(MAX_SCORE, Math.round(score * level.m));
+  if (won) sfx.win();
+  else sfx.over();
+
+  const finalScore = Math.min(MAX_SCORE, Math.round(grill.score * level.m));
   const prevBest = best.read();
   const isNewBest = finalScore > prevBest;
   if (isNewBest) best.save(finalScore);
   reportScore(finalScore);
 
-  const rankIndex = clamp(won ? RANKS.length - 1 : clearedStages, 0, RANKS.length - 1);
-  elOverTitle.textContent = won ? t('YAKITORI MASTER') : t('OUT OF MOVES');
-  elRank.textContent = RANKS[rankIndex] ?? RANKS[0];
+  const ratio = grill.sticksServed / Math.max(1, level.goalSticks);
+  const rankIdx = clamp(Math.floor(ratio * (RANKS.length - 1)), 0, RANKS.length - 1);
+  elOverTitle.textContent = won ? t('OMAKASE COMPLETE!') : t('LAST TRAIN BELL!');
+  elRank.textContent = RANKS[rankIdx] ?? RANKS[0];
   elFinal.textContent = String(finalScore);
   elBestLine.textContent =
-    levelLabel(level, score) +
+    levelLabel(level, grill.score) +
     (isNewBest ? t(' - NEW BEST!') : prevBest > 0 ? t(' - BEST {n}', { n: prevBest }) : '');
-
-  const summary = t('{cleared} of {all} rounds, {hanoi} Hanoi skewers, best chain x{chain}', {
-    cleared: clearedStages,
-    all: STAGES.length,
-    hanoi: totalHanoi,
-    chain: Math.max(1, bestChain),
-  });
-  const spareBonus =
-    won && trays > 0
-      ? t(', {n} spare trays +{points}', { n: trays, points: trays * POINTS.batch })
-      : '';
-  elBreakdown.textContent = summary + spareBonus;
-  elStory.textContent = won ? WON : currentStage().lost;
+  elBreakdown.textContent = t(
+    '{sticks}/{goal} skewers • best rhythm x{streak} • {marudori} whole birds',
+    {
+      sticks: grill.sticksServed,
+      goal: level.goalSticks,
+      streak: Math.max(1, grill.bestStreak),
+      marudori: grill.marudoriClears,
+    },
+  );
+  elStory.textContent = won
+    ? t('Ariel & Arielle raise a frosty mug beside a full cup of bamboo sticks. KANPAI!')
+    : t(
+        'The last Yamanote train bell rings across Omoide Yokocho. Fresh binchotan awaits tomorrow!',
+      );
   elOver.hidden = false;
 }
 
-/* ---------- turn & cascade execution ---------- */
+/* ---------- smart slot interaction ---------- */
 
-function queueClearResult(res: ClearResult, isCombo = false): void {
-  if (res.bursts.length === 0 && res.made.length === 0) {
-    finishCascadeStep();
-    return;
+/** Finds the first golden unglazed skewer on the grill (prefers selectedSlot if golden). */
+function findGoldenToDip(): number {
+  if (selectedSlot >= 0) {
+    const s = grill.slots[selectedSlot];
+    if (s && grill.canDipTare(s)) return selectedSlot;
   }
-  chain++;
-  if (chain > bestChain) bestChain = chain;
-
-  for (let i = 0; i < res.hanoiCount; i++) {
-    totalHanoi++;
-    decrementGoal('hanoi');
-    addScore(POINTS.hanoi * chain);
-    chargeKanpai(10);
+  for (let i = 0; i < grill.slots.length; i++) {
+    const s = grill.slots[i];
+    if (s && grill.canDipTare(s)) return i;
   }
-  if (res.tripleCount > 0) {
-    addScore(POINTS.triple * res.tripleCount * chain);
-    chargeKanpai(5 * res.tripleCount);
-  }
-  if (isCombo) {
-    addScore(POINTS.combo);
-    chargeKanpai(12);
-  }
-
-  // Announce big chains or Hanoi completions
-  if (res.hanoiCount > 0) {
-    triggerCast('couple', 2.0);
-    if (!isCombo) announce(t('PERFECT KUSHI!'), 12, '#ffd257', 0.9);
-    jolt(4.5, 0.08);
-  } else if (chain >= 2) {
-    const label = CHAIN_NAMES[clamp(chain - 2, 0, CHAIN_NAMES.length - 1)] ?? CHAIN_NAMES[0];
-    announce(`${label} x${String(chain)}`, 12, '#ff9a3c', 0.85);
-    triggerCast('couple', 1.6);
-    jolt(3 + Math.min(4, chain), 0.06);
-  }
-
-  sfx.clear(chain, res.hanoiCount > 0);
-  if (res.made.length > 0) {
-    sfx.made();
-    for (const m of res.made) {
-      const c = cellCenter(m.index);
-      addPopup(specialName(m.special), c.x, c.y - 10, '#ffd257', 6);
-      spawnParticles(c.x, c.y, '#ffd257', 10);
-    }
-  }
-
-  for (const s of res.shots) {
-    shots.push({
-      special: s.special,
-      ...cellCenter(s.index),
-      targets: s.targets.map((ti) => cellCenter(ti)),
-      delay: s.delay,
-      age: 0,
-    });
-  }
-
-  bursts = res.bursts.map((b) => ({ ...b, age: 0, scored: false }));
-  for (const b of res.bursts) {
-    clearedSkewers.add(cellX(b.index));
-  }
-  step = 'burst';
+  return -1;
 }
 
-function applyBurstScore(b: BurstAnim): void {
-  const c = cellCenter(b.index);
-  if (b.piece?.kind === 'cut') {
-    moveBurst++;
-    const pts = POINTS.cut * Math.max(1, chain);
-    addScore(pts);
-    if (b.piece.size >= 1 && b.piece.size <= 4) decrementCutGoal(b.piece.size);
-    const cutColors = ['#ffd257', '#7de35b', '#e2f5b0', '#e8683a', '#c46b28'];
-    spawnParticles(c.x, c.y, cutColors[b.piece.size] ?? '#ffd257', 7);
-    if (moveBurst <= 6 || b.fired !== 'none') addPopup(`+${String(pts)}`, c.x, c.y, '#fff4df', 5);
-  }
-  if (b.fired !== 'none') {
-    decrementGoal('specials');
-    addScore(POINTS.special * Math.max(1, chain));
-    chargeKanpai(6);
-    sfx.fire(b.fired);
-    jolt(b.fired === 'gold' || b.fired === 'yuzu' ? 6 : 4, 0.06);
-  }
-  if (b.ash) {
-    addScore(POINTS.ash);
-    spawnParticles(c.x, c.y, '#d6cfc4', 6);
-  }
-  if (b.blocker) {
-    addScore(POINTS.blocker);
-    sfx.crack();
-    if (b.blocker === 'flare') flareClearedThisTurn = true;
-    triggerCast('chef', 1.3);
-    spawnParticles(c.x, c.y, b.blocker === 'flare' ? '#ff6a2b' : '#c89b62', 9);
-  }
-}
+/** Smart single-tap behavior on grill slot `idx`: flip, serve, toss, or select/move. */
+function tapGrillSlot(idx: number): void {
+  const sk = grill.slots[idx];
 
-function enterFallPhase(): void {
-  board.collapse();
-
-  // Check VIP deliveries at tier 0!
-  const delivered = board.deliverVips();
-  if (delivered.length > 0) {
-    for (const d of delivered) {
-      const c = cellCenter(d.index);
-      decrementGoal('vip');
-      addScore(POINTS.vip);
-      chargeKanpai(10);
-      sfx.deliver();
-      triggerCast('couple', 2.0);
-      addPopup(t('VIP SERVED!'), c.x, c.y - 12, '#ffd257', 7);
-      spawnParticles(c.x, c.y, '#ffd257', 16);
-      clearedSkewers.add(cellX(d.index));
-    }
-    board.collapse();
-  }
-
-  // Refill cleared skewers (only when something actually cleared in this cascade)
-  if (clearedSkewers.size > 0) {
-    board.refill(clearedSkewers);
-  }
-
-  syncBoardGoals();
-  step = 'fall';
-}
-
-function finishCascadeStep(): void {
-  // Check for secondary Hanoi Towers / Triple Stacks after collapse & refill
-  const groups = board.findClears();
-  if (groups.length > 0) {
-    queueClearResult(board.clearGroups(groups, preferSpots));
-    preferSpots = [];
+  // If another slot was already selected for moving, move/swap it here!
+  if (selectedSlot >= 0 && selectedSlot !== idx) {
+    const from = selectedSlot;
+    selectedSlot = -1;
+    applyAction(grill.moveSkewer(from, idx));
     return;
   }
 
-  // Chain gift bonus on long chains!
-  if (!finale && chain >= CHAIN_GIFT) {
-    const gifted = board.gift(1, chain >= CHAIN_GOLD);
-    for (const idx of gifted) {
-      const c = cellCenter(idx);
-      addPopup(t('BONUS!'), c.x, c.y - 10, '#ffd257', 6);
-      spawnParticles(c.x, c.y, '#ffd257', 12);
-      sfx.made();
-    }
+  if (!sk) {
+    selectedSlot = -1;
+    return;
   }
 
-  // Big-move celebratory bonus!
-  if (playerMove && moveBurst >= BIG_MOVE) {
-    const bonus = moveBurst * 18;
-    addScore(bonus);
-    addPopup(t('{n} SEARED! +{bonus}', { n: moveBurst, bonus }), WIDTH / 2, 220, '#9ef06e', 7);
-    sfx.kanpai();
+  // 1. Charred -> toss immediately
+  if (sk.state === 'charred') {
+    selectedSlot = -1;
+    applyAction(grill.tossCharred(idx));
+    return;
   }
 
-  syncBoardGoals();
+  // 2. Flip window -> flip immediately!
+  if (grill.canFlip(sk)) {
+    selectedSlot = -1;
+    applyAction(grill.flipSkewer(idx));
+    return;
+  }
 
-  // Finale spare-move fireworks
-  if (finale) {
-    if (spareLeft > 0) {
-      fireNextSpare();
+  // 3. Golden or Double-Glazed -> serve immediately if either guest wants it!
+  if (grill.isReadyToServe(sk)) {
+    const target = grill.bestGuestFor(sk.cut, sk.glazed);
+    if (target !== null) {
+      selectedSlot = -1;
+      applyAction(grill.serveSkewer(idx, target));
       return;
     }
-    completeCurrentStage();
-    return;
-  }
-
-  // Did the player win the stage?
-  if (stageCleared()) {
-    startStageFinale();
-    return;
-  }
-
-  // Spreading grease flare hazard: if flares exist and none were extinguished this turn
-  if (playerMove && board.count('flare') > 0 && !flareClearedThisTurn) {
-    const spreadAt = board.spreadFlare();
-    if (spreadAt >= 0) {
-      sfx.flare();
-      const c = cellCenter(spreadAt);
-      spawnParticles(c.x, c.y, '#ff5522', 10);
-      setCoach(t('A grease flare spread! Extinguish one every turn.'), 3.2);
-      syncBoardGoals();
+    // Not currently requested: if on hot/medium coals and Rest Rail has space, slide to Rest Rail!
+    if (grill.zoneOf(idx) !== 'warm') {
+      const restSlot = grill.slots[4] === null ? 4 : grill.slots[5] === null ? 5 : -1;
+      if (restSlot >= 0) {
+        selectedSlot = -1;
+        applyAction(grill.moveSkewer(idx, restSlot));
+        setToast('Parked on SAFE REST RAIL until ordered!', 1.8);
+        return;
+      }
     }
   }
 
-  // Out of moves?
-  if (moves <= 0) {
-    handleStageLost();
-    return;
-  }
-
-  // Check if any legal moves exist; shuffle if somehow jammed
-  if (board.hint() === null) {
-    board.shuffle();
-    setCoach(t('Grill jammed: fresh cuts tossed on!'), 2.8);
-  }
-
-  step = 'idle';
-  playerMove = false;
-  chain = 0;
-  moveBurst = 0;
-  flareClearedThisTurn = false;
-  clearedSkewers = new Set<number>();
-  preferSpots = [];
-  idleTime = 0;
-  hint = null;
-  updateKanpaiButton();
-}
-
-function startStageFinale(): void {
-  finale = true;
-  spareLeft = moves;
-  moves = 0;
-  addScore(POINTS.stage);
-  sfx.stage();
-  announce(t('STAGE CLEAR!'), 14, '#ffd257', 1.2);
-  triggerCast('couple', 2.4);
-  updateKanpaiButton();
-
-  if (spareLeft > 0) {
-    waitTimer = 0.45;
-    step = 'wait';
+  // 4. Otherwise toggle selection so player can tap another thermal zone slot to move/swap
+  if (selectedSlot === idx) {
+    selectedSlot = -1;
   } else {
-    waitTimer = 0.9;
-    step = 'wait';
-  }
-}
-
-function fireNextSpare(): void {
-  spareLeft--;
-  addScore(POINTS.spare);
-  sfx.spare(spareLeft);
-  const gifted = board.gift(1, false);
-  const idx = gifted[0];
-  if (idx !== undefined) {
-    const res = board.clearSpecial(idx);
-    chain = 0;
-    queueClearResult(res);
-  } else {
-    waitTimer = 0.25;
-    step = 'wait';
-  }
-}
-
-function completeCurrentStage(): void {
-  clearedStages = Math.max(clearedStages, stageIndex + 1);
-  reportProgress(clearedStages, STAGES.length);
-  if (stageIndex + 1 < STAGES.length) {
-    showStageCard(stageIndex + 1, false);
-  } else {
-    finishGame(true);
-  }
-}
-
-function handleStageLost(): void {
-  if (trays > 0) {
-    trays--;
-    showStageCard(stageIndex, true);
-  } else {
-    finishGame(false);
-  }
-}
-
-/* ---------- player actions ---------- */
-
-function beginTurn(): void {
-  moves = Math.max(0, moves - 1);
-  stageTurns++;
-  if (stageIndex === 0 && stageTurns === 1) {
-    elCoach.hidden = true;
-    coachTimer = 0;
-  }
-  playerMove = true;
-  chain = 0;
-  moveBurst = 0;
-  flareClearedThisTurn = false;
-  clearedSkewers = new Set<number>();
-  preferSpots = [];
-  idleTime = 0;
-  hint = null;
-  selected = -1;
-  dragging = false;
-}
-
-function executeSkewerAction(from: number, to: number): void {
-  if (phase !== 'play' || step !== 'idle' || pause.paused) return;
-
-  // Double-tap on a special fires it in place
-  if (from === to) {
-    const topIdx = board.topIndex(from);
-    const top = board.topPiece(from);
-    if (topIdx >= 0 && top?.kind === 'cut' && top.special !== 'none') {
-      beginTurn();
-      const res = board.clearSpecial(topIdx);
-      queueClearResult(res);
-    } else {
-      selected = -1;
-      sfx.pick();
-    }
-    return;
-  }
-
-  const kind = board.moveKind(from, to);
-  if (kind === 'invalid') {
-    sfx.nope();
-    setCoach(t('Smaller or equal cuts only!'), 2.0);
-    selected = -1;
-    return;
-  }
-
-  beginTurn();
-
-  if (kind === 'combo') {
-    const pa = board.topPiece(from);
-    const pb = board.topPiece(to);
-    if (pa && pb) {
-      announce(comboName(pa.special, pb.special), 12, '#ffe066', 1.15);
-      jolt(7, 0.12);
-      triggerCast('couple', 2.2);
-      const res = board.clearCombo(from, to);
-      queueClearResult(res, true);
-      return;
-    }
-  }
-
-  if (kind === 'gold') {
-    announce(t('GOLDEN BLAZE!'), 12, '#ffe066', 1.0);
-    jolt(6, 0.1);
-    triggerCast('couple', 2.0);
-    const res = board.clearGoldOnCut(from, to);
-    queueClearResult(res, true);
-    return;
-  }
-
-  // Regular Hanoi transfer
-  const dstIdx = board.move(from, to);
-  sfx.drop();
-  if (dstIdx >= 0) {
-    preferSpots = [dstIdx];
-    const groups = board.findClears();
-    if (groups.length > 0) {
-      queueClearResult(board.clearGroups(groups, preferSpots));
-      return;
-    }
-  }
-
-  // Even a setup transfer still runs post-turn checks (flare spread / out of moves)
-  finishCascadeStep();
-}
-
-function fireKanpai(): void {
-  if (phase !== 'play' || step !== 'idle' || kanpai < KANPAI_FULL || finale || pause.paused) return;
-  kanpai = 0;
-  updateKanpaiButton();
-  sfx.kanpai();
-  announce(t('KANPAI!'), 15, '#ffd257', 1.05);
-  triggerCast('couple', 2.2);
-  jolt(4, 0.06);
-  const gifted = board.gift(KANPAI_GIFTS, false);
-  for (const idx of gifted) {
-    const c = cellCenter(idx);
-    const p = board.at(idx).piece;
-    if (p) addPopup(specialName(p.special), c.x, c.y - 10, '#ffd257', 6);
-    spawnParticles(c.x, c.y, '#ffd257', 12);
+    selectedSlot = idx;
+    sfx.pick();
   }
 }
 
 /* ---------- pointer & keyboard controls ---------- */
 
+function slotAt(wx: number, wy: number): number {
+  for (const s of SLOTS) {
+    if (hitRect(wx, wy, s)) return s.index;
+  }
+  return -1;
+}
+
+function cutIndexAt(wx: number, wy: number): number {
+  for (let i = 0; i < CUTS.length; i++) {
+    if (hitRect(wx, wy, prepCardRect(i))) return i;
+  }
+  return -1;
+}
+
 canvas.addEventListener('pointerdown', (e) => {
-  if (phase !== 'play' || step !== 'idle' || pause.paused) return;
+  if (phase !== 'play' || pause.paused) return;
   unlockAudio();
   const pt = worldPoint(canvas, e, WIDTH, HEIGHT);
-  const sk = skewerFromWorldX(pt.x);
-  if (sk < 0 || pt.y < 76 || pt.y > 382) return;
 
-  pointerStartX = pt.x;
-  pointerStartY = pt.y;
-  dragWorldX = pt.x;
-  dragWorldY = pt.y;
-  pointerDownSkewer = sk;
-
-  if (selected >= 0) {
-    // Second tap: attempt move or double-tap detonate
-    executeSkewerAction(selected, sk);
-    pointerDownSkewer = -1;
+  // 1. Bamboo Fan Overdrive button
+  if (hitRect(pt.x, pt.y, RECT.fanBtn)) {
+    selectedSlot = -1;
+    applyAction(grill.triggerFan());
     return;
   }
 
-  if (board.canLift(sk)) {
-    selected = sk;
-    dragging = false;
-    sfx.pick();
-    const top = board.topPiece(sk);
-    if (top && top.special !== 'none') {
-      setCoach(t('Tap again to fire, or drop on another SPECIAL for a combo!'), 2.8);
-    } else if (stageIndex === 0 && stageTurns === 0 && sk === 1) {
-      setCoach(t('Drop on skewer 1 to finish 4-3-2-1 PERFECT KUSHI!'), 3.2);
+  // 2. Tare Pot quick-dip (dips selected or first golden skewer!)
+  if (hitRect(pt.x, pt.y, RECT.tarePot)) {
+    const target = findGoldenToDip();
+    selectedSlot = -1;
+    if (target >= 0) {
+      applyAction(grill.dipTare(target));
+    } else {
+      sfx.nope();
+      setToast('Wait for a GOLDEN skewer to dip in Tare!', 1.8);
     }
-    canvas.setPointerCapture(e.pointerId);
+    return;
+  }
+
+  // 3. Tapping Ariel or Arielle directly serves selected (or matching ready) skewer to them!
+  const tappedGuest: GuestId | null = hitRect(pt.x, pt.y, RECT.arielSeat)
+    ? 'ariel'
+    : hitRect(pt.x, pt.y, RECT.arielleSeat)
+      ? 'arielle'
+      : null;
+  if (tappedGuest !== null) {
+    const wantedCut = grill.guests[tappedGuest].order.cut;
+    const selectedSk = selectedSlot >= 0 ? grill.slots[selectedSlot] : null;
+    const candidate =
+      selectedSk?.cut === wantedCut && grill.isReadyToServe(selectedSk)
+        ? selectedSlot
+        : grill.slots.findIndex(
+            (s) => s !== null && s.cut === wantedCut && grill.isReadyToServe(s),
+          );
+    selectedSlot = -1;
+    if (candidate >= 0) {
+      applyAction(grill.serveSkewer(candidate, tappedGuest));
+    } else {
+      sfx.nope();
+      setToast(`${grill.guests[tappedGuest].name} wants GOLDEN ${CUT_MAP[wantedCut].name}!`, 1.8);
+    }
+    return;
+  }
+
+  // 4. Cutting board cut -> begin drag (or quick-fire on tap release)
+  const ci = cutIndexAt(pt.x, pt.y);
+  if (ci >= 0) {
+    const cutDef = CUTS[ci];
+    if (cutDef) {
+      selectedSlot = -1;
+      drag = {
+        kind: 'cut',
+        cut: cutDef.id,
+        fromSlot: -1,
+        startX: pt.x,
+        startY: pt.y,
+        x: pt.x,
+        y: pt.y,
+        moved: false,
+      };
+      canvas.setPointerCapture(e.pointerId);
+    }
+    return;
+  }
+
+  // 5. Grill slot -> begin drag if occupied (or handle tap on release)
+  const si = slotAt(pt.x, pt.y);
+  if (si >= 0) {
+    const sk = grill.slots[si];
+    if (sk && selectedSlot < 0) {
+      drag = {
+        kind: 'slot',
+        cut: sk.cut,
+        fromSlot: si,
+        startX: pt.x,
+        startY: pt.y,
+        x: pt.x,
+        y: pt.y,
+        moved: false,
+      };
+      canvas.setPointerCapture(e.pointerId);
+    } else {
+      tapGrillSlot(si);
+    }
   } else {
-    sfx.nope();
+    selectedSlot = -1;
   }
 });
 
 canvas.addEventListener('pointermove', (e) => {
-  if (pointerDownSkewer < 0 || selected < 0 || phase !== 'play' || step !== 'idle') return;
+  if (!drag || phase !== 'play' || pause.paused) return;
   const pt = worldPoint(canvas, e, WIDTH, HEIGHT);
-  dragWorldX = pt.x;
-  dragWorldY = pt.y;
-  if (Math.hypot(pt.x - pointerStartX, pt.y - pointerStartY) > 10) {
-    dragging = true;
+  drag.x = pt.x;
+  drag.y = pt.y;
+  if (Math.hypot(pt.x - drag.startX, pt.y - drag.startY) > 10) {
+    drag.moved = true;
   }
 });
 
 canvas.addEventListener('pointerup', (e) => {
-  if (pointerDownSkewer < 0) return;
+  if (!drag) return;
+  const current = drag;
+  drag = null;
+  if (phase !== 'play' || pause.paused) return;
+
   const pt = worldPoint(canvas, e, WIDTH, HEIGHT);
-  const targetSk = skewerFromWorldX(pt.x);
-  const wasDrag = dragging;
-  dragging = false;
-  const srcSk = pointerDownSkewer;
-  pointerDownSkewer = -1;
-  if (wasDrag && targetSk >= 0 && targetSk !== srcSk) {
-    executeSkewerAction(srcSk, targetSk);
+
+  if (current.kind === 'cut') {
+    if (current.moved) {
+      const targetSlot = slotAt(pt.x, pt.y);
+      if (targetSlot >= 0) {
+        applyAction(grill.fireCut(current.cut, targetSlot));
+        return;
+      }
+    }
+    // Simple click/tap on cutting board -> quick-fire onto smartest open coal slot!
+    applyAction(grill.fireCut(current.cut, -1));
+    return;
+  }
+
+  // Dragged a skewer from grill slot
+  if (!current.moved) {
+    tapGrillSlot(current.fromSlot);
+    return;
+  }
+
+  if (hitRect(pt.x, pt.y, RECT.tarePot)) {
+    applyAction(grill.dipTare(current.fromSlot));
+    return;
+  }
+  if (hitRect(pt.x, pt.y, RECT.arielSeat)) {
+    applyAction(grill.serveSkewer(current.fromSlot, 'ariel'));
+    return;
+  }
+  if (hitRect(pt.x, pt.y, RECT.arielleSeat)) {
+    applyAction(grill.serveSkewer(current.fromSlot, 'arielle'));
+    return;
+  }
+  const dstSlot = slotAt(pt.x, pt.y);
+  if (dstSlot >= 0 && dstSlot !== current.fromSlot) {
+    applyAction(grill.moveSkewer(current.fromSlot, dstSlot));
   }
 });
 
 canvas.addEventListener('pointercancel', () => {
-  dragging = false;
-  pointerDownSkewer = -1;
+  drag = null;
 });
+
+const SLOT_KEYS: Readonly<Record<string, number>> = {
+  q: 0,
+  a: 1,
+  w: 2,
+  s: 3,
+  e: 4,
+  d: 5,
+};
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
     if (phase === 'play') pause.toggle();
     return;
   }
-  if (phase !== 'play' || step !== 'idle' || pause.paused) return;
-  if (e.key >= '1' && e.key <= '5') {
-    const sk = Number(e.key) - 1;
-    if (selected < 0) {
-      if (board.canLift(sk)) {
-        selected = sk;
-        sfx.pick();
-      } else {
-        sfx.nope();
-      }
-    } else {
-      executeSkewerAction(selected, sk);
-    }
-  } else if (e.key === 'k' || e.key === 'K') {
-    fireKanpai();
+  if (phase !== 'play' || pause.paused) return;
+  const k = e.key.toLowerCase();
+
+  if (k >= '1' && k <= '6') {
+    const cut = CUTS[Number(k) - 1];
+    if (cut) applyAction(grill.fireCut(cut.id, -1));
+    return;
+  }
+  const slotIdx = SLOT_KEYS[k];
+  if (slotIdx !== undefined) {
+    tapGrillSlot(slotIdx);
+    return;
+  }
+  if (k === 't') {
+    const target = findGoldenToDip();
+    if (target >= 0) applyAction(grill.dipTare(target));
+    else sfx.nope();
+    return;
+  }
+  if (k === ' ' || k === 'f') {
+    e.preventDefault();
+    applyAction(grill.triggerFan());
   }
 });
 
-elStageGo.addEventListener('click', () => {
-  unlockAudio();
-  beginPlay();
-});
-elKanpai.addEventListener('click', () => {
-  unlockAudio();
-  fireKanpai();
-});
 elAgain.addEventListener('click', () => {
-  startRun(level);
+  startShift(level);
 });
 elMenu.addEventListener('click', () => {
   elOver.hidden = true;
   elTitle.hidden = false;
   phase = 'title';
 });
-onLevelPick(LEVELS, startRun);
+onLevelPick(LEVELS, startShift);
 
 /* ---------- update loop ---------- */
 
@@ -1057,53 +870,49 @@ function update(dt: number): void {
   if (pause.paused) return;
   clock += dt;
 
-  // Ambient rising charcoal embers
+  // Ambient rising binchotan embers
   for (const em of embers) {
-    em.y -= em.vy * dt;
-    if (em.y < 110) {
-      em.y = 358 + Math.random() * 18;
-      em.x = 18 + Math.random() * (WIDTH - 36);
+    em.y -= em.vy * dt * (grill.fanSurge > 0 ? 2.4 : 1);
+    if (em.y < 148) {
+      em.y = 342;
+      em.x = (em.hot ? 294 : 172) + Math.random() * 108;
     }
   }
 
-  if (shake > 0) shake = Math.max(0, shake - dt * 18);
+  if (shake > 0) shake = Math.max(0, shake - dt * 16);
   if (flashLeft > 0) flashLeft = Math.max(0, flashLeft - dt);
-  if (castReactTimer > 0) {
-    castReactTimer -= dt;
-    if (castReactTimer <= 0 && phase === 'play') activeCast = currentStage().speaker;
-  }
-  if (castBounce > 0) castBounce = Math.max(0, castBounce - dt * 4);
-  for (const g of goals) {
-    if (g.pulse > 0) g.pulse = Math.max(0, g.pulse - dt * 2.2);
-  }
+  if (toastTimer > 0) toastTimer = Math.max(0, toastTimer - dt);
+  if (cupBounce > 0) cupBounce = Math.max(0, cupBounce - dt * 4);
+  if (tareBounce > 0) tareBounce = Math.max(0, tareBounce - dt * 4);
+  if (fanWaveX > RECT.grill.x - 40) fanWaveX -= dt * 520;
 
-  if (coachTimer > 0) {
-    coachTimer -= dt;
-    if (coachTimer <= 0 && phase === 'play') elCoach.hidden = true;
-  }
-
-  // Update visual particles, popups, shots, banner
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
     if (!p) continue;
     p.age += dt;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
-    p.vy += 170 * dt;
+    p.vy += p.gravity * dt;
     if (p.age >= p.life) particles.splice(i, 1);
   }
   for (let i = popups.length - 1; i >= 0; i--) {
     const p = popups[i];
     if (!p) continue;
     p.age += dt;
-    p.y -= 24 * dt;
+    p.y -= 20 * dt;
     if (p.age >= p.life) popups.splice(i, 1);
   }
-  for (let i = shots.length - 1; i >= 0; i--) {
-    const s = shots[i];
-    if (!s) continue;
-    s.age += dt;
-    if (s.age > s.delay + 0.34) shots.splice(i, 1);
+  for (let i = flyingSkewers.length - 1; i >= 0; i--) {
+    const f = flyingSkewers[i];
+    if (!f) continue;
+    f.age += dt;
+    if (f.age >= f.life) flyingSkewers.splice(i, 1);
+  }
+  for (let i = flyingSticks.length - 1; i >= 0; i--) {
+    const f = flyingSticks[i];
+    if (!f) continue;
+    f.age += dt;
+    if (f.age >= f.life) flyingSticks.splice(i, 1);
   }
   if (banner) {
     banner.age += dt;
@@ -1112,307 +921,574 @@ function update(dt: number): void {
 
   if (phase !== 'play') return;
 
-  // Brief hitstop on mega blasts
-  if (freezeLeft > 0) {
-    freezeLeft -= dt;
-    return;
-  }
-
-  // Ease every piece smoothly toward its logical (x, y)
-  let stillMoving = false;
-  for (let i = 0; i < board.cells.length; i++) {
-    const p = board.cells[i]?.piece;
-    if (!p) continue;
-    const tx = cellX(i),
-      ty = cellY(i);
-    if (p.born >= 0) p.born = Math.min(1, p.born + dt * 3.5);
-    const rate = Math.min(1, dt * 16);
-    if (Math.abs(p.x - tx) > 0.015 || Math.abs(p.y - ty) > 0.015) {
-      p.x = lerp(p.x, tx, rate);
-      p.y = lerp(p.y, ty, rate);
-      if (Math.abs(p.x - tx) < 0.02) p.x = tx;
-      if (Math.abs(p.y - ty) < 0.02) p.y = ty;
-      stillMoving = true;
-    }
-  }
-
-  if (step === 'burst') {
-    let allDone = true;
-    for (const b of bursts) {
-      b.age += dt;
-      if (!b.scored && b.age >= b.delay) {
-        b.scored = true;
-        applyBurstScore(b);
-      }
-      if (b.age < b.delay + BURST_TIME) allDone = false;
-    }
-    if (allDone) {
-      bursts = [];
-      enterFallPhase();
-    }
-  } else if (step === 'fall') {
-    if (!stillMoving) finishCascadeStep();
-  } else if (step === 'wait') {
-    waitTimer -= dt;
-    if (waitTimer <= 0) {
-      if (finale) {
-        if (spareLeft > 0) fireNextSpare();
-        else completeCurrentStage();
-      } else {
-        step = 'idle';
-      }
-    }
-  } else {
-    // Idle: show gentle move hint after HINT_AFTER seconds
-    idleTime += dt;
-    if (idleTime >= HINT_AFTER && hint === null) {
-      hint = board.hint();
-    }
-  }
+  const events = grill.tick(dt);
+  if (events.length > 0) handleEvents(events);
 }
 
-/* ---------- rendering ---------- */
+/* ---------- rendering helpers ---------- */
 
-/** Visual width & height in world pixels for each Hanoi cut size (4 widest -> 1 narrowest). */
-function cutDimensions(size: number): { w: number; h: number } {
-  if (size === 4) return { w: 50, h: 33 };
-  if (size === 3) return { w: 41, h: 32 };
-  if (size === 2) return { w: 34, h: 29 };
-  return { w: 28, h: 27 };
+function formatClock(sec: number): string {
+  const s = Math.max(0, Math.ceil(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m)}:${r < 10 ? '0' : ''}${String(r)}`;
 }
 
-function drawPiece(p: Piece, cx: number, cy: number, lifted = false, scaleBoost = 1): void {
-  const pop = p.born >= 0 && p.born < 1 ? 1 + Math.sin(p.born * Math.PI) * 0.24 : 1;
-  const sc = pop * scaleBoost * (lifted ? 1.08 : 1);
+/** Draws a complete horizontal yakitori skewer centered at (cx, cy) with live doneness tinting. */
+function drawHorizontalSkewer(
+  cut: CutId,
+  cx: number,
+  cy: number,
+  state: Skewer['state'],
+  cook: number,
+  glazed: boolean,
+  flipAnim: number,
+  scale = 1,
+): void {
+  const sy = flipAnim > 0 ? Math.max(0.2, Math.abs(Math.cos(flipAnim * Math.PI))) : 1;
 
-  if (p.kind === 'clamp') {
-    const w = 48 * sc,
-      h = 22 * sc;
-    px('#261209', cx - w / 2 - 1, cy - h / 2 - 1, w + 2, h + 2);
-    px(p.hp >= 2 ? '#b88246' : '#8f5e30', cx - w / 2, cy - h / 2, w, h);
-    px('#e5ba7d', cx - w / 2 + 2, cy - h / 2 + 2, w - 4, 4);
-    // Bamboo lashing straps
-    px('#4a2410', cx - 14, cy - h / 2, 4, h);
-    px('#4a2410', cx + 10, cy - h / 2, 4, h);
-    if (p.hp === 1) {
-      // Crack line
-      px('#1e0d06', cx - 3, cy - h / 2 + 2, 2, 8);
-      px('#1e0d06', cx - 1, cy - 2, 3, 6);
-      px('#1e0d06', cx + 1, cy + 3, 2, 7);
-    }
-    return;
-  }
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale * sy);
 
-  if (p.kind === 'flare') {
-    const flicker = Math.sin(clock * 14 + p.id) * 2.5;
-    const r = 16 * sc;
-    ctx.save();
-    ctx.globalAlpha = 0.85;
-    ctx.fillStyle = '#ff3d1f';
-    ctx.beginPath();
-    ctx.arc(cx, cy + 3, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ff9a2e';
-    ctx.beginPath();
-    ctx.arc(cx + flicker * 0.4, cy - 2 + flicker * 0.3, r * 0.72, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fff08a';
-    ctx.beginPath();
-    ctx.arc(cx - flicker * 0.3, cy + 1, r * 0.38, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    return;
-  }
-
-  if (p.kind === 'vip') {
-    // Golden aura behind VIP egg dish
-    ctx.save();
-    ctx.globalAlpha = 0.25 + Math.sin(clock * 6 + p.id) * 0.12;
-    ctx.fillStyle = '#ffd257';
-    ctx.beginPath();
-    ctx.arc(cx, cy, 20 * sc, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    drawSprite(ctx, 3, 1, cx, cy - 1, 38 * sc, 38 * sc);
-    return;
-  }
-
-  // Normal cut or special cut
-  if (p.special !== 'none') {
-    const pulse = 0.3 + Math.sin(clock * 7 + p.id) * 0.15;
-    const aura =
-      p.special === 'tare'
-        ? '#ffb84d'
-        : p.special === 'fan'
-          ? '#ff5a36'
-          : p.special === 'yuzu'
-            ? '#ffe84d'
-            : '#fff4a3';
+  // Subtle glow aura for Golden / Double-Glazed skewers
+  if (state === 'golden' || state === 'glazed_golden') {
+    const pulse = 0.28 + Math.sin(clock * 9) * 0.12;
     ctx.save();
     ctx.globalAlpha = pulse;
-    ctx.fillStyle = aura;
+    ctx.fillStyle = state === 'glazed_golden' ? '#ff9922' : '#ffd257';
+    ctx.fillRect(-44, -14, 88, 28);
+    ctx.restore();
+  }
+
+  // Horizontal bamboo skewer shaft across the grill (pointed right tip, flat left handle!)
+  px('#3d220e', -44, -2, 88, 5);
+  px('#f0cf92', -43, -1, 86, 3);
+  px('#fff6d6', -42, -1, 80, 1);
+  // Flat yakitori grip paddle on left
+  px('#4a2910', -46, -4, 9, 9);
+  px('#e0b672', -45, -3, 7, 7);
+
+  // Draw the cut pieces along the horizontal bamboo shaft
+  const preSkewered = cut === 'kawa' || cut === 'hatsu' || cut === 'tebasaki';
+  if (preSkewered) {
+    // Rotate the diagonal Flow skewer sprite ~38 deg clockwise so it lies horizontally along the shaft
+    ctx.save();
+    ctx.rotate(0.68);
+    drawCut(ctx, cut, 2, 0, 56, 56);
+    ctx.restore();
+  } else {
+    // Thread 3 plump pieces of momo / tsukune / shishito along the horizontal bamboo stick
+    const offsets = [-19, 3, 25];
+    for (const ox of offsets) {
+      drawCut(ctx, cut, ox, -1, 28, 28);
+    }
+  }
+
+  // Live thermal doneness visual overlay: raw pale -> warm sear -> glossy tare -> charred soot
+  if (state === 'cooking' && cook < 0.45) {
+    ctx.save();
+    ctx.globalAlpha = clamp((0.45 - cook) * 0.65, 0, 0.34);
+    px('#ffd6d6', -34, -15, 72, 30);
+    ctx.restore();
+  } else if (state === 'glazing' || state === 'glazed_golden' || glazed) {
+    ctx.save();
+    ctx.globalAlpha = state === 'glazed_golden' ? 0.34 : 0.24;
+    px('#d9680c', -34, -13, 70, 26);
+    ctx.restore();
+    // Specular tare shine highlights
+    px('#fff4c4cc', -16, -8, 9, 2);
+    px('#fff4c4cc', 8, -7, 10, 2);
+  } else if (state === 'charred') {
+    ctx.save();
+    ctx.globalAlpha = 0.72;
+    px('#161210', -36, -15, 74, 30);
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+function drawGuestSeat(g: Guest, box: RectBox, portraitOnLeft: boolean): void {
+  const ready = g.eating <= 0 && g.cadenceWindow > 0;
+  const urgent = g.eating <= 0 && g.order.wait >= g.order.maxWait * 0.7;
+
+  // Cedar counter card
+  px('#1c0e09e8', box.x, box.y, box.w, box.h);
+  px(ready ? '#8fd14f' : urgent ? '#ff5c42' : '#d9a45baa', box.x, box.y, box.w, 1.5);
+  px('#6e4427aa', box.x, box.y + box.h - 1.5, box.w, 1.5);
+
+  const portX = portraitOnLeft ? box.x + 5 : box.x + box.w - 57;
+  const portY = box.y + 18;
+  const bounce =
+    g.moodTimer > 0 && (g.mood === 'happy' || g.mood === 'excited')
+      ? Math.abs(Math.sin(clock * 10)) * 2.5
+      : 0;
+  const castKey: CastKey = grill.streak >= 4 && g.mood === 'excited' ? 'couple' : g.id;
+
+  // Portrait frame
+  px('#2e1810', portX - 1, portY - 1 - bounce, 54, 54);
+  px(ready ? '#b8ff85' : '#ffd257', portX - 1, portY - 1 - bounce, 54, 1.5);
+  drawCast(ctx, castKey, portX, portY - bounce, 52, 52);
+  txt(g.name, portX + 26, box.y + 5, '#ffd257', 5, 'center');
+
+  // Wooden hanging fuda order ticket
+  const fudaX = portraitOnLeft ? box.x + 65 : box.x + 68;
+  const fudaY = box.y + 6;
+  const fudaW = 72;
+  const fudaH = 72;
+  const def = CUT_MAP[g.order.cut];
+
+  px('#382012', fudaX, fudaY, fudaW, fudaH);
+  px('#e6bf83', fudaX + 1.5, fudaY + 1.5, fudaW - 3, fudaH - 3);
+  px('#2b170e', fudaX + 3, fudaY + 3, fudaW - 6, fudaH - 6);
+
+  // Order style ribbon at top of fuda (TARE 2x vs SHIO)
+  const isTare = g.order.style === 'tare';
+  px(isTare ? '#c95c14' : '#355c78', fudaX + 4, fudaY + 4, fudaW - 8, 12);
+  txt(isTare ? 'TARE 2x' : 'SHIO', fudaX + fudaW / 2, fudaY + 8, '#fff8e6', 4.5, 'center');
+
+  // Requested cut sprite + name + cook time
+  drawCut(ctx, g.order.cut, fudaX + fudaW / 2, fudaY + 31, 28, 28);
+  txt(def.name, fudaX + fudaW / 2, fudaY + 48, '#fff4df', 4.5, 'center');
+  txt(def.speedTag, fudaX + fudaW / 2, fudaY + 56, def.accent, 4, 'center');
+
+  // Patience bar along bottom of fuda
+  const patPct = clamp(1 - g.order.wait / Math.max(1, g.order.maxWait), 0, 1);
+  px('#170b08', fudaX + 5, fudaY + 64, fudaW - 10, 4);
+  px(
+    patPct > 0.45 ? '#8fd14f' : patPct > 0.22 ? '#ffd257' : '#ff4d38',
+    fudaX + 5,
+    fudaY + 64,
+    Math.round((fudaW - 10) * patPct),
+    4,
+  );
+
+  // Ceramic eating plate + Rhythm Cadence ring!
+  const plateC = guestPlateCenter(g.id);
+  ctx.save();
+  // Outer ceramic plate
+  ctx.fillStyle = '#332520';
+  ctx.beginPath();
+  ctx.arc(plateC.x, plateC.y, 24, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f2e8d5';
+  ctx.beginPath();
+  ctx.arc(plateC.x, plateC.y, 21, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#d9ccb2';
+  ctx.beginPath();
+  ctx.arc(plateC.x, plateC.y, 16, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (g.eating > 0 && g.eatingCut !== null) {
+    // Bite-down progress ring + skewer shrinking on plate
+    const remain = clamp(g.eating / Math.max(0.1, g.eatTotal), 0, 1);
+    drawCut(
+      ctx,
+      g.eatingCut,
+      plateC.x,
+      plateC.y,
+      22 * (0.55 + remain * 0.45),
+      22 * (0.55 + remain * 0.45),
+    );
+    ctx.strokeStyle = '#ff9a3c';
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(cx, cy, 21 * sc, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.arc(plateC.x, plateC.y, 22, -Math.PI / 2, -Math.PI / 2 + remain * Math.PI * 2);
+    ctx.stroke();
+    txt('EATING', plateC.x, plateC.y + 27, '#ffb88c', 4, 'center');
+  } else if (ready) {
+    // Golden-green PERFECT RHYTHM cadence window!
+    const frac = clamp(g.cadenceWindow / Math.max(0.1, g.cadenceMax), 0, 1);
+    const pulse = 0.65 + Math.sin(clock * 12) * 0.35;
+    ctx.strokeStyle = `rgba(143, 209, 79, ${String(pulse)})`;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(plateC.x, plateC.y, 22, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+    ctx.stroke();
+    txt('READY!', plateC.x, plateC.y - 3, '#1e4214', 4.5, 'center');
+    txt('RHYTHM!', plateC.x, plateC.y + 27, '#b8ff85', 4, 'center');
+  } else {
+    txt('WAITING', plateC.x, plateC.y + 27, urgent ? '#ff6b57' : '#d9c5a8', 4, 'center');
+  }
+  ctx.restore();
+
+  // Speech reaction bubble
+  if (g.bubbleTimer > 0 && g.bubble) {
+    const bx = portX + 26;
+    const by = box.y + 71;
+    px('#fff8e6', bx - 34, by - 5, 68, 11);
+    px('#1b0d08', bx - 33, by - 4, 66, 9);
+    txt(g.bubble, bx, by - 2, '#ffd257', 3.8, 'center');
+  }
+}
+
+function drawCenterBoard(): void {
+  const b = RECT.centerBoard;
+  px('#1b0d08ee', b.x, b.y, b.w, b.h);
+  px('#ffd257aa', b.x, b.y, b.w, 1.5);
+  px('#ffd25766', b.x, b.y + b.h - 1.5, b.w, 1.5);
+
+  // Top row: Wave name + Shift Countdown Clock
+  const waveDef = WAVES[grill.wave - 1] ?? WAVES[0];
+  txt(waveDef.name, b.x + 8, b.y + 6, '#ffb88c', 5, 'left');
+  const timeUrgent = grill.timeLeft <= 20;
+  const clockCol = timeUrgent && Math.floor(clock * 5) % 2 === 0 ? '#ff553d' : '#fff8e6';
+  txt(formatClock(grill.timeLeft), b.x + b.w - 8, b.y + 5, clockCol, 6.5, 'right');
+
+  // Middle row: Bright explicit GOAL stick cup progress bar
+  const barX = b.x + 8;
+  const barY = b.y + 21;
+  const barW = b.w - 16;
+  const pct = clamp(grill.sticksServed / Math.max(1, level.goalSticks), 0, 1);
+  px('#331a12', barX, barY, barW, 16);
+  if (pct > 0) {
+    px(grill.goalMet ? '#5fb842' : '#d98926', barX + 1, barY + 1, Math.round((barW - 2) * pct), 14);
+  }
+  px(grill.goalMet ? '#b8ff85' : '#ffd257', barX, barY, barW, 1);
+  px(grill.goalMet ? '#b8ff85' : '#ffd25788', barX, barY + 15, barW, 1);
+
+  txt(grill.goalMet ? 'ENCORE BONUS!' : t('GOAL'), barX + 5, barY + 5, '#fff8e6', 5, 'left');
+  txt(
+    `${String(grill.sticksServed)}/${String(level.goalSticks)} STICKS`,
+    barX + barW - 5,
+    barY + 5,
+    grill.goalMet ? '#d8ffad' : '#ffd257',
+    5,
+    'right',
+  );
+
+  // Bottom-left: Rhythm Streak & Fever meter
+  const fever = grill.streak >= 4;
+  px(fever ? '#592012' : '#2a150e', b.x + 8, b.y + 43, 126, 34);
+  px(fever ? '#ffd257' : '#ffffff33', b.x + 8, b.y + 43, 126, 1);
+  txt('RHYTHM STREAK', b.x + 14, b.y + 48, '#ffb88c', 4, 'left');
+  const multStr = `${grill.streakMultiplier().toFixed(1)}x`;
+  txt(
+    grill.streak > 0
+      ? fever
+        ? `FEVER! ${multStr}`
+        : `x${String(grill.streak)} (${multStr})`
+      : 'SERVE ON READY!',
+    b.x + 14,
+    b.y + 60,
+    fever ? '#ffe854' : grill.streak > 0 ? '#b8ff85' : '#d9c5a8',
+    5,
+    'left',
+  );
+
+  // Bottom-right: Ceramic Kushi-ire (Bamboo Stick Cup) physically filling up with eaten sticks!
+  const cup = stickCupCenter();
+  const bounce = Math.sin(cupBounce * Math.PI) * 3;
+  const visibleSticks = Math.min(28, grill.sticksServed);
+  for (let i = 0; i < visibleSticks; i++) {
+    const spread = ((i * 7) % 13) - 6;
+    const tilt = spread * 0.9;
+    const stickH = 18 + (i % 4) * 3;
+    ctx.save();
+    ctx.strokeStyle = i % 2 === 0 ? '#f0cf92' : '#d6ae6c';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(cup.x + spread * 1.4, cup.y - bounce);
+    ctx.lineTo(cup.x + spread * 2.1 + tilt, cup.y - stickH - bounce);
+    ctx.stroke();
+    ctx.restore();
+  }
+  // Ceramic cup body
+  px('#1f120c', cup.x - 16, cup.y - 6 - bounce, 32, 24);
+  px('#7a3e24', cup.x - 14, cup.y - 4 - bounce, 28, 20);
+  px('#a85b35', cup.x - 12, cup.y - 2 - bounce, 8, 16);
+  px('#d9a45b', cup.x - 16, cup.y - 6 - bounce, 32, 3);
+  txt(String(grill.sticksServed), cup.x, cup.y + 4 - bounce, '#fff8e6', 5.5, 'center');
+}
+
+function drawMarudoriBoard(): void {
+  const b = RECT.prepBoard;
+  // Warm hinoki cutting board panel
+  px('#22130ce8', b.x, b.y, b.w, b.h);
+  px('#e5ba7d99', b.x, b.y, b.w, 2);
+  px('#754a29', b.x, b.y + b.h - 2, b.w, 2);
+
+  // Whole-bird Marudori progress header
+  const totalBird = CUTS.length * BIRD_STOCK_PER_CUT;
+  const left = grill.birdRemaining();
+  const used = totalBird - left;
+  txt(`BIRD #${String(grill.birdNumber)}`, b.x + 7, b.y + 6, '#ffd257', 5, 'left');
+  txt(`${String(used)}/${String(totalBird)}`, b.x + b.w - 7, b.y + 6, '#b8ff85', 4.5, 'right');
+
+  px('#140a07', b.x + 6, b.y + 18, b.w - 12, 9);
+  px('#4b8c32', b.x + 7, b.y + 19, Math.round((b.w - 14) * (used / totalBird)), 7);
+  txt('MARUDORI', b.x + b.w / 2, b.y + 20.5, '#fff4df', 3.8, 'center');
+
+  const arielWant = grill.guests.ariel.order.cut;
+  const arielleWant = grill.guests.arielle.order.cut;
+  const firstGuide = grill.sticksServed === 0 && grill.slots.every((s) => s === null);
+
+  for (let i = 0; i < CUTS.length; i++) {
+    const c = CUTS[i];
+    if (!c) continue;
+    const r = prepCardRect(i);
+    const stock = grill.birdStock[c.id];
+    const wantedByAriel = arielWant === c.id;
+    const wantedByArielle = arielleWant === c.id;
+    const wanted = wantedByAriel || wantedByArielle;
+    const empty = stock <= 0 && !wanted;
+
+    // Card surface
+    px(empty ? '#170d0a' : wanted ? '#3d2114' : '#2a1811', r.x, r.y, r.w, r.h);
+    if (wanted) {
+      const glow = 0.55 + Math.sin(clock * 7 + i) * 0.35;
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 210, 87, ${String(glow)})`;
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+      ctx.restore();
+    } else {
+      px('#ffffff24', r.x, r.y, r.w, 1);
+    }
+
+    // Key number + Stock badge
+    txt(String(i + 1), r.x + 5, r.y + 4, '#ffffff66', 4, 'left');
+    txt(`x${String(stock)}`, r.x + r.w - 4, r.y + 4, stock > 0 ? '#fff4df' : '#ff6b57', 4, 'right');
+
+    // Cut sprite
+    ctx.save();
+    if (empty) ctx.globalAlpha = 0.35;
+    drawCut(ctx, c.id, r.x + r.w / 2, r.y + 26, 28, 28);
     ctx.restore();
 
-    if (p.special === 'gold') {
-      drawSprite(ctx, 3, 1, cx, cy, 38 * sc, 38 * sc);
-      txt('★', cx, cy - 18 * sc, '#fff7a8', 7, 'center');
-    } else {
-      const col = specialAtlasCol(p.special);
-      drawSprite(ctx, col, 1, cx, cy, 38 * sc, 38 * sc);
+    // Name + cook time
+    txt(c.name, r.x + r.w / 2, r.y + 44, empty ? '#9c8b7a' : '#fff8e6', 4, 'center');
+    txt(c.speedTag, r.x + r.w / 2, r.y + 53, c.accent, 4, 'center');
+
+    // Who ordered this cut?
+    if (wanted) {
+      const tag = wantedByAriel && wantedByArielle ? 'A+AE' : wantedByAriel ? 'ARIEL' : 'ARIELLE';
+      px('#ffd257', r.x + 14, r.y + 2, 40, 8);
+      txt(tag, r.x + 34, r.y + 4, '#1a0b05', 3.6, 'center');
     }
+
+    // Gentle guided Turn-1 spotlight on Shishito!
+    if (firstGuide && c.id === 'shishito') {
+      const bob = Math.sin(clock * 8) * 2;
+      px('#b8ff85', r.x + 6, r.y + r.h - 11 + bob, r.w - 12, 9);
+      txt('TAP FIRE!', r.x + r.w / 2, r.y + r.h - 9 + bob, '#13260b', 4, 'center');
+    }
+  }
+}
+
+function drawGrillSlot(sl: SlotLayout): void {
+  const zone = ZONES[sl.zone];
+  const sk = grill.slots[sl.index];
+  const isSelected = selectedSlot === sl.index;
+  const surge = grill.fanSurge > 0;
+
+  // Slot thermal bed
+  const bg =
+    sl.zone === 'hot'
+      ? surge
+        ? '#54210c'
+        : '#3d150ae8'
+      : sl.zone === 'medium'
+        ? '#29120ce8'
+        : '#1e242be6';
+  px(bg, sl.x, sl.y, sl.w, sl.h);
+
+  // Glowing binchotan coals underneath Medium & White-Hot; brushed steel rails on Rest Rail
+  if (sl.zone === 'warm') {
+    px('#495663', sl.x + 5, sl.y + 24, sl.w - 10, 3);
+    px('#8ea0b2', sl.x + 5, sl.y + 24, sl.w - 10, 1);
+    px('#495663', sl.x + 5, sl.y + 54, sl.w - 10, 3);
+    px('#8ea0b2', sl.x + 5, sl.y + 54, sl.w - 10, 1);
+  } else {
+    const glow =
+      (sl.zone === 'hot' ? 0.55 : 0.32) +
+      Math.sin(clock * (sl.zone === 'hot' ? 6 : 3.5) + sl.index) * 0.12 +
+      (surge ? 0.22 : 0);
+    ctx.save();
+    ctx.globalAlpha = clamp(glow, 0.15, 0.9);
+    const coalCol = sl.zone === 'hot' ? '#ff8b2b' : '#c93a1a';
+    px(coalCol, sl.x + 6, sl.y + 18, sl.w - 12, 42);
+    if (sl.zone === 'hot') {
+      px('#ffe07d', sl.x + 16, sl.y + 26, sl.w - 32, 24);
+    }
+    ctx.restore();
+    // Dark iron grill grate bars over coals
+    for (let gy = sl.y + 20; gy <= sl.y + 58; gy += 9) {
+      px('#221816cc', sl.x + 4, gy, sl.w - 8, 2);
+    }
+  }
+
+  // Slot border / drop-target highlight
+  const highlightDrop =
+    drag !== null &&
+    drag.moved &&
+    ((drag.kind === 'cut' && sk === null) || (drag.kind === 'slot' && drag.fromSlot !== sl.index));
+  const borderCol = isSelected
+    ? '#ffe854'
+    : highlightDrop
+      ? '#b8ff85'
+      : sl.zone === 'hot'
+        ? '#ffaa4499'
+        : sl.zone === 'warm'
+          ? '#8ca0b588'
+          : '#d96b3d66';
+  ctx.save();
+  ctx.strokeStyle = borderCol;
+  ctx.lineWidth = isSelected || highlightDrop ? 2 : 1;
+  ctx.strokeRect(sl.x + 0.5, sl.y + 0.5, sl.w - 1, sl.h - 1);
+  ctx.restore();
+
+  // Keyboard shortcut tag in corner
+  const keyTag = ['Q', 'A', 'W', 'S', 'E', 'D'][sl.index] ?? '';
+  txt(keyTag, sl.x + 6, sl.y + 5, '#ffffff44', 4, 'left');
+
+  if (!sk) {
+    txt(
+      sl.zone === 'warm' ? 'PARK HOT' : sl.zone === 'hot' ? 'FAST SEAR' : 'STEADY',
+      sl.x + sl.w / 2,
+      sl.y + sl.h / 2 - 3,
+      sl.zone === 'warm' ? '#a6b8ca77' : '#ffd25755',
+      4.5,
+      'center',
+    );
     return;
   }
 
-  // Regular yakitori cut drawn with unmistakable Towers-of-Hanoi graduated disc platforms
-  const dim = cutDimensions(p.size);
-  const w = dim.w * sc;
-  const h = dim.h * sc;
-  const discW = (p.size === 4 ? 52 : p.size === 3 ? 42 : p.size === 2 ? 32 : 24) * sc;
-  const discColor =
-    p.size === 4 ? '#9e4c19' : p.size === 3 ? '#b52f20' : p.size === 2 ? '#59822e' : '#258734';
-  const discTop =
-    p.size === 4 ? '#e89448' : p.size === 3 ? '#ff7456' : p.size === 2 ? '#a5d46c' : '#6be672';
+  // Hide seated skewer slightly while dragging it
+  const beingDragged =
+    drag !== null && drag.kind === 'slot' && drag.moved && drag.fromSlot === sl.index;
+  const cx = sl.x + sl.w / 2;
+  const cy = sl.y + 39;
+  const bornScale = sk.born > 0 ? 1 + Math.sin(sk.born * Math.PI) * 0.16 : 1;
 
-  // Hanoi graduated width platform underneath the food cut
-  px('#1a0b05', cx - discW / 2 - 1, cy + 5 * sc, discW + 2, 10 * sc);
-  px(discColor, cx - discW / 2, cy + 6 * sc, discW, 8 * sc);
-  px(discTop, cx - discW / 2, cy + 6 * sc, discW, 2 * sc);
-
-  drawSprite(ctx, cutAtlasCol(p.size), 0, cx, cy - 2 * sc, w, h);
-
-  // Crisp centered Hanoi number (4..1) on the disc platform
-  txt(String(p.size), cx, cy + 7.5 * sc, '#fff8e6', 5, 'center');
-}
-
-function goalActionLabel(spec: GoalSpec, full: boolean): string {
-  if (spec.type === 'hanoi') return full ? t('BUILD 4-3-2-1') : '4-3-2-1';
-  if (spec.type === 'cut') return CUT_NAMES[spec.size];
-  if (spec.type === 'ash') return full ? t('SCRUB ASH') : t('ASH');
-  if (spec.type === 'flare') return full ? t('PUT OUT FLARE') : t('FLARE');
-  if (spec.type === 'clamp') return full ? t('BREAK CLAMPS') : t('CLAMP');
-  if (spec.type === 'specials') return full ? t('FIRE SPECIALS') : t('SPECIALS');
-  return full ? t('DROP VIP DISH') : t('VIP');
-}
-
-function drawStageStrip(): void {
-  const stage = currentStage();
-  px('#1b0d08ee', 6, STRIP_Y, WIDTH - 12, 42);
-  px('#ffd25788', 6, STRIP_Y, WIDTH - 12, 1.5);
-  px('#ffd25766', 6, STRIP_Y + 40.5, WIDTH - 12, 1.5);
-
-  // Stage name + moves counter
-  txt(stage.name, 12, STRIP_Y + 4, '#ffd257', 6, 'left');
-
-  const movesUrgent = moves <= 4 && phase === 'play' && !finale;
-  const moveColor = movesUrgent && Math.floor(clock * 5) % 2 === 0 ? '#ff5b45' : '#fff4df';
-  txt(`${t('MOVES')}:${String(moves)}`, 264, STRIP_Y + 4, moveColor, 6, 'right');
-
-  // Explicit GOAL badge + progress bar(s) on second row of strip
-  const goalRowY = STRIP_Y + 18;
-  px('#ffd257', 12, goalRowY, 32, 17);
-  txt(t('GOAL'), 28, goalRowY + 6, '#1a0b05', 5, 'center');
-
-  if (goals.length === 1 && goals[0]) {
-    const g = goals[0];
-    const doneCount = Math.max(0, g.total - g.left);
-    const done = g.left <= 0;
-    const pct = clamp(doneCount / Math.max(1, g.total), 0, 1);
-    const barX = 48;
-    const barW = 216;
-    const flash = g.pulse > 0;
-    px(done ? '#234a26' : flash ? '#594218' : '#331a12', barX, goalRowY, barW, 17);
-    if (pct > 0) {
-      px(done ? '#63b845' : '#d98a2b', barX + 1, goalRowY + 1, Math.round((barW - 2) * pct), 15);
-    }
-    px(done ? '#b8ff85' : flash ? '#ffe866' : '#ffd25799', barX, goalRowY, barW, 1);
-    px(done ? '#b8ff85' : '#ffd25766', barX, goalRowY + 16, barW, 1);
-
-    const label = goalActionLabel(g.spec, true);
-    const countText = done
-      ? `${String(g.total)}/${String(g.total)} ✓`
-      : `${String(doneCount)}/${String(g.total)}`;
-    txt(label, barX + 6, goalRowY + 6, '#fff8e6', 5, 'left');
-    txt(countText, barX + barW - 6, goalRowY + 6, done ? '#d8ffad' : '#ffd257', 5.5, 'right');
-  } else {
-    let gx = 48;
-    for (const g of goals) {
-      const doneCount = Math.max(0, g.total - g.left);
-      const done = g.left <= 0;
-      const label = goalActionLabel(g.spec, false);
-      const text = done ? `${label} ✓` : `${label} ${String(doneCount)}/${String(g.total)}`;
-      const chipW = Math.max(54, text.length * 4.8 + 8);
-      px(done ? '#234a26' : g.pulse > 0 ? '#594218' : '#381d14', gx, goalRowY, chipW, 17);
-      px(done ? '#8fd14f' : '#ffb88c88', gx, goalRowY, chipW, 1);
-      txt(text, gx + 4, goalRowY + 6, done ? '#b8ff85' : '#fff4df', 4.5, 'left');
-      gx += chipW + 4;
-    }
-  }
-
-  // Live reactive Ariel / Arielle / Chef portrait on the right of the strip!
-  const pxBox = WIDTH - 48;
-  const pyBox = STRIP_Y + 3 - Math.sin(castBounce * Math.PI) * 3;
-  px('#2f1911', pxBox - 1, pyBox - 1, 38, 38);
-  px('#ffd257', pxBox - 1, pyBox - 1, 38, 1.5);
-  drawCast(ctx, activeCast, pxBox, pyBox, 36, 36);
-}
-
-function drawHanoiKeyBar(): void {
-  const y = 76;
-  px('#190c08dc', 10, y, WIDTH - 20, 22);
-  px('#fff4df33', 10, y + 21, WIDTH - 20, 1);
-  // Compact visual recipe bar showing BOTH clear rules at all times
-  const items: readonly [number, number][] = [
-    [4, 28],
-    [3, 64],
-    [2, 98],
-    [1, 130],
-  ];
-  for (let i = 0; i < items.length; i++) {
-    const entry = items[i];
-    if (!entry) continue;
-    const [sz, cx] = entry;
-    drawSprite(ctx, cutAtlasCol(sz), 0, cx, y + 11, 12 + sz * 2, 13);
-    txt(String(sz), cx - 12, y + 8, '#ffd257', 4.5, 'center');
-    if (i < items.length - 1) txt('>', cx + 12, y + 8, '#ffb88c', 4.5, 'center');
-  }
-  txt('=FAN', 162, y + 8, '#ff7a45', 5, 'center');
-  px('#fff4df33', 194, y + 4, 1, 14);
-  txt('3x SAME=TARE', 252, y + 8, '#ffd257', 5, 'center');
-}
-
-function drawGrillAndSkewers(): void {
-  const mood = MOODS[currentStage().mood];
-
-  // Subtle dark scrim behind grill playfield so cuts and bamboo stand out sharply
-  px('#12080698', 8, 102, WIDTH - 16, 276);
-
-  // Glowing binchotan charcoal pit at bottom of skewers
-  const pulse = 0.72 + Math.sin(clock * 4) * 0.14;
   ctx.save();
-  const grad = ctx.createLinearGradient(0, GRILL_BOTTOM - 8, 0, GRILL_BOTTOM + 24);
-  grad.addColorStop(0, '#00000000');
-  grad.addColorStop(0.5, `${mood.glow}aa`);
-  grad.addColorStop(1, '#2a0c06ee');
-  ctx.fillStyle = grad;
-  ctx.globalAlpha = pulse;
-  ctx.fillRect(10, GRILL_BOTTOM - 8, WIDTH - 20, 32);
+  if (beingDragged) ctx.globalAlpha = 0.28;
+  drawHorizontalSkewer(sk.cut, cx, cy, sk.state, sk.cook, sk.glazed, sk.flipAnim, bornScale);
   ctx.restore();
 
-  // Metal grill grate bars
-  px('#3b2c28', 10, GRILL_BOTTOM + 1, WIDTH - 20, 4);
-  px('#6c564e', 10, GRILL_BOTTOM + 1, WIDTH - 20, 1.5);
+  // Cut name top-right of slot
+  const def = CUT_MAP[sk.cut];
+  txt(def.name, sl.x + sl.w - 5, sl.y + 5, '#fff4dfcc', 4, 'right');
 
-  // Rising charcoal embers
-  for (const em of embers) {
-    const alpha = clamp((em.y - 115) / 230, 0, 0.7);
-    ctx.save();
-    ctx.globalAlpha = alpha;
+  // Action pill / status prompt above skewer
+  const wanted = grill.bestGuestFor(sk.cut, sk.glazed) !== null;
+  if (sk.state === 'charred') {
+    px('#4a1410', cx - 30, sl.y + 13, 60, 11);
+    txt('X TAP TOSS', cx, sl.y + 16, '#ff7d6b', 4.5, 'center');
+  } else if (grill.canFlip(sk)) {
+    const bob = Math.sin(clock * 11) * 1.8;
+    px('#ffd257', cx - 24, sl.y + 11 + bob, 48, 12);
+    txt('FLIP!', cx, sl.y + 14.5 + bob, '#1a0b05', 5, 'center');
+  } else if (sk.state === 'golden' || sk.state === 'glazed_golden') {
+    const bob = Math.sin(clock * 10) * 1.5;
+    if (wanted) {
+      px(sk.state === 'glazed_golden' ? '#ff9a2e' : '#7ad64b', cx - 30, sl.y + 11 + bob, 60, 12);
+      txt(
+        sk.state === 'glazed_golden' ? 'SERVE 2x!' : 'SERVE!',
+        cx,
+        sl.y + 14.5 + bob,
+        '#141008',
+        4.8,
+        'center',
+      );
+    } else if (sl.zone === 'warm') {
+      px('#3b5166', cx - 34, sl.y + 12, 68, 11);
+      txt('SAFE HOLD', cx, sl.y + 15, '#d6ebff', 4.2, 'center');
+    } else {
+      px('#d98a26', cx - 34, sl.y + 12, 68, 11);
+      txt('MOVE TO RAIL', cx, sl.y + 15, '#1a0b05', 4.2, 'center');
+    }
+  } else if (sk.state === 'glazing') {
+    px('#9e430b', cx - 34, sl.y + 12, 68, 11);
+    txt('GLAZING 2x...', cx, sl.y + 15, '#ffe599', 4.2, 'center');
+  } else if (sk.flipped) {
+    txt('FLIPPED', cx, sl.y + 15, '#b8ff85cc', 4, 'center');
+  }
+
+  // Live Cooking / Burn Progress Bar at bottom of slot!
+  const barX = sl.x + 8;
+  const barY = sl.y + sl.h - 18;
+  const barW = sl.w - 16;
+  const barH = 11;
+  px('#120806', barX, barY, barW, barH);
+
+  if (sk.state === 'cooking') {
+    const fw = Math.round((barW - 2) * clamp(sk.cook, 0, 1));
+    const fillCol = sk.cook < 0.45 ? '#d98a5b' : sk.flipped ? '#f2b838' : '#e87d35';
+    px(fillCol, barX + 1, barY + 1, fw, barH - 2);
+    // Flip marker at 50%
+    if (!sk.flipped) {
+      px('#fff8e6', barX + Math.round(barW * 0.5), barY - 1, 2, barH + 2);
+    }
+    txt(`${String(Math.round(sk.cook * 100))}%`, cx, barY + 3, '#fff8e6', 4.2, 'center');
+  } else if (sk.state === 'glazing') {
+    const fw = Math.round((barW - 2) * clamp(sk.glazeCook, 0, 1));
+    px('#d9680c', barX + 1, barY + 1, fw, barH - 2);
+    txt('TARE SEAR', cx, barY + 3, '#fff8e6', 4.2, 'center');
+  } else if (sk.state === 'golden' || sk.state === 'glazed_golden') {
+    if (zone.burnMult === 0 || surge) {
+      px('#4f7a9c', barX + 1, barY + 1, barW - 2, barH - 2);
+      txt(surge ? 'NO BURN!' : 'HOLDING HOT', cx, barY + 3, '#fff8e6', 4.2, 'center');
+    } else {
+      const safeLeft = clamp(1 - sk.burn / Math.max(0.1, sk.burnLimit), 0, 1);
+      const col = safeLeft > 0.4 ? '#ffd257' : safeLeft > 0.2 ? '#ff7d2e' : '#ff3b28';
+      px(col, barX + 1, barY + 1, Math.round((barW - 2) * safeLeft), barH - 2);
+      txt(safeLeft < 0.3 ? 'BURNING!' : 'GOLDEN!', cx, barY + 3, '#1a0b05', 4.2, 'center');
+    }
+  } else {
+    px('#423834', barX + 1, barY + 1, barW - 2, barH - 2);
+    txt('BURNT', cx, barY + 3, '#ff8d7a', 4.2, 'center');
+  }
+}
+
+function drawGrillAndTools(): void {
+  // Main grill frame
+  const g = RECT.grill;
+  px('#160a07dc', g.x, g.y, g.w, g.h);
+  px('#d97a3a99', g.x, g.y, g.w, 2);
+  px('#522c1b', g.x, g.y + g.h - 2, g.w, 2);
+
+  // Thermal column headers (MEDIUM 1.0x | WHITE-HOT 1.7x | REST RAIL SAFE)
+  const headers: readonly { col: number; zone: 'medium' | 'hot' | 'warm' }[] = [
+    { col: 0, zone: 'medium' },
+    { col: 1, zone: 'hot' },
+    { col: 2, zone: 'warm' },
+  ];
+  for (const h of headers) {
+    const sl = SLOTS[h.col * 2];
+    if (!sl) continue;
+    const z = ZONES[h.zone];
     px(
-      em.size > 1.7 ? '#ffd257' : mood.glow,
-      em.x + Math.sin(clock * 3 + em.phase) * 3,
+      h.zone === 'hot' ? '#5e210a' : h.zone === 'warm' ? '#263340' : '#3a1a0e',
+      sl.x,
+      g.y + 5,
+      sl.w,
+      24,
+    );
+    px(z.border, sl.x, g.y + 5, sl.w, 1.5);
+    txt(z.label, sl.x + sl.w / 2, g.y + 9, '#fff8e6', 4.8, 'center');
+    txt(
+      h.zone === 'warm' ? 'NO BURN HOLD' : `${z.rateLabel} HEAT`,
+      sl.x + sl.w / 2,
+      g.y + 19,
+      z.border,
+      4,
+      'center',
+    );
+  }
+
+  // Draw all 6 grill slots
+  for (const sl of SLOTS) drawGrillSlot(sl);
+
+  // Rising binchotan embers across Medium + White-Hot columns
+  for (const em of embers) {
+    ctx.save();
+    ctx.globalAlpha = clamp((em.y - 148) / 180, 0, 0.72);
+    px(
+      em.hot ? '#ffe066' : '#ff6b2b',
+      em.x + Math.sin(clock * 4 + em.phase) * 2.5,
       em.y,
       em.size,
       em.size,
@@ -1420,208 +1496,130 @@ function drawGrillAndSkewers(): void {
     ctx.restore();
   }
 
-  const hasVipGoal = goals.some((g) => g.spec.type === 'vip');
-  const guidedTurn1 = phase === 'play' && step === 'idle' && stageIndex === 0 && stageTurns === 0;
-  const selectedTop = selected >= 0 ? board.topPiece(selected) : null;
-
-  // Draw the 5 vertical bamboo skewers, ash layers, live drop previews, and ready slots
-  for (let x = 0; x < SKEWERS; x++) {
-    const sx = skewerX(x);
-    const isSelected = selected === x && phase === 'play' && step === 'idle';
-    const isHintFrom = hint !== null && hint.from === x && selected < 0;
-    const isHintTo = hint !== null && hint.to === x && hint.detonate !== true;
-
-    // Live drop outcome preview when another skewer is selected
-    const dropOutcome =
-      selected >= 0 && selected !== x && phase === 'play' && step === 'idle'
-        ? board.previewDrop(selected, x)
-        : null;
-
-    if (isSelected) {
-      px('#ffd2572e', sx - 25, 114, 50, GRILL_BOTTOM - 114);
-    } else if (dropOutcome === 'hanoi' || dropOutcome === 'combo' || dropOutcome === 'gold') {
-      px('#ffe85444', sx - 25, 114, 50, GRILL_BOTTOM - 114);
-    } else if (dropOutcome === 'triple') {
-      px('#ff923438', sx - 25, 114, 50, GRILL_BOTTOM - 114);
-    } else if (dropOutcome === 'move') {
-      px('#8fd14f20', sx - 25, 114, 50, GRILL_BOTTOM - 114);
-    } else if (dropOutcome === 'invalid') {
-      px('#0a040344', sx - 25, 114, 50, GRILL_BOTTOM - 114);
-    }
-
-    // Bamboo skewer shaft (tapered tip at top, thicker grip handle at bottom)
-    px('#4a2d15', sx - 3, 118, 6, GRILL_BOTTOM - 114);
-    px('#e8c488', sx - 2, 118, 4, GRILL_BOTTOM - 116);
-    px('#fff0cc', sx - 1, 120, 1.5, GRILL_BOTTOM - 120);
-    // Pointed bamboo tip
-    px('#e8c488', sx - 1, 113, 2, 5);
-    // Serving plate base at tier 0 (gold rim on VIP stages!)
-    px(hasVipGoal ? '#ffd257' : '#63412b', sx - 22, GRILL_BOTTOM - 1, 44, 5);
-    px(hasVipGoal ? '#b8251e' : '#3a2215', sx - 20, GRILL_BOTTOM, 40, 3);
-
-    // Ash crusts on slots
-    for (let y = 0; y < SLOTS; y++) {
-      const ash = board.at(cellIndex(x, y)).ash;
-      if (ash <= 0) continue;
-      const cy = slotY(y);
-      px(ash >= 2 ? '#cbc6bdcc' : '#9c968d99', sx - 23, cy - 14, 46, 28);
-      px('#fff8eeaa', sx - 23, cy - 14, 46, 2);
-      if (ash >= 2) px('#6e6861aa', sx - 19, cy - 10, 38, 20);
-    }
-
-    // Ready-to-finish ghost slot badge (+1 for 4-3-2, or +2/+3/+4 for pairs) when idle!
-    if (phase === 'play' && step === 'idle' && selected < 0) {
-      const need = board.neededNext(x);
-      if (need !== null) {
-        const ny = slotY(board.height(x));
-        const glow = 0.55 + Math.sin(clock * 6 + x) * 0.25;
-        ctx.save();
-        ctx.globalAlpha = glow;
-        ctx.strokeStyle = need.kind === 'hanoi' ? '#ffd257' : '#ff9a3c';
-        ctx.lineWidth = 1.2;
-        ctx.setLineDash([3, 2]);
-        ctx.strokeRect(sx - 15, ny - 11, 30, 22);
-        ctx.setLineDash([]);
-        txt(
-          `+${String(need.size)}`,
-          sx,
-          ny - 3,
-          need.kind === 'hanoi' ? '#ffd257' : '#ffb86c',
-          6,
-          'center',
-        );
-        ctx.restore();
-      }
-    }
-
-    // Translucent landing ghost preview when lifting a piece onto a clearing skewer!
-    if (
-      (dropOutcome === 'hanoi' || dropOutcome === 'triple') &&
-      selectedTop !== null &&
-      board.height(x) < SLOTS
-    ) {
-      const ny = slotY(board.height(x));
-      ctx.save();
-      ctx.globalAlpha = 0.48 + Math.sin(clock * 10) * 0.14;
-      drawPiece(selectedTop, sx, ny);
-      ctx.restore();
-    }
-
-    // Destination / guided / hint indicators above tip
-    if (isSelected && selectedTop && selectedTop.special !== 'none') {
-      const bob = Math.sin(clock * 9) * 2;
-      txt('TAP=FIRE', sx, 102 + bob, '#ffe854', 4.5, 'center');
-    } else if (dropOutcome === 'combo' || dropOutcome === 'gold') {
-      const bob = Math.sin(clock * 10) * 2.5;
-      txt('★COMBO', sx, 102 + bob, '#ffe854', 5, 'center');
-    } else if (dropOutcome === 'hanoi') {
-      const bob = Math.sin(clock * 10) * 2.5;
-      txt('★KUSHI!', sx, 102 + bob, '#ffd257', 5, 'center');
-    } else if (dropOutcome === 'triple') {
-      const bob = Math.sin(clock * 10) * 2.5;
-      txt('3x TARE', sx, 102 + bob, '#ff9a3c', 5, 'center');
-    } else if (dropOutcome === 'move') {
-      const bob = Math.sin(clock * 8) * 2;
-      txt('▼', sx, 104 + bob, '#9ef06e', 6, 'center');
-    } else if (dropOutcome === 'invalid') {
-      txt('✕', sx, 104, '#ff6a5588', 5, 'center');
-    } else if (guidedTurn1 && selected < 0 && x === 1) {
-      const bob = Math.sin(clock * 8) * 2.5;
-      txt('▲TAP', sx, 102 + bob, '#ffd257', 5.5, 'center');
-    } else if (isHintFrom && hint !== null) {
-      const bob = Math.sin(clock * 7) * 2;
-      txt(hint.detonate === true ? '★TAP' : '▲', sx, 104 + bob, '#ffd257', 6, 'center');
-    } else if (isHintTo && hint !== null && selected === hint.from) {
-      const bob = Math.sin(clock * 7) * 2;
-      txt('▼', sx, 104 + bob, '#ffd257', 6, 'center');
-    }
-
-    // Skewer number footer (1..5)
-    txt(String(x + 1), sx, GRILL_BOTTOM + 7, '#ffb88c99', 5, 'center');
-  }
-
-  // Draw all seated pieces
-  let liftedPiece: Piece | null = null;
-  let liftedX = 0;
-  let liftedY = 0;
-
-  for (let i = 0; i < board.cells.length; i++) {
-    const p = board.cells[i]?.piece;
-    if (!p) continue;
-    const x = cellX(i);
-    const isTopSelected = selected === x && i === board.topIndex(x) && step === 'idle';
-    if (isTopSelected) {
-      liftedPiece = p;
-      liftedX = dragging ? clamp(dragWorldX, 24, WIDTH - 24) : skewerX(x);
-      liftedY = dragging
-        ? clamp(dragWorldY - 12, 92, GRILL_BOTTOM)
-        : 118 + Math.sin(clock * 8) * 2.5;
-      continue;
-    }
-    drawPiece(p, skewerX(p.x), slotY(p.y));
-  }
-
-  // Draw bursting pieces shrinking/flashing out
-  for (const b of bursts) {
-    if (!b.piece || b.age < b.delay) continue;
-    const tNorm = clamp((b.age - b.delay) / BURST_TIME, 0, 1);
-    const c = cellCenter(b.index);
+  // Sweeping Fan Wind Wave effect
+  if (fanWaveX > g.x - 40 && fanWaveX < g.x + g.w + 20) {
     ctx.save();
-    ctx.globalAlpha = 1 - tNorm;
-    drawPiece(b.piece, c.x, c.y, false, 1 + tNorm * 0.45);
+    ctx.globalAlpha = 0.42;
+    px('#ffe699', fanWaveX, g.y + 28, 18, g.h - 32);
     ctx.restore();
   }
 
-  // Draw lifted piece on top of everything
-  if (liftedPiece) {
+  // Right Tool 1: TARE POT (Push-Your-Luck 2x Glaze!)
+  const tp = RECT.tarePot;
+  const hasGolden = findGoldenToDip() >= 0;
+  const tBounce = Math.sin(tareBounce * Math.PI) * 3;
+  px(hasGolden ? '#3d1e0ce8' : '#20110ce8', tp.x, tp.y, tp.w, tp.h);
+  px(hasGolden ? '#ffb84d' : '#85533088', tp.x, tp.y, tp.w, 2);
+  if (hasGolden) {
+    const glow = 0.5 + Math.sin(clock * 8) * 0.35;
     ctx.save();
-    ctx.globalAlpha = 0.25;
-    ctx.fillStyle = '#ffd257';
-    ctx.beginPath();
-    ctx.arc(liftedX, liftedY, 24, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.strokeStyle = `rgba(255, 190, 70, ${String(glow)})`;
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(tp.x + 1, tp.y + 1, tp.w - 2, tp.h - 2);
     ctx.restore();
-    drawPiece(liftedPiece, liftedX, liftedY, true);
   }
+  txt('TARE POT', tp.x + tp.w / 2, tp.y + 7, '#ffd257', 5, 'center');
+  drawSprite(
+    ctx,
+    ICON_POS.tarePot[0],
+    ICON_POS.tarePot[1],
+    tp.x + tp.w / 2,
+    tp.y + 49 - tBounce,
+    52,
+    52,
+  );
+  txt('2x RE-SEAR', tp.x + tp.w / 2, tp.y + 82, '#ffb88c', 4.2, 'center');
+  px(hasGolden ? '#ff9f2e' : '#361f16', tp.x + 8, tp.y + 92, tp.w - 16, 13);
+  txt(
+    hasGolden ? 'DIP GOLDEN!' : 'NEED GOLD',
+    tp.x + tp.w / 2,
+    tp.y + 96,
+    hasGolden ? '#1a0b05' : '#b89a82',
+    4.2,
+    'center',
+  );
+
+  // Right Tool 2: BAMBOO UCHIWA FAN (Coal Surge Overdrive!)
+  const fb = RECT.fanBtn;
+  const fanReady = grill.fanCharge >= FAN_FULL;
+  const surge = grill.fanSurge > 0;
+  px(fanReady || surge ? '#4a1b0de8' : '#20110ce8', fb.x, fb.y, fb.w, fb.h);
+  px(fanReady || surge ? '#ffe066' : '#85533088', fb.x, fb.y, fb.w, 2);
+  if (fanReady) {
+    const glow = 0.55 + Math.sin(clock * 10) * 0.4;
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 224, 102, ${String(glow)})`;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(fb.x + 1, fb.y + 1, fb.w - 2, fb.h - 2);
+    ctx.restore();
+  }
+  txt('UCHIWA FAN', fb.x + fb.w / 2, fb.y + 7, '#ffd257', 4.6, 'center');
+  ctx.save();
+  ctx.translate(fb.x + fb.w / 2, fb.y + 48);
+  if (surge || fanReady) ctx.rotate(Math.sin(clock * (surge ? 20 : 8)) * 0.22);
+  drawSprite(ctx, ICON_POS.fan[0], ICON_POS.fan[1], 0, 0, 48, 48);
+  ctx.restore();
+
+  // Fan charge bar
+  const fBarX = fb.x + 8;
+  const fBarY = fb.y + 78;
+  const fBarW = fb.w - 16;
+  px('#120806', fBarX, fBarY, fBarW, 10);
+  const fPct = surge ? clamp(grill.fanSurge / 4, 0, 1) : clamp(grill.fanCharge / FAN_FULL, 0, 1);
+  px(
+    surge ? '#ff6a2b' : fanReady ? '#ffe854' : '#e0862b',
+    fBarX + 1,
+    fBarY + 1,
+    Math.round((fBarW - 2) * fPct),
+    8,
+  );
+
+  px(fanReady ? '#ffd257' : surge ? '#ff5e2b' : '#361f16', fb.x + 8, fb.y + 93, fb.w - 16, 14);
+  txt(
+    surge
+      ? `SURGE ${grill.fanSurge.toFixed(1)}s`
+      : fanReady
+        ? 'FAN! [SPC]'
+        : `${String(Math.round(grill.fanCharge))}%`,
+    fb.x + fb.w / 2,
+    fb.y + 97.5,
+    fanReady ? '#1a0b05' : '#fff8e6',
+    4.2,
+    'center',
+  );
 }
 
-function drawShotsAndFx(): void {
-  // Special shot beams, rings & bolts
-  for (const s of shots) {
-    if (s.age < s.delay) continue;
-    const p = clamp((s.age - s.delay) / 0.3, 0, 1);
+function drawFxAndOverlay(): void {
+  // Flying served skewers arcing from grill -> Ariel/Arielle's ceramic plate
+  for (const f of flyingSkewers) {
+    const p = clamp(f.age / f.life, 0, 1);
+    const x = lerp(f.fromX, f.toX, p);
+    const y = lerp(f.fromY, f.toY, p) - Math.sin(p * Math.PI) * 38;
+    drawHorizontalSkewer(f.cut, x, y, f.glazed ? 'glazed_golden' : 'golden', 1, f.glazed, 0, 0.72);
+  }
+
+  // Flying eaten bamboo sticks arcing from plate -> kushi-ire cup
+  for (const f of flyingSticks) {
+    const p = clamp(f.age / f.life, 0, 1);
+    const x = lerp(f.fromX, f.toX, p);
+    const y = lerp(f.fromY, f.toY, p) - Math.sin(p * Math.PI) * 28;
     ctx.save();
-    ctx.globalAlpha = 1 - p;
-    if (s.special === 'tare') {
-      // Horizontal golden glaze wave across all 5 skewers
-      const h = (1 - p) * 16 + 4;
-      px('#ffae33', 12, s.y - h / 2, WIDTH - 24, h);
-      px('#fff4b8', 12, s.y - h / 4, WIDTH - 24, h / 2);
-    } else if (s.special === 'fan') {
-      // Vertical ember wind blast up the whole skewer
-      const w = (1 - p) * 22 + 6;
-      px('#ff5229', s.x - w / 2, 110, w, GRILL_BOTTOM - 108);
-      px('#ffd257', s.x - w / 4, 110, w / 2, GRILL_BOTTOM - 108);
-    } else if (s.special === 'yuzu') {
-      // Expanding yellow citrus shockwave ring
-      ctx.strokeStyle = '#ffe94d';
-      ctx.lineWidth = 5 * (1 - p) + 1;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, 12 + p * 64, 0, Math.PI * 2);
-      ctx.stroke();
-    } else if (s.special === 'gold') {
-      // Golden lightning bolts to every target
-      ctx.strokeStyle = '#fff18c';
-      ctx.lineWidth = 2.5;
-      for (const target of s.targets) {
-        ctx.beginPath();
-        ctx.moveTo(s.x, s.y);
-        ctx.lineTo((s.x + target.x) / 2 + (Math.random() - 0.5) * 12, (s.y + target.y) / 2);
-        ctx.lineTo(target.x, target.y);
-        ctx.stroke();
+    ctx.translate(x, y);
+    ctx.rotate(p * 3.5);
+    px('#f0cf92', -14, -1.5, 28, 3);
+    ctx.restore();
+  }
+
+  // Dragged skewer or cut following pointer
+  if (drag?.moved === true) {
+    if (drag.kind === 'cut') {
+      drawHorizontalSkewer(drag.cut, drag.x, drag.y - 8, 'cooking', 0.2, false, 0, 0.9);
+    } else {
+      const sk = grill.slots[drag.fromSlot];
+      if (sk) {
+        drawHorizontalSkewer(sk.cut, drag.x, drag.y - 8, sk.state, sk.cook, sk.glazed, 0, 0.95);
       }
     }
-    ctx.restore();
   }
 
   // Particles
@@ -1632,49 +1630,39 @@ function drawShotsAndFx(): void {
     ctx.restore();
   }
 
-  // Floating score/callout popups
+  // Floating popups
   for (const p of popups) {
     ctx.save();
     ctx.globalAlpha = clamp(1 - p.age / p.life, 0, 1);
+    const pw = Math.max(40, p.text.length * p.size * 0.96 + 8);
+    px('#120806cc', p.x - pw / 2, p.y - 3, pw, p.size + 6);
     txt(p.text, p.x, p.y, p.color, p.size, 'center');
     ctx.restore();
   }
 
-  // Center big announcement banner
-  if (banner) {
-    const p = clamp(banner.age / banner.life, 0, 1);
-    const alpha = p < 0.15 ? p / 0.15 : p > 0.7 ? (1 - p) / 0.3 : 1;
+  // Brief toast bar along bottom of grill when needed
+  if (toastTimer > 0 && toastText) {
     ctx.save();
-    ctx.globalAlpha = clamp(alpha, 0, 1);
-    px('#160906cc', 18, 206, WIDTH - 36, 30);
-    px('#ffd257', 18, 206, WIDTH - 36, 1.5);
-    px('#ffd257', 18, 234.5, WIDTH - 36, 1.5);
-    txt(banner.text, WIDTH / 2, 215, banner.color, banner.size, 'center');
+    ctx.globalAlpha = clamp(toastTimer * 1.4, 0, 1);
+    px('#140806e8', 178, 332, 340, 18);
+    px('#ffd257aa', 178, 332, 340, 1);
+    txt(toastText, 348, 338, '#fff4df', 4.6, 'center');
     ctx.restore();
   }
-}
 
-function drawKanpaiMeter(): void {
-  const x = 14,
-    w = WIDTH - 28,
-    h = 11;
-  px('#1b0d08ee', x - 1, METER_Y - 1, w + 2, h + 2);
-  px('#fff4df55', x - 1, METER_Y - 1, w + 2, 1);
-  const fill = clamp(kanpai / KANPAI_FULL, 0, 1);
-  if (fill > 0) {
-    const fw = Math.max(2, Math.round(w * fill));
-    const ready = fill >= 1;
-    px(ready && Math.floor(clock * 8) % 2 === 0 ? '#fff2a6' : '#f2ad2c', x, METER_Y, fw, h);
-    px('#fff6d1aa', x, METER_Y, fw, 3);
+  // Center celebratory announcement banner
+  if (banner) {
+    const p = clamp(banner.age / banner.life, 0, 1);
+    const alpha = p < 0.14 ? p / 0.14 : p > 0.75 ? (1 - p) / 0.25 : 1;
+    ctx.save();
+    ctx.globalAlpha = clamp(alpha, 0, 1);
+    px('#160906dd', 150, 152, 340, 44);
+    px(banner.color, 150, 152, 340, 2);
+    px(banner.color, 150, 194, 340, 2);
+    txt(banner.text, WIDTH / 2, 162, banner.color, 10, 'center');
+    if (banner.sub) txt(banner.sub, WIDTH / 2, 180, '#fff4df', 5, 'center');
+    ctx.restore();
   }
-  txt(
-    fill >= 1 ? t('KANPAI!') : `${String(Math.round(fill * 100))}%`,
-    WIDTH / 2,
-    METER_Y + 3,
-    fill >= 1 ? '#1c0d06' : '#fff4df',
-    5,
-    'center',
-  );
 }
 
 function draw(): void {
@@ -1683,24 +1671,28 @@ function draw(): void {
     ctx.translate((Math.random() - 0.5) * shake * 2, (Math.random() - 0.5) * shake * 2);
   }
 
-  // Backdrop scene
+  // Widescreen Omoide Yokocho yakitori counter backdrop
   if (backdropImg.complete && backdropImg.naturalWidth > 0) {
     ctx.drawImage(backdropImg, 0, 0, WIDTH, HEIGHT);
   } else {
-    px('#1a0f0c', 0, 0, WIDTH, HEIGHT);
+    px('#140b08', 0, 0, WIDTH, HEIGHT);
   }
 
-  if (phase === 'play' || phase === 'intro' || phase === 'over') {
-    drawStageStrip();
-    drawHanoiKeyBar();
-    drawGrillAndSkewers();
-    drawKanpaiMeter();
-    drawShotsAndFx();
+  // Subtle warm atmospheric scrim so all counter panels and skewers read with razor contrast
+  px('#0e060466', 0, 0, WIDTH, HEIGHT);
+
+  if (phase === 'play' || phase === 'over') {
+    drawGuestSeat(grill.guests.ariel, RECT.arielSeat, true);
+    drawCenterBoard();
+    drawGuestSeat(grill.guests.arielle, RECT.arielleSeat, false);
+    drawMarudoriBoard();
+    drawGrillAndTools();
+    drawFxAndOverlay();
   }
 
   if (flashLeft > 0) {
     ctx.save();
-    ctx.globalAlpha = clamp(flashLeft / 0.18, 0, 0.4);
+    ctx.globalAlpha = clamp(flashLeft / 0.2, 0, 0.36);
     px('#ffe6a8', 0, 0, WIDTH, HEIGHT);
     ctx.restore();
   }

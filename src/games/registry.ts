@@ -360,13 +360,14 @@ export const GAMES: readonly GameDef[] = [
     title: 'Hanoitori!',
     localTitle: 'ハノイトリ！',
     tagline:
-      'Omoide Yokocho yakitori counter. Stack cuts by size like Towers of Hanoi, spark binchotan cascades, and combine grill specials with Ariel & Arielle.',
+      'Omoide Yokocho yakitori counter. Break down unique cuts, juggle binchotan heat zones and tare glazes, and serve Ariel & Arielle in rhythm.',
     country: 'japan',
     stop: 'Shinjuku',
     flag: '🇯🇵',
     emoji: '🍢',
     color: '#d9532f',
     maxScore: 200_000,
+    landscape: true,
   },
   {
     slug: 'shokkenki',

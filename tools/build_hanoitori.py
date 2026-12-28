@@ -2,13 +2,15 @@
 
     python3 tools/build_hanoitori.py
 
-Sheets 950-953:
-- 950-hanoitori-grill.jpg: Omoide Yokocho yakitori counter night backdrop
-  (cropped/resized to 640x960 JPEG matching the 320x480 world at SCALE=2).
+Sheets 951-955:
+- 955-hanoitori-counter.jpg: 16:9 widescreen Omoide Yokocho yakitori counter night backdrop
+  (resized to 1280x720 JPEG matching the 640x360 widescreen world at SCALE=2).
 - 951-hanoitori-sprites.jpg: 2x4 sprite sheet on flat #D4D4D4:
-  - row 0: momo (size 4), tsukune (size 3), negi (size 2), shishito (size 1)
-  - row 1: tare brush, bamboo uchiwa fan, yuzu bomb, golden VIP egg dish
-  -> packed into 288x144 RGBA PNG (SPRITES_IMG, 72x72 cells).
+  - row 0: momo, tsukune, negi, shishito
+  - row 1: tare brush, bamboo uchiwa fan, yuzu, golden egg dip
+- 954-hanoitori-cuts.jpg: 1x4 sprite sheet on flat #D4D4D4:
+  - row 2: kawa (crispy skin), hatsu (heart), tebasaki (wing), ceramic tare glaze pot
+  -> combined into 288x216 RGBA PNG (SPRITES_IMG, 4x3 grid of 72x72 cells).
 - 952-hanoitori-cast.jpg: 1x4 portrait sheet on flat #D4D4D4:
   - ariel, arielle, couple cheering, yakitori master chef
   -> packed into 384x96 RGBA PNG (CAST_IMG, 96x96 cells).
@@ -32,7 +34,7 @@ ASSETS = ROOT / "src/games/hanoitori/assets.js"
 PREVIEW = ROOT / "art/preview"
 COVER = ROOT / "public/covers/hanoitori.png"
 
-BACKDROP_SIZE = (640, 960)
+BACKDROP_SIZE = (1280, 720)
 SPRITE_CELL = 72
 CAST_CELL = 96
 
@@ -152,16 +154,24 @@ def cut_sprite(sheet: Image.Image, box: tuple[int, int, int, int], backdrop: np.
 
 
 def build_sprites() -> Image.Image:
-    sheet = load("951-hanoitori-sprites.jpg")
-    backdrop = sheet_backdrop(sheet)
-    grid = row_cells(sheet, backdrop, 2, 4)
-    atlas = Image.new("RGBA", (SPRITE_CELL * 4, SPRITE_CELL * 2), (0, 0, 0, 0))
+    sheet1 = load("951-hanoitori-sprites.jpg")
+    bg1 = sheet_backdrop(sheet1)
+    grid1 = row_cells(sheet1, bg1, 2, 4)
+
+    sheet2 = load("954-hanoitori-cuts.jpg")
+    bg2 = sheet_backdrop(sheet2)
+    grid2 = row_cells(sheet2, bg2, 1, 4)
+
+    atlas = Image.new("RGBA", (SPRITE_CELL * 4, SPRITE_CELL * 3), (0, 0, 0, 0))
     for r in range(2):
         for c in range(4):
-            sprite = cut_sprite(sheet, grid[r][c], backdrop)
-            # Keep crisp silhouette padding; cuts are sized dynamically when drawn on skewers
+            sprite = cut_sprite(sheet1, grid1[r][c], bg1)
             cell = fit_cell(sprite, SPRITE_CELL, pad=3, anchor="middle")
             atlas.paste(cell, (c * SPRITE_CELL, r * SPRITE_CELL))
+    for c in range(4):
+        sprite = cut_sprite(sheet2, grid2[0][c], bg2)
+        cell = fit_cell(sprite, SPRITE_CELL, pad=3, anchor="middle")
+        atlas.paste(cell, (c * SPRITE_CELL, 2 * SPRITE_CELL))
     return atlas
 
 
@@ -181,7 +191,7 @@ def main() -> None:
     PREVIEW.mkdir(parents=True, exist_ok=True)
     COVER.parent.mkdir(parents=True, exist_ok=True)
 
-    backdrop = cover_crop(load("950-hanoitori-grill.jpg"), BACKDROP_SIZE)
+    backdrop = cover_crop(load("955-hanoitori-counter.jpg"), BACKDROP_SIZE)
     sprites = build_sprites()
     cast = build_cast()
     cover_raw = load("953-hanoitori-cover.jpg")
@@ -196,10 +206,10 @@ def main() -> None:
     size = write_assets(
         ASSETS,
         {
-            "BACKDROP_IMG": data_uri(backdrop, "JPEG", quality=82),
+            "BACKDROP_IMG": data_uri(backdrop, "JPEG", quality=80),
             "SPRITES_IMG": data_uri(sprites, "PNG"),
             "CAST_IMG": data_uri(cast, "PNG"),
-            "COVER_IMG": data_uri(cover_banner, "JPEG", quality=84),
+            "COVER_IMG": data_uri(cover_banner, "JPEG", quality=82),
         },
         "tools/build_hanoitori.py",
     )

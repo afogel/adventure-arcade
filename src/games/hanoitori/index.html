@@ -4,264 +4,229 @@
     <meta charset="utf-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <title>Hanoitori!</title>
     <link rel="stylesheet" href="../engine/font.css" />
     <link rel="stylesheet" href="../engine/base.css" />
     <style>
-      /* Omoide Yokocho at night: charcoal dark, cedar brown, lantern red, tare gold. */
+      /* Omoide Yokocho widescreen binchotan counter: charred cedar, warm hinoki, lantern crimson, tare gold. */
       :root {
-        --bg: #140c0a;
+        --bg: #110907;
         --ink: #fff4df;
         --red: #d9412e;
         --yellow: #ffd257;
-        --panel: #261612;
+        --panel: #22130e;
+      }
+
+      #stage {
+        flex: none;
+        width: min(100vw, calc(100dvh * 16 / 9));
+        height: min(100dvh, calc(100vw * 9 / 16));
+        aspect-ratio: 16 / 9;
+        container-type: size;
+        --u: min(0.5625cqw, 1cqh);
+        background: #140b08;
       }
 
       #game {
-        background: #1a0f0c;
+        display: block;
+        width: 100%;
+        height: 100%;
+        background: #140b08;
       }
+
       #hud {
         z-index: 2;
-        padding: 1.4cqw 2.4cqw;
-        font-size: 4cqw;
-        background: linear-gradient(180deg, #1b0e0ae8 0%, #2a150ed4 85%, #12080600 100%);
+        padding: calc(var(--u) * 1.1) calc(var(--u) * 2.2);
+        font-size: calc(var(--u) * 2.7);
+        background: linear-gradient(180deg, #120806e0 0%, #12080600 100%);
       }
       #hud .hud-right {
         display: flex;
         align-items: center;
-        gap: 1.4cqw;
+        gap: calc(var(--u) * 1.4);
       }
       #hud small {
-        font-size: 2.1cqw;
+        font-size: calc(var(--u) * 1.8);
         color: #ffb88c;
-        margin-right: 1.2cqw;
+        margin-right: calc(var(--u) * 1);
       }
       #mute,
       #pause {
         pointer-events: auto;
         font: inherit;
-        font-size: 3cqw;
-        padding: 0.35em 0.55em;
-        background: #3b1e14;
-        border: 0.25em solid var(--ink);
+        font-size: calc(var(--u) * 2.1);
+        padding: 0.25em 0.55em;
+        background: #331911e6;
+        border: 0.2em solid var(--ink);
         color: var(--ink);
-        box-shadow: 0.35cqw 0.35cqw 0 #000;
+        box-shadow: calc(var(--u) * 0.35) calc(var(--u) * 0.35) 0 #000;
         cursor: pointer;
       }
       #pause[hidden] {
         display: none;
       }
 
-      #coach {
-        position: absolute;
-        left: 2.5cqw;
-        right: 2.5cqw;
-        top: 125cqw;
-        height: 10.6cqw;
-        display: grid;
-        align-content: center;
-        text-align: center;
-        font-size: 2.05cqw;
-        line-height: 1.42;
-        color: var(--ink);
-        background: #140b09e8;
-        border: 0.55cqw solid #ffd25788;
-        padding: 0.4cqw 1.6cqw;
-        pointer-events: none;
-      }
-      #coach[hidden],
-      #kanpai[hidden] {
-        display: none;
-      }
-
-      #kanpai {
-        position: absolute;
-        left: 2.5cqw;
-        right: 2.5cqw;
-        bottom: 1.8cqw;
-        height: 10.4cqw;
-        font: inherit;
-        font-size: 3.8cqw;
-        line-height: 1;
-        color: #1f0e06;
-        background: var(--yellow);
-        border: 0.9cqw solid var(--ink);
-        box-shadow: 0.9cqw 0.9cqw 0 #000;
-        cursor: pointer;
-        touch-action: manipulation;
-      }
-      #kanpai small {
-        display: block;
-        font-size: 2.1cqw;
-        margin-top: 0.35em;
-      }
-      #kanpai:disabled {
-        color: #fff4df99;
-        background: #361f18;
-        border-color: #fff4df55;
-        box-shadow: none;
-        cursor: default;
-      }
-      #kanpai.ready {
-        animation: kanpaiPulse 0.65s steps(2) infinite;
-      }
-      @keyframes kanpaiPulse {
-        50% {
-          background: #fff2aa;
-        }
-      }
-      #kanpai:not(:disabled):active {
-        transform: translate(0.5cqw, 0.5cqw);
-        box-shadow: 0.4cqw 0.4cqw 0 #000;
-      }
-
       .overlay {
-        position: fixed;
+        position: absolute;
+        inset: 0;
         z-index: 3;
-        padding: 2.4cqw;
-        background: #120907bf;
+        padding: calc(var(--u) * 2.2);
+        background: #0d0604cc;
       }
       .panel {
-        padding: 2.1cqw 2.6cqw;
-        max-height: 96vh;
-        overflow-y: auto;
+        width: min(92%, calc(var(--u) * 140));
+        max-height: 95%;
+        padding: calc(var(--u) * 2.4) calc(var(--u) * 3.2);
+        border: calc(var(--u) * 0.7) solid var(--ink);
+        box-shadow: calc(var(--u) * 0.9) calc(var(--u) * 0.9) 0 #000;
+        font-size: calc(var(--u) * 2.2);
+        line-height: 1.55;
       }
-      .panel h1 {
-        font-size: 5.6cqw;
-        margin: 0 0 0.25em;
+
+      /* Widescreen two-column title layout (nothing like Sakescade's tall stack!) */
+      .title-grid {
+        display: grid;
+        grid-template-columns: 0.92fr 1.28fr;
+        gap: calc(var(--u) * 3);
+        align-items: center;
+        text-align: start;
+      }
+      .title-left {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+      }
+      #banner {
+        display: block;
+        width: 100%;
+        aspect-ratio: 4 / 3;
+        object-fit: cover;
+        object-position: center 24%;
+        border: calc(var(--u) * 0.5) solid var(--yellow);
+        box-shadow: calc(var(--u) * 0.6) calc(var(--u) * 0.6) 0 #000;
+        margin: 0 0 calc(var(--u) * 1.4);
+        image-rendering: pixelated;
+      }
+      .title-left h1 {
+        font-size: calc(var(--u) * 4.8);
+        margin: 0 0 0.2em;
       }
       .panel .amber {
         color: #ffb88c;
-        font-size: 2.35cqw;
+        font-size: calc(var(--u) * 1.85);
         line-height: 1.45;
-        margin: 0 0 0.55em;
+        margin: 0;
       }
       .panel .goal {
-        font-size: 2.45cqw;
+        font-size: calc(var(--u) * 2.05);
         line-height: 1.5;
         color: var(--ink);
-        border: 0.5cqw dashed var(--yellow);
-        padding: 0.45em 0.4em;
-        margin: 0 0 0.55em;
-      }
-      .panel .story {
-        font-size: 2.35cqw;
-        line-height: 1.55;
-        color: var(--ink);
-        border: 0.5cqw dashed #fff4df66;
-        padding: 0.5em 0.45em;
+        border: calc(var(--u) * 0.4) dashed var(--yellow);
+        background: #170b08;
+        padding: 0.5em 0.7em;
+        margin: 0 0 calc(var(--u) * 1.5);
       }
       .panel .rules {
-        font-size: 2.15cqw;
-        line-height: 1.45;
-        text-align: start;
-        margin: 0 0 0.45em;
+        font-size: calc(var(--u) * 1.82);
+        line-height: 1.55;
+        margin: 0 0 calc(var(--u) * 1.4);
       }
-      .panel .specials {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 0.7cqw 1.6cqw;
-        margin-bottom: 0.55em;
-      }
-      .panel .specials div {
+      .cut-strip {
         display: flex;
-        align-items: center;
+        justify-content: space-between;
+        gap: calc(var(--u) * 0.8);
+        margin: 0 0 calc(var(--u) * 1.6);
+        padding: calc(var(--u) * 0.8) calc(var(--u) * 1);
+        background: #170b08;
+        border: calc(var(--u) * 0.25) solid #fff4df33;
       }
-      .panel .rules .ico {
-        width: 7cqw;
-        height: 7cqw;
-        flex: none;
+      .cut-chip {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: calc(var(--u) * 0.35);
+        font-size: calc(var(--u) * 1.35);
+        color: #ffb88c;
+      }
+      .cut-chip img {
+        width: calc(var(--u) * 5.2);
+        height: calc(var(--u) * 5.2);
         image-rendering: pixelated;
-        margin-right: 0.9cqw;
       }
       .panel .pick {
-        font-size: 2.35cqw;
-        margin: 0.2em 0 0.45em;
+        font-size: calc(var(--u) * 2.1);
+        margin: 0 0 calc(var(--u) * 1);
+        text-align: center;
       }
-      .btn {
+      .lvls {
+        gap: calc(var(--u) * 1.5);
+      }
+      .btn.lvl {
+        font-size: calc(var(--u) * 1.75);
+        line-height: 1.35;
+        padding: 0.7em 0.15em;
+        border-width: calc(var(--u) * 0.45);
+        box-shadow: calc(var(--u) * 0.5) calc(var(--u) * 0.5) 0 #000;
         color: #1f0e06;
-      }
-      .btn.ghost {
-        background: #47281e;
-        color: var(--ink);
-      }
-      .lvl {
-        font-size: 2.4cqw;
-        line-height: 1.4;
-        padding: 0.6em 0.1em;
-        border-width: 0.55cqw;
       }
       .lvl.l2 {
         background: #ff5b3e;
       }
       .lvl small {
         display: block;
-        font-size: 1.85cqw;
-        margin-top: 0.25em;
-        opacity: 0.85;
+        font-size: calc(var(--u) * 1.45);
+        margin-top: 0.3em;
+        opacity: 0.9;
       }
-      .panel .step {
-        font-size: 2.5cqw;
+
+      /* Pause & Over panels */
+      .panel.compact {
+        width: min(82%, calc(var(--u) * 102));
+      }
+      .panel.compact h1 {
+        font-size: calc(var(--u) * 4.4);
+      }
+      .panel .big {
+        font-size: calc(var(--u) * 6.2);
+        margin: 0.15em 0;
+      }
+      .panel .rank {
         color: #ffb88c;
-        margin: 0 0 0.55em;
+        font-size: calc(var(--u) * 2.4);
+        margin: 0 0 0.25em;
       }
-      .panel .tale {
-        font-size: 2.55cqw;
-        line-height: 1.65;
+      .panel .sub {
+        font-size: calc(var(--u) * 1.9);
+        color: #f5dec2;
+        margin: 0 0 0.5em;
       }
-      #banner {
-        display: block;
-        width: 100%;
-        aspect-ratio: 640/196;
-        object-fit: cover;
-        object-position: center 26%;
-        border: 0.5cqw solid var(--ink);
-        margin: 0 0 0.9cqw;
-        image-rendering: pixelated;
+      .panel .story {
+        font-size: calc(var(--u) * 1.95);
+        line-height: 1.55;
+        border: calc(var(--u) * 0.35) dashed #fff4df66;
+        padding: 0.55em 0.75em;
+        margin: 0 0 calc(var(--u) * 1.8);
       }
-      .stage-head {
-        display: flex;
-        align-items: center;
-        gap: 2.4cqw;
-        margin: 0 0 1cqw;
-        text-align: start;
-      }
-      #stage-portrait {
-        width: 19cqw;
-        height: 19cqw;
-        flex: none;
-        background: #1a0f0c;
-        border: 0.55cqw solid var(--yellow);
-        image-rendering: pixelated;
-      }
-      .stage-head h1 {
-        font-size: 5cqw;
-        margin: 0;
-      }
-      .stage-head .step {
-        margin: 0 0 0.4em;
-      }
-      #stage-progress {
+      .actions {
         display: flex;
         justify-content: center;
-        gap: 1.4cqw;
-        margin: 0 0 1.2cqw;
+        gap: calc(var(--u) * 2);
       }
-      .pip {
-        width: 5cqw;
-        height: 2.2cqw;
-        background: #3d241c;
-        border: 0.4cqw solid #fff4df66;
+      .btn {
+        font-size: calc(var(--u) * 2.8);
+        border-width: calc(var(--u) * 0.45);
+        box-shadow: calc(var(--u) * 0.55) calc(var(--u) * 0.55) 0 #000;
+        padding: 0.55em 1.1em;
+        color: #1f0e06;
       }
-      .pip.done {
-        background: var(--yellow);
-        border-color: var(--ink);
-      }
-      .pip.now {
-        background: var(--red);
-        border-color: var(--yellow);
+      .btn.ghost {
+        font-size: calc(var(--u) * 2.4);
+        background: #47281e;
+        color: var(--ink);
+        margin-left: 0;
       }
     </style>
   </head>
@@ -269,10 +234,11 @@
     <div id="stage">
       <canvas
         id="game"
-        width="640"
-        height="960"
-        aria-label="Hanoitori! yakitori skewer cascade board"
+        width="1280"
+        height="720"
+        aria-label="Hanoitori! widescreen binchotan yakitori grill counter"
       ></canvas>
+
       <div id="hud">
         <div class="row">
           <div><small data-i18n>SCORE</small><span id="score">0</span></div>
@@ -287,75 +253,63 @@
         </div>
       </div>
 
-      <div id="coach" hidden></div>
-      <button id="kanpai" type="button" hidden disabled>
-        <span data-i18n>KANPAI!</span>
-        <small id="kanpai-note" data-i18n>towers and chains fill the mug</small>
-      </button>
-
-      <!-- Title screen -->
+      <!-- Widescreen Title Screen -->
       <div id="title" class="overlay">
         <div class="panel">
-          <img
-            id="banner"
-            alt="Ariel and Arielle at an Omoide Yokocho yakitori counter"
-            data-i18n-attr="alt"
-          />
-          <h1 data-i18n>Hanoitori!</h1>
-          <p class="amber" data-i18n>
-            Omoide Yokocho, Shinjuku. Stack skewers by size and spark binchotan cascades!
-          </p>
-          <p class="goal" data-i18n="goal">
-            <span class="y">GOAL</span> Grill all <span class="r">7 ROUNDS</span> before moves run
-            out
-          </p>
-          <p class="rules" data-i18n="rules">
-            1. Move top cut onto a <span class="y">bigger or equal</span> cut.<br />
-            2. Stack <span class="y">4→3→2→1</span> (FAN) or
-            <span class="y">3 alike</span> (TARE).<br />
-            3. Specials move <span class="y">anywhere</span>—pair two for MEGA COMBOS!
-          </p>
-          <div class="rules specials">
-            <div><img class="ico" id="ico-fan" alt="" /><span data-i18n>4-3-2-1 tower</span></div>
-            <div><img class="ico" id="ico-tare" alt="" /><span data-i18n>3 of a kind</span></div>
-            <div><img class="ico" id="ico-yuzu" alt="" /><span data-i18n>4-stack / x2</span></div>
-            <div><img class="ico" id="ico-gold" alt="" /><span data-i18n>Chain x3+</span></div>
-          </div>
-          <p class="pick" data-i18n>PICK A HEAT</p>
-          <div class="levels">
-            <button class="lvl l0" data-level="0" data-i18n>
-              SHIO<small>x1</small><small data-i18n>generous moves</small>
-            </button>
-            <button class="lvl l1" data-level="1" data-i18n>
-              TARE<small>x1.5</small><small data-i18n>classic rush</small>
-            </button>
-            <button class="lvl l2" data-level="2" data-i18n>
-              BINCHOTAN<small>x2</small><small data-i18n>hot charcoal</small>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Stage intro card -->
-      <div id="stage-card" class="overlay" hidden>
-        <div class="panel">
-          <div id="stage-progress"></div>
-          <div class="stage-head">
-            <img id="stage-portrait" alt="" />
-            <div>
-              <p class="step" id="stage-step"></p>
-              <h1 id="stage-name"></h1>
+          <div class="title-grid">
+            <div class="title-left">
+              <img
+                id="banner"
+                alt="Ariel and Arielle at an Omoide Yokocho yakitori counter"
+                data-i18n-attr="alt"
+              />
+              <h1 data-i18n>Hanoitori!</h1>
+              <p class="amber" data-i18n>
+                Omoide Yokocho, Shinjuku. Master the binchotan grill and serve Ariel &amp; Arielle
+                in rhythm!
+              </p>
+            </div>
+            <div class="title-right">
+              <p class="goal" data-i18n="goal">
+                <span class="y">GOAL</span> Fill the bamboo stick cup before
+                <span class="r">LAST TRAIN</span> (2:30)
+              </p>
+              <p class="rules" data-i18n="rules">
+                1. Pick cuts off the <span class="y">Marudori board</span> (each cut has its own
+                cook time!).<br />
+                2. <span class="y">Flip</span> halfway &amp; slide skewers between White-Hot,
+                Medium, and safe Rest Rail.<br />
+                3. Serve when <span class="y">GOLDEN</span>—or dunk in the
+                <span class="y">Tare Pot</span> for a risky 2x re-sear!
+              </p>
+              <div class="cut-strip">
+                <div class="cut-chip"><img id="ico-shishito" alt="" /><span>3.8s</span></div>
+                <div class="cut-chip"><img id="ico-hatsu" alt="" /><span>5.2s</span></div>
+                <div class="cut-chip"><img id="ico-momo" alt="" /><span>6.8s</span></div>
+                <div class="cut-chip"><img id="ico-tsukune" alt="" /><span>8.2s</span></div>
+                <div class="cut-chip"><img id="ico-tebasaki" alt="" /><span>9.4s</span></div>
+                <div class="cut-chip"><img id="ico-kawa" alt="" /><span>10.8s</span></div>
+              </div>
+              <p class="pick" data-i18n>PICK A HEAT</p>
+              <div class="lvls">
+                <button class="btn lvl l0" data-level="0" type="button" data-i18n>
+                  SHIO<small>x1</small><small data-i18n>12 skewers • calm</small>
+                </button>
+                <button class="btn lvl l1" data-level="1" type="button" data-i18n>
+                  TARE<small>x1.5</small><small data-i18n>16 skewers • classic</small>
+                </button>
+                <button class="btn lvl l2" data-level="2" type="button" data-i18n>
+                  BINCHOTAN<small>x2</small><small data-i18n>20 skewers • blazing</small>
+                </button>
+              </div>
             </div>
           </div>
-          <p class="tale" id="stage-story"></p>
-          <p class="goal" id="stage-goal"></p>
-          <button class="btn" id="stage-go" type="button" data-i18n>GRILL!</button>
         </div>
       </div>
 
-      <!-- Pause menu -->
+      <!-- Pause Menu -->
       <div id="pause-overlay" class="overlay" hidden>
-        <div class="panel">
+        <div class="panel compact">
           <h1 data-i18n>PAUSED</h1>
           <div class="actions">
             <button class="btn" id="resume-btn" type="button" data-i18n>RESUME</button>
@@ -364,9 +318,9 @@
         </div>
       </div>
 
-      <!-- Game over / victory card -->
+      <!-- Shift Summary / Game Over -->
       <div id="over" class="overlay" hidden>
-        <div class="panel">
+        <div class="panel compact">
           <h1 id="over-title"></h1>
           <p class="rank" id="rank"></p>
           <div class="big" id="final">0</div>

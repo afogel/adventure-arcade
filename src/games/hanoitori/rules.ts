@@ -1,1047 +1,761 @@
-// hanoitori: pure board rules for the Towers-of-Hanoi yakitori cascade puzzle.
+// hanoitori: pure simulation engine for the Omoide Yokocho live binchotan yakitori grill.
 //
-// Five vertical bamboo skewers (x = 0..4), each with SLOTS = 6 tiers (y = 0 bottom at the grill,
-// y = 5 top tip). Every skewer is a gravity-compacted stack from y = 0 upward.
-//
-// Hanoi movement rule: lift the top movable cut of skewer `from` and drop it onto skewer `to`
-// if `to` has space and either:
-//   - `to` is empty or its top is a clamp (shelf), OR
-//   - `fromTop.size <= toTop.size` (strict Hanoi smaller-on-larger OR equal-size stack), OR
-//   - both are specials (multiplicative super-combo!), OR
-//   - `fromTop` is a golden kushi landing on any cut (clears that cut everywhere!).
-//
-// Clear triggers (checked repeatedly after moves, blasts, gravity collapses, and fresh drops):
-//   1. Hanoi Tower: 4 consecutive cuts [4, 3, 2, 1] bottom-to-top -> PERFECT KUSHI! (forges FAN)
-//   2. Triple Stack: 3+ consecutive identical cuts -> SIZZLE! (forges TARE, or YUZU for 4+)
+// No falling tiles, no match-3 grid: you orchestrate real yakitori cuts with distinct cook times
+// across three thermal grill zones (Medium 1.0x, White-Hot 1.75x, Warm Rest Rail 0.20x no-burn),
+// flip skewers halfway, optionally dunk golden skewers in Tare for a risky 2x caramelize re-sear,
+// and serve Ariel & Arielle right as their ceramic plates clear for Cadence Rhythm streaks.
+import {
+  CUT_MAP,
+  CUTS,
+  FAN_COOK_BOOST,
+  FAN_FULL,
+  FAN_SURGE_DURATION,
+  LEVELS,
+  MAX_SCORE,
+  POINTS,
+  SHIFT_SECONDS,
+  SLOTS,
+  WAVES,
+  ZONES,
+  type CutId,
+  type GrillStyle,
+  type HeatZone,
+  type Level,
+} from './config';
 
-export const SKEWERS = 5;
-export const SLOTS = 6;
-export const CELLS = SKEWERS * SLOTS;
+export type Rng = () => number;
+export type GuestId = 'ariel' | 'arielle';
 
-export type CutSize = 1 | 2 | 3 | 4;
-export type Special = 'none' | 'tare' | 'fan' | 'yuzu' | 'gold';
-export type PieceKind = 'cut' | 'clamp' | 'flare' | 'vip';
+export type SkewerState = 'cooking' | 'golden' | 'glazing' | 'glazed_golden' | 'charred';
 
-export interface Piece {
+export interface Skewer {
   id: number;
-  kind: PieceKind;
-  /** 1..4 for cuts (and tare/fan/yuzu specials); 0 for gold, clamp, flare, vip. */
-  size: number;
-  special: Special;
-  /** Hit points for blockers (clamp: 1-2, flare: 1); 1 for others. */
-  hp: number;
-  /** Animated draw coordinates in board units (skewer x 0..4, tier y 0..5). */
-  x: number;
-  y: number;
-  /** Seconds since becoming a special (for pop animation), or -1. */
+  cut: CutId;
+  slot: number;
+  /** 0..1 primary cook progress toward Golden Sear. */
+  cook: number;
+  /** True once flipped during side 1 -> side 2 transition (widens golden window + full speed). */
+  flipped: boolean;
+  /** True once dipped in Tare glaze pot. */
+  glazed: boolean;
+  /** 0..1 caramelization progress after Tare dip. */
+  glazeCook: number;
+  /** Seconds spent over hot coals past Golden/Double-Glazed. */
+  burn: number;
+  /** Seconds before charring in current golden/glazed_golden state (at 1.0x heat). */
+  burnLimit: number;
+  state: SkewerState;
+  /** Visual animation timers in seconds. */
+  flipAnim: number;
+  splashAnim: number;
   born: number;
 }
 
-export interface Cell {
-  ash: number;
-  piece: Piece | null;
+export interface Order {
+  cut: CutId;
+  style: GrillStyle;
+  /** Seconds this craving has been waiting. */
+  wait: number;
+  /** Max patience seconds before guest sighs and switches craving. */
+  maxWait: number;
 }
 
-export interface Burst {
-  index: number;
-  delay: number;
-  piece: Piece | null;
-  ash: boolean;
-  blocker: 'clamp' | 'flare' | null;
-  blockerGone: boolean;
-  fired: Special;
+export interface Guest {
+  id: GuestId;
+  name: string;
+  order: Order;
+  /** > 0 while chewing the skewer just served; counts down to 0. */
+  eating: number;
+  eatTotal: number;
+  /** Cut currently on the guest's ceramic plate while eating (or null). */
+  eatingCut: CutId | null;
+  eatingGlazed: boolean;
+  /** > 0 right after finishing a skewer: landing the next skewer here awards PERFECT RHYTHM! */
+  cadenceWindow: number;
+  cadenceMax: number;
+  /** Reaction mood for portrait & speech bubble. */
+  mood: 'neutral' | 'happy' | 'excited' | 'waiting' | 'sad';
+  moodTimer: number;
+  bubble: string;
+  bubbleTimer: number;
+  servedCount: number;
 }
 
-export interface Shot {
-  index: number;
-  special: Special;
-  delay: number;
-  targets: number[];
+export type GrillEvent =
+  | { type: 'fired'; slot: number; cut: CutId }
+  | { type: 'moved'; from: number; to: number; swapped: boolean }
+  | { type: 'flipped'; slot: number; cut: CutId; points: number; perfect: boolean }
+  | { type: 'golden'; slot: number; cut: CutId; glazed: boolean }
+  | { type: 'dipped'; slot: number; cut: CutId }
+  | { type: 'charred'; slot: number; cut: CutId }
+  | { type: 'tossed'; slot: number; cut: CutId }
+  | {
+      type: 'served';
+      slot: number;
+      guest: GuestId;
+      cut: CutId;
+      points: number;
+      glazed: boolean;
+      tareMatch: boolean;
+      perfectRhythm: boolean;
+      streak: number;
+    }
+  | { type: 'stick_added'; guest: GuestId; total: number }
+  | { type: 'marudori'; birdNumber: number; bonus: number }
+  | { type: 'fan_ready' }
+  | { type: 'fan_surge'; boosted: number }
+  | { type: 'wave'; wave: 1 | 2 | 3; name: string }
+  | { type: 'goal_met'; bonus: number }
+  | { type: 'order_expired'; guest: GuestId }
+  | { type: 'shift_end'; won: boolean };
+
+export interface ActionResult {
+  ok: boolean;
+  reason?: string;
+  events: GrillEvent[];
 }
 
-export interface ClearGroup {
-  kind: 'hanoi' | 'triple';
-  cells: number[];
-  size: number;
-  special: Special;
-}
+export const BIRD_STOCK_PER_CUT = 2;
 
-export interface ClearResult {
-  bursts: Burst[];
-  shots: Shot[];
-  made: { index: number; special: Special }[];
-  hanoiCount: number;
-  tripleCount: number;
-}
+export class YakitoriGrill {
+  readonly slots: (Skewer | null)[] = Array.from({ length: SLOTS.length }, () => null);
+  readonly guests: Record<GuestId, Guest>;
+  /** Remaining pieces of each cut on the current whole bird (Marudori cutting board). */
+  readonly birdStock: Record<CutId, number> = {
+    shishito: BIRD_STOCK_PER_CUT,
+    hatsu: BIRD_STOCK_PER_CUT,
+    momo: BIRD_STOCK_PER_CUT,
+    tsukune: BIRD_STOCK_PER_CUT,
+    tebasaki: BIRD_STOCK_PER_CUT,
+    kawa: BIRD_STOCK_PER_CUT,
+  };
 
-export interface MoveHint {
-  from: number;
-  to: number;
-  /** True when the hint is a double-tap detonation on skewer `from`. */
-  detonate?: boolean;
-}
+  level: Level = LEVELS[0];
+  elapsed = 0;
+  timeLeft = SHIFT_SECONDS;
+  wave: 1 | 2 | 3 = 1;
+  finished = false;
 
-export type Rng = () => number;
+  score = 0;
+  sticksServed = 0;
+  goalMet = false;
+  birdNumber = 1;
+  marudoriClears = 0;
 
-export function cellIndex(x: number, y: number): number {
-  return y * SKEWERS + x;
-}
-export function cellX(index: number): number {
-  return index % SKEWERS;
-}
-export function cellY(index: number): number {
-  return Math.floor(index / SKEWERS);
-}
-function inside(x: number, y: number): boolean {
-  return x >= 0 && y >= 0 && x < SKEWERS && y < SLOTS;
-}
+  streak = 0;
+  bestStreak = 0;
+  perfectFlips = 0;
+  perfectRhythms = 0;
+  tareFinishes = 0;
+  charredCount = 0;
 
-const NEIGHBOURS: readonly (readonly [number, number])[] = [
-  [1, 0],
-  [-1, 0],
-  [0, 1],
-  [0, -1],
-];
+  fanCharge = 0;
+  fanSurge = 0;
 
-export class GrillBoard {
-  readonly cells: Cell[] = [];
-  /** Remaining VIP dishes still waiting to drop from above when skewers refill. */
-  vipsToCome = 0;
-  /** Cut sizes the stage goal currently needs (used by golden kushi smart-targeting). */
-  wantedCuts: number[] = [];
   private nextId = 1;
   private readonly rng: Rng;
 
-  constructor(rng: Rng) {
+  constructor(rng: Rng = Math.random) {
     this.rng = rng;
-    for (let i = 0; i < CELLS; i++) this.cells.push({ ash: 0, piece: null });
+    this.guests = {
+      ariel: this.makeGuest('ariel', 'ARIEL', 'shishito', 'shio'),
+      arielle: this.makeGuest('arielle', 'ARIELLE', 'momo', 'shio'),
+    };
   }
 
-  at(index: number): Cell {
-    const cell = this.cells[index];
-    if (!cell) throw new Error(`no cell ${String(index)}`);
-    return cell;
+  private makeGuest(id: GuestId, name: string, cut: CutId, style: GrillStyle): Guest {
+    return {
+      id,
+      name,
+      order: { cut, style, wait: 0, maxWait: 34 },
+      eating: 0,
+      eatTotal: 0,
+      eatingCut: null,
+      eatingGlazed: false,
+      cadenceWindow: 8,
+      cadenceMax: 8,
+      mood: 'neutral',
+      moodTimer: 0,
+      bubble: '',
+      bubbleTimer: 0,
+      servedCount: 0,
+    };
   }
 
-  cell(x: number, y: number): Cell | null {
-    return inside(x, y) ? this.at(cellIndex(x, y)) : null;
+  /** Starts a fresh Omoide Yokocho evening shift on the picked difficulty heat. */
+  reset(level: Level): void {
+    this.level = level;
+    this.elapsed = 0;
+    this.timeLeft = SHIFT_SECONDS;
+    this.wave = 1;
+    this.finished = false;
+
+    this.score = 0;
+    this.sticksServed = 0;
+    this.goalMet = false;
+    this.birdNumber = 1;
+    this.marudoriClears = 0;
+
+    this.streak = 0;
+    this.bestStreak = 0;
+    this.perfectFlips = 0;
+    this.perfectRhythms = 0;
+    this.tareFinishes = 0;
+    this.charredCount = 0;
+
+    this.fanCharge = 0;
+    this.fanSurge = 0;
+
+    for (let i = 0; i < this.slots.length; i++) this.slots[i] = null;
+    this.restockBird();
+
+    // Opening pair: fast Shishito (3.8s) for Ariel + medium Momo (6.8s) for Arielle!
+    // Teaches distinct cook times on Turn 1 without a word of prose.
+    const openingWait = Math.round(36 * level.patienceScale);
+    this.guests.ariel = this.makeGuest('ariel', 'ARIEL', 'shishito', 'shio');
+    this.guests.ariel.order.maxWait = openingWait;
+    this.guests.ariel.cadenceWindow = 10;
+    this.guests.ariel.cadenceMax = 10;
+
+    this.guests.arielle = this.makeGuest('arielle', 'ARIELLE', 'momo', 'shio');
+    this.guests.arielle.order.maxWait = openingWait + 4;
+    this.guests.arielle.cadenceWindow = 10;
+    this.guests.arielle.cadenceMax = 10;
   }
 
-  private pick(n: number): number {
-    return Math.floor(this.rng() * n);
+  private restockBird(): void {
+    for (const c of CUTS) this.birdStock[c.id] = BIRD_STOCK_PER_CUT;
   }
 
-  newPiece(
-    kind: PieceKind,
-    size: number,
-    x: number,
-    y: number,
-    special: Special = 'none',
-    hp = 1,
-  ): Piece {
-    return { id: this.nextId++, kind, size, special, hp, x, y, born: -1 };
+  /** Total cuts remaining on the current bird on the cutting board. */
+  birdRemaining(): number {
+    let n = 0;
+    for (const c of CUTS) n += this.birdStock[c.id];
+    return n;
   }
 
-  /** Number of occupied slots on skewer `x` (always compacted from y = 0 upward). */
-  height(x: number): number {
-    let h = 0;
-    while (h < SLOTS && this.at(cellIndex(x, h)).piece !== null) h++;
-    return h;
+  /** Returns the heat zone of grill slot `slot`. */
+  zoneOf(slot: number): HeatZone {
+    return SLOTS[slot]?.zone ?? 'medium';
   }
 
-  /** Index of the topmost piece on skewer `x`, or -1 when empty. */
-  topIndex(x: number): number {
-    const h = this.height(x);
-    return h > 0 ? cellIndex(x, h - 1) : -1;
+  /** Current streak multiplier (1.0x up to 3.0x at Fever x5+). */
+  streakMultiplier(): number {
+    return 1 + Math.min(4, this.streak) * 0.5;
   }
 
-  /** The topmost piece on skewer `x`, or null when empty. */
-  topPiece(x: number): Piece | null {
-    const idx = this.topIndex(x);
-    return idx >= 0 ? this.at(idx).piece : null;
+  private addScore(pts: number): number {
+    const added = Math.round(pts);
+    this.score = Math.min(MAX_SCORE, this.score + added);
+    return added;
   }
 
-  /** True when the top piece on skewer `x` can be lifted by the player. */
-  canLift(x: number): boolean {
-    const top = this.topPiece(x);
-    return top !== null && top.kind === 'cut';
-  }
-
-  /**
-   * Loads a stage layout (5 skewer strings bottom-to-top, optional ash layers).
-   * Guarantees the initial board has no pre-completed clears while preserving the authored puzzle.
-   */
-  setup(
-    skewers: readonly [string, string, string, string, string],
-    ash?: readonly [string, string, string, string, string],
-  ): void {
-    for (let i = 0; i < CELLS; i++) {
-      const c = this.at(i);
-      c.ash = 0;
-      c.piece = null;
+  private addFanCharge(amount: number, events: GrillEvent[]): void {
+    if (this.fanSurge > 0) return;
+    const was = this.fanCharge;
+    this.fanCharge = Math.min(FAN_FULL, this.fanCharge + amount);
+    if (was < FAN_FULL && this.fanCharge >= FAN_FULL) {
+      events.push({ type: 'fan_ready' });
     }
-    for (let x = 0; x < SKEWERS; x++) {
-      const spec = skewers[x] ?? '';
-      let y = 0;
-      for (const ch of spec) {
-        if (y >= SLOTS) break;
-        const cell = this.at(cellIndex(x, y));
-        if (ch >= '1' && ch <= '4') {
-          cell.piece = this.newPiece('cut', Number(ch), x, y);
-        } else if (ch === 'c' || ch === 'C') {
-          cell.piece = this.newPiece('clamp', 0, x, y, 'none', ch === 'C' ? 2 : 1);
-        } else if (ch === 'f') {
-          cell.piece = this.newPiece('flare', 0, x, y, 'none', 1);
-        } else if (ch === 'v') {
-          cell.piece = this.newPiece('vip', 0, x, y, 'none', 1);
-        } else if (ch === 'T' || ch === 'F' || ch === 'Y' || ch === 'G') {
-          const special: Special =
-            ch === 'T' ? 'tare' : ch === 'F' ? 'fan' : ch === 'Y' ? 'yuzu' : 'gold';
-          cell.piece = this.newPiece('cut', 0, x, y, special, 1);
-        } else {
-          continue;
-        }
-        y++;
+  }
+
+  /** True when skewer is inside its optimal halfway flip window. */
+  canFlip(skewer: Skewer): boolean {
+    return (
+      skewer.state === 'cooking' && !skewer.flipped && skewer.cook >= 0.4 && skewer.cook <= 0.85
+    );
+  }
+
+  /** True when skewer is ready to serve (either Golden Shio or Double-Glazed Tare). */
+  isReadyToServe(skewer: Skewer): boolean {
+    return skewer.state === 'golden' || skewer.state === 'glazed_golden';
+  }
+
+  /** True when skewer can be dunked in the Tare pot for a 2x caramelize re-sear. */
+  canDipTare(skewer: Skewer): boolean {
+    return skewer.state === 'golden' && !skewer.glazed;
+  }
+
+  /** Finds the best open coal slot when quick-firing a cut from the cutting board. */
+  bestOpenSlotFor(cut: CutId): number {
+    const def = CUT_MAP[cut];
+    // Slow cuts (>= 8s) prefer White-Hot core (slots 2,3), fast/medium prefer Medium embers (0,1),
+    // falling back to any open slot (excluding warm rail unless it's the only spot left).
+    const order = def.cookTime >= 8.0 ? [2, 3, 0, 1, 4, 5] : [0, 1, 2, 3, 4, 5];
+    for (const s of order) {
+      if (this.slots[s] === null) return s;
+    }
+    return -1;
+  }
+
+  /** Picks a new craving for `guest` using cuts currently available on the bird (or on grill). */
+  private assignNextOrder(guest: Guest): void {
+    const other = guest.id === 'ariel' ? this.guests.arielle : this.guests.ariel;
+    const eligible = CUTS.filter((c) => c.unlockWave <= this.wave);
+    // Prefer cuts that still have stock on the current bird (or are already cooking on grill)
+    const onGrill = new Set<CutId>();
+    for (const s of this.slots) {
+      if (s && s.state !== 'charred') onGrill.add(s.cut);
+    }
+    let pool = eligible.filter((c) => this.birdStock[c.id] > 0 || onGrill.has(c.id));
+    if (pool.length === 0) pool = eligible;
+
+    // Encourage variety so Ariel & Arielle usually ask for different cuts (interesting firing choices!)
+    const distinct = pool.filter((c) => c.id !== other.order.cut && c.id !== guest.order.cut);
+    const list = distinct.length > 0 ? distinct : pool;
+    const chosen = list[Math.floor(this.rng() * list.length)] ?? CUT_MAP.momo;
+
+    // Style: Wave 1 starts mostly Shio (with Tsukune inviting Tare); Waves 2-3 ramp Tare orders
+    let style: GrillStyle;
+    if (this.wave === 1) {
+      style = chosen.preferred === 'tare' && this.sticksServed >= 2 ? 'tare' : 'shio';
+    } else {
+      const bias =
+        chosen.preferred === 'tare' ? this.level.tareChance + 0.25 : this.level.tareChance - 0.15;
+      style = this.rng() < bias ? 'tare' : 'shio';
+    }
+
+    const wavePatience = this.wave === 1 ? 34 : this.wave === 2 ? 30 : 26;
+    const maxWait = Math.max(
+      18,
+      Math.round((wavePatience + chosen.cookTime * 0.7) * this.level.patienceScale),
+    );
+    guest.order = { cut: chosen.id, style, wait: 0, maxWait };
+  }
+
+  /** Checks if the whole bird on the cutting board has been used up -> MARUDORI BONUS! */
+  private checkMarudoriComplete(events: GrillEvent[]): void {
+    if (this.birdRemaining() > 0) return;
+    this.marudoriClears++;
+    const bonus = this.addScore(POINTS.marudoriBonus);
+    events.push({ type: 'marudori', birdNumber: this.birdNumber, bonus });
+    this.addFanCharge(30, events);
+    this.birdNumber++;
+    this.restockBird();
+  }
+
+  /* ---------- player actions ---------- */
+
+  /** Fires a raw cut from the Marudori cutting board onto grill `slot` (or best open slot if -1). */
+  fireCut(cut: CutId, slot = -1): ActionResult {
+    const events: GrillEvent[] = [];
+    if (this.finished) return { ok: false, reason: 'shift ended', events };
+
+    const targetSlot = slot >= 0 ? slot : this.bestOpenSlotFor(cut);
+    if (targetSlot < 0 || targetSlot >= this.slots.length) {
+      return { ok: false, reason: 'Grill is full!', events };
+    }
+    if (this.slots[targetSlot] !== null) {
+      return { ok: false, reason: 'Slot occupied!', events };
+    }
+
+    // If this specific cut ran out on the current bird, allow emergency restock if an active guest needs it
+    if (this.birdStock[cut] <= 0) {
+      const neededByGuest =
+        this.guests.ariel.order.cut === cut || this.guests.arielle.order.cut === cut;
+      if (!neededByGuest) {
+        return { ok: false, reason: 'Out on this bird — use remaining cuts for MARUDORI!', events };
       }
-      const ashSpec = ash?.[x] ?? '';
-      for (let ay = 0; ay < ashSpec.length && ay < SLOTS; ay++) {
-        const ch = ashSpec[ay];
-        if (ch === '1' || ch === '2') this.at(cellIndex(x, ay)).ash = Number(ch);
-      }
+      this.birdStock[cut] = 1;
     }
+
+    this.birdStock[cut]--;
+    const def = CUT_MAP[cut];
+    this.slots[targetSlot] = {
+      id: this.nextId++,
+      cut,
+      slot: targetSlot,
+      cook: 0,
+      flipped: false,
+      glazed: false,
+      glazeCook: 0,
+      burn: 0,
+      burnLimit: def.burnTime * this.level.burnGrace,
+      state: 'cooking',
+      flipAnim: 0,
+      splashAnim: 0,
+      born: 1,
+    };
+
+    events.push({ type: 'fired', slot: targetSlot, cut });
+    this.checkMarudoriComplete(events);
+    return { ok: true, events };
   }
 
-  /* ---------- Hanoi movement rules ---------- */
-
-  /**
-   * True when the top cut/special of skewer `from` can legally move onto skewer `to`.
-   * - Any Special (tare, fan, yuzu, gold) is WILD: drops onto any other special for a mega combo,
-   *   or onto any skewer with space (not topped by a burning flare or VIP dish).
-   * - Normal cuts follow Towers of Hanoi: empty skewer, clamp shelf, special shelf,
-   *   or `fromTop.size <= toTop.size`.
-   */
-  canMove(from: number, to: number): boolean {
-    if (from === to || from < 0 || to < 0 || from >= SKEWERS || to >= SKEWERS) return false;
-    const src = this.topPiece(from);
-    if (src?.kind !== 'cut') return false;
-    const dst = this.topPiece(to);
-    // Special + Special combo ignores height limit & size rules!
-    if (src.special !== 'none' && dst?.kind === 'cut' && dst.special !== 'none') return true;
-    // Golden Kushi onto any normal cut fires immediately!
-    if (src.special === 'gold' && dst?.kind === 'cut') return true;
-    if (this.height(to) >= SLOTS) return false;
-    if (!dst) return true;
-    if (dst.kind === 'clamp') return true;
-    if (dst.kind !== 'cut') return false; // cannot stack on top of flare or VIP
-    // Specials are wild-size tools: freely move onto any cut, and cuts can sit on a special
-    if (src.special !== 'none' || dst.special !== 'none') return true;
-    return src.size <= dst.size;
-  }
-
-  /**
-   * Checks what kind of action moving `from` -> `to` produces:
-   * - 'combo': two specials combined
-   * - 'gold': golden kushi dropped onto a cut (blasts all of that cut size)
-   * - 'move': regular Hanoi transfer
-   * - 'invalid': illegal move
-   */
-  moveKind(from: number, to: number): 'combo' | 'gold' | 'move' | 'invalid' {
-    if (!this.canMove(from, to)) return 'invalid';
-    const src = this.topPiece(from);
-    const dst = this.topPiece(to);
-    if (src && src.special !== 'none' && dst?.kind === 'cut' && dst.special !== 'none') {
-      return 'combo';
-    }
-    if (src?.special === 'gold' && dst?.kind === 'cut' && dst.size > 0) {
-      return 'gold';
-    }
-    return 'move';
-  }
-
-  /**
-   * Live preview of what happens if the player drops skewer `from` onto skewer `to`:
-   * distinguishes immediate Hanoi (`4-3-2-1`) and Triple (`3 alike`) blasts from plain setup shifts.
-   */
-  previewDrop(
-    from: number,
-    to: number,
-  ): 'invalid' | 'combo' | 'gold' | 'hanoi' | 'triple' | 'move' {
-    const kind = this.moveKind(from, to);
-    if (kind !== 'move') return kind;
-    const srcIdx = this.topIndex(from);
-    const dstY = this.height(to);
-    if (srcIdx < 0 || dstY >= SLOTS) return 'invalid';
-    const dstIdx = cellIndex(to, dstY);
-    const moving = this.at(srcIdx).piece;
-    this.at(srcIdx).piece = null;
-    this.at(dstIdx).piece = moving;
-    const groups = this.findClears();
-    this.at(dstIdx).piece = null;
-    this.at(srcIdx).piece = moving;
-    if (groups.some((g) => g.kind === 'hanoi')) return 'hanoi';
-    if (groups.length > 0) return 'triple';
-    return 'move';
-  }
-
-  /**
-   * If skewer `x` is 1 piece away from completing a Hanoi Tower (`4-3-2`) or a Triple (`s-s`),
-   * returns the needed cut size so the UI can show a subtle `+1` / `+2` ghost slot!
-   */
-  neededNext(x: number): { kind: 'hanoi' | 'triple'; size: number } | null {
-    const h = this.height(x);
-    if (h < 2 || h >= SLOTS) return null;
-    if (h >= 3) {
-      const p0 = this.at(cellIndex(x, h - 3)).piece;
-      const p1 = this.at(cellIndex(x, h - 2)).piece;
-      const p2 = this.at(cellIndex(x, h - 1)).piece;
-      if (
-        p0?.kind === 'cut' &&
-        p1?.kind === 'cut' &&
-        p2?.kind === 'cut' &&
-        p0.special === 'none' &&
-        p1.special === 'none' &&
-        p2.special === 'none' &&
-        p0.size === 4 &&
-        p1.size === 3 &&
-        p2.size === 2
-      ) {
-        return { kind: 'hanoi', size: 1 };
-      }
-    }
-    const a = this.at(cellIndex(x, h - 2)).piece;
-    const b = this.at(cellIndex(x, h - 1)).piece;
+  /** Moves (or swaps) a skewer between thermal zones (Medium <-> White-Hot <-> Warm Rest Rail). */
+  moveSkewer(fromSlot: number, toSlot: number): ActionResult {
+    const events: GrillEvent[] = [];
+    if (this.finished) return { ok: false, reason: 'shift ended', events };
     if (
-      a?.kind === 'cut' &&
-      b?.kind === 'cut' &&
-      a.special === 'none' &&
-      b.special === 'none' &&
-      a.size > 0 &&
-      a.size === b.size
+      fromSlot === toSlot ||
+      fromSlot < 0 ||
+      toSlot < 0 ||
+      fromSlot >= this.slots.length ||
+      toSlot >= this.slots.length
     ) {
-      return { kind: 'triple', size: a.size };
+      return { ok: false, reason: 'invalid slot', events };
+    }
+    const src = this.slots[fromSlot];
+    if (!src) return { ok: false, reason: 'empty slot', events };
+    const dst = this.slots[toSlot] ?? null;
+
+    this.slots[toSlot] = src;
+    src.slot = toSlot;
+    this.slots[fromSlot] = dst;
+    if (dst) dst.slot = fromSlot;
+
+    events.push({ type: 'moved', from: fromSlot, to: toSlot, swapped: dst !== null });
+    return { ok: true, events };
+  }
+
+  /** Flips a skewer halfway through cooking to sear side 2 evenly and widen its Golden window. */
+  flipSkewer(slot: number): ActionResult {
+    const events: GrillEvent[] = [];
+    if (this.finished) return { ok: false, reason: 'shift ended', events };
+    const sk = this.slots[slot];
+    if (!sk) return { ok: false, reason: 'no skewer', events };
+    if (sk.state !== 'cooking' || sk.flipped) {
+      return { ok: false, reason: 'not ready to flip', events };
+    }
+
+    const perfect = sk.cook >= 0.42 && sk.cook <= 0.72;
+    sk.flipped = true;
+    sk.flipAnim = 1;
+    // Flipping widens the golden burn grace window by +35%!
+    sk.burnLimit *= perfect ? 1.35 : 1.15;
+    if (perfect) this.perfectFlips++;
+
+    const pts = this.addScore(perfect ? POINTS.flip : Math.round(POINTS.flip * 0.5));
+    this.addFanCharge(perfect ? 14 : 7, events);
+    events.push({ type: 'flipped', slot, cut: sk.cut, points: pts, perfect });
+    return { ok: true, events };
+  }
+
+  /** Dunks a Golden skewer into the Tare pot for a risky 2x caramelize re-sear! */
+  dipTare(slot: number): ActionResult {
+    const events: GrillEvent[] = [];
+    if (this.finished) return { ok: false, reason: 'shift ended', events };
+    const sk = this.slots[slot];
+    if (!sk || !this.canDipTare(sk)) {
+      return { ok: false, reason: 'Only GOLDEN skewers can dip in Tare!', events };
+    }
+
+    sk.glazed = true;
+    sk.state = 'glazing';
+    sk.glazeCook = 0;
+    sk.burn = 0;
+    // Sweet soy tare caramelizes fast and chars quicker on hot coals (still safe on Rest Rail!)
+    sk.burnLimit = Math.max(3.6, CUT_MAP[sk.cut].burnTime * 0.65 * this.level.burnGrace);
+    sk.splashAnim = 1;
+
+    events.push({ type: 'dipped', slot, cut: sk.cut });
+    return { ok: true, events };
+  }
+
+  /** Tosses a charred skewer into the ash bin to free the grill slot. */
+  tossCharred(slot: number): ActionResult {
+    const events: GrillEvent[] = [];
+    if (this.finished) return { ok: false, reason: 'shift ended', events };
+    const sk = this.slots[slot];
+    if (sk?.state !== 'charred') return { ok: false, reason: 'not charred', events };
+    this.slots[slot] = null;
+    events.push({ type: 'tossed', slot, cut: sk.cut });
+    return { ok: true, events };
+  }
+
+  /** Finds the best guest to receive a ready skewer of `cut` (if player taps to quick-serve). */
+  bestGuestFor(cut: CutId, glazed: boolean): GuestId | null {
+    const arielMatches = this.guests.ariel.order.cut === cut;
+    const arielleMatches = this.guests.arielle.order.cut === cut;
+    if (arielMatches && !arielleMatches) return 'ariel';
+    if (arielleMatches && !arielMatches) return 'arielle';
+    if (arielMatches && arielleMatches) {
+      // Prefer exact Tare match, then whoever is in READY cadence window, then longest waiting
+      const a = this.guests.ariel;
+      const b = this.guests.arielle;
+      const aStyle = (a.order.style === 'tare') === glazed ? 1 : 0;
+      const bStyle = (b.order.style === 'tare') === glazed ? 1 : 0;
+      if (aStyle !== bStyle) return aStyle > bStyle ? 'ariel' : 'arielle';
+      const aReady = a.eating <= 0 && a.cadenceWindow > 0 ? 1 : 0;
+      const bReady = b.eating <= 0 && b.cadenceWindow > 0 ? 1 : 0;
+      if (aReady !== bReady) return aReady > bReady ? 'ariel' : 'arielle';
+      return a.order.wait >= b.order.wait ? 'ariel' : 'arielle';
     }
     return null;
   }
 
-  /** Performs a normal Hanoi piece transfer from skewer `from` to skewer `to`. Returns destination index. */
-  move(from: number, to: number): number {
-    const srcIdx = this.topIndex(from);
-    if (srcIdx < 0) return -1;
-    const piece = this.at(srcIdx).piece;
-    const dstY = this.height(to);
-    if (!piece || dstY >= SLOTS) return -1;
-    const dstIdx = cellIndex(to, dstY);
-    this.at(srcIdx).piece = null;
-    this.at(dstIdx).piece = piece;
-    return dstIdx;
-  }
-
-  /* ---------- clear detection (Hanoi Towers + Triple Stacks) ---------- */
-
   /**
-   * Scans all 5 skewers for:
-   *  1. Hanoi Towers: 4 consecutive normal cuts [4, 3, 2, 1] bottom-to-top -> FAN special.
-   *  2. Triple Stacks: 3+ consecutive normal cuts of the same size -> TARE (3) or YUZU (4+).
+   * Serves a Golden / Double-Glazed skewer from `slot` to `guestId` (or auto-routed guest).
+   * Landing while guest's plate is in the READY cadence window builds the Rhythm Streak!
    */
-  findClears(): ClearGroup[] {
-    const groups: ClearGroup[] = [];
-    for (let x = 0; x < SKEWERS; x++) {
-      const h = this.height(x);
-      const used = new Set<number>();
-
-      // 1. Prioritize Hanoi Towers [4, 3, 2, 1] bottom-to-top
-      for (let y = 0; y + 3 < h; y++) {
-        const p0 = this.at(cellIndex(x, y)).piece;
-        const p1 = this.at(cellIndex(x, y + 1)).piece;
-        const p2 = this.at(cellIndex(x, y + 2)).piece;
-        const p3 = this.at(cellIndex(x, y + 3)).piece;
-        if (
-          p0?.kind === 'cut' &&
-          p1?.kind === 'cut' &&
-          p2?.kind === 'cut' &&
-          p3?.kind === 'cut' &&
-          p0.size === 4 &&
-          p1.size === 3 &&
-          p2.size === 2 &&
-          p3.size === 1
-        ) {
-          const cells = [
-            cellIndex(x, y),
-            cellIndex(x, y + 1),
-            cellIndex(x, y + 2),
-            cellIndex(x, y + 3),
-          ];
-          if (cells.some((c) => used.has(c))) continue;
-          for (const c of cells) used.add(c);
-          groups.push({ kind: 'hanoi', cells, size: 4, special: 'fan' });
-        }
-      }
-
-      // 2. Triple Stacks (3+ identical cut sizes stacked consecutively)
-      let y = 0;
-      while (y < h) {
-        const idx = cellIndex(x, y);
-        const p = this.at(idx).piece;
-        if (used.has(idx) || p?.kind !== 'cut' || p.size <= 0) {
-          y++;
-          continue;
-        }
-        const cells = [idx];
-        let k = y + 1;
-        while (k < h) {
-          const ki = cellIndex(x, k);
-          const kp = this.at(ki).piece;
-          if (used.has(ki) || kp?.kind !== 'cut' || kp.size !== p.size) break;
-          cells.push(ki);
-          k++;
-        }
-        if (cells.length >= 3) {
-          for (const c of cells) used.add(c);
-          groups.push({
-            kind: 'triple',
-            cells,
-            size: p.size,
-            special: cells.length >= 4 ? 'yuzu' : 'tare',
-          });
-        }
-        y = k;
-      }
+  serveSkewer(slot: number, preferredGuest?: GuestId): ActionResult {
+    const events: GrillEvent[] = [];
+    if (this.finished) return { ok: false, reason: 'shift ended', events };
+    const sk = this.slots[slot];
+    if (!sk) return { ok: false, reason: 'no skewer', events };
+    if (!this.isReadyToServe(sk)) {
+      return { ok: false, reason: 'Wait for GOLDEN sear!', events };
     }
-    return groups;
+
+    const guestId = preferredGuest ?? this.bestGuestFor(sk.cut, sk.glazed);
+    if (!guestId) {
+      return { ok: false, reason: 'Neither guest ordered that cut!', events };
+    }
+    const guest = this.guests[guestId];
+    if (guest.order.cut !== sk.cut) {
+      return {
+        ok: false,
+        reason: `${guest.name} wants ${CUT_MAP[guest.order.cut].name}!`,
+        events,
+      };
+    }
+
+    // Remove from grill and place on guest's ceramic plate!
+    this.slots[slot] = null;
+    const def = CUT_MAP[sk.cut];
+    const isGlazed = sk.state === 'glazed_golden';
+    const tareMatch = guest.order.style === 'tare' && isGlazed;
+    // Perfect Rhythm: plate is empty & inside the READY cadence window (or last 0.8s of eating!)
+    const perfectRhythm =
+      (guest.eating <= 0 && guest.cadenceWindow > 0) || (guest.eating > 0 && guest.eating <= 0.85);
+
+    if (perfectRhythm) {
+      this.streak++;
+      if (this.streak > this.bestStreak) this.bestStreak = this.streak;
+      this.perfectRhythms++;
+    } else {
+      // Serving early/late still counts and never zeros a hot streak unless they were overdue
+      if (guest.order.wait > guest.order.maxWait * 0.72) this.streak = 0;
+    }
+
+    if (isGlazed) this.tareFinishes++;
+
+    const glazeMult = isGlazed ? 2.0 : 1.0;
+    const rawPts =
+      def.points * glazeMult * this.streakMultiplier() +
+      (perfectRhythm ? POINTS.cadenceBonus : 0) +
+      (tareMatch ? POINTS.tareMatchBonus : 0) +
+      (this.goalMet ? POINTS.encoreStickBonus : 0);
+    const points = this.addScore(rawPts);
+
+    // Charge Bamboo Fan
+    this.addFanCharge(12 + (perfectRhythm ? 14 : 0) + (isGlazed ? 8 : 0), events);
+
+    // If they were still finishing a previous skewer, bank that empty stick right away
+    if (guest.eating > 0 && guest.eatingCut !== null) {
+      this.bankStick(guest, events);
+    }
+
+    // Start eating the new hot skewer!
+    const waveEat = this.wave === 1 ? 3.8 : this.wave === 2 ? 3.3 : 2.9;
+    guest.eatTotal = waveEat * this.level.eatScale;
+    guest.eating = guest.eatTotal;
+    guest.eatingCut = sk.cut;
+    guest.eatingGlazed = isGlazed;
+    guest.cadenceWindow = 0;
+    guest.servedCount++;
+    guest.mood = perfectRhythm || isGlazed ? 'excited' : 'happy';
+    guest.moodTimer = 2.4;
+    guest.bubble = tareMatch
+      ? 'GLAZED HEAVEN!'
+      : perfectRhythm && this.streak >= 3
+        ? `RHYTHM x${String(this.streak)}!`
+        : perfectRhythm
+          ? 'PERFECT TIMING!'
+          : isGlazed
+            ? '2x TARE!'
+            : 'OISHII!';
+    guest.bubbleTimer = 1.9;
+
+    // Immediately hang their next craving ticket so the player can pre-fire slow cuts right away!
+    this.assignNextOrder(guest);
+
+    events.push({
+      type: 'served',
+      slot,
+      guest: guestId,
+      cut: sk.cut,
+      points,
+      glazed: isGlazed,
+      tareMatch,
+      perfectRhythm,
+      streak: this.streak,
+    });
+
+    return { ok: true, events };
   }
 
-  /* ---------- clearing, specials & multiplicative combos ---------- */
+  private bankStick(guest: Guest, events: GrillEvent[]): void {
+    guest.eatingCut = null;
+    guest.eatingGlazed = false;
+    this.sticksServed++;
+    events.push({ type: 'stick_added', guest: guest.id, total: this.sticksServed });
 
-  private cutSizeHere(index: number): number {
-    const p = this.at(index).piece;
-    return p?.kind === 'cut' && p.size > 0 ? p.size : -1;
+    if (!this.goalMet && this.sticksServed >= this.level.goalSticks) {
+      this.goalMet = true;
+      const bonus = this.addScore(POINTS.goalCompleteBonus);
+      events.push({ type: 'goal_met', bonus });
+    }
   }
 
-  /** Picks the best cut size for a Golden Kushi (prefers stage-wanted cuts, else most common). */
-  private bestGoldTargetSize(): number {
-    const counts = [0, 0, 0, 0, 0];
-    for (let i = 0; i < CELLS; i++) {
-      const s = this.cutSizeHere(i);
-      if (s >= 1 && s <= 4) counts[s] = (counts[s] ?? 0) + 1;
+  /** Activates the Yakitori Master's Bamboo Fan when at 100% charge! */
+  triggerFan(): ActionResult {
+    const events: GrillEvent[] = [];
+    if (this.finished) return { ok: false, reason: 'shift ended', events };
+    if (this.fanCharge < FAN_FULL) {
+      return { ok: false, reason: 'Fan not charged yet!', events };
     }
-    for (const want of this.wantedCuts) {
-      if ((counts[want] ?? 0) > 0) return want;
-    }
-    let best = 4,
-      bestN = -1;
-    for (let s = 1; s <= 4; s++) {
-      const n = counts[s] ?? 0;
-      if (n > bestN) {
-        bestN = n;
-        best = s;
-      }
-    }
-    return best;
-  }
 
-  /** Cells reached when a special fires at `index`. */
-  private reach(index: number, special: Special, targetSize?: number): number[] {
-    const x = cellX(index),
-      y = cellY(index);
-    const out: number[] = [];
-    const seen = new Set<number>();
-    const push = (px: number, py: number): void => {
-      if (!inside(px, py)) return;
-      const idx = cellIndex(px, py);
-      if (seen.has(idx)) return;
-      seen.add(idx);
-      out.push(idx);
-    };
+    this.fanCharge = 0;
+    this.fanSurge = FAN_SURGE_DURATION;
+    let boosted = 0;
 
-    if (special === 'tare') {
-      // Horizontal glaze wave across all 5 skewers at tier y
-      for (let kx = 0; kx < SKEWERS; kx++) push(kx, y);
-    } else if (special === 'fan') {
-      // Vertical blast along entire skewer x + ember flare into neighbors at tier y
-      for (let ky = 0; ky < SLOTS; ky++) push(x, ky);
-      push(x - 1, y);
-      push(x + 1, y);
-    } else if (special === 'yuzu') {
-      // 3x3 citrus blast centered at (x, y)
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) push(x + dx, y + dy);
-    } else if (special === 'gold') {
-      const size =
-        targetSize !== undefined && targetSize > 0 ? targetSize : this.bestGoldTargetSize();
-      for (let i = 0; i < CELLS; i++) {
-        if (this.cutSizeHere(i) === size) out.push(i);
-      }
-      // Also strike up to 2 hazards on the board so gold always feels heroic
-      const hazards: number[] = [];
-      for (let i = 0; i < CELLS; i++) {
-        const p = this.at(i).piece;
-        if (p && (p.kind === 'flare' || p.kind === 'clamp')) hazards.push(i);
-      }
-      for (let k = 0; k < 2 && hazards.length > 0; k++) {
-        const hi = hazards.splice(this.pick(hazards.length), 1)[0];
-        if (hi !== undefined && !out.includes(hi)) out.push(hi);
-      }
-    }
-    return out;
-  }
-
-  private spreadDelay(from: number, to: number): number {
-    return 0.032 * (Math.abs(cellX(from) - cellX(to)) + Math.abs(cellY(from) - cellY(to)));
-  }
-
-  /**
-   * Executes a clear wave: bursts initial cells, wears down adjacent blockers for `matched`,
-   * transforms `keep` slots into new specials, and recursively chain-fires any specials hit.
-   */
-  clear(
-    start: readonly { index: number; delay: number }[],
-    matched: readonly number[] = [],
-    keep: readonly { index: number; special: Special; size: number }[] = [],
-    firstShots: readonly Shot[] = [],
-    hanoiCount = 0,
-    tripleCount = 0,
-  ): ClearResult {
-    const result: ClearResult = {
-      bursts: [],
-      shots: [...firstShots],
-      made: [],
-      hanoiCount,
-      tripleCount,
-    };
-    const seen = new Set<number>();
-    const kept = new Map<number, { special: Special; size: number }>();
-    for (const k of keep) kept.set(k.index, { special: k.special, size: k.size });
-    const queue = start.map((s) => ({ ...s }));
-
-    const hitBlocker = (index: number, delay: number): void => {
-      const cell = this.at(index);
-      const p = cell.piece;
-      if (!p || (p.kind !== 'clamp' && p.kind !== 'flare')) return;
-      const bkind = p.kind;
-      p.hp--;
-      const gone = p.hp <= 0;
-      if (gone) cell.piece = null;
-      const ash = cell.ash > 0;
-      if (ash) cell.ash--;
-      result.bursts.push({
-        index,
-        delay,
-        piece: null,
-        ash,
-        blocker: bkind,
-        blockerGone: gone,
-        fired: 'none',
-      });
-    };
-
-    // Orthogonal adjacency damage from matched clears (Hanoi / Triple)
-    for (const index of matched) {
-      for (const [dx, dy] of NEIGHBOURS) {
-        const nx = cellX(index) + dx,
-          ny = cellY(index) + dy;
-        if (!inside(nx, ny)) continue;
-        const ni = cellIndex(nx, ny);
-        const np = this.at(ni).piece;
-        if (np && (np.kind === 'clamp' || np.kind === 'flare') && !seen.has(ni)) {
-          seen.add(ni);
-          hitBlocker(ni, 0.05);
+    for (const sk of this.slots) {
+      if (!sk) continue;
+      if (sk.state === 'cooking') {
+        sk.cook = Math.min(1, sk.cook + FAN_COOK_BOOST);
+        boosted++;
+        if (sk.cook >= 1) {
+          sk.state = 'golden';
+          sk.burn = 0;
+          events.push({ type: 'golden', slot: sk.slot, cut: sk.cut, glazed: false });
         }
+      } else if (sk.state === 'glazing') {
+        sk.glazeCook = Math.min(1, sk.glazeCook + 0.65);
+        boosted++;
+        if (sk.glazeCook >= 1) {
+          sk.state = 'glazed_golden';
+          sk.burn = 0;
+          events.push({ type: 'golden', slot: sk.slot, cut: sk.cut, glazed: true });
+        }
+      } else if (sk.state === 'golden' || sk.state === 'glazed_golden') {
+        // Cool down burn danger during fan surge
+        sk.burn = Math.max(0, sk.burn - 2.0);
       }
     }
 
-    while (queue.length > 0) {
-      queue.sort((a, b) => a.delay - b.delay);
-      const next = queue.shift();
-      if (!next || seen.has(next.index)) continue;
-      seen.add(next.index);
-      const cell = this.at(next.index);
-      const piece = cell.piece;
+    events.push({ type: 'fan_surge', boosted });
+    return { ok: true, events };
+  }
 
-      if (!piece) {
-        // Even an empty ash slot caught in a special blast gets scrubbed!
-        if (cell.ash > 0) {
-          cell.ash--;
-          result.bursts.push({
-            index: next.index,
-            delay: next.delay,
-            piece: null,
-            ash: true,
-            blocker: null,
-            blockerGone: false,
-            fired: 'none',
-          });
-        }
-        continue;
-      }
+  /* ---------- real-time tick ---------- */
 
-      if (piece.kind === 'clamp' || piece.kind === 'flare') {
-        hitBlocker(next.index, next.delay);
-        continue;
-      }
+  tick(dt: number): GrillEvent[] {
+    const events: GrillEvent[] = [];
+    if (this.finished || dt <= 0) return events;
 
-      // VIP dishes are blast-proof (just like offering barrels!)
-      if (piece.kind === 'vip') {
-        if (cell.ash > 0) {
-          cell.ash--;
-          result.bursts.push({
-            index: next.index,
-            delay: next.delay,
-            piece: null,
-            ash: true,
-            blocker: null,
-            blockerGone: false,
-            fired: 'none',
-          });
-        }
-        continue;
-      }
+    const prevElapsed = this.elapsed;
+    this.elapsed = Math.min(SHIFT_SECONDS, this.elapsed + dt);
+    this.timeLeft = Math.max(0, SHIFT_SECONDS - this.elapsed);
 
-      const ash = cell.ash > 0;
-      if (ash) cell.ash--;
-
-      const becomes = kept.get(next.index);
-      if (becomes !== undefined && piece.special === 'none') {
-        piece.special = becomes.special;
-        piece.size = 0;
-        piece.born = 0;
-        result.made.push({ index: next.index, special: becomes.special });
-        if (ash) {
-          result.bursts.push({
-            index: next.index,
-            delay: next.delay,
-            piece: null,
-            ash: true,
-            blocker: null,
-            blockerGone: false,
-            fired: 'none',
-          });
-        }
-        continue;
-      }
-
-      cell.piece = null;
-      result.bursts.push({
-        index: next.index,
-        delay: next.delay,
-        piece,
-        ash,
-        blocker: null,
-        blockerGone: false,
-        fired: piece.special,
-      });
-
-      if (piece.special !== 'none') {
-        const targets = this.reach(next.index, piece.special);
-        result.shots.push({
-          index: next.index,
-          special: piece.special,
-          delay: next.delay,
-          targets,
-        });
-        for (const t of targets) {
-          queue.push({ index: t, delay: next.delay + 0.09 + this.spreadDelay(next.index, t) });
-        }
+    // Wave escalation transitions (seamless, no modal interrupts!)
+    for (const w of WAVES) {
+      if (w.wave > this.wave && prevElapsed < w.atElapsed && this.elapsed >= w.atElapsed) {
+        this.wave = w.wave;
+        events.push({ type: 'wave', wave: w.wave, name: w.name });
       }
     }
-    return result;
-  }
 
-  /** Clears all detected Hanoi Towers and Triple Stacks. Upgrades special when 2+ groups fire at once! */
-  clearGroups(groups: readonly ClearGroup[], prefer: readonly number[] = []): ClearResult {
-    const start: { index: number; delay: number }[] = [];
-    const matched: number[] = [];
-    const keep: { index: number; special: Special; size: number }[] = [];
-    let hanoiCount = 0;
-    let tripleCount = 0;
-    const multiBonus = groups.length >= 2;
+    const surgeActive = this.fanSurge > 0;
+    if (this.fanSurge > 0) this.fanSurge = Math.max(0, this.fanSurge - dt);
 
-    for (const group of groups) {
-      if (group.kind === 'hanoi') hanoiCount++;
-      else tripleCount++;
-      for (const idx of group.cells) {
-        start.push({ index: idx, delay: 0 });
-        matched.push(idx);
-      }
-      const plain = group.cells.filter((i) => this.at(i).piece?.special === 'none');
-      const spot = plain.find((i) => prefer.includes(i)) ?? plain[0] ?? -1;
-      if (spot >= 0) {
-        const special: Special =
-          multiBonus && group.kind === 'hanoi'
-            ? 'gold'
-            : multiBonus && group.special === 'tare'
-              ? 'yuzu'
-              : group.special;
-        const size = group.kind === 'hanoi' ? 2 : group.size;
-        keep.push({ index: spot, special, size });
-      }
-    }
-    return this.clear(start, matched, keep, [], hanoiCount, tripleCount);
-  }
+    // 1. Update every skewer on the 3 thermal grill zones
+    for (const sk of this.slots) {
+      if (!sk) continue;
+      if (sk.born > 0) sk.born = Math.max(0, sk.born - dt * 4);
+      if (sk.flipAnim > 0) sk.flipAnim = Math.max(0, sk.flipAnim - dt * 3.5);
+      if (sk.splashAnim > 0) sk.splashAnim = Math.max(0, sk.splashAnim - dt * 3);
 
-  /** Fires a single special in place (double-tap). */
-  clearSpecial(index: number): ClearResult {
-    return this.clear([{ index, delay: 0 }]);
-  }
+      const zone = ZONES[this.zoneOf(sk.slot)];
+      const def = CUT_MAP[sk.cut];
+      const heatRate = zone.cookMult * (surgeActive ? 1.35 : 1.0);
 
-  /** Fires a Golden Kushi dropped from `fromSkewer` onto `toSkewer` (targeting destination's cut size). */
-  clearGoldOnCut(fromSkewer: number, toSkewer: number): ClearResult {
-    const a = this.topIndex(fromSkewer);
-    const b = this.topIndex(toSkewer);
-    if (a < 0 || b < 0) return { bursts: [], shots: [], made: [], hanoiCount: 0, tripleCount: 0 };
-    const gold = this.at(a).piece;
-    const target = this.at(b).piece;
-    if (!gold || !target) return { bursts: [], shots: [], made: [], hanoiCount: 0, tripleCount: 0 };
-    const size = target.size > 0 ? target.size : this.bestGoldTargetSize();
-    gold.special = 'none';
-    const targets = this.reach(b, 'gold', size);
-    const start: { index: number; delay: number }[] = [
-      { index: a, delay: 0 },
-      { index: b, delay: 0 },
-    ];
-    for (const t of targets) start.push({ index: t, delay: 0.1 + this.spreadDelay(b, t) });
-    const shots: Shot[] = [{ index: b, special: 'gold', delay: 0, targets }];
-    return this.clear(start, [], [], shots);
-  }
-
-  /**
-   * Fires a multiplicative SUPER-COMBO when the special atop `fromSkewer` is dropped onto
-   * the special atop `toSkewer`.
-   */
-  clearCombo(fromSkewer: number, toSkewer: number): ClearResult {
-    const a = this.topIndex(fromSkewer);
-    const b = this.topIndex(toSkewer);
-    if (a < 0 || b < 0) return { bursts: [], shots: [], made: [], hanoiCount: 0, tripleCount: 0 };
-    const pa = this.at(a).piece;
-    const pb = this.at(b).piece;
-    if (!pa || !pb) return { bursts: [], shots: [], made: [], hanoiCount: 0, tripleCount: 0 };
-
-    const sa = pa.special;
-    const sb = pb.special;
-    pa.special = 'none';
-    pb.special = 'none';
-
-    const start: { index: number; delay: number }[] = [
-      { index: a, delay: 0 },
-      { index: b, delay: 0 },
-    ];
-    const shots: Shot[] = [];
-    const shoot = (origin: number, special: Special, targets: number[], delay = 0): void => {
-      shots.push({ index: origin, special, delay, targets });
-      for (const t of targets)
-        start.push({ index: t, delay: delay + 0.09 + this.spreadDelay(origin, t) });
-    };
-
-    const bx = cellX(b),
-      by = cellY(b);
-
-    if (sa === 'gold' || sb === 'gold') {
-      const other = sa === 'gold' ? sb : sa;
-      if (other === 'gold') {
-        // Double Gold: OMOIDE SUPERNOVA — entire grill!
-        const all = Array.from({ length: CELLS }, (_, i) => i);
-        shoot(b, 'gold', all);
-      } else {
-        // Gold + Special: transform every piece of the target cut into `other` and chain-fire!
-        const size = this.bestGoldTargetSize();
-        const targets: number[] = [];
-        for (let i = 0; i < CELLS; i++) {
-          const p = this.at(i).piece;
-          if (this.cutSizeHere(i) === size && p) {
-            targets.push(i);
-            if (p.special === 'none') p.special = other;
+      if (sk.state === 'cooking') {
+        // Unflipped side-2 cooks slightly slower past 65% to reward timely flips
+        const unflippedDrag = !sk.flipped && sk.cook > 0.65 ? 0.82 : 1.0;
+        sk.cook = Math.min(1, sk.cook + (dt * heatRate * unflippedDrag) / def.cookTime);
+        if (sk.cook >= 1) {
+          sk.state = 'golden';
+          sk.burn = 0;
+          events.push({ type: 'golden', slot: sk.slot, cut: sk.cut, glazed: false });
+        }
+      } else if (sk.state === 'glazing') {
+        sk.glazeCook = Math.min(1, sk.glazeCook + (dt * heatRate) / def.glazeTime);
+        if (sk.glazeCook >= 1) {
+          sk.state = 'glazed_golden';
+          sk.burn = 0;
+          events.push({ type: 'golden', slot: sk.slot, cut: sk.cut, glazed: true });
+        }
+      } else if (sk.state === 'golden' || sk.state === 'glazed_golden') {
+        // Warm Rest Rail (burnMult = 0) & Fan Surge NEVER burn!
+        if (!surgeActive && zone.burnMult > 0) {
+          sk.burn += dt * zone.burnMult;
+          if (sk.burn >= sk.burnLimit) {
+            sk.state = 'charred';
+            this.charredCount++;
+            this.streak = 0;
+            events.push({ type: 'charred', slot: sk.slot, cut: sk.cut });
           }
         }
-        shoot(b, 'gold', targets);
       }
-    } else if (sa === 'tare' && sb === 'tare') {
-      // Twin Tare: 3 full horizontal rows across all 5 skewers
-      for (const dy of [-1, 0, 1]) {
-        const ny = by + dy;
-        if (ny < 0 || ny >= SLOTS) continue;
-        const row = Array.from({ length: SKEWERS }, (_, kx) => cellIndex(kx, ny));
-        shoot(cellIndex(bx, ny), 'tare', row, Math.abs(dy) * 0.07);
+    }
+
+    // 2. Update Ariel & Arielle's eating cadence & order patience
+    for (const id of ['ariel', 'arielle'] as const) {
+      const g = this.guests[id];
+      if (g.moodTimer > 0) {
+        g.moodTimer -= dt;
+        if (g.moodTimer <= 0) g.mood = 'neutral';
       }
-    } else if (sa === 'fan' && sb === 'fan') {
-      // Twin Typhoon: 3 full vertical skewers!
-      for (const dx of [-1, 0, 1]) {
-        const nx = bx + dx;
-        if (nx < 0 || nx >= SKEWERS) continue;
-        const col = Array.from({ length: SLOTS }, (_, ky) => cellIndex(nx, ky));
-        shoot(cellIndex(nx, by), 'fan', col, Math.abs(dx) * 0.07);
+      if (g.bubbleTimer > 0) {
+        g.bubbleTimer -= dt;
+        if (g.bubbleTimer <= 0) g.bubble = '';
       }
-    } else if ((sa === 'tare' && sb === 'fan') || (sa === 'fan' && sb === 'tare')) {
-      // Grand Cross-Sear: full skewer + 2 horizontal rows!
-      const col = Array.from({ length: SLOTS }, (_, ky) => cellIndex(bx, ky));
-      shoot(b, 'fan', col, 0);
-      for (const dy of [0, by > 0 ? -1 : 1]) {
-        const ny = by + dy;
-        if (ny >= 0 && ny < SLOTS) {
-          const row = Array.from({ length: SKEWERS }, (_, kx) => cellIndex(kx, ny));
-          shoot(cellIndex(bx, ny), 'tare', row, 0.05);
+
+      if (g.eating > 0) {
+        g.eating = Math.max(0, g.eating - dt);
+        if (g.eating <= 0 && g.eatingCut !== null) {
+          // Finished the skewer! Empty bamboo stick enters the cup & READY cadence opens!
+          this.bankStick(g, events);
+          const winSec =
+            (this.wave === 1 ? 6.5 : this.wave === 2 ? 5.6 : 4.8) * this.level.patienceScale;
+          g.cadenceWindow = winSec;
+          g.cadenceMax = winSec;
         }
-      }
-    } else if (sa === 'yuzu' && sb === 'yuzu') {
-      // Mega Yuzu Blast: 5x5 citrus inferno!
-      const area: number[] = [];
-      for (let dy = -2; dy <= 2; dy++)
-        for (let dx = -2; dx <= 2; dx++)
-          if (inside(bx + dx, by + dy)) area.push(cellIndex(bx + dx, by + dy));
-      shoot(b, 'yuzu', area, 0);
-    } else {
-      // Yuzu + Tare/Fan: Citrus Cross-Blaze (3 rows + 3 cols around b!)
-      for (const dy of [-1, 0, 1]) {
-        if (inside(bx, by + dy)) {
-          const row = Array.from({ length: SKEWERS }, (_, kx) => cellIndex(kx, by + dy));
-          shoot(cellIndex(bx, by + dy), 'tare', row, 0.04);
+      } else {
+        if (g.cadenceWindow > 0) {
+          g.cadenceWindow = Math.max(0, g.cadenceWindow - dt);
         }
-      }
-      for (const dx of [-1, 0, 1]) {
-        if (inside(bx + dx, by)) {
-          const col = Array.from({ length: SLOTS }, (_, ky) => cellIndex(bx + dx, ky));
-          shoot(cellIndex(bx + dx, by), 'fan', col, 0.04);
+        // Only tick wait patience when plate is empty & fan surge isn't soothing the room
+        if (!surgeActive) {
+          g.order.wait += dt;
+          if (g.order.wait >= g.order.maxWait * 0.72 && g.mood === 'neutral') {
+            g.mood = 'waiting';
+          }
+          if (g.order.wait >= g.order.maxWait) {
+            this.streak = 0;
+            g.mood = 'sad';
+            g.moodTimer = 2.0;
+            g.bubble = 'TRY ANOTHER!';
+            g.bubbleTimer = 1.6;
+            this.assignNextOrder(g);
+            events.push({ type: 'order_expired', guest: id });
+          }
         }
       }
     }
 
-    return this.clear(start, [], [], shots);
-  }
-
-  /* ---------- gravity collapse, VIP delivery & smart refill ---------- */
-
-  /** Compacts every skewer downward from y = 0 so pieces drop smoothly into cleared gaps. */
-  collapse(): boolean {
-    let moved = false;
-    for (let x = 0; x < SKEWERS; x++) {
-      let write = 0;
-      for (let y = 0; y < SLOTS; y++) {
-        const p = this.at(cellIndex(x, y)).piece;
-        if (!p) continue;
-        if (y !== write) {
-          this.at(cellIndex(x, write)).piece = p;
-          this.at(cellIndex(x, y)).piece = null;
-          moved = true;
-        }
-        write++;
+    // 3. End of shift (Last Train bell!)
+    if (this.timeLeft <= 0) {
+      // Bank any skewers currently being eaten so final last-second serves count!
+      for (const id of ['ariel', 'arielle'] as const) {
+        const g = this.guests[id];
+        if (g.eatingCut !== null) this.bankStick(g, events);
       }
-    }
-    return moved;
-  }
-
-  /** Delivers any VIP dish that has reached tier 0 (the serving plate!). */
-  deliverVips(): { index: number; piece: Piece }[] {
-    const out: { index: number; piece: Piece }[] = [];
-    for (let x = 0; x < SKEWERS; x++) {
-      const idx = cellIndex(x, 0);
-      const p = this.at(idx).piece;
-      if (p?.kind === 'vip') {
-        out.push({ index: idx, piece: p });
-        this.at(idx).piece = null;
-      }
-    }
-    return out;
-  }
-
-  /** Counts movable normal cuts currently on the grill. */
-  cutCount(): number {
-    let n = 0;
-    for (const c of this.cells) if (c.piece?.kind === 'cut') n++;
-    return n;
-  }
-
-  /**
-   * Drops fresh cuts from above onto cleared skewers when total cuts run low (< 14) or a
-   * cleared skewer has room and VIPs are waiting, while preserving Hanoi breathing room
-   * (never fills all 5 skewers past 4 slots!).
-   */
-  refill(clearedSkewers: ReadonlySet<number>): number {
-    let vipsDropped = 0;
-    const targetTotal = 15;
-    const candidates =
-      clearedSkewers.size > 0
-        ? Array.from(clearedSkewers)
-        : Array.from({ length: SKEWERS }, (_, x) => x);
-
-    // Ensure at least one VIP dish is on the board when VIPs are still owed
-    const vipsOnBoard = this.count('vip');
-    if (this.vipsToCome > 0 && vipsOnBoard < 2) {
-      const spots = Array.from({ length: SKEWERS }, (_, x) => x).filter(
-        (x) => this.height(x) >= 1 && this.height(x) <= SLOTS - 2,
-      );
-      const x = spots[this.pick(spots.length)];
-      if (x !== undefined) {
-        const y = this.height(x);
-        this.at(cellIndex(x, y)).piece = this.newPiece('vip', 0, x, SLOTS + 1);
-        this.vipsToCome--;
-        vipsDropped++;
-      }
+      this.finished = true;
+      events.push({ type: 'shift_end', won: this.goalMet });
     }
 
-    // Balance cut distribution while keeping newly dropped cuts in tidy Hanoi order (<= top cut)
-    const pickBalancedCut = (maxSize: number): CutSize => {
-      const counts = [0, 0, 0, 0, 0];
-      for (const c of this.cells) {
-        if (c.piece?.kind === 'cut' && c.piece.size >= 1 && c.piece.size <= 4) {
-          counts[c.piece.size] = (counts[c.piece.size] ?? 0) + 1;
-        }
-      }
-      const cap = Math.max(1, Math.min(4, maxSize));
-      const allowed = Array.from({ length: cap }, (_, i) => (i + 1) as CutSize);
-      const weights = allowed.map((s) => Math.max(1, 7 - (counts[s] ?? 0)));
-      const total = weights.reduce((a, b) => a + b, 0);
-      let roll = this.rng() * total;
-      for (let i = 0; i < allowed.length; i++) {
-        roll -= weights[i] ?? 1;
-        if (roll <= 0) return allowed[i] ?? 1;
-      }
-      return allowed[allowed.length - 1] ?? 1;
-    };
-
-    let guard = 0;
-    while (this.cutCount() < targetTotal && guard < 20) {
-      guard++;
-      const open = candidates.filter((x) => this.height(x) < 4);
-      const pool =
-        open.length > 0
-          ? open
-          : Array.from({ length: SKEWERS }, (_, x) => x).filter((x) => this.height(x) < 4);
-      if (pool.length === 0) break;
-      // Pick the shortest skewer in pool (leaving space on tall stacks)
-      pool.sort((a, b) => this.height(a) - this.height(b));
-      const x = pool[0];
-      if (x === undefined) break;
-      const y = this.height(x);
-      const top = this.topPiece(x);
-      const maxSize = top?.kind === 'cut' && top.size > 0 ? top.size : 4;
-      const size = pickBalancedCut(maxSize);
-      this.at(cellIndex(x, y)).piece = this.newPiece('cut', size, x, SLOTS + 1 + guard * 0.2);
-    }
-
-    return vipsDropped;
-  }
-
-  /* ---------- hazards, gifts, hints & counting ---------- */
-
-  /** Wild grease flare spreads onto a plain cut beside an existing flare. Returns cell index or -1. */
-  spreadFlare(): number {
-    const options: number[] = [];
-    for (let i = 0; i < CELLS; i++) {
-      if (this.at(i).piece?.kind !== 'flare') continue;
-      for (const [dx, dy] of NEIGHBOURS) {
-        const nx = cellX(i) + dx,
-          ny = cellY(i) + dy;
-        if (!inside(nx, ny)) continue;
-        const ni = cellIndex(nx, ny);
-        const p = this.at(ni).piece;
-        if (p?.kind === 'cut' && p.special === 'none') options.push(ni);
-      }
-    }
-    const chosen = options[this.pick(options.length)];
-    if (chosen === undefined) return -1;
-    const x = cellX(chosen),
-      y = cellY(chosen);
-    this.at(chosen).piece = this.newPiece('flare', 0, x, y, 'none', 1);
-    return chosen;
-  }
-
-  /** Turns `count` plain top-or-accessible cuts into bonus specials (KANPAI! or Chain Gift). */
-  gift(count: number, forceGold = false): number[] {
-    const plain: number[] = [];
-    for (let i = 0; i < CELLS; i++) {
-      const p = this.at(i).piece;
-      if (p?.kind === 'cut' && p.special === 'none') plain.push(i);
-    }
-    const out: number[] = [];
-    const kinds: readonly Special[] = ['tare', 'fan', 'yuzu'];
-    for (let n = 0; n < count && plain.length > 0; n++) {
-      // Slightly prefer pieces near the top of their skewer so the player can combine them right away
-      plain.sort((a, b) => cellY(b) - cellY(a));
-      const topSlice = Math.min(plain.length, 6);
-      const idx = plain.splice(this.pick(topSlice), 1)[0];
-      if (idx === undefined) continue;
-      const p = this.at(idx).piece;
-      if (!p) continue;
-      const special: Special = forceGold ? 'gold' : (kinds[this.pick(kinds.length)] ?? 'tare');
-      p.special = special;
-      p.size = 0;
-      p.born = 0;
-      out.push(idx);
-    }
-    return out;
-  }
-
-  /** Finds a helpful legal move (prefers Combo > immediate Hanoi > immediate Triple > legal shift). */
-  hint(): MoveHint | null {
-    const combos: MoveHint[] = [];
-    const hanois: MoveHint[] = [];
-    const triples: MoveHint[] = [];
-    const shifts: MoveHint[] = [];
-
-    for (let from = 0; from < SKEWERS; from++) {
-      for (let to = 0; to < SKEWERS; to++) {
-        const kind = this.moveKind(from, to);
-        if (kind === 'invalid') continue;
-        if (kind === 'combo' || kind === 'gold') {
-          combos.push({ from, to });
-          continue;
-        }
-        // Simulate normal transfer to see if it completes a Hanoi tower or triple
-        const srcIdx = this.topIndex(from);
-        const dstY = this.height(to);
-        const dstIdx = cellIndex(to, dstY);
-        const moving = this.at(srcIdx).piece;
-        this.at(srcIdx).piece = null;
-        this.at(dstIdx).piece = moving;
-        const groups = this.findClears();
-        this.at(dstIdx).piece = null;
-        this.at(srcIdx).piece = moving;
-
-        if (groups.some((g) => g.kind === 'hanoi')) hanois.push({ from, to });
-        else if (groups.length > 0) triples.push({ from, to });
-        else shifts.push({ from, to });
-      }
-    }
-
-    if (combos.length > 0) return combos[this.pick(combos.length)] ?? null;
-    if (hanois.length > 0) return hanois[this.pick(hanois.length)] ?? null;
-    if (triples.length > 0) return triples[this.pick(triples.length)] ?? null;
-
-    // Check if there's a standalone special on top that can be double-tapped
-    for (let x = 0; x < SKEWERS; x++) {
-      const top = this.topPiece(x);
-      if (top?.kind === 'cut' && top.special !== 'none') return { from: x, to: x, detonate: true };
-    }
-
-    // Prefer a shift that stacks onto a strictly larger piece (building toward 4-3-2-1)
-    const constructive = shifts.filter((m) => {
-      const s = this.topPiece(m.from);
-      const d = this.topPiece(m.to);
-      return s !== null && d !== null && d.kind === 'cut' && s.size === d.size - 1;
-    });
-    const pool = constructive.length > 0 ? constructive : shifts;
-    return pool[this.pick(pool.length)] ?? null;
-  }
-
-  /** Emergency shuffle when zero legal moves exist (extremely rare with 5 skewers). */
-  shuffle(): void {
-    const spots: number[] = [];
-    for (let i = 0; i < CELLS; i++) {
-      const p = this.at(i).piece;
-      if (p?.kind === 'cut' && p.special === 'none') spots.push(i);
-    }
-    for (let tries = 0; tries < 80; tries++) {
-      for (const i of spots) {
-        const p = this.at(i).piece;
-        if (p) p.size = 1 + this.pick(4);
-      }
-      if (this.findClears().length === 0 && this.hint() !== null) return;
-    }
-  }
-
-  count(what: 'ash' | 'clamp' | 'flare' | 'vip'): number {
-    let n = 0;
-    for (const c of this.cells) {
-      if (what === 'ash') n += c.ash;
-      else if (c.piece?.kind === what) n++;
-    }
-    return n;
+    return events;
   }
 }
