@@ -281,7 +281,7 @@ function syncHudAndDeck(): void {
     n: cab.stageIndex + 1,
     of: cab.totalStages,
   });
-  pullsValEl.textContent = t('PULLS {n}', { n: cab.pullsLeft });
+  pullsValEl.textContent = rs.showingBonus ? t('FREE BONUS') : t('PULLS {n}', { n: cab.pullsLeft });
   pullsValEl.classList.toggle('low', cab.pullsLeft <= 3 && !rs.showingBonus);
 
   const showDeck = mode !== 'title' && mode !== 'over';
@@ -301,12 +301,12 @@ function syncHudAndDeck(): void {
     pullBtn.disabled = false;
     pullBtn.classList.add('bonus-mode');
     pullMainEl.textContent = t('SPIN BONUS');
-    pullSubEl.textContent = t('RESPINS {n}', { n: cab.bonus.respinsLeft });
+    pullSubEl.textContent = `${t('FREE BONUS')} · ${t('RESPINS {n}', { n: cab.bonus.respinsLeft })}`;
   } else if (mode === 'bonus_done' && cab.bonus !== null) {
     pullBtn.disabled = false;
     pullBtn.classList.add('collect-mode');
     pullMainEl.textContent = t('COLLECT!');
-    pullSubEl.textContent = t('COLLECT +{n}', { n: cab.bonus.totalWon });
+    pullSubEl.textContent = t('RETURN TO SLOT +{n}', { n: cab.bonus.totalWon });
   } else if (mode === 'spinning') {
     pullBtn.disabled = false;
     pullMainEl.textContent = t('STOP!');
@@ -408,19 +408,20 @@ function handlePullAction(): void {
   sfx.spin();
 
   const potIconCount = outcome.potFeeds.length;
-  const shouldTease = potIconCount >= 2 && outcome.spunCols.includes(COLS - 1);
+  const bigHitLanding = outcome.respins[0]?.hits.some((h) => h.count >= 4) === true;
+  const shouldTease = (potIconCount >= 2 || bigHitLanding) && outcome.spunCols.includes(COLS - 1);
   teaseCol = shouldTease ? COLS - 1 : -1;
   teaseTickTimer = 0;
 
-  // Snappy cabinet cadence (~0.36s total; slam-stoppable at any millisecond!)
+  // Anticipation-rich reel-by-reel stop cadence (~1.05s, or ~1.55s with tease; slam-stoppable!)
   let spinSeq = 0;
   spinTimers = [0, 0, 0, 0, 0];
   spinStoppedFlags = [true, true, true, true, true];
   for (let c = 0; c < COLS; c += 1) {
     if (outcome.spunCols.includes(c)) {
       spinSeq += 1;
-      const extra = c === teaseCol ? 0.22 : 0;
-      spinTimers[c] = 0.14 + spinSeq * 0.065 + extra;
+      const extra = c === teaseCol ? 0.48 : 0;
+      spinTimers[c] = 0.34 + spinSeq * 0.145 + extra;
       spinStoppedFlags[c] = false;
     }
   }
@@ -474,7 +475,7 @@ function startStickyRespinPlayback(steps: RespinStep[]): void {
 
 function showRespinStepLock(step: RespinStep): void {
   respinSubPhase = 'lock';
-  phaseTimer = step.step === 1 ? 0.36 : 0.42;
+  phaseTimer = step.step === 1 ? 0.56 : 0.64;
 
   rs.displayGrid = cloneDisplayGrid(step.grid);
   rs.respinningKeys = new Set();
@@ -579,7 +580,7 @@ function afterRespinsFinished(): void {
 
 function enterBrothLink(pots: readonly PotColor[]): void {
   mode = 'bonus_intro';
-  phaseTimer = 0.85;
+  phaseTimer = 1.35;
   sfx.potPop(pots.length);
   bumpShake(0.8);
   for (const p of pots) {
@@ -592,9 +593,9 @@ function enterBrothLink(pots: readonly PotColor[]): void {
       ? t('TRIPLE MEGA LINK!')
       : pots.length === 2
         ? t('DOUBLE LINK!')
-        : t('LUCK HAS ARRIVED!');
-  showBanner(headline, pots.length >= 3 ? '#ffe878' : '#ffd84d', 1.15);
-  setSpeech('tama', headline);
+        : t('BROTH LINK!');
+  showBanner(`${t('FREE BONUS')}: ${headline}`, pots.length >= 3 ? '#ffe878' : '#ffd84d', 1.45);
+  setSpeech('tama', t('TOP BOWLS POPPED! Free bonus — pulls paused!'));
   spawnTickets(12);
   syncHudAndDeck();
 }
@@ -606,7 +607,7 @@ function triggerBonusSpin(): void {
   pendingBonusSpin = outcome;
   mode = 'bonus_spin';
   rs.bonusSpinning = true;
-  phaseTimer = 0.36;
+  phaseTimer = 0.72;
   sfx.spin();
 
   if (outcome.tamaOrbs.length > 0 && cab.bonus !== null) {
@@ -620,7 +621,7 @@ function triggerBonusSpin(): void {
         toX: rect.x + rect.w / 2,
         toY: rect.y + rect.h / 2,
         t: 0,
-        duration: 0.32,
+        duration: 0.52,
         kind: 'orb',
         color: '#ffd84d',
         symbol: 'orb',
@@ -819,11 +820,11 @@ function update(dt: number): void {
         spinTimers[c] = next;
         if (next > 0) {
           anySpinning = true;
-          if (c === teaseCol && next < 0.28) {
+          if (c === teaseCol && next < 0.55) {
             teaseTickTimer -= dt;
             if (teaseTickTimer <= 0) {
-              teaseTickTimer = 0.075;
-              sfx.teaseTick(Math.round((0.28 - next) * 24));
+              teaseTickTimer = 0.085;
+              sfx.teaseTick(Math.round((0.55 - next) * 14));
             }
           }
         } else if (spinStoppedFlags[c] === false) {
@@ -875,7 +876,7 @@ function update(dt: number): void {
         }
         // Whirl ONLY the unlocked cells IN PLACE (zero drop-down!) before locking nextStep
         respinSubPhase = 'whirl';
-        phaseTimer = 0.28;
+        phaseTimer = 0.52;
         rs.respinningKeys = new Set(
           nextStep.spunCells.map(([r, c]) => `${String(r)},${String(c)}`),
         );
