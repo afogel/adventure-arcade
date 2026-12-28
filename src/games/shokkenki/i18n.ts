@@ -80,6 +80,13 @@ export const DICTS: Dicts = {
       'アリエル＆アリエルは東京中のラーメンを完食！',
     'Out of yen coins before the last ticket printed!': '最後の食券が出る前にコイン切れ！',
     'BEST CHAIN x{n} · {b} BONUSES': '最大{n}連リスピン · ボーナス{b}回',
+    'FREE BONUS': '無料ボーナス',
+    'HOLD & SPIN! Prizes stick & reset spins — fill all for GRAND!':
+      'ホールド＆スピン！景品固定で回数回復・全埋めでGRAND！',
+    'BONUS COMPLETE! Tap COLLECT to return to slot!': 'ボーナス終了！回収でスロットに戻ります！',
+    'TOP BOWLS POPPED! Free bonus — pulls paused!':
+      '上のどんぶり発動！無料ボーナス中（残り回数消費なし）',
+    'RETURN TO SLOT +{n}': 'スロットへ戻る +{n}',
   },
   ko: {
     'Shokkenki!': '쇼켄키!',
@@ -156,6 +163,14 @@ export const DICTS: Dicts = {
       '아리엘과 아리엘이 도쿄의 모든 라멘을 완식했습니다!',
     'Out of yen coins before the last ticket printed!': '마지막 식권 전에 코인이 떨어졌어요!',
     'BEST CHAIN x{n} · {b} BONUSES': '최고 x{n} 리스핀 · 보너스 {b}회',
+    'FREE BONUS': '무료 보너스',
+    'HOLD & SPIN! Prizes stick & reset spins — fill all for GRAND!':
+      '홀드&스핀! 보상이 고정되고 스핀 초기화 — 가득 채우면 GRAND!',
+    'BONUS COMPLETE! Tap COLLECT to return to slot!':
+      '보너스 완료! 획득을 눌러 슬롯으로 돌아가세요!',
+    'TOP BOWLS POPPED! Free bonus — pulls paused!':
+      '상단 그릇 발동! 무료 보너스 진행 중 (슬롯 횟수 유지)',
+    'RETURN TO SLOT +{n}': '슬롯으로 복귀 +{n}',
   },
   he: {
     'Shokkenki!': 'שוקנקי!',
@@ -233,6 +248,13 @@ export const DICTS: Dicts = {
       'אריאל ואריאל סיימו כל קערת ראמן בטוקיו!',
     'Out of yen coins before the last ticket printed!': 'נגמרו המטבעות לפני הכרטיס האחרון!',
     'BEST CHAIN x{n} · {b} BONUSES': 'שיא x{n} סיבובי נעילה · {b} בונוסים',
+    'FREE BONUS': 'בונוס חינם',
+    'HOLD & SPIN! Prizes stick & reset spins — fill all for GRAND!':
+      'נעילה וסיבוב! פרסים נשארים ומאפסים סיבובים — מלאו הכל ל-GRAND!',
+    'BONUS COMPLETE! Tap COLLECT to return to slot!': 'הבונוס הסתיים! לחצו איסוף כדי לחזור למכונה!',
+    'TOP BOWLS POPPED! Free bonus — pulls paused!':
+      'קערה התפוצצה! סבב בונוס חינם — המשיכות מושהות!',
+    'RETURN TO SLOT +{n}': 'חזרה למכונה +{n}',
   },
 };
 
