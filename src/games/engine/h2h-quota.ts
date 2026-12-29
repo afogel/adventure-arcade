@@ -71,10 +71,8 @@ function levelMessage(level: H2HQuotaLevel, percentUsed: number): string {
 export class H2HQuotaTracker {
   private readonly dailyLimit: number;
   private readonly now: () => number;
-  private readonly onThreshold?: (
-    level: Exclude<H2HQuotaLevel, 'ok'>,
-    snapshot: H2HQuotaSnapshot,
-  ) => void;
+  private readonly onThreshold?:
+    ((level: Exclude<H2HQuotaLevel, 'ok'>, snapshot: H2HQuotaSnapshot) => void) | undefined;
 
   private day: string;
   private httpRequests = 0;

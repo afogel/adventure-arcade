@@ -362,10 +362,10 @@ export class HeadToHeadClient {
       case 'room_updated':
         if (msg.room) {
           this.room = msg.room;
-          const hasPeerJoined = msg.peerJoined !== undefined && msg.peerJoined !== '';
+          const peerJoined = msg.peerJoined;
           this.handlers.onRoom?.(
             msg.room,
-            hasPeerJoined ? { peerJoined: msg.peerJoined } : undefined,
+            typeof peerJoined === 'string' && peerJoined !== '' ? { peerJoined } : undefined,
           );
           if (msg.room.players.length === 2 && !this.pc) {
             const isHost = msg.room.players[0]?.id === this.selfId;

@@ -12,12 +12,8 @@ import astroWorker from '@astrojs/cloudflare/entrypoints/server';
 
 export { ArcadeH2HRoom } from './games/engine/h2h-do';
 
-interface H2HWorkerEnv extends Env {
-  H2H_ROOM: DurableObjectNamespace;
-}
-
 export default {
-  async fetch(request: Request, env: H2HWorkerEnv, ctx: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === '/api/h2h/ws' || url.pathname === '/api/h2h/status') {
       const gameParam = url.searchParams.get('game') ?? 'pineandco';
