@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "adventure-arcade",
-  "main": "@astrojs/cloudflare/entrypoints/server",
+  "main": "./src/worker.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "binding": "ASSETS", "directory": "./dist/client" },
@@ -9,6 +9,20 @@
   // 5xx, a console.error) and alerts on them. See src/lib/log.ts for what the arcade writes.
   // Source maps are uploaded by the Cloudflare adapter, so stacks point at the real lines.
   "observability": { "enabled": true, "issues": { "enabled": true } },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "H2H_ROOM",
+        "class_name": "ArcadeH2HRoom",
+      },
+    ],
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["ArcadeH2HRoom"],
+    },
+  ],
   "d1_databases": [
     {
       "binding": "DB",
