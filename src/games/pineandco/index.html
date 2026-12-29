@@ -495,6 +495,7 @@
         border-radius: 0;
         background-size: cover;
         background-position: center;
+        image-rendering: pixelated;
         overflow: hidden;
         cursor: crosshair;
       }
@@ -610,15 +611,16 @@
       }
 
       .seat-sprites img {
-        height: 90px;
+        height: 84px;
         width: auto;
-        filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.72));
+        image-rendering: pixelated;
+        filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.55));
         transition: filter 0.15s ease;
       }
 
       .seat-node.vip .seat-sprites img {
-        height: 96px;
-        margin: 0 -10px;
+        height: 88px;
+        margin: 0 -8px;
       }
 
       .need-row {
@@ -702,10 +704,10 @@
       }
 
       .avatar img {
-        height: 76px;
+        height: 96px;
         width: auto;
         image-rendering: pixelated;
-        filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.8));
+        filter: drop-shadow(0 5px 0 rgba(0, 0, 0, 0.6));
       }
 
       .avatar.wobble img {
@@ -1026,14 +1028,14 @@
           <div class="floor-scrim"></div>
           <div class="p-counter-outline"></div>
 
-          <!-- Stations mapped directly over the 2.5D bar equipment -->
+          <!-- Stations mapped directly over the flat 2D 16-bit SNES bar map -->
           <button
             id="st-drink"
             class="station-node"
             type="button"
-            style="left: 24%; top: 27%"
+            style="left: 28%; top: 24%"
             data-x="28"
-            data-y="35"
+            data-y="32"
           >
             ⚗️ DRINK LAB
           </button>
@@ -1041,9 +1043,9 @@
             id="st-water"
             class="station-node"
             type="button"
-            style="left: 41%; top: 36%"
-            data-x="42"
-            data-y="43"
+            style="left: 47%; top: 43%"
+            data-x="47"
+            data-y="46"
           >
             💧 WATER
           </button>
@@ -1051,9 +1053,9 @@
             id="st-board"
             class="station-node"
             type="button"
-            style="left: 50%; top: 24%"
+            style="left: 50%; top: 18%"
             data-x="50"
-            data-y="35"
+            data-y="32"
           >
             📋 SIGN
           </button>
@@ -1061,9 +1063,9 @@
             id="st-food"
             class="station-node"
             type="button"
-            style="left: 69%; top: 26%"
-            data-x="62"
-            data-y="35"
+            style="left: 69%; top: 20%"
+            data-x="69"
+            data-y="32"
           >
             🍢 KITCHEN
           </button>
@@ -1071,13 +1073,13 @@
             id="st-gacha"
             class="station-node"
             type="button"
-            style="left: 11%; top: 61%"
-            data-x="28"
-            data-y="56"
+            style="left: 12%; top: 58%"
+            data-x="24"
+            data-y="58"
           >
             🎰 GACHA
           </button>
-          <div class="station-node checkered" style="left: 88%; top: 76%; pointer-events: none">
+          <div class="station-node checkered" style="left: 82%; top: 82%; pointer-events: none">
             IN/OUT
           </div>
 
