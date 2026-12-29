@@ -1,9 +1,14 @@
 /**
- * Pine & Co: Seoul Rush — Head-to-head bartender game for Gangnam's Pine & Co speakeasy.
- * Uses the shared engine `arcade.ts` for scores/navigation and `h2h.ts` for live WebRTC 1v1 races.
- * Features the authentic 6x22 rainbow-bordered mechanical split-flap board that animates whenever
- * a new achievement is unlocked, plus the iconic flip-lamp service light (guests turn the amber
- * lamp upside-down to RED when asking for service).
+ * Pine & Co: Seoul Rush — Head-to-head bartender tournament game for Gangnam's Pine & Co.
+ *
+ * Balance 4 time-gated tasks per customer:
+ *   1. Drinks   -> Profit (₩) + Instagram posts (flaming/photogenic pours)
+ *   2. Food     -> Profit (₩) + Compliments
+ *   3. Requests -> Red flip-lamp, Pine Gacha, PLAY OUR MENU QR, luggage seating -> IG + Compliments
+ *   4. Chatting -> Warm hospitality, Korea tips for Ariel & Arielle -> Compliments + Shot charge
+ *
+ * Uses the shared engine `arcade.ts` for scores and `h2h.ts` (Cloudflare SQLite Durable Object
+ * signaling + direct WebRTC DataChannel) for live 1v1 races with free-plan quota alerts.
  */
 import { leaveGame, reportPlaying, reportScore } from '../engine/arcade';
 import {
@@ -16,221 +21,139 @@ import {
 import { ASSETS } from './assets.js';
 import { t } from './i18n';
 
-interface Ingredient {
+interface DrinkItem {
   id: string;
   name: string;
   kr: string;
-  icon: string;
+  priceKrw: number;
+  timeSec: number;
+  igChance: number;
 }
 
-interface Drink {
+interface FoodItem {
   id: string;
   name: string;
-  kr: string;
-  price: string;
-  points: number;
-  method: 'flame' | 'shake' | 'stir';
-  ingredients: [string, string, string];
-  tag: string;
-  note: string;
+  priceKrw: number;
+  timeSec: number;
+}
+
+interface RequestItem {
+  id: string;
+  name: string;
+  timeSec: number;
+  igBonus: number;
+  compBonus: number;
 }
 
 interface Patron {
   id: string;
   name: string;
-  vibe: string;
   avatar: string;
   patience: number;
-  wantsGame: boolean;
 }
 
-interface BarGame {
-  id: string;
-  name: string;
-  icon: string;
-  bonus: number;
-  tip: string;
+interface SeatTask {
+  drink: DrinkItem | null;
+  food: FoodItem | null;
+  request: RequestItem | null;
+  wantsChat: boolean;
 }
 
 interface Seat {
   isVip: boolean;
   needsBriefing: boolean;
-  /** Guests flip their table lamp upside-down (red) to request service. */
   lampRed: boolean;
   patron: Patron;
-  drink: Drink;
-  game: BarGame | null;
+  tasks: SeatTask;
   maxPatience: number;
   patienceLeft: number;
 }
 
-const INGREDIENTS: Ingredient[] = [
-  { id: 'nuruk', name: 'Nuruk', kr: '누룩', icon: '🌾' },
-  { id: 'whisky', name: 'Whisky', kr: '위스키', icon: '🥃' },
-  { id: 'barley', name: 'Flame', kr: '보리불', icon: '🔥' },
-  { id: 'tequila', name: 'Tequila', kr: '데킬라', icon: '🌵' },
-  { id: 'kimchi', name: 'Kimchi', kr: '백김치', icon: '🥬' },
-  { id: 'sweetpotato', name: 'Goguma', kr: '고구마', icon: '🍠' },
-  { id: 'corn', name: 'Corn Milk', kr: '옥수수', icon: '🌽' },
-  { id: 'citrus', name: 'Citrus', kr: '유자', icon: '🍋' },
-  { id: 'soboro', name: 'Soboro', kr: '소보로', icon: '🥐' },
-  { id: 'cacao', name: 'Cacao', kr: '카카오', icon: '🍫' },
-  { id: 'rosemary', name: 'Rosemary', kr: '로즈마리', icon: '🌿' },
-  { id: 'ginger', name: 'Ginger', kr: '생강꿀', icon: '🍯' },
-  { id: 'hops', name: 'Hops', kr: '홉', icon: '🍺' },
-  { id: 'yogurt', name: 'Yogurt', kr: '요거트', icon: '🥛' },
-  { id: 'omija', name: 'Omija', kr: '오미자', icon: '🫐' },
-  { id: 'sorbet', name: 'Sorbet', kr: '소르베', icon: '❄️' },
-];
+interface ActiveTask {
+  seatIdx: number;
+  kind: 'drink' | 'food' | 'request' | 'chat';
+  label: string;
+  durationSec: number;
+  elapsedSec: number;
+}
 
-const DEFAULT_DRINK: Drink = {
+const DEFAULT_DRINK: DrinkItem = {
   id: 'nuruk',
   name: 'Nuruk',
   kr: '누룩',
-  price: '₩26,000',
-  points: 180,
-  method: 'flame',
-  ingredients: ['nuruk', 'whisky', 'barley'],
-  tag: 'Signature',
-  note: 'Toasted barley highball with blue-flame aroma bowl.',
+  priceKrw: 26_000,
+  timeSec: 2.8,
+  igChance: 0.9,
 };
 
-const DRINKS: Drink[] = [
+const DRINKS: DrinkItem[] = [
   DEFAULT_DRINK,
   {
     id: 'any-love-corn',
     name: 'Any Love Corn',
     kr: '옥수수',
-    price: '₩26,000',
-    points: 170,
-    method: 'shake',
-    ingredients: ['tequila', 'corn', 'citrus'],
-    tag: 'Adventurous',
-    note: 'Roasted corn milk & tequila topped with edible citrus ants.',
+    priceKrw: 26_000,
+    timeSec: 2.4,
+    igChance: 0.85,
   },
   {
     id: 'kimchi',
     name: 'Kimchi Cocktail',
     kr: '김치',
-    price: '₩26,000',
-    points: 175,
-    method: 'shake',
-    ingredients: ['tequila', 'kimchi', 'sweetpotato'],
-    tag: 'Seoul Classic',
-    note: 'Clip-garnished clear-ice highball with squeeze-bottle foam.',
+    priceKrw: 26_000,
+    timeSec: 2.6,
+    igChance: 0.7,
   },
-  {
-    id: 'soboro',
-    name: 'Soboro',
-    kr: '소보로',
-    price: '₩25,000',
-    points: 165,
-    method: 'stir',
-    ingredients: ['whisky', 'soboro', 'cacao'],
-    tag: 'Bakery Twist',
-    note: 'Seoul bakery Boulevardier with nutty soboro streusel.',
-  },
-  {
-    id: 'bada',
-    name: 'Bada',
-    kr: '바다',
-    price: '₩26,000',
-    points: 160,
-    method: 'flame',
-    ingredients: ['tequila', 'rosemary', 'ginger'],
-    tag: 'Smoky Sour',
-    note: 'Smoked rosemary tequila & ginger honey.',
-  },
+  { id: 'soboro', name: 'Soboro', kr: '소보로', priceKrw: 25_000, timeSec: 2.2, igChance: 0.5 },
+  { id: 'bada', name: 'Bada', kr: '바다', priceKrw: 26_000, timeSec: 2.5, igChance: 0.75 },
   {
     id: 'hop-tini',
     name: 'Hop-Tini',
     kr: '홉티니',
-    price: '₩26,000',
-    points: 155,
-    method: 'stir',
-    ingredients: ['hops', 'citrus', 'yogurt'],
-    tag: 'Crisp',
-    note: 'Clarified hop martini on a black coaster with red pine tab.',
+    priceKrw: 26_000,
+    timeSec: 2.0,
+    igChance: 0.45,
   },
+  { id: 'yogurt', name: 'Yogurt', kr: '요거트', priceKrw: 26_000, timeSec: 2.1, igChance: 0.5 },
   {
     id: 'omija',
     name: 'Omija Royal',
     kr: '오미자',
-    price: '₩120,000',
-    points: 260,
-    method: 'stir',
-    ingredients: ['omija', 'nuruk', 'barley'],
-    tag: 'Collector',
-    note: 'Rare five-flavor Korean magnolia berry centerpiece.',
-  },
-  {
-    id: 'yogurt',
-    name: 'Yogurt',
-    kr: '요거트',
-    price: '₩26,000',
-    points: 150,
-    method: 'shake',
-    ingredients: ['yogurt', 'citrus', 'sorbet'],
-    tag: 'Welcome',
-    note: 'Cultured yogurt sour finished with LN2 wine sorbet.',
+    priceKrw: 120_000,
+    timeSec: 3.8,
+    igChance: 1.0,
   },
 ];
 
-const DEFAULT_PATRON: Patron = {
-  id: 'minji',
-  name: 'Min-ji',
-  vibe: 'Seoul Regular',
-  avatar: '👩🏻‍💼',
-  patience: 32,
-  wantsGame: true,
-};
+const FOOD_MENU: FoodItem[] = [
+  { id: 'snacks', name: 'Puffed Corn & Chips', priceKrw: 12_000, timeSec: 1.5 },
+  { id: 'ramen', name: 'Late-Night Ramen', priceKrw: 20_000, timeSec: 2.6 },
+  { id: 'skewers', name: 'Sake Chicken Skewers', priceKrw: 25_000, timeSec: 2.9 },
+  { id: 'pork', name: 'Pork Cheek Steak', priceKrw: 30_000, timeSec: 3.2 },
+];
+
+const REQUESTS: RequestItem[] = [
+  { id: 'lamp', name: 'Flip Red Lamp', timeSec: 1.1, igBonus: 0, compBonus: 1 },
+  { id: 'gacha', name: 'Pine Gacha Spin', timeSec: 1.8, igBonus: 1, compBonus: 1 },
+  { id: 'qr', name: 'PLAY OUR MENU QR', timeSec: 1.6, igBonus: 1, compBonus: 1 },
+  { id: 'sorbet', name: 'Welcome Wine Sorbet', timeSec: 1.4, igBonus: 1, compBonus: 2 },
+];
+
+const DEFAULT_PATRON: Patron = { id: 'minji', name: 'Min-ji', avatar: '👩🏻‍💼', patience: 40 };
 
 const PATRONS: Patron[] = [
   DEFAULT_PATRON,
-  {
-    id: 'hyun',
-    name: 'Hyun-woo',
-    vibe: 'Date Night',
-    avatar: '🧑🏻‍🎨',
-    patience: 30,
-    wantsGame: false,
-  },
-  { id: 'hana', name: 'Hana', vibe: 'After Work', avatar: '👩🏻', patience: 31, wantsGame: true },
-  { id: 'juno', name: 'Juno', vibe: 'Cocktail Nerd', avatar: '🧔🏻', patience: 29, wantsGame: true },
-  { id: 'sora', name: 'Sora', vibe: 'Apgujeong', avatar: '👩🏻‍🎤', patience: 28, wantsGame: false },
-];
-
-const DEFAULT_GAME: BarGame = {
-  id: 'gacha',
-  name: 'Pine Gacha',
-  icon: '🎰',
-  bonus: 140,
-  tip: 'Cranked the merch-wall gacha!',
-};
-
-const BAR_GAMES: BarGame[] = [
-  DEFAULT_GAME,
-  {
-    id: 'qr',
-    name: 'PLAY OUR MENU QR',
-    icon: '🕹️',
-    bonus: 120,
-    tip: 'Guided guests via the amber-lamp QR menu!',
-  },
-  {
-    id: 'dice',
-    name: 'High-Low Dice',
-    icon: '🎲',
-    bonus: 135,
-    tip: 'Rolled Gangnam High-Low!',
-  },
+  { id: 'hyun', name: 'Hyun-woo', avatar: '🧑🏻‍🎨', patience: 38 },
+  { id: 'hana', name: 'Hana', avatar: '👩🏻', patience: 42 },
+  { id: 'juno', name: 'Juno', avatar: '🧔🏻', patience: 37 },
+  { id: 'sora', name: 'Sora', avatar: '👩🏻‍🎤', patience: 39 },
 ];
 
 const DEFAULT_BRIEFING = {
   q: '“We just landed with suitcases — where should we sit?”',
-  ok: 'Check bags by the checkered door & sit at the ㅍ counter!',
+  ok: 'Stash bags in the checkered vestibule & sit at the ㅍ counter!',
   bad: 'Leave them blocking the dark stairwell.',
-  tip: 'Luggage goes safely in the checkered vestibule; guests sit along the P-shaped counter.',
+  tip: 'Luggage goes in the checkered vestibule; guests sit along the P-shaped counter.',
 };
 
 const BRIEFINGS = [
@@ -242,28 +165,27 @@ const BRIEFINGS = [
     tip: 'Say Geonbae! (건배) whenever you share a shot with the counter.',
   },
   {
-    q: '“Why does the menu mention ants & white kimchi?”',
-    ok: 'Lab-crafted Korean twists: citrus ants & sweet potato foam!',
-    bad: 'A typo on the menu.',
-    tip: 'Pine & Co pairs rotovap science with playful Korean pantry flavors.',
-  },
-  {
     q: '“Why did that table flip their lamp upside-down so it glows red?”',
-    ok: 'That’s how you call a bartender over at Pine & Co!',
+    ok: 'That’s how you ask for service at Pine & Co!',
     bad: 'The power went out in Gangnam.',
-    tip: 'Guests flip their glowing amber lamp upside-down to red to summon service — tap them to flip it back!',
+    tip: 'Guests flip their glowing amber lamp upside-down to red to summon a bartender!',
   },
 ];
 
 const RAINBOW = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#a855f7', '#ec4899'];
 
 const BOTS = {
-  easy: { name: 'Rookie Min', interval: 5200, mult: 0.85 },
-  normal: { name: 'Bartender Patt', interval: 3600, mult: 1.05 },
-  pro: { name: 'Master Joe', interval: 2600, mult: 1.25 },
+  easy: { name: 'Rookie Min', interval: 4200, minPts: 140, maxPts: 240 },
+  normal: { name: 'Bartender Patt', interval: 3100, minPts: 210, maxPts: 340 },
+  pro: { name: 'Master Joe', interval: 2400, minPts: 280, maxPts: 420 },
 } as const;
 
 type BotTier = keyof typeof BOTS;
+
+// Conversion rules: Profit (₩), Instagram posts, and Compliments -> Tournament Points
+const POINTS_PER_1K_KRW = 10;
+const POINTS_PER_IG = 160;
+const POINTS_PER_COMPLIMENT = 120;
 
 function byId(id: string): HTMLElement {
   const el = document.getElementById(id);
@@ -281,6 +203,10 @@ function byButton(id: string): HTMLButtonElement {
 
 function byImage(id: string): HTMLImageElement {
   return byId(id) as HTMLImageElement;
+}
+
+function formatKrw(amount: number): string {
+  return `₩${amount.toLocaleString('en-US')}`;
 }
 
 class SplitFlapBoard {
@@ -330,7 +256,7 @@ class SplitFlapBoard {
           tile.textContent = ch;
           continue;
         }
-        const delay = (idx * 8 + c) * 26;
+        const delay = (idx * 8 + c) * 24;
         const tId = window.setTimeout(() => {
           tile.classList.remove('flipping');
           void tile.getBoundingClientRect();
@@ -340,25 +266,6 @@ class SplitFlapBoard {
         this.timers.push(tId);
       }
     });
-  }
-}
-
-let audioCtx: AudioContext | null = null;
-function beep(freq: number, dur = 0.09, type: OscillatorType = 'triangle', gain = 0.06): void {
-  try {
-    audioCtx ??= new AudioContext();
-    const osc = audioCtx.createOscillator();
-    const g = audioCtx.createGain();
-    osc.type = type;
-    osc.frequency.value = freq;
-    g.gain.setValueAtTime(gain, audioCtx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
-    osc.connect(g);
-    g.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + dur + 0.02);
-  } catch {
-    /* audio optional */
   }
 }
 
@@ -382,29 +289,34 @@ const state = {
   running: false,
   pausedModal: false,
   rng: createSeededRng(1001),
-  score: 0,
-  streak: 1,
-  drinksServed: 0,
-  gamesIntro: 0,
-  shotsTaken: 0,
-  perfects: 0,
-  shotCharge: 35,
+
+  // Tournament reward currencies -> total points
+  profitKrw: 0,
+  igPosts: 0,
+  compliments: 0,
   rivalScore: 0,
+  shotCharge: 35,
+
   seats: [null, null, null] as (Seat | null)[],
   selectedSeat: 0 as number | null,
-  selectedIng: [] as string[],
+  activeTask: null as ActiveTask | null,
   vipSpawned: false,
-  vipServed: false,
-  techActive: false,
-  needlePos: 0,
-  needleDir: 1,
-  needleRaf: 0,
+  vipCompleted: false,
+
   tickId: 0,
   botId: 0,
   syncId: 0,
   achievements: new Set<string>(),
   selfReady: false,
 };
+
+function computeScore(): number {
+  return (
+    Math.floor(state.profitKrw / 1000) * POINTS_PER_1K_KRW +
+    state.igPosts * POINTS_PER_IG +
+    state.compliments * POINTS_PER_COMPLIMENT
+  );
+}
 
 function showScreen(name: 'home' | 'lobby' | 'game' | 'results'): void {
   for (const s of ['home', 'lobby', 'game', 'results'] as const) {
@@ -423,15 +335,13 @@ function toast(text: string): void {
   wrap.appendChild(el);
   window.setTimeout(() => {
     if (el.parentElement === wrap) el.remove();
-  }, 1600);
+  }, 1500);
 }
 
 function unlockAchievement(id: string, l1: string, l2: string, l3: string): void {
   if (state.achievements.has(id)) return;
   state.achievements.add(id);
   board.setMessage(l1, l2, l3, true);
-  beep(880, 0.14, 'triangle', 0.08);
-  beep(1320, 0.18, 'sine', 0.06);
   toast(`🏆 ${l2}`);
 }
 
@@ -480,7 +390,7 @@ const h2h = new HeadToHeadClient({
           : s === 'connecting'
             ? 'Negotiating WebRTC link...'
             : s === 'fallback'
-              ? 'Live relay fallback active'
+              ? 'Live Durable Object relay active'
               : 'WebRTC link: waiting for second bartender';
     },
     onMatchStart: (msg) => {
@@ -531,17 +441,18 @@ function renderRoom(room: H2HRoom): void {
 function spawnPatron(idx: number): void {
   const patron = PATRONS[Math.floor(state.rng() * PATRONS.length)] ?? DEFAULT_PATRON;
   const drink = DRINKS[Math.floor(state.rng() * DRINKS.length)] ?? DEFAULT_DRINK;
-  const game =
-    patron.wantsGame || state.rng() < 0.35
-      ? (BAR_GAMES[Math.floor(state.rng() * BAR_GAMES.length)] ?? null)
-      : null;
+  const food =
+    state.rng() < 0.65 ? (FOOD_MENU[Math.floor(state.rng() * FOOD_MENU.length)] ?? null) : null;
+  const request =
+    state.rng() < 0.6 ? (REQUESTS[Math.floor(state.rng() * REQUESTS.length)] ?? null) : null;
+  const wantsChat = state.rng() < 0.7;
+
   state.seats[idx] = {
     isVip: false,
     needsBriefing: false,
-    lampRed: true, // Flipped upside-down glowing red when requesting service!
+    lampRed: request?.id === 'lamp' || state.rng() < 0.45,
     patron,
-    drink,
-    game,
+    tasks: { drink, food, request, wantsChat },
     maxPatience: patron.patience,
     patienceLeft: patron.patience,
   };
@@ -555,23 +466,140 @@ function spawnVip(): void {
     isVip: true,
     needsBriefing: true,
     lampRed: true,
-    patron: {
-      id: 'ariels',
-      name: 'Ariel & Arielle',
-      vibe: '✈️ Fresh from Airport',
-      avatar: '🧳',
-      patience: 48,
-      wantsGame: true,
+    patron: { id: 'ariels', name: 'Ariel & Arielle', avatar: '🧳', patience: 56 },
+    tasks: {
+      drink: DEFAULT_DRINK,
+      food: FOOD_MENU[2] ?? null, // Sake Chicken Skewers
+      request: REQUESTS[3] ?? null, // Welcome Wine Sorbet
+      wantsChat: true,
     },
-    drink: DEFAULT_DRINK,
-    game: DEFAULT_GAME,
-    maxPatience: 48,
-    patienceLeft: 48,
+    maxPatience: 56,
+    patienceLeft: 56,
   };
   unlockAchievement('vip-arrive', 'VIP ARRIVAL', 'HAPPY HONEYMOON', 'ARIELS HAVE LANDED');
   byId('ticker').textContent =
-    '🔴 Red lamp at VIP seat! Ariel & Arielle arrived with suitcases — tap to flip lamp & seat!';
+    '✈️ Ariel & Arielle arrived with suitcases! Tap them to seat & explain Korea!';
   renderSeats();
+}
+
+function isSeatComplete(seat: Seat): boolean {
+  return (
+    !seat.needsBriefing &&
+    seat.tasks.drink === null &&
+    seat.tasks.food === null &&
+    seat.tasks.request === null &&
+    !seat.tasks.wantsChat
+  );
+}
+
+function startTask(kind: ActiveTask['kind']): void {
+  if (!state.running || state.pausedModal || state.activeTask !== null) return;
+  const idx = state.selectedSeat;
+  if (idx === null) return;
+  const seat = state.seats[idx];
+  if (!seat || seat.needsBriefing) return;
+
+  if (kind === 'drink' && seat.tasks.drink) {
+    state.activeTask = {
+      seatIdx: idx,
+      kind,
+      label: `🍸 Pouring ${seat.tasks.drink.name}...`,
+      durationSec: seat.tasks.drink.timeSec,
+      elapsedSec: 0,
+    };
+  } else if (kind === 'food' && seat.tasks.food) {
+    state.activeTask = {
+      seatIdx: idx,
+      kind,
+      label: `🍢 Plating ${seat.tasks.food.name}...`,
+      durationSec: seat.tasks.food.timeSec,
+      elapsedSec: 0,
+    };
+  } else if (kind === 'request' && seat.tasks.request) {
+    state.activeTask = {
+      seatIdx: idx,
+      kind,
+      label: `🔴 ${seat.tasks.request.name}...`,
+      durationSec: seat.tasks.request.timeSec,
+      elapsedSec: 0,
+    };
+  } else if (kind === 'chat' && seat.tasks.wantsChat) {
+    state.activeTask = {
+      seatIdx: idx,
+      kind,
+      label: `💬 Chatting with ${seat.patron.name}...`,
+      durationSec: 1.7,
+      elapsedSec: 0,
+    };
+  }
+  renderActionDock();
+}
+
+function completeActiveTask(): void {
+  const task = state.activeTask;
+  state.activeTask = null;
+  byId('busy-bar').hidden = true;
+  if (!task) return;
+
+  const seat = state.seats[task.seatIdx];
+  if (!seat) return;
+
+  if (task.kind === 'drink' && seat.tasks.drink) {
+    const d = seat.tasks.drink;
+    state.profitKrw += d.priceKrw;
+    const gotIg = state.rng() < d.igChance;
+    if (gotIg) state.igPosts += 1;
+    seat.tasks.drink = null;
+    toast(`🍸 ${d.name}: +${formatKrw(d.priceKrw)}${gotIg ? ' +📸' : ''}`);
+    if (state.profitKrw >= 100_000) {
+      unlockAchievement('profit-100k', 'PROFIT GOAL', '100K KRW NIGHT', 'BUSINESS BOOMING');
+    }
+  } else if (task.kind === 'food' && seat.tasks.food) {
+    const f = seat.tasks.food;
+    state.profitKrw += f.priceKrw;
+    state.compliments += 1;
+    seat.tasks.food = null;
+    toast(`🍢 ${f.name}: +${formatKrw(f.priceKrw)} +💬`);
+  } else if (task.kind === 'request' && seat.tasks.request) {
+    const req = seat.tasks.request;
+    seat.lampRed = false;
+    state.igPosts += req.igBonus;
+    state.compliments += req.compBonus;
+    seat.tasks.request = null;
+    toast(`✅ ${req.name} done! +${String(req.compBonus)}💬`);
+    if (state.igPosts >= 3) {
+      unlockAchievement('ig-viral', 'GOING VIRAL', '3+ IG POSTS', 'GANGNAM FAMOUS');
+    }
+  } else if (task.kind === 'chat' && seat.tasks.wantsChat) {
+    seat.tasks.wantsChat = false;
+    state.compliments += seat.isVip ? 2 : 1;
+    state.shotCharge = Math.min(100, state.shotCharge + 35);
+    seat.patienceLeft = Math.min(seat.maxPatience, seat.patienceLeft + 10);
+    toast(`💬 Loved the chat! +${seat.isVip ? '2' : '1'} compliments`);
+    if (state.compliments >= 5) {
+      unlockAchievement('top-host', 'HOSPITALITY', '5 COMPLIMENTS', 'BEST BARTENDER');
+    }
+  }
+
+  if (isSeatComplete(seat)) {
+    if (seat.isVip) {
+      state.vipCompleted = true;
+      state.igPosts += 2;
+      state.compliments += 2;
+      unlockAchievement('vip-done', 'HONEYMOON VIP', 'ARIELS HAPPY!', '2 IG + 2 COMP!');
+    } else {
+      state.compliments += 1;
+      byId('ticker').textContent = `${seat.patron.name} left smiling! New guest seated.`;
+    }
+    spawnPatron(task.seatIdx);
+  }
+
+  if (state.mode === 'pvp') {
+    h2h.sendGameEvent({ kind: 'sync', score: computeScore() });
+  }
+  updateHud();
+  renderSeats();
+  renderActionDock();
 }
 
 function renderSeats(): void {
@@ -584,179 +612,80 @@ function renderSeats(): void {
     btn.className =
       'patron-card' + (state.selectedSeat === idx ? ' selected' : '') + (seat.isVip ? ' vip' : '');
     const pct = Math.max(0, Math.min(100, (seat.patienceLeft / seat.maxPatience) * 100));
-    const lampClass = seat.lampRed ? 'table-lamp red' : 'table-lamp';
-    const orderLabel = seat.needsBriefing
-      ? '🔴 Tap to flip lamp, seat & explain Korea!'
-      : `${seat.drink.name} (${seat.drink.kr})${seat.game ? ` · ${seat.game.icon}` : ''}`;
+    const chips: string[] = [];
+    if (seat.needsBriefing) chips.push('<span class="need-chip req">🧳 Seat &amp; Explain</span>');
+    if (seat.tasks.drink) {
+      chips.push(`<span class="need-chip drink">🍸 ${seat.tasks.drink.name}</span>`);
+    }
+    if (seat.tasks.food) {
+      chips.push(`<span class="need-chip food">🍢 ${seat.tasks.food.name}</span>`);
+    }
+    if (seat.tasks.request) {
+      chips.push(`<span class="need-chip req">🔴 ${seat.tasks.request.name}</span>`);
+    }
+    if (seat.tasks.wantsChat) chips.push('<span class="need-chip chat">💬 Chat</span>');
+
     btn.innerHTML = `
       <div class="patron-top">
         <span class="lamp-indicator">
-          <span class="${lampClass}" title="${seat.lampRed ? 'Service requested (red lamp)' : 'Lamp upright (being served)'}"></span>
+          <span class="${seat.lampRed ? 'table-lamp red' : 'table-lamp'}"></span>
           ${seat.patron.avatar} ${seat.patron.name}
         </span>
-        <span style="font-size:11px;color:var(--muted)">${seat.drink.price}</span>
+        <span style="font-size:10px;color:var(--muted)">${String(Math.ceil(seat.patienceLeft))}s</span>
       </div>
-      <div class="order-text">${orderLabel}</div>
+      <div class="need-chips">${chips.join('')}</div>
       <div class="patience"><div class="patience-fill" style="width:${String(pct)}%"></div></div>
     `;
     btn.addEventListener('click', () => {
-      if (state.techActive) return;
-      // Flip the red service lamp back upright to warm amber!
-      if (seat.lampRed) {
-        seat.lampRed = false;
-        beep(640, 0.06, 'triangle', 0.05);
-      }
       if (seat.isVip && seat.needsBriefing) {
         openVipModal(idx);
         return;
       }
       state.selectedSeat = idx;
-      state.selectedIng = [];
       renderSeats();
-      renderStation();
+      renderActionDock();
     });
     el.appendChild(btn);
   });
-
-  const shotBtn = byButton('btn-shot');
-  shotBtn.disabled = !state.running || state.shotCharge < 100;
-  byId('shot-pct').textContent = `${String(Math.floor(state.shotCharge))}%`;
-  const active = state.selectedSeat !== null ? state.seats[state.selectedSeat] : null;
-  byButton('btn-game').disabled = !state.running || !active?.game || active.needsBriefing;
 }
 
-function renderStation(): void {
+function renderActionDock(): void {
   const seat = state.selectedSeat !== null ? state.seats[state.selectedSeat] : null;
-  const pills = byId('recipe-pills');
-  const slots = byId('mix-slots');
-  const grid = byId('ing-grid');
+  const busy = state.activeTask !== null;
 
   if (!seat || seat.needsBriefing) {
-    byId('drink-tag').textContent = 'SELECT A GUEST';
-    byId('drink-name').textContent = 'Tap a Red-Lamp Patron';
-    pills.innerHTML = '';
-    slots.innerHTML =
-      '<div class="mix-slot">1</div><div class="mix-slot">2</div><div class="mix-slot">3</div>';
+    byId('sel-tag').textContent = 'SELECT A GUEST';
+    byId('sel-name').textContent = 'Tap a Patron Seat';
+    byButton('act-drink').disabled = true;
+    byButton('act-food').disabled = true;
+    byButton('act-req').disabled = true;
+    byButton('act-chat').disabled = true;
   } else {
-    byId('drink-tag').textContent = `${seat.drink.tag} · ${seat.drink.method.toUpperCase()}`;
-    byId('drink-name').textContent = `${seat.drink.name} (${seat.drink.kr})`;
-    byId('drink-note').textContent = seat.drink.note;
-    pills.innerHTML = seat.drink.ingredients
-      .map((id) => {
-        const ing = INGREDIENTS.find((x) => x.id === id);
-        const ok = state.selectedIng.includes(id);
-        return `<span class="pill${ok ? ' ok' : ''}">${ing?.icon ?? ''} ${ing?.name ?? id}</span>`;
-      })
-      .join('');
-    slots.innerHTML = [0, 1, 2]
-      .map((i) => {
-        const id = state.selectedIng[i];
-        const ing = id !== undefined && id !== '' ? INGREDIENTS.find((x) => x.id === id) : null;
-        return ing
-          ? `<div class="mix-slot filled">${ing.icon} ${ing.name}</div>`
-          : `<div class="mix-slot">${String(i + 1)}</div>`;
-      })
-      .join('');
+    byId('sel-tag').textContent = seat.isVip ? 'VIP ARRIVAL' : 'ACTIVE TABLE';
+    byId('sel-name').textContent = `${seat.patron.avatar} ${seat.patron.name}`;
+
+    const d = seat.tasks.drink;
+    byButton('act-drink').disabled = busy || d === null;
+    byId('act-drink-meta').textContent = d
+      ? `${d.name} · ${formatKrw(d.priceKrw)} · ${String(d.timeSec)}s`
+      : 'Served ✓';
+
+    const f = seat.tasks.food;
+    byButton('act-food').disabled = busy || f === null;
+    byId('act-food-meta').textContent = f
+      ? `${f.name} · ${formatKrw(f.priceKrw)} · ${String(f.timeSec)}s`
+      : 'Served ✓';
+
+    const r = seat.tasks.request;
+    byButton('act-req').disabled = busy || r === null;
+    byId('act-req-meta').textContent = r ? `${r.name} · ${String(r.timeSec)}s` : 'Done ✓';
+
+    byButton('act-chat').disabled = busy || !seat.tasks.wantsChat;
+    byId('act-chat-meta').textContent = seat.tasks.wantsChat ? '1.7s · +Compliment' : 'Chatted ✓';
   }
 
-  const needed = new Set(seat && !seat.needsBriefing ? seat.drink.ingredients : []);
-  grid.innerHTML = '';
-  for (const ing of INGREDIENTS) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'ing-btn' + (needed.has(ing.id) ? ' needed' : '');
-    b.innerHTML = `<span>${ing.icon}</span><strong>${ing.name}</strong>`;
-    b.addEventListener('click', () => {
-      pickIngredient(ing.id);
-    });
-    grid.appendChild(b);
-  }
-}
-
-function pickIngredient(id: string): void {
-  if (!state.running || state.pausedModal || state.techActive) return;
-  const seat = state.selectedSeat !== null ? state.seats[state.selectedSeat] : null;
-  if (!seat || seat.needsBriefing) return;
-  if (state.selectedIng.includes(id)) return;
-  if (!seat.drink.ingredients.includes(id)) {
-    beep(180, 0.14, 'sawtooth', 0.05);
-    toast('Wrong ingredient!');
-    state.streak = 1;
-    return;
-  }
-  beep(520, 0.07, 'sine', 0.05);
-  state.selectedIng.push(id);
-  renderStation();
-  if (state.selectedIng.length === 3) startTechnique(seat);
-}
-
-function startTechnique(seat: Seat): void {
-  state.techActive = true;
-  state.needlePos = 0;
-  state.needleDir = 1;
-  byId('tech-box').hidden = false;
-  byId('tech-title').textContent =
-    seat.drink.method === 'flame'
-      ? '🔥 Flame the Barley Bowl!'
-      : seat.drink.method === 'shake'
-        ? '🍸 Hard-Shake!'
-        : '🥄 Silky Stir!';
-  const step = (): void => {
-    if (!state.techActive) return;
-    state.needlePos += state.needleDir * 1.65;
-    if (state.needlePos >= 100 || state.needlePos <= 0) state.needleDir *= -1;
-    const clamped = Math.max(0, Math.min(100, state.needlePos));
-    byId('needle').style.left = `calc(${String(clamped)}% - 2px)`;
-    state.needleRaf = requestAnimationFrame(step);
-  };
-  state.needleRaf = requestAnimationFrame(step);
-}
-
-function lockTechnique(): void {
-  if (!state.techActive || state.selectedSeat === null) return;
-  const idx = state.selectedSeat;
-  const seat = state.seats[idx];
-  state.techActive = false;
-  cancelAnimationFrame(state.needleRaf);
-  byId('tech-box').hidden = true;
-  if (!seat) return;
-
-  const perfect = state.needlePos >= 36 && state.needlePos <= 64;
-  let pts = seat.drink.points;
-  if (perfect) {
-    pts = Math.round(pts * 1.45);
-    state.perfects += 1;
-  }
-  if (seat.isVip) {
-    pts += 300;
-    state.vipServed = true;
-    unlockAchievement('vip-served', 'HONEYMOON POUR', 'FLAMING NURUK', 'ARIELS LOVE IT!');
-  }
-  const gained = Math.round(pts * (1 + (state.streak - 1) * 0.25));
-  state.score += gained;
-  state.drinksServed += 1;
-  state.streak = Math.min(5, state.streak + 1);
-  state.shotCharge = Math.min(100, state.shotCharge + (perfect ? 38 : 26));
-  beep(880, 0.16, 'sine', 0.08);
-  toast(perfect ? `PERFECT! +${String(gained)}` : `Served! +${String(gained)}`);
-
-  if (state.drinksServed === 1) {
-    unlockAchievement('first-pour', 'ACHIEVEMENT', 'FIRST POUR', 'GANGNAM OPENED');
-  } else if (state.drinksServed >= 5) {
-    unlockAchievement('five-drinks', 'ACHIEVEMENT', 'FIVE STAR BAR', 'SHAKING HOT!');
-  }
-  if (state.perfects >= 3) {
-    unlockAchievement('flame-master', 'ACHIEVEMENT', 'BARLEY FLAME', 'MASTER MIXER!');
-  }
-
-  if (state.mode === 'pvp') {
-    h2h.sendGameEvent({ kind: 'sync', score: state.score, drinks: state.drinksServed });
-  }
-  state.selectedIng = [];
-  spawnPatron(idx);
-  updateHud();
-  renderSeats();
-  renderStation();
+  byButton('btn-shot').disabled = !state.running || state.shotCharge < 100 || busy;
+  byId('shot-pct').textContent = `${String(Math.floor(state.shotCharge))}%`;
 }
 
 function openVipModal(idx: number): void {
@@ -779,9 +708,10 @@ function openVipModal(idx: number): void {
     b.textContent = ch.label;
     b.addEventListener('click', () => {
       if (ch.good) {
-        state.score += 220;
+        state.compliments += 2;
+        state.igPosts += 1;
         state.shotCharge = Math.min(100, state.shotCharge + 35);
-        unlockAchievement('korea-guide', 'ACHIEVEMENT', 'KOREA GUIDE', 'VIP SEATED +220');
+        unlockAchievement('korea-guide', 'KOREA GUIDE', 'ARIELS SEATED!', '+1 IG +2 COMP');
       }
       byId('vip-tip').textContent = q.tip;
       byId('vip-tip').hidden = false;
@@ -789,17 +719,16 @@ function openVipModal(idx: number): void {
       const go = document.createElement('button');
       go.type = 'button';
       go.className = 'btn btn-amber';
-      go.textContent = 'Seat Them & Mix Nuruk →';
+      go.textContent = 'Start Serving Ariel & Arielle →';
       go.addEventListener('click', () => {
         byId('vip-modal').hidden = true;
         state.pausedModal = false;
         const s = state.seats[idx];
         if (s) s.needsBriefing = false;
         state.selectedSeat = idx;
-        state.selectedIng = [];
         updateHud();
         renderSeats();
-        renderStation();
+        renderActionDock();
       });
       opts.appendChild(go);
     });
@@ -809,14 +738,19 @@ function openVipModal(idx: number): void {
 }
 
 function updateHud(): void {
-  byId('hud-me-score').textContent = String(state.score);
-  byId('hud-rival-score').textContent = String(state.rivalScore);
+  const myScore = computeScore();
+  byId('hud-me-score').textContent = `${String(myScore)} pts`;
+  byId('hud-rival-score').textContent = `${String(state.rivalScore)} pts`;
+  byId('rew-profit').textContent = formatKrw(state.profitKrw);
+  byId('rew-ig').textContent = String(state.igPosts);
+  byId('rew-comp').textContent = String(state.compliments);
+
   const s = Math.max(0, Math.ceil(state.timeLeft));
   const mins = String(Math.floor(s / 60)).padStart(2, '0');
   const secs = String(s % 60).padStart(2, '0');
   byId('hud-timer').textContent = `${mins}:${secs}`;
-  const max = Math.max(1200, state.score, state.rivalScore);
-  byId('hud-me-bar').style.width = `${String(Math.min(100, (state.score / max) * 100))}%`;
+  const max = Math.max(1500, myScore, state.rivalScore);
+  byId('hud-me-bar').style.width = `${String(Math.min(100, (myScore / max) * 100))}%`;
   byId('hud-rival-bar').style.width = `${String(Math.min(100, (state.rivalScore / max) * 100))}%`;
 }
 
@@ -824,7 +758,6 @@ function stopLoops(): void {
   window.clearInterval(state.tickId);
   window.clearTimeout(state.botId);
   window.clearInterval(state.syncId);
-  cancelAnimationFrame(state.needleRaf);
 }
 
 function startMatch(): void {
@@ -833,20 +766,16 @@ function startMatch(): void {
   state.timeLeft = state.duration;
   state.running = true;
   state.pausedModal = false;
-  state.score = 0;
+  state.profitKrw = 0;
+  state.igPosts = 0;
+  state.compliments = 0;
   state.rivalScore = 0;
-  state.streak = 1;
-  state.drinksServed = 0;
-  state.gamesIntro = 0;
-  state.shotsTaken = 0;
-  state.perfects = 0;
   state.shotCharge = 35;
   state.vipSpawned = false;
-  state.vipServed = false;
+  state.vipCompleted = false;
+  state.activeTask = null;
   state.achievements.clear();
-  state.selectedIng = [];
-  state.techActive = false;
-  byId('tech-box').hidden = true;
+  byId('busy-bar').hidden = true;
   byId('hud-me-name').textContent = state.playerName;
   byId('hud-rival-name').textContent =
     state.mode === 'bot' ? BOTS[state.botTier].name : state.rivalName;
@@ -857,37 +786,59 @@ function startMatch(): void {
   spawnPatron(1);
   spawnPatron(2);
   state.selectedSeat = 0;
-  if (state.seats[0]) state.seats[0].lampRed = false;
   renderSeats();
-  renderStation();
+  renderActionDock();
   updateHud();
   showScreen('game');
   reportPlaying(true);
 
+  const dt = 0.1;
   state.tickId = window.setInterval(() => {
     if (!state.running) return;
-    state.timeLeft -= 0.25;
-    if (!state.vipSpawned && state.timeLeft <= state.duration - 20) spawnVip();
+    state.timeLeft -= dt;
+
+    if (!state.vipSpawned && state.timeLeft <= state.duration - 18) spawnVip();
+
     if (!state.pausedModal) {
+      if (state.activeTask !== null) {
+        state.activeTask.elapsedSec += dt;
+        const pct = Math.min(
+          100,
+          (state.activeTask.elapsedSec / state.activeTask.durationSec) * 100,
+        );
+        const rem = Math.max(0, state.activeTask.durationSec - state.activeTask.elapsedSec);
+        byId('busy-bar').hidden = false;
+        byId('busy-label').textContent = state.activeTask.label;
+        byId('busy-time').textContent = `${rem.toFixed(1)}s`;
+        byId('busy-fill').style.width = `${String(pct)}%`;
+        if (state.activeTask.elapsedSec >= state.activeTask.durationSec) {
+          completeActiveTask();
+        }
+      }
+
       state.seats.forEach((s, i) => {
         if (!s) return;
-        s.patienceLeft -= 0.25;
-        if (s.patienceLeft < s.maxPatience * 0.55) s.lampRed = true;
+        s.patienceLeft -= dt;
+        if (s.patienceLeft < s.maxPatience * 0.5) s.lampRed = true;
         if (s.patienceLeft <= 0) {
           if (s.isVip) s.patienceLeft = 20;
           else spawnPatron(i);
         }
       });
     }
-    if (state.timeLeft <= 0) finishMatch();
+
+    if (state.timeLeft <= 0) {
+      finishMatch();
+      return;
+    }
     updateHud();
     renderSeats();
-  }, 250);
+  }, 100);
 
   if (state.mode === 'bot') scheduleBot();
   else {
     state.syncId = window.setInterval(() => {
-      if (state.running) h2h.sendGameEvent({ kind: 'sync', score: state.score });
+      if (state.running) h2h.sendGameEvent({ kind: 'sync', score: computeScore() });
     }, 900);
   }
 }
@@ -896,7 +847,8 @@ function scheduleBot(): void {
   const bot = BOTS[state.botTier];
   state.botId = window.setTimeout(() => {
     if (!state.running) return;
-    state.rivalScore += Math.round((130 + state.rng() * 70) * bot.mult);
+    const gain = Math.round(bot.minPts + state.rng() * (bot.maxPts - bot.minPts));
+    state.rivalScore += gain;
     updateHud();
     scheduleBot();
   }, bot.interval);
@@ -906,19 +858,24 @@ function finishMatch(): void {
   state.running = false;
   stopLoops();
   reportPlaying(false);
-  reportScore(state.score);
-  const won = state.score >= state.rivalScore;
-  if (won) unlockAchievement('champ', 'CHAMPION', 'GANGNAM WINNER', 'GEONBAE!');
-  byId('res-title').textContent = won ? 'You Won the Night!' : `${state.rivalName} Wins!`;
+  const myScore = computeScore();
+  reportScore(myScore);
+  const won = myScore >= state.rivalScore;
+  if (won) unlockAchievement('champ', 'CHAMPION', 'TOURNAMENT WIN', 'GEONBAE!');
+  byId('res-title').textContent = won ? 'You Won the Round!' : `${state.rivalName} Wins!`;
   byId('res-me-name').textContent = state.playerName;
-  byId('res-me-score').textContent = String(state.score);
+  byId('res-me-score').textContent = `${String(myScore)} pts`;
   byId('res-rival-name').textContent =
     state.mode === 'bot' ? BOTS[state.botTier].name : state.rivalName;
-  byId('res-rival-score').textContent = String(state.rivalScore);
+  byId('res-rival-score').textContent = `${String(state.rivalScore)} pts`;
+  byId('res-profit').textContent = `💰 ${formatKrw(state.profitKrw)}`;
+  byId('res-ig').textContent = `📸 ${String(state.igPosts)} IG Posts`;
+  byId('res-comp').textContent = `💬 ${String(state.compliments)} Compliments`;
   byId('res-ach').textContent = `Achievements unlocked: ${String(state.achievements.size)}`;
   showScreen('results');
 }
 
+// Event bindings
 document.querySelectorAll<HTMLButtonElement>('.tier-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.tier-btn').forEach((b) => {
@@ -962,38 +919,28 @@ byId('btn-ready').addEventListener('click', () => {
   h2h.setReady(state.selfReady);
 });
 
-byId('btn-clear').addEventListener('click', () => {
-  if (!state.techActive) {
-    state.selectedIng = [];
-    renderStation();
-  }
+byId('act-drink').addEventListener('click', () => {
+  startTask('drink');
 });
-
-byId('btn-tech-hit').addEventListener('click', lockTechnique);
+byId('act-food').addEventListener('click', () => {
+  startTask('food');
+});
+byId('act-req').addEventListener('click', () => {
+  startTask('request');
+});
+byId('act-chat').addEventListener('click', () => {
+  startTask('chat');
+});
 
 byId('btn-shot').addEventListener('click', () => {
-  if (!state.running || state.shotCharge < 100) return;
+  if (!state.running || state.shotCharge < 100 || state.activeTask !== null) return;
   state.shotCharge = 0;
-  state.shotsTaken += 1;
-  state.score += 180;
-  state.streak = Math.min(5, state.streak + 1);
-  unlockAchievement('geonbae', 'GEONBAE!', 'CHEERS GANGNAM', 'SHOT TAKEN +180');
-  if (state.mode === 'pvp') h2h.sendGameEvent({ kind: 'shot', score: state.score });
+  state.igPosts += 1;
+  state.compliments += 1;
+  unlockAchievement('geonbae', 'GEONBAE!', 'SHOT WITH GUEST', '+1 IG +1 COMP');
+  if (state.mode === 'pvp') h2h.sendGameEvent({ kind: 'shot', score: computeScore() });
   updateHud();
-  renderSeats();
-});
-
-byId('btn-game').addEventListener('click', () => {
-  const s = state.selectedSeat !== null ? state.seats[state.selectedSeat] : null;
-  if (!s?.game || s.needsBriefing) return;
-  state.score += s.game.bonus;
-  state.gamesIntro += 1;
-  state.shotCharge = Math.min(100, state.shotCharge + 30);
-  byId('ticker').textContent = `${s.game.icon} ${s.game.tip} (+${String(s.game.bonus)})`;
-  s.game = null;
-  unlockAchievement('game-host', 'ACHIEVEMENT', 'GAME MASTER', 'GACHA & QR MENU');
-  updateHud();
-  renderSeats();
+  renderActionDock();
 });
 
 byId('btn-rematch').addEventListener('click', () => {
@@ -1011,11 +958,4 @@ byId('btn-home').addEventListener('click', () => {
 });
 byId('btn-leave-arcade').addEventListener('click', () => {
   leaveGame();
-});
-
-window.addEventListener('keydown', (e) => {
-  if (e.code === 'Space' && state.techActive) {
-    e.preventDefault();
-    lockTechnique();
-  }
 });
