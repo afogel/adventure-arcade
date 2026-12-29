@@ -113,9 +113,9 @@ const PATRONS: PatronDef[] = [
 ];
 
 const SEAT_POS: readonly { x: number; y: number }[] = [
-  { x: 29.5, y: 58 },
-  { x: 49, y: 80 },
-  { x: 70.5, y: 58 },
+  { x: 30, y: 55 },
+  { x: 49.5, y: 76 },
+  { x: 69.5, y: 55 },
 ];
 
 const RAINBOW = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#a855f7', '#ec4899'];
