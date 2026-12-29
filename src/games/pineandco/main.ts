@@ -862,10 +862,19 @@ function tickBotAi(dt: number): void {
       .filter((x): x is NonNullable<typeof x> => x !== null),
   });
 
+  const prevRivalX = state.rivalX;
   state.rivalX = decision.targetX;
   state.rivalY = decision.targetY;
-  byId('avatar-rival').style.left = `${String(state.rivalX)}%`;
-  byId('avatar-rival').style.top = `${String(state.rivalY)}%`;
+  const rivalEl = byId('avatar-rival');
+  rivalEl.style.left = `${String(state.rivalX)}%`;
+  rivalEl.style.top = `${String(state.rivalY)}%`;
+  if (Math.abs(state.rivalX - prevRivalX) > 0.5) {
+    rivalEl.classList.toggle('facing-left', state.rivalX < prevRivalX);
+  }
+  rivalEl.classList.add('walking');
+  window.setTimeout(() => {
+    rivalEl.classList.remove('walking');
+  }, 450);
 
   const mult = botSpeedMultiplier(state.botTier);
   if (decision.action === 'water') {
@@ -910,7 +919,11 @@ function gameFrame(nowMs: number): void {
     if (state.keys.has('ArrowDown') || state.keys.has('KeyS')) dy += 1;
 
     const speed = state.buzz >= 85 ? 16 : state.buzz >= 60 ? 28 : 38;
+    let isWalking = false;
+    let moveDx = 0;
     if (dx !== 0 || dy !== 0) {
+      moveDx = dx;
+      isWalking = true;
       state.x = Math.max(8, Math.min(90, state.x + dx * speed * dt));
       state.y = Math.max(22, Math.min(58, state.y + dy * speed * dt));
       state.targetX = state.x;
@@ -920,6 +933,8 @@ function gameFrame(nowMs: number): void {
       const ty = state.targetY - state.y;
       const dist = Math.hypot(tx, ty);
       if (dist > 0.6) {
+        moveDx = tx;
+        isWalking = true;
         const step = Math.min(dist, speed * dt);
         state.x += (tx / dist) * step;
         state.y += (ty / dist) * step;
@@ -929,6 +944,9 @@ function gameFrame(nowMs: number): void {
     const meEl = byId('avatar-me');
     meEl.style.left = `${String(state.x)}%`;
     meEl.style.top = `${String(state.y)}%`;
+    meEl.classList.toggle('walking', isWalking);
+    if (moveDx < -0.1) meEl.classList.add('facing-left');
+    else if (moveDx > 0.1) meEl.classList.remove('facing-left');
 
     // Reservation countdown (~1 in-game hour per party)
     let seatsDirty = false;
