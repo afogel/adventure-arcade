@@ -436,7 +436,14 @@ function unlockAchievement(id: string, l1: string, l2: string, l3: string): void
 }
 
 const h2h = new HeadToHeadClient({
+  game: 'pineandco',
   handlers: {
+    onQuotaAlert: (quota) => {
+      const el = byId('lobby-err');
+      el.hidden = false;
+      el.textContent = quota.message;
+      toast(quota.message);
+    },
     onLobby: (rooms: H2HLobbyEntry[]) => {
       const box = byId('open-rooms');
       if (rooms.length === 0) {

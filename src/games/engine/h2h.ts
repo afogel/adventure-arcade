@@ -8,6 +8,8 @@
  * automatically fall back to the signaling relay without interrupting gameplay.
  */
 
+import type { H2HQuotaSnapshot } from './h2h-quota';
+
 export type H2HRtcState = 'disconnected' | 'connecting' | 'connected' | 'fallback';
 
 export type H2HRoomStatus = 'waiting' | 'ready' | 'playing' | 'finished';
@@ -72,6 +74,7 @@ export interface H2HHandlers {
   onPeerLeft?: (room: H2HRoom, message?: string) => void;
   onRoomLeft?: () => void;
   onError?: (error: string) => void;
+  onQuotaAlert?: (quota: H2HQuotaSnapshot) => void;
   onRtcState?: (state: H2HRtcState) => void;
   onMatchStart?: (msg: H2HMatchStart) => void;
   onGameEvent?: (payload: H2HGameEvent) => void;
@@ -79,7 +82,9 @@ export interface H2HHandlers {
 }
 
 export interface H2HOptions {
-  /** Optional explicit ws:// or wss:// signaling URL; defaults to `${ws|wss}://${location.host}/ws`. */
+  /** Game slug used to route to its Durable Object room (e.g. `pineandco`). */
+  game?: string;
+  /** Optional explicit ws:// or wss:// signaling URL; defaults to `${ws|wss}://${location.host}/api/h2h/ws?game=<game>`. */
   signalUrl?: string;
   /** Optional WebSocket factory for tests. */
   createSocket?: (url: string) => H2HSocketLike;
@@ -125,10 +130,10 @@ export function generateRoomCode(rng: () => number = Math.random, prefix?: strin
   return `${word}-${String(num)}`;
 }
 
-function defaultSignalUrl(): string {
+function defaultSignalUrl(game = 'pineandco'): string {
   if (typeof location === 'undefined') return '';
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${proto}//${location.host}/ws`;
+  return `${proto}//${location.host}/api/h2h/ws?game=${encodeURIComponent(game)}`;
 }
 
 interface IncomingSignalMessage {
@@ -140,6 +145,7 @@ interface IncomingSignalMessage {
   peerJoined?: string;
   message?: string;
   error?: string;
+  quota?: H2HQuotaSnapshot;
   seed?: number;
   matchDuration?: number;
   startAt?: number;
@@ -178,7 +184,7 @@ export class HeadToHeadClient {
 
   constructor(options: H2HOptions = {}) {
     this.handlers = options.handlers ?? {};
-    this.signalUrl = options.signalUrl ?? defaultSignalUrl();
+    this.signalUrl = options.signalUrl ?? defaultSignalUrl(options.game);
     this.createSocket = options.createSocket ?? ((url) => new WebSocket(url));
     this.iceServers = options.iceServers ?? DEFAULT_ICE_SERVERS;
   }
@@ -381,6 +387,9 @@ export class HeadToHeadClient {
         break;
       case 'room_error':
         this.handlers.onError?.(msg.error ?? 'Could not join waiting room.');
+        break;
+      case 'quota_alert':
+        if (msg.quota) this.handlers.onQuotaAlert?.(msg.quota);
         break;
       case 'match_start':
         if (msg.room) {
