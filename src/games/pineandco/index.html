@@ -17,11 +17,11 @@
         --amber: #f59e0b;
         --amber-hot: #fbbf24;
         --amber-deep: #b45309;
-        --flame: #3b82f6;
         --green: #34d399;
         --red: #ef4444;
         --rose: #fb7185;
-        --panel: rgba(24, 21, 18, 0.92);
+        --blue: #60a5fa;
+        --panel: rgba(20, 17, 14, 0.94);
         --line: rgba(255, 224, 178, 0.16);
       }
 
@@ -39,6 +39,7 @@
           -apple-system,
           sans-serif;
         overflow-x: hidden;
+        user-select: none;
       }
 
       .app {
@@ -61,7 +62,7 @@
       .scrim {
         position: fixed;
         inset: 0;
-        background: linear-gradient(180deg, rgba(12, 10, 9, 0.84), rgba(12, 10, 9, 0.92));
+        background: linear-gradient(180deg, rgba(11, 9, 8, 0.8), rgba(11, 9, 8, 0.9));
         z-index: 1;
         pointer-events: none;
       }
@@ -71,9 +72,9 @@
         position: relative;
         z-index: 2;
         flex: 1;
-        padding: 10px 12px 16px;
+        padding: 8px 10px 14px;
         flex-direction: column;
-        gap: 8px;
+        gap: 7px;
       }
 
       .screen.active {
@@ -85,22 +86,15 @@
         border: 1px solid var(--line);
         background: rgba(255, 245, 224, 0.08);
         color: var(--ink);
-        padding: 8px 12px;
-        border-radius: 9px;
+        padding: 7px 11px;
+        border-radius: 8px;
         font-weight: 700;
-        font-size: 12px;
+        font-size: 11px;
         cursor: pointer;
-        transition:
-          transform 0.1s ease,
-          background 0.15s ease;
-      }
-
-      .btn:active:not(:disabled) {
-        transform: scale(0.97);
       }
 
       .btn:disabled {
-        opacity: 0.42;
+        opacity: 0.4;
         cursor: not-allowed;
       }
 
@@ -110,45 +104,38 @@
         color: #161006;
       }
 
-      .btn-sm {
-        padding: 5px 9px;
-        font-size: 11px;
-      }
-
-      /* ============ Mechanical 6x22 Split-Flap Board ============ */
+      /* ============ Split-Flap 6x22 Board ============ */
       .flap-wrap {
         width: 100%;
-        max-width: 820px;
+        max-width: 600px;
         margin: 0 auto;
-        padding: 7px 9px 5px;
-        border-radius: 10px;
-        background: #0c0a09;
-        border: 2px solid #2b241d;
-        box-shadow:
-          0 10px 24px rgba(0, 0, 0, 0.65),
-          inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        padding: 5px 7px 4px;
+        border-radius: 8px;
+        background: #0b0908;
+        border: 2px solid #2e261f;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65);
+        cursor: pointer;
       }
 
       .flap-grid {
         display: grid;
         grid-template-columns: repeat(22, 1fr);
-        gap: 2px;
+        gap: 1.5px;
       }
 
       .flap-tile {
         position: relative;
-        aspect-ratio: 0.78 / 1;
-        border-radius: 2px;
-        background: #23201c;
+        aspect-ratio: 0.8 / 1;
+        border-radius: 1.5px;
+        background: #221f1b;
         color: #f8f4ec;
         display: grid;
         place-items: center;
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
         font-weight: 800;
-        font-size: clamp(7px, 1.25vw, 12px);
+        font-size: clamp(6px, 1.05vw, 10px);
         line-height: 1;
         overflow: hidden;
-        box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.6);
       }
 
       .flap-tile::after {
@@ -159,7 +146,6 @@
         top: 50%;
         height: 1px;
         background: rgba(0, 0, 0, 0.65);
-        pointer-events: none;
       }
 
       .flap-tile.flipping {
@@ -169,7 +155,6 @@
       @keyframes splitFlap {
         0% {
           transform: rotateX(0deg);
-          filter: brightness(1);
         }
         48% {
           transform: rotateX(88deg);
@@ -177,21 +162,22 @@
         }
         100% {
           transform: rotateX(0deg);
-          filter: brightness(1.18);
+          filter: brightness(1.2);
         }
       }
 
-      .flap-brand {
-        text-align: center;
-        margin-top: 3px;
+      .flap-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-top: 2px;
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-weight: 800;
-        font-size: 9px;
-        letter-spacing: 0.28em;
-        color: #f5efe3;
+        font-size: 8px;
+        letter-spacing: 0.14em;
+        color: var(--muted);
       }
 
-      /* ============ Title Screen ============ */
+      /* ============ Title & Waiting Room ============ */
       .title-box {
         max-width: 900px;
         width: 100%;
@@ -202,7 +188,8 @@
         align-items: center;
       }
 
-      .hero-card {
+      .hero-card,
+      .panel {
         background: var(--panel);
         border: 1px solid var(--line);
         border-radius: 14px;
@@ -222,9 +209,8 @@
 
       h1 {
         margin: 0;
-        font-size: clamp(24px, 4.2vw, 38px);
+        font-size: clamp(24px, 4vw, 38px);
         line-height: 1;
-        letter-spacing: -0.02em;
       }
 
       h1 span {
@@ -236,15 +222,6 @@
         font-size: 12px;
         line-height: 1.48;
         color: #e4dac9;
-      }
-
-      .field-label {
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 10px;
-        letter-spacing: 0.12em;
-        color: var(--muted);
-        display: block;
-        margin-bottom: 4px;
       }
 
       .text-input {
@@ -291,7 +268,7 @@
       .showcase {
         display: flex;
         flex-direction: column;
-        gap: 9px;
+        gap: 8px;
       }
 
       .art-card {
@@ -304,7 +281,7 @@
       .art-card img {
         display: block;
         width: 100%;
-        height: 110px;
+        height: 112px;
         object-fit: cover;
       }
 
@@ -321,36 +298,26 @@
       .art-cap strong {
         color: var(--ink);
         display: block;
-        font-size: 12px;
       }
 
-      /* ============ Waiting Room ============ */
       .lobby-box {
         max-width: 780px;
         width: 100%;
         margin: auto;
         display: flex;
         flex-direction: column;
-        gap: 12px;
-      }
-
-      .panel {
-        background: var(--panel);
-        border: 1px solid var(--line);
-        border-radius: 14px;
-        padding: 14px;
+        gap: 10px;
       }
 
       .lobby-grid {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 12px;
+        gap: 10px;
       }
 
       .join-row {
         display: flex;
         gap: 8px;
-        margin-top: 8px;
       }
 
       .seat-slots {
@@ -358,7 +325,6 @@
         grid-template-columns: 1fr auto 1fr;
         gap: 10px;
         align-items: center;
-        margin: 12px 0;
       }
 
       .seat-slot {
@@ -376,13 +342,13 @@
 
       .room-code {
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 24px;
+        font-size: 22px;
         letter-spacing: 0.14em;
         color: var(--amber-hot);
       }
 
       .alert {
-        padding: 8px 12px;
+        padding: 7px 10px;
         border-radius: 8px;
         background: rgba(239, 68, 68, 0.18);
         border: 1px solid rgba(239, 68, 68, 0.45);
@@ -390,9 +356,9 @@
         color: #fecaca;
       }
 
-      /* ============ Tournament HUD & Rewards ============ */
+      /* ============ Compact Tournament HUD ============ */
       .hud-strip {
-        max-width: 960px;
+        max-width: 980px;
         width: 100%;
         margin: 0 auto;
         display: grid;
@@ -400,240 +366,243 @@
         gap: 10px;
         align-items: center;
         background: rgba(12, 10, 8, 0.92);
-        border: 1px solid rgba(245, 158, 11, 0.34);
-        border-radius: 10px;
-        padding: 6px 12px;
-      }
-
-      .hud-side {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-      }
-
-      .hud-side.rival {
-        align-items: flex-end;
-        text-align: right;
+        border: 1px solid rgba(245, 158, 11, 0.32);
+        border-radius: 9px;
+        padding: 5px 10px;
       }
 
       .hud-score {
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 20px;
+        font-size: 18px;
         font-weight: 800;
         color: var(--amber-hot);
-        line-height: 1;
       }
 
-      .hud-side.rival .hud-score {
+      .hud-score.rival {
         color: #fca5a5;
       }
 
       .hud-timer {
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 20px;
+        font-size: 18px;
         font-weight: 800;
         color: #ff6b6b;
         text-align: center;
       }
 
-      .reward-bar {
-        max-width: 960px;
+      .meters-row {
+        max-width: 980px;
         width: 100%;
         margin: 0 auto;
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(4, 1fr);
         gap: 6px;
       }
 
-      .reward-pill {
-        background: rgba(14, 12, 10, 0.88);
+      .meter-pill {
+        background: rgba(14, 12, 10, 0.9);
         border: 1px solid var(--line);
-        border-radius: 8px;
-        padding: 4px 8px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
+        border-radius: 7px;
+        padding: 4px 7px;
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 11px;
+        font-size: 10px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
       }
 
-      .reward-pill strong {
+      .meter-pill strong {
         color: var(--amber-hot);
       }
 
-      .bar-track {
+      .meter-pill.warn {
+        border-color: var(--amber);
+        color: #fde68a;
+      }
+
+      .meter-pill.danger {
+        border-color: var(--red);
+        background: rgba(127, 29, 29, 0.45);
+        color: #fecaca;
+      }
+
+      /* ============ INTERACTIVE PINE & CO ㅍ-SHAPED BAR FLOOR ============ */
+      .bar-floor {
+        position: relative;
+        max-width: 980px;
         width: 100%;
-        height: 4px;
-        border-radius: 99px;
-        background: rgba(255, 255, 255, 0.1);
-        overflow: hidden;
-      }
-
-      .bar-fill {
-        height: 100%;
-        width: 0%;
-        background: var(--amber);
-        transition: width 0.2s ease;
-      }
-
-      .bar-fill.rival {
-        background: var(--red);
-      }
-
-      /* ============ Active Task Timer Banner ============ */
-      .busy-bar {
-        max-width: 960px;
-        width: 100%;
+        height: 410px;
         margin: 0 auto;
-        background: rgba(18, 28, 46, 0.92);
-        border: 1px solid rgba(59, 130, 246, 0.55);
-        border-radius: 8px;
-        padding: 6px 10px;
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        font-size: 12px;
-      }
-
-      .busy-bar[hidden] {
-        display: none;
-      }
-
-      .busy-track {
-        height: 6px;
-        border-radius: 99px;
-        background: rgba(255, 255, 255, 0.12);
+        border-radius: 12px;
+        border: 3px solid #3c3126;
+        background-size: cover;
+        background-position: center;
         overflow: hidden;
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.72);
+        cursor: crosshair;
       }
 
-      .busy-fill {
-        height: 100%;
-        width: 0%;
-        background: linear-gradient(90deg, #3b82f6, #fbbf24);
+      .floor-scrim {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          180deg,
+          rgba(12, 10, 8, 0.45) 0%,
+          rgba(12, 10, 8, 0.18) 52%,
+          rgba(16, 13, 11, 0.78) 100%
+        );
+        pointer-events: none;
       }
 
-      /* ============ Arena Seats & Multitask Dock ============ */
-      .arena {
-        max-width: 960px;
-        width: 100%;
-        margin: 0 auto;
-        display: grid;
-        grid-template-columns: 1.05fr 1fr;
-        gap: 10px;
-      }
-
-      .seats {
-        display: flex;
-        flex-direction: column;
-        gap: 7px;
-      }
-
-      .patron-card {
-        width: 100%;
-        text-align: left;
-        border: 1px solid var(--line);
-        background: var(--panel);
+      .p-counter-outline {
+        position: absolute;
+        left: 14%;
+        right: 14%;
+        top: 60%;
+        height: 28%;
+        border: 6px solid #38312b;
         border-radius: 10px;
-        padding: 8px 10px;
+        background: linear-gradient(180deg, rgba(38, 33, 29, 0.92), rgba(20, 17, 15, 0.96));
+        box-shadow:
+          inset 0 2px 0 rgba(255, 224, 178, 0.16),
+          0 10px 24px rgba(0, 0, 0, 0.65);
+        pointer-events: none;
+      }
+
+      .station-node {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        padding: 5px 9px;
+        border-radius: 8px;
+        border: 2px solid rgba(255, 224, 178, 0.35);
+        background: rgba(16, 13, 11, 0.9);
+        color: var(--ink);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 10px;
+        font-weight: 800;
+        cursor: pointer;
+        text-align: center;
+        z-index: 4;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+      }
+
+      .station-node:hover {
+        border-color: var(--amber-hot);
+      }
+
+      .station-node.active-carry {
+        border-color: var(--green);
+        color: #a7f3d0;
+      }
+
+      .station-node.checkered {
+        background: repeating-conic-gradient(#161412 0% 25%, #e7e1d6 0% 50%) 0 0 / 10px 10px;
+        border-color: var(--red);
+        text-shadow: 0 1px 4px #000;
+      }
+
+      .seat-node {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        width: 162px;
+        padding: 5px 7px;
+        border-radius: 9px;
+        border: 2px solid rgba(255, 224, 178, 0.28);
+        background: rgba(18, 15, 13, 0.92);
         color: var(--ink);
         cursor: pointer;
+        z-index: 5;
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        align-items: center;
+        gap: 3px;
       }
 
-      .patron-card.selected {
-        border-color: var(--amber-hot);
-        box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25);
+      .seat-node.vip {
+        border-color: rgba(251, 113, 133, 0.85);
+        background: rgba(46, 20, 28, 0.92);
       }
 
-      .patron-card.vip {
-        border-color: rgba(251, 113, 133, 0.65);
-        background: rgba(44, 22, 28, 0.92);
-      }
-
-      .patron-top {
+      .seat-head {
+        width: 100%;
         display: flex;
         justify-content: space-between;
         align-items: center;
-        gap: 6px;
-        font-size: 12px;
-        font-weight: 700;
-      }
-
-      .lamp-indicator {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
+        font-size: 10px;
+        font-weight: 800;
       }
 
       .table-lamp {
-        width: 10px;
-        height: 16px;
-        border-radius: 3px;
-        border: 1px solid rgba(255, 255, 255, 0.35);
+        width: 9px;
+        height: 15px;
+        border-radius: 2px;
         background: linear-gradient(180deg, #fde68a, #f59e0b);
-        box-shadow: 0 0 8px rgba(245, 158, 11, 0.7);
-        transition: transform 0.25s ease;
+        box-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
         display: inline-block;
+        transition: transform 0.25s ease;
       }
 
       .table-lamp.red {
         transform: rotate(180deg);
         background: linear-gradient(180deg, #fca5a5, #ef4444);
-        box-shadow: 0 0 14px rgba(239, 68, 68, 0.95);
-        animation: redLampPulse 0.9s infinite ease-in-out;
+        box-shadow: 0 0 14px rgba(239, 68, 68, 1);
       }
 
-      @keyframes redLampPulse {
-        0%,
-        100% {
-          box-shadow: 0 0 8px rgba(239, 68, 68, 0.75);
-        }
-        50% {
-          box-shadow: 0 0 18px rgba(239, 68, 68, 1);
-        }
-      }
-
-      .need-chips {
+      .seat-sprites {
         display: flex;
-        gap: 4px;
+        align-items: flex-end;
+        justify-content: center;
+        gap: 2px;
+        height: 52px;
+      }
+
+      .seat-sprites img {
+        height: 50px;
+        width: auto;
+        image-rendering: pixelated;
+      }
+
+      .need-row {
+        display: flex;
         flex-wrap: wrap;
-      }
-
-      .need-chip {
+        justify-content: center;
+        gap: 3px;
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 10px;
-        padding: 2px 6px;
+        font-size: 9px;
+      }
+
+      .chip {
+        padding: 1px 5px;
         border-radius: 99px;
+        background: rgba(255, 255, 255, 0.08);
         border: 1px solid var(--line);
-        background: rgba(255, 255, 255, 0.06);
       }
 
-      .need-chip.drink {
-        border-color: rgba(245, 158, 11, 0.55);
+      .chip.d {
         color: #fde68a;
+        border-color: rgba(245, 158, 11, 0.55);
       }
 
-      .need-chip.food {
-        border-color: rgba(249, 115, 22, 0.55);
+      .chip.f {
         color: #fed7aa;
+        border-color: rgba(249, 115, 22, 0.55);
       }
 
-      .need-chip.req {
-        border-color: rgba(239, 68, 68, 0.6);
+      .chip.r {
         color: #fecaca;
+        border-color: rgba(239, 68, 68, 0.65);
       }
 
-      .need-chip.chat {
-        border-color: rgba(52, 211, 153, 0.55);
+      .chip.c {
         color: #a7f3d0;
+        border-color: rgba(52, 211, 153, 0.55);
       }
 
       .patience {
-        height: 4px;
+        width: 100%;
+        height: 3px;
         border-radius: 99px;
-        background: rgba(255, 255, 255, 0.08);
+        background: rgba(255, 255, 255, 0.1);
         overflow: hidden;
       }
 
@@ -642,70 +611,82 @@
         background: var(--green);
       }
 
-      .station {
+      /* Bartender Avatars */
+      .avatar {
+        position: absolute;
+        transform: translate(-50%, -82%);
+        z-index: 8;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        transition:
+          left 0.08s linear,
+          top 0.08s linear;
+      }
+
+      .avatar img {
+        height: 76px;
+        width: auto;
+        image-rendering: pixelated;
+        filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.8));
+      }
+
+      .avatar.wobble img {
+        animation: wobble 0.35s infinite ease-in-out;
+      }
+
+      @keyframes wobble {
+        0%,
+        100% {
+          transform: rotate(-7deg);
+        }
+        50% {
+          transform: rotate(7deg);
+        }
+      }
+
+      .carry-badge {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 9px;
+        font-weight: 800;
+        padding: 2px 6px;
+        border-radius: 99px;
+        background: #14110f;
+        border: 1px solid var(--amber-hot);
+        color: var(--amber-hot);
+        margin-bottom: 2px;
+        white-space: nowrap;
+      }
+
+      .rival-avatar {
+        z-index: 6;
+        opacity: 0.9;
+      }
+
+      /* Action Ribbon */
+      .dock {
+        max-width: 980px;
+        width: 100%;
+        margin: 0 auto;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
         background: var(--panel);
         border: 1px solid var(--line);
-        border-radius: 12px;
-        padding: 12px;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-      }
-
-      .action-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 8px;
-      }
-
-      .task-btn {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 3px;
-        padding: 10px;
-        border-radius: 10px;
-        border: 1px solid var(--line);
-        background: rgba(255, 255, 255, 0.04);
-        color: var(--ink);
-        cursor: pointer;
-        text-align: left;
-      }
-
-      .task-btn:hover:not(:disabled) {
-        border-color: var(--amber);
-        background: rgba(245, 158, 11, 0.12);
-      }
-
-      .task-btn:disabled {
-        opacity: 0.38;
-        cursor: not-allowed;
-      }
-
-      .task-btn strong {
-        font-size: 13px;
-      }
-
-      .task-btn small {
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 10px;
-        color: var(--muted);
+        border-radius: 9px;
+        padding: 6px 10px;
+        font-size: 11px;
       }
 
       .ticker {
-        max-width: 960px;
-        width: 100%;
-        margin: 0 auto;
-        font-size: 12px;
         color: #fde68a;
-        background: rgba(245, 158, 11, 0.12);
-        border: 1px solid rgba(245, 158, 11, 0.3);
-        border-radius: 8px;
-        padding: 5px 10px;
-        text-align: center;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px;
       }
 
-      /* ============ Modals & Results ============ */
       .overlay {
         position: fixed;
         inset: 0;
@@ -721,7 +702,7 @@
       }
 
       .dialog {
-        max-width: 480px;
+        max-width: 460px;
         width: 100%;
         background: #1a1512;
         border: 1px solid rgba(245, 158, 11, 0.45);
@@ -732,20 +713,20 @@
       .dialog img {
         display: block;
         width: 100%;
-        height: 170px;
+        height: 165px;
         object-fit: cover;
         object-position: center 22%;
       }
 
       .dialog-body {
-        padding: 14px 16px 16px;
+        padding: 14px;
         display: flex;
         flex-direction: column;
         gap: 8px;
       }
 
       .results-box {
-        max-width: 580px;
+        max-width: 560px;
         width: 100%;
         margin: auto;
         background: var(--panel);
@@ -768,19 +749,9 @@
         background: rgba(0, 0, 0, 0.4);
       }
 
-      .res-breakdown {
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 11px;
-        color: var(--muted);
-        display: flex;
-        justify-content: center;
-        gap: 12px;
-        flex-wrap: wrap;
-      }
-
       .toast-wrap {
         position: fixed;
-        top: 12px;
+        top: 10px;
         left: 50%;
         transform: translateX(-50%);
         z-index: 60;
@@ -788,7 +759,7 @@
       }
 
       .toast {
-        padding: 7px 14px;
+        padding: 6px 12px;
         border-radius: 99px;
         background: rgba(16, 12, 8, 0.94);
         border: 1px solid var(--amber-hot);
@@ -797,11 +768,19 @@
         font-size: 12px;
       }
 
-      @media (max-width: 780px) {
+      @media (max-width: 760px) {
         .title-box,
-        .lobby-grid,
-        .arena {
+        .lobby-grid {
           grid-template-columns: 1fr;
+        }
+        .meters-row {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        .bar-floor {
+          height: 360px;
+        }
+        .seat-node {
+          width: 112px;
         }
       }
     </style>
@@ -818,14 +797,14 @@
             <span class="eyebrow">GANGNAM BARTENDER TOURNAMENT · 파인앤코</span>
             <h1>PINE &amp; CO<br /><span>SEOUL RUSH</span></h1>
             <p class="sub">
-              Race head-to-head against a friend or bot! Balance <strong>drinks</strong>,
-              <strong>food</strong>, <strong>guest requests</strong> (red flip-lamps, gacha, QR
-              menu), and <strong>chatting</strong> — every task takes time. Earn
-              <strong>profit (₩)</strong>, <strong>Instagram posts (📸)</strong>, and
-              <strong>compliments (💬)</strong> to win the tournament!
+              Move your bartender avatar around the <strong>ㅍ-shaped Pine &amp; Co bar</strong>!
+              Grab <strong>drinks</strong> at the Rotovap, <strong>food</strong> at the Pass, and
+              <strong>gacha/QR games</strong> at the wall. Engage bigger spenders, take
+              <strong>Geonbae shots</strong> to convince guests to play (watch your buzz!), and
+              update the <strong>middle split-flap sign once per hour</strong> when requested!
             </p>
             <div>
-              <label class="field-label" for="player-name">BARTENDER NAME</label>
+              <label class="eyebrow" for="player-name">BARTENDER NAME</label>
               <input id="player-name" class="text-input" maxlength="18" value="Bartender" />
             </div>
             <div class="tier-row">
@@ -837,36 +816,35 @@
               <button id="btn-play-bot" class="btn btn-amber" type="button">▶ Race vs Bot</button>
               <button id="btn-open-lobby" class="btn" type="button">⚡ Live 1v1 Lobby</button>
             </div>
-            <button id="btn-leave-arcade" class="btn btn-sm" type="button">← Back to Shelf</button>
+            <button id="btn-leave-arcade" class="btn" type="button">← Back to Shelf</button>
           </div>
-
           <div class="showcase">
             <div class="art-card">
-              <img id="img-nuruk" alt="Flaming Nuruk cocktail bowl" />
+              <img id="img-nuruk" alt="Flaming Nuruk cocktail" />
               <div class="art-cap">
-                <strong>Nuruk (누룩) · ₩26,000</strong>
-                Flaming barley bowl = big IG post + profit!
+                <strong>Walk the Bar Floor</strong>
+                WASD / Arrows or tap stations &amp; seats
               </div>
             </div>
             <div class="art-card">
               <img id="img-vip" class="portrait" alt="Ariel and Arielle arriving with suitcases" />
               <div class="art-cap">
-                <strong>Ariel &amp; Arielle · VIP Arrival</strong>
-                Suitcases, chatting &amp; extra Korea tips
+                <strong>Ariel &amp; Arielle · Big Spenders</strong>
+                Fresh from airport + split-flap board request!
               </div>
             </div>
             <div class="art-card">
               <img id="img-bartender" class="portrait" alt="Bartender tableside service" />
               <div class="art-cap">
-                <strong>Balance Drinks, Food &amp; Chat</strong>
-                Earn profit (₩), IG posts &amp; compliments!
+                <strong>Manage Shots &amp; Buzz Meter</strong>
+                Shots convince games — water sobers you up!
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- LIVE WEBRTC WAITING ROOM (CLOUDFLARE DURABLE OBJECT) -->
+      <!-- LIVE WEBRTC WAITING ROOM -->
       <section id="screen-lobby" class="screen">
         <div class="lobby-box">
           <div style="display: flex; justify-content: space-between; align-items: center">
@@ -874,14 +852,13 @@
               <span class="eyebrow">CHECKERED VESTIBULE · DURABLE OBJECT + WEBRTC</span>
               <h2 style="margin: 2px 0">Live 1v1 Waiting Room</h2>
             </div>
-            <button id="btn-lobby-back" class="btn btn-sm" type="button">← Back</button>
+            <button id="btn-lobby-back" class="btn" type="button">← Back</button>
           </div>
           <div id="lobby-err" class="alert" hidden></div>
-
           <div id="lobby-join" class="lobby-grid">
             <div class="panel">
-              <h3 style="margin: 0 0 6px">Open a Match</h3>
-              <button id="btn-create-room" class="btn btn-amber" type="button" style="width: 100%">
+              <h3 style="margin: 0">Open a Match</h3>
+              <button id="btn-create-room" class="btn btn-amber" type="button">
                 + Create Room Code
               </button>
               <div class="join-row">
@@ -890,20 +867,19 @@
               </div>
             </div>
             <div class="panel">
-              <h3 style="margin: 0 0 6px">Open Rooms</h3>
+              <h3 style="margin: 0">Open Rooms</h3>
               <div id="open-rooms" style="font-size: 12px; color: var(--muted)">
                 No open rooms yet — create one!
               </div>
             </div>
           </div>
-
           <div id="lobby-room" class="panel" hidden>
             <div style="display: flex; justify-content: space-between; align-items: center">
               <div>
                 <span class="eyebrow">DOOR CODE</span>
                 <div id="room-code" class="room-code">PINE-42</div>
               </div>
-              <button id="btn-leave-room" class="btn btn-sm" type="button">Leave</button>
+              <button id="btn-leave-room" class="btn" type="button">Leave</button>
             </div>
             <div class="seat-slots">
               <div id="slot-0" class="seat-slot">
@@ -919,129 +895,160 @@
             <button id="btn-ready" class="btn btn-amber" type="button" disabled>
               Ready to Pour
             </button>
-            <p id="rtc-note" style="font-size: 11px; color: var(--muted); margin: 8px 0 0">
+            <p id="rtc-note" style="font-size: 11px; color: var(--muted); margin: 0">
               WebRTC link: waiting for second bartender
             </p>
           </div>
         </div>
       </section>
 
-      <!-- TOURNAMENT ARENA WITH 6x22 SPLIT-FLAP BOARD -->
+      <!-- INTERACTIVE BAR FLOOR ARENA -->
       <section id="screen-game" class="screen">
-        <div class="flap-wrap" aria-label="Pine and Co split-flap achievement board">
+        <!-- Middle Split-Flap Board (update once per hour on guest request!) -->
+        <div
+          id="flap-wrap"
+          class="flap-wrap"
+          title="Update sign in honor of a requesting guest (once per hour)"
+        >
           <div id="flap-grid" class="flap-grid"></div>
-          <div class="flap-brand">PINEANDCO</div>
+          <div class="flap-meta">
+            <span>PINEANDCO</span>
+            <span id="board-cd">SIGN: READY ON REQUEST</span>
+          </div>
         </div>
 
         <div class="hud-strip">
-          <div class="hud-side">
-            <span id="hud-me-name" style="font-size: 12px; font-weight: 700">You</span>
+          <div>
+            <span id="hud-me-name" style="font-size: 11px; font-weight: 700">You</span>
             <strong id="hud-me-score" class="hud-score">0 pts</strong>
-            <div class="bar-track"><div id="hud-me-bar" class="bar-fill"></div></div>
           </div>
           <div>
             <div id="hud-timer" class="hud-timer">02:00</div>
-            <div
-              id="hud-mode"
-              style="text-align: center; font-size: 9px; color: var(--amber); letter-spacing: 0.1em"
-            >
+            <div id="hud-mode" style="text-align: center; font-size: 9px; color: var(--amber)">
               VS BOT
             </div>
           </div>
-          <div class="hud-side rival">
-            <span id="hud-rival-name" style="font-size: 12px; font-weight: 700">Bot</span>
-            <strong id="hud-rival-score" class="hud-score">0 pts</strong>
-            <div class="bar-track"><div id="hud-rival-bar" class="bar-fill rival"></div></div>
+          <div style="text-align: right">
+            <span id="hud-rival-name" style="font-size: 11px; font-weight: 700">Bot</span>
+            <strong id="hud-rival-score" class="hud-score rival">0 pts</strong>
           </div>
         </div>
 
-        <!-- 3 Reward Pillars -> Tournament Points -->
-        <div class="reward-bar">
-          <div class="reward-pill">
-            <span>💰 Profit</span>
-            <strong id="rew-profit">₩0</strong>
-          </div>
-          <div class="reward-pill">
-            <span>📸 IG Posts</span>
-            <strong id="rew-ig">0</strong>
-          </div>
-          <div class="reward-pill">
-            <span>💬 Compliments</span>
-            <strong id="rew-comp">0</strong>
+        <div class="meters-row">
+          <div class="meter-pill"><span>💰 Profit</span><strong id="rew-profit">₩0</strong></div>
+          <div class="meter-pill"><span>📸 IG</span><strong id="rew-ig">0</strong></div>
+          <div class="meter-pill"><span>💬 Comp</span><strong id="rew-comp">0</strong></div>
+          <div id="buzz-pill" class="meter-pill">
+            <span>🥃 Buzz</span><strong id="rew-buzz">0%</strong>
           </div>
         </div>
 
-        <div id="busy-bar" class="busy-bar" hidden>
-          <div style="display: flex; justify-content: space-between">
-            <strong id="busy-label">Making Nuruk...</strong>
-            <span id="busy-time">2.5s</span>
+        <!-- THE MIRRORED PINE & CO ㅍ-SHAPED BAR FLOOR -->
+        <div id="bar-floor" class="bar-floor">
+          <div class="floor-scrim"></div>
+          <div class="p-counter-outline"></div>
+
+          <!-- Stations -->
+          <button
+            id="st-drink"
+            class="station-node"
+            type="button"
+            style="left: 18%; top: 18%"
+            data-x="18"
+            data-y="26"
+          >
+            ⚗️ DRINK LAB<br /><small>Pick Up Drink</small>
+          </button>
+          <button
+            id="st-water"
+            class="station-node"
+            type="button"
+            style="left: 36%; top: 18%"
+            data-x="36"
+            data-y="26"
+          >
+            💧 WATER<br /><small>Sober Up</small>
+          </button>
+          <button
+            id="st-board"
+            class="station-node"
+            type="button"
+            style="left: 56%; top: 18%"
+            data-x="56"
+            data-y="26"
+          >
+            📋 SIGN<br /><small>Honor Guest</small>
+          </button>
+          <button
+            id="st-food"
+            class="station-node"
+            type="button"
+            style="left: 80%; top: 18%"
+            data-x="80"
+            data-y="26"
+          >
+            🍢 KITCHEN<br /><small>Pick Up Food</small>
+          </button>
+          <button
+            id="st-gacha"
+            class="station-node"
+            type="button"
+            style="left: 8%; top: 47%"
+            data-x="14"
+            data-y="47"
+          >
+            🎰 GACHA<br /><small>&amp; QR Game</small>
+          </button>
+          <div class="station-node checkered" style="left: 92%; top: 47%; pointer-events: none">
+            IN/OUT<br /><small>Vestibule</small>
           </div>
-          <div class="busy-track"><div id="busy-fill" class="busy-fill"></div></div>
+
+          <!-- Dynamic Counter Seats -->
+          <div id="seat-layer"></div>
+
+          <!-- Player & Rival Moving Avatar Sprites -->
+          <div id="avatar-me" class="avatar" style="left: 38%; top: 46%">
+            <span id="carry-badge" class="carry-badge" hidden></span>
+            <img id="sprite-me" alt="Your bartender avatar" />
+          </div>
+          <div id="avatar-rival" class="avatar rival-avatar" style="left: 66%; top: 42%">
+            <img id="sprite-rival" alt="Rival bartender avatar" />
+          </div>
         </div>
 
-        <div id="ticker" class="ticker">
-          Tap a guest with a red lamp and balance Drinks, Food, Requests &amp; Chatting!
-        </div>
-
-        <div class="arena">
-          <div id="seats" class="seats"></div>
-
-          <div class="station">
-            <div>
-              <span id="sel-tag" class="eyebrow">SELECT A GUEST</span>
-              <h3 id="sel-name" style="margin: 2px 0">Tap a Patron Seat</h3>
-              <p id="sel-sub" style="margin: 0; font-size: 12px; color: var(--muted)">
-                Each action takes time — prioritize red lamps and Ariel &amp; Arielle!
-              </p>
-            </div>
-            <div class="action-grid">
-              <button id="act-drink" class="task-btn" type="button" disabled>
-                <strong>🍸 Make Drink</strong>
-                <small id="act-drink-meta">No drink order</small>
-              </button>
-              <button id="act-food" class="task-btn" type="button" disabled>
-                <strong>🍢 Serve Food</strong>
-                <small id="act-food-meta">No food order</small>
-              </button>
-              <button id="act-req" class="task-btn" type="button" disabled>
-                <strong>🔴 Handle Request</strong>
-                <small id="act-req-meta">No active request</small>
-              </button>
-              <button id="act-chat" class="task-btn" type="button" disabled>
-                <strong>💬 Chat &amp; Cheer</strong>
-                <small id="act-chat-meta">No chat waiting</small>
-              </button>
-            </div>
-            <button id="btn-shot" class="btn btn-amber" type="button" disabled>
-              🥂 Take a Geonbae Shot! (<span id="shot-pct">35%</span>)
+        <div class="dock">
+          <span id="ticker" class="ticker"
+            >Move with WASD/Arrows or click any station/seat! Grab Drink, Food, or Gacha, then walk
+            to a guest.</span
+          >
+          <div style="display: flex; gap: 6px">
+            <button id="btn-shot" class="btn btn-amber" type="button">
+              🥂 Shot w/ Guest (Convince Game)
             </button>
+            <button id="btn-drop" class="btn" type="button" hidden>Drop Item</button>
           </div>
         </div>
       </section>
 
-      <!-- TOURNAMENT RESULTS -->
+      <!-- RESULTS -->
       <section id="screen-results" class="screen">
         <div class="results-box">
           <span class="eyebrow">TOURNAMENT SHIFT COMPLETE · 파인앤코</span>
-          <h2 id="res-title" style="margin: 0; font-size: 26px">You Won the Night!</h2>
+          <h2 id="res-title" style="margin: 0; font-size: 26px">You Won the Round!</h2>
           <div class="res-grid">
             <div>
               <div id="res-me-name" style="font-size: 12px">You</div>
-              <strong id="res-me-score" class="hud-score" style="font-size: 30px">0</strong>
+              <strong id="res-me-score" class="hud-score" style="font-size: 28px">0</strong>
             </div>
             <strong>VS</strong>
             <div>
               <div id="res-rival-name" style="font-size: 12px">Rival</div>
-              <strong id="res-rival-score" class="hud-score" style="font-size: 30px; color: #fca5a5"
+              <strong id="res-rival-score" class="hud-score rival" style="font-size: 28px"
                 >0</strong
               >
             </div>
           </div>
-          <div class="res-breakdown">
-            <span id="res-profit">💰 ₩0</span>
-            <span id="res-ig">📸 0 IG Posts</span>
-            <span id="res-comp">💬 0 Compliments</span>
-          </div>
+          <p id="res-breakdown" style="margin: 0; font-size: 12px; color: var(--muted)"></p>
           <p id="res-ach" style="margin: 0; font-size: 12px; color: var(--amber-hot)"></p>
           <div class="cta-row">
             <button id="btn-rematch" class="btn btn-amber" type="button">↻ Next Round</button>
@@ -1055,7 +1062,7 @@
         <div class="dialog">
           <img id="modal-vip-img" alt="Ariel and Arielle arriving with suitcases" />
           <div class="dialog-body">
-            <span class="eyebrow">✈️ STRAIGHT FROM THE AIRPORT</span>
+            <span class="eyebrow">✈️ STRAIGHT FROM THE AIRPORT · BIG SPENDERS ($$$)</span>
             <h3 style="margin: 0">Ariel &amp; Arielle Just Arrived!</h3>
             <p id="vip-q" style="margin: 0; font-size: 13px; color: #fde68a"></p>
             <div id="vip-opts" style="display: flex; flex-direction: column; gap: 6px"></div>
