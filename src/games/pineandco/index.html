@@ -1034,6 +1034,44 @@
         background: #141322 !important;
         box-shadow: 3px 3px 0 #07060a !important;
       }
+      /* Classic Pokémon '!' alert bubble for flipped red service lamps */
+      .seat-node.alert::before {
+        content: '!';
+        position: absolute;
+        top: -22px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 20px;
+        height: 20px;
+        line-height: 16px;
+        text-align: center;
+        font-size: 13px;
+        font-weight: 900;
+        color: #140e06;
+        background: #fef3c7;
+        border: 2px solid #ef4444;
+        border-radius: 2px;
+        box-shadow: 2px 2px 0 #07060a;
+        animation: snes-lamp-alert 0.45s steps(2, end) infinite;
+      }
+
+      /* Blinking Pokémon dialogue cursor in the bottom ticker dock */
+      #screen-game .ticker::after {
+        content: ' ▼';
+        color: #fbbf24;
+        animation: snes-cursor-blink 0.9s steps(2, end) infinite;
+      }
+
+      @keyframes snes-cursor-blink {
+        0%,
+        49% {
+          opacity: 1;
+        }
+        50%,
+        100% {
+          opacity: 0;
+        }
+      }
     </style>
   </head>
   <body>
@@ -1201,14 +1239,14 @@
           <div class="floor-scrim"></div>
           <div class="p-counter-outline"></div>
 
-          <!-- Stations mapped directly over the flat 2D 16-bit SNES bar map -->
+          <!-- Stations mapped to the Pokémon-layout 16-bit SNES bar map -->
           <button
             id="st-drink"
             class="station-node"
             type="button"
-            style="left: 28%; top: 24%"
-            data-x="28"
-            data-y="32"
+            style="left: 25%; top: 27%"
+            data-x="25"
+            data-y="35"
           >
             ⚗️ DRINK LAB
           </button>
@@ -1216,9 +1254,9 @@
             id="st-water"
             class="station-node"
             type="button"
-            style="left: 47%; top: 43%"
-            data-x="47"
-            data-y="46"
+            style="left: 60%; top: 53%"
+            data-x="56"
+            data-y="53"
           >
             💧 WATER
           </button>
@@ -1226,7 +1264,7 @@
             id="st-board"
             class="station-node"
             type="button"
-            style="left: 50%; top: 18%"
+            style="left: 50%; top: 19%"
             data-x="50"
             data-y="32"
           >
@@ -1236,9 +1274,9 @@
             id="st-food"
             class="station-node"
             type="button"
-            style="left: 69%; top: 20%"
-            data-x="69"
-            data-y="32"
+            style="left: 71%; top: 23%"
+            data-x="71"
+            data-y="34"
           >
             🍢 KITCHEN
           </button>
@@ -1246,13 +1284,13 @@
             id="st-gacha"
             class="station-node"
             type="button"
-            style="left: 12%; top: 58%"
-            data-x="24"
-            data-y="58"
+            style="left: 11%; top: 61%"
+            data-x="23"
+            data-y="61"
           >
             🎰 GACHA
           </button>
-          <div class="station-node checkered" style="left: 82%; top: 82%; pointer-events: none">
+          <div class="station-node checkered" style="left: 85%; top: 87%; pointer-events: none">
             IN/OUT
           </div>
 
