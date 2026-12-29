@@ -495,6 +495,7 @@
         border-radius: 0;
         background-size: cover;
         background-position: center;
+        image-rendering: pixelated;
         overflow: hidden;
         cursor: crosshair;
       }
@@ -610,15 +611,16 @@
       }
 
       .seat-sprites img {
-        height: 90px;
+        height: 84px;
         width: auto;
-        filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.72));
+        image-rendering: pixelated;
+        filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.55));
         transition: filter 0.15s ease;
       }
 
       .seat-node.vip .seat-sprites img {
-        height: 96px;
-        margin: 0 -10px;
+        height: 88px;
+        margin: 0 -8px;
       }
 
       .need-row {
@@ -702,10 +704,10 @@
       }
 
       .avatar img {
-        height: 76px;
+        height: 96px;
         width: auto;
         image-rendering: pixelated;
-        filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.8));
+        filter: drop-shadow(0 5px 0 rgba(0, 0, 0, 0.6));
       }
 
       .avatar.wobble img {
@@ -858,6 +860,179 @@
         .seat-node {
           width: 112px;
         }
+      }
+      /* ============ AUTHENTIC 16-BIT SNES RPG MENUS & SPRITE ANIMATIONS ============ */
+      body,
+      button,
+      input {
+        font-family: 'DotGothic16', ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.02em;
+      }
+
+      .hero-card,
+      .panel,
+      .results-box,
+      .dialog,
+      .hud-card,
+      .meter-pill,
+      .dock,
+      .flap-wrap,
+      .art-card,
+      .seat-slot {
+        background: #141322 !important;
+        border: 3px solid #f7f1e6 !important;
+        border-radius: 2px !important;
+        box-shadow:
+          inset 0 0 0 2px #2c2848,
+          4px 4px 0 #07060a !important;
+        backdrop-filter: none !important;
+      }
+
+      .hud-card {
+        padding: 4px 8px;
+      }
+
+      .meter-pill {
+        border-width: 2px !important;
+        box-shadow:
+          inset 0 0 0 1px #2c2848,
+          2px 2px 0 #07060a !important;
+      }
+
+      .btn,
+      .tier-btn,
+      .station-node {
+        border: 2px solid #f7f1e6 !important;
+        border-radius: 2px !important;
+        background: #23203b !important;
+        color: #f7f1e6 !important;
+        box-shadow: 2px 2px 0 #07060a !important;
+        backdrop-filter: none !important;
+        text-transform: uppercase;
+      }
+
+      .btn:hover,
+      .tier-btn:hover,
+      .station-node:hover {
+        background: #352f59 !important;
+        border-color: #fbbf24 !important;
+      }
+
+      .btn-amber,
+      .tier-btn.active {
+        background: #f59e0b !important;
+        color: #140e06 !important;
+        border-color: #fef3c7 !important;
+      }
+
+      .station-node.active-carry {
+        background: #059669 !important;
+        color: #ecfdf5 !important;
+        border-color: #a7f3d0 !important;
+      }
+
+      .station-node.checkered {
+        background: repeating-conic-gradient(#161412 0% 25%, #e7e1d6 0% 50%) 0 0 / 8px 8px !important;
+        border-color: #ef4444 !important;
+      }
+
+      .text-input {
+        background: #0b0a14 !important;
+        border: 2px solid #f7f1e6 !important;
+        border-radius: 2px !important;
+        color: #fef3c7 !important;
+        box-shadow: inset 2px 2px 0 #000 !important;
+      }
+
+      .seat-head,
+      .chip,
+      .carry-badge {
+        border-radius: 2px !important;
+        border: 2px solid #f7f1e6 !important;
+        background: #141322 !important;
+        box-shadow: 2px 2px 0 #07060a !important;
+      }
+
+      .seat-node.vip .seat-head {
+        border-color: #fb7185 !important;
+        background: #3b1224 !important;
+      }
+
+      .art-card img,
+      .dialog img {
+        image-rendering: pixelated;
+      }
+
+      /* Bartender walking & facing animations (crisp 2-frame SNES step bob) */
+      @keyframes snes-walk {
+        0% {
+          transform: translateY(0px) rotate(-5deg);
+        }
+        50% {
+          transform: translateY(-6px) rotate(5deg);
+        }
+        100% {
+          transform: translateY(0px) rotate(-5deg);
+        }
+      }
+
+      @keyframes snes-walk-flip {
+        0% {
+          transform: scaleX(-1) translateY(0px) rotate(-5deg);
+        }
+        50% {
+          transform: scaleX(-1) translateY(-6px) rotate(5deg);
+        }
+        100% {
+          transform: scaleX(-1) translateY(0px) rotate(-5deg);
+        }
+      }
+
+      @keyframes snes-idle-bob {
+        0%,
+        100% {
+          transform: translateY(0px);
+        }
+        50% {
+          transform: translateY(-2px);
+        }
+      }
+
+      @keyframes snes-lamp-alert {
+        0%,
+        100% {
+          transform: translateY(0px) rotate(-2deg);
+        }
+        50% {
+          transform: translateY(-4px) rotate(2deg);
+        }
+      }
+
+      .avatar.facing-left img {
+        transform: scaleX(-1);
+      }
+
+      .avatar.walking img {
+        animation: snes-walk 0.24s steps(2, end) infinite;
+      }
+
+      .avatar.walking.facing-left img {
+        animation: snes-walk-flip 0.24s steps(2, end) infinite;
+      }
+
+      .seat-sprites img {
+        animation: snes-idle-bob 1.5s steps(2, end) infinite;
+      }
+
+      .seat-node.alert .seat-sprites img {
+        animation: snes-lamp-alert 0.5s steps(2, end) infinite;
+      }
+
+      .toast {
+        border: 2px solid #f7f1e6 !important;
+        border-radius: 2px !important;
+        background: #141322 !important;
+        box-shadow: 3px 3px 0 #07060a !important;
       }
     </style>
   </head>
@@ -1026,14 +1201,14 @@
           <div class="floor-scrim"></div>
           <div class="p-counter-outline"></div>
 
-          <!-- Stations mapped directly over the 2.5D bar equipment -->
+          <!-- Stations mapped directly over the flat 2D 16-bit SNES bar map -->
           <button
             id="st-drink"
             class="station-node"
             type="button"
-            style="left: 24%; top: 27%"
+            style="left: 28%; top: 24%"
             data-x="28"
-            data-y="35"
+            data-y="32"
           >
             ⚗️ DRINK LAB
           </button>
@@ -1041,9 +1216,9 @@
             id="st-water"
             class="station-node"
             type="button"
-            style="left: 41%; top: 36%"
-            data-x="42"
-            data-y="43"
+            style="left: 47%; top: 43%"
+            data-x="47"
+            data-y="46"
           >
             💧 WATER
           </button>
@@ -1051,9 +1226,9 @@
             id="st-board"
             class="station-node"
             type="button"
-            style="left: 50%; top: 24%"
+            style="left: 50%; top: 18%"
             data-x="50"
-            data-y="35"
+            data-y="32"
           >
             📋 SIGN
           </button>
@@ -1061,9 +1236,9 @@
             id="st-food"
             class="station-node"
             type="button"
-            style="left: 69%; top: 26%"
-            data-x="62"
-            data-y="35"
+            style="left: 69%; top: 20%"
+            data-x="69"
+            data-y="32"
           >
             🍢 KITCHEN
           </button>
@@ -1071,13 +1246,13 @@
             id="st-gacha"
             class="station-node"
             type="button"
-            style="left: 11%; top: 61%"
-            data-x="28"
-            data-y="56"
+            style="left: 12%; top: 58%"
+            data-x="24"
+            data-y="58"
           >
             🎰 GACHA
           </button>
-          <div class="station-node checkered" style="left: 88%; top: 76%; pointer-events: none">
+          <div class="station-node checkered" style="left: 82%; top: 82%; pointer-events: none">
             IN/OUT
           </div>
 
