@@ -426,118 +426,171 @@
         color: #fecaca;
       }
 
-      /* ============ INTERACTIVE PINE & CO ㅍ-SHAPED BAR FLOOR ============ */
+      /* ============ FULL-BLEED 2.5D OVERHEAD PINE & CO BAR ============ */
+      #screen-game.active {
+        position: fixed;
+        inset: 0;
+        padding: 0;
+        margin: 0;
+        overflow: hidden;
+        background: #0d0b09;
+      }
+
+      #screen-game .flap-wrap {
+        position: fixed;
+        top: 6px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(320px, 34vw);
+        z-index: 12;
+        padding: 3px 4px 2px;
+        background: rgba(11, 9, 8, 0.94);
+        border: 1px solid #3c3126;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.72);
+      }
+
+      #screen-game .hud-strip {
+        position: fixed;
+        top: 8px;
+        left: 10px;
+        right: 10px;
+        z-index: 11;
+        max-width: none;
+        background: none;
+        border: 0;
+        padding: 0;
+        pointer-events: none;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+      }
+
+      .hud-card {
+        background: rgba(14, 11, 9, 0.84);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 5px 10px;
+        backdrop-filter: blur(4px);
+      }
+
+      #screen-game .meters-row {
+        position: fixed;
+        top: 56px;
+        left: 10px;
+        z-index: 11;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+        pointer-events: none;
+      }
+
       .bar-floor {
-        position: relative;
-        max-width: 980px;
+        position: absolute;
+        inset: 0;
         width: 100%;
-        height: 410px;
-        margin: 0 auto;
-        border-radius: 12px;
-        border: 3px solid #3c3126;
+        height: 100%;
+        max-width: none;
+        margin: 0;
+        border: 0;
+        border-radius: 0;
         background-size: cover;
         background-position: center;
         overflow: hidden;
-        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.72);
         cursor: crosshair;
       }
 
-      .floor-scrim {
-        position: absolute;
-        inset: 0;
-        background: linear-gradient(
-          180deg,
-          rgba(12, 10, 8, 0.45) 0%,
-          rgba(12, 10, 8, 0.18) 52%,
-          rgba(16, 13, 11, 0.78) 100%
-        );
-        pointer-events: none;
-      }
-
+      .floor-scrim,
       .p-counter-outline {
-        position: absolute;
-        left: 14%;
-        right: 14%;
-        top: 60%;
-        height: 28%;
-        border: 6px solid #38312b;
-        border-radius: 10px;
-        background: linear-gradient(180deg, rgba(38, 33, 29, 0.92), rgba(20, 17, 15, 0.96));
-        box-shadow:
-          inset 0 2px 0 rgba(255, 224, 178, 0.16),
-          0 10px 24px rgba(0, 0, 0, 0.65);
-        pointer-events: none;
+        display: none;
       }
 
       .station-node {
         position: absolute;
         transform: translate(-50%, -50%);
-        padding: 5px 9px;
-        border-radius: 8px;
-        border: 2px solid rgba(255, 224, 178, 0.35);
-        background: rgba(16, 13, 11, 0.9);
+        padding: 4px 8px;
+        border-radius: 99px;
+        border: 1.5px solid rgba(251, 191, 36, 0.65);
+        background: rgba(14, 11, 9, 0.78);
         color: var(--ink);
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-family: ui-sans-serif, system-ui, sans-serif;
         font-size: 10px;
         font-weight: 800;
         cursor: pointer;
         text-align: center;
-        z-index: 4;
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+        z-index: 6;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6);
+        backdrop-filter: blur(3px);
+        white-space: nowrap;
+      }
+
+      .station-node small {
+        display: none;
       }
 
       .station-node:hover {
         border-color: var(--amber-hot);
+        transform: translate(-50%, -54%) scale(1.04);
       }
 
       .station-node.active-carry {
         border-color: var(--green);
-        color: #a7f3d0;
+        background: rgba(6, 78, 59, 0.88);
+        color: #d1fae5;
       }
 
       .station-node.checkered {
-        background: repeating-conic-gradient(#161412 0% 25%, #e7e1d6 0% 50%) 0 0 / 10px 10px;
+        background: repeating-conic-gradient(#161412 0% 25%, #e7e1d6 0% 50%) 0 0 / 8px 8px;
         border-color: var(--red);
         text-shadow: 0 1px 4px #000;
       }
 
+      /* Seated patrons — transparent illustrated sprites directly on the bar stools! */
       .seat-node {
         position: absolute;
-        transform: translate(-50%, -50%);
-        width: 162px;
-        padding: 5px 7px;
-        border-radius: 9px;
-        border: 2px solid rgba(255, 224, 178, 0.28);
-        background: rgba(18, 15, 13, 0.92);
+        transform: translate(-50%, -62%);
+        background: transparent;
+        border: 0;
+        padding: 0;
+        width: auto;
         color: var(--ink);
         cursor: pointer;
-        z-index: 5;
+        z-index: 7;
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 3px;
+        gap: 2px;
       }
 
-      .seat-node.vip {
-        border-color: rgba(251, 113, 133, 0.85);
-        background: rgba(46, 20, 28, 0.92);
+      .seat-node:hover .seat-sprites img {
+        filter: drop-shadow(0 0 10px rgba(251, 191, 36, 0.85))
+          drop-shadow(0 6px 10px rgba(0, 0, 0, 0.7));
       }
 
       .seat-head {
-        width: 100%;
         display: flex;
-        justify-content: space-between;
         align-items: center;
+        gap: 4px;
         font-size: 10px;
         font-weight: 800;
+        background: rgba(14, 11, 9, 0.86);
+        border: 1px solid var(--line);
+        border-radius: 99px;
+        padding: 2px 7px;
+        box-shadow: 0 3px 8px rgba(0, 0, 0, 0.65);
+        white-space: nowrap;
+      }
+
+      .seat-node.vip .seat-head {
+        border-color: rgba(251, 113, 133, 0.9);
+        background: rgba(56, 16, 28, 0.9);
       }
 
       .table-lamp {
-        width: 9px;
-        height: 15px;
+        width: 8px;
+        height: 13px;
         border-radius: 2px;
         background: linear-gradient(180deg, #fde68a, #f59e0b);
-        box-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
+        box-shadow: 0 0 8px rgba(245, 158, 11, 0.85);
         display: inline-block;
         transition: transform 0.25s ease;
       }
@@ -552,63 +605,86 @@
         display: flex;
         align-items: flex-end;
         justify-content: center;
-        gap: 2px;
-        height: 52px;
+        gap: 0;
+        height: 92px;
       }
 
       .seat-sprites img {
-        height: 50px;
+        height: 90px;
         width: auto;
-        image-rendering: pixelated;
+        filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.72));
+        transition: filter 0.15s ease;
+      }
+
+      .seat-node.vip .seat-sprites img {
+        height: 96px;
+        margin: 0 -10px;
       }
 
       .need-row {
         display: flex;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         justify-content: center;
         gap: 3px;
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 9px;
+        font-family: ui-sans-serif, system-ui, sans-serif;
+        font-size: 10px;
+        font-weight: 800;
       }
 
       .chip {
-        padding: 1px 5px;
+        padding: 2px 6px;
         border-radius: 99px;
-        background: rgba(255, 255, 255, 0.08);
-        border: 1px solid var(--line);
+        background: rgba(14, 11, 9, 0.9);
+        border: 1.5px solid var(--line);
+        box-shadow: 0 3px 8px rgba(0, 0, 0, 0.65);
       }
 
       .chip.d {
         color: #fde68a;
-        border-color: rgba(245, 158, 11, 0.55);
+        border-color: rgba(245, 158, 11, 0.8);
       }
 
       .chip.f {
         color: #fed7aa;
-        border-color: rgba(249, 115, 22, 0.55);
+        border-color: rgba(249, 115, 22, 0.8);
       }
 
       .chip.r {
         color: #fecaca;
-        border-color: rgba(239, 68, 68, 0.65);
+        border-color: rgba(239, 68, 68, 0.9);
       }
 
       .chip.c {
         color: #a7f3d0;
-        border-color: rgba(52, 211, 153, 0.55);
+        border-color: rgba(52, 211, 153, 0.8);
       }
 
       .patience {
-        width: 100%;
-        height: 3px;
+        width: 72px;
+        height: 4px;
         border-radius: 99px;
-        background: rgba(255, 255, 255, 0.1);
+        background: rgba(0, 0, 0, 0.6);
+        border: 1px solid rgba(255, 255, 255, 0.18);
         overflow: hidden;
       }
 
       .patience-fill {
         height: 100%;
         background: var(--green);
+      }
+
+      #screen-game .dock {
+        position: fixed;
+        bottom: 10px;
+        left: 12px;
+        right: 12px;
+        z-index: 12;
+        max-width: none;
+        background: rgba(14, 11, 9, 0.84);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 6px 10px;
+        backdrop-filter: blur(5px);
       }
 
       /* Bartender Avatars */
@@ -920,17 +996,17 @@
         </div>
 
         <div class="hud-strip">
-          <div>
+          <div class="hud-card">
             <span id="hud-me-name" style="font-size: 11px; font-weight: 700">You</span>
             <strong id="hud-me-score" class="hud-score">0 pts</strong>
           </div>
-          <div>
-            <div id="hud-timer" class="hud-timer">02:00</div>
+          <div class="hud-card" style="margin-top: 66px">
+            <div id="hud-timer" class="hud-timer">7:00 PM</div>
             <div id="hud-mode" style="text-align: center; font-size: 9px; color: var(--amber)">
               VS BOT
             </div>
           </div>
-          <div style="text-align: right">
+          <div class="hud-card" style="text-align: right">
             <span id="hud-rival-name" style="font-size: 11px; font-weight: 700">Bot</span>
             <strong id="hud-rival-score" class="hud-score rival">0 pts</strong>
           </div>
@@ -950,59 +1026,59 @@
           <div class="floor-scrim"></div>
           <div class="p-counter-outline"></div>
 
-          <!-- Stations -->
+          <!-- Stations mapped directly over the 2.5D bar equipment -->
           <button
             id="st-drink"
             class="station-node"
             type="button"
-            style="left: 18%; top: 18%"
-            data-x="18"
-            data-y="26"
+            style="left: 24%; top: 27%"
+            data-x="28"
+            data-y="35"
           >
-            ⚗️ DRINK LAB<br /><small>Pick Up Drink</small>
+            ⚗️ DRINK LAB
           </button>
           <button
             id="st-water"
             class="station-node"
             type="button"
-            style="left: 36%; top: 18%"
-            data-x="36"
-            data-y="26"
+            style="left: 41%; top: 36%"
+            data-x="42"
+            data-y="43"
           >
-            💧 WATER<br /><small>Sober Up</small>
+            💧 WATER
           </button>
           <button
             id="st-board"
             class="station-node"
             type="button"
-            style="left: 56%; top: 18%"
-            data-x="56"
-            data-y="26"
+            style="left: 50%; top: 24%"
+            data-x="50"
+            data-y="35"
           >
-            📋 SIGN<br /><small>Honor Guest</small>
+            📋 SIGN
           </button>
           <button
             id="st-food"
             class="station-node"
             type="button"
-            style="left: 80%; top: 18%"
-            data-x="80"
-            data-y="26"
+            style="left: 69%; top: 26%"
+            data-x="62"
+            data-y="35"
           >
-            🍢 KITCHEN<br /><small>Pick Up Food</small>
+            🍢 KITCHEN
           </button>
           <button
             id="st-gacha"
             class="station-node"
             type="button"
-            style="left: 8%; top: 47%"
-            data-x="14"
-            data-y="47"
+            style="left: 11%; top: 61%"
+            data-x="28"
+            data-y="56"
           >
-            🎰 GACHA<br /><small>&amp; QR Game</small>
+            🎰 GACHA
           </button>
-          <div class="station-node checkered" style="left: 92%; top: 47%; pointer-events: none">
-            IN/OUT<br /><small>Vestibule</small>
+          <div class="station-node checkered" style="left: 88%; top: 76%; pointer-events: none">
+            IN/OUT
           </div>
 
           <!-- Dynamic Counter Seats -->
