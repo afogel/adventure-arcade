@@ -1170,6 +1170,7 @@
         border-color: #fbbf24 !important;
       }
 
+      .btn.btn-amber,
       .btn-amber,
       .tier-btn.active {
         background: #f59e0b !important;
@@ -1332,6 +1333,206 @@
           opacity: 0;
         }
       }
+      /* Live H2H Tug-of-War Comparison Bar */
+      .hud-center-card {
+        align-items: center !important;
+        min-width: 78px !important;
+      }
+
+      .hud-delta {
+        font-size: 9px;
+        font-weight: 900;
+        padding: 1px 5px;
+        border-radius: 2px;
+        margin-top: 1px;
+        white-space: nowrap;
+      }
+
+      .hud-delta.lead {
+        background: #064e3b;
+        color: #6ee7b7;
+        border: 1px solid #34d399;
+      }
+
+      .hud-delta.behind {
+        background: #7f1d1d;
+        color: #fecaca;
+        border: 1px solid #ef4444;
+      }
+
+      .hud-delta.tied {
+        background: #23203b;
+        color: #fbbf24;
+        border: 1px solid #f59e0b;
+      }
+
+      .h2h-race {
+        flex: 0 0 auto;
+        display: flex;
+        width: 100%;
+        height: 7px;
+        background: #0b0a14;
+        border: 2px solid #f7f1e6;
+        border-radius: 2px;
+        overflow: hidden;
+      }
+
+      .h2h-fill-me {
+        background: linear-gradient(90deg, #f59e0b, #fbbf24);
+        transition: width 0.25s steps(4, end);
+      }
+
+      .h2h-fill-rival {
+        background: linear-gradient(90deg, #f43f5e, #fb7185);
+        transition: width 0.25s steps(4, end);
+      }
+
+      /* Grounded shadow oval under walking bartenders */
+      .avatar::after {
+        content: '';
+        width: 44px;
+        height: 10px;
+        background: rgba(0, 0, 0, 0.55);
+        border-radius: 50%;
+        margin-top: -6px;
+        z-index: -1;
+      }
+
+      /* Clear pulsing guidance ring on the NEXT action to take */
+      @keyframes next-pulse {
+        0%,
+        100% {
+          box-shadow:
+            0 0 0 2px #fbbf24,
+            0 0 12px rgba(251, 191, 36, 0.85),
+            2px 2px 0 #07060a;
+        }
+        50% {
+          box-shadow:
+            0 0 0 4px #fef3c7,
+            0 0 22px rgba(251, 191, 36, 1),
+            2px 2px 0 #07060a;
+        }
+      }
+
+      .next-step {
+        animation: next-pulse 0.8s steps(2, end) infinite !important;
+        border-color: #fef3c7 !important;
+      }
+
+      .seat-node.next-step .seat-head {
+        background: #78350f !important;
+        border-color: #fef3c7 !important;
+      }
+
+      /* Patron live activity indicators (drinking / chatting / playing phone game) */
+      .activity-bubble {
+        position: absolute;
+        top: -2px;
+        right: -14px;
+        font-size: 11px;
+        background: #141322;
+        border: 2px solid #fbbf24;
+        border-radius: 2px;
+        padding: 0 3px;
+        box-shadow: 2px 2px 0 #07060a;
+        animation: snes-idle-bob 0.7s steps(2, end) infinite;
+        pointer-events: none;
+      }
+
+      .seat-node.sipping .seat-sprites img {
+        animation: sip-tilt 0.55s steps(2, end) 2 !important;
+      }
+
+      @keyframes sip-tilt {
+        0%,
+        100% {
+          transform: translateY(0) rotate(0deg);
+        }
+        50% {
+          transform: translateY(-4px) rotate(-10deg);
+        }
+      }
+
+      /* Rising floating score / action feedback popups */
+      .fx-layer {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 20;
+        overflow: hidden;
+      }
+
+      .float-fx {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        font-size: 11px;
+        font-weight: 900;
+        color: #fef3c7;
+        background: #141322;
+        border: 2px solid #fbbf24;
+        padding: 2px 6px;
+        border-radius: 2px;
+        box-shadow: 2px 2px 0 #07060a;
+        white-space: nowrap;
+        animation: float-up 1.15s ease-out forwards;
+      }
+
+      @keyframes float-up {
+        0% {
+          opacity: 1;
+          transform: translate(-50%, -50%) scale(1);
+        }
+        100% {
+          opacity: 0;
+          transform: translate(-50%, -180%) scale(1.08);
+        }
+      }
+      /* Individual guests occupying all 12 real bar stools */
+      .stool-guest {
+        position: absolute;
+        transform: translate(-50%, -82%);
+        z-index: 6;
+        cursor: pointer;
+        pointer-events: auto;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+
+      .stool-guest::after {
+        content: '';
+        width: 28px;
+        height: 7px;
+        background: rgba(0, 0, 0, 0.45);
+        border-radius: 50%;
+        margin-top: -5px;
+      }
+
+      .stool-guest img {
+        height: clamp(38px, 7.6vh, 66px);
+        width: auto;
+        image-rendering: pixelated;
+        filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.55));
+        animation: snes-idle-bob 1.5s steps(2, end) infinite;
+      }
+
+      .stool-guest.walking img {
+        animation: snes-walk 0.24s steps(2, end) infinite;
+      }
+
+      .stool-guest.sipping img {
+        animation: sip-tilt 0.55s steps(2, end) 2 !important;
+      }
+
+      .stool-guest.vip img {
+        height: clamp(44px, 8.6vh, 74px);
+      }
+
+      #screen-game .seat-node.party-tag {
+        z-index: 9;
+        transform: translate(-50%, -100%);
+      }
     </style>
   </head>
   <body>
@@ -1455,29 +1656,31 @@
 
       <!-- INTERACTIVE BAR FLOOR ARENA -->
       <section id="screen-game" class="screen">
-        <!-- Row 1: Compact Score & Shift Clock Header -->
+        <!-- Row 1: Score Header + Live H2H Tug-of-War Comparison Bar -->
         <div class="hud-strip">
           <div class="hud-card">
-            <span id="hud-me-name" style="font-size: 11px; font-weight: 700">You</span>
+            <span id="hud-me-name" style="font-size: 10px; font-weight: 700">You</span>
             <strong id="hud-me-score" class="hud-score">0 pts</strong>
           </div>
-          <div class="hud-card">
+          <div class="hud-card hud-center-card">
             <div id="hud-timer" class="hud-timer">7:00 PM</div>
-            <div id="hud-mode" style="text-align: center; font-size: 9px; color: var(--amber)">
-              VS BOT
-            </div>
+            <div id="hud-delta" class="hud-delta tied">TIED</div>
           </div>
           <div class="hud-card" style="text-align: right">
-            <span id="hud-rival-name" style="font-size: 11px; font-weight: 700">Bot</span>
+            <span id="hud-rival-name" style="font-size: 10px; font-weight: 700">Bot</span>
             <strong id="hud-rival-score" class="hud-score rival">0 pts</strong>
           </div>
         </div>
+        <div class="h2h-race" title="Head-to-head point share">
+          <div id="h2h-bar-me" class="h2h-fill-me" style="width: 50%"></div>
+          <div id="h2h-bar-rival" class="h2h-fill-rival" style="width: 50%"></div>
+        </div>
 
-        <!-- Row 2: Middle Split-Flap Board (update once per hour on guest request!) -->
+        <!-- Row 2: THE SINGLE Interactive Split-Flap Board (update once/hour on guest request!) -->
         <div
           id="flap-wrap"
           class="flap-wrap"
-          title="Update sign in honor of a requesting guest (once per hour)"
+          title="Tap to update sign in honor of a requesting guest (once per hour)"
         >
           <div id="flap-grid" class="flap-grid"></div>
           <div class="flap-meta">
@@ -1486,109 +1689,94 @@
           </div>
         </div>
 
-        <!-- Row 3: Slim 4-column meters strip -->
+        <!-- Row 3: Slim 4-column comparison strip (You vs Rival pips!) -->
         <div class="meters-row">
           <div class="meter-pill">
-            <span>💰<span class="lbl"> Profit</span></span
-            ><strong id="rew-profit">₩0</strong>
+            <span>💰<span class="lbl"> Profit</span></span>
+            <strong id="rew-profit">₩0</strong>
           </div>
           <div class="meter-pill">
-            <span>📸<span class="lbl"> IG</span></span
-            ><strong id="rew-ig">0</strong>
+            <span>📸<span class="lbl"> IG</span></span>
+            <strong id="rew-ig">0</strong>
           </div>
           <div class="meter-pill">
-            <span>💬<span class="lbl"> Comp</span></span
-            ><strong id="rew-comp">0</strong>
+            <span>💬<span class="lbl"> Comp</span></span>
+            <strong id="rew-comp">0</strong>
           </div>
           <div id="buzz-pill" class="meter-pill">
-            <span>🥃<span class="lbl"> Buzz</span></span
-            ><strong id="rew-buzz">0%</strong>
+            <span>🥃<span class="lbl"> Buzz</span></span>
+            <strong id="rew-buzz">0%</strong>
           </div>
         </div>
 
-        <!-- THE MIRRORED PINE & CO ㅍ-SHAPED BAR FLOOR -->
+        <!-- THE REAL PINE & CO MATTE-CHARCOAL ㅍ-SHAPED BAR FLOOR (single board above!) -->
         <div id="bar-floor" class="bar-floor">
-          <div class="floor-scrim"></div>
-          <div class="p-counter-outline"></div>
-
-          <!-- Stations mapped to the Pokémon-layout 16-bit SNES bar map -->
+          <!-- Stations mapped directly onto the accurate 4:3 Pine & Co interior -->
           <button
             id="st-drink"
             class="station-node"
             type="button"
-            style="left: 25%; top: 27%"
-            data-x="25"
-            data-y="35"
+            style="left: 38%; top: 24%"
+            data-x="38"
+            data-y="32"
           >
-            ⚗️ DRINK LAB
+            ⚗️ MIX
           </button>
           <button
             id="st-water"
             class="station-node"
             type="button"
-            style="left: 60%; top: 53%"
-            data-x="56"
-            data-y="53"
+            style="left: 53%; top: 31%"
+            data-x="53"
+            data-y="36"
           >
             💧 WATER
-          </button>
-          <button
-            id="st-board"
-            class="station-node"
-            type="button"
-            style="left: 50%; top: 19%"
-            data-x="50"
-            data-y="32"
-          >
-            📋 SIGN
           </button>
           <button
             id="st-food"
             class="station-node"
             type="button"
-            style="left: 71%; top: 23%"
-            data-x="71"
-            data-y="34"
+            style="left: 63%; top: 24%"
+            data-x="63"
+            data-y="32"
           >
-            🍢 KITCHEN
+            🍢 FOOD
           </button>
           <button
             id="st-gacha"
             class="station-node"
             type="button"
-            style="left: 11%; top: 61%"
-            data-x="23"
-            data-y="61"
+            style="left: 9%; top: 82%"
+            data-x="20"
+            data-y="72"
           >
-            🎰 GACHA
+            🎰 GAME
           </button>
-          <div class="station-node checkered" style="left: 85%; top: 87%; pointer-events: none">
+          <div class="station-node checkered" style="left: 90%; top: 89%; pointer-events: none">
             IN/OUT
           </div>
 
-          <!-- Dynamic Counter Seats -->
+          <!-- Dynamic Seated Patrons + Animated Lamp/Phone/Chat/Drink Props -->
           <div id="seat-layer"></div>
 
           <!-- Player & Rival Moving Avatar Sprites -->
-          <div id="avatar-me" class="avatar" style="left: 38%; top: 46%">
+          <div id="avatar-me" class="avatar" style="left: 38%; top: 44%">
             <span id="carry-badge" class="carry-badge" hidden></span>
             <img id="sprite-me" alt="Your bartender avatar" />
           </div>
-          <div id="avatar-rival" class="avatar rival-avatar" style="left: 66%; top: 42%">
+          <div id="avatar-rival" class="avatar rival-avatar" style="left: 62%; top: 44%">
             <img id="sprite-rival" alt="Rival bartender avatar" />
           </div>
+
+          <!-- Rising Floating Score / Action Popups -->
+          <div id="fx-layer" class="fx-layer"></div>
         </div>
 
         <div class="dock">
-          <span id="ticker" class="ticker"
-            >Move with WASD/Arrows or click any station/seat! Grab Drink, Food, or Gacha, then walk
-            to a guest.</span
-          >
-          <div style="display: flex; gap: 6px">
-            <button id="btn-shot" class="btn btn-amber" type="button">
-              🥂 Shot w/ Guest (Convince Game)
-            </button>
-            <button id="btn-drop" class="btn" type="button" hidden>Drop Item</button>
+          <span id="ticker" class="ticker">Tap the glowing next step!</span>
+          <div style="display: flex; gap: 6px; flex-wrap: nowrap">
+            <button id="btn-shot" class="btn btn-amber" type="button">🥂 Shot</button>
+            <button id="btn-drop" class="btn" type="button" hidden>Drop</button>
           </div>
         </div>
       </section>
