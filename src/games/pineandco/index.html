@@ -851,16 +851,272 @@
         .lobby-grid {
           grid-template-columns: 1fr;
         }
-        .meters-row {
-          grid-template-columns: repeat(2, 1fr);
+      }
+      /* ============ AUTHORITATIVE FLEX-COLUMN ZERO-OVERLAP LAYOUT ============ */
+      #screen-game.active {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 4px 6px 6px;
+        margin: 0;
+        overflow: hidden;
+        background: #14171f;
+      }
+
+      /* Row 1: Compact 3-column score & clock header */
+      #screen-game .hud-strip {
+        position: relative;
+        top: auto;
+        left: auto;
+        right: auto;
+        flex: 0 0 auto;
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: center;
+        gap: 4px;
+        padding: 0;
+        pointer-events: auto;
+        z-index: 15;
+      }
+
+      #screen-game .hud-card {
+        margin-top: 0 !important;
+        padding: 3px 6px !important;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        min-width: 0;
+        overflow: hidden;
+      }
+
+      #screen-game .hud-card > span {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 10px !important;
+        line-height: 1.1;
+      }
+
+      #screen-game .hud-score {
+        font-size: 13px !important;
+        line-height: 1.15;
+        white-space: nowrap;
+      }
+
+      #screen-game .hud-timer {
+        font-size: 13px !important;
+        line-height: 1.1;
+        text-align: center;
+        white-space: nowrap;
+      }
+
+      /* Row 2: Compact centered split-flap board (no overlap with header or bar!) */
+      #screen-game .flap-wrap {
+        position: relative;
+        top: auto;
+        left: auto;
+        transform: none;
+        flex: 0 0 auto;
+        width: 100%;
+        max-width: 500px;
+        margin: 0 auto;
+        padding: 3px 5px 2px;
+        z-index: 14;
+      }
+
+      #screen-game .flap-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        font-size: 8px;
+        line-height: 1.2;
+        white-space: nowrap;
+        margin-top: 2px;
+      }
+
+      #screen-game .flap-meta span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* Row 3: Crisp single-line 4-column meters strip */
+      #screen-game .meters-row {
+        position: relative;
+        top: auto;
+        left: auto;
+        right: auto;
+        flex: 0 0 auto;
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 4px;
+        padding: 0;
+        width: 100%;
+        max-width: 680px;
+        margin: 0 auto;
+        pointer-events: none;
+        z-index: 13;
+      }
+
+      #screen-game .meter-pill {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 3px;
+        padding: 2px 6px !important;
+        font-size: 10px !important;
+        white-space: nowrap;
+        min-width: 0;
+      }
+
+      #screen-game .meter-pill span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      #screen-game .meter-pill strong {
+        font-size: 10px !important;
+        flex-shrink: 0;
+      }
+
+      /* Row 4: Full-bleed bar arena filling ALL remaining height (zero black void!) */
+      #screen-game .bar-floor {
+        position: relative !important;
+        inset: auto !important;
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        height: auto !important;
+        width: 100% !important;
+        max-width: none !important;
+        margin: 0 !important;
+        border: 3px solid #f7f1e6 !important;
+        border-radius: 2px !important;
+        box-shadow:
+          inset 0 0 0 2px #2c2848,
+          4px 4px 0 #07060a !important;
+        background-color: #1c202a;
+        background-size: cover;
+        background-position: center;
+        image-rendering: pixelated;
+        overflow: hidden;
+      }
+
+      /* Compact horizontal station pills */
+      #screen-game .station-node {
+        font-size: 9px !important;
+        padding: 2px 5px !important;
+        line-height: 1.1;
+        z-index: 6;
+      }
+
+      /* Compact seated patron sprites + horizontal inline order chips */
+      #screen-game .seat-node {
+        width: auto !important;
+        transform: translate(-50%, -62%);
+        z-index: 7;
+        gap: 2px;
+      }
+
+      #screen-game .seat-head {
+        font-size: 9px !important;
+        padding: 1px 5px !important;
+        line-height: 1.1;
+      }
+
+      #screen-game .seat-sprites {
+        height: clamp(46px, 9.5vh, 80px);
+      }
+
+      #screen-game .seat-sprites img {
+        height: clamp(44px, 9vh, 78px);
+        width: auto;
+        image-rendering: pixelated;
+      }
+
+      #screen-game .seat-node.vip .seat-sprites img {
+        height: clamp(48px, 10vh, 84px);
+        margin: 0 -8px;
+      }
+
+      #screen-game .need-row {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 2px !important;
+        width: auto !important;
+      }
+
+      #screen-game .chip {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        white-space: nowrap !important;
+        font-size: 9px !important;
+        line-height: 1 !important;
+        padding: 2px 4px !important;
+        min-height: 0 !important;
+        height: auto !important;
+      }
+
+      #screen-game .patience {
+        width: 56px !important;
+        height: 4px !important;
+      }
+
+      #screen-game .avatar img {
+        height: clamp(54px, 11vh, 92px) !important;
+        width: auto !important;
+      }
+
+      /* Row 5: Clean non-overlapping bottom Pokémon dialogue bar */
+      #screen-game .dock {
+        position: relative !important;
+        bottom: auto !important;
+        left: auto !important;
+        right: auto !important;
+        flex: 0 0 auto;
+        width: 100%;
+        max-width: none;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 5px 8px !important;
+        z-index: 15;
+      }
+
+      #screen-game .ticker {
+        font-size: 10px !important;
+        line-height: 1.25;
+        flex: 1 1 180px;
+      }
+
+      #screen-game .dock .btn {
+        padding: 5px 8px !important;
+        font-size: 10px !important;
+        white-space: nowrap;
+      }
+
+      @media (max-width: 520px) {
+        #screen-game .meter-pill .lbl {
+          display: none;
         }
-        .bar-floor {
-          height: 360px;
+        #screen-game .station-node {
+          font-size: 8px !important;
+          padding: 2px 4px !important;
         }
-        .seat-node {
-          width: 112px;
+        #screen-game .flap-tile {
+          font-size: 7px;
+          height: 10px;
+          line-height: 10px;
         }
       }
+
       /* ============ AUTHENTIC 16-BIT SNES RPG MENUS & SPRITE ANIMATIONS ============ */
       body,
       button,
@@ -886,10 +1142,6 @@
           inset 0 0 0 2px #2c2848,
           4px 4px 0 #07060a !important;
         backdrop-filter: none !important;
-      }
-
-      .hud-card {
-        padding: 4px 8px;
       }
 
       .meter-pill {
@@ -934,6 +1186,13 @@
       .station-node.checkered {
         background: repeating-conic-gradient(#161412 0% 25%, #e7e1d6 0% 50%) 0 0 / 8px 8px !important;
         border-color: #ef4444 !important;
+        color: #fff !important;
+        text-shadow:
+          -1px -1px 0 #000,
+          1px -1px 0 #000,
+          -1px 1px 0 #000,
+          1px 1px 0 #000,
+          0 2px 3px #000 !important;
       }
 
       .text-input {
@@ -1034,18 +1293,19 @@
         background: #141322 !important;
         box-shadow: 3px 3px 0 #07060a !important;
       }
+
       /* Classic Pokémon '!' alert bubble for flipped red service lamps */
       .seat-node.alert::before {
         content: '!';
         position: absolute;
-        top: -22px;
+        top: -20px;
         left: 50%;
         transform: translateX(-50%);
-        width: 20px;
-        height: 20px;
-        line-height: 16px;
+        width: 18px;
+        height: 18px;
+        line-height: 14px;
         text-align: center;
-        font-size: 13px;
+        font-size: 12px;
         font-weight: 900;
         color: #140e06;
         background: #fef3c7;
@@ -1195,25 +1455,13 @@
 
       <!-- INTERACTIVE BAR FLOOR ARENA -->
       <section id="screen-game" class="screen">
-        <!-- Middle Split-Flap Board (update once per hour on guest request!) -->
-        <div
-          id="flap-wrap"
-          class="flap-wrap"
-          title="Update sign in honor of a requesting guest (once per hour)"
-        >
-          <div id="flap-grid" class="flap-grid"></div>
-          <div class="flap-meta">
-            <span>PINEANDCO</span>
-            <span id="board-cd">SIGN: READY ON REQUEST</span>
-          </div>
-        </div>
-
+        <!-- Row 1: Compact Score & Shift Clock Header -->
         <div class="hud-strip">
           <div class="hud-card">
             <span id="hud-me-name" style="font-size: 11px; font-weight: 700">You</span>
             <strong id="hud-me-score" class="hud-score">0 pts</strong>
           </div>
-          <div class="hud-card" style="margin-top: 66px">
+          <div class="hud-card">
             <div id="hud-timer" class="hud-timer">7:00 PM</div>
             <div id="hud-mode" style="text-align: center; font-size: 9px; color: var(--amber)">
               VS BOT
@@ -1225,12 +1473,36 @@
           </div>
         </div>
 
+        <!-- Row 2: Middle Split-Flap Board (update once per hour on guest request!) -->
+        <div
+          id="flap-wrap"
+          class="flap-wrap"
+          title="Update sign in honor of a requesting guest (once per hour)"
+        >
+          <div id="flap-grid" class="flap-grid"></div>
+          <div class="flap-meta">
+            <span>PINEANDCO</span>
+            <span id="board-cd">SIGN: READY</span>
+          </div>
+        </div>
+
+        <!-- Row 3: Slim 4-column meters strip -->
         <div class="meters-row">
-          <div class="meter-pill"><span>💰 Profit</span><strong id="rew-profit">₩0</strong></div>
-          <div class="meter-pill"><span>📸 IG</span><strong id="rew-ig">0</strong></div>
-          <div class="meter-pill"><span>💬 Comp</span><strong id="rew-comp">0</strong></div>
+          <div class="meter-pill">
+            <span>💰<span class="lbl"> Profit</span></span
+            ><strong id="rew-profit">₩0</strong>
+          </div>
+          <div class="meter-pill">
+            <span>📸<span class="lbl"> IG</span></span
+            ><strong id="rew-ig">0</strong>
+          </div>
+          <div class="meter-pill">
+            <span>💬<span class="lbl"> Comp</span></span
+            ><strong id="rew-comp">0</strong>
+          </div>
           <div id="buzz-pill" class="meter-pill">
-            <span>🥃 Buzz</span><strong id="rew-buzz">0%</strong>
+            <span>🥃<span class="lbl"> Buzz</span></span
+            ><strong id="rew-buzz">0%</strong>
           </div>
         </div>
 
