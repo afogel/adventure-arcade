@@ -96,17 +96,14 @@ const FOOD_MENU: FoodItem[] = [
 ];
 
 const DEFAULT_PATRON: PatronDef = {
-  id: 'minji',
-  name: 'Min-ji',
-  sprite: ASSETS.patronMinji,
-  spendTier: 1,
+  id: 'seoyun',
+  name: 'Seo-yun',
+  sprite: ASSETS.patronSeoyun,
+  spendTier: 2,
 };
 
 const PATRONS: PatronDef[] = [
   DEFAULT_PATRON,
-  { id: 'hyun', name: 'Hyun-woo', sprite: ASSETS.patronHyun, spendTier: 2 },
-  { id: 'hana', name: 'Hana', sprite: ASSETS.patronHana, spendTier: 2 },
-  { id: 'seoyun', name: 'Seo-yun', sprite: ASSETS.patronSeoyun, spendTier: 2 },
   { id: 'junho', name: 'Jun-ho', sprite: ASSETS.patronJunho, spendTier: 2 },
   { id: 'leo', name: 'Leo', sprite: ASSETS.patronLeo, spendTier: 1 },
   { id: 'taeyang', name: 'Tae-yang', sprite: ASSETS.patronTaeyang, spendTier: 3 },
@@ -825,10 +822,10 @@ function updateHud(): void {
   byId('hud-timer').textContent = clock.label;
   const cd = byId('board-cd');
   if (state.boardUpdatedInHour === state.currentHour) {
-    cd.textContent = 'SIGN: USED THIS HOUR';
+    cd.textContent = 'SIGN: USED';
     cd.style.color = 'var(--amber)';
   } else {
-    cd.textContent = 'SIGN: READY ON REQUEST';
+    cd.textContent = 'SIGN: READY';
     cd.style.color = 'var(--green)';
   }
 }
