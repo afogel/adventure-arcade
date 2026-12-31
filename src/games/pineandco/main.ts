@@ -65,6 +65,10 @@ interface Seat {
   wantsBoardHonor: boolean;
   reservationSec: number; // ~1 in-game hour (+/- variance), 1.5 hrs for Ariel & Arielle
   maxReservationSec: number;
+  servedCount: number;
+  totalNeeds: number;
+  satisfiedFlash: number; // >0 flashes emerald satisfaction border
+  satisfiedDone: boolean; // all items for this group fulfilled
 }
 
 // 7 in-game hours (7:00 PM -> 2:00 AM). Each in-game hour = 24 real seconds (~168s total shift).
@@ -330,6 +334,7 @@ const state = {
   rivalBuzz: 0,
   rivalBoardHour: -1,
   rivalScore: 0,
+  rivalLastSeatIdx: null as number | null,
   botCooldown: 2.2,
 
   // Active player task & selected party for crisp per-patron CTAs
@@ -525,6 +530,10 @@ function spawnPatron(idx: number, instant = false): void {
     wantsBoardHonor,
     reservationSec: maxRes,
     maxReservationSec: maxRes,
+    servedCount: 0,
+    totalNeeds: 1 + (food ? 1 : 0) + (wantsGame ? 1 : 0),
+    satisfiedFlash: 0,
+    satisfiedDone: false,
   };
 }
 
@@ -547,6 +556,8 @@ function queueNextVipRound(seat: Seat): boolean {
     seat.food = FOOD_MENU[1] ?? null; // Late-Night Ramen
     seat.wantsGame = true;
     seat.gameConvinced = false;
+    seat.servedCount = 0;
+    seat.totalNeeds = 3;
     byId('ticker').textContent =
       '✈️ Ariel & Arielle flipped their lamp RED — Round 2: Corn cocktail, ramen & another game!';
   } else {
@@ -554,6 +565,8 @@ function queueNextVipRound(seat: Seat): boolean {
     seat.food = FOOD_MENU[3] ?? null; // Pork Cheek Steak
     seat.wantsGame = false;
     seat.wantsBoardHonor = true;
+    seat.servedCount = 0;
+    seat.totalNeeds = 2;
     byId('ticker').textContent =
       '✈️ Ariel & Arielle flipped their lamp RED — Final round: Omija Royal & Pork Cheek before checkout!';
   }
@@ -585,6 +598,10 @@ function spawnVip(): void {
     wantsBoardHonor: true,
     reservationSec: maxRes,
     maxReservationSec: maxRes,
+    servedCount: 0,
+    totalNeeds: 3,
+    satisfiedFlash: 0,
+    satisfiedDone: false,
   };
   byId('ticker').textContent =
     '✈️ Ariel & Arielle (1.5 hr VIP stay) rolled in with suitcases! Serve them for a ×1.25–2× multiplier!';
@@ -653,6 +670,11 @@ function completePartyDelivery(
   const spendMult = 1 + (seat.patron.spendTier - 1) * 0.25;
   const tipsyBonus = state.buzz >= 60 && state.buzz < 85 ? 1 : 0;
 
+  // Compute instant speed-of-service feedback & payout bonus
+  const ratio = seat.maxReservationSec > 0 ? seat.reservationSec / seat.maxReservationSec : 0;
+  const speedMult = ratio >= 0.65 ? 1.3 : ratio >= 0.35 ? 1.1 : 1.0;
+  const speedTag = ratio >= 0.65 ? '⚡ FAST +30% ' : ratio >= 0.35 ? '✓ GOOD ' : '';
+
   if (seat.lampRed) {
     seat.lampRed = false;
     state.compliments += 1;
@@ -661,28 +683,46 @@ function completePartyDelivery(
 
   if (kind === 'drink' && seat.drink) {
     const vipMult = seat.isVip ? boostVipMultiplier('Drink') : 1;
-    const rev = Math.round(seat.drink.priceKrw * spendMult * vipMult);
+    const rev = Math.round(seat.drink.priceKrw * spendMult * vipMult * speedMult);
     state.profitKrw += rev;
     if (state.rng() < seat.drink.igChance) state.igPosts += 1;
     seat.drink = null;
     seat.sipTimer = 2.4;
+    seat.servedCount = Math.min(seat.totalNeeds, seat.servedCount + 1);
+    seat.satisfiedFlash = 1.6;
     setCarry(null);
-    spawnFloatFx(pos.x, pos.y - 15, `🍸 +${formatKrw(rev)}`);
+    spawnFloatFx(
+      pos.x,
+      pos.y - 16,
+      `${speedTag}🍸 +${formatKrw(rev)} (${String(seat.servedCount)}/${String(seat.totalNeeds)})`,
+    );
   } else if (kind === 'food' && seat.food) {
     const vipMult = seat.isVip ? boostVipMultiplier('Food') : 1;
-    const rev = Math.round(seat.food.priceKrw * spendMult * vipMult);
+    const rev = Math.round(seat.food.priceKrw * spendMult * vipMult * speedMult);
     state.profitKrw += rev;
     state.compliments += 1 + tipsyBonus;
     seat.food = null;
+    seat.servedCount = Math.min(seat.totalNeeds, seat.servedCount + 1);
+    seat.satisfiedFlash = 1.6;
     setCarry(null);
-    spawnFloatFx(pos.x, pos.y - 15, `🍢 +${formatKrw(rev)}`);
+    spawnFloatFx(
+      pos.x,
+      pos.y - 16,
+      `${speedTag}🍢 +${formatKrw(rev)} (${String(seat.servedCount)}/${String(seat.totalNeeds)})`,
+    );
   } else if (kind === 'game' && seat.wantsGame && seat.gameConvinced) {
     const vipMult = seat.isVip ? boostVipMultiplier('Game') : 1;
     state.igPosts += seat.isVip ? Math.ceil(vipMult) : 1;
-    state.compliments += 1 + tipsyBonus;
+    state.compliments += 1 + tipsyBonus + (ratio >= 0.65 ? 1 : 0);
     seat.wantsGame = false;
+    seat.servedCount = Math.min(seat.totalNeeds, seat.servedCount + 1);
+    seat.satisfiedFlash = 1.6;
     setCarry(null);
-    spawnFloatFx(pos.x, pos.y - 15, '📱 +📸 +💬');
+    spawnFloatFx(
+      pos.x,
+      pos.y - 16,
+      `${speedTag}📱 +📸 +💬 (${String(seat.servedCount)}/${String(seat.totalNeeds)})`,
+    );
   } else if (kind === 'shot') {
     if (state.buzz >= 90) {
       toast('Too buzzed! Tap 💧 WATER first!');
@@ -696,9 +736,10 @@ function completePartyDelivery(
     }
     if (seat.wantsGame) {
       seat.gameConvinced = true;
-      spawnFloatFx(pos.x, pos.y - 15, '🥂 GAME UNLOCKED!');
+      seat.satisfiedFlash = 1.2;
+      spawnFloatFx(pos.x, pos.y - 16, '🥂 GAME UNLOCKED!');
     } else {
-      spawnFloatFx(pos.x, pos.y - 15, '🥂 GEONBAE +1💬');
+      spawnFloatFx(pos.x, pos.y - 16, '🥂 GEONBAE +1💬');
     }
     const meImg = byImage('sprite-me');
     meImg.src = ASSETS.bartenderToast;
@@ -707,15 +748,19 @@ function completePartyDelivery(
     }, 850);
   } else if (kind === 'chat') {
     state.compliments += 1 + tipsyBonus;
-    spawnFloatFx(pos.x, pos.y - 15, '💬 +1 COMP');
+    seat.satisfiedFlash = 1.0;
+    spawnFloatFx(pos.x, pos.y - 16, '💬 +1 COMP');
   }
 
-  if (seat.isVip && !seat.drink && !seat.food && !seat.wantsGame) {
+  const allServed = !seat.drink && !seat.food && !seat.wantsGame;
+  if (allServed && seat.isVip) {
     if (queueNextVipRound(seat)) {
       toast(`✈️ Ariel & Arielle Round ${String(seat.vipRound)}/${String(VIP_MAX_ROUNDS)}!`);
     } else {
       state.igPosts += 2;
       state.compliments += 2;
+      seat.satisfiedDone = true;
+      seat.satisfiedFlash = 2.0;
       unlockAchievement(
         'vip-done',
         'HONEYMOON VIP',
@@ -724,6 +769,17 @@ function completePartyDelivery(
       );
       seat.phase = 'leaving';
     }
+  } else if (allServed && !seat.satisfiedDone) {
+    seat.satisfiedDone = true;
+    seat.satisfiedFlash = 2.4;
+    state.compliments += ratio >= 0.65 ? 2 : 1;
+    seat.reservationSec = Math.min(seat.reservationSec, 4.2);
+    spawnFloatFx(
+      pos.x,
+      pos.y - 24,
+      ratio >= 0.65 ? '🎉 SATISFIED FAST! +2💬' : '✅ SATISFIED! +1💬',
+    );
+    toast(`✅ ${seat.patron.name} satisfied! Clearing seats for next group.`);
   }
 
   if (state.mode === 'pvp') h2h.sendGameEvent({ kind: 'sync', score: computeScore() });
@@ -800,9 +856,14 @@ function renderPatronCta(): void {
   box.hidden = false;
   ticker.hidden = true;
 
+  const ratio = seat.maxReservationSec > 0 ? seat.reservationSec / seat.maxReservationSec : 0;
+  const secsLeft = Math.max(0, Math.ceil(seat.reservationSec));
+  const speedHint = ratio >= 0.65 ? ' · ⚡ +30%' : ratio >= 0.35 ? ' · +10%' : ' · HURRY!';
   const title = document.createElement('span');
   title.className = 'cta-title';
-  title.textContent = `${seat.patron.name}:`;
+  title.textContent = seat.satisfiedDone
+    ? `${seat.patron.name}: ✓ SATISFIED!`
+    : `${seat.patron.name}: ${String(seat.servedCount)}/${String(seat.totalNeeds)} · ${String(secsLeft)}s${speedHint}`;
   box.appendChild(title);
 
   const addBtn = (label: string, amber: boolean, onClick: () => void): void => {
@@ -1114,34 +1175,37 @@ function renderSeats(): void {
       (seat.isVip ? ' vip' : '') +
       (seat.lampRed ? ' alert' : '') +
       (state.selectedSeatIdx === idx ? ' selected' : '') +
+      (seat.satisfiedFlash > 0 || seat.satisfiedDone ? ' satisfied' : '') +
       (isNextTarget ? ' next-step' : '');
     btn.style.left = `${String(pos.x)}%`;
     btn.style.top = `${String(pos.y - 11)}%`;
 
-    const spendLabel = seat.isVip
-      ? `R${String(seat.vipRound)}×${String(state.vipMultiplier)}`
-      : '$'.repeat(seat.patron.spendTier);
     const pct = Math.max(0, Math.min(100, (seat.reservationSec / seat.maxReservationSec) * 100));
-    const chips: string[] = [];
-    if (seat.needsBriefing) chips.push('<span class="chip r">🧳 Seat</span>');
-    else {
-      if (seat.drink) chips.push(`<span class="chip d">🍸</span>`);
-      if (seat.food) chips.push(`<span class="chip f">🍢</span>`);
-      if (seat.wantsGame) {
-        chips.push(`<span class="chip c">${seat.gameConvinced ? '📱 Play' : '🥂 Shot'}</span>`);
-      }
-      if (seat.wantsBoardHonor && state.boardUpdatedInHour !== state.currentHour) {
-        chips.push('<span class="chip r">📋</span>');
-      }
-    }
+    const patClass = pct >= 60 ? '' : pct >= 30 ? ' mid' : ' low';
+    const dot = seat.lampRed ? '<span class="table-lamp red"></span>' : '';
+
+    let actionLabel = '🍸 MIX';
+    if (seat.needsBriefing) actionLabel = '🧳 VIP';
+    else if (seat.satisfiedDone) actionLabel = '✓ DONE';
+    else if (seat.wantsBoardHonor && state.boardUpdatedInHour !== state.currentHour) {
+      actionLabel = '📋 SIGN';
+    } else if (seat.drink) actionLabel = '🍸 MIX';
+    else if (seat.food) actionLabel = '🍢 FOOD';
+    else if (seat.wantsGame && !seat.gameConvinced) actionLabel = '🥂 SHOT';
+    else if (seat.wantsGame) actionLabel = '📱 GAME';
+
+    const countLabel = seat.satisfiedDone
+      ? '✓'
+      : `${String(seat.servedCount)}/${String(seat.totalNeeds)}`;
 
     btn.innerHTML = `
-      <div class="seat-head">
-        <span><span class="${seat.lampRed ? 'table-lamp red' : 'table-lamp'}"></span> ${seat.patron.name}</span>
-        <span style="color:var(--amber-hot)">${spendLabel}</span>
+      <div class="party-pill">
+        <div class="party-pill-top">
+          <span class="p-act">${dot}${actionLabel}</span>
+          <span class="p-cnt">${countLabel}</span>
+        </div>
+        <div class="party-pill-bar"><div class="party-pill-fill${patClass}" style="width:${String(pct)}%"></div></div>
       </div>
-      <div class="need-row">${chips.join('')}</div>
-      <div class="patience"><div class="patience-fill" style="width:${String(pct)}%"></div></div>
     `;
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1253,12 +1317,16 @@ function tickBotAi(dt: number): void {
     difficulty: state.botTier,
     buzz: state.rivalBuzz,
     boardUpdatedThisHour: state.rivalBoardHour === state.currentHour,
+    rivalX: state.rivalX,
+    rivalY: state.rivalY,
+    lastSeatIdx: state.rivalLastSeatIdx,
     seats: state.seats
       .map((s, idx) =>
-        s
+        s?.phase === 'seated'
           ? {
               idx,
               isVip: s.isVip,
+              needsBriefing: s.needsBriefing,
               spendTier: s.patron.spendTier,
               remainingRatio: s.reservationSec / s.maxReservationSec,
               needsDrink: s.drink !== null,
@@ -1268,6 +1336,8 @@ function tickBotAi(dt: number): void {
               gameConvinced: s.gameConvinced,
               drinkPriceKrw: s.drink?.priceKrw ?? 26_000,
               foodPriceKrw: s.food?.priceKrw ?? 20_000,
+              x: (SEAT_POS[idx] ?? { x: 50 }).x,
+              y: 54,
             }
           : null,
       )
@@ -1276,22 +1346,41 @@ function tickBotAi(dt: number): void {
 
   state.rivalTargetX = Math.max(8, Math.min(90, decision.targetX));
   state.rivalTargetY = Math.max(22, Math.min(58, decision.targetY));
+  state.rivalLastSeatIdx = decision.seatIdx;
+
+  const intentEl = byId('rival-intent');
+  if (decision.action === 'idle') {
+    intentEl.hidden = true;
+  } else {
+    intentEl.hidden = false;
+    intentEl.textContent = decision.intentLabel;
+  }
 
   const mult = botSpeedMultiplier(state.botTier);
+  const targetSeat = decision.seatIdx !== null ? (state.seats[decision.seatIdx] ?? null) : null;
+  const sRatio = targetSeat ? targetSeat.reservationSec / targetSeat.maxReservationSec : 0.5;
+  const sSpend = targetSeat ? 1 + (targetSeat.patron.spendTier - 1) * 0.25 : 1;
+  const sVip = targetSeat?.isVip === true ? 1.35 : 1;
+  const sFast = sRatio >= 0.65 ? 1.25 : sRatio >= 0.35 ? 1.1 : 1;
+
   if (decision.action === 'water') {
-    state.rivalBuzz = Math.max(0, state.rivalBuzz - 42);
+    state.rivalBuzz = Math.max(0, state.rivalBuzz - 45);
   } else if (decision.action === 'board') {
     state.rivalBoardHour = state.currentHour;
-    state.rivalScore += Math.round(320 * mult);
+    state.rivalScore += Math.round(340 * sVip * mult);
   } else if (decision.action === 'shot') {
     state.rivalBuzz = Math.min(100, state.rivalBuzz + 24);
-    state.rivalScore += Math.round(140 * mult);
+    state.rivalScore += Math.round(140 * sVip * mult);
   } else if (decision.action === 'game') {
-    state.rivalScore += Math.round(240 * mult);
-  } else if (decision.action === 'drink' || decision.action === 'food') {
-    state.rivalScore += Math.round(220 * mult);
+    state.rivalScore += Math.round(250 * sSpend * sVip * sFast * mult);
+  } else if (decision.action === 'drink') {
+    const pricePts = Math.round(((targetSeat?.drink?.priceKrw ?? 26_000) / 1000) * 9);
+    state.rivalScore += Math.min(480, Math.round(pricePts * sSpend * sVip * sFast * mult));
+  } else if (decision.action === 'food') {
+    const pricePts = Math.round(((targetSeat?.food?.priceKrw ?? 20_000) / 1000) * 8 + 70);
+    state.rivalScore += Math.min(360, Math.round(pricePts * sSpend * sVip * sFast * mult));
   }
-  state.botCooldown = 3.2 / mult;
+  state.botCooldown = 2.9 / mult;
 }
 
 function gameFrame(nowMs: number): void {
@@ -1444,6 +1533,10 @@ function gameFrame(nowMs: number): void {
         s.sipTimer = Math.max(0, s.sipTimer - dt);
         if (s.sipTimer === 0) seatsDirty = true;
       }
+      if (s.satisfiedFlash > 0) {
+        s.satisfiedFlash = Math.max(0, s.satisfiedFlash - dt);
+        if (s.satisfiedFlash === 0) seatsDirty = true;
+      }
       if (s.phase === 'entering') {
         s.entryT = Math.min(1, s.entryT + dt * 0.65);
         hasWalkingGuests = true;
@@ -1466,8 +1559,10 @@ function gameFrame(nowMs: number): void {
         }
         continue;
       }
+      const prevWholeSec = Math.ceil(s.reservationSec);
       s.reservationSec -= dt;
-      if (s.reservationSec < s.maxReservationSec * 0.45 && !s.lampRed) {
+      if (Math.ceil(s.reservationSec) !== prevWholeSec) seatsDirty = true;
+      if (s.reservationSec < s.maxReservationSec * 0.45 && !s.lampRed && !s.satisfiedDone) {
         s.lampRed = true;
         seatsDirty = true;
       }
