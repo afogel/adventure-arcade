@@ -290,9 +290,6 @@ class SplitFlapBoard {
 const bgLayer = byId('bg-layer');
 bgLayer.style.backgroundImage = `url('${ASSETS.barBg}')`;
 byId('bar-floor').style.backgroundImage = `url('${ASSETS.barBg}')`;
-byImage('img-nuruk').src = ASSETS.nurukFlame;
-byImage('img-vip').src = ASSETS.vipPair;
-byImage('img-bartender').src = ASSETS.bartender;
 byImage('modal-vip-img').src = ASSETS.vipPair;
 byImage('sprite-me').src = ASSETS.bartenderMe;
 byImage('sprite-rival').src = ASSETS.bartenderRival;
