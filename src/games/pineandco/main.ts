@@ -23,7 +23,6 @@ import {
 } from '../engine/h2h';
 import { ASSETS } from './assets.js';
 import { botSpeedMultiplier, chooseBotAction, type BotDifficulty } from './bot-ai';
-import { t } from './i18n';
 
 type CarryItem = 'drink' | 'food' | 'game' | null;
 
@@ -54,6 +53,11 @@ interface Seat {
   needsBriefing: boolean;
   lampRed: boolean;
   patron: PatronDef;
+  partyMembers: PatronDef[]; // 2 or 3 guests occupying 2 or 3 bar stools
+  seatIndices: number[]; // indices into BAR_STOOLS (12 total real bar stools!)
+  phase: 'entering' | 'seated' | 'leaving';
+  entryT: number; // 0..1 progress from checkered vestibule to stools
+  sipTimer: number; // >0 plays drinking Flow sprite
   drink: DrinkItem | null;
   food: FoodItem | null;
   wantsGame: boolean;
@@ -109,10 +113,39 @@ const PATRONS: PatronDef[] = [
   { id: 'taeyang', name: 'Tae-yang', sprite: ASSETS.patronTaeyang, spendTier: 3 },
 ];
 
+// Checkered vestibule doorway at bottom-right of Pine & Co map
+const ENTRANCE_POS = { x: 90, y: 89 };
+
+// All 12 real bar stools around the matte-charcoal ㅍ counter
+const BAR_STOOLS: readonly { x: number; y: number }[] = [
+  // Left wing (3 stools: 0, 1, 2)
+  { x: 26, y: 61 },
+  { x: 26, y: 69 },
+  { x: 26, y: 77 },
+  // Front bottom counter (6 stools: 3, 4, 5, 6, 7, 8)
+  { x: 35, y: 86 },
+  { x: 41, y: 86 },
+  { x: 47, y: 86 },
+  { x: 53, y: 86 },
+  { x: 59, y: 86 },
+  { x: 65, y: 86 },
+  // Right wing (3 stools: 9, 10, 11)
+  { x: 74, y: 61 },
+  { x: 74, y: 69 },
+  { x: 74, y: 77 },
+];
+
+// Zone centers for up to 3 active parties (each occupying 2 or 3 adjacent stools; max 12 patrons!)
+const PARTY_ZONES: readonly number[][] = [
+  [0, 1, 2], // Left wing (group of 2–3)
+  [4, 5, 6], // Front center (Ariel & Arielle VIP pair sits on 4 & 5!)
+  [9, 10, 11], // Right wing (group of 2–3)
+];
+
 const SEAT_POS: readonly { x: number; y: number }[] = [
-  { x: 30, y: 55 },
-  { x: 49.5, y: 76 },
-  { x: 69.5, y: 55 },
+  { x: 26, y: 69 },
+  { x: 50, y: 84 },
+  { x: 74, y: 69 },
 ];
 
 const RAINBOW = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#a855f7', '#ec4899'];
@@ -439,16 +472,24 @@ function renderRoom(room: H2HRoom): void {
   readyBtn.textContent = state.selfReady ? 'Cancel Ready' : 'Ready to Pour';
 }
 
-function spawnPatron(idx: number): void {
-  const patron = PATRONS[Math.floor(state.rng() * PATRONS.length)] ?? DEFAULT_PATRON;
+function spawnPatron(idx: number, instant = false): void {
+  const zone = PARTY_ZONES[idx] ?? [0, 1];
+  const groupSize = state.rng() < 0.55 ? 2 : 3;
+  const seatIndices = zone.slice(0, groupSize);
+  const partyMembers: PatronDef[] = [];
+  for (let i = 0; i < groupSize; i += 1) {
+    const picked = PATRONS[Math.floor(state.rng() * PATRONS.length)] ?? DEFAULT_PATRON;
+    partyMembers.push(picked);
+  }
+  const lead = partyMembers[0] ?? DEFAULT_PATRON;
   const drink =
-    patron.spendTier === 3 && state.rng() < 0.45
+    lead.spendTier === 3 && state.rng() < 0.45
       ? (DRINKS[6] ?? DEFAULT_DRINK)
       : (DRINKS[Math.floor(state.rng() * DRINKS.length)] ?? DEFAULT_DRINK);
   const food =
     state.rng() < 0.65 ? (FOOD_MENU[Math.floor(state.rng() * FOOD_MENU.length)] ?? null) : null;
   const wantsGame = state.rng() < 0.6;
-  const wantsBoardHonor = patron.spendTier >= 2 && state.rng() < 0.45;
+  const wantsBoardHonor = lead.spendTier >= 2 && state.rng() < 0.45;
   // Reservation lasts ~1 in-game hour (+/- ~15%)
   const maxRes = REAL_SECS_PER_GAME_HOUR * (0.85 + state.rng() * 0.35);
 
@@ -457,7 +498,15 @@ function spawnPatron(idx: number): void {
     vipRound: 0,
     needsBriefing: false,
     lampRed: state.rng() < 0.55,
-    patron,
+    patron: {
+      ...lead,
+      name: `${lead.name} (${String(groupSize)})`,
+    },
+    partyMembers,
+    seatIndices,
+    phase: instant ? 'seated' : 'entering',
+    entryT: instant ? 1 : 0,
+    sipTimer: 0,
     drink,
     food,
     wantsGame,
@@ -502,7 +551,7 @@ function queueNextVipRound(seat: Seat): boolean {
 
 function spawnVip(): void {
   state.vipSpawned = true;
-  const idx = 1; // Center counter seat right under the split-flap board!
+  const idx = 1; // Center counter zone (2 adjacent stools: 4 & 5!)
   const maxRes = REAL_SECS_PER_GAME_HOUR * VIP_STAY_HOURS;
   state.seats[idx] = {
     isVip: true,
@@ -510,6 +559,14 @@ function spawnVip(): void {
     needsBriefing: true,
     lampRed: true,
     patron: { id: 'ariels', name: 'Ariel & Arielle', sprite: ASSETS.patronArielle, spendTier: 3 },
+    partyMembers: [
+      { id: 'arielle', name: 'Arielle', sprite: ASSETS.patronArielle, spendTier: 3 },
+      { id: 'ariel', name: 'Ariel', sprite: ASSETS.patronAriel, spendTier: 3 },
+    ],
+    seatIndices: [4, 5],
+    phase: 'entering',
+    entryT: 0,
+    sipTimer: 0,
     drink: DEFAULT_DRINK,
     food: FOOD_MENU[2] ?? null,
     wantsGame: true,
@@ -569,7 +626,7 @@ function tryInteractSeat(idx: number): void {
   if (seat.lampRed) {
     seat.lampRed = false;
     state.compliments += 1;
-    toast(`Lamp flipped! +1💬`);
+    spawnFloatFx(pos.x, pos.y - 12, '💡 +1💬');
   }
 
   const spendMult = 1 + (seat.patron.spendTier - 1) * 0.25;
@@ -581,8 +638,9 @@ function tryInteractSeat(idx: number): void {
     state.profitKrw += rev;
     if (state.rng() < seat.drink.igChance) state.igPosts += 1;
     seat.drink = null;
+    seat.sipTimer = 2.2;
     setCarry(null);
-    if (!seat.isVip) toast(`🍸 Served! +${formatKrw(rev)}`);
+    spawnFloatFx(pos.x, pos.y - 14, `🍸 +${formatKrw(rev)}`);
   } else if (state.carrying === 'food' && seat.food) {
     const vipMult = seat.isVip ? boostVipMultiplier('Food') : 1;
     const rev = Math.round(seat.food.priceKrw * spendMult * vipMult);
@@ -590,7 +648,7 @@ function tryInteractSeat(idx: number): void {
     state.compliments += 1 + tipsyBonus;
     seat.food = null;
     setCarry(null);
-    if (!seat.isVip) toast(`🍢 Food! +${formatKrw(rev)} +💬`);
+    spawnFloatFx(pos.x, pos.y - 14, `🍢 +${formatKrw(rev)}`);
   } else if (state.carrying === 'game' && seat.wantsGame) {
     if (!seat.gameConvinced) {
       toast('Take a Geonbae shot with them first to convince them to play!');
@@ -601,7 +659,7 @@ function tryInteractSeat(idx: number): void {
     state.compliments += 1 + tipsyBonus;
     seat.wantsGame = false;
     setCarry(null);
-    if (!seat.isVip) toast(`🎰 Game played! +📸 +💬`);
+    spawnFloatFx(pos.x, pos.y - 14, '📱 +📸 +💬');
   } else if (seat.drink === null && seat.food === null && !seat.wantsGame) {
     if (seat.isVip && queueNextVipRound(seat)) {
       toast(`✈️ Ariel & Arielle Round ${String(seat.vipRound)}/${String(VIP_MAX_ROUNDS)}!`);
@@ -711,43 +769,157 @@ function takeShotWithGuest(): void {
   renderSeats();
 }
 
+function spawnFloatFx(x: number, y: number, text: string): void {
+  const layer = document.getElementById('fx-layer');
+  if (!layer) return;
+  const el = document.createElement('div');
+  el.className = 'float-fx';
+  el.style.left = `${String(x)}%`;
+  el.style.top = `${String(y)}%`;
+  el.textContent = text;
+  layer.appendChild(el);
+  window.setTimeout(() => {
+    el.remove();
+  }, 1150);
+}
+
+function updateGuidance(): void {
+  const stDrink = byId('st-drink');
+  const stFood = byId('st-food');
+  const stGacha = byId('st-gacha');
+  const stWater = byId('st-water');
+  const flap = byId('flap-wrap');
+  const shotBtn = byId('btn-shot');
+
+  for (const el of [stDrink, stFood, stGacha, stWater, flap, shotBtn]) {
+    el.classList.remove('next-step');
+  }
+
+  const ticker = byId('ticker');
+  const seats = state.seats.filter((s): s is Seat => s !== null);
+  const needsSign =
+    state.boardUpdatedInHour !== state.currentHour &&
+    seats.some((s) => s.wantsBoardHonor && !s.needsBriefing);
+
+  if (state.buzz >= 85) {
+    stWater.classList.add('next-step');
+    ticker.textContent = 'Too buzzed! Tap 💧 WATER to sober up!';
+  } else if (state.carrying === 'drink') {
+    ticker.textContent = 'Deliver DRINK to the glowing guest!';
+  } else if (state.carrying === 'food') {
+    ticker.textContent = 'Deliver FOOD to the glowing guest!';
+  } else if (state.carrying === 'game') {
+    ticker.textContent = 'Deliver GAME to the convinced guest!';
+  } else if (seats.some((s) => s.needsBriefing)) {
+    ticker.textContent = 'Tap Ariel & Arielle to seat & brief them!';
+  } else if (needsSign) {
+    flap.classList.add('next-step');
+    ticker.textContent = 'Guest requested a sign! Tap the top SPLIT-FLAP BOARD!';
+  } else if (seats.some((s) => s.wantsGame && !s.gameConvinced)) {
+    shotBtn.classList.add('next-step');
+    ticker.textContent = 'Tap 🥂 SHOT to convince a guest to play phone games!';
+  } else if (seats.some((s) => s.drink !== null)) {
+    stDrink.classList.add('next-step');
+    ticker.textContent = 'Tap ⚗️ MIX to make a cocktail!';
+  } else if (seats.some((s) => s.food !== null)) {
+    stFood.classList.add('next-step');
+    ticker.textContent = 'Tap 🍢 FOOD to grab a snack!';
+  } else if (seats.some((s) => s.wantsGame && s.gameConvinced)) {
+    stGacha.classList.add('next-step');
+    ticker.textContent = 'Tap 🎰 GAME to start their game!';
+  }
+}
+
+function patronActionSprite(seat: Seat, member: PatronDef, memberIdx: number): string {
+  if (seat.isVip) return member.sprite; // Always preserve Ariel & Arielle's likeness!
+  if (seat.phase === 'entering' || seat.phase === 'leaving') return ASSETS.patronWalk;
+  if (memberIdx === 0) {
+    if (seat.sipTimer > 0) return ASSETS.patronDrink;
+    if (seat.lampRed) return ASSETS.patronFlipLamp;
+    if (seat.wantsGame && seat.gameConvinced) return ASSETS.patronPhoneGame;
+  }
+  return member.sprite;
+}
+
 function renderSeats(): void {
   const layer = byId('seat-layer');
   layer.innerHTML = '';
   state.seats.forEach((seat, idx) => {
     if (!seat) return;
     const pos = SEAT_POS[idx] ?? { x: 50, y: 74 };
+
+    // 1. Render each individual guest sprite on their own real BAR_STOOLS position (up to 12 seated!)
+    seat.partyMembers.forEach((member, mIdx) => {
+      const stoolIdx = seat.seatIndices[mIdx] ?? 0;
+      const stool = BAR_STOOLS[stoolIdx] ?? pos;
+      const t = Math.max(0, Math.min(1, seat.entryT));
+      const drawX =
+        seat.phase === 'seated' ? stool.x : ENTRANCE_POS.x + (stool.x - ENTRANCE_POS.x) * t;
+      const drawY =
+        seat.phase === 'seated' ? stool.y : ENTRANCE_POS.y + (stool.y - ENTRANCE_POS.y) * t;
+
+      const wrap = document.createElement('div');
+      wrap.className =
+        'stool-guest' +
+        (seat.phase !== 'seated' ? ' walking' : '') +
+        (seat.sipTimer > 0 ? ' sipping' : '') +
+        (seat.isVip ? ' vip' : '');
+      wrap.style.left = `${String(drawX)}%`;
+      wrap.style.top = `${String(drawY)}%`;
+
+      const img = document.createElement('img');
+      img.src = patronActionSprite(seat, member, mIdx);
+      img.alt = member.name;
+      if (seat.phase === 'entering' && drawX > stool.x) img.style.transform = 'scaleX(-1)';
+      if (seat.phase === 'leaving' && drawX < ENTRANCE_POS.x) img.style.transform = 'scaleX(1)';
+      wrap.appendChild(img);
+      wrap.addEventListener('click', (e) => {
+        e.stopPropagation();
+        tryInteractSeat(idx);
+      });
+      layer.appendChild(wrap);
+    });
+
+    // 2. Render ONE compact party tag per group (keeps 12-seat bar clean with zero pill overlap!)
+    if (seat.phase === 'leaving') return;
+    const isNextTarget =
+      seat.needsBriefing ||
+      (state.carrying === 'drink' && seat.drink !== null) ||
+      (state.carrying === 'food' && seat.food !== null) ||
+      (state.carrying === 'game' && seat.wantsGame && seat.gameConvinced);
+
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'seat-node' + (seat.isVip ? ' vip' : '');
+    btn.className =
+      'seat-node party-tag' +
+      (seat.isVip ? ' vip' : '') +
+      (seat.lampRed ? ' alert' : '') +
+      (isNextTarget ? ' next-step' : '');
     btn.style.left = `${String(pos.x)}%`;
-    btn.style.top = `${String(pos.y)}%`;
+    btn.style.top = `${String(pos.y - 11)}%`;
 
     const spendLabel = seat.isVip
-      ? `R${String(seat.vipRound)}/${String(VIP_MAX_ROUNDS)} ×${String(state.vipMultiplier)}`
+      ? `R${String(seat.vipRound)}×${String(state.vipMultiplier)}`
       : '$'.repeat(seat.patron.spendTier);
     const pct = Math.max(0, Math.min(100, (seat.reservationSec / seat.maxReservationSec) * 100));
     const chips: string[] = [];
     if (seat.needsBriefing) chips.push('<span class="chip r">🧳 Seat</span>');
-    if (seat.wantsBoardHonor && state.boardUpdatedInHour !== state.currentHour) {
-      chips.push('<span class="chip r">📋 Sign</span>');
+    else {
+      if (seat.drink) chips.push(`<span class="chip d">🍸</span>`);
+      if (seat.food) chips.push(`<span class="chip f">🍢</span>`);
+      if (seat.wantsGame) {
+        chips.push(`<span class="chip c">${seat.gameConvinced ? '📱 Play' : '🥂 Shot'}</span>`);
+      }
+      if (seat.wantsBoardHonor && state.boardUpdatedInHour !== state.currentHour) {
+        chips.push('<span class="chip r">📋</span>');
+      }
     }
-    if (seat.drink) chips.push(`<span class="chip d">🍸</span>`);
-    if (seat.food) chips.push(`<span class="chip f">🍢</span>`);
-    if (seat.wantsGame) {
-      chips.push(`<span class="chip c">${seat.gameConvinced ? '🎰 OK' : '🎰 Shot?'}</span>`);
-    }
-
-    const sprites = seat.isVip
-      ? `<img src="${ASSETS.patronArielle}" alt="Arielle" /><img src="${ASSETS.patronAriel}" alt="Ariel" />`
-      : `<img src="${seat.patron.sprite}" alt="${seat.patron.name}" />`;
 
     btn.innerHTML = `
       <div class="seat-head">
         <span><span class="${seat.lampRed ? 'table-lamp red' : 'table-lamp'}"></span> ${seat.patron.name}</span>
         <span style="color:var(--amber-hot)">${spendLabel}</span>
       </div>
-      <div class="seat-sprites">${sprites}</div>
       <div class="need-row">${chips.join('')}</div>
       <div class="patience"><div class="patience-fill" style="width:${String(pct)}%"></div></div>
     `;
@@ -781,6 +953,7 @@ function openVipModal(idx: number): void {
         state.compliments += 2;
         state.igPosts += 1;
         unlockAchievement('korea-guide', 'KOREA GUIDE', 'ARIELS SEATED!', '+1 IG +2 COMP');
+        spawnFloatFx(50, 74, '+1📸 +2💬');
       }
       byId('vip-tip').textContent = q.tip;
       byId('vip-tip').hidden = false;
@@ -806,12 +979,32 @@ function openVipModal(idx: number): void {
 
 function updateHud(): void {
   const myScore = computeScore();
+  const rivalScore = state.rivalScore;
   byId('hud-me-score').textContent = `${String(myScore)} pts`;
-  byId('hud-rival-score').textContent = `${String(state.rivalScore)} pts`;
+  byId('hud-rival-score').textContent = `${String(rivalScore)} pts`;
   byId('rew-profit').textContent = formatKrw(state.profitKrw);
   byId('rew-ig').textContent = String(state.igPosts);
   byId('rew-comp').textContent = String(state.compliments);
   byId('rew-buzz').textContent = `${String(Math.round(state.buzz))}%`;
+
+  const total = Math.max(1, myScore + rivalScore);
+  const myPct =
+    myScore === 0 && rivalScore === 0 ? 50 : Math.max(8, Math.min(92, (myScore / total) * 100));
+  byId('h2h-bar-me').style.width = `${String(myPct)}%`;
+  byId('h2h-bar-rival').style.width = `${String(100 - myPct)}%`;
+
+  const deltaEl = byId('hud-delta');
+  const diff = myScore - rivalScore;
+  if (diff > 0) {
+    deltaEl.textContent = `+${String(diff)} LEAD`;
+    deltaEl.className = 'hud-delta lead';
+  } else if (diff < 0) {
+    deltaEl.textContent = `${String(diff)} TRAIL`;
+    deltaEl.className = 'hud-delta behind';
+  } else {
+    deltaEl.textContent = 'TIED';
+    deltaEl.className = 'hud-delta tied';
+  }
 
   const buzzPill = byId('buzz-pill');
   buzzPill.classList.toggle('warn', state.buzz >= 60 && state.buzz < 85);
@@ -828,6 +1021,8 @@ function updateHud(): void {
     cd.textContent = 'SIGN: READY';
     cd.style.color = 'var(--green)';
   }
+
+  updateGuidance();
 }
 
 function tickBotAi(dt: number): void {
@@ -945,19 +1140,43 @@ function gameFrame(nowMs: number): void {
     if (moveDx < -0.1) meEl.classList.add('facing-left');
     else if (moveDx > 0.1) meEl.classList.remove('facing-left');
 
-    // Reservation countdown (~1 in-game hour per party)
+    // Swap real Google Flow walk stride frames while moving with empty hands
+    if (isWalking && state.carrying === null) {
+      const stride = Math.floor(nowMs / 180) % 2 === 0;
+      const desired = stride ? ASSETS.bartenderWalk1 : ASSETS.bartenderWalk2;
+      const meImg = byImage('sprite-me');
+      if (meImg.src !== desired) meImg.src = desired;
+    }
+
+    // Walk parties in/out from the checkered vestibule + reservation countdown (~1 in-game hour)
     let seatsDirty = false;
     for (let i = 0; i < state.seats.length; i += 1) {
       const s = state.seats[i];
       if (!s) continue;
+      if (s.sipTimer > 0) {
+        s.sipTimer = Math.max(0, s.sipTimer - dt);
+        if (s.sipTimer === 0) seatsDirty = true;
+      }
+      if (s.phase === 'entering') {
+        s.entryT = Math.min(1, s.entryT + dt * 0.65);
+        seatsDirty = true;
+        if (s.entryT >= 1) s.phase = 'seated';
+        continue;
+      }
+      if (s.phase === 'leaving') {
+        s.entryT = Math.max(0, s.entryT - dt * 0.75);
+        seatsDirty = true;
+        if (s.entryT <= 0) spawnPatron(i);
+        continue;
+      }
       s.reservationSec -= dt;
       if (s.reservationSec < s.maxReservationSec * 0.45 && !s.lampRed) {
         s.lampRed = true;
         seatsDirty = true;
       }
       if (s.reservationSec <= 0) {
-        toast(`${s.patron.name}'s 1-hour reservation ended!`);
-        spawnPatron(i);
+        toast(`${s.patron.name} heading out via vestibule!`);
+        s.phase = 'leaving';
         seatsDirty = true;
       }
     }
@@ -1004,12 +1223,11 @@ function startMatch(): void {
   byId('hud-me-name').textContent = state.playerName;
   byId('hud-rival-name').textContent =
     state.mode === 'bot' ? BOT_NAMES[state.botTier] : state.rivalName;
-  byId('hud-mode').textContent = state.mode === 'bot' ? t('VS BOT') : t('LIVE 1V1');
   board.setMessage('WELCOME TO PINE&CO', '7PM - 2AM SHIFT', 'GANGNAM SEOUL', true);
 
-  spawnPatron(0);
-  spawnPatron(1);
-  spawnPatron(2);
+  spawnPatron(0, true);
+  spawnPatron(1, true);
+  spawnPatron(2, true);
   renderSeats();
   updateHud();
   showScreen('game');
@@ -1089,41 +1307,42 @@ byId('btn-ready').addEventListener('click', () => {
   h2h.setReady(state.selfReady);
 });
 
-// Station interactions
+// Station interactions (single split-flap board is tapped directly at top center!)
 byId('st-drink').addEventListener('click', (e) => {
   e.stopPropagation();
-  walkTo(18, 26);
+  walkTo(38, 32);
   setCarry('drink');
   const meImg = byImage('sprite-me');
   meImg.src = ASSETS.bartenderShake;
   window.setTimeout(() => {
     if (state.carrying === 'drink') meImg.src = ASSETS.bartenderGarnish;
   }, 550);
-  toast('Shook & picked up Drink! Walk to a guest.');
+  spawnFloatFx(38, 22, '🍸 MIXED!');
+  updateHud();
+  renderSeats();
 });
 byId('st-food').addEventListener('click', (e) => {
   e.stopPropagation();
-  walkTo(80, 26);
+  walkTo(63, 32);
   setCarry('food');
-  toast('Picked up Food! Walk to a guest.');
+  spawnFloatFx(63, 22, '🍢 READY!');
+  updateHud();
+  renderSeats();
 });
 byId('st-gacha').addEventListener('click', (e) => {
   e.stopPropagation();
-  walkTo(14, 47);
+  walkTo(20, 72);
   setCarry('game');
-  toast('Grabbed Gacha/QR Game! Walk to a convinced guest.');
+  spawnFloatFx(14, 72, '🎰 GAME!');
+  updateHud();
+  renderSeats();
 });
 byId('st-water').addEventListener('click', (e) => {
   e.stopPropagation();
-  walkTo(36, 26);
+  walkTo(53, 36);
   state.buzz = Math.max(0, state.buzz - 40);
-  toast(`💧 Drank water! Buzz now ${String(Math.round(state.buzz))}%`);
+  spawnFloatFx(53, 28, '💧 SOBERED!');
   updateHud();
-});
-byId('st-board').addEventListener('click', (e) => {
-  e.stopPropagation();
-  walkTo(56, 26);
-  tryHonorBoard();
 });
 byId('flap-wrap').addEventListener('click', () => {
   if (state.running) tryHonorBoard();
