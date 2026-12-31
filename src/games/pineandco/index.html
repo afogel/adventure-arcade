@@ -1533,6 +1533,97 @@
         z-index: 9;
         transform: translate(-50%, -100%);
       }
+      /* Crafting progress bar floating above bartender */
+      .craft-wrap {
+        width: 58px;
+        margin-bottom: 3px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1px;
+      }
+
+      .craft-wrap[hidden] {
+        display: none;
+      }
+
+      .craft-lbl {
+        font-size: 8px;
+        font-weight: 900;
+        color: #fef3c7;
+        background: #141322;
+        border: 1px solid #fbbf24;
+        padding: 0 3px;
+        white-space: nowrap;
+      }
+
+      .craft-bar {
+        width: 100%;
+        height: 5px;
+        background: #0b0a14;
+        border: 1px solid #f7f1e6;
+      }
+
+      .craft-fill {
+        height: 100%;
+        width: 0%;
+        background: #fbbf24;
+      }
+
+      /* Selected party highlight & crisp per-patron CTA action drawer */
+      .seat-node.party-tag.selected .seat-head {
+        background: #065f46 !important;
+        border-color: #6ee7b7 !important;
+      }
+
+      .patron-cta {
+        width: 100%;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        align-items: center;
+      }
+
+      .patron-cta[hidden] {
+        display: none;
+      }
+
+      .patron-cta .cta-title {
+        font-size: 9px;
+        color: #fbbf24;
+        font-weight: 900;
+        margin-right: 4px;
+        white-space: nowrap;
+      }
+
+      .patron-cta .btn {
+        padding: 4px 7px !important;
+        font-size: 9px !important;
+        text-transform: none !important;
+      }
+
+      /* Footstep dust puffs behind walking sprites */
+      .dust-puff {
+        position: absolute;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: rgba(247, 241, 230, 0.55);
+        transform: translate(-50%, -50%);
+        pointer-events: none;
+        animation: dust-fade 0.42s ease-out forwards;
+      }
+
+      @keyframes dust-fade {
+        0% {
+          opacity: 0.7;
+          transform: translate(-50%, -50%) scale(0.8);
+        }
+        100% {
+          opacity: 0;
+          transform: translate(-50%, -140%) scale(1.8);
+        }
+      }
     </style>
   </head>
   <body>
@@ -1761,6 +1852,10 @@
 
           <!-- Player & Rival Moving Avatar Sprites -->
           <div id="avatar-me" class="avatar" style="left: 38%; top: 44%">
+            <div id="craft-wrap" class="craft-wrap" hidden>
+              <span id="craft-lbl" class="craft-lbl">MIXING</span>
+              <div class="craft-bar"><div id="craft-fill" class="craft-fill"></div></div>
+            </div>
             <span id="carry-badge" class="carry-badge" hidden></span>
             <img id="sprite-me" alt="Your bartender avatar" />
           </div>
@@ -1773,7 +1868,8 @@
         </div>
 
         <div class="dock">
-          <span id="ticker" class="ticker">Tap the glowing next step!</span>
+          <div id="patron-cta" class="patron-cta" hidden></div>
+          <span id="ticker" class="ticker">Tap any patron group to see their exact actions!</span>
           <div style="display: flex; gap: 6px; flex-wrap: nowrap">
             <button id="btn-shot" class="btn btn-amber" type="button">🥂 Shot</button>
             <button id="btn-drop" class="btn" type="button" hidden>Drop</button>
