@@ -77,6 +77,8 @@ const REAL_SECS_PER_GAME_HOUR = 24;
 const TOTAL_SHIFT_REAL_SECS = TOTAL_GAME_HOURS * REAL_SECS_PER_GAME_HOUR;
 const VIP_STAY_HOURS = 1.5;
 const VIP_MAX_ROUNDS = 3;
+// Slows patron departure countdown (~38-54s regular, ~66s VIP) so players can juggle demands cleanly.
+const PATRON_PATIENCE_MULT = 1.85;
 
 const DEFAULT_DRINK: DrinkItem = {
   id: 'nuruk',
@@ -335,7 +337,15 @@ const state = {
   rivalBoardHour: -1,
   rivalScore: 0,
   rivalLastSeatIdx: null as number | null,
-  botCooldown: 2.2,
+  rivalTask: null as {
+    action: 'water' | 'board' | 'drink' | 'food' | 'game' | 'shot';
+    seatIdx: number | null;
+    phase: 'walk_station' | 'craft' | 'walk_seat';
+    craftSec: number;
+    craftMax: number;
+    label: string;
+  } | null,
+  botCooldown: 1.4,
 
   // Active player task & selected party for crisp per-patron CTAs
   selectedSeatIdx: null as number | null,
@@ -576,7 +586,7 @@ function queueNextVipRound(seat: Seat): boolean {
 function spawnVip(): void {
   state.vipSpawned = true;
   const idx = 1; // Center counter zone (2 adjacent stools: 4 & 5!)
-  const maxRes = REAL_SECS_PER_GAME_HOUR * VIP_STAY_HOURS;
+  const maxRes = REAL_SECS_PER_GAME_HOUR * VIP_STAY_HOURS * PATRON_PATIENCE_MULT;
   state.seats[idx] = {
     isVip: true,
     vipRound: 1,
@@ -1309,7 +1319,165 @@ function updateHud(): void {
   updateGuidance();
 }
 
+function rivalSeatNeedStillOpen(
+  action: 'water' | 'board' | 'drink' | 'food' | 'game' | 'shot',
+  seatIdx: number | null,
+): boolean {
+  if (action === 'water') return true;
+  if (seatIdx === null) return false;
+  const seat = state.seats[seatIdx];
+  if (seat?.phase !== 'seated' || seat.needsBriefing) return false;
+  if (action === 'drink') return seat.drink !== null;
+  if (action === 'food') return seat.food !== null;
+  if (action === 'game') return seat.wantsGame && seat.gameConvinced;
+  if (action === 'shot') return seat.wantsGame && !seat.gameConvinced;
+  return seat.wantsBoardHonor && state.rivalBoardHour !== state.currentHour;
+}
+
+function completeRivalDelivery(
+  action: 'water' | 'board' | 'drink' | 'food' | 'game' | 'shot',
+  seatIdx: number | null,
+): void {
+  const mult = botSpeedMultiplier(state.botTier);
+  if (action === 'water') {
+    state.rivalBuzz = Math.max(0, state.rivalBuzz - 45);
+    spawnFloatFx(state.rivalX, state.rivalY - 8, 'RIVAL 💧');
+    return;
+  }
+
+  if (seatIdx === null) return;
+  const seat = state.seats[seatIdx];
+  if (seat?.phase !== 'seated' || seat.needsBriefing) return;
+  const pos = SEAT_POS[seatIdx] ?? { x: 50, y: 74 };
+  const sRatio = seat.maxReservationSec > 0 ? seat.reservationSec / seat.maxReservationSec : 0.5;
+  const sSpend = 1 + (seat.patron.spendTier - 1) * 0.25;
+  const sVip = seat.isVip ? 1.35 : 1;
+  const sFast = sRatio >= 0.65 ? 1.25 : sRatio >= 0.35 ? 1.1 : 1;
+
+  if (seat.lampRed) seat.lampRed = false;
+
+  if (action === 'board' && seat.wantsBoardHonor && state.rivalBoardHour !== state.currentHour) {
+    state.rivalBoardHour = state.currentHour;
+    seat.wantsBoardHonor = false;
+    state.rivalScore += Math.round(340 * sVip * mult);
+    spawnFloatFx(pos.x, pos.y - 16, 'RIVAL 📋!');
+  } else if (action === 'shot' && seat.wantsGame && !seat.gameConvinced) {
+    state.rivalBuzz = Math.min(100, state.rivalBuzz + 24);
+    seat.gameConvinced = true;
+    seat.satisfiedFlash = 1.0;
+    state.rivalScore += Math.round(140 * sVip * mult);
+    spawnFloatFx(pos.x, pos.y - 16, 'RIVAL 🥂!');
+  } else if (action === 'game' && seat.wantsGame && seat.gameConvinced) {
+    seat.wantsGame = false;
+    seat.servedCount = Math.min(seat.totalNeeds, seat.servedCount + 1);
+    seat.satisfiedFlash = 1.2;
+    state.rivalScore += Math.round(250 * sSpend * sVip * sFast * mult);
+    spawnFloatFx(
+      pos.x,
+      pos.y - 16,
+      `RIVAL 📱 (${String(seat.servedCount)}/${String(seat.totalNeeds)})`,
+    );
+  } else if (action === 'drink' && seat.drink) {
+    const pricePts = Math.round((seat.drink.priceKrw / 1000) * 9);
+    seat.drink = null;
+    seat.sipTimer = 2.0;
+    seat.servedCount = Math.min(seat.totalNeeds, seat.servedCount + 1);
+    seat.satisfiedFlash = 1.2;
+    state.rivalScore += Math.min(480, Math.round(pricePts * sSpend * sVip * sFast * mult));
+    spawnFloatFx(
+      pos.x,
+      pos.y - 16,
+      `RIVAL 🍸 (${String(seat.servedCount)}/${String(seat.totalNeeds)})`,
+    );
+  } else if (action === 'food' && seat.food) {
+    const pricePts = Math.round((seat.food.priceKrw / 1000) * 8 + 70);
+    seat.food = null;
+    seat.servedCount = Math.min(seat.totalNeeds, seat.servedCount + 1);
+    seat.satisfiedFlash = 1.2;
+    state.rivalScore += Math.min(360, Math.round(pricePts * sSpend * sVip * sFast * mult));
+    spawnFloatFx(
+      pos.x,
+      pos.y - 16,
+      `RIVAL 🍢 (${String(seat.servedCount)}/${String(seat.totalNeeds)})`,
+    );
+  }
+
+  const allServed = !seat.drink && !seat.food && !seat.wantsGame;
+  if (allServed && seat.isVip) {
+    if (queueNextVipRound(seat)) {
+      toast(`✈️ Rival finished Round ${String(seat.vipRound - 1)} for Ariel & Arielle!`);
+    } else {
+      seat.satisfiedDone = true;
+      seat.phase = 'leaving';
+    }
+  } else if (allServed && !seat.satisfiedDone) {
+    seat.satisfiedDone = true;
+    seat.satisfiedFlash = 1.8;
+    seat.reservationSec = Math.min(seat.reservationSec, 4.2);
+  }
+
+  if (state.selectedSeatIdx === seatIdx) renderPatronCta();
+  renderSeats();
+}
+
 function tickBotAi(dt: number): void {
+  const intentEl = byId('rival-intent');
+  const task = state.rivalTask;
+
+  // Advance active rival task: walk_station -> craft -> walk_seat -> serve patron!
+  if (task) {
+    if (!rivalSeatNeedStillOpen(task.action, task.seatIdx)) {
+      state.rivalTask = null;
+      state.botCooldown = 0.25;
+      intentEl.hidden = true;
+      return;
+    }
+
+    const d = Math.hypot(state.rivalTargetX - state.rivalX, state.rivalTargetY - state.rivalY);
+    if (task.phase === 'walk_station') {
+      intentEl.hidden = false;
+      intentEl.textContent = task.label;
+      if (d < 1.8) {
+        task.phase = 'craft';
+        task.craftSec = 0;
+      }
+      return;
+    }
+
+    if (task.phase === 'craft') {
+      intentEl.hidden = false;
+      intentEl.textContent = task.label;
+      task.craftSec += dt;
+      if (task.craftSec >= task.craftMax) {
+        if (task.action === 'water' || task.action === 'board') {
+          completeRivalDelivery(task.action, task.seatIdx);
+          state.rivalTask = null;
+          state.botCooldown = 0.85 / botSpeedMultiplier(state.botTier);
+          intentEl.hidden = true;
+        } else if (task.seatIdx !== null) {
+          task.phase = 'walk_seat';
+          const pos = SEAT_POS[task.seatIdx] ?? { x: 50, y: 74 };
+          state.rivalTargetX = Math.max(8, Math.min(90, pos.x));
+          state.rivalTargetY = 54;
+          intentEl.textContent = '→ SERVE';
+        }
+      }
+      return;
+    }
+
+    // phase === 'walk_seat'
+    intentEl.hidden = false;
+    intentEl.textContent = task.action === 'shot' ? 'SHOT!' : '→ SERVE';
+    if (d < 1.8) {
+      const { action, seatIdx } = task;
+      state.rivalTask = null;
+      state.botCooldown = 0.7 / botSpeedMultiplier(state.botTier);
+      intentEl.hidden = true;
+      completeRivalDelivery(action, seatIdx);
+    }
+    return;
+  }
+
   state.botCooldown -= dt;
   if (state.botCooldown > 0) return;
 
@@ -1344,43 +1512,27 @@ function tickBotAi(dt: number): void {
       .filter((x): x is NonNullable<typeof x> => x !== null),
   });
 
-  state.rivalTargetX = Math.max(8, Math.min(90, decision.targetX));
-  state.rivalTargetY = Math.max(22, Math.min(58, decision.targetY));
-  state.rivalLastSeatIdx = decision.seatIdx;
-
-  const intentEl = byId('rival-intent');
   if (decision.action === 'idle') {
     intentEl.hidden = true;
-  } else {
-    intentEl.hidden = false;
-    intentEl.textContent = decision.intentLabel;
+    state.botCooldown = 0.4;
+    return;
   }
 
   const mult = botSpeedMultiplier(state.botTier);
-  const targetSeat = decision.seatIdx !== null ? (state.seats[decision.seatIdx] ?? null) : null;
-  const sRatio = targetSeat ? targetSeat.reservationSec / targetSeat.maxReservationSec : 0.5;
-  const sSpend = targetSeat ? 1 + (targetSeat.patron.spendTier - 1) * 0.25 : 1;
-  const sVip = targetSeat?.isVip === true ? 1.35 : 1;
-  const sFast = sRatio >= 0.65 ? 1.25 : sRatio >= 0.35 ? 1.1 : 1;
+  state.rivalLastSeatIdx = decision.seatIdx;
+  state.rivalTargetX = Math.max(8, Math.min(90, decision.targetX));
+  state.rivalTargetY = Math.max(22, Math.min(58, decision.targetY));
+  intentEl.hidden = false;
+  intentEl.textContent = decision.intentLabel;
 
-  if (decision.action === 'water') {
-    state.rivalBuzz = Math.max(0, state.rivalBuzz - 45);
-  } else if (decision.action === 'board') {
-    state.rivalBoardHour = state.currentHour;
-    state.rivalScore += Math.round(340 * sVip * mult);
-  } else if (decision.action === 'shot') {
-    state.rivalBuzz = Math.min(100, state.rivalBuzz + 24);
-    state.rivalScore += Math.round(140 * sVip * mult);
-  } else if (decision.action === 'game') {
-    state.rivalScore += Math.round(250 * sSpend * sVip * sFast * mult);
-  } else if (decision.action === 'drink') {
-    const pricePts = Math.round(((targetSeat?.drink?.priceKrw ?? 26_000) / 1000) * 9);
-    state.rivalScore += Math.min(480, Math.round(pricePts * sSpend * sVip * sFast * mult));
-  } else if (decision.action === 'food') {
-    const pricePts = Math.round(((targetSeat?.food?.priceKrw ?? 20_000) / 1000) * 8 + 70);
-    state.rivalScore += Math.min(360, Math.round(pricePts * sSpend * sVip * sFast * mult));
-  }
-  state.botCooldown = 2.9 / mult;
+  state.rivalTask = {
+    action: decision.action,
+    seatIdx: decision.seatIdx,
+    phase: decision.action === 'shot' ? 'walk_seat' : 'walk_station',
+    craftSec: 0,
+    craftMax: (decision.action === 'water' ? 0.55 : 0.75) / mult,
+    label: decision.intentLabel,
+  };
 }
 
 function gameFrame(nowMs: number): void {
@@ -1611,6 +1763,10 @@ function startMatch(): void {
   state.rivalBuzz = 0;
   state.rivalBoardHour = -1;
   state.rivalScore = 0;
+  state.rivalLastSeatIdx = null;
+  state.rivalTask = null;
+  state.botCooldown = 1.4;
+  byId('rival-intent').hidden = true;
   state.rivalTargetX = 66;
   state.rivalTargetY = 42;
   state.selectedSeatIdx = null;
