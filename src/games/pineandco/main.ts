@@ -325,13 +325,27 @@ const state = {
   igPosts: 0,
   compliments: 0,
 
-  // Rival bot state
+  // Rival bot state (smooth walking toward target!)
   rivalX: 66,
   rivalY: 42,
+  rivalTargetX: 66,
+  rivalTargetY: 42,
   rivalBuzz: 0,
   rivalBoardHour: -1,
   rivalScore: 0,
   botCooldown: 2.2,
+
+  // Active player task & selected party for crisp per-patron CTAs
+  selectedSeatIdx: null as number | null,
+  activeTask: null as {
+    kind: 'drink' | 'food' | 'game' | 'shot' | 'chat';
+    seatIdx: number;
+    phase: 'walk_station' | 'craft' | 'walk_seat';
+    craftSec: number;
+    craftMax: number;
+    label: string;
+  } | null,
+  lastDustMs: 0,
 
   seats: [null, null, null] as (Seat | null)[],
   vipSpawned: false,
@@ -611,66 +625,92 @@ function walkTo(x: number, y: number): void {
   state.targetY = Math.max(22, Math.min(58, y));
 }
 
-function tryInteractSeat(idx: number): void {
+function spawnDust(x: number, y: number): void {
+  const layer = document.getElementById('fx-layer');
+  if (!layer) return;
+  const el = document.createElement('div');
+  el.className = 'dust-puff';
+  el.style.left = `${String(x)}%`;
+  el.style.top = `${String(y)}%`;
+  layer.appendChild(el);
+  window.setTimeout(() => {
+    el.remove();
+  }, 430);
+}
+
+function updateCraftBar(visible: boolean, label = '', pct = 0): void {
+  const wrap = byId('craft-wrap');
+  wrap.hidden = !visible;
+  if (!visible) return;
+  byId('craft-lbl').textContent = label;
+  byId('craft-fill').style.width = `${String(Math.max(0, Math.min(100, pct)))}%`;
+}
+
+function completePartyDelivery(
+  kind: 'drink' | 'food' | 'game' | 'shot' | 'chat',
+  idx: number,
+): void {
   const seat = state.seats[idx];
-  if (!seat) return;
+  if (!seat || seat.phase === 'leaving') return;
   const pos = SEAT_POS[idx] ?? { x: 50, y: 74 };
-  walkTo(pos.x, 54);
+  const spendMult = 1 + (seat.patron.spendTier - 1) * 0.25;
+  const tipsyBonus = state.buzz >= 60 && state.buzz < 85 ? 1 : 0;
 
-  if (seat.isVip && seat.needsBriefing) {
-    openVipModal(idx);
-    return;
-  }
-
-  // Flip red service lamp back upright to amber when you visit!
   if (seat.lampRed) {
     seat.lampRed = false;
     state.compliments += 1;
     spawnFloatFx(pos.x, pos.y - 12, '💡 +1💬');
   }
 
-  const spendMult = 1 + (seat.patron.spendTier - 1) * 0.25;
-  const tipsyBonus = state.buzz >= 60 && state.buzz < 85 ? 1 : 0;
-
-  if (state.carrying === 'drink' && seat.drink) {
+  if (kind === 'drink' && seat.drink) {
     const vipMult = seat.isVip ? boostVipMultiplier('Drink') : 1;
     const rev = Math.round(seat.drink.priceKrw * spendMult * vipMult);
     state.profitKrw += rev;
     if (state.rng() < seat.drink.igChance) state.igPosts += 1;
     seat.drink = null;
-    seat.sipTimer = 2.2;
+    seat.sipTimer = 2.4;
     setCarry(null);
-    spawnFloatFx(pos.x, pos.y - 14, `🍸 +${formatKrw(rev)}`);
-  } else if (state.carrying === 'food' && seat.food) {
+    spawnFloatFx(pos.x, pos.y - 15, `🍸 +${formatKrw(rev)}`);
+  } else if (kind === 'food' && seat.food) {
     const vipMult = seat.isVip ? boostVipMultiplier('Food') : 1;
     const rev = Math.round(seat.food.priceKrw * spendMult * vipMult);
     state.profitKrw += rev;
     state.compliments += 1 + tipsyBonus;
     seat.food = null;
     setCarry(null);
-    spawnFloatFx(pos.x, pos.y - 14, `🍢 +${formatKrw(rev)}`);
-  } else if (state.carrying === 'game' && seat.wantsGame) {
-    if (!seat.gameConvinced) {
-      toast('Take a Geonbae shot with them first to convince them to play!');
-      return;
-    }
+    spawnFloatFx(pos.x, pos.y - 15, `🍢 +${formatKrw(rev)}`);
+  } else if (kind === 'game' && seat.wantsGame && seat.gameConvinced) {
     const vipMult = seat.isVip ? boostVipMultiplier('Game') : 1;
     state.igPosts += seat.isVip ? Math.ceil(vipMult) : 1;
     state.compliments += 1 + tipsyBonus;
     seat.wantsGame = false;
     setCarry(null);
-    spawnFloatFx(pos.x, pos.y - 14, '📱 +📸 +💬');
-  } else if (seat.drink === null && seat.food === null && !seat.wantsGame) {
-    if (seat.isVip && queueNextVipRound(seat)) {
-      toast(`✈️ Ariel & Arielle Round ${String(seat.vipRound)}/${String(VIP_MAX_ROUNDS)}!`);
-    } else {
-      spawnPatron(idx);
+    spawnFloatFx(pos.x, pos.y - 15, '📱 +📸 +💬');
+  } else if (kind === 'shot') {
+    if (state.buzz >= 90) {
+      toast('Too buzzed! Tap 💧 WATER first!');
+      return;
     }
-  } else {
-    byId('ticker').textContent =
-      seat.wantsGame && !seat.gameConvinced
-        ? `${seat.patron.name}: Take a shot with them to convince them to play!`
-        : `Pick up ${seat.drink ? 'Drink (Rotovap)' : seat.food ? 'Food (Kitchen)' : 'Game (Gacha)'} & deliver to ${seat.patron.name}!`;
+    state.buzz = Math.min(100, state.buzz + 26);
+    state.compliments += 1;
+    if (seat.isVip) {
+      boostVipMultiplier('Geonbae');
+      state.igPosts += 1;
+    }
+    if (seat.wantsGame) {
+      seat.gameConvinced = true;
+      spawnFloatFx(pos.x, pos.y - 15, '🥂 GAME UNLOCKED!');
+    } else {
+      spawnFloatFx(pos.x, pos.y - 15, '🥂 GEONBAE +1💬');
+    }
+    const meImg = byImage('sprite-me');
+    meImg.src = ASSETS.bartenderToast;
+    window.setTimeout(() => {
+      if (!state.activeTask) meImg.src = ASSETS.bartenderMe;
+    }, 850);
+  } else if (kind === 'chat') {
+    state.compliments += 1 + tipsyBonus;
+    spawnFloatFx(pos.x, pos.y - 15, '💬 +1 COMP');
   }
 
   if (seat.isVip && !seat.drink && !seat.food && !seat.wantsGame) {
@@ -685,11 +725,164 @@ function tryInteractSeat(idx: number): void {
         'ARIELS HAPPY!',
         `X${String(state.vipMultiplier)} BONUS!`,
       );
-      spawnPatron(idx);
+      seat.phase = 'leaving';
     }
   }
 
   if (state.mode === 'pvp') h2h.sendGameEvent({ kind: 'sync', score: computeScore() });
+  renderPatronCta();
+  updateHud();
+  renderSeats();
+}
+
+function startPartyTask(kind: 'drink' | 'food' | 'game' | 'shot' | 'chat', seatIdx: number): void {
+  const seat = state.seats[seatIdx];
+  if (!seat || seat.phase === 'leaving') return;
+  state.selectedSeatIdx = seatIdx;
+
+  if (kind === 'shot' || kind === 'chat') {
+    const pos = SEAT_POS[seatIdx] ?? { x: 50, y: 74 };
+    state.activeTask = {
+      kind,
+      seatIdx,
+      phase: 'walk_seat',
+      craftSec: 0,
+      craftMax: 0.5,
+      label: kind === 'shot' ? 'TOAST!' : 'CHAT!',
+    };
+    walkTo(pos.x, 54);
+    renderPatronCta();
+    return;
+  }
+
+  const station =
+    kind === 'drink'
+      ? { x: 38, y: 32, lbl: 'MIXING...' }
+      : kind === 'food'
+        ? { x: 63, y: 32, lbl: 'PLATING...' }
+        : { x: 20, y: 72, lbl: 'GRABBING...' };
+
+  // Skip station walk if already carrying that item!
+  if (state.carrying === kind) {
+    const pos = SEAT_POS[seatIdx] ?? { x: 50, y: 74 };
+    state.activeTask = {
+      kind,
+      seatIdx,
+      phase: 'walk_seat',
+      craftSec: 0,
+      craftMax: 0.6,
+      label: station.lbl,
+    };
+    walkTo(pos.x, 54);
+  } else {
+    state.activeTask = {
+      kind,
+      seatIdx,
+      phase: 'walk_station',
+      craftSec: 0,
+      craftMax: 0.6,
+      label: station.lbl,
+    };
+    walkTo(station.x, station.y);
+  }
+  renderPatronCta();
+}
+
+function renderPatronCta(): void {
+  const box = byId('patron-cta');
+  const ticker = byId('ticker');
+  const idx = state.selectedSeatIdx;
+  const seat = idx !== null ? (state.seats[idx] ?? null) : null;
+  if (!seat || idx === null || seat.phase === 'leaving') {
+    box.hidden = true;
+    ticker.hidden = false;
+    return;
+  }
+
+  box.innerHTML = '';
+  box.hidden = false;
+  ticker.hidden = true;
+
+  const title = document.createElement('span');
+  title.className = 'cta-title';
+  title.textContent = `${seat.patron.name}:`;
+  box.appendChild(title);
+
+  const addBtn = (label: string, amber: boolean, onClick: () => void): void => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = amber ? 'btn btn-amber' : 'btn';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    box.appendChild(b);
+  };
+
+  if (seat.needsBriefing) {
+    addBtn('🧳 Seat & Brief VIPs', true, () => {
+      openVipModal(idx);
+    });
+    return;
+  }
+
+  if (seat.drink) {
+    addBtn(`🍸 Make ${seat.drink.name} (${formatKrw(seat.drink.priceKrw)})`, true, () => {
+      startPartyTask('drink', idx);
+    });
+  }
+  if (seat.food) {
+    addBtn(`🍢 Get ${seat.food.name}`, !seat.drink, () => {
+      startPartyTask('food', idx);
+    });
+  }
+  if (seat.wantsGame) {
+    if (!seat.gameConvinced) {
+      addBtn('🥂 Shot (Unlock 📱)', true, () => {
+        startPartyTask('shot', idx);
+      });
+    } else {
+      addBtn('📱 Start Game (+📸)', true, () => {
+        startPartyTask('game', idx);
+      });
+    }
+  }
+  if (seat.wantsBoardHonor && state.boardUpdatedInHour !== state.currentHour) {
+    addBtn('📋 Update Sign (+2📸)', true, () => {
+      tryHonorBoard();
+    });
+  }
+  addBtn('💬 Chat (+1)', false, () => {
+    startPartyTask('chat', idx);
+  });
+}
+
+function tryInteractSeat(idx: number): void {
+  const seat = state.seats[idx];
+  if (!seat || seat.phase === 'leaving') return;
+  state.selectedSeatIdx = idx;
+
+  if (seat.isVip && seat.needsBriefing) {
+    const pos = SEAT_POS[idx] ?? { x: 50, y: 74 };
+    walkTo(pos.x, 54);
+    openVipModal(idx);
+    return;
+  }
+
+  // If carrying something this party needs, walk straight over & auto-deliver on arrival!
+  if (state.carrying === 'drink' && seat.drink) {
+    startPartyTask('drink', idx);
+    return;
+  }
+  if (state.carrying === 'food' && seat.food) {
+    startPartyTask('food', idx);
+    return;
+  }
+  if (state.carrying === 'game' && seat.wantsGame && seat.gameConvinced) {
+    startPartyTask('game', idx);
+    return;
+  }
+
+  // Otherwise show the crystal-clear one-tap CTA drawer for this patron!
+  renderPatronCta();
   updateHud();
   renderSeats();
 }
@@ -841,6 +1034,33 @@ function patronActionSprite(seat: Seat, member: PatronDef, memberIdx: number): s
   return member.sprite;
 }
 
+function syncWalkingGuests(nowMs: number): void {
+  const stride = Math.floor(nowMs / 170) % 2 === 0;
+  const nodes = document.querySelectorAll<HTMLDivElement>('#seat-layer .stool-guest');
+  for (const wrap of nodes) {
+    const idx = Number(wrap.dataset.seat);
+    const mIdx = Number(wrap.dataset.member);
+    const seat = state.seats[idx];
+    if (!seat || seat.phase === 'seated') continue;
+    const pos = SEAT_POS[idx] ?? { x: 50, y: 74 };
+    const stoolIdx = seat.seatIndices[mIdx] ?? 0;
+    const stool = BAR_STOOLS[stoolIdx] ?? pos;
+    const t = Math.max(0, Math.min(1, seat.entryT));
+    const drawX = ENTRANCE_POS.x + (stool.x - ENTRANCE_POS.x) * t;
+    const drawY = ENTRANCE_POS.y + (stool.y - ENTRANCE_POS.y) * t;
+    wrap.style.left = `${String(drawX)}%`;
+    wrap.style.top = `${String(drawY)}%`;
+    if (!seat.isVip) {
+      const img = wrap.querySelector('img');
+      if (img) {
+        const desired = stride ? ASSETS.patronWalk : ASSETS.patronWalk2;
+        if (img.src !== desired) img.src = desired;
+        img.style.transform = seat.phase === 'entering' ? 'scaleX(-1)' : 'scaleX(1)';
+      }
+    }
+  }
+}
+
 function renderSeats(): void {
   const layer = byId('seat-layer');
   layer.innerHTML = '';
@@ -859,6 +1079,8 @@ function renderSeats(): void {
         seat.phase === 'seated' ? stool.y : ENTRANCE_POS.y + (stool.y - ENTRANCE_POS.y) * t;
 
       const wrap = document.createElement('div');
+      wrap.dataset.seat = String(idx);
+      wrap.dataset.member = String(mIdx);
       wrap.className =
         'stool-guest' +
         (seat.phase !== 'seated' ? ' walking' : '') +
@@ -894,6 +1116,7 @@ function renderSeats(): void {
       'seat-node party-tag' +
       (seat.isVip ? ' vip' : '') +
       (seat.lampRed ? ' alert' : '') +
+      (state.selectedSeatIdx === idx ? ' selected' : '') +
       (isNextTarget ? ' next-step' : '');
     btn.style.left = `${String(pos.x)}%`;
     btn.style.top = `${String(pos.y - 11)}%`;
@@ -1054,19 +1277,8 @@ function tickBotAi(dt: number): void {
       .filter((x): x is NonNullable<typeof x> => x !== null),
   });
 
-  const prevRivalX = state.rivalX;
-  state.rivalX = decision.targetX;
-  state.rivalY = decision.targetY;
-  const rivalEl = byId('avatar-rival');
-  rivalEl.style.left = `${String(state.rivalX)}%`;
-  rivalEl.style.top = `${String(state.rivalY)}%`;
-  if (Math.abs(state.rivalX - prevRivalX) > 0.5) {
-    rivalEl.classList.toggle('facing-left', state.rivalX < prevRivalX);
-  }
-  rivalEl.classList.add('walking');
-  window.setTimeout(() => {
-    rivalEl.classList.remove('walking');
-  }, 450);
+  state.rivalTargetX = Math.max(8, Math.min(90, decision.targetX));
+  state.rivalTargetY = Math.max(22, Math.min(58, decision.targetY));
 
   const mult = botSpeedMultiplier(state.botTier);
   if (decision.action === 'water') {
@@ -1102,7 +1314,7 @@ function gameFrame(nowMs: number): void {
     // Passive gentle sobering over time
     state.buzz = Math.max(0, state.buzz - dt * 1.4);
 
-    // Move player avatar (WASD / Arrows override target)
+    // Move player avatar (WASD / Arrows override target & cancel auto-task)
     let dx = 0;
     let dy = 0;
     if (state.keys.has('ArrowLeft') || state.keys.has('KeyA')) dx -= 1;
@@ -1114,13 +1326,17 @@ function gameFrame(nowMs: number): void {
     let isWalking = false;
     let moveDx = 0;
     if (dx !== 0 || dy !== 0) {
+      if (state.activeTask) {
+        state.activeTask = null;
+        updateCraftBar(false);
+      }
       moveDx = dx;
       isWalking = true;
       state.x = Math.max(8, Math.min(90, state.x + dx * speed * dt));
       state.y = Math.max(22, Math.min(58, state.y + dy * speed * dt));
       state.targetX = state.x;
       state.targetY = state.y;
-    } else {
+    } else if (state.activeTask?.phase !== 'craft') {
       const tx = state.targetX - state.x;
       const ty = state.targetY - state.y;
       const dist = Math.hypot(tx, ty);
@@ -1133,6 +1349,45 @@ function gameFrame(nowMs: number): void {
       }
     }
 
+    // Advance auto walk → craft → deliver task loop
+    const task = state.activeTask;
+    if (task) {
+      const seat = state.seats[task.seatIdx];
+      if (!seat || seat.phase === 'leaving') {
+        state.activeTask = null;
+        updateCraftBar(false);
+      } else if (task.phase === 'walk_station') {
+        const d = Math.hypot(state.targetX - state.x, state.targetY - state.y);
+        if (d < 1.5) {
+          task.phase = 'craft';
+          task.craftSec = 0;
+          updateCraftBar(true, task.label, 0);
+          const meImg = byImage('sprite-me');
+          meImg.src = task.kind === 'food' ? ASSETS.bartenderTray : ASSETS.bartenderShake;
+        }
+      } else if (task.phase === 'craft') {
+        task.craftSec += dt;
+        updateCraftBar(true, task.label, (task.craftSec / task.craftMax) * 100);
+        if (task.craftSec >= task.craftMax) {
+          updateCraftBar(false);
+          if (task.kind === 'drink' || task.kind === 'food' || task.kind === 'game') {
+            setCarry(task.kind);
+          }
+          task.phase = 'walk_seat';
+          const pos = SEAT_POS[task.seatIdx] ?? { x: 50, y: 74 };
+          walkTo(pos.x, 54);
+        }
+      } else {
+        const d = Math.hypot(state.targetX - state.x, state.targetY - state.y);
+        if (d < 1.5) {
+          const { kind, seatIdx } = task;
+          state.activeTask = null;
+          updateCraftBar(false);
+          completePartyDelivery(kind, seatIdx);
+        }
+      }
+    }
+
     const meEl = byId('avatar-me');
     meEl.style.left = `${String(state.x)}%`;
     meEl.style.top = `${String(state.y)}%`;
@@ -1140,16 +1395,51 @@ function gameFrame(nowMs: number): void {
     if (moveDx < -0.1) meEl.classList.add('facing-left');
     else if (moveDx > 0.1) meEl.classList.remove('facing-left');
 
-    // Swap real Google Flow walk stride frames while moving with empty hands
-    if (isWalking && state.carrying === null) {
-      const stride = Math.floor(nowMs / 180) % 2 === 0;
+    // Swap distinct alternating walk stride frames while moving (even when carrying)
+    if (isWalking && state.activeTask?.phase !== 'craft') {
+      const stride = Math.floor(nowMs / 160) % 2 === 0;
       const desired = stride ? ASSETS.bartenderWalk1 : ASSETS.bartenderWalk2;
       const meImg = byImage('sprite-me');
       if (meImg.src !== desired) meImg.src = desired;
+      if (nowMs - state.lastDustMs > 180) {
+        state.lastDustMs = nowMs;
+        spawnDust(state.x, state.y + 4);
+      }
+    } else if (!isWalking && state.activeTask?.phase !== 'craft') {
+      const meImg = byImage('sprite-me');
+      const idleSrc =
+        state.carrying === 'drink'
+          ? ASSETS.bartenderGarnish
+          : state.carrying === 'food'
+            ? ASSETS.bartenderTray
+            : ASSETS.bartenderMe;
+      if (meImg.src === ASSETS.bartenderWalk1 || meImg.src === ASSETS.bartenderWalk2) {
+        meImg.src = idleSrc;
+      }
     }
 
-    // Walk parties in/out from the checkered vestibule + reservation countdown (~1 in-game hour)
+    // Smoothly walk rival bot toward its target
+    const rtx = state.rivalTargetX - state.rivalX;
+    const rty = state.rivalTargetY - state.rivalY;
+    const rDist = Math.hypot(rtx, rty);
+    const rivalEl = byId('avatar-rival');
+    if (rDist > 0.6) {
+      const rSpeed = 24 * botSpeedMultiplier(state.botTier);
+      const rStep = Math.min(rDist, rSpeed * dt);
+      state.rivalX += (rtx / rDist) * rStep;
+      state.rivalY += (rty / rDist) * rStep;
+      rivalEl.style.left = `${String(state.rivalX)}%`;
+      rivalEl.style.top = `${String(state.rivalY)}%`;
+      rivalEl.classList.add('walking');
+      if (rtx < -0.1) rivalEl.classList.add('facing-left');
+      else if (rtx > 0.1) rivalEl.classList.remove('facing-left');
+    } else {
+      rivalEl.classList.remove('walking');
+    }
+
+    // Walk parties in/out in-place (keeps CSS/stride animations alive!)
     let seatsDirty = false;
+    let hasWalkingGuests = false;
     for (let i = 0; i < state.seats.length; i += 1) {
       const s = state.seats[i];
       if (!s) continue;
@@ -1159,14 +1449,24 @@ function gameFrame(nowMs: number): void {
       }
       if (s.phase === 'entering') {
         s.entryT = Math.min(1, s.entryT + dt * 0.65);
-        seatsDirty = true;
-        if (s.entryT >= 1) s.phase = 'seated';
+        hasWalkingGuests = true;
+        if (s.entryT >= 1) {
+          s.phase = 'seated';
+          seatsDirty = true;
+        }
         continue;
       }
       if (s.phase === 'leaving') {
         s.entryT = Math.max(0, s.entryT - dt * 0.75);
-        seatsDirty = true;
-        if (s.entryT <= 0) spawnPatron(i);
+        hasWalkingGuests = true;
+        if (s.entryT <= 0) {
+          if (state.selectedSeatIdx === i) {
+            state.selectedSeatIdx = null;
+            renderPatronCta();
+          }
+          spawnPatron(i);
+          seatsDirty = true;
+        }
         continue;
       }
       s.reservationSec -= dt;
@@ -1177,10 +1477,15 @@ function gameFrame(nowMs: number): void {
       if (s.reservationSec <= 0) {
         toast(`${s.patron.name} heading out via vestibule!`);
         s.phase = 'leaving';
+        if (state.selectedSeatIdx === i) {
+          state.selectedSeatIdx = null;
+          renderPatronCta();
+        }
         seatsDirty = true;
       }
     }
     if (seatsDirty) renderSeats();
+    else if (hasWalkingGuests) syncWalkingGuests(nowMs);
 
     if (state.mode === 'bot') tickBotAi(dt);
 
@@ -1214,11 +1519,18 @@ function startMatch(): void {
   state.rivalBuzz = 0;
   state.rivalBoardHour = -1;
   state.rivalScore = 0;
+  state.rivalTargetX = 66;
+  state.rivalTargetY = 42;
+  state.selectedSeatIdx = null;
+  state.activeTask = null;
+  state.lastDustMs = 0;
   state.vipSpawned = false;
   state.vipMultiplier = 1;
   state.vipServedCount = 0;
   state.achievements.clear();
   setCarry(null);
+  updateCraftBar(false);
+  renderPatronCta();
 
   byId('hud-me-name').textContent = state.playerName;
   byId('hud-rival-name').textContent =
@@ -1310,12 +1622,14 @@ byId('btn-ready').addEventListener('click', () => {
 // Station interactions (single split-flap board is tapped directly at top center!)
 byId('st-drink').addEventListener('click', (e) => {
   e.stopPropagation();
+  state.activeTask = null;
+  updateCraftBar(false);
   walkTo(38, 32);
   setCarry('drink');
   const meImg = byImage('sprite-me');
   meImg.src = ASSETS.bartenderShake;
   window.setTimeout(() => {
-    if (state.carrying === 'drink') meImg.src = ASSETS.bartenderGarnish;
+    if (state.carrying === 'drink' && !state.activeTask) meImg.src = ASSETS.bartenderGarnish;
   }, 550);
   spawnFloatFx(38, 22, '🍸 MIXED!');
   updateHud();
@@ -1323,6 +1637,8 @@ byId('st-drink').addEventListener('click', (e) => {
 });
 byId('st-food').addEventListener('click', (e) => {
   e.stopPropagation();
+  state.activeTask = null;
+  updateCraftBar(false);
   walkTo(63, 32);
   setCarry('food');
   spawnFloatFx(63, 22, '🍢 READY!');
@@ -1331,6 +1647,8 @@ byId('st-food').addEventListener('click', (e) => {
 });
 byId('st-gacha').addEventListener('click', (e) => {
   e.stopPropagation();
+  state.activeTask = null;
+  updateCraftBar(false);
   walkTo(20, 72);
   setCarry('game');
   spawnFloatFx(14, 72, '🎰 GAME!');
@@ -1339,6 +1657,8 @@ byId('st-gacha').addEventListener('click', (e) => {
 });
 byId('st-water').addEventListener('click', (e) => {
   e.stopPropagation();
+  state.activeTask = null;
+  updateCraftBar(false);
   walkTo(53, 36);
   state.buzz = Math.max(0, state.buzz - 40);
   spawnFloatFx(53, 28, '💧 SOBERED!');
@@ -1352,11 +1672,15 @@ byId('bar-floor').addEventListener('click', (e) => {
   const rect = byId('bar-floor').getBoundingClientRect();
   const px = ((e.clientX - rect.left) / rect.width) * 100;
   const py = ((e.clientY - rect.top) / rect.height) * 100;
+  state.activeTask = null;
+  updateCraftBar(false);
   walkTo(px, py);
 });
 
 byId('btn-shot').addEventListener('click', takeShotWithGuest);
 byId('btn-drop').addEventListener('click', () => {
+  state.activeTask = null;
+  updateCraftBar(false);
   setCarry(null);
 });
 
