@@ -1673,6 +1673,72 @@
         white-space: nowrap;
       }
 
+      .rival-intent[hidden] {
+        display: none;
+      }
+
+      /* Non-blocking 1.25s Polaroid Instagram snapshot popup */
+      .ig-snap {
+        position: absolute;
+        top: 8%;
+        right: 8px;
+        width: 118px;
+        padding: 5px 5px 9px;
+        background: #faf6ee;
+        border: 3px solid #141322;
+        box-shadow: 4px 4px 0 #07060a;
+        z-index: 22;
+        pointer-events: none;
+        transform: rotate(3deg);
+        animation: ig-polaroid-pop 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      }
+
+      .ig-snap[hidden] {
+        display: none;
+      }
+
+      .ig-snap img {
+        display: block;
+        width: 100%;
+        aspect-ratio: 1 / 1;
+        object-fit: cover;
+        border: 2px solid #141322;
+        image-rendering: pixelated;
+      }
+
+      .ig-snap-cap {
+        margin-top: 4px;
+        font-size: 7.5px;
+        font-weight: 900;
+        line-height: 1.2;
+        color: #141322;
+        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      @keyframes ig-polaroid-pop {
+        0% {
+          opacity: 0;
+          transform: translateY(14px) scale(0.72) rotate(-6deg);
+          filter: brightness(2.2);
+        }
+        16% {
+          opacity: 1;
+          transform: translateY(0) scale(1.04) rotate(3deg);
+          filter: brightness(1);
+        }
+        78% {
+          opacity: 1;
+          transform: translateY(0) scale(1) rotate(3deg);
+        }
+        100% {
+          opacity: 0;
+          transform: translateY(-10px) scale(0.92) rotate(5deg);
+        }
+      }
+
       .patron-cta {
         width: 100%;
         display: flex;
@@ -2182,6 +2248,12 @@
 
           <!-- Rising Floating Score / Action Popups -->
           <div id="fx-layer" class="fx-layer"></div>
+
+          <!-- 1.25s Instagram Polaroid Snapshot Flash -->
+          <div id="ig-snap" class="ig-snap" hidden>
+            <img id="ig-snap-img" alt="Instagram snapshot" />
+            <div id="ig-snap-cap" class="ig-snap-cap">@pineandco</div>
+          </div>
         </div>
 
         <div class="dock">

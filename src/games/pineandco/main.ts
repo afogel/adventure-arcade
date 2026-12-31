@@ -670,6 +670,33 @@ function updateCraftBar(visible: boolean, label = '', pct = 0): void {
   byId('craft-fill').style.width = `${String(Math.max(0, Math.min(100, pct)))}%`;
 }
 
+let igSnapTimer = 0;
+let igSnapCycle = 0;
+
+function showIgSnapshot(patronId: string, caption: string, variantIdx?: number): void {
+  const snaps = ASSETS.igSnaps as Record<string, readonly string[]>;
+  const list = snaps[patronId] ?? snaps.ariels ?? [];
+  if (list.length === 0) return;
+  const pick =
+    variantIdx !== undefined
+      ? Math.abs(variantIdx) % list.length
+      : (igSnapCycle += 1) % list.length;
+  const src = list[pick];
+  if (src === undefined || src === '') return;
+
+  const box = byId('ig-snap');
+  byImage('ig-snap-img').src = src;
+  byId('ig-snap-cap').textContent = caption;
+  // Restart keyframe animation cleanly
+  box.hidden = true;
+  box.getBoundingClientRect();
+  box.hidden = false;
+  window.clearTimeout(igSnapTimer);
+  igSnapTimer = window.setTimeout(() => {
+    box.hidden = true;
+  }, 1280);
+}
+
 function completePartyDelivery(
   kind: 'drink' | 'food' | 'game' | 'shot' | 'chat',
   idx: number,
@@ -692,10 +719,14 @@ function completePartyDelivery(
   }
 
   if (kind === 'drink' && seat.drink) {
+    const drinkName = seat.drink.name;
     const vipMult = seat.isVip ? boostVipMultiplier('Drink') : 1;
     const rev = Math.round(seat.drink.priceKrw * spendMult * vipMult * speedMult);
     state.profitKrw += rev;
-    if (state.rng() < seat.drink.igChance) state.igPosts += 1;
+    if (state.rng() < seat.drink.igChance) {
+      state.igPosts += 1;
+      showIgSnapshot(seat.patron.id, `📸 ${drinkName}`, 0);
+    }
     seat.drink = null;
     seat.sipTimer = 2.4;
     seat.servedCount = Math.min(seat.totalNeeds, seat.servedCount + 1);
@@ -723,6 +754,7 @@ function completePartyDelivery(
   } else if (kind === 'game' && seat.wantsGame && seat.gameConvinced) {
     const vipMult = seat.isVip ? boostVipMultiplier('Game') : 1;
     state.igPosts += seat.isVip ? Math.ceil(vipMult) : 1;
+    showIgSnapshot(seat.patron.id, '📸 GAME TIME!', 2);
     state.compliments += 1 + tipsyBonus + (ratio >= 0.65 ? 1 : 0);
     seat.wantsGame = false;
     seat.servedCount = Math.min(seat.totalNeeds, seat.servedCount + 1);
@@ -743,6 +775,7 @@ function completePartyDelivery(
     if (seat.isVip) {
       boostVipMultiplier('Geonbae');
       state.igPosts += 1;
+      showIgSnapshot(seat.patron.id, '📸 GEONBAE!', 2);
     }
     if (seat.wantsGame) {
       seat.gameConvinced = true;
@@ -1246,6 +1279,7 @@ function openVipModal(idx: number): void {
       if (ch.good) {
         state.compliments += 2;
         state.igPosts += 1;
+        showIgSnapshot('ariels', '📸 FRESH FROM ICN!', 1);
         unlockAchievement('korea-guide', 'KOREA GUIDE', 'ARIELS SEATED!', '+1 IG +2 COMP');
         spawnFloatFx(50, 74, '+1📸 +2💬');
       }
@@ -1594,6 +1628,25 @@ function gameFrame(nowMs: number): void {
       if (!seat || seat.phase === 'leaving') {
         state.activeTask = null;
         updateCraftBar(false);
+        // Keep whatever you're carrying so you can serve another guest immediately!
+        if (state.carrying !== null) {
+          const otherNeeds = state.seats.some(
+            (s) =>
+              s !== null &&
+              s.phase === 'seated' &&
+              ((state.carrying === 'drink' && s.drink !== null) ||
+                (state.carrying === 'food' && s.food !== null) ||
+                (state.carrying === 'game' && s.wantsGame && s.gameConvinced)),
+          );
+          const itemIcon =
+            state.carrying === 'drink' ? '🍸' : state.carrying === 'food' ? '🍢' : '📱';
+          toast(
+            otherNeeds
+              ? `Guest left! Tap another glowing guest for your ${itemIcon}!`
+              : `Guest left! Hold your ${itemIcon} for the next group (or DROP).`,
+          );
+          renderSeats();
+        }
       } else if (task.phase === 'walk_station') {
         const d = Math.hypot(state.targetX - state.x, state.targetY - state.y);
         if (d < 1.5) {
