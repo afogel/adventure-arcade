@@ -2152,28 +2152,36 @@ byId('btn-leave-arcade').addEventListener('click', () => {
 
 const INTRO_PAGES: readonly CutscenePage[] = [
   {
-    place: 'INCHEON AIRPORT (ICN) · DELAYED +1 HR',
-    name: 'FLIGHT DELAYED',
+    place: 'GANGNAM CURB · STRAIGHT FROM ICN',
+    name: 'CAB DROP-OFF',
     story:
-      'Ariel & Arielle finally touch down — a full hour late! Their Pine & Co reservation is slipping away.',
-    picture: ASSETS.cutscenes.icnDelay,
-    pan: [55, 82],
+      'After a 1-hour flight delay, we grab a cab straight to Pine & Co — unloading our big blue suitcase, duffle & two backpacks.',
+    picture: ASSETS.cutscenes.cabDropoff,
+    pan: [32, 62],
   },
   {
-    place: 'GANGNAM-DAERO · 7:15 PM',
-    name: 'SEOUL TAXI RUSH',
+    place: 'SEOLLEUNG-RO 157-GIL · ENTRY',
+    name: 'NARROW ENTRYWAY',
     story:
-      'Suitcases wedged in the back seat, they speed through rainy Gangnam watching the clock tick down.',
-    picture: ASSETS.cutscenes.gangnamTaxi,
-    pan: [62, 38],
+      'Squeezing carefully through the narrow doorway, dragging the big blue suitcase and duffle behind us.',
+    picture: ASSETS.cutscenes.narrowEntry,
+    pan: [45, 58],
   },
   {
-    place: 'SEOLLEUNG-RO B1 · PINE & CO',
-    name: 'MADE IT IN TIME!',
+    place: 'DESCENDING TO B1 · CANDLELIGHT',
+    name: 'CANDLELIT STAIRS',
     story:
-      'Rolling straight through the door — seat them fast, brief them on Korea, and earn the VIP ×2 multiplier!',
-    picture: ASSETS.cutscenes.pineArrival,
-    pan: [26, 78],
+      'A narrow flight of dark concrete stairs, elegantly lit with a warm candle every few steps.',
+    picture: ASSETS.cutscenes.candleStairs,
+    pan: [36, 62],
+  },
+  {
+    place: 'PINE & CO · COAT ROOM',
+    name: 'SAFE & SOUND!',
+    story:
+      'Apologetically stashing our big blue suitcase, duffle & two backpacks in the coat room — time to enjoy our reservation!',
+    picture: ASSETS.cutscenes.coatRoom,
+    pan: [34, 68],
   },
 ];
 
