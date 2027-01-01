@@ -358,6 +358,8 @@ const state = {
     label: string;
   } | null,
   lastDustMs: 0,
+  coachStep: 0, // 0=tap guest, 1=pick order, 2=watching auto-serve, 3=graduated
+  nextGoAction: null as (() => void) | null,
 
   seats: [null, null, null] as (Seat | null)[],
   vipSpawned: false,
@@ -718,6 +720,7 @@ function completePartyDelivery(
 ): void {
   const seat = state.seats[idx];
   if (!seat || seat.phase === 'leaving') return;
+  if (state.coachStep < 3) state.coachStep = 3;
   const pos = SEAT_POS[idx] ?? { x: 50, y: 74 };
   const spendMult = 1 + (seat.patron.spendTier - 1) * 0.25;
   const tipsyBonus = state.buzz >= 60 && state.buzz < 85 ? 1 : 0;
@@ -901,18 +904,19 @@ function startPartyTask(kind: 'drink' | 'food' | 'game' | 'shot' | 'chat', seatI
 
 function renderPatronCta(): void {
   const box = byId('patron-cta');
-  const ticker = byId('ticker');
+  const nextBar = byId('next-action-bar');
   const idx = state.selectedSeatIdx;
   const seat = idx !== null ? (state.seats[idx] ?? null) : null;
   if (!seat || idx === null || seat.phase === 'leaving') {
     box.hidden = true;
-    ticker.hidden = false;
+    nextBar.hidden = false;
     return;
   }
 
+  if (state.coachStep === 0) state.coachStep = 1;
   box.innerHTML = '';
   box.hidden = false;
-  ticker.hidden = true;
+  nextBar.hidden = true;
 
   const ratio = seat.maxReservationSec > 0 ? seat.reservationSec / seat.maxReservationSec : 0;
   const secsLeft = Math.max(0, Math.ceil(seat.reservationSec));
@@ -1099,43 +1103,139 @@ function updateGuidance(): void {
   const stWater = byId('st-water');
   const flap = byId('flap-wrap');
   const shotBtn = byId('btn-shot');
+  const coachPill = byId('coach-pill');
+  const nextBtn = byId('btn-next-go');
+  const ticker = byId('ticker');
 
-  for (const el of [stDrink, stFood, stGacha, stWater, flap, shotBtn]) {
+  const allStations = [stDrink, stFood, stGacha, stWater];
+  for (const el of [...allStations, flap, shotBtn]) {
     el.classList.remove('next-step');
   }
+  for (const el of allStations) {
+    el.classList.toggle('quiet', state.coachStep < 3);
+  }
 
-  const ticker = byId('ticker');
-  const seats = state.seats.filter((s): s is Seat => s !== null);
+  state.nextGoAction = null;
+  nextBtn.hidden = true;
+
+  const indexedSeats = state.seats
+    .map((s, idx) => (s && s.phase !== 'leaving' ? { s, idx } : null))
+    .filter((x): x is { s: Seat; idx: number } => x !== null)
+    .sort((a, b) => a.s.reservationSec - b.s.reservationSec);
+
+  // 3-step first-play coach teaches the entire loop by doing (zero walls of text!)
+  if (state.coachStep < 3) {
+    coachPill.hidden = false;
+    coachPill.textContent = `${String(state.coachStep + 1)}/3`;
+    if (state.coachStep === 0) {
+      const target = indexedSeats[0];
+      ticker.textContent = 'Tap a guest pill to see their order!';
+      if (target) {
+        nextBtn.hidden = false;
+        nextBtn.textContent = `TAP ${target.s.patron.name.split(' ')[0] ?? 'GUEST'} →`;
+        state.nextGoAction = () => {
+          tryInteractSeat(target.idx);
+        };
+      }
+      return;
+    }
+    if (state.coachStep === 1) {
+      ticker.textContent = 'Pick an order button below!';
+      return;
+    }
+    ticker.textContent = 'Auto-serving! Faster = +30% bonus';
+    return;
+  }
+
+  coachPill.hidden = true;
   const needsSign =
-    state.boardUpdatedInHour !== state.currentHour &&
-    seats.some((s) => s.wantsBoardHonor && !s.needsBriefing);
+    state.boardUpdatedInHour !== state.currentHour
+      ? indexedSeats.find((x) => x.s.wantsBoardHonor && !x.s.needsBriefing)
+      : undefined;
+  const vipBrief = indexedSeats.find((x) => x.s.needsBriefing);
+  const carryMatch =
+    state.carrying !== null
+      ? indexedSeats.find(
+          (x) =>
+            (state.carrying === 'drink' && x.s.drink !== null) ||
+            (state.carrying === 'food' && x.s.food !== null) ||
+            (state.carrying === 'game' && x.s.wantsGame && x.s.gameConvinced),
+        )
+      : undefined;
+  const urgentDrink = indexedSeats.find((x) => x.s.drink !== null);
+  const urgentFood = indexedSeats.find((x) => x.s.food !== null);
+  const urgentShot = indexedSeats.find((x) => x.s.wantsGame && !x.s.gameConvinced);
+  const urgentGame = indexedSeats.find((x) => x.s.wantsGame && x.s.gameConvinced);
 
   if (state.buzz >= 85) {
     stWater.classList.add('next-step');
-    ticker.textContent = 'Too buzzed! Tap 💧 WATER to sober up!';
-  } else if (state.carrying === 'drink') {
-    ticker.textContent = 'Deliver DRINK to the glowing guest!';
-  } else if (state.carrying === 'food') {
-    ticker.textContent = 'Deliver FOOD to the glowing guest!';
-  } else if (state.carrying === 'game') {
-    ticker.textContent = 'Deliver GAME to the convinced guest!';
-  } else if (seats.some((s) => s.needsBriefing)) {
-    ticker.textContent = 'Tap Ariel & Arielle to seat & brief them!';
+    stWater.classList.remove('quiet');
+    ticker.textContent = 'Too buzzed! Sober up first.';
+    nextBtn.hidden = false;
+    nextBtn.textContent = '💧 WATER';
+    state.nextGoAction = () => {
+      stWater.click();
+    };
+  } else if (carryMatch) {
+    const icon = state.carrying === 'drink' ? '🍸' : state.carrying === 'food' ? '🍢' : '📱';
+    ticker.textContent = `Deliver ${icon} to ${carryMatch.s.patron.name}`;
+    nextBtn.hidden = false;
+    nextBtn.textContent = `SERVE ${icon} →`;
+    state.nextGoAction = () => {
+      tryInteractSeat(carryMatch.idx);
+    };
+  } else if (vipBrief) {
+    ticker.textContent = 'Ariel & Arielle arrived (VIP ×2)!';
+    nextBtn.hidden = false;
+    nextBtn.textContent = '🧳 SEAT VIP';
+    state.nextGoAction = () => {
+      openVipModal(vipBrief.idx);
+    };
   } else if (needsSign) {
     flap.classList.add('next-step');
-    ticker.textContent = 'Guest requested a sign! Tap the top SPLIT-FLAP BOARD!';
-  } else if (seats.some((s) => s.wantsGame && !s.gameConvinced)) {
-    shotBtn.classList.add('next-step');
-    ticker.textContent = 'Tap 🥂 SHOT to convince a guest to play phone games!';
-  } else if (seats.some((s) => s.drink !== null)) {
+    ticker.textContent = `${needsSign.s.patron.name} wants the sign (+2📸)`;
+    nextBtn.hidden = false;
+    nextBtn.textContent = '📋 SIGN';
+    state.nextGoAction = () => {
+      tryHonorBoard();
+    };
+  } else if (urgentDrink) {
     stDrink.classList.add('next-step');
-    ticker.textContent = 'Tap ⚗️ MIX to make a cocktail!';
-  } else if (seats.some((s) => s.food !== null)) {
+    stDrink.classList.remove('quiet');
+    ticker.textContent = `Next: ${urgentDrink.s.drink?.name ?? 'Drink'} for ${urgentDrink.s.patron.name}`;
+    nextBtn.hidden = false;
+    nextBtn.textContent = '🍸 SERVE →';
+    state.nextGoAction = () => {
+      startPartyTask('drink', urgentDrink.idx);
+    };
+  } else if (urgentFood) {
     stFood.classList.add('next-step');
-    ticker.textContent = 'Tap 🍢 FOOD to grab a snack!';
-  } else if (seats.some((s) => s.wantsGame && s.gameConvinced)) {
+    stFood.classList.remove('quiet');
+    ticker.textContent = `Next: ${urgentFood.s.food?.name ?? 'Food'} for ${urgentFood.s.patron.name}`;
+    nextBtn.hidden = false;
+    nextBtn.textContent = '🍢 SERVE →';
+    state.nextGoAction = () => {
+      startPartyTask('food', urgentFood.idx);
+    };
+  } else if (urgentGame) {
     stGacha.classList.add('next-step');
-    ticker.textContent = 'Tap 🎰 GAME to start their game!';
+    stGacha.classList.remove('quiet');
+    ticker.textContent = `Next: Game for ${urgentGame.s.patron.name} (+📸)`;
+    nextBtn.hidden = false;
+    nextBtn.textContent = '📱 PLAY →';
+    state.nextGoAction = () => {
+      startPartyTask('game', urgentGame.idx);
+    };
+  } else if (urgentShot) {
+    shotBtn.classList.add('next-step');
+    ticker.textContent = `Next: Shot unlocks game for ${urgentShot.s.patron.name}`;
+    nextBtn.hidden = false;
+    nextBtn.textContent = '🥂 SHOT →';
+    state.nextGoAction = () => {
+      startPartyTask('shot', urgentShot.idx);
+    };
+  } else {
+    ticker.textContent = 'All guests happy — waiting for next group!';
   }
 }
 
@@ -2022,6 +2122,10 @@ byId('bar-floor').addEventListener('click', (e) => {
 });
 
 byId('btn-shot').addEventListener('click', takeShotWithGuest);
+byId('btn-next-go').addEventListener('click', () => {
+  const fn = state.nextGoAction;
+  if (fn) fn();
+});
 byId('btn-drop').addEventListener('click', () => {
   state.activeTask = null;
   updateCraftBar(false);
