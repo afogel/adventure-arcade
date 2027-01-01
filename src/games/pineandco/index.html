@@ -1739,6 +1739,62 @@
         }
       }
 
+      /* Calm, unmistakable single NEXT action guide inside the dock */
+      .next-action-bar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+      }
+
+      .next-action-bar[hidden] {
+        display: none;
+      }
+
+      .next-action-bar .ticker {
+        flex: 1 1 auto;
+        font-size: 10.5px !important;
+        line-height: 1.25;
+        color: #fef3c7;
+        margin: 0;
+      }
+
+      .coach-pill {
+        flex: 0 0 auto;
+        font-size: 8.5px;
+        font-weight: 900;
+        padding: 3px 6px;
+        background: #065f46;
+        color: #ecfdf5;
+        border: 1.5px solid #6ee7b7;
+        border-radius: 2px;
+        white-space: nowrap;
+      }
+
+      .coach-pill[hidden] {
+        display: none;
+      }
+
+      #btn-next-go {
+        flex: 0 0 auto;
+        min-height: 36px !important;
+        padding: 6px 10px !important;
+        font-size: 10.5px !important;
+        white-space: nowrap;
+      }
+
+      #btn-next-go[hidden] {
+        display: none;
+      }
+
+      #screen-game .station-node.quiet {
+        opacity: 0.62;
+      }
+
+      #screen-game .station-node:not(.next-step) {
+        box-shadow: 1px 1px 0 #07060a !important;
+      }
+
       .patron-cta {
         width: 100%;
         display: flex;
@@ -2184,12 +2240,12 @@
 
         <!-- THE REAL PINE & CO MATTE-CHARCOAL ㅍ-SHAPED BAR FLOOR (single board above!) -->
         <div id="bar-floor" class="bar-floor">
-          <!-- Stations mapped directly onto the accurate 4:3 Pine & Co interior -->
+          <!-- Stations neatly placed above the counter so bartenders remain clear -->
           <button
             id="st-drink"
             class="station-node"
             type="button"
-            style="left: 38%; top: 24%"
+            style="left: 31%; top: 18%"
             data-x="38"
             data-y="32"
           >
@@ -2199,7 +2255,7 @@
             id="st-water"
             class="station-node"
             type="button"
-            style="left: 53%; top: 31%"
+            style="left: 50%; top: 18%"
             data-x="53"
             data-y="36"
           >
@@ -2209,7 +2265,7 @@
             id="st-food"
             class="station-node"
             type="button"
-            style="left: 63%; top: 24%"
+            style="left: 69%; top: 18%"
             data-x="63"
             data-y="32"
           >
@@ -2219,15 +2275,12 @@
             id="st-gacha"
             class="station-node"
             type="button"
-            style="left: 9%; top: 82%"
+            style="left: 10%; top: 82%"
             data-x="20"
             data-y="72"
           >
             🎰 GAME
           </button>
-          <div class="station-node checkered" style="left: 90%; top: 89%; pointer-events: none">
-            IN/OUT
-          </div>
 
           <!-- Dynamic Seated Patrons + Animated Lamp/Phone/Chat/Drink Props -->
           <div id="seat-layer"></div>
@@ -2258,7 +2311,11 @@
 
         <div class="dock">
           <div id="patron-cta" class="patron-cta" hidden></div>
-          <span id="ticker" class="ticker">Tap any patron group to see their exact actions!</span>
+          <div id="next-action-bar" class="next-action-bar">
+            <span id="coach-pill" class="coach-pill">1/3</span>
+            <span id="ticker" class="ticker">Tap any guest pill to serve them!</span>
+            <button id="btn-next-go" class="btn btn-amber" type="button" hidden>DO IT →</button>
+          </div>
           <div style="display: flex; gap: 6px; flex-wrap: nowrap">
             <button id="btn-shot" class="btn btn-amber" type="button">🥂 Shot</button>
             <button id="btn-drop" class="btn" type="button" hidden>Drop</button>
