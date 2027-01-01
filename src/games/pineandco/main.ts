@@ -14,6 +14,7 @@
  *   - Bot mode uses `bot-ai.ts` (utility heuristic AI evaluating buzz, spend tier, urgency, board).
  */
 import { leaveGame, reportPlaying, reportScore } from '../engine/arcade';
+import { cutscene, type CutscenePage } from '../engine/cutscene';
 import {
   HeadToHeadClient,
   createSeededRng,
@@ -2149,7 +2150,83 @@ byId('btn-leave-arcade').addEventListener('click', () => {
   leaveGame();
 });
 
+const INTRO_PAGES: readonly CutscenePage[] = [
+  {
+    place: 'INCHEON AIRPORT (ICN) · DELAYED +1 HR',
+    name: 'FLIGHT DELAYED',
+    story:
+      'Ariel & Arielle finally touch down — a full hour late! Their Pine & Co reservation is slipping away.',
+    picture: ASSETS.cutscenes.icnDelay,
+    pan: [55, 82],
+  },
+  {
+    place: 'GANGNAM-DAERO · 7:15 PM',
+    name: 'SEOUL TAXI RUSH',
+    story:
+      'Suitcases wedged in the back seat, they speed through rainy Gangnam watching the clock tick down.',
+    picture: ASSETS.cutscenes.gangnamTaxi,
+    pan: [62, 38],
+  },
+  {
+    place: 'SEOLLEUNG-RO B1 · PINE & CO',
+    name: 'MADE IT IN TIME!',
+    story:
+      'Rolling straight through the door — seat them fast, brief them on Korea, and earn the VIP ×2 multiplier!',
+    picture: ASSETS.cutscenes.pineArrival,
+    pan: [26, 78],
+  },
+];
+
+let introRaf = 0;
+let introLastMs = 0;
+let startAfterIntro = false;
+
+const introCutscene = cutscene({
+  pages: INTRO_PAGES,
+  label: 'Ariel and Arielle racing to Pine & Co despite a 1-hour flight delay',
+  onEnd: () => {
+    cancelAnimationFrame(introRaf);
+    if (startAfterIntro) {
+      startAfterIntro = false;
+      state.mode = 'bot';
+      state.rivalName = BOT_NAMES[state.botTier];
+      state.rng = createSeededRng(Date.now() & 0xfffff);
+      startMatch();
+    }
+  },
+});
+
+function tickIntro(nowMs: number): void {
+  if (!introCutscene.showing) return;
+  const dt = Math.min(0.1, Math.max(0, (nowMs - introLastMs) / 1000));
+  introLastMs = nowMs;
+  introCutscene.update(dt);
+  introRaf = requestAnimationFrame(tickIntro);
+}
+
+function playIntro(startMatchOnEnd: boolean): void {
+  startAfterIntro = startMatchOnEnd;
+  introCutscene.start(0);
+  introLastMs = performance.now();
+  cancelAnimationFrame(introRaf);
+  introRaf = requestAnimationFrame(tickIntro);
+}
+
+byId('btn-watch-intro').addEventListener('click', () => {
+  playIntro(false);
+});
+
 window.addEventListener('keydown', (e) => {
+  if (introCutscene.showing) {
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      introCutscene.skip();
+    } else if (e.code === 'Enter' || e.code === 'Space') {
+      e.preventDefault();
+      introCutscene.tap();
+    }
+    return;
+  }
   state.keys.add(e.code);
 });
 window.addEventListener('keyup', (e) => {
