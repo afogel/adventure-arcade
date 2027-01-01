@@ -9,6 +9,7 @@
     <title>Pine &amp; Co: Seoul Rush</title>
     <link rel="stylesheet" href="../engine/font.css" />
     <link rel="stylesheet" href="../engine/base.css" />
+    <link rel="stylesheet" href="../engine/cutscene.css" />
     <style>
       :root {
         --bg: #110f0d;
@@ -2121,7 +2122,14 @@
             </button>
             <button id="btn-open-lobby" class="btn" type="button">LIVE 1V1</button>
           </div>
-          <button id="btn-leave-arcade" class="btn arcade-shelf" type="button">&larr; SHELF</button>
+          <div style="display: flex; justify-content: center; gap: 8px; flex-wrap: wrap">
+            <button id="btn-watch-intro" class="btn arcade-shelf" type="button">
+              &#127916; INTRO
+            </button>
+            <button id="btn-leave-arcade" class="btn arcade-shelf" type="button">
+              &larr; SHELF
+            </button>
+          </div>
         </div>
       </section>
 
@@ -2369,6 +2377,7 @@
       </div>
 
       <div id="toast-wrap" class="toast-wrap"></div>
+      <div id="cut" style="position: fixed; inset: 0; z-index: 40" hidden></div>
     </div>
     <script type="module" src="./main.ts"></script>
   </body>
