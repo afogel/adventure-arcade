@@ -672,6 +672,8 @@ function updateCraftBar(visible: boolean, label = '', pct = 0): void {
 
 let igSnapTimer = 0;
 let igSnapCycle = 0;
+let igLastFlashMs = 0;
+const igReel: { src: string; caption: string }[] = [];
 
 function showIgSnapshot(patronId: string, caption: string, variantIdx?: number): void {
   const snaps = ASSETS.igSnaps as Record<string, readonly string[]>;
@@ -684,7 +686,17 @@ function showIgSnapshot(patronId: string, caption: string, variantIdx?: number):
   const src = list[pick];
   if (src === undefined || src === '') return;
 
+  // Always save your own IG post into the post-match Polaroid gallery reel!
+  if (igReel.length < 18) igReel.push({ src, caption });
+
+  const now = performance.now();
+  const isPvp = state.mode === 'pvp';
+  // Throttle live H2H corner stickers so back-to-back IG shots don't strobe mid-race
+  if (isPvp && now - igLastFlashMs < 3500) return;
+  igLastFlashMs = now;
+
   const box = byId('ig-snap');
+  box.classList.toggle('h2h-mini', isPvp);
   byImage('ig-snap-img').src = src;
   byId('ig-snap-cap').textContent = caption;
   // Restart keyframe animation cleanly
@@ -692,9 +704,12 @@ function showIgSnapshot(patronId: string, caption: string, variantIdx?: number):
   box.getBoundingClientRect();
   box.hidden = false;
   window.clearTimeout(igSnapTimer);
-  igSnapTimer = window.setTimeout(() => {
-    box.hidden = true;
-  }, 1280);
+  igSnapTimer = window.setTimeout(
+    () => {
+      box.hidden = true;
+    },
+    isPvp ? 880 : 1280,
+  );
 }
 
 function completePartyDelivery(
@@ -1829,6 +1844,10 @@ function startMatch(): void {
   state.vipMultiplier = 1;
   state.vipServedCount = 0;
   state.achievements.clear();
+  igReel.length = 0;
+  igLastFlashMs = 0;
+  byId('res-ig-wrap').hidden = true;
+  byId('ig-snap').hidden = true;
   setCarry(null);
   updateCraftBar(false);
   renderPatronCta();
@@ -1873,6 +1892,30 @@ function finishMatch(): void {
   byId('res-breakdown').textContent =
     `Profit ${formatKrw(state.profitKrw)} · ${String(state.igPosts)} IG · ${String(state.compliments)} Comp · VIP ×${String(state.vipMultiplier)}`;
   byId('res-ach').textContent = `Achievements unlocked: ${String(state.achievements.size)}`;
+
+  const reelWrap = byId('res-ig-wrap');
+  const reel = byId('res-ig-reel');
+  reel.innerHTML = '';
+  if (igReel.length > 0) {
+    byId('res-ig-count').textContent =
+      `📸 Your Shift Reel (${String(igReel.length)} shot${igReel.length === 1 ? '' : 's'})`;
+    for (const item of igReel) {
+      const card = document.createElement('div');
+      card.className = 'res-polaroid';
+      const img = document.createElement('img');
+      img.src = item.src;
+      img.alt = item.caption;
+      const cap = document.createElement('span');
+      cap.textContent = item.caption.replace(/^📸\s*/, '');
+      card.appendChild(img);
+      card.appendChild(cap);
+      reel.appendChild(card);
+    }
+    reelWrap.hidden = false;
+  } else {
+    reelWrap.hidden = true;
+  }
+
   showScreen('results');
 }
 
