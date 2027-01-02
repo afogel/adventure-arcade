@@ -103,7 +103,7 @@ const FOOD_MENU: FoodItem[] = [
   { id: 'snacks', name: 'Corn & Purple Chips', priceKrw: 12_000 },
   { id: 'ramen', name: 'Late-Night Ramen', priceKrw: 20_000 },
   { id: 'skewers', name: 'Sake Skewers', priceKrw: 25_000 },
-  { id: 'pork', name: 'Pork Cheek Steak', priceKrw: 30_000 },
+  { id: 'mushrooms', name: 'Charred Mushroom Skewers', priceKrw: 28_000 },
 ];
 
 const DEFAULT_PATRON: PatronDef = {
@@ -159,30 +159,30 @@ const RAINBOW = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#a855f7
 
 const BRIEFINGS = [
   {
-    q: '“We just landed with suitcases — where should we sit?”',
-    ok: 'Check bags by the checkered door & sit at the ㅍ counter!',
-    bad: 'Leave them blocking the dark stairwell.',
-    tip: 'Suitcases stay by the checkered vestibule; guests sit along the P-shaped counter.',
+    q: '“Just made it down the candlelit stairs with our bags — where do they go?”',
+    ok: 'Tuck them in the coat room & take the front seats.',
+    bad: 'Leave them in the narrow doorway.',
+    tip: 'Big blue suitcase, duffle & backpacks go in the coat room so the aisle stays clear.',
   },
   {
-    q: '“Fresh to Korea! What does Geonbae (건배) mean?”',
-    ok: '“Cheers!” — clink glasses & take a shot together!',
-    bad: '“Time to fly back home!”',
-    tip: 'Sharing a Geonbae shot convinces guests to play bar games — just watch your buzz!',
+    q: '“First night in Seoul. What’s Geonbae (건배)?”',
+    ok: '“Cheers!” — clink glasses and take a shot.',
+    bad: '“Check, please.”',
+    tip: 'A shot hits the Golden Buzz zone (45–79%) for extra charisma — just stay under 85%.',
   },
   {
-    q: '“Could you put HAPPY HONEYMOON ARIELS on that middle board?”',
-    ok: 'Yes! Walk up to the SIGN station (once per in-game hour).',
-    bad: 'We never change the board.',
-    tip: 'Guests can request a sign update — you can honor one request every in-game hour!',
+    q: '“Can you put HAPPY HONEYMOON ARIELS on the split-flap board?”',
+    ok: 'Yes — once per hour, on guest request.',
+    bad: 'No, the board never moves.',
+    tip: 'Honor one sign request each in-game hour for high IG & compliment points.',
   },
 ];
 
 const DEFAULT_BRIEFING = {
-  q: '“We just landed with suitcases — where should we sit?”',
-  ok: 'Check bags by the checkered door & sit at the ㅍ counter!',
-  bad: 'Leave them blocking the dark stairwell.',
-  tip: 'Suitcases stay by the checkered vestibule; guests sit along the P-shaped counter.',
+  q: '“Just made it down the candlelit stairs with our bags — where do they go?”',
+  ok: 'Tuck them in the coat room & take the front seats.',
+  bad: 'Leave them in the narrow doorway.',
+  tip: 'Big blue suitcase, duffle & backpacks go in the coat room so the aisle stays clear.',
 };
 
 const BOT_NAMES: Record<BotDifficulty, string> = {
@@ -328,6 +328,8 @@ const state = {
   profitKrw: 0,
   igPosts: 0,
   compliments: 0,
+  streak: 0,
+  bestStreak: 0,
 
   // Rival bot state (smooth walking toward target!)
   rivalX: 66,
@@ -575,13 +577,12 @@ function queueNextVipRound(seat: Seat): boolean {
       '✈️ Ariel & Arielle flipped their lamp RED — Round 2: Corn cocktail, ramen & another game!';
   } else {
     seat.drink = DRINKS[6] ?? DEFAULT_DRINK; // Omija Royal signature bottle
-    seat.food = FOOD_MENU[3] ?? null; // Pork Cheek Steak
+    seat.food = FOOD_MENU[3] ?? null; // Charred Mushroom Skewers
     seat.wantsGame = false;
     seat.wantsBoardHonor = true;
     seat.servedCount = 0;
     seat.totalNeeds = 2;
-    byId('ticker').textContent =
-      '✈️ Ariel & Arielle flipped their lamp RED — Final round: Omija Royal & Pork Cheek before checkout!';
+    byId('ticker').textContent = 'VIP Final Round: Omija Royal & Mushroom Skewers before checkout.';
   }
   return true;
 }
@@ -715,6 +716,20 @@ function showIgSnapshot(patronId: string, caption: string, variantIdx?: number):
   );
 }
 
+function getStreakMult(): number {
+  if (state.streak >= 7) return 2;
+  if (state.streak >= 5) return 1.5;
+  if (state.streak >= 3) return 1.25;
+  return 1;
+}
+
+function getHourSpecial(hourIdx: number): { id: 'ig' | 'vip' | 'lastcall' | null; label: string } {
+  if (hourIdx === 2) return { id: 'ig', label: '9PM IG RUSH' };
+  if (hourIdx === 4) return { id: 'vip', label: '11PM HIGH ROLLERS' };
+  if (hourIdx === 6) return { id: 'lastcall', label: '1AM LAST CALL' };
+  return { id: null, label: '' };
+}
+
 function completePartyDelivery(
   kind: 'drink' | 'food' | 'game' | 'shot' | 'chat',
   idx: number,
@@ -724,26 +739,40 @@ function completePartyDelivery(
   if (state.coachStep < 3) state.coachStep = 3;
   const pos = SEAT_POS[idx] ?? { x: 50, y: 74 };
   const spendMult = 1 + (seat.patron.spendTier - 1) * 0.25;
-  const tipsyBonus = state.buzz >= 60 && state.buzz < 85 ? 1 : 0;
+  const inGoldenBuzz = state.buzz >= 45 && state.buzz < 80;
+  const tipsyBonus = inGoldenBuzz ? 1 : 0;
+  const special = getHourSpecial(state.currentHour);
 
-  // Compute instant speed-of-service feedback & payout bonus
+  // Instant speed-of-service tier
   const ratio = seat.maxReservationSec > 0 ? seat.reservationSec / seat.maxReservationSec : 0;
-  const speedMult = ratio >= 0.65 ? 1.3 : ratio >= 0.35 ? 1.1 : 1.0;
-  const speedTag = ratio >= 0.65 ? '⚡ FAST +30% ' : ratio >= 0.35 ? '✓ GOOD ' : '';
+  const speedBase = ratio >= 0.65 ? 1.3 : ratio >= 0.35 ? 1.1 : 1.0;
+  const speedMult = special.id === 'lastcall' && ratio >= 0.5 ? speedBase * 1.25 : speedBase;
+  const speedTag = ratio >= 0.65 ? 'FAST ' : '';
+
+  if (kind === 'drink' || kind === 'food' || kind === 'game') {
+    state.streak += 1;
+    if (state.streak > state.bestStreak) state.bestStreak = state.streak;
+  }
+  const streakMult = getStreakMult();
+  const streakTag = streakMult > 1 ? ` ×${String(streakMult)}` : '';
 
   if (seat.lampRed) {
     seat.lampRed = false;
     state.compliments += 1;
-    spawnFloatFx(pos.x, pos.y - 12, '💡 +1💬');
+    spawnFloatFx(pos.x, pos.y - 12, 'LAMP +1 COMP');
   }
 
   if (kind === 'drink' && seat.drink) {
     const drinkName = seat.drink.name;
     const vipMult = seat.isVip ? boostVipMultiplier('Drink') : 1;
-    const rev = Math.round(seat.drink.priceKrw * spendMult * vipMult * speedMult);
+    const hourMult = special.id === 'vip' && seat.isVip ? 1.3 : 1;
+    const rev = Math.round(
+      seat.drink.priceKrw * spendMult * vipMult * speedMult * streakMult * hourMult,
+    );
     state.profitKrw += rev;
-    if (state.rng() < seat.drink.igChance) {
-      state.igPosts += 1;
+    const igBonusChance = seat.drink.igChance + (inGoldenBuzz ? 0.15 : 0);
+    if (state.rng() < igBonusChance) {
+      state.igPosts += special.id === 'ig' ? 2 : 1;
       showIgSnapshot(seat.patron.id, `📸 ${drinkName}`, 0);
     }
     seat.drink = null;
@@ -754,11 +783,14 @@ function completePartyDelivery(
     spawnFloatFx(
       pos.x,
       pos.y - 16,
-      `${speedTag}🍸 +${formatKrw(rev)} (${String(seat.servedCount)}/${String(seat.totalNeeds)})`,
+      `${speedTag}+${formatKrw(rev)}${streakTag} (${String(seat.servedCount)}/${String(seat.totalNeeds)})`,
     );
   } else if (kind === 'food' && seat.food) {
     const vipMult = seat.isVip ? boostVipMultiplier('Food') : 1;
-    const rev = Math.round(seat.food.priceKrw * spendMult * vipMult * speedMult);
+    const hourMult = special.id === 'vip' ? 1.3 : 1;
+    const rev = Math.round(
+      seat.food.priceKrw * spendMult * vipMult * speedMult * streakMult * hourMult,
+    );
     state.profitKrw += rev;
     state.compliments += 1 + tipsyBonus;
     seat.food = null;
@@ -768,7 +800,7 @@ function completePartyDelivery(
     spawnFloatFx(
       pos.x,
       pos.y - 16,
-      `${speedTag}🍢 +${formatKrw(rev)} (${String(seat.servedCount)}/${String(seat.totalNeeds)})`,
+      `${speedTag}+${formatKrw(rev)}${streakTag} (${String(seat.servedCount)}/${String(seat.totalNeeds)})`,
     );
   } else if (kind === 'game' && seat.wantsGame && seat.gameConvinced) {
     const vipMult = seat.isVip ? boostVipMultiplier('Game') : 1;
@@ -782,7 +814,7 @@ function completePartyDelivery(
     spawnFloatFx(
       pos.x,
       pos.y - 16,
-      `${speedTag}📱 +📸 +💬 (${String(seat.servedCount)}/${String(seat.totalNeeds)})`,
+      `${speedTag}+IG +COMP${streakTag} (${String(seat.servedCount)}/${String(seat.totalNeeds)})`,
     );
   } else if (kind === 'shot') {
     if (state.buzz >= 90) {
@@ -1451,9 +1483,18 @@ function updateHud(): void {
   }
 
   const buzzPill = byId('buzz-pill');
-  buzzPill.classList.toggle('warn', state.buzz >= 60 && state.buzz < 85);
+  buzzPill.classList.toggle('sweet', state.buzz >= 45 && state.buzz < 80);
+  buzzPill.classList.toggle('warn', state.buzz >= 80 && state.buzz < 85);
   buzzPill.classList.toggle('danger', state.buzz >= 85);
   byId('avatar-me').classList.toggle('wobble', state.buzz >= 85);
+
+  const streakMult = getStreakMult();
+  const streakPill = byId('streak-pill');
+  streakPill.hidden = state.streak < 2;
+  if (state.streak >= 2) {
+    byId('rew-streak').textContent = `×${String(streakMult)}`;
+    streakPill.classList.toggle('sweet', streakMult >= 1.25);
+  }
 
   const clock = formatClock(state.elapsedSec);
   byId('hud-timer').textContent = clock.label;
@@ -1695,7 +1736,13 @@ function gameFrame(nowMs: number): void {
     const clock = formatClock(state.elapsedSec);
     if (clock.hourIndex > state.currentHour) {
       state.currentHour = clock.hourIndex;
-      toast(`🕒 ${clock.label} — new hour! Sign update unlocked.`);
+      const sp = getHourSpecial(clock.hourIndex);
+      if (sp.id !== null) {
+        toast(`${sp.label} — sign update unlocked.`);
+        board.setMessage('PINE & CO SPECIAL', sp.label, 'GANGNAM SEOUL', true);
+      } else {
+        toast(`${clock.label} — new hour. Sign update unlocked.`);
+      }
     }
     if (!state.vipSpawned && state.elapsedSec >= 18) spawnVip();
 
@@ -1888,7 +1935,12 @@ function gameFrame(nowMs: number): void {
         seatsDirty = true;
       }
       if (s.reservationSec <= 0) {
-        toast(`${s.patron.name} heading out via vestibule!`);
+        if (!s.satisfiedDone && state.streak > 0) {
+          toast(`${s.patron.name} left unserved — streak reset.`);
+          state.streak = 0;
+        } else {
+          toast(`${s.patron.name} heading out.`);
+        }
         s.phase = 'leaving';
         if (state.selectedSeatIdx === i) {
           state.selectedSeatIdx = null;
@@ -1929,6 +1981,8 @@ function startMatch(): void {
   state.profitKrw = 0;
   state.igPosts = 0;
   state.compliments = 0;
+  state.streak = 0;
+  state.bestStreak = 0;
   state.rivalBuzz = 0;
   state.rivalBoardHour = -1;
   state.rivalScore = 0;
